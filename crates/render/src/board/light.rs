@@ -11,7 +11,7 @@ use wgpu::{
 
 /// Texels along the sun picture's side.
 pub const fn shadow_side(low: bool) -> u32 {
-    if low { 2048 } else { 4096 }
+    if low { 1536 } else { 4096 }
 }
 
 /// Towards the sun: west-south-west, a third of the way up.

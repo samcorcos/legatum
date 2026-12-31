@@ -1667,6 +1667,11 @@ impl Board {
 
     // ---- the view
 
+    /// Use the same choice when requesting optional packs and when drawing their detail.
+    pub fn high_quality(&self) -> bool {
+        !self.light.low
+    }
+
     /// Keep the camera, seat and loaded models. Only the shadow textures need a new size.
     pub fn set_low_quality(&mut self, d: &Device, low: bool) {
         let light = &self.light;
@@ -2398,7 +2403,7 @@ impl Board {
         let Some(view) = self.view else { return false };
         self.prepare(d, q);
         self.ground.bind(d);
-        let low = self.light.low;
+        let low = !self.high_quality();
         let size = finish::scene_size(size, view.size, low);
         let density = size[0] as f32 / view.size[0];
         let [w, h] = self.size();
@@ -2434,7 +2439,7 @@ impl Board {
         let Some(view) = self.view else { return };
         self.prepare(d, q);
         self.ground.bind(d);
-        let low = self.light.low;
+        let low = !self.high_quality();
         let size = finish::scene_size(size, view.size, low);
         let density = size[0] as f32 / view.size[0];
         let [w, h] = self.size();

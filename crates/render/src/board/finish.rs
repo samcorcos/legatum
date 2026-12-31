@@ -109,7 +109,25 @@ impl Finish {
                 _ => TextureUsages::empty(),
             };
             let color = image("board color", size, crate::gpu::SAMPLES, PICTURE, passing);
-            let depth = image("board depth", size, crate::gpu::SAMPLES, gpu::DEPTH, read);
+            let depth = image(
+                "board depth",
+                size,
+                crate::gpu::SAMPLES,
+                gpu::DEPTH,
+                if low { passing } else { read },
+            );
+            // Binding a discarded depth texture would make WebGPU clear it again, even though Low never samples it.
+            let sampled_depth = if low {
+                image(
+                    "unused depth",
+                    [1, 1],
+                    crate::gpu::SAMPLES,
+                    gpu::DEPTH,
+                    read,
+                )
+            } else {
+                depth.clone()
+            };
             let picture = image("board picture", size, 1, PICTURE, read);
             let shades =
                 ["contact shade", "calm shade"].map(|label| image(label, half, 1, SHADE, read));
@@ -117,7 +135,7 @@ impl Finish {
             let blank = image("blank", [1, 1], 1, SHADE, read);
             let groups = [&blank, &shades[0], &shades[1]].map(|shade| {
                 let resources = [
-                    BindingResource::TextureView(&depth),
+                    BindingResource::TextureView(&sampled_depth),
                     BindingResource::TextureView(&picture),
                     BindingResource::TextureView(shade),
                     BindingResource::Sampler(&self.soft),

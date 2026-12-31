@@ -52,7 +52,8 @@ interface WebMap extends TableRenderer, PageHost {
   install_pack(name: string, files: PackFiles): void;
   /** Does a small part of the work a new map brings, and says whether all of it is done. */
   get_ready(): boolean;
-  draw_view(width: number, height: number, seconds: number, low: boolean): boolean;
+  set_low_quality(low: boolean): void;
+  draw_view(width: number, height: number, seconds: number): boolean;
   painting(): boolean;
   /** Something new is still rising into its place: the next frame should follow at once. */
   rising(): boolean;
@@ -713,6 +714,12 @@ export async function createMapSurface(
       stalled = 0;
       fullAt = undefined;
       const began = performance.now(), fresh = uploaded !== view;
+      // The board chooses which packs to request before it draws the next frame.
+      const changed = level !== quality;
+      if (changed) {
+        map.set_low_quality(level === 'low');
+        quality = level;
+      }
       if (fresh) send(view);
       const hold = input.moments?.hold.sig ?? '';
       if (fresh || hold !== claims) {
@@ -725,7 +732,7 @@ export async function createMapSurface(
       if (cast) map.update_units(JSON.stringify([view.me, cast]));
       const came = unpack();
       if (came) ready = false;
-      if (fresh || cast || came) {
+      if (fresh || cast || came || changed) {
         gather();
         lookAhead();
         towns = new Set(map.towns());
@@ -754,7 +761,7 @@ export async function createMapSurface(
       board.look(cam, input.width, input.height);
       const time = input.time / 1000;
       const next = input.reducedMotion ? 0 : last === undefined ? seconds || time : seconds + Math.max(0, time - last);
-      if (!map.draw_view(canvas.width, canvas.height, next, level === 'low')) return 'defer';
+      if (!map.draw_view(canvas.width, canvas.height, next)) return 'defer';
       seconds = next;
       last = input.reducedMotion ? undefined : time;
       board.ambient = input.reducedMotion ? 0 : map.ambient();

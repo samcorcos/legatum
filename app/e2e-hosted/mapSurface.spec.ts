@@ -739,7 +739,7 @@ test.describe('optional Rust map surface', () => {
         for (let attempt = 0; attempt < 120; attempt++) {
           await new Promise(requestAnimationFrame);
           renderer.set_view(0, 0, 2, 90, 0, w, h);
-          if (!renderer.draw_view(w, h, 0, false) || renderer.painting()) continue;
+          if (!renderer.draw_view(w, h, 0) || renderer.painting()) continue;
           ctx.drawImage(canvas, 0, 0);
           return ctx.getImageData(0, 0, w, h).data;
         }
@@ -1549,6 +1549,7 @@ test.describe('optional Rust map surface', () => {
       await choice.click();
       await expect(choice).toHaveAttribute('aria-pressed', 'true');
       if (target === '3d') {
+        await expect(page.getByText('High is the default. Only you can change it.')).toBeVisible();
         await expect(quality.getByRole('button', { name: 'High' })).toHaveAttribute('aria-pressed', 'true');
         await quality.getByRole('button', { name: 'Low' }).click();
       } else {

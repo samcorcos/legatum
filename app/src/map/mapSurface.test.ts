@@ -35,7 +35,7 @@ function activation(pack: Pack = async () => ({})) {
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
     pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
-    draw_view: vi.fn((_w: number, _h: number, _seconds: number, _low: boolean) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
+    set_low_quality: vi.fn(), draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void, _low: boolean) => map);
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
@@ -689,7 +689,7 @@ it('only renews ambient frames for the last presented view and skips hidden time
   document.dispatchEvent(new Event('visibilitychange'));
   boot.document.visibilityState = 'visible';
   surface.draw(frame(surface, view, { time: 65000 }));
-  expect(boot.map.draw_view).toHaveBeenLastCalledWith(1440, 900, 4, false);
+  expect(boot.map.draw_view).toHaveBeenLastCalledWith(1440, 900, 4);
   expect(surface.board.ambient).toBe(0);
   boot.map.ambient.mockReturnValue(8);
   surface.draw(frame(surface, view, { reducedMotion: true }));
@@ -715,7 +715,7 @@ it('stops the clock with reduced motion, and holds both layers while the GPU is 
   const boot = activation(), surface = await boot.start(), view = land();
   surface.draw(frame(surface, view));
   surface.draw(frame(surface, view, { reducedMotion: true }));
-  expect(boot.map.draw_view.mock.calls).toEqual([[1440, 900, 4, false], [1440, 900, 0, false]]);
+  expect(boot.map.draw_view.mock.calls).toEqual([[1440, 900, 4], [1440, 900, 0]]);
   boot.map.busy.mockReturnValue(true);
   expect(surface.draw(frame(surface, land()))).toBe('defer');
   expect(boot.map.update).toHaveBeenCalledOnce();
@@ -837,13 +837,20 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   expect(destroy).toHaveBeenCalledTimes(3);
 });
 
-it('passes Low to the next frame without changing the screen dimensions or sending the seat again', async () => {
-  const boot = activation(), surface = await boot.start('low'), view = land();
+it('asks for optional packs at the new quality without resizing or sending the seat again', async () => {
+  const pack = vi.fn(async () => ({}));
+  const boot = activation(pack), surface = await boot.start('low'), view = land();
   expect(boot.open.mock.calls[0]![2]).toBe(true);
+  let low = true;
+  boot.map.set_low_quality.mockImplementation((value: boolean) => { low = value; });
+  boot.map.packs_wanted.mockImplementation(() => low ? [] : ['detail']);
   surface.draw(frame(surface, view));
-  expect(boot.map.draw_view).toHaveBeenLastCalledWith(1440, 900, 4, true);
+  expect(pack).not.toHaveBeenCalled();
   surface.draw(frame(surface, view), 'high');
-  expect(boot.map.draw_view).toHaveBeenLastCalledWith(1440, 900, 4, false);
+  expect(pack).toHaveBeenCalledWith('detail', boot.owner.signal);
+  surface.draw(frame(surface, view), 'low');
+  expect(boot.map.set_low_quality.mock.calls).toEqual([[false], [true]]);
+  expect(boot.map.draw_view).toHaveBeenLastCalledWith(1440, 900, 4);
   expect(boot.map.update).toHaveBeenCalledOnce();
   surface.dispose();
 });

@@ -26,14 +26,15 @@ export function DisplaySettings() {
         : failed && <p role="status">{failed === 'start' ? "The 3D map couldn't start. Choose 3D to try again."
           : 'The 3D map stopped. Choose 3D to try again.'}</p>}
     </div>}
-    {gpuSupported && enabled && <div className="settings-row">
+    {gpuSupported && enabled && <div className="settings-row map-view-row">
       <span id="graphics-quality-label" className="lbl">Graphics quality</span>
-      <div className="seg small" role="group" aria-labelledby="graphics-quality-label">
+      <div className="seg small" role="group" aria-labelledby="graphics-quality-label" aria-describedby="graphics-quality-help">
         {(['high', 'low'] as const).map(level => <button type="button" key={level} aria-pressed={quality === level}
           className={quality === level ? 'on' : ''} onClick={() => { feel.select(); chooseQuality(level); }}>
           {level === 'high' ? 'High' : 'Low'}
         </button>)}
       </div>
+      <p id="graphics-quality-help">High is the default. Only you can change it.</p>
     </div>}
     {canFullscreen && <div className="settings-row">
       <span id="full-screen-label" className="lbl">Full screen</span>

@@ -482,14 +482,13 @@ mod wasm {
             self.board.get_ready(&self.device, &self.queue)
         }
 
+        /// Switch before the page asks which model packs to fetch.
+        pub fn set_low_quality(&mut self, low: bool) {
+            self.board.set_low_quality(&self.device, low);
+        }
+
         /// Draw one frame as `set_view` last said, `w` by `h` device pixels. False when it has to wait.
-        pub fn draw_view(
-            &mut self,
-            w: u32,
-            h: u32,
-            seconds: f32,
-            low: bool,
-        ) -> Result<bool, JsValue> {
+        pub fn draw_view(&mut self, w: u32, h: u32, seconds: f32) -> Result<bool, JsValue> {
             let DrawDecision::Draw([w, h]) =
                 validate_draw_frame(w, h, seconds, self.device.limits().max_texture_dimension_2d)
                     .map_err(JsValue::from_str)?
@@ -515,7 +514,6 @@ mod wasm {
                 _ => return Err("WebGPU surface unavailable".into()),
             };
             let screen = frame.texture.create_view(&Default::default());
-            self.board.set_low_quality(&self.device, low);
             self.board
                 .draw(&self.device, &self.queue, &screen, [w, h], seconds);
             let pending = self.pending.clone();
