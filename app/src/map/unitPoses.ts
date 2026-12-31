@@ -68,8 +68,9 @@ interface Rolling {
   way: number; from: number; out: boolean;
   /** Turning back from this march: how long it takes, and when it begins on the clock of a replay. */
   back?: { ms: number; at?: number };
-  /** The crew that pushed gets up: how long that still takes, how long it takes in all, and how many hexes it had pushed. */
-  rises?: { ms: number; long: number; legs: number };
+  /** The crew that pushed gets up, or the barrel folded for the road comes up: how long that still takes, how long it takes in all, how far it
+   *  was bent or folded on the last frame (0 to 1), and how many hexes it had gone. */
+  rises?: { ms: number; long: number; folded: number; walked: number; legs: number };
   /** The ground covered since its last puff of dust. */
   since: number;
   puffs: Puff[];
@@ -218,8 +219,13 @@ const short = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 const DIPS_MOST = 0.27;
 /** It begins to turn back to how it rests in the last part of a hex, as it slows down, and is done well after it stands. */
 const TURNS_FROM = 0.4, TURNS_BACK_MS = 800;
-/** A crew pushes until the gun stands. How much of a hex's march bends it to the wheel, how long that takes, in hexes, and how long it is to get up again (ms), or at least, before a blow. */
-const BENDS_IN = 0.125, BENDS_OVER = 0.3, RISES_MS = 220, RISES_LEAST = 60;
+/** Who is ready for the road only while it rolls: a crew bends to the wheel, and the others fold their barrel, trails or rack. How long each takes
+ *  to come up again once it stands (ms), and at the least when a blow or a step follows at once. It begins that much sooner then. */
+const FOLDS: Partial<Record<UnitKind, { ms: number; least: number }>> = {
+  FieldCannon: { ms: 220, least: 60 }, Howitzer: { ms: 300, least: 200 }, Artillery: { ms: 300, least: 200 }, RocketArtillery: { ms: 300, least: 200 },
+};
+/** The board blends the first and the last part of a march, in hexes, with how the piece stands (`march::step`). Folding takes this much of a hex's time. */
+const FOLDS_IN = 0.125, FOLDS_OVER = 0.3;
 /** Dust: how far apart, how long it hangs, and the most of it at once. */
 const DUST_BACK = 23, DUST_APART = 9, DUST_MS = 480, DUST_MOST = 10;
 const RIDES = 0.17, BANKS = 0.48, PACE = HEX_SIZE * Math.sqrt(3) / SOLID_PACE.step;
@@ -853,10 +859,12 @@ export function unitPoser() {
         const acted = own.some(b => b.to <= t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) <= t);
         const pending = death !== undefined || own.some(b => b.to > t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) > t);
         const eyes = watched.get(u.id);
-        m.watch = !fx || !was || acted && !pending ? eyes : acted && was.watch !== undefined && m.turn > 0 ? m.facing : was.watch;
+        // Between two of them it stays as the last one left it.
+        const eyed = was?.watch !== undefined || eyes !== undefined;
+        m.watch = !fx || !was || acted && !pending ? eyes : acted && eyed && m.turn > 0 ? m.rolling?.way ?? m.facing : was.watch;
         // Going aboard or ashore, it goes on the way it was drawn.
         if (!rolls) {
-          if (m.rolling && (m.turn > 0 || m.watch !== undefined)) { m.facing = m.rolling.way; m.turn = 1; }
+          if (m.rolling && (m.turn > 0 || was?.watch !== undefined)) { m.facing = m.rolling.way; m.turn = 1; }
           m.rolling = undefined;
         } else if (!m.rolling) {
           const out = m.turn > 0, way = out ? packs + short(m.facing - packs) * smooth(m.turn) : m.watch ?? packs;
@@ -880,7 +888,7 @@ export function unitPoser() {
             heavy.back = { ms: TURNS_BACK_MS };
             begun = (TURNS_FROM - (1 - walk!.elapsed) * (road!.length - 1)) * SOLID_PACE.step;
             ending = begun > 0;
-          } else if (after < ends + TURNS_BACK_MS) heavy.back = undefined;
+          } else if (after < (eyed ? Infinity : ends + TURNS_BACK_MS)) heavy.back = undefined;
           else {
             // It is done turning when the replay ends, also when it stops late, such as a winner who moves in.
             const at = Math.max(busy, ends - TURNS_FROM * Math.min(SOLID_PACE.step, hexMs) * (wait ? 0.7 : 1));
@@ -899,7 +907,8 @@ export function unitPoser() {
           m.turn = Number(m.watch !== undefined);
           m.facing = m.watch ?? m.facing;
         }
-        let clip = Clip.Rest, progress = 0, total = 0, fade = 0;
+        // `ahead`: how many hexes further it has gone than its steps show. The board lifts it over a bridge by the way it has gone.
+        let clip = Clip.Rest, progress = 0, total = 0, fade = 0, ahead = 0;
         if (leg && !fighting) {
           clip = Clip.Walk;
           // The stone eases in and out. The figure completes one step per hex, even
@@ -919,25 +928,41 @@ export function unitPoser() {
             if (turning) total *= 1.5;
           }
           if (heavy) heavy.rises = undefined;
-          if (heavy && u.kind === 'FieldCannon' && !wait) {
-            // The crew bends to the wheel less suddenly than a man steps off. It pushes until the gun stops and gets up then, or just before a blow that comes at once.
-            const up = Math.min(ends + RISES_MS, after), from = Math.min(ends, up - RISES_LEAST), long = up - from;
-            const over = Math.min(BENDS_OVER, legs / 2), until = Math.max(over + 0.05, legs - (ends - from) / hexMs), at = progress;
-            progress = at < over ? at / over * BENDS_IN
-              : at < until ? BENDS_IN + (at - over) / (until - over) * (legs - 2 * BENDS_IN)
-              : Math.min(legs, legs - BENDS_IN * (1 - (at - until) * hexMs / long));
-            if (up > ends) heavy.rises = { ms: up - ends, long, legs };
+          const folds = FOLDS[u.kind as UnitKind];
+          // A crew that waits for a body to fall keeps its feet where they are.
+          if (heavy && folds && !wait?.strike && !(wait && u.kind === 'FieldCannon')) {
+            // It is up a little after it stands, but before what comes at once and by the end of the replay.
+            const sets = step ? step.t0 : 0, stop = step ? ends : legs * hexMs, clock = step ? t : walk!.elapsed * stop;
+            const up = Math.min(stop + folds.ms, after, step ? Math.max(stop, fx!.plan.total) : Infinity);
+            const from = Math.max(sets, Math.min(stop, up - folds.least)), long = Math.max(1, up - from), over = sets + Math.min(FOLDS_OVER * hexMs, (from - sets) / 2);
+            // How far its march is at a given time, without the folding.
+            const marched = (at: number) => {
+              if (!wait) return (at - sets) / hexMs;
+              const { across } = legOf(step!.path, shareOf(step!, wait, at));
+              return across + Math.max(0, across - (legs - 1));
+            };
+            const goes = progress;
+            progress = clock < over ? (clock - sets) / (over - sets) * FOLDS_IN
+              : clock < from ? FOLDS_IN + (marched(clock) - marched(over)) / (marched(from) - marched(over) || 1) * (total - 2 * FOLDS_IN)
+              : total - FOLDS_IN * clamp((up - clock) / long);
+            heavy.rises = { ms: up - clock, long, folded: clamp(Math.min(progress, total - progress) / FOLDS_IN), walked: progress, legs: total };
+            ahead = goes - progress;
           }
           const covered = m.road === road ? Math.max(0, leg.done - m.done) : leg.done;
           m.rolled += covered;
           if (heavy) heavy.since += covered;
           m.done = leg.done;
         } else if (heavy?.rises && !fighting && !fallen && spent < heavy.rises.ms) {
-          const { long, legs } = heavy.rises, ms = heavy.rises.ms - spent;
-          heavy.rises = { ms, long, legs };
+          // Cut off on its way, it comes up from where it was.
+          const { long, folded, walked } = heavy.rises, ms = Math.min(heavy.rises.ms - spent, long * folded);
+          // Its feet go on from there too: only one that had the time to arrive, to the millisecond, has walked the whole way.
+          const legs = heavy.rises.ms - spent <= long + 1 ? heavy.rises.legs : Math.min(heavy.rises.legs, walked + FOLDS_IN * folded);
           clip = Clip.Walk;
           total = legs;
-          progress = legs - BENDS_IN * ms / long;
+          progress = legs - FOLDS_IN * ms / long;
+          heavy.rises = { ms, long, folded: ms / long, walked: progress, legs };
+          // It stands already.
+          ahead = total - progress;
         } else if (heavy) heavy.rises = undefined;
         // How it goes over the ground, taken up by its body at once and by the rest of it later: between the two it leans.
         const sway = { x: 0, y: 0 }, bends = carried(u.kind as UnitKind), gone = bends && leg && !fighting ? { x: leg.a.x + (leg.b.x - leg.a.x) * leg.share, y: leg.a.y + (leg.b.y - leg.a.y) * leg.share } : undefined;
@@ -1047,7 +1072,7 @@ export function unitPoser() {
         const lean = leaning(own, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         rows.push(index, home, x, y, heavy ? short(heavy.way) : m.facing, heavy ? Number(m.turn > 0 || m.watch !== undefined) : smooth(m.turn),
-          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
+          clip, clip === Clip.Walk ? progress : clamp(progress), total, m.rolled, clip === Clip.Walk ? ahead : fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x, m.at.y + way.y, lean.x, lean.y);
         places.set(u.id, { x, y, home });
       });
       memory = next;

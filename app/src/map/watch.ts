@@ -1,7 +1,7 @@
 import { isBarbarian } from '../barbarians';
 import { unitClass } from '../data';
 import { atWar } from '../diplomacy';
-import { unmetPlayer } from '../empires';
+import { unmetSeats } from '../empires';
 import { distance } from '../hex';
 import type { Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { world } from './combatFx';
@@ -19,13 +19,12 @@ function toward(from: Hex, to: Hex): number {
   return Math.atan2(a.x - b.x, b.y - a.y);
 }
 
-/** Whether units of these two owners would fight, as far as this seat may know. */
-function hostile(view: PlayerView, a: number, b: number): boolean {
-  if (a === b || !atWar(view, b, a)) return false;
+/** Whether units of these two owners would fight, as far as this seat may know: an empire in `unmet` shows neither its wars nor its people. */
+function hostile(view: PlayerView, unmet: ReadonlySet<number>, a: number, b: number): boolean {
+  if (a === b || unmet.has(a) || unmet.has(b) || !atWar(view, b, a)) return false;
   // Barbarians and the Celts leave each other alone.
-  if (isBarbarian(a) || isBarbarian(b)) return view.players.find(p => p.id === (isBarbarian(a) ? b : a))?.faction !== 'Celts';
-  // A war between others shows only once this seat has met both.
-  return a === view.me || b === view.me || !unmetPlayer(view, a) && !unmetPlayer(view, b);
+  const celts = [a, b].some(id => view.players.find(p => p.id === id)?.faction === 'Celts');
+  return !(celts && (isBarbarian(a) || isBarbarian(b)) && !view.rule_experiments?.faction_rules_off?.includes('celts_barbarian_peace'));
 }
 
 /** Of the nearest foes, those who can fight, and of these the one in the middle. */
@@ -42,11 +41,13 @@ const known = new WeakMap<PlayerView, ReadonlyMap<number, number>>();
 export function watches(view: PlayerView): ReadonlyMap<number, number> {
   const before = known.get(view);
   if (before) return before;
-  const out = new Map<number, number>(), wars = new Map<string, boolean>();
+  const out = new Map<number, number>(), wars = new Map<number, boolean>();
+  // A save with the old permanent War has no record of who has met.
+  const unmet: ReadonlySet<number> = view.diplomacy?.legacy ? new Set() : unmetSeats(view);
   const fights = (a: number, b: number) => {
-    const key = `${a},${b}`;
+    const key = a * 256 + b;
     let war = wars.get(key);
-    if (war === undefined) wars.set(key, war = hostile(view, a, b));
+    if (war === undefined) wars.set(key, war = hostile(view, unmet, a, b));
     return war;
   };
   const foes: Foe[] = [
@@ -54,15 +55,15 @@ export function watches(view: PlayerView): ReadonlyMap<number, number> {
     ...view.cities.map(c => ({ pos: c.pos, owner: c.owner, fights: true })),
   ];
   const facing = (u: UnitView): number | undefined => {
-    let least = FRONT + 1, nearest: Foe[] = [];
+    let least = FRONT, nearest: Foe[] = [];
     if (u.military) for (const f of foes) {
       const far = distance(u.pos, f.pos);
-      if (!far || far > least || far > FRONT || !fights(u.owner, f.owner)) continue;
+      if (!far || far > least || !fights(u.owner, f.owner)) continue;
       if (far < least) { least = far; nearest = []; }
       nearest.push(f);
     }
-    const next = [...u.path ?? [], ...u.goto ? [u.goto] : []].find(h => distance(u.pos, h) > 0);
-    if (next && least > NEAR) return toward(u.pos, next);
+    const next = u.path?.find(h => distance(u.pos, h) > 0) ?? (u.goto && distance(u.pos, u.goto) > 0 ? u.goto : undefined);
+    if (next && (!nearest.length || least > NEAR)) return toward(u.pos, next);
     return nearest.length ? pick(u.pos, nearest) : undefined;
   };
   for (const u of view.units) {

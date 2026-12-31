@@ -98,6 +98,32 @@ for (const kind of ['Spearman', 'Tank']) it(`stands a ${kind} toward its enemy a
   expect(Math.cos(show(east, true).facing - way(70, 71))).toBeCloseTo(1, 4);
 });
 
+it('does not give away who an unmet empire is by how it treats barbarians', () => {
+  const units = [unit(1, 1, 70), unit(2, 2, 74), unit(3, BARBARIAN, 72)];
+  const seen = watches(view(units, { diplomacy: { met: [0], relations: [] } }));
+  expect(seen.size).toBe(0);
+  // Once the game is over every empire is named.
+  expect(of(view(units, { finished: true, diplomacy: { met: [0], relations: [] } }))).toBeCloseTo(way(70, 72));
+});
+
+it('has the Celts fight barbarians where that rule is off', () => {
+  expect(of(view([unit(1, 2, 70), unit(2, BARBARIAN, 71)], { rule_experiments: { faction_rules_off: ['celts_barbarian_peace'] } }))).toBeCloseTo(way(70, 71));
+});
+
+it('knows every War in a save from before treaties, and leaves allies and teammates be', () => {
+  const units = [unit(1, 1, 70), unit(2, 2, 71)];
+  for (const diplomacy of [undefined, { legacy: true, met: [], relations: [] }]) expect(of(view(units, { diplomacy }))).toBeCloseTo(way(70, 71));
+  expect(watches(view(units, { diplomacy: { met: [0, 1, 2], relations: [{ ...war(1, 2), state: 'Alliance' }] } })).size).toBe(0);
+  const team = [{ id: 0, team: 0, faction: 'Rome' }, { id: 1, team: 0, faction: 'Mongols' }, { id: 2, team: 2, faction: 'Celts' }];
+  expect(watches(view([unit(1, 0, 70), unit(2, 1, 71)], { players: team })).size).toBe(0);
+  expect(of(view(units, { players: team, diplomacy: { met: [0, 2], relations: [war(0, 2)] } }))).toBeCloseTo(way(70, 71));
+});
+
+it('leaves aircraft to their own drawing, and does not turn anyone toward the hex it stands on', () => {
+  expect(of(view([unit(1, 0, 70, { kind: 'Fighter' } as Partial<UnitView>), unit(2, 1, 71)]))).toBeUndefined();
+  expect(of(view([unit(1, 0, 70, { goto: hex(70) } as Partial<UnitView>)]))).toBeUndefined();
+});
+
 describe('while a turn plays', () => {
   const plan = (more: Partial<CombatPlan>) => ({ seat: 0, turn: 4, volley: 0, stepMs: SOLID_PACE.step, solid: true, total: 5000, shots: [], clashes: [], deaths: [], ghosts: new Map(),
     captures: [], loots: [], intercepts: [], wallBars: new Map(), breaches: [], moves: new Map(), cueDelay: new Map(), hp: new Map(), ...more }) as unknown as CombatPlan;
@@ -143,5 +169,30 @@ describe('while a turn plays', () => {
     stopped.forEach((f, i) => { if (i) expect(f.by).toBeLessThanOrEqual(stopped[i - 1]!.by + 1e-6); });
     expect(stopped.at(-1)!.by).toBeLessThan(1e-3);
     expect(stopped.at(-1)!.turned).toBe(1);
+  });
+
+  for (const kind of ['Spearman', 'Tank'] as const) for (const met of [true, false]) it(`keeps a ${kind} ${met ? 'at War' : 'new to the War'} the way it marched until its fight`, () => {
+    // It comes from the south-west to stand beside an enemy in the east, who strikes it well after it has stopped.
+    const enemy = unit(2, 1, 71, { kind }), before = view([unit(1, 0, 69, { kind }), enemy], met ? {} : { diplomacy: { met: [0, 1, 2], relations: [] } });
+    const after = view([unit(1, 0, 70, { kind }), enemy]);
+    const p = plan({
+      moves: new Map([[1, [{ path: [69, 70].map(i => world(hex(i))), from: world(hex(69)), to: world(hex(70)), t0: 0, t1: 600 }]]]) as unknown as CombatPlan['moves'],
+      clashes: [{ ...clash, attacker: 2, defender: 1, from: world(hex(71)), to: world(hex(70)), t: 3000 }] as unknown as CombatPlan['clashes'],
+    });
+    for (const f of film(before, after, p, 1, way(70, 71)).filter(f => f.t > 600)) {
+      expect(f.by).toBeLessThan(0.02);
+      expect(f.turned).toBe(1);
+    }
+  });
+
+  for (const kind of ['Spearman', 'Tank'] as const) it(`never turns a ${kind} about between a march and a later one`, () => {
+    // North-east, a long rest, then east. The enemy it ends up watching is in the west.
+    const before = view([unit(1, 0, 86, { kind }), unit(2, 1, 89)]), after = view([unit(1, 0, 71, { kind }), unit(2, 1, 69)]);
+    const leg = (a: number, b: number, t0: number) => ({ path: [a, b].map(i => world(hex(i))), from: world(hex(a)), to: world(hex(b)), t0, t1: t0 + 600 });
+    const p = plan({ moves: new Map([[1, [leg(86, 70, 0), leg(70, 71, 3000)]]]) as unknown as CombatPlan['moves'] });
+    const seen = film(before, after, p, 1, way(86, 70)), rest = seen.filter(f => f.t > 616 && f.t < 2990);
+    for (const f of rest) { expect(Math.abs(f.by - rest[0]!.by)).toBeLessThan(0.02); expect(f.by).toBeLessThan(0.2); }
+    const last = film(before, after, p, 1, way(71, 69)).at(-1)!;
+    expect(last.by).toBeLessThan(1e-3);
   });
 });

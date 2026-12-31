@@ -10,9 +10,9 @@
 4. The player, as before, if there is none of these. At Peace the painted side shows.
 
 - Civilians only look along their route.
-- Rival units follow the same rules, but only toward what your seat can see. A rival never turns toward a unit hidden from you. Two rivals you have not both met do not show that they are at War.
+- Rival units follow the same rules, but only toward what your seat can see. A rival never turns toward a unit hidden from you. An empire you have not met shows neither its Wars nor who it is: its units do not turn to other empires or to barbarians.
 - Barbarians and the Celts ignore each other, as in the rules.
-- While a turn plays, a unit keeps looking where it looked until its own moves and fights are over. Then it turns once, over about half a second. With reduced motion it is simply drawn the new way.
+- While a turn plays, a unit keeps looking where it looked until its own moves and fights are over. Between two of them it stays as the first one left it. Then it turns once, over about half a second. With reduced motion it is simply drawn the new way.
 
 **Why 3 and 8.** The maintainer asked for "immediately adjacent", then "a couple spaces away", then "the front that you're going towards", and left the distances to the lead. Farther than 8 tiles, a garrison deep at home would turn for a war it has no part in.
 
