@@ -43,7 +43,7 @@ export function useChangeTerms(reading: boolean) {
   useLayoutEffect(() => {
     if (!changing || !pressed.current) return;
     pressed.current = false;
-    document.querySelector<HTMLElement>('dialog.nt .nt-deal :is(.nt-pact, .nt-halves button, .nt-halves input):not([disabled])')?.focus({ preventScroll: true });
+    document.querySelector<HTMLElement>('dialog.nt .nt-pacts button:not([disabled]), dialog.nt .nt-halves button:not([disabled]), dialog.nt .nt-halves input:not([disabled])')?.focus({ preventScroll: true });
   }, [changing]);
   return { changing, change: () => { pressed.current = true; setChanging(true); }, stop: () => setChanging(false) };
 }

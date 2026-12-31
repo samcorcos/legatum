@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { deliberateClicks } from '../test/deliberateClicks';
 import { FixtureClient } from '../test/fixtureEngine';
 import { meetAll, spawnUnit } from '../test/fixtureEngine';
 import { fromOffset } from '../hex';
@@ -30,6 +31,7 @@ function show(view: PlayerView, extra: Partial<ReturnType<typeof useGame.getStat
 const audit = (label: string) => { const blocks = htmlBlocks(container.innerHTML); return [...auditBlocks(label, blocks), ...auditCopy(label, blocks)]; };
 
 it('the diplomacy panel reads cleanly with offers pending, at war, and with an Alliance that carries it into a war', async () => {
+  deliberateClicks();
   const hits: string[] = [];
 
   client = new FixtureClient();

@@ -411,7 +411,7 @@ it.each([
   openTerms();
   expect(text()).toMatch(/You could/);
   expect($('answer-change')).toBeNull();
-  expect(host.querySelector('.nt-deal')!.contains(document.activeElement)).toBe(true);
+  expect(document.activeElement!.matches('.nt-pacts button, .nt-halves button, .nt-halves input')).toBe(true);
   // Nothing has changed yet, so their offer can still be accepted.
   expect($('answer-accept')).not.toBeNull();
   expect(shown()).toEqual(theirs);
