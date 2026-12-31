@@ -162,16 +162,19 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
       await shot(page, size, name);
       await parkMouse(page);
     };
+    await selectThing(page, 'city', noOffice);
     await growthTip('Research Currency to unlock the Revenue Office.', '19-starving-tooltip-locked');
     // It runs the Food project: no build is named, since a build would stop it.
     const project = panel.locator('.production-choice[data-item="p:Food"] button').first();
     await project.scrollIntoViewIfNeeded();
     await project.click();
     await selectThing(page, 'city', noOffice);
+    await growthTip('It is already running the Food project.', '20-starving-tooltip-food-project');
+    // A card with nothing to click waits until the city is closed.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     await expect(card).toContainText('It is already running the Food project.');
     await parkMouse(page);
-    await shot(page, size, '20-advisor-food-project');
-    await growthTip('It is already running the Food project.', '21-starving-tooltip-food-project');
+    await shot(page, size, '21-advisor-food-project');
   });
 
   test('an Office close to the capital has no corruption to halve', async ({ page }) => {

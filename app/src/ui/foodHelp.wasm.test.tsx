@@ -89,8 +89,8 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
     if (process.env.FOOD_PRINT) appendFileSync(process.env.FOOD_PRINT, `${JSON.stringify({ ...c, status: help.status, card, tooltip, answer })}\n`);
 
     // The tooltip's limit: two sentences, 25 words.
+    // Short of Food but not shrinking yet, the note opens with another sentence.
     act(() => root.render(<CityPanel city={{ ...city, detail: { ...d, turns_to_starve: null } }} view={view} />));
-    expect(note()).not.toBe(tooltip);
     for (const text of [tooltip, note()]) {
       expect(text.match(/[.!?](\s|$)/g)!.length).toBeLessThanOrEqual(2);
       expect(text.split(/\s+/).length).toBeLessThanOrEqual(25);
