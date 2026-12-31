@@ -664,8 +664,14 @@ fn small_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
 }
 
 /// The same without a single model.
-fn bare_board(gpu: &Gpu, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
+fn bare_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
     let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    // As the page does.
+    board.warm(&gpu.device, &gpu.queue);
+    lay(gpu, board, land, shore)
+}
+
+fn lay(gpu: &Gpu, mut board: Board, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
     gpu.grounds(&mut board);
     board.update(&gpu.device, land).unwrap();
     board
@@ -2135,11 +2141,22 @@ fn giving(
     people: Option<&str>,
     edit: &dyn Fn(&mut serde_json::Value),
 ) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
+    numbered(gpu, 1, kind, people, edit)
+}
+
+/// The same for the unit of this number.
+fn numbered(
+    gpu: &Gpu,
+    id: u32,
+    kind: &str,
+    people: Option<&str>,
+    edit: &dyn Fn(&mut serde_json::Value),
+) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
+    let units = serde_json::json!([0, [{"id": id, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
         "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     let wanted = board.packs_wanted();
@@ -2199,9 +2216,41 @@ fn a_horse_goes_a_whole_round_to_a_hex() {
     assert!(half > 3000 && next * 20 < half, "{half} {next}");
 }
 
-/// People, a vehicle and an aircraft go the way they are pushed, and the stone under them stays where it is.
+/// Two of a kind that set off together stand alike at both ends of the way, and lift different feet in between.
 #[test]
-fn a_struck_piece_leans_off_its_stone() {
+fn two_of_a_kind_never_march_in_step() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, people) in [
+        ("Spearman", None),
+        ("Settler", None),
+        ("Horseman", None),
+        ("Cavalry", None),
+        ("Archer", Some("Egypt")),
+        ("Knight", Some("India")),
+        ("FieldCannon", None),
+    ] {
+        let mut two = [1, 2].map(|id| numbered(&gpu, id, kind, people, &|_| {}));
+        // On a stopped clock nobody breathes, which each does in his own time too.
+        let mut apart = |share: f32| {
+            let [a, b] = two.each_mut().map(|draw| draw(0., 1., 2. * share, 0., 2.));
+            a.pixels()
+                .zip(b.pixels())
+                .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24))
+                .count()
+        };
+        assert_eq!([0., 1.].map(&mut apart), [0, 0], "{kind}");
+        for share in [0.25, 0.4, 0.5, 0.7] {
+            let off = apart(share);
+            assert!(off > 100, "{kind}: {off} pixels at {share} of the way");
+        }
+    }
+}
+
+/// People, a vehicle and an aircraft go the way they are pushed, and the ring under them stays where it is.
+#[test]
+fn a_struck_piece_leans_and_its_ring_does_not() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -2230,7 +2279,7 @@ fn a_struck_piece_leans_off_its_stone() {
         };
         let [e, w] = [&east, &west].map(across);
         assert!(w.0 + w.1 + 4 < e.0 + e.1, "{kind}: {e:?} {w:?}");
-        // Its owner's colour is on the rim of the stone. Nothing of the piece covers that on its left.
+        // Its owner's colour is in the ring. Nothing of the piece covers that on its left.
         let rim = |a: &image::RgbaImage| {
             let blue = |x: u32, y: u32| {
                 let p = a.get_pixel(x, y);
@@ -2340,8 +2389,8 @@ const FACINGS: [(f32, f32); 6] = [
     (-150., 0.),
 ];
 
-/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
-/// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
+/// Whatever goes fades whole over the land behind it: an aircraft in the air, and one who fell. Half
+/// gone every part of it shows by half, so that no leg or shield outlasts the rest, and gone it leaves nothing.
 #[test]
 fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
@@ -2405,40 +2454,85 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
-/// Only the land shows through what fades, never a part of it that the nearer parts hide. Drawn for two owners, a piece looks the
-/// same wherever its solid self hides the owner's colour. An aircraft in the air has none of that colour: it is on its stone.
+/// Whose a unit is shows on the ground round it, and only there. The ring has gone by the time a lost unit lies on the ground.
+#[test]
+fn a_unit_stands_in_a_ring_of_its_owners_colour() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for kind in ["Spearman", "Horseman", "Tank", "JetBomber"] {
+        let owned = |clip: f32| {
+            let [one, two] = [TEAL, [230, 60, 30, 255]]
+                .map(|color| going(&gpu, kind, color, clip, AHEAD, true)(0.));
+            let apart = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+                (0..3).any(|k| a[k].abs_diff(b[k]) > 60)
+            };
+            one.pixels().zip(two.pixels()).filter(apart).count()
+        };
+        let [stands, lies] = [0., 4.].map(owned);
+        eprintln!("drew a {kind}: the owner's colour in {stands} places, and in {lies} once lost");
+        assert!(stands > 1000 && lies == 0, "{kind}: {stands} {lies}");
+    }
+}
+
+/// Only the land shows through what fades, never a part that the nearer parts hide. Parts of one figure all look alike, so this
+/// puts a second one of its kind on the same spot, turned another way: he adds nothing where the first covers him.
 #[test]
 fn what_fades_still_hides_its_own_parts() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let mut wrong = vec![];
-    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
-        let [one, two] = [TEAL, [230, 60, 30, 255]]
-            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., AHEAD, true)));
-        let apart = |k: usize, x, y| {
-            let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
+    for kind in ["Horseman", "Tank", "MechanisedInfantry"] {
+        let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
+        let mut board = small_board(&gpu, &land.to_string(), shore);
+        board.without_contact_shade();
+        let unit = |id| serde_json::json!({"id": id, "kind": kind, "color": TEAL});
+        let units = serde_json::json!([0, [unit(1), unit(2)]]);
+        board.update_units(&units.to_string()).unwrap();
+        gpu.packs(&mut board);
+        let home = SIZE[0] * 4 + 5;
+        let [x, y] = middle(home);
+        board
+            .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+            .unwrap();
+        // Both have fallen, so that no ring is left round them. The one behind is drawn first, when nothing covers him yet.
+        let mut draw = |who: &[f32], gone: f32| {
+            let rows: Vec<f32> = (who.iter())
+                .flat_map(|&k| {
+                    let (home, turn) = (home as f32, 1.2 * k);
+                    [
+                        k, home, x, y, turn, 1., 4., 1., 0., 0., gone, x, y, x, y, 0., 0.,
+                    ]
+                })
+                .collect();
+            assert_eq!(board.pose_units(&rows).len(), who.len());
+            gpu.picture_at(&mut board, [320, 240], 0.)
+        };
+        let [none, rear, near, both] = [&[][..], &[1.], &[0.], &[1., 0.]].map(|who| draw(who, 0.));
+        let apart = |a: &image::RgbaImage, b: &image::RgbaImage, x, y| {
+            let [a, b] = [a, b].map(|shot| shot.get_pixel(x, y).0);
             (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
         };
-        let (mut owned, mut leaks) = (0, [0; 3]);
-        for (x, y, land) in one[0].enumerate_pixels() {
-            if land == one[1].get_pixel(x, y) || apart(0, x, y) > 0 {
-                continue;
-            }
-            match apart(1, x, y) {
-                0 => {
-                    for (k, leak) in leaks.iter_mut().enumerate() {
-                        *leak += usize::from(apart(k + 2, x, y) > 4);
-                    }
-                }
-                61.. => owned += 1,
-                _ => {}
-            }
-        }
+        let hidden: Vec<_> = none
+            .enumerate_pixels()
+            .map(|(x, y, _)| (x, y))
+            .filter(|&(x, y)| apart(&none, &rear, x, y) > 30 && apart(&none, &near, x, y) > 8)
+            .filter(|&(x, y)| apart(&near, &both, x, y) == 0)
+            .collect();
+        let leaks = [0.5, 0.7, 0.9].map(|gone| {
+            let [near, both] = [&[0.][..], &[1., 0.]].map(|who| draw(who, gone));
+            let through = |&&(x, y): &&(u32, u32)| apart(&near, &both, x, y) > 4;
+            hidden.iter().filter(through).count()
+        });
         eprintln!(
-            "drew a {kind}: the owner's colour in {owned} places, and through it in {leaks:?} at half, 0.7 and 0.9 gone"
+            "drew a {kind} over another: {} places hidden, seen through it in {leaks:?} at half, 0.7 and 0.9 gone",
+            hidden.len()
         );
-        if owned < 200 || leaks.iter().any(|&n| n > 20) {
+        // A few at the edges are only partly covered.
+        if hidden.len() < 200 || leaks.iter().any(|&n| n > hidden.len() / 200) {
             wrong.push(kind);
         }
     }
@@ -4345,6 +4439,15 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     for era in [0, 4, 6, 8] {
         let mut board = open(true);
         assert!(!board.packs_wanted().contains(&"caravans".to_string()));
+        let row = serde_json::json!([0, [{"path": path, "load": 40, "era": era}]]);
+        board.update_caravans(&row.to_string()).unwrap();
+        gpu.install(&mut board, &["caravans".to_string()]);
+        assert!(
+            shot(&mut board, 1.) == empty,
+            "no gateways yet, so nobody shows"
+        );
+        assert_eq!(board.ambient(), 0);
+        shot(&mut board, 0.);
         send(&mut board, 40, era);
         let still = shot(&mut board, 0.);
         assert_eq!(board.ambient(), 0, "a stopped clock asks for no frames");
@@ -4376,13 +4479,19 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     // goods come back to a road that had none.
     let mut board = open(true);
     let mut now = 0.;
-    for _ in 0..2 {
+    for again in [false, true] {
         board.update_caravans("[0, []]").unwrap();
         shot(&mut board, now + 0.1);
         assert_eq!(board.ambient(), 0);
-        let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 8}]]);
+        // So short a road is empty for a while between two.
+        let row = serde_json::json!([0, [{"path": path[..2], "load": 1, "era": 8}]]);
         board.update_caravans(&row.to_string()).unwrap();
-        gpu.install(&mut board, &["caravans".to_string()]);
+        let gates = "caravan-gates".to_string();
+        // Once here, they stay.
+        assert_eq!(board.packs_wanted().contains(&gates), !again);
+        if !again {
+            gpu.install(&mut board, &["caravans".to_string(), gates]);
+        }
         let (mut waited, mut came) = (false, false);
         let until = now + 70.;
         while now < until && !(waited && came) {
@@ -4412,6 +4521,57 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         .count();
     assert_eq!(differ, 0, "caravans in the fog");
     assert_eq!(goods.1, bare.1, "frames for caravans nobody sees");
+}
+
+/// A new bridge moves a gateway, and the houses under it, in the frame that first shows the bridge.
+#[test]
+fn a_gateway_gives_way_to_a_bridge_at_once() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let from = 4 * SIZE[0] + 3;
+    let path: Vec<i32> = (from..from + 4).collect();
+    let land = |river: bool| {
+        let edges = |t: i32| u8::from(river && t == from) | u8::from(river && t == from + 1) << 3;
+        let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+            .map(|t| ("Plains", true, edges(t)))
+            .collect();
+        serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles}).to_string()
+    };
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let [x, y] = middle(from);
+    let bank = x + 31.176_915;
+    let texel = |i: u32| {
+        let inside = 1.8 - (2. * (i % size[0]) as f32 + 1. - 31.176_915 - bank).abs();
+        [248, (128. + 16. * inside).clamp(0., 255.) as u8, 90, 58]
+    };
+    let texels: Vec<u8> = (0..size[0] * size[1]).flat_map(texel).collect();
+    let mut board = bare_board(&gpu, &land(false), (size, texels));
+    let mut roads = vec![0u8; (SIZE[0] * SIZE[1]) as usize];
+    for &t in &path {
+        roads[t as usize] = u8::from(t < from + 3) | u8::from(t > from) << 3;
+    }
+    board.update_roads(&roads).unwrap();
+    let towns = [from, from + 3].map(|t| serde_json::json!([t, 7, 1, 1, "Rome", 0, 0, 0]));
+    board
+        .update_cities(&serde_json::json!([0, towns]).to_string())
+        .unwrap();
+    let row = serde_json::json!([0, [{"path": path, "load": 1, "era": 3}]]);
+    board.update_caravans(&row.to_string()).unwrap();
+    gpu.packs(&mut board);
+    board
+        .set_view([x + 20., y], 4., 50., 0., [720., 450.])
+        .unwrap();
+    let shot = |board: &mut Board| gpu.picture_at(board, [720, 450], 0.);
+    let before = shot(&mut board);
+    assert!(shot(&mut board) == before);
+    board.update(&gpu.device, &land(true)).unwrap();
+    let bridge = shot(&mut board);
+    assert!(bridge != before, "no bridge");
+    assert!(shot(&mut board) == bridge, "the gateway came a frame late");
 }
 
 #[test]
@@ -5060,7 +5220,7 @@ fn mineral_deposit_beside_unknown_land_fades_into_fog() {
 }
 
 /// On flat land with a widest-base unit (`Tank`, base radius 20) standing on every mineral tile,
-/// outcrops stay visible beside the base and never pierce the stone base disc.
+/// outcrops stay visible beside it and never come up under it.
 #[test]
 fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
     let Some(gpu) = gpu() else {
@@ -5152,8 +5312,8 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
     };
     for &(tile, kind) in &resources {
         let [mx, my] = middle(tile);
-        let center_p = across.project_point3(glam::vec3(mx, my, 2.772));
-        let edge_p = across.project_point3(glam::vec3(mx + 19.0, my, 2.772));
+        let center_p = across.project_point3(glam::vec3(mx, my, 0.));
+        let edge_p = across.project_point3(glam::vec3(mx + 19.0, my, 0.));
         let cx = (0.5 + 0.5 * center_p.x) * 1440. - 0.5;
         let cy = (0.5 - 0.5 * center_p.y) * 900. - 0.5;
         let base_px = ((0.5 + 0.5 * edge_p.x) * 1440. - 0.5 - cx).abs();
@@ -5177,8 +5337,13 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
                     *img_deposits.get_pixel(u, v),
                     14,
                 ) {
+                    // Its shadow may fall there, which only darkens the ground.
+                    let [a, b] =
+                        [&img_plain, &img_deposits].map(|a| a.get_pixel(u, v).0.map(f32::from));
+                    let light = (b[0] + b[1] + b[2]) / (a[0] + a[1] + a[2]).max(1.);
+                    let shadow = light < 1. && (0..3).all(|k| (b[k] - light * a[k]).abs() < 14.);
                     if d < base_px - 2.0 {
-                        inside_base_diff += 1;
+                        inside_base_diff += usize::from(!shadow);
                     } else {
                         outside_diff += 1;
                     }
@@ -5191,7 +5356,7 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
         );
         assert_eq!(
             inside_base_diff, 0,
-            "{kind} (tile {tile}) outcrop pierced Tank base disc: {inside_base_diff} changed pixels inside base"
+            "{kind} (tile {tile}) outcrop came up under the Tank: {inside_base_diff} changed pixels inside its ring"
         );
     }
 }
@@ -5367,7 +5532,10 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         .unwrap();
     let fast_img = gpu.picture(&mut via_paint_ground, size);
 
-    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    // Its shaders have not been used ahead of the first frame either.
+    let cold = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let mut via_full_draw = lay(&gpu, cold, &packet, (tile_grid, dry));
+    gpu.packs(&mut via_full_draw);
     via_full_draw
         .set_view(aim, 1.4, 50., 0., [360., 225.])
         .unwrap();

@@ -6,6 +6,7 @@ fn impose(s: &GameState, to: PlayerId, cities: &[CityId]) -> Order {
         to: s.team_of(to),
         cities: cities.to_vec(),
         impose: true,
+        concession: None,
     }
 }
 
@@ -87,11 +88,7 @@ fn an_empire_with_no_free_city_cannot_refuse() {
         w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
         [(B, None), (A, None), (A, None), (B, None)]
     );
-    assert_eq!(
-        limited_wars::conquest_points(&s, s.team_of(A)),
-        2,
-        "counted once"
-    );
+    assert_eq!(usual(&s, s.team_of(A)), 800, "counted once");
     let settled = events
         .iter()
         .filter(|e| matches!(e, Event::WarSettled { .. }));
@@ -310,25 +307,6 @@ fn an_ordinary_offer_still_waits_for_an_answer() {
     assert!(at_war(&s, A, B) && imposed(&events) == 0);
 }
 
-#[test]
-fn the_last_turn_is_not_too_late_and_the_clock_adds_nothing() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[]);
-    let (s, _) = turn(&s, &[]);
-    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
-    refused(&s, A, proposes(&s, B, &[]));
-    let (s, events) = turn(&s, &[(A, impose(&s, B, &w.b[1..2]))]);
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 1);
-    assert_eq!(owner(&s, w.b[0]), (B, None));
-    assert_eq!(
-        events
-            .iter()
-            .filter(|e| matches!(e, Event::PeaceEstablished { .. }))
-            .count(),
-        1
-    );
-}
-
 /// A garrison killed and not replaced frees its city before the terms are read (rules 198).
 #[test]
 fn a_slain_garrison_stops_it() {
@@ -348,26 +326,6 @@ fn a_slain_garrison_stops_it() {
     assert!(at_war(&s, A, B) && lapsed(&events, A) && imposed(&events) == 0);
 }
 
-/// Terms stopped on the War's last turn leave the deadline to end it, with the deadline's own terms.
-#[test]
-fn stopped_on_the_last_turn_the_deadline_still_brings_peace() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[]);
-    let (s, _) = turn(&s, &[]);
-    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
-    let back = w.b[1];
-    let order = [(A, impose(&s, B, &w.b[2..3]))];
-    let (s, events) = after(&s, &order, |s| {
-        battle::capture_city(s, back, B, &mut Vec::new());
-    });
-    assert!(lapsed(&events, A) && imposed(&events) == 0);
-    assert!(!at_war(&s, A, B));
-    assert_eq!(
-        w.b.iter().map(|c| owner(&s, *c).0).collect::<Vec<_>>(),
-        [A, B, A, A]
-    );
-}
-
 #[test]
 fn a_victory_hold_on_either_side_forbids_it() {
     for holder in [A, B] {
@@ -381,13 +339,23 @@ fn a_victory_hold_on_either_side_forbids_it() {
     }
 }
 
+/// Terms are nobody's final blow. Byzantium without its capital ends like anyone else.
 #[test]
 fn keeping_every_city_ends_the_empire() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[(A, impose(&w.s, B, &w.b))]);
-    assert!(!s.player(B).alive);
-    assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 5);
+    for faction in [Faction::Germany, Faction::Byzantium] {
+        let mut w = beaten();
+        w.s.players[1].faction = faction;
+        let (s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b))]);
+        assert!(!s.player(B).alive);
+        assert!(w.b.iter().all(|c| owner(&s, *c) == (A, None)));
+        assert_eq!(usual(&s, s.team_of(A)), 2000);
+        assert_eq!(crate::event_visibility::final_blow(&events, B, false), None);
+        assert!(
+            !events
+                .iter()
+                .any(|e| matches!(e, Event::CapitalFell { .. }))
+        );
+    }
 }
 
 /// `WarFront::last_cities` names an empire exactly when taking every city on the table ends it.
@@ -468,30 +436,10 @@ fn an_ally_that_frees_a_city_stops_the_terms() {
             [(A, Some(B)), (B, None), (A, Some(B)), (A, Some(B))]
         );
         for p in [A, B, C] {
-            assert_eq!(limited_wars::conquest_points(&s, s.team_of(p)), 0);
+            assert_eq!(usual(&s, s.team_of(p)), 0);
         }
         assert!(!front(&s, A, B).impose);
     }
-}
-
-/// On the War's last turn the freed city is B's, and only the others are kept and counted.
-#[test]
-fn a_city_freed_on_the_last_turn_is_not_kept() {
-    let w = beaten();
-    let (s, _) = turn(&w.s, &[]);
-    let (mut s, _) = turn(&s, &[]);
-    assert_eq!(front(&s, A, B).ends_turn, Some(s.turn));
-    let walk = relief(&mut s, w.b[1]);
-    let (s, events) = turn(&s, &[(A, impose(&s, B, &w.b)), (C, walk)]);
-    assert!(lapsed(&events, A) && !at_war(&s, A, B) && s.player(B).alive);
-    assert_eq!(
-        w.b.iter().map(|c| owner(&s, *c)).collect::<Vec<_>>(),
-        [(A, None), (B, None), (A, None), (A, None)]
-    );
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(A)), 4);
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 0);
-    let at = s.cities[&w.b[1]].pos;
-    assert!(s.units_at(at).any(|u| u.owner == C), "the guard stays");
 }
 
 /// An ally's guns neither free an occupied city nor destroy it: they stop at its last population.
@@ -513,7 +461,7 @@ fn an_allys_guns_leave_its_last_population() {
     };
     let (s, _) = turn(&w.s, &[(C, shot)]);
     assert_eq!(s.cities[&city].population, 1);
-    assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 0);
+    assert_eq!(usual(&s, s.team_of(C)), 0);
 }
 
 /// An imposed Peace moves no units. Its truce comes first, and after it neither side can start the

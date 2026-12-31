@@ -96,7 +96,7 @@ The same setup and orders must yield the same state on every platform, native an
 - **Seeded RNG streams, one per purpose.** `crates/core/src/rng.rs` implements SplitMix64 and `Rng::derive(seed, &[turn, purpose, entity ids...])`. Each draw is a function of the game seed, the turn, a purpose constant (`MAPGEN`, `RUINS`, `AI`, `CITY_CAPTURE`, `BARBARIANS`, `OBJECTIVES` and others) and the entities involved, so the result never depends on the order in which systems call it. AI seats get their own seed from `brain_seed` in `session.rs`.
 - **No iteration-order dependence.** State uses ordered collections (`BTreeMap`, `BTreeSet`, and the flat `FlatMap` and `KindSet`) and sorted vectors. Ties break on ids or hex order, never on hash order.
 - **A canonical hash.** `GameState::hash` (`crates/core/src/state.rs`) is FNV-1a 64 over the state's JSON serialization. 64-bit seeds and hashes cross the JavaScript boundary as decimal strings (`crates/wasm/src/json.rs`).
-- **Hidden information stays hidden.** Clients and the brains of Easy, Normal and Hard seats receive a `PlayerView`, not the state. Every AI level makes the same decisions; Easy and Normal only handicap the empire (`crates/core/src/handicap.rs`). Two research tools read the true state and are listed under [AI layers](#ai-layers).
+- **Hidden information stays hidden.** Clients and the brains of Easy, Normal and Hard seats receive a `PlayerView`, not the state. Every AI level makes the same decisions; Easy and Normal only handicap AI empires and weaken barbarian units (`crates/core/src/handicap.rs`). Two research tools read the true state and are listed under [AI layers](#ai-layers).
 
 How the rules are enforced by tests:
 

@@ -65,7 +65,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('Claude 
       await route.fulfill({ headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' }, json: {
         answer: 'Build a Munitions Works in a city.', show: null, next: [] } });
     });
-    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'chat'));
+    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'kept'));
     const game = improvementCity();
     Object.assign(game.setup, { industry: true, rule_experiments: { ...game.setup.rule_experiments, industry: true } });
     await loadFixture(page, coreFixture(game), 12);
@@ -92,7 +92,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('Claude 
     let error: object = { error: 'answer', why: 'too long' };
     await page.route(url + '/**', (route) => route.fulfill({ status: 502, json: error,
       headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } }));
-    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'chat'));
+    await page.addInitScript(() => localStorage.setItem('legatum.askClaude', 'kept'));
     await loadFixture(page, coreFixture(improvementCity()), 12);
     await dismissCelebrations(page);
     await page.keyboard.press('Control+k');
@@ -128,7 +128,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe('Claude 
     await expect(page.getByText('including city names, units and Gold')).toBeVisible();
     await control.click();
     await page.screenshot({ path: `test-results/claude-settings-${width}.png` });
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('legatum.askClaude'))).toBe('chat');
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('legatum.askClaude'))).toBe('kept');
     const other = await context.newPage();
     await other.goto('/');
     await other.evaluate(() => localStorage.setItem('legatum.askClaude', 'off'));

@@ -358,6 +358,8 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-action-lines { flex-basis: 100%; margin: 2px 0 0; font-size: 13px; }
 .diplomacy-action-lines .for-you-line { margin: 2px 0; line-height: 1.4; }
 .diplomacy-panel .diplomacy-protected { font-weight: 600; }
+/* What a War costs each turn: its own line, easy to find. */
+.diplomacy-panel .diplomacy-weariness { display: flex; align-items: center; gap: 6px; margin: 4px 0; color: var(--bad); }
 /* A public betrayal record on the betrayer's row. */
 .diplomacy-panel .betrayal-line { margin: 2px 0 0; padding-left: 38px; font-size: 12px; line-height: 1.35; color: var(--bad); }
 

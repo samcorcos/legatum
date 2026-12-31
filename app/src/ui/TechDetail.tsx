@@ -19,7 +19,7 @@ import { WhereToBuild } from './WhereToBuild';
 /** India's city rules, said once above every unlock that adds yields. */
 export function IndiaForecastNote({ unlocks }: { unlocks: TechUnlock[] }) {
   if (!unlocks.some((unlock) => YIELD_KEYS.some((k) => unlock.yields[k]))) return null;
-  return <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. The city forecasts below include both.</p>;
+  return <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. A Revenue Office halves it in its city. The city forecasts below include both.</p>;
 }
 
 /** "Population 8 in 9 turns", or what stops it. */

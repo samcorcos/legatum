@@ -24,6 +24,16 @@ function city(s: MState, owner: number, col: number, row: number, name: string, 
   return c;
 }
 
+/** Sparta is at War with Byzantium and stands beside Constantinople, which one more attack takes. */
+export function besiegeConstantinople(fx: BuyCityState): number {
+  const r = fx.state.diplomacy!.relations.find((r) => r.a === Math.min(fx.byzantium, fx.seller) && r.b === Math.max(fx.byzantium, fx.seller))!;
+  Object.assign(r, { state: 'War', effective_turn: 10, version: 1, war_id: 1, declarers: [fx.seller] });
+  fx.state.diplomacy!.next_war_id = 2;
+  fx.state.cities.find((c) => c.id === fx.constantinople)!.hp = 1;
+  spawnUnit(fx.state, fx.seller, 'Spearman', fromOffset(4, 8), false);
+  return fx.state.units[fx.state.units.length - 1].id;
+}
+
 export function buyCityState(viewer: 'buyer' | 'seller'): BuyCityState {
   const factions: Faction[] = viewer === 'buyer' ? ['Byzantium', 'Sparta', 'India'] : ['Sparta', 'Byzantium', 'India'];
   const byzantium = factions.indexOf('Byzantium'), sparta = factions.indexOf('Sparta');

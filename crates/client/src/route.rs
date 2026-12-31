@@ -17,7 +17,7 @@ use crate::path::{
     route_around_friends,
 };
 use crate::plan::pending_unit_order;
-use crate::rel::{BorderSteps, at_war, can_enter, relation_with, team_of};
+use crate::rel::{BorderSteps, at_war, can_enter, guard_gives_way, relation_with, team_of};
 use legatum_core::diplomacy::RelationState;
 use legatum_core::forecast::{AttackMode, forecast_attack_mode};
 use legatum_core::view::{PlayerView, UnitView};
@@ -233,13 +233,16 @@ pub fn preview_route_with(
     {
         return RoutePreview::none();
     }
-    if view.units.iter().any(|other| {
-        other.id != mover.id
-            && other.military == mover.military
-            && other.pos == to
-            && team_of(view, other.owner).and_then(|t| relation_with(view, t))
-                == Some(RelationState::Alliance)
-    }) {
+    let guard_leaves = mover.military && guard_gives_way(view, to);
+    if !guard_leaves
+        && view.units.iter().any(|other| {
+            other.id != mover.id
+                && other.military == mover.military
+                && other.pos == to
+                && team_of(view, other.owner).and_then(|t| relation_with(view, t))
+                    == Some(RelationState::Alliance)
+        })
+    {
         return RoutePreview::none();
     }
     let border = BorderSteps::new(view, kind);
@@ -272,7 +275,9 @@ pub fn preview_route_with(
             hostiles.insert(u.pos);
             continue;
         }
-        if u.military != mover.military {
+        // An ally's guard that gives way at the destination stops nobody.
+        let gives_way = guard_leaves && u.pos == to && team_of(view, u.owner) != Some(view.team);
+        if u.military != mover.military || gives_way {
             continue;
         }
         let order = pending_unit_order(orders, u.id);

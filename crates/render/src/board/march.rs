@@ -258,6 +258,23 @@ pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     (0.0625 + 0.5 * steps * share, (255. * rest).round() as u8)
 }
 
+/// How far ahead in its march a unit always is, in rounds of the clip, so that those who set off together don't lift the same foot
+/// together. It never changes: a step is as long and as quick as ever, and only the blend at either end (`step`) sees another foot.
+///
+/// The step of a foot soldier looks the same again after half a round ([`Foot::twice`]), and he may be nearly anywhere in it: only from an
+/// eighth of a round to three sixteenths a blow that cuts his march short finds his feet too far from where he stands. Anyone else keeps
+/// within a quarter of a round: further on, the feet of a Settler or a Cavalry horse dart to their place at twice the speed as it sets
+/// off or stops.
+pub fn apart(id: u32, gait: Option<&Gait>) -> f32 {
+    // By the golden ratio, units trained one after another are never close.
+    let own = (f64::from(id) * 0.618_033_988_749_895).fract() as f32;
+    if gait.is_some_and(|g| g.feet.iter().any(|f| f.twice)) {
+        0.4375 * own + 0.1875
+    } else {
+        0.25 * own - 0.0625
+    }
+}
+
 // Legacy walks were authored with the legs planted as in the mesh. The pose
 // between orders can change independently of that walk.
 const PLANTED: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
@@ -315,6 +332,41 @@ mod tests {
                 assert_eq!(phase, 0.0625 + i as f32 / 8.);
             }
             assert_eq!(step(1., steps, 24), (0.0625 + steps / 2., 255));
+        }
+    }
+
+    /// How far apart two moments of a march are, where it looks the same again after a `round`.
+    fn between(a: f32, b: f32, round: f32) -> f32 {
+        let off = (a - b).rem_euclid(round);
+        off.min(round - off)
+    }
+
+    #[test]
+    fn units_that_march_together_are_never_in_step() {
+        let foot = |twice| Foot {
+            bones: vec![1],
+            lift: 0.,
+            swing: 0.25,
+            twice,
+        };
+        let gait = |twice| Gait {
+            cycles: 0.5,
+            passes: true,
+            feet: vec![foot(twice)],
+            wheels: vec![],
+            tracks: vec![],
+        };
+        for (gait, round) in [(Some(gait(true)), 0.5), (Some(gait(false)), 1.), (None, 1.)] {
+            let own = |id| apart(id, gait.as_ref());
+            for id in 0..2000 {
+                assert_eq!(own(id), own(id));
+                assert!(gait.as_ref().is_some_and(|g| g.feet[0].twice) || own(id).abs() < 0.1876);
+                // Five trained one after another, in any order side by side.
+                for next in id + 1..id + 5 {
+                    let off = between(own(id), own(next), round);
+                    assert!(off > 0.035, "{id} and {next}: {off}");
+                }
+            }
         }
     }
 
@@ -585,7 +637,7 @@ mod tests {
         type Part = (DMat3, DVec3);
         let mut pack = pack::Pack::read(&pack::files(name)).unwrap();
         let read = |what: &serde_json::Value| what.to_string();
-        let gait: Gait = serde_json::from_str(&read(&pack.manifest["gait"])).unwrap();
+        let gait: &Gait = &serde_json::from_str(&read(&pack.manifest["gait"])).unwrap();
         let [march, idle]: [Clip; 2] = ["march", "idle"]
             .map(|c| serde_json::from_str(&read(&pack.manifest["clips"][c])).unwrap());
         let b = pack.bend.as_mut().unwrap();
@@ -642,13 +694,16 @@ mod tests {
                     .collect();
                 assert!(!soles.is_empty(), "{name} foot {k}");
                 let standing = all[usize::from(idle.first)][k];
-                for end in [225., 250., 300., 375., 425.] {
+                let ends = [225., 250., 300., 375., 425.];
+                for (end, own) in (ends.into_iter())
+                    .flat_map(|end| (0..9).map(move |id| (end, apart(id, Some(gait)))))
+                {
                     for offset in 0..8 {
                         let mut last = standing;
                         for tick in 0..=14 {
                             let left = (tick as f32 - offset as f32 / 8.).max(0.) * 1000. / 30.;
                             let (phase, rest) = step((end - left).max(0.) / 500., 1., 0);
-                            let ([a, b], part) = march.at(phase);
+                            let ([a, b], part) = march.at(phase + own);
                             let weight = f64::from(close(rest, left)) / 255.;
                             let (a, b) = (all[usize::from(a)][k], all[usize::from(b)][k]);
                             let t = f64::from(part) / 255.;
@@ -661,7 +716,7 @@ mod tests {
                                     .distance(screen(now.0 * *p + now.1));
                                 assert!(
                                     px < 5.,
-                                    "{name} foot {k}, interrupted at {end} ms: {px} px"
+                                    "{name} foot {k}, interrupted at {end} ms, {own} ahead: {px} px"
                                 );
                             }
                             last = now;
@@ -691,18 +746,22 @@ mod tests {
 
         // All that a move draws: between two rows, and as he sets off and stops, from any moment of his standing.
         let mut drawn: Vec<Vec<Part>> = walk.to_vec();
-        for (steps, tick) in [1., 2.]
-            .map(|hexes| 2. * gait.cycles * hexes)
-            .into_iter()
-            .flat_map(|s| (0..=240).map(move |t| (s, t)))
+        let own = [1, 2, 8].map(|id| apart(id, Some(gait)));
+        let mut in_step = 0;
+        for (own, steps, tick) in ([0., own[0], own[1], own[2]].into_iter())
+            .flat_map(|own| [1., 2.].map(|hexes| (own, 2. * gait.cycles * hexes)))
+            .flat_map(|(own, steps)| (0..=240).map(move |tick| (own, steps, tick)))
         {
             let (phase, rest) = step(tick as f32 / 240., steps, 0);
-            let ([a, z], part) = march.at(phase);
+            let ([a, z], part) = march.at(phase + own);
             let on = f64::from(part) / 255.;
             let moving = mix(&all[usize::from(a)], &all[usize::from(z)], on);
             for stand in (0..idle.count).step_by(if rest > 0 { 6 } else { 24 }) {
                 let still = &all[usize::from(idle.first + stand)];
                 drawn.push(mix(&moving, still, f64::from(rest) / 255.));
+            }
+            if own == 0. {
+                in_step = drawn.len();
             }
         }
         // The gun's carriage and wheel come before its gunner's own bones.
@@ -731,10 +790,14 @@ mod tests {
             let most = drawn.iter().map(gap).fold(0., f64::max);
             assert!(most < 0.01, "{name}: his {what} parts by {most}");
         }
-        // Halfway between two turns a bone is a little short.
+        // Halfway between two turns a bone is a little short. The Settler rolls hers from heel to toe, so some moments of her walk lie
+        // further from how she stands. Seen for 60 ms as she sets off or stops, that is less than any horse's hoof loses (0.74).
+        let limit = if name == "unit-settler" { 0.85 } else { 0.95 };
         for k in gait.feet.iter().map(foot) {
-            let least = (drawn.iter().map(|r| r[k].0.determinant())).fold(1., f64::min);
-            assert!(least > 0.95, "{name}: foot {k} shrinks to {least}");
+            for (rows, limit) in [(&drawn[..in_step], 0.95), (&drawn[in_step..], limit)] {
+                let least = (rows.iter().map(|r| r[k].0.determinant())).fold(1., f64::min);
+                assert!(least > limit, "{name}: foot {k} shrinks to {least}");
+            }
         }
     }
 

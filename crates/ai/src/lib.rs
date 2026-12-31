@@ -73,6 +73,7 @@ pub mod op_ranker;
 pub mod operation;
 mod opportunity;
 mod params;
+pub mod payment;
 pub mod plan;
 mod production;
 mod provinces;
@@ -139,6 +140,8 @@ mod door_tests;
 #[cfg(test)]
 mod dual_tests;
 #[cfg(test)]
+mod fall_charge_tests;
+#[cfg(test)]
 mod fixture;
 #[cfg(test)]
 mod focus_tests;
@@ -150,6 +153,8 @@ mod hollow_tests;
 mod intel_tests;
 #[cfg(test)]
 mod market_tests;
+#[cfg(test)]
+mod payment_tests;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]
@@ -301,6 +306,19 @@ pub trait Brain: Send {
         None
     }
 
+    /// What this AI would pay `recipient` for the cities `offer`, without a payment yet, hands back to
+    /// it: each choice in `terms` it could sign, with the most Gold on top. Empty if it refuses the
+    /// cities themselves, `None` when it can't say.
+    fn payment_limits(
+        &self,
+        _view: &PlayerView,
+        _offer: &legatum_core::diplomacy::PeaceProposal,
+        _recipient: legatum_core::PlayerId,
+        _terms: &[Option<payment::Goods>],
+    ) -> Option<Vec<payment::GoldLimit>> {
+        None
+    }
+
     /// Read-only valuation query: exact Gold threshold at which this AI accepts an incoming
     /// `kind` offer from `from_team` (positive = proposer pays AI, negative = AI pays proposer).
     fn suggest_deal_gold(
@@ -370,13 +388,6 @@ pub trait Brain: Send {
         }
     }
 
-    /// Decision parameters and Hard-mode flag for goal actions in the shared `Brain::orders`
-    /// pipeline. Defaults to shared non-Hard defaults; wrapper brains override only where
-    /// difficulty-scoped goal actions are enabled.
-    fn goal_action_context(&self) -> (DecisionParams, bool) {
-        (DecisionParams::default(), false)
-    }
-
     /// Units protected by the active operational allocation for `view.turn`, honored by
     /// post-plan passes such as `goal_actions::retire_units`.
     fn protected_units(
@@ -392,13 +403,12 @@ pub trait Brain: Send {
         let full_view = view;
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
-        let (decisions, hard) = self.goal_action_context();
         let protected = self.protected_units(&view);
         goal_actions::with_goal_actions_for_difficulty(
             &view,
             &mut orders,
-            &decisions,
-            hard,
+            &DecisionParams::default(),
+            false,
             &protected,
         );
         self.add_air_orders(&view, &mut orders);
@@ -609,6 +619,8 @@ mod expansion_tests;
 mod faction_tests;
 #[cfg(test)]
 mod india_settler_tests;
+#[cfg(test)]
+mod settler_scout_tests;
 #[cfg(test)]
 mod spend_hoard_tests;
 

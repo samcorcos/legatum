@@ -40,10 +40,12 @@
 .siege-forecast-tip { display: block; }
 .siege-forecast { display: flex; align-items: flex-start; gap: 6px; color: var(--siege); font-weight: 700; font-size: 14px; line-height: 1.25; }
 .siege-forecast .icon { margin-top: 2px; flex: none; }
+.siege-stake { display: block; color: var(--ink); font-size: 13px; line-height: 1.3; }
 .siege-card.holding .siege-forecast, .siege-card.quiet .siege-forecast { color: var(--ink); }
 .siege-go { flex: none; min-height: 28px; padding: 3px 8px; border-color: var(--siege); font-weight: 700; white-space: nowrap; }
 .siege-rest { display: grid; border-bottom: 1px solid var(--rule-2); }
 .siege-row-tip { display: block; }
+.siege-more { display: none; }
 .siege-row {
   --siege: var(--bad);
   display: flex;
@@ -68,7 +70,7 @@
 .siege-row .siege-mark { width: 16px; height: 16px; box-shadow: none; }
 .siege-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .siege-row b { text-decoration: underline; text-underline-offset: 2px; }
-.siege-compact-tip, .siege-compact-facts, .siege-go-short, .siege-empire { display: none; }
+.siege-compact-tip, .siege-compact-facts, .siege-compact-army, .siege-go-short, .siege-empire { display: none; }
 
 /* At the 1000x600 laptop size the race panel needs four rows. Keep the deciding siege facts
    together in two compact lines so the goal action below the dock body remains visible.

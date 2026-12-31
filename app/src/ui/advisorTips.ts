@@ -32,7 +32,7 @@ import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
 import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
-import { allDone, cityOf, deedsLeft, missionAt, missionSummary, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
+import { allDone, cityOf, deedsLeft, demandWords, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
 /** A build a tip may name: one short of a material, or a unit with no room, can't start or be bought now. */
 const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
@@ -666,7 +666,7 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[]): Ti
   if (!ready.length || active.length) return null;
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
     why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you: choose a city` : `${ready.length} are open to you: choose one and the city`} to do it in.`,
-    detail: 'The city starts on it at once. You can work on two missions at a time. You can move or stop one from its card.',
+    detail: 'The city starts on it at once. You can work on two missions at a time. A mission to take a city keeps the cities it names once it begins. You can move or stop one from its card.',
     steps: [{ instruction: `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
 }
 
@@ -689,10 +689,12 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[])
   const left = node && deedsLeft(node, true), city = node && cityOf(v, node.view);
   if (!left || !city) return null;
   // A city already taken comes first: its Peace or its hold is the next thing to do.
-  const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open[0];
+  const open = node.view?.targets?.filter((t) => !t.done) ?? [], named = open.find((t) => t.taken !== undefined) ?? open.find((t) => t.way) ?? open[0];
+  const demand = node.view?.demand?.done ? undefined : node.view?.demand, noWay = open.length > 0 && open.every((t) => t.taken === undefined && !t.way);
   return { key: `missionRest:${node.chapter}-${node.route}`, kind: 'missionRest', title: `Finish “${node.text.name}”`,
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
-    detail: named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : 'You can move or stop the mission from its card.',
+    detail: noWay ? `Your army knows no way to ${orList(open.map((t) => t.name))} now. Wait for one to open, or stop the mission from its card.`
+      : named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : demand ? `${demandWords(v, demand)}.` : 'You can move or stop the mission from its card.',
     steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 
@@ -750,8 +752,8 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${withThe(empireTitle(v, leader.team))}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
   const imposing = offer.type === 'ProposeSettlement' && !!offer.impose;
-  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep, then select ${imposeButtons(v, offer.to)}.`
-    : limited ? `${click(touch)} Make a deal, choose who keeps each city, then send it.` : dealAct(touch, 'Peace', gold);
+  const act = imposing ? `${click(touch)} Make a deal, choose which cities to keep${offer.concession ? ' and what they pay' : ''}, then select ${imposeButtons(v, offer.to)}.`
+    : limited ? `${click(touch)} Make a deal, choose who keeps each city${offer.type === 'ProposeSettlement' && offer.concession ? ' and what is paid' : ''}, then send it.` : dealAct(touch, 'Peace', gold);
   return { key: `peace:${offer.to}`, kind: 'peace', title: imposing ? `Impose Peace on ${name}` : `Make Peace with ${name}`, why: imposing ? 'All their cities are occupied, so they can’t refuse your terms.' : why,
     steps: diplomacySteps(touch, offer.to, name, thenAct(act)) };
 }

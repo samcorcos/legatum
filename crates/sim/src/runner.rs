@@ -657,17 +657,16 @@ fn observe_events(
             }
         }
         if let Event::PlayerEliminated { player, .. } = event {
-            let by = events[..index].iter().rev().find_map(|event| match event {
-                Event::CityCaptured { from, to, .. } if from == player => Some(to.0),
-                Event::CityRazed {
-                    from,
-                    by,
-                    ordered,
-                    occupied,
-                    ..
-                } if from == player && (*occupied || !*ordered) => Some(by.0),
-                _ => None,
-            });
+            let blow = legatum_core::event_visibility::final_blow(
+                &events[..index],
+                *player,
+                state.setup.legacy_all_war,
+            );
+            // A partner that destroyed its last city, held by an enemy, did not defeat it.
+            let by = blow
+                .map(|(_, by)| by)
+                .filter(|by| by.is_barbarian() || !state.same_team(*by, *player))
+                .map(|by| by.0);
             eliminations.push(Elimination {
                 player: player.0,
                 turn,
@@ -889,6 +888,7 @@ fn play_with_brains(
     let mut team_vp_turn_100 = BTreeMap::new();
     let mut telemetry = Collector::new();
     telemetry.observe_initial(&s.state);
+    telemetry.capital_falls.observe_initial(&s.state);
     telemetry.proxy =
         proxy.map(|(seat, version)| crate::proxy_benchmark::Game::new(seat, &s.state, version));
     let mut vp_race = crate::vp_race::Observer::default();
@@ -1034,6 +1034,7 @@ fn play_with_brains(
             &mut early_war_captures,
             &mut eliminations,
         );
+        telemetry.capital_falls.observe(turn, &s.state, &events);
         if let Some(metrics) = &mut telemetry.proxy {
             metrics.observe(turn, &s.state, &events);
         }
@@ -1454,6 +1455,7 @@ mod tests {
             camp: None,
             ordered,
             occupied: false,
+            legal: None,
         };
         let count = |events: &[Event]| {
             let mut telemetry = crate::telemetry::Collector::default();
@@ -1475,6 +1477,101 @@ mod tests {
         };
         assert_eq!(count(&[razed(false)]), (1, 1));
         assert_eq!(count(&[razed(true)]), (0, 0));
+    }
+
+    /// Each elimination is credited to whoever ended that empire, with a fall of Constantinople in
+    /// the same turn.
+    #[test]
+    fn a_fall_of_constantinople_credits_only_its_own_byzantium() {
+        use super::*;
+        use legatum_core::{CityId, Hex, PlayerId};
+        let mut state = legatum_core::new_game(&GameSetup::all_ai(1));
+        let (byz, captor, other, ally) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
+        let razed = |city, from| Event::CityRazed {
+            food: None,
+            city: CityId(city),
+            from,
+            by: PlayerId::BARBARIAN,
+            at: Hex::new(0, 0),
+            original_capital: false,
+            sack_gold: None,
+            camp: Some(Hex::new(0, 0)),
+            ordered: false,
+            occupied: false,
+            legal: None,
+        };
+        let captured = |city, from, to| Event::CityCaptured {
+            food: None,
+            city: CityId(city),
+            from,
+            to,
+            bounty: None,
+        };
+        let fell = |cities: &[u32]| Event::CapitalFell {
+            player: byz,
+            captor,
+            capital: CityId(1),
+            cities: cities.iter().map(|c| CityId(*c)).collect(),
+            camps: true,
+        };
+        let out = |player| Event::PlayerEliminated { player, rebels: 0 };
+        let credits = |state: &GameState, events: &[Event]| -> Vec<_> {
+            let mut eliminations = Vec::new();
+            observe_events(
+                state,
+                10,
+                events,
+                &mut crate::telemetry::Collector::default(),
+                &mut 0,
+                &mut 0,
+                &mut 0,
+                &mut 0,
+                &mut eliminations,
+            );
+            eliminations.iter().map(|e| (e.player, e.by)).collect()
+        };
+        // `captor` only occupied the last city `other` owned, and someone sacks it.
+        let sacked = |by| {
+            let mut e = razed(9, captor);
+            if let Event::CityRazed { by: b, legal, .. } = &mut e {
+                (*b, *legal) = (by, Some(other));
+            }
+            e
+        };
+        // Another empire loses its last city before the fall scatters a town.
+        let events = [
+            sacked(ally),
+            captured(1, byz, captor),
+            fell(&[2]),
+            razed(2, byz),
+            out(byz),
+            out(other),
+        ];
+        assert_eq!(
+            credits(&state, &events),
+            [(byz.0, Some(1)), (other.0, Some(3))]
+        );
+        // With nothing to scatter, a town another army took after the capital is not the blow.
+        let events = [
+            captured(1, byz, captor),
+            captured(2, byz, ally),
+            fell(&[]),
+            out(byz),
+        ];
+        assert_eq!(credits(&state, &events), [(byz.0, Some(1))]);
+        // Losing a conquest of its own that turn did not end `other`.
+        for events in [
+            [sacked(ally), captured(1, other, captor), out(other)],
+            [captured(1, other, captor), sacked(ally), out(other)],
+        ] {
+            assert_eq!(credits(&state, &events), [(other.0, Some(3))]);
+        }
+        // A partner that destroyed it did not defeat it.
+        state.player_mut(ally).team = state.player(other).team;
+        assert_eq!(
+            credits(&state, &[sacked(ally), out(other)]),
+            [(other.0, None)]
+        );
     }
 
     #[test]
@@ -2262,9 +2359,26 @@ mod tests {
             vec![Elimination {
                 player: 1,
                 turn: 12,
-                by: Some(0),
+                // A capture only occupies a city, so it ends nobody.
+                by: None,
             }]
         );
+        // In an all-war benchmark the capture ends the empire, and the captor is credited.
+        let mut all_war = state.clone();
+        all_war.setup.legacy_all_war = true;
+        let mut credited = Vec::new();
+        observe_events(
+            &all_war,
+            12,
+            &events,
+            &mut Collector::default(),
+            &mut 0,
+            &mut 0,
+            &mut 0,
+            &mut 0,
+            &mut credited,
+        );
+        assert_eq!(credited[0].by, Some(0));
         let mut summary = crate::telemetry::TelemetrySummary::default();
         summary.observe(crate::telemetry::Sample {
             telemetry: Some(&metrics),
@@ -2719,7 +2833,6 @@ mod tests {
             legatum_core::experiments::RuleExperiments {
                 settler_escalation: true,
                 city_research: true,
-                no_city_upkeep: true,
                 expansion_coalitions: true,
                 no_purchase_under_threat: true,
                 frontier_cities: true,

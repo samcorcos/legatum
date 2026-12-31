@@ -35,7 +35,7 @@ it('leads the turn with the occupied last city while an order could still save y
 it('leaves the button as it was when no order of yours can help', () => {
   // An AI about to impose its terms signs nothing, a Scout can't fight, and a Settler too close to a city is too late.
   // A unit holding a captured city can't leave it or shoot.
-  for (const o of [{}, { units: [{ ...unit('Spearman'), occupation_lock: 2 }] }, { units: [unit('Settler', 9)] }, { front: { imposed_on: false, ends_turn: 69 } }, { front: { imposed_on: false }, offered: true }])
+  for (const o of [{}, { units: [{ ...unit('Spearman'), occupation_lock: 2 }] }, { units: [unit('Settler', 9)] }, { front: { imposed_on: false }, offered: true }])
     expect(first(o)?.kind).not.toBe('siege');
   expect(pendingDecisions(world({ units: [unit('Scout')] }), [], [], local()).some((d) => d.kind === 'siege')).toBe(false);
 });

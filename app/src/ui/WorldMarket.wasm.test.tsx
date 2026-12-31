@@ -7,18 +7,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { treeTechs } from '../data';
 import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
+import { buyForecasts, goldFor, goldLedger, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
 import { answerDecision } from '../notice';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
+import { fromOffset } from '../hex';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import type { MState } from '../test/fixtureState';
 import { marketState } from '../test/marketState';
 import type { Order, PlayerView } from '../types';
+import { CityPanel } from './CityPanel';
 import { DecisionNotice } from './DecisionNotice';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
+import { pendingSpend } from './productionPurchases';
 import { MarketAlerts } from './TradeAlerts';
 import { WorldMarket } from './WorldMarket';
 
@@ -338,6 +341,30 @@ describe('buying', () => {
     click(button('Cancel order'));
     expect(orders()).toEqual([]);
   });
+
+  it.each([['buy', 'sell'], ['sell', 'buy']] as const)('with an order to %s placed, opening it to %s gives that form, and the new order replaces the old one', (first, second) => {
+    open();
+    const start = (side: 'buy' | 'sell') => act(() => useGame.setState({ marketDraft: { kind: 'Iron', side } }));
+    const pressed = () => host.querySelector('.trade-subtab[aria-pressed=true]')?.textContent?.toLowerCase();
+    const old: Order = first === 'buy' ? { type: 'MarketBuy', kind: 'Iron', amount: 40, max_gold: 900 } : { type: 'MarketSell', kind: 'Iron', amount: 40 };
+    act(() => useGame.setState({ orders: [[old]] }));
+    start(first);
+    // The same side shows the order, and Change keeps its side.
+    expect(host.querySelector('[data-testid=market-ordered]')).not.toBeNull();
+    click(button('Change'));
+    expect(pressed()).toBe(first);
+    expect(host.querySelector('[data-testid=market-replaces]')).toBeNull();
+    start(second);
+    expect(pressed()).toBe(second);
+    expect(host.querySelector('[data-testid=market-replaces]')!.textContent!.replace(/\u00a0/g, ' ')).toBe(`This replaces your order to ${first} 40 Iron.`);
+    click(button('Keep the old order'));
+    expect(orders()).toEqual([old]);
+    act(() => useGame.setState({ marketDraft: null }));
+    start(second);
+    submit();
+    expect(orders()).toMatchObject([{ type: second === 'buy' ? 'MarketBuy' : 'MarketSell', kind: 'Iron', amount: 10 }]);
+    expect(host.querySelector('[data-testid=market-ordered]')).not.toBeNull();
+  });
 });
 
 describe('selling', () => {
@@ -351,7 +378,35 @@ describe('selling', () => {
     type('Iron to sell', '30');
     const gold = /about ([\d,]+) Gold/.exec(forecast())![1];
     submit();
+    // The list takes the sale off what is free; the form, whose order would replace it, does not.
+    expect(host.querySelector('[data-testid=market-row-Iron] td')!.textContent).toBe('130');
+    click(button('Change'));
+    expect(button('All 160 free')).toBeDefined();
+    click(button('Keep the old order'));
     expect(report(before, { 0: orders() }).lines.map((l) => l.text)).toContain(`You sold 30 Iron for ${gold} Gold`);
+  });
+
+  it('the Gold breakdown counts what the rule sells, as the turn then pays it', () => {
+    const before = open(), income = before.economy.gold_per_turn;
+    const rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 100 };
+    expect(goldLedger(before, [], [])).toEqual({ ...income, sales: 0 });
+    const planned = goldLedger(before, [rule], []);
+    expect(planned.sales).toBeGreaterThan(0);
+    expect(planned.total).toBe(income.total + planned.sales);
+    expect(planned.parts.at(-1)).toEqual(['Iron sales', planned.sales]);
+    const { after } = report(before, { 0: [rule] });
+    expect(after.economy.gold - before.economy.gold).toBe(planned.total);
+    // In force: it counts with no order, and stops with the order that ends it, a purchase or a refused rule.
+    const steady = goldLedger(after, [], []);
+    expect(steady.sales).toBe(after.market!.find((m) => m.kind === 'Iron')!.standing!.gold);
+    expect(steady.sales).toBeGreaterThan(0);
+    expect(goldLedger(after, [{ ...rule, above: null }], []).sales).toBe(0);
+    expect(goldLedger(after, [{ type: 'MarketBuy', kind: 'Iron', amount: 5, max_gold: 100 }], []).sales).toBe(0);
+    expect(goldLedger(before, [rule], [{ index: 0, message: 'No.' }]).sales).toBe(0);
+    // A sale by hand comes first and is not income a turn.
+    const byHand = goldLedger(before, [{ type: 'MarketSell', kind: 'Iron', amount: 50 }, rule], []);
+    expect(byHand.sales).toBeGreaterThan(0);
+    expect(byHand.sales).toBeLessThan(planned.sales);
   });
 
   it('the standing rule says what it sells this turn, does it, and pauses while you buy', () => {
@@ -379,12 +434,72 @@ describe('selling', () => {
     expect(orders()).toEqual([]);
   });
 
+  it('gives way to a build that wants the same stock: the build goes ahead and the engine refuses the sale', () => {
+    const view = open({ change: (s) => { s.players[0]!.stock = { Iron: 10 }; s.cities[0]!.buildings = ['Workshop']; } });
+    const city = view.cities.find((c) => c.owner === 0)!, option = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Forge')!;
+    const list: Order[] = [{ type: 'MarketSell', kind: 'Iron', amount: 10 }, { type: 'SetProduction', city: city.id, item: option.item }];
+    expect(client.validate(0, list).map((e) => e.index)).toEqual([0]);
+    expect(pendingSpend(view, list).stock.find((s) => s.kind === 'Iron')).toMatchObject({ held: 10, set_aside: 10 });
+  });
+
+  const factory = (s: MState) => { s.cities[0]!.buildings = ['Workshop', 'Forge', 'Factory']; };
+  const iron = (amount: number) => ({ change: (s: MState) => { s.players[0]!.stock = { Iron: amount }; } });
+  const steel = (amount: number) => ({ change: (s: MState) => { factory(s); s.players[0]!.stock = { Iron: 40, Steel: amount, Oil: 40 }; } });
+  // The stock at the start, the orders, and the Iron and Steel the forecast gives a turn.
+  it.each<[string, Parameters<typeof marketState>[0], Order[], [number, number]]>([
+    ['nothing ordered', iron(10), [], [3, 1]],
+    ['a sale that empties the stock', iron(10), [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [4, 0]],
+    ['a sale that leaves enough', iron(40), [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [3, 1]],
+    ['a rule that empties the stock', iron(10), [{ type: 'SetSellAbove', kind: 'Iron', above: 0 }], [4, 0]],
+    ['a sale by hand beside a rule', iron(20), [{ type: 'MarketSell', kind: 'Iron', amount: 5 }, { type: 'SetSellAbove', kind: 'Iron', above: 2 }], [4, 0]],
+    ['a purchase, which arrives after the works run', iron(0), [{ type: 'MarketBuy', kind: 'Iron', amount: 20, max_gold: 2_000 }], [4, 0]],
+    ['a purchase that pauses the rule', iron(10), [{ type: 'SetSellAbove', kind: 'Iron', above: 0 }, { type: 'MarketBuy', kind: 'Iron', amount: 5, max_gold: 2_000 }], [3, 1]],
+    ['an offer that promises the stock', iron(10), [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }], [4, 0]],
+    ['a sale of Steel a Factory needs', steel(14), [{ type: 'MarketSell', kind: 'Steel', amount: 14 }], [3, 1]],
+    ['a build that sets the Steel aside', steel(14), [{ type: 'SetProduction', city: 0, item: { kind: 'Unit', unit: 'Knight' } }], [3, 1]],
+  ])('the forecast of each material is what the turn then does: %s', (_, options, queued, expected) => {
+    const before = open(options);
+    expect(client.validate(0, queued)).toEqual([]);
+    const forecast = pendingSpend(before, queued).stock;
+    const income = (kind: string) => forecast.find((s) => s.kind === kind)!.income;
+    expect([income('Iron').total, income('Steel').total]).toEqual(expected);
+    const { after, events } = report(before, { 0: queued });
+    for (const s of forecast) {
+      const traded = events.reduce((n, e) => ((e.type !== 'MarketSold' && e.type !== 'MarketBought') || e.player !== 0 || e.kind !== s.kind ? n
+        : e.type === 'MarketSold' ? n - e.filled : n + e.filled), 0);
+      expect(after.stockpiles!.find((x) => x.kind === s.kind)!.held - s.held - traded, s.kind).toBe(s.income.total);
+      expect(s.income.parts.reduce((n, [, v]) => n + v, 0), s.kind).toBe(s.income.total);
+    }
+  });
+
+  it('a refused sale changes no forecast', () => {
+    const before = open(iron(10)), sale: Order = { type: 'MarketSell', kind: 'Iron', amount: 10 };
+    expect(pendingSpend(before, [sale], [{ index: 0, message: 'No.' }]).stock).toEqual(before.stockpiles);
+  });
+
   it('queued orders leave less to sell', () => {
     const view = open();
     const row = view.market!.find((m) => m.kind === 'Iron')!;
     expect(sellable(view, [], [], row)).toBe(row.can_sell);
     const offer: Order = { type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 25 }] };
     expect(sellable(view, [offer], [], row)).toBe(row.can_sell - 25);
+    // A refused offer promises nothing.
+    const refused = [{ index: 0, message: 'No.' }], rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 100 };
+    expect(sellable(view, [offer], refused, row)).toBe(row.can_sell);
+    expect(goldLedger(view, [offer, rule], []).sales).toBeLessThan(goldLedger(view, [rule], []).sales);
+    expect(goldLedger(view, [offer, rule], refused).sales).toBe(goldLedger(view, [rule], []).sales);
+  });
+
+  it('a unit’s upkeep forecast leaves out a sale that may not repeat', () => {
+    const view = open({ change: (s) => { for (const c of [3, 4, 6, 7, 8]) spawnUnit(s, 0, 'Spearman', fromOffset(c, 8), false); } });
+    const rule: Order = { type: 'SetSellAbove', kind: 'Iron', above: 50 };
+    expect(view.economy.gold_per_turn.total).toBeLessThan(0);
+    expect(goldLedger(view, [rule], []).total).toBeGreaterThan(0);
+    act(() => useGame.setState({ orders: [[rule]] }));
+    act(() => root.render(<CityPanel city={view.cities.find((c) => c.owner === 0)!} view={view} />));
+    const after = [...host.querySelectorAll('[title="Your total Gold/turn once this unit exists"]')].map((e) => e.textContent!.replace(/\u00a0/g, ' '));
+    expect(after.length).toBeGreaterThan(0);
+    for (const t of after) expect(t).toMatch(/→ −\d+ Gold\/turn before market sales/);
   });
 });
 

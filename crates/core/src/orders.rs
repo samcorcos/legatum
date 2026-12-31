@@ -60,6 +60,10 @@ pub enum Order {
         /// refuse (`limited_wars::impose_blocker`).
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         impose: bool,
+        /// Deals (`GameSetup::deals`): what the empire that gets cities back pays for them
+        /// (`concessions`).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        concession: Option<crate::concessions::Concession>,
     },
     /// Join (`join`) or leave the coalition pact against `against`, the race panel's coalition
     /// target (rules 97, `diplomacy::pact`). Takes effect at the turn boundary; one per turn.

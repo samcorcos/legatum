@@ -94,7 +94,7 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
             {
                 return None;
             }
-            let mut gain = match o.item {
+            let gain = match o.item {
                 ProductionItem::Building { building } => {
                     let quoted = view
                         .research
@@ -137,13 +137,6 @@ pub fn choose(view: &PlayerView, city: CityId) -> Option<ProductionItem> {
                 }
                 _ => return None,
             };
-            if o.item
-                == (ProductionItem::Building {
-                    building: legatum_core::BuildingKind::Market,
-                })
-            {
-                gain.gold += city.revenue_office_upkeep_savings.unwrap_or(0);
-            }
             let benefit = points(gain);
             let turns = o.turns.max(1);
             // Production invested now forgoes the Gold project. Reject investments that cannot
@@ -450,38 +443,6 @@ mod tests {
             choose(&v, CityId(1)),
             Some(ProductionItem::Project {
                 project: IndustryProject::Gold
-            })
-        );
-    }
-    #[test]
-    fn revenue_office_uses_the_visible_treasury_savings() {
-        let mut v = view();
-        only(&mut v, &[BuildingKind::Market, BuildingKind::Library]);
-        v.cities[0]
-            .detail
-            .as_mut()
-            .unwrap()
-            .options
-            .iter_mut()
-            .find(|o| {
-                o.item
-                    == ProductionItem::Building {
-                        building: BuildingKind::Market,
-                    }
-            })
-            .unwrap()
-            .turns = 20;
-        assert_eq!(
-            choose(&v, CityId(1)),
-            Some(ProductionItem::Building {
-                building: BuildingKind::Library
-            })
-        );
-        v.cities[0].revenue_office_upkeep_savings = Some(20);
-        assert_eq!(
-            choose(&v, CityId(1)),
-            Some(ProductionItem::Building {
-                building: BuildingKind::Market
             })
         );
     }

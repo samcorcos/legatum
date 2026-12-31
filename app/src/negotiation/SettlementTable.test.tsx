@@ -17,12 +17,12 @@ import { PeaceTalks } from './PeaceTalks';
 
 let container: HTMLDivElement, root: Root, view: PlayerView;
 const tired = { total: 40, turns: 40, units: 0, cities: 0 };
-const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1, kept: legal !== holder });
+const city = (id: number, legal: number, holder: number): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points: 1 });
 const war = (front: Partial<WarFront>) => {
   view.diplomacy.relations = [{ a: 0, b: 1, state: 'War', effective_turn: 1, guarantee_until: 0, version: 0, war_id: 1, declarers: [0] }];
   view.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 1, kind: 'Peace' }, effective_turn: 3, blocked_reason: null } as never];
   view.diplomacy.proposals = [];
-  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...front }] };
+  view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...front }] };
 };
 beforeEach(async () => {
   deliberateClicks();
@@ -38,18 +38,21 @@ beforeEach(async () => {
 afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 const tid = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
 const open = () => { useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }); act(() => root.render(<PeaceTalks />)); };
-/** One click moves a city's row in or out of the deal. */
-const move = (id: number) => act(() => tid(`settle-${id}`).click());
+/** Presses the side of a city's switch that is not on. */
+const move = (id: number) => act(() => container.querySelector<HTMLButtonElement>(`[data-testid="settle-${id}"] [aria-pressed=false]`)!.click());
+const quick = (label: string) => act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === label)!.click());
 
 it('imposes Peace on the cities you occupy, whatever the offer slot says', () => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 0, 2), city(13, 2, 2)] });
   view.diplomacy.actions[0]!.blocked_reason = 'You already have an open offer with them';
   open();
   expect(container.textContent).toContain('They can’t refuse');
-  expect(tid('settle-12').tagName).toBe('DIV');
-  expect(tid('settle-12').closest('.nt-tray')!.getAttribute('aria-label')).toBe('Comes home');
-  expect(tid('deal-verdict')).toBeNull();
-  move(11);
+  // Yours come home without a switch, and a free city of theirs can't be taken.
+  expect(tid('settle-12').textContent).toContain('Comes home');
+  expect(tid('settle-12').querySelector('button')).toBeNull();
+  expect(tid('settle-13')).toBeNull();
+  expect(tid('settle-count').textContent).toBe('2 go back, 1 comes home');
+  move(10);
   expect(tid('settlement-propose').textContent).toBe('Impose Peace');
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]);
@@ -58,7 +61,10 @@ it('imposes Peace on the cities you occupy, whatever the offer slot says', () =>
 it('gives a long list back at once', () => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 2, 0)] });
   open();
-  act(() => [...container.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Return every city'))!.click());
+  expect(tid('settle-count').textContent).toBe('0 kept, 3 go back');
+  quick('Keep all');
+  expect(tid('settle-count').textContent).toBe('3 kept, 0 go back');
+  quick('Give all back');
   move(11);
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [11], impose: true }]);
@@ -77,7 +83,8 @@ it('asks for a city though none is occupied', () => {
   view.diplomacy.deals = true;
   war({ cities: [city(13, 2, 2)] });
   open();
-  move(13);
+  // Off the table for an ordinary Peace, the city is a button of its own.
+  act(() => tid('settle-13').click());
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [13] }]);
 });
@@ -96,12 +103,12 @@ const empirePage = () => act(() => {
   root.render(<><DiplomacyPanel /><PeaceTalks /></>);
 });
 const onScreen = (id: string) => document.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
-const deadline = 'Peace comes at the end of this turn: it’s too late for an offer';
+const outstanding = 'An offer is already outstanding.';
 const sent = { id: 9, from: 0, to: 1, proposer: 0, kind: 'Peace', created_turn: 1, respond_by: 4, relation_version: 0 } as PeaceProposal;
 it.each([
-  ['on the War’s last turn', deadline, [], 0], ['over your own open offer', 'An offer is already outstanding.', [sent], 0],
+  ['over your own open offer', outstanding, [sent], 0],
   // Player 1 is your teammate.
-  ['for the cities a teammate holds', deadline, [], 1],
+  ['for the cities a teammate holds', outstanding, [sent], 1],
 ] as const)('imposes Peace %s', (_, blocked, proposals, holder) => {
   war({ impose: true, cities: [city(10, 2, holder), city(11, 2, holder)] });
   view.diplomacy.actions[0]!.blocked_reason = blocked;
@@ -111,6 +118,7 @@ it.each([
   expect(onScreen('make-deal-why')).toBeNull();
   expect(document.body.textContent).not.toMatch(/Not now:[^.]*Peace/);
   act(() => onScreen('make-deal').click());
+  act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Keep all')!.click());
   act(() => onScreen('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10, 11], impose: true }]);
 });
@@ -141,6 +149,7 @@ it('the title, button and forecast follow the terms', () => {
   view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
   useGame.setState({ views: [view] });
   open();
+  quick('Keep all');
   const send = () => tid('settlement-propose').textContent!;
   expect(send()).toMatch(/^Annex /);
   expect(container.textContent!.split(send()).length).toBeGreaterThan(2);
@@ -155,25 +164,27 @@ it('a refused demand for their last city still sends, and a title names it', () 
   view.players = view.players.filter((p) => p.team !== 1 || p.id === 2);
   useGame.setState({ views: [view], client: Object.assign(useGame.getState().client!, { settlementAnswer: () => false }) });
   open();
+  move(10);
   expect(container.querySelector('h1')!.textContent).toMatch(/^Demand .+ surrender$/);
   expect(tid('settle-fallen').textContent).toMatch(/ out of the game\.$/);
   expect(tid('settlement-propose').textContent).toMatch(/^Demand .+ surrender$/);
 });
 
 // Quick deals: the same table, whatever closes the ordinary offer.
-it.each([[deadline, []], ['You already have an open offer with them', [sent]]] as const)('Quick deals imposes Peace though "%s"', (blocked, proposals) => {
+it.each([[outstanding, []], ['You already have an open offer with them', [sent]]] as const)('Quick deals imposes Peace though "%s"', (blocked, proposals) => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
   view.diplomacy.actions[0]!.blocked_reason = blocked;
   view.diplomacy.proposals = [...proposals];
   dealsPage();
   const cell = [...document.querySelectorAll<HTMLElement>('button[data-testid="trade-cell"]')].find((b) => b.textContent!.includes('Impose Peace'))!;
   act(() => cell.click());
+  quick('Keep all');
   act(() => onScreen('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10, 11], impose: true }]);
 });
 it('Quick deals keeps an ordinary blocked Peace blocked', () => {
   war({ cities: [city(10, 2, 0)] });
-  view.diplomacy.actions[0]!.blocked_reason = deadline;
+  view.diplomacy.actions[0]!.blocked_reason = outstanding;
   dealsPage();
   expect(document.querySelector('button[data-testid="trade-cell"]')).toBeNull();
 });

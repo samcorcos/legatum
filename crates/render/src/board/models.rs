@@ -256,6 +256,27 @@ impl Moves {
             gait.check(bones, None)
                 .map_err(|e| format!("{name}: {e}"))?;
         }
+        // The map draws the flight from release to the actual target. The two
+        // throwers' strike clips also carry their missile a fixed distance
+        // (past an adjacent defender). Fold just those rows into the grip.
+        let missile = match name {
+            "unit-peltast" => Some((19, 28, [-3.6, 9.9, 41.7])),
+            "unit-warakaq" => Some((23, 27, [-18.5, 10.8, 42.5])),
+            _ => None,
+        };
+        if let (Some((bone, last, grip)), Some(bend), Some(clip)) =
+            (missile, &mut pack.bend, clips.get("strike"))
+            && bone < bend.bones as usize
+            && clip.count > last
+        {
+            for row in 24..=last {
+                let at = (usize::from(clip.first + row) * bend.bones as usize + bone) * 12;
+                let (axes, _) = bend.poses[at..at + 12].as_chunks_mut::<4>();
+                for (axis, pos) in axes.iter_mut().zip(grip) {
+                    axis.copy_from_slice(&[0., 0., 0., pos]);
+                }
+            }
+        }
         let flight = flight::prepare(name, pack, clips);
         let aloft = flight::aloft(name, pack, clips);
         let idle = match (clips.get("idle"), &mut pack.bend) {
@@ -298,6 +319,7 @@ pub struct Models {
     town: Option<RenderPipeline>,
     /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
     fading: Option<[RenderPipeline; 2]>,
+    paling: Option<RenderPipeline>,
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -437,6 +459,7 @@ impl Models {
             pipes: Default::default(),
             town: None,
             fading: None,
+            paling: None,
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -495,7 +518,7 @@ impl Models {
                 &self.layout,
             ],
             vertex,
-            fragment: (!sun).then_some(fragment),
+            fragment: Some(fragment).filter(|f| !f.is_empty()),
             buffers,
             strip: false,
         };
@@ -525,6 +548,10 @@ impl Models {
             let sun = sun_idx == 1;
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
+                    if sun && self.paling.is_none() {
+                        let built = self.build_pipe(d, "paling_sun", "half_there", Into::Sun, true);
+                        self.paling = Some(built);
+                    }
                     if !sun && self.fading.is_none() {
                         self.fading =
                             Some([Into::Depth, Into::Fading].map(|into| {
@@ -555,6 +582,7 @@ impl Models {
         pictures: Pictures,
     ) -> Result<(), String> {
         let moves = Moves::read(name, &mut pack)?;
+        super::rings::without_stone(name, &mut pack);
         let simple = moves.simple();
         let Moves {
             clips,
@@ -797,6 +825,11 @@ impl Models {
                     .expect("Models::prepare before draw")
             }
         });
+        if sun {
+            self.draw_those(pass, crowd, ground, true, |_, _| {
+                self.paling.as_ref().expect("Models::prepare before draw")
+            });
+        }
     }
 
     /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:
@@ -962,6 +995,29 @@ mod tests {
         assert!(!apart(&with(clip(149, 25)), 174));
         assert!(!apart(&with(clip(150, 24)), 173));
         assert!(!apart(&with(clip(150, 0)), 174));
+    }
+
+    #[test]
+    fn only_the_released_missile_leaves_the_thrower() {
+        for (name, bone, last) in [("unit-peltast", 19, 28), ("unit-warakaq", 23, 27)] {
+            let mut pack = Pack::read(&crate::board::pack::files(name)).unwrap();
+            let before = pack.bend.as_ref().unwrap().poses.clone();
+            let strike = Moves::read(name, &mut pack).unwrap().clips["strike"];
+            let bend = pack.bend.unwrap();
+            let held = usize::from(strike.first);
+            for row in 0..usize::from(strike.count) {
+                for b in 0..bend.bones as usize {
+                    let i = ((held + row) * bend.bones as usize + b) * 12;
+                    let pose = &bend.poses[i..i + 12];
+                    if b == bone && (24..=last).contains(&row) {
+                        let (axes, _) = pose.as_chunks::<4>();
+                        assert!(axes.iter().all(|a| a[..3] == [0.; 3]));
+                    } else {
+                        assert_eq!(pose, &before[i..i + 12], "{name} row {row} bone {b}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

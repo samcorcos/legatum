@@ -41,14 +41,13 @@ export interface FactionSheet {
   /** An early design, tagged on the tile and sheet: not yet through a playtest, or with no faction goal yet (none now). */
   early?: true;
   /**
-   * Who may play it as a human seat once paid factions are switched on (`purchases.ts`): `starter` is free to
-   * everyone; `paid` is sold separately or in a bundle. AI seats may always use every faction. Required, so a new
-   * faction has to choose (issue #1589).
+   * Who may play it as a human seat (`access.ts`): `starter` is open to everyone; `account` needs a free account.
+   * AI seats may always use every faction. Required, so a new faction has to choose.
    */
-  tier: 'starter' | 'paid';
+  tier: 'starter' | 'account';
   /**
    * Marked Beta on the picker tile and sheet. Random skips beta factions for every seat.
-   * Manual picks require host ownership for human seats. AI seats can always use them.
+   * Manual picks follow `tier` for human seats. AI seats can always use them.
    */
   beta?: true;
   /** 2-3 sentence lore paragraph in the existing voice. */
@@ -109,7 +108,7 @@ export function sheetCards(faction: Faction): SheetCard[] {
 
 export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
   Egypt: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'The river builds everything',
     lore: 'The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it.',
     ratings: { aggression: 2, economy: 5, complexity: 5 },
@@ -122,7 +121,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Strike while it grows or builds the Royal Tomb, take its Food-rich sites, and fight its Chariot Archers in Forest or Hills.',
   },
   Rome: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Veterans found cities',
     lore: 'Roman veterans received land after military service. In play, each new city costs a seasoned soldier, leaving fewer defenders in the field.',
     ratings: { aggression: 5, economy: 2, complexity: 5 },
@@ -136,13 +135,13 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Wound a founder before the city appears, claim the site first, or attack the army left behind.',
   },
   Inca: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Moneyless labour economy',
     beta: true,
     lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
-      { strength: 'Unit upgrades are free, and your units, cities and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: 'You have no Gold.', strengthIcon: 'yield-production', priceIcon: 'yield-gold' },
+      { strength: 'Unit upgrades are free, and your units and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies and Alliances pay no Gold upkeep.`, price: 'You have no Gold.', strengthIcon: 'yield-production', priceIcon: 'yield-gold' },
       { price: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn.`, priceDetail: `Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn, paid by your cities.`, priceIcon: 'yield-food' },
       { strength: `You start with a Warak'aq instead of a Spearman.`, strengthIcon: 'faction-inca' },
       { strength: 'Your units cross Hills and Forest for 1 move.', strengthDetail: `All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
@@ -180,16 +179,16 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Akbar ruled a populous Mughal empire through provincial courts and a central treasury. Compact settlements grow quickly, but distant provinces resist the centre.',
     ratings: { aggression: 2, economy: 4, complexity: 4 },
     pairs: [
-      { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
+      { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. Without a Revenue Office, Food, Gold and Science reach zero at ${indiaZeroAt} tiles. Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
       { strength: 'Your cities can be just 3 tiles apart.', strengthDetail: 'Cities can be founded 3 tiles apart, closer than anyone else.', strengthIcon: 'mark-found' },
       { strength: 'Each of your cities gets +1 Food.', strengthIcon: 'yield-food' },
-      { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total.`, strengthIcon: 'building-market-india', onCard: true },
+      { strength: 'Revenue Office replaces the Market and halves corruption in its city. Build one in every city to unlock the Imperial Diwan.', strengthDetail: 'Revenue Office replaces the Market and keeps +3 Gold. It halves corruption in its city.', strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
     counteredBy: 'Capture the city with the Imperial Diwan to deny India the point for its mission.',
   },
   Byzantium: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Buys its empire',
     lore: 'The eastern Roman Empire held Constantinople for a thousand years. It took the Armenian kingdoms of Vaspurakan in 1021 and Ani in 1045 when their kings ceded them for estates and titles.',
     ratings: { aggression: 2, economy: 3, complexity: 4 },
@@ -197,7 +196,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: BYZANTIUM_BUY_CITY, strengthDetail: byzantiumBuyCityDetail(), price: BYZANTIUM_COLLAPSE, priceDetail: BYZANTIUM_COLLAPSE_DETAIL, strengthIcon: 'yield-gold', priceIcon: 'capital' },
       specialRow('Byzantium', 'unit-tagmatic'),
     ],
-    counteredBy: 'Defend the cities next to Byzantium to raise their price, or go to War. Take Constantinople and you take every Byzantine city.',
+    counteredBy: 'Defend the cities next to Byzantium to raise their price, or go to War: take the cities you want first, then Constantinople.',
   },
   Germany: {
     tier: 'starter',
@@ -215,7 +214,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Attack early, before their Production builds up.',
   },
   Celts: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Communities of the land',
     lore: 'Celtic-speaking peoples formed many communities across Europe, not one state. In play, warbands raid and burn rather than hold what they take.',
     ratings: { aggression: 4, economy: 3, complexity: 5 },
@@ -227,7 +226,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Garrison your cities and build Walls: a sacked city is gone, but a held one costs the Celts their army.',
   },
   Mongols: {
-    tier: 'paid',
+    tier: 'account',
     identity: 'Riders of the steppe',
     lore: 'Mongol horse archers shot at full gallop; the yam relay network linked an empire.',
     ratings: { aggression: 4, economy: 2, complexity: 3 },
@@ -267,7 +266,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
   },
   Russia: {
-    tier: 'paid',
+    tier: 'account',
     beta: true,
     identity: 'Endless land, endless levies',
     lore: 'Across vast steppe and forest, Russia raised massive conscript armies from its populous heartland and burned the countryside before invaders.',

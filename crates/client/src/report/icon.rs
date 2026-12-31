@@ -31,7 +31,10 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::CityCaptured { .. }
         | E::CityLiberated { .. }
         | E::CityBought { .. }
-        | E::CapitalFell { .. } => "emblem-captured",
+        | E::CapitalFell { .. }
+        | E::WarSettled {
+            fallen: Some(_), ..
+        } => "emblem-captured",
         E::CityRazed { by, .. } if ctx.mine(*by) => "emblem-captured",
         E::CityRazed { .. } => "ui-alert",
         E::CityRazeTick { .. } => "goal-new-fire",
@@ -67,6 +70,14 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::TileBought { .. }
         | E::TreatyPayment { .. }
         | E::GoldGiven { .. } => "yield-gold",
+        E::ConcessionDelivered { resource: None, .. } => "yield-gold",
+        E::ConcessionDelivered {
+            resource: Some(resource),
+            ..
+        }
+        | E::ConcessionCancelled { resource, .. } => {
+            return Some(format!("resource-{resource:?}").to_lowercase());
+        }
         E::TileBuyLost { .. } | E::CityLooted { .. } | E::CityBombarded { .. } => "ui-alert",
         E::TilePillaged {
             raider,
@@ -116,11 +127,12 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::CallLapsed { .. } => "unit-spearman",
         E::PeaceEstablished { .. }
         | E::TreatyActivated { .. }
-        | E::WarSettled { .. }
-        | E::WarWearied { .. } => "treaty-peace",
+        | E::ConquestsCounted { .. }
+        | E::WarSettled { fallen: None, .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }
         | E::AllianceBetrayed { .. }
+        | E::WarWearied { .. }
         | E::Coalition { .. }
         | E::VictoryHoldBroken { .. } => "ui-alert",
         E::ProposalCreated { .. }
@@ -130,7 +142,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::ProposalExpired { .. }
         | E::ProposalInvalidated { .. } => "treaty-offer",
         E::PlayerEliminated { .. } => "ui-cross",
-        E::MissionLost { .. } => "ui-trend-down",
+        E::MissionLost { .. } | E::MissionCancelled { .. } | E::MissionCutOff { .. } => {
+            "ui-trend-down"
+        }
         E::MissionTarget { .. } => "emblem-captured",
         E::MissionBegun { .. }
         | E::MissionCompleted { .. }

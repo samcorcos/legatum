@@ -184,9 +184,11 @@ pub fn is_original_capital(state: &GameState, c: &City) -> bool {
     first_founding == Some((c.name.as_str(), c.founded_turn))
 }
 
-/// Check one city order against `state`. `bought` holds cities that already bought this turn.
+/// Check one city order against `state`. `seen` is the state the turn began with. `bought` holds
+/// cities that already bought this turn.
 fn check_order(
     state: &GameState,
+    seen: &GameState,
     player: PlayerId,
     order: &Order,
     bought: &BTreeSet<CityId>,
@@ -209,7 +211,7 @@ fn check_order(
         city,
     } = *order
     {
-        return crate::missions::check_order(state, player, chapter, route, city);
+        return crate::missions::check_order(state, seen, player, chapter, route, city);
     }
     match *order {
         Order::SetCityAutomation { city, picked, .. } => {
@@ -409,9 +411,10 @@ fn check_order(
     Ok(())
 }
 
-/// Apply one already-checked city order.
+/// Apply one already-checked city order. `seen` is the state the turn began with.
 fn apply_order(
     state: &mut GameState,
+    seen: &GameState,
     player: PlayerId,
     order: &Order,
     bought: &mut BTreeSet<CityId>,
@@ -430,6 +433,7 @@ fn apply_order(
     {
         crate::missions::apply_order(
             state,
+            seen,
             player,
             chapter,
             route,
@@ -644,7 +648,7 @@ pub fn validate_city_order(
     player: PlayerId,
     order: &Order,
 ) -> Result<(), String> {
-    check_order(state, player, order, &BTreeSet::new())
+    check_order(state, state, player, order, &BTreeSet::new())
 }
 
 /// Validate a player's whole order list the way `apply_city_orders` will apply it: in order,
@@ -703,10 +707,11 @@ fn validate_city_orders_visible(
     let mut bought = BTreeSet::new();
     let mut errors = Vec::new();
     for (index, order) in orders.iter().enumerate() {
-        match check_order(&sim, player, order, &bought) {
+        match check_order(&sim, state, player, order, &bought) {
             Ok(()) => {
                 apply_order(
                     &mut sim,
+                    state,
                     player,
                     order,
                     &mut bought,
@@ -1008,6 +1013,7 @@ pub(crate) fn defer_contested_tile_buys(
 /// Gold; otherwise (every higher bid failed) the order is applied the ordinary way.
 pub(crate) fn settle_deferred_tile_buy(
     state: &mut GameState,
+    seen: &GameState,
     (player, order, ranked): DeferredTileBuy,
     evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
     events: &mut Vec<Event>,
@@ -1033,6 +1039,7 @@ pub(crate) fn settle_deferred_tile_buy(
     }
     apply_city_orders_with_evacuations(
         state,
+        seen,
         player,
         std::slice::from_ref(&order),
         evacuated,
@@ -1049,11 +1056,13 @@ pub fn apply_city_orders(
     orders: &[Order],
     events: &mut Vec<Event>,
 ) {
-    apply_city_orders_with_evacuations(state, player, orders, &mut BTreeSet::new(), events);
+    let seen = state.clone();
+    apply_city_orders_with_evacuations(state, &seen, player, orders, &mut BTreeSet::new(), events);
 }
 
 pub(crate) fn apply_city_orders_with_evacuations(
     state: &mut GameState,
+    seen: &GameState,
     player: PlayerId,
     orders: &[Order],
     _evacuated: &mut BTreeSet<(PlayerId, UnitId)>,
@@ -1061,9 +1070,9 @@ pub(crate) fn apply_city_orders_with_evacuations(
 ) {
     let mut bought = BTreeSet::new();
     for order in orders {
-        match check_order(state, player, order, &bought) {
+        match check_order(state, seen, player, order, &bought) {
             Ok(()) => {
-                apply_order(state, player, order, &mut bought, None, events);
+                apply_order(state, seen, player, order, &mut bought, None, events);
             }
             Err(reason) => events.push(Event::OrderFailed { player, reason }),
         }
@@ -1135,16 +1144,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         if pop_after <= 0 {
             outcome.destroyed = true;
             crate::limited_wars::note_destroyed(state, city, owner);
-            super::air::lose_city_aircraft(state, city, events);
-            state.cities.remove(&city);
-            for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
-                t.city = None;
-                t.owner = None;
-                t.improved = false;
-                t.terrain_improvement = None;
-                t.pillaged = false;
-                t.landmark = None;
-            }
+            remove_city(state, city, events);
             if occupied {
                 super::occupation::release_garrison(state, at, owner);
             }
@@ -1159,6 +1159,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 camp: None,
                 ordered: true,
                 occupied,
+                legal: None,
             });
         } else {
             shrink_territory(state, city, events);
@@ -1174,6 +1175,21 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         }
     }
     outcome
+}
+
+/// `city` leaves the map with the aircraft based in it, and its land goes back to the wild.
+/// Whoever calls this reports it (`Event::CityRazed`).
+pub(super) fn remove_city(state: &mut GameState, city: CityId, events: &mut Vec<Event>) {
+    super::air::lose_city_aircraft(state, city, events);
+    state.cities.remove(&city);
+    for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
+        t.city = None;
+        t.owner = None;
+        t.improved = false;
+        t.terrain_improvement = None;
+        t.pillaged = false;
+        t.landmark = None;
+    }
 }
 
 pub use super::city_names::city_names;

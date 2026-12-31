@@ -28,6 +28,7 @@ pub fn stockpile(
         held,
         set_aside: 0,
         set_aside_by: Vec::new(),
+        peace_reserve: 0,
         keep: legatum_core::stockpile::KEPT,
         works_take: 0,
         comes_in: income.max(0),
@@ -211,11 +212,11 @@ impl ViewBuilder {
                 decadence_percent: 0,
                 wild_called_turn: None,
                 unmet: false,
+                wears: None,
             })
             .collect();
         let mut b = Self {
             view: PlayerView {
-                added_city_upkeep: 0,
                 campaigns: Vec::new(),
                 army_breakdown: Vec::new(),
                 replay_terrain: Vec::new(),
@@ -245,6 +246,7 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    concessions: Vec::new(),
                     food_deals: Vec::new(),
                     commercial_partners: Vec::new(),
                     blocked_partners: Vec::new(),
@@ -589,7 +591,6 @@ impl ViewBuilder {
             star_fort: false,
             has_workshop: false,
             has_air_defence: false,
-            revenue_office_upkeep_savings: None,
             occupation_lock: foreign_team.then_some(owner),
             occupied_from: None,
             last_city: false,
@@ -833,6 +834,7 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
         .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
     view.missions.push(MissionView {
+        demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
         player: view.me,

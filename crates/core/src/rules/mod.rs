@@ -457,6 +457,7 @@ pub fn resolve_turn(
             for (p, os) in &orders {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -468,6 +469,7 @@ pub fn resolve_turn(
             for (p, os) in &kept {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -475,7 +477,7 @@ pub fn resolve_turn(
                 );
             }
             for lost in deferred {
-                cities::settle_deferred_tile_buy(&mut s, lost, &mut evacuated, &mut events);
+                cities::settle_deferred_tile_buy(&mut s, state, lost, &mut evacuated, &mut events);
             }
         }
     }
@@ -504,6 +506,7 @@ pub fn resolve_turn(
                 )
             })
         });
+    let byzantine_capitals = crate::buy_city::capitals(&s);
     movement::resolve_movement_with_standby_dirty(
         &mut s,
         &plan.automation_paths,
@@ -520,6 +523,9 @@ pub fn resolve_turn(
     barbarians::clear_camps(&mut s, &mut events);
     // 4.5. Pillaging: surviving raiders pillage their tile before cities/supply resolve.
     units::resolve_pillage(&mut s, &plan.pillage, &mut events);
+    // 4.6. The fall of Constantinople, once every army stands where it ends the turn: a town
+    // entered this turn is its captor's, and no Settler can found a city for a fallen Byzantium.
+    crate::buy_city::collapse(&mut s, &byzantine_capitals, &mut events);
     // 5. Found cities.
     for settler in units::found_city_candidates(&s, &plan.found, &mut events) {
         let owner = s.units[&settler].owner;
@@ -615,16 +621,13 @@ pub fn resolve_turn(
             .unwrap_or_default()
     };
     let sight_before = sight_shares(&s);
+    let mut dealt = crate::concessions::Dealt::before(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
     // After the deals, so an empire can sell all it saw in stock before its works use any, and after
-    // the settlements, so a city that changes hands pays its new owner. Goods bought at the market
-    // are stored last: they are there next turn, untouched by the works.
-    let arriving = crate::market::settle(state, &mut s, &orders, &mut events);
-    crate::stockpile::collect(&mut s);
-    for (p, kind, amount) in arriving {
-        crate::stockpile::add(&mut s, p, kind, amount);
-    }
+    // the settlements, so a city that changes hands pays its new owner.
+    dealt.arriving = crate::market::settle(state, &mut s, &orders, &mut events);
+    crate::stockpile::collect(&mut s, &dealt, &mut events);
     scoring::update(&mut s, &mut events, &capitals);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
@@ -684,8 +687,12 @@ pub fn resolve_turn(
     remember_air_contacts(state, &mut s, &events);
     if s.setup.rule_experiments.campaigns {
         for event in &events {
+            // When Byzantium falls there is no Peace: the planner says the city was taken.
             if let Event::WarSettled {
-                ceded, returned, ..
+                ceded,
+                returned,
+                fallen: None,
+                ..
             } = event
             {
                 crate::campaigns::settled(
@@ -766,6 +773,7 @@ fn tactical_phases(
     let mut plan = unit_phases_before_cities(s, &orders, events);
     let mut sleeping_threats = units::sleeping_threats(s);
     let held = air::resolve_ranged_phase(s, &orders, std::mem::take(&mut plan.ranged), events);
+    let byzantine_capitals = crate::buy_city::capitals(s);
     movement::resolve_movement_with_standby_dirty(
         s,
         &plan.automation_paths,
@@ -782,6 +790,7 @@ fn tactical_phases(
     if !plan.pillage.is_empty() {
         units::resolve_pillage(s, &plan.pillage, events);
     }
+    crate::buy_city::collapse(s, &byzantine_capitals, events);
     if !plan.found.is_empty() {
         let _ = units::found_city_candidates(s, &plan.found, events);
     }

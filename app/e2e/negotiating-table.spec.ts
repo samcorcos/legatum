@@ -28,19 +28,22 @@ for (const { name, width, height } of SIZES) test(`an offer that asks for your c
   const table = page.locator('dialog.nt');
   const kashi = table.getByTestId(`settle-${KASHI}`);
   await expect(kashi).toBeInViewport({ ratio: 1 });
-  await expect(kashi).toContainText('They get it');
+  // An offer you are reading says what becomes of the city; the switch comes with Change terms (#4611).
+  const lost = kashi.getByText(/^They (get|keep) it$/);
+  await expect(lost).toBeVisible();
   const accept = table.getByTestId('answer-accept');
   await expect(accept).toBeInViewport({ ratio: 1 });
   await page.waitForTimeout(500);
 
   // Take Kashi off the table, then go back: a double click there lands on the new Accept or Reject and must do nothing.
-  await kashi.click();
+  await table.getByTestId('answer-change').click();
+  await table.getByTestId(`settle-${KASHI}-no`).click();
   await expect(accept).toHaveCount(0);
   await page.waitForTimeout(500);
   const [x, y] = await middle(table.getByTestId('answer-back'));
   await page.mouse.dblclick(x, y);
   await expect(accept).toBeVisible();
-  await expect(kashi).toContainText('They get it');
+  await expect(lost).toBeVisible();
   const orders = () => page.evaluate(() => { const s = (window as unknown as { legatum: typeof useGame }).legatum.getState(); return (s.orders[s.seat] ?? []).filter((o) => o.type === 'RespondToProposal' || o.type === 'ProposeSettlement'); });
   expect(await orders()).toEqual([]);
 
@@ -66,10 +69,10 @@ const plain = () => withFront(mid(), { me: INDIA, enemy: SPARTA, names: INDIA_SP
 } });
 const STATES: Record<string, State> = {
   'their demands': { game: save, takeover: { mode: 'offer', id: 901 }, has: 'answer-accept' },
-  'your counter to their demands': { game: save, takeover: { mode: 'offer', id: 901 }, prep: [`settle-${KASHI}`], has: 'answer-back' },
-  'a city too many': { game: munich, takeover: { mode: 'deal', team: GERMANY, kind: 'Peace' }, prep: [`settle-${LEIPZIG}`], has: 'settle-fix' },
+  'your counter to their demands': { game: save, takeover: { mode: 'offer', id: 901 }, prep: ['answer-change', `settle-${KASHI}-no`], has: 'answer-back' },
+  'a city too many': { game: munich, takeover: { mode: 'deal', team: GERMANY, kind: 'Peace' }, prep: [`settle-${MUNICH}-yes`, `settle-${LEIPZIG}-yes`], has: 'settle-fix' },
   'an offer with Gold': { game: plain, takeover: { mode: 'offer', id: 901 }, has: 'answer-accept' },
-  'a city asked for instead': { game: plain, takeover: { mode: 'offer', id: 901 }, prep: [`settle-${TEGEA}`], has: 'settle-fix' },
+  'a city asked for instead': { game: plain, takeover: { mode: 'offer', id: 901 }, prep: ['answer-change', `settle-${TEGEA}`], has: 'settle-fix' },
   'a treaty they refuse': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'OpenBorders', gold: 5, food: 2 }, has: 'deal-drop' },
   'an Alliance they refuse': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'Alliance', gold: 5 }, has: 'deal-drop' },
   'a trade at the wrong price': { game: trade, takeover: { mode: 'deal', team: GERMANY, kind: 'Trade', food: 1, gold: -7 }, has: 'deal-suggest' },
@@ -164,6 +167,7 @@ for (const size of SIZES) for (const state of ['a city too many', 'a treaty they
 for (const size of SIZES) for (const key of ['a', 'd']) test(`${key.toUpperCase()} waits for the answers, wherever the focus is (${size.name})`, async ({ page }) => {
   const { table, orders } = await atTable(page, size, STATES['an offer with Gold']!);
   const [less, more] = [table.locator('.nt-term button').filter({ hasText: /^−$/ }), table.locator('.nt-term button').filter({ hasText: /^\+$/ })];
+  await table.getByTestId('answer-change').click();
   await less.click();
   await expect(table.getByTestId('answer-accept')).toHaveCount(0);
   await more.click();
@@ -226,5 +230,8 @@ for (const { name, width, height } of SIZES) test(`an occupied city's button ope
   await page.getByTestId('occupied-peace').click();
   const table = page.locator('dialog.nt');
   await expect(table.getByTestId(`settle-${AMYCLAE}`)).toBeInViewport({ ratio: 1 });
+  // That city starts as yours; every other one goes back.
+  await expect(table.locator('.pt-city[data-on]')).toHaveCount(1);
+  await expect(table.getByTestId(`settle-${AMYCLAE}-yes`)).toHaveAttribute('aria-pressed', 'true');
   await expect(table.getByTestId('settlement-propose')).toBeInViewport({ ratio: 1 });
 });

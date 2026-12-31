@@ -50,7 +50,7 @@ it('opens a loaded save on the occupied last city, and says what can save it', a
 it('goes to the city its warning names, not to a capital another empire holds', () => {
   const base = fallen(client.view(0)), [agra] = base.cities;
   const team = base.players.find((p) => p.id === 1)!.team;
-  const limited = { target: 3, memory: 20, gold_percent: 20, conquests: [], wars: [{ enemy: team, imposed_on: true }] };
+  const limited = { target: 1200, memory: 20, gold_percent: 20, conquests: [], wars: [{ enemy: team, imposed_on: true }] };
   const capital = { ...agra!, id: 80, name: 'Delhi', owner: 2, original_capital: true };
   const view = { ...base, cities: [capital, agra!], diplomacy: { ...base.diplomacy, limited } } as unknown as PlayerView;
   act(() => { useGame.setState({ views: [view], seat: 0 }); root.render(<SiegeAlerts />); });
@@ -85,4 +85,13 @@ it('opens a joined online game there, and a new turn shows the warning without m
   act(() => useGame.getState().leaveOnline());
   join(fallen(base));
   expect(useGame.getState().focus?.hex).toEqual(at);
+});
+
+it('says what the city lost last turn in the short card\'s breakdown', () => {
+  const base = client.view(0), [mine] = fallen(base, true).cities;
+  const city = { ...mine!, hp: 120, max_hp: 200 } as CityView;
+  const report = { turn: base.turn - 1, hits: { 0: [{ city: 90, before: 180, after: 120, lost: 60 }] } };
+  act(() => { useGame.setState({ views: [{ ...base, units: [], cities: [city] }], seat: 0, report: report as never }); root.render(<SiegeAlerts />); });
+  act(() => host.querySelector<HTMLElement>('.siege-compact-facts')!.click());
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('120/200 health · −60 last turn');
 });

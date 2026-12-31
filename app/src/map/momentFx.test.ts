@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILD_MS, CONSTRUCTION_ANIMATION, FLIP_MS, FOUND, LINGER, WALLS_MS, buildMomentPlan, buildPhases, holdAt, momentTime, momentsLive, movesEnd, repairedWallsHp } from './momentFx';
 import { buildCombatPlan } from './combatFx';
+import { revealAt } from './momentFxDraw';
 import { tileIndex } from '../hex';
 import type { Event, Hex, PlayerView } from '../types';
 
@@ -216,6 +217,32 @@ describe('payoff moments plan', () => {
     ] as Event[], units, units);
     expect(movesEnd(combat, 0)).toBe(combat!.moves.get(8)![0].t1);
     expect(movesEnd(null, 700)).toBe(700);
+  });
+
+  it('holds what the turn founded, built, scored and claimed until your fights are over, and not a moment longer (#4467)', () => {
+    const land = (own: [Hex, number][] = []) => tiles(own), at = (h: Hex) => tileIndex(h, W, H), farm = { q: 7, r: 6 }, road = { q: 8, r: 6 }, claim = { q: 9, r: 6 }, far = { q: 12, r: 9 };
+    const spear = (id: number, owner: number, pos: Hex) => ({ id, owner, kind: 'Spearman', pos, hp: 100, military: true });
+    const units = [spear(8, 0, { q: 3, r: 4 }), spear(9, 2, { q: 4, r: 4 }), spear(10, 0, { q: 3, r: 11 }), spear(11, 2, { q: 4, r: 11 })];
+    const home = { id: 4, owner: 0, pos: CITY, is_capital: true, visible: true, walls: true, walls_level: 1, walls_hp: 10 } as never as { id: number; owner: number; pos: Hex };
+    const before = { ...view(land(), [home]), units } as unknown as PlayerView, after = { ...view(land([[claim, 0]]), [{ ...home, population: 9, walls_hp: 40 } as typeof home, { id: 5, owner: 0, pos: far }]), units } as unknown as PlayerView;
+    Object.assign(after.tiles[at(farm)]!, { improvement: { kind: 'Farm' } });
+    Object.assign(after.tiles[at(road)]!, { road: 1 });
+    const blow = (attacker: number, defender: number, hex: Hex) => ({ type: 'Battle', attacker, attacker_owner: 0, attacker_at: units.find((u) => u.id === attacker)!.pos, defender: { kind: 'Unit', unit: defender, owner: 2 }, at: hex, damage_to_attacker: 5, damage_to_defender: 20, attacker_hp_after: 95, defender_hp_after: 80, ranged: false });
+    const events = [blow(8, 9, { q: 4, r: 4 }), blow(10, 11, { q: 4, r: 11 }), { type: 'CityFounded', city: 5, owner: 0, name: 'Basel', at: far }, { type: 'UnitPromoted', unit: 8, owner: 0, unit_kind: 'Spearman', level: 1, healed: 0, at: { q: 3, r: 4 } },
+      { type: 'CityGrew', city: 4, population: 9 }, { type: 'MissionCompleted', player: 0, chapter: 1, route: 1, city: 4, name: 'Bern', vp: 1 }] as unknown as Event[];
+    const plan = buildCombatPlan(events, before, after, { queue: true })!, over = plan.queue!.end, start = movesEnd(plan, 0);
+    expect(plan.queue!.beats).toHaveLength(2);
+    const m = buildMomentPlan(events, before, after, start, undefined, over)!;
+    const all = [m.improves, m.roads, m.tiles, m.founds, m.grows, m.seals, m.glints, m.walls];
+    expect(all.map((list) => list.length > 0)).toEqual(all.map(() => true));
+    expect(Math.min(...all.flat().map((x) => x.t))).toBeGreaterThan(over);
+    expect([...holdAt(m, over - 1).owner]).toEqual([[at(claim), null]]);
+    expect(repairedWallsHp(m, 4, over - 1)).toBe(10);
+    // You have control from here on: what still plays only adorns what is there.
+    expect(holdAt(m, over)).toMatchObject({ owner: new Map(), resources: new Set(), cityOwner: new Map(), unscored: new Set() });
+    expect(repairedWallsHp(m, 4, over)).toBe(40);
+    expect(revealAt(m, over, after, {} as never)).toBeNull();
+    expect(momentsLive(m, over)).toBe(true);
   });
 
   it('stamps treaties on both capitals early in the turn and the score late, and glints a promoted unit after the moves', () => {

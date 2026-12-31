@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod forecast_tests;
+pub mod guest;
+#[cfg(test)]
+mod guest_tests;
 pub mod unmet;
 #[cfg(test)]
 mod unmet_tests;
@@ -620,7 +623,7 @@ pub struct UnitView {
     pub ranged: i32,
     pub range: i32,
     pub military: bool,
-    /// Percent off its base strength because its owner is an easier AI (`handicap`).
+    /// Percent off its base strength on an easier level (`handicap`).
     #[serde(default, skip_serializing_if = "crate::state::is_zero_i32")]
     pub handicap: i32,
     /// Promotion level (0..=5, or 6 for Sparta), public like Civ 6's promotion pips: every forecast against
@@ -1286,9 +1289,6 @@ pub struct CityView {
     /// An own Athenian city's remaining free-technology liability to at least one rival.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub greece_captive_at_risk: bool,
-    /// Gold per turn this viewer saves by building a Revenue Office in their own city.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub revenue_office_upkeep_savings: Option<i32>,
     pub walls: bool,
     /// The viewer's team breached this city's Walls during the ongoing war (last observed;
     /// third-party breaches and unseen fog changes are never exposed).
@@ -1371,7 +1371,6 @@ impl CityView {
             capture_bounty: self.capture_bounty,
             greece_captive_tech: self.greece_captive_tech,
             greece_captive_at_risk: self.greece_captive_at_risk,
-            revenue_office_upkeep_savings: self.revenue_office_upkeep_savings,
             walls: self.walls,
             walls_breached: self.walls_breached,
             walls_level: self.walls_level,
@@ -1438,7 +1437,6 @@ impl CityView {
             capture_bounty: None,
             greece_captive_tech: false,
             greece_captive_at_risk: false,
-            revenue_office_upkeep_savings: None,
             walls: city.walls,
             walls_breached: false,
             walls_level: city.walls_level,
@@ -1566,10 +1564,14 @@ pub struct PlayerPublic {
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
-    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, seat and
-    /// life are real. Its people is a placeholder and its numbers are guesses (`unmet::hide_unmet`).
+    /// This seat has not met the empire, so its people is a placeholder. Set in a view a brain plans from, where the
+    /// numbers are guesses (`unmet::hide_unmet`), and in one sent to an online guest (`guest::hide_unmet_for_guest`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unmet: bool,
+    /// Only for a met empire in the view of an online guest who has not met every empire, and so cannot work it out
+    /// (`guest::hide_unmet_for_guest`): the people whose colour it wears (`data::colors_worn`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wears: Option<Faction>,
 }
 
 fn capital_stands_default() -> bool {
@@ -1745,9 +1747,6 @@ pub struct GoalCityView {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerView {
-    /// Added Gold per turn if this empire gains one city; zero while the next city is free.
-    #[serde(default)]
-    pub added_city_upkeep: i32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub campaigns: Vec<crate::campaigns::Campaign>,
     #[serde(
@@ -2062,7 +2061,6 @@ impl PlayerView {
             .collect();
         let cities: Vec<CityView> = self.cities.iter().map(CityView::slim_for_combat).collect();
         Self {
-            added_city_upkeep: self.added_city_upkeep,
             campaigns: Vec::new(),
             rule_experiments: self.rule_experiments,
             ai_alliances: self.ai_alliances,
@@ -2564,7 +2562,7 @@ impl PlayerView {
     /// `rules::units::reset_turn` refreshes movement and applies any road/Coast start-of-turn
     /// bonus. (`UnitView::moves_left` reflects what remained after *last* turn's resolution — 0 for
     /// any unit that attacked, fired, or exhausted its moves.)
-    pub(crate) fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
+    pub fn next_turn_moves(&self, u: &UnitView, at: Hex) -> i32 {
         if u.max_moves <= 0 {
             return 0;
         }
@@ -2898,7 +2896,6 @@ pub struct PublicView {
     colonias: Vec<GoalCityView>,
     royal_tombs: Vec<GoalCityView>,
     tomb_sites: Vec<GoalCityView>,
-    byzantine_capitals: Vec<crate::buy_city::CapitalFallView>,
     /// Per-team `visible_tiles` computed once in a single batched pass and shared across all seats
     /// viewing this fixed state.
     visible_by_team: Arc<std::sync::OnceLock<BTreeMap<TeamId, crate::bitset::BitSet>>>,
@@ -2989,6 +2986,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
                 unmet: false,
+                wears: None,
             }
         })
         .collect();
@@ -3025,7 +3023,6 @@ pub fn public_view(state: &GameState) -> PublicView {
         colonias: crate::goals::colonias(state),
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
-        byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
         traffic: Default::default(),
         diplomacy_shared: Default::default(),
@@ -3086,6 +3083,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
                     unmet: false,
+                    wears: None,
                 }
             })
             .collect(),
@@ -3095,7 +3093,6 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         colonias: crate::goals::colonias(state),
         royal_tombs: crate::goals::royal_tombs(state),
         tomb_sites: crate::goals::tomb_sites(state),
-        byzantine_capitals: crate::buy_city::capital_views(state),
         visible_by_team: Default::default(),
         traffic: Default::default(),
         diplomacy_shared: Default::default(),
@@ -3218,8 +3215,8 @@ pub enum ViewDetail {
     /// - `ProductionOption::yields.worked` and `CityDetail::idle_yields.worked` (only
     ///   `CityDetail::yields.worked` is read by AI);
     /// - `TechUnlock::name`, `cost_breakdown`, `upgrade_from`, `upgrade_cost`, and `cities`
-    ///   (except `Forge`/`Factory` `yields_after` and `food_surplus_after` totals, which the AI
-    ///   prices);
+    ///   (except `yields_after` and `food_surplus_after` totals of `Forge`, `Factory` and India's
+    ///   Revenue Office, which the AI prices);
     /// - `TechOption::cost.parts`, `TechOption::prerequisites`, `TechOption::income_change`,
     ///   `TechOption::effects` (in `research.catalog` and `research.available`), and
     ///   `TechEffects::growth`;
@@ -3736,18 +3733,15 @@ fn build_player_view(
                 && state.players.iter().any(|r| {
                     r.alive && crate::rules::battle::greece_captive_available(state, c.id, r.id)
                 });
-            observed.revenue_office_upkeep_savings = (c.owner == me)
-                .then(|| economy::revenue_office_upkeep_savings(state, c))
-                .filter(|savings| *savings > 0);
             add_city_facts(state, me, c, vis, &mut observed);
             observed
         })
         .collect();
     cities.sort_by_key(|c| c.id);
+    let byzantine_capitals = crate::buy_city::capital_views(state, me, &cities);
 
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
-            added_city_upkeep: crate::economy::added_city_upkeep(state, me),
             campaigns: state.player(me).campaigns.clone(),
             rule_experiments: state.setup.rule_experiments,
             ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
@@ -3797,7 +3791,7 @@ fn build_player_view(
             air_contacts: Vec::new(),
             city_buys: Vec::new(),
             cities_bought: 0,
-            byzantine_capitals: public.byzantine_capitals.clone(),
+            byzantine_capitals,
             caravans: Vec::new(),
             great_works: Vec::new(),
             standings: Default::default(),
@@ -3819,7 +3813,6 @@ fn build_player_view(
         colonias,
         royal_tombs,
         tomb_sites,
-        byzantine_capitals,
         visible_by_team: _,
         traffic,
         diplomacy_shared,
@@ -4008,7 +4001,6 @@ fn build_player_view(
         Vec::new()
     };
     PlayerView {
-        added_city_upkeep: crate::economy::added_city_upkeep(state, me),
         campaigns: state.player(me).campaigns.clone(),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
@@ -4310,6 +4302,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
         })
         .collect();
     cities.sort_by_key(|c| c.id);
+    view.byzantine_capitals = crate::buy_city::capital_views(state, perspective, &cities);
     view.cities = cities.into();
 
     let teams: BTreeSet<TeamId> = state.players.iter().map(|p| p.team).collect();
@@ -5242,33 +5235,6 @@ pub(crate) mod tests {
         // Never shown on another empire's units.
         let foreign = spawn_unit(&mut s, P1, UnitKind::Spearman, at(10, 6));
         assert_eq!(saves(&s, foreign), None);
-    }
-
-    #[test]
-    fn added_city_upkeep_is_in_player_view_json() {
-        let mut s = test_state(40, 24);
-        for i in 0..4 {
-            add_city(&mut s, P0, at(2 + i * 5, 3), 1);
-        }
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        add_city(&mut s, P0, at(22, 3), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 6);
-        let json = serde_json::to_value(player_view(&s, P0)).unwrap();
-        assert_eq!(json["added_city_upkeep"], 6);
-
-        add_city(&mut s, P0, at(2, 10), 1);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 8);
-        s.setup.rule_experiments.city_upkeep_percent = Some(50);
-        // Rounding applies to each total (6*1/2 = 3, 7*2/2 = 7).
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 4);
-        s.setup.rule_experiments.city_upkeep_free = Some(8);
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        s.setup.rule_experiments.no_city_upkeep = true;
-        assert_eq!(crate::economy::added_city_upkeep(&s, P0), 0);
-        assert_eq!(
-            serde_json::to_value(player_view(&s, P0)).unwrap()["added_city_upkeep"],
-            0
-        );
     }
 
     #[test]
