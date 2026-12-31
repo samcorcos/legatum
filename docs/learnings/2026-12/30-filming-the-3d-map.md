@@ -11,4 +11,5 @@
 - **Caravans grow beside a town and shrink at the next** (#4440). They begin and end only at the ends of `caravans[].path` in the view, so list those, and film where the nearest is six hexes off or more.
 - **A turn begins with the town as that turn leaves it.** Its walls go, its houses change and it catches fire in one frame, before any shot is fired. Start the film with the turn (`calm: 0`), or put a cut there.
 - **A panel clip needs a seat, and a game under today's rules.** `save(path, { seat })` hands an empire to the player. Older saves show 0 of 10 victory points for everyone, because they have no missions.
-- **Wait for `img.decode()` after a click that shows a new picture.** With the page's clock stopped, a picture that is still decoding is filmed as a blank.
+- **Wait for the pictures in sight before every frame of a panel clip.** With the page's clock stopped, a picture that is still decoding is filmed as a blank (`Film.ready`, `pictures`). `img.decode()` of a lazy picture out of sight never answers, so leave those out.
+- **A drawn pointer has to be a popover.** An open dialog lies over every `z-index`; only a popover shown after it lies over the dialog.

@@ -40,9 +40,14 @@ const drawPointer = () => {
     if (!document.documentElement || document.getElementById('media-pointer')) return;
     const el = document.createElement('div');
     el.id = 'media-pointer';
-    el.style.cssText = 'position:fixed;left:0;top:0;width:26px;height:30px;pointer-events:none;z-index:2147483647;display:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transform-origin:2px 2px';
+    el.popover = 'manual';
+    el.style.cssText = 'position:fixed;inset:auto;left:0;top:0;width:26px;height:30px;margin:0;border:0;padding:0;background:none;overflow:visible;pointer-events:none;display:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5));transform-origin:2px 2px';
     el.innerHTML = '<svg viewBox="0 0 26 30" width="26" height="30"><path d="M2 2v21l5.6-5 3.7 8.6 4.2-1.8-3.7-8.4H19z" fill="#fbf4e2" stroke="#1c150c" stroke-width="1.7" stroke-linejoin="round"/></svg>';
     document.documentElement.append(el);
+    // An open dialog lies over everything, whatever its z-index, except a popover that was shown after it.
+    const rise = () => { el.hidePopover(); el.showPopover(); };
+    rise();
+    new MutationObserver((all) => { if (all.some((m) => m.target instanceof HTMLDialogElement)) rise(); }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['open'] });
     const to = (e: MouseEvent) => { el.style.left = `${e.clientX - 2}px`; el.style.top = `${e.clientY - 2}px`; el.style.display = document.documentElement.dataset.parked ? 'none' : 'block'; };
     addEventListener('mousemove', to, true);
     addEventListener('mousedown', () => { el.style.transform = 'scale(.86)'; }, true);
@@ -150,11 +155,6 @@ const HEX = 36;
 /** The camera over a hex, moved by `dx` and `dy` hexes. */
 export const over = ({ q, r }: Hex, cam: Omit<Cam, 'x' | 'y'>, dx = 0, dy = 0): Cam =>
   ({ x: HEX * Math.sqrt(3) * (q + r / 2 + dx), y: HEX * 1.5 * (r + dy), ...cam });
-/** The camera over the middle of several hexes. */
-export const overAll = (at: readonly Hex[], cam: Omit<Cam, 'x' | 'y'>): Cam => {
-  const all = at.map((h) => over(h, cam));
-  return { ...cam, x: all.reduce((n, c) => n + c.x, 0) / all.length, y: all.reduce((n, c) => n + c.y, 0) / all.length };
-};
 const gentle = (k: number) => k * k * k * (k * (k * 6 - 15) + 10);
 /**
  * A move from `a` to `b` in `n` frames. A clip has about a second at each end for the cut, so by default the camera is already
@@ -252,6 +252,8 @@ export class Film {
   private at = { x: VIEW.width * 0.62, y: VIEW.height * 0.6 };
   private scale = 1;
   private failed = '';
+  /** Runs before every frame of a clip with the interface is taken, such as a wait for its pictures. */
+  ready?: () => Promise<void>;
   private constructor(private page: Page, private name: string, private bare: boolean, private cdp: CDPSession, private out: ChildProcess, private server: Server, private url: string) {}
 
   /** `bare` films the map alone, straight from its canvas. Otherwise the whole page is filmed, with the interface. */
@@ -301,7 +303,7 @@ export class Film {
       await this.page.evaluate(({ ms, cam }) => (window as unknown as W).film.step(ms, cam), { ms: FRAME_MS * DRAFT, cam: cam ? cam(i) : cam });
       drawing += Date.now() - from;
       if (this.bare) { const [read, sent] = await this.page.evaluate((url) => (window as unknown as W).film.send(url), this.url); reading += read; sending += sent; }
-      else await this.write(await this.shot());
+      else { await this.ready?.(); await this.write(await this.shot()); }
       if (this.failed) throw new Error(`ffmpeg failed for ${this.name}: ${this.failed}`);
       this.n++;
     }
@@ -382,8 +384,13 @@ export async function watched(page: Page, name: string, w: Watched): Promise<voi
   await film.stop();
 }
 
-/** Waits until every picture on the page is ready to draw, so that none is blank for a frame. */
-export const pictures = (page: Page) => page.evaluate(() => Promise.all([...document.images].map((img) => { img.decoding = 'sync'; return img.decode().catch(() => undefined); })).then(() => undefined));
+/** Waits until every picture in sight is ready to draw, so that none is blank for a frame. One out of sight may never load. */
+export const pictures = (page: Page) => page.evaluate(() => Promise.all([...document.images].map((img) => {
+  const b = img.getBoundingClientRect();
+  if (!b.width || b.bottom < 0 || b.top > innerHeight || !img.checkVisibility()) return undefined;
+  img.decoding = 'sync';
+  return img.decode().catch(() => undefined);
+})).then(() => undefined));
 /** The middle of an element, for the pointer. */
 export async function centre(loc: ReturnType<Page['locator']>): Promise<{ x: number; y: number }> {
   await expect(loc).toBeVisible();

@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { FACTIONS, FACTION_INFO, eraTechs } from '../../src/data';
 import { choosePeople, setMapSeed } from '../mapSeed';
 import { endPlanning, skipEraFilm } from '../turnActions';
-import { Film, centre, command, load, move, newGame, nextTurn, noPopUps, over, overAll, pagePoint, park, pause, pictures, rehearse, resolveTurn, save, state, test, until, wanted, watched, type Cam, type Hex, type W } from './stage';
+import { Film, centre, command, load, move, newGame, nextTurn, noPopUps, over, pagePoint, park, pause, pictures, rehearse, resolveTurn, save, state, test, until, wanted, watched, type Cam, type Hex, type W } from './stage';
 
 const SAVES = 'app/e2e/saves/';
 const ROME = `${SAVES}media-rome-t115.current.legatum.gz`, CAPITAL: Hex = { q: 22, r: 24 };
@@ -19,6 +19,7 @@ const clip = (name: string, fn: (page: Page) => Promise<void>) => test(name, asy
   test.setTimeout(3_600_000);
   await fn(page);
 });
+
 // ---- the map alone ----
 
 /** The living world, turn 142 of a game between AI empires: low over the woods and the river mouth to the walled town of Alesia and its farms. It starts when no caravan sets out or arrives (#4440). The borders are left out. */
@@ -143,13 +144,13 @@ clip('city', async (page) => {
   await film.press();
   await film.frames(45);
   // Down the panel to what the city can make: point at one, then choose another.
-  const offers = page.locator('.city-panel .production-choice button.prod');
+  const offer = (item: string) => page.locator(`.city-panel .production-choice button.prod`).filter({ hasText: item }).first();
   await film.glide({ x: 235, y: 470 }, 30);
-  await film.scroll(offers.nth(1), 0.45, 50);
-  await film.glide(await centre(offers.nth(0)), 24);
+  await film.scroll(offer('Mechanised Infantry'), 0.42, 50);
+  await film.glide(await centre(offer('Mechanised Infantry')), 20);
   await film.frames(36);
-  await film.glide(await centre(offers.nth(2)), 24);
-  await film.frames(16);
+  await film.glide(await centre(offer('Main Battle Tank')), 24);
+  await film.frames(20);
   await film.press();
   await film.frames(80);
   await film.still();
@@ -159,24 +160,24 @@ clip('city', async (page) => {
 /** Turn 81 of a game between AI empires, whose Mongols are handed to the player: the forecast of a charge, the order, and then the charge itself. */
 clip('forecast', async (page) => {
   await load(page, save(`${SAVES}media-coast-t81.current.legatum.gz`, { seat: 0 }));
-  const from: Hex = { q: 23, r: 8 }, to: Hex = { q: 22, r: 9 };
-  const near = overAll([from, to], { zoom: 2.5, lean: 36, turn: 0 }), close = { ...near, zoom: 2.9 };
+  const from: Hex = { q: 21, r: 10 }, to: Hex = { q: 22, r: 10 };
+  const near = over(to, { zoom: 2.4, lean: 36, turn: 0 }, 0, -0.4), close = over(to, { zoom: 3.2, lean: 34, turn: 0 }, -0.2, -0.35);
   await noPopUps(page);
   await setScene(page, near);
   const film = await Film.start(page, 'forecast', false), hold = () => near;
-  await film.frames(36, hold);
+  await film.frames(40, move({ ...near, zoom: 2.28 }, near, 40, 0.3));
   await film.glide(await pagePoint(page, from), 34, hold);
   await film.press(hold);
   await film.frames(24, hold);
   await film.glide(await pagePoint(page, to), 34, hold);
-  await film.frames(110, hold);
+  await film.frames(96, hold);
   await film.still();
   await film.press(hold, 'right');
-  await film.frames(20, hold);
-  await film.glide({ x: 800, y: 700 }, 24, hold);
+  await page.evaluate(() => (window as unknown as W).legatum.getState().select(null)); // the game goes on to the next unit, and its forecast
+  await film.glide({ x: 800, y: 700 }, 30, hold);
   console.log('forecast orders', JSON.stringify(await state(page, (s) => s.orders?.[s.seat])));
-  const ms = await nextTurn(page), n = Math.min(330, Math.ceil(ms / 1000 * 60) + 50);
-  await film.frames(n, move(near, close, n, 0.1));
+  const ms = await nextTurn(page), n = Math.min(380, Math.ceil(ms / 1000 * 60) + 50);
+  await film.frames(n, move(near, close, 230, 0));
   await film.stop();
 });
 
@@ -236,7 +237,9 @@ clip('race', async (page) => {
   const rows = page.locator('.sl-row-btn');
   await film.glide(await centre(rows.nth(1)), 36);
   await film.press();
-  await film.frames(110);
+  await film.frames(30);
+  await film.glide(await centre(page.locator('.sl-goals li').filter({ hasText: 'Celts' }).first()), 40);
+  await film.frames(70);
   await film.still();
   await film.stop();
 });
@@ -253,14 +256,15 @@ clip('diplomacy', async (page) => {
     if (turn === 115) await command(page, [{ type: 'ProposeTreaty', to: team, kind: 'Alliance' }, { type: 'SetResearchQueue', techs: ['Banking', 'Industrialization', 'MilitaryScience', 'Rifling'] }]);
     await nextTurn(page);
   }
+  await page.evaluate(async () => { for (let i = 0; i < 300; i++) await (window as unknown as W).film.step(50); }); // the fights of the last turn play out
   // The turns' cards and reports stay away, and the panel this clip is about comes back.
   await page.addStyleTag({ content: 'dialog.diplomacy-panel[open] { display: flex !important } dialog.diplomacy-panel::backdrop { display: block !important }' });
   await setScene(page, over(CAPITAL, NORMAL));
   const film = await Film.start(page, 'diplomacy', false);
-  await film.frames(36);
+  await film.frames(32);
   await film.glide(await centre(page.getByTestId(`leader-ribbon-team-${team}`)), 34);
   await film.press();
-  await film.frames(40);
+  await film.frames(34);
   const replies = page.locator('.diplomatic-replies'), why = replies.locator('article summary').first();
   await film.glide({ x: 640, y: 420 }, 24);
   await film.scroll(replies, 0.75, 44);
@@ -270,7 +274,7 @@ clip('diplomacy', async (page) => {
   await film.press();
   await film.frames(12);
   await film.scroll(replies.locator('article details p').first(), 0.9, 30);
-  await film.frames(130);
+  await film.frames(115);
   await film.still();
   await film.stop();
 });
@@ -287,12 +291,12 @@ clip('factions', async (page) => {
   await option(FACTION_INFO[FACTIONS[0]].name).click();
   await pause(1500);
   const film = await Film.start(page, 'factions', false);
+  film.ready = () => pictures(page);
   await film.frames(45);
   for (const f of FACTIONS.slice(1)) {
     await film.glide(await centre(option(FACTION_INFO[f].name)), 12);
     await film.press();
-    await pictures(page);
-    await film.frames(28);
+    await film.frames(22);
   }
   await film.frames(45);
   await film.still();
