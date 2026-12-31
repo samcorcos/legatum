@@ -2,12 +2,12 @@
 // it opens on those terms to accept or decline; change anything and it is a counter-offer. The draft is `dealDraft.ts`.
 import { useEffect, useRef } from 'react';
 import { isNoGoldPlayer } from '../data';
-import { ROAD_REQUIRED, type DealForecast } from '../deals';
+import { ROAD_REQUIRED, type DealForecast, goldTerm } from '../deals';
 import { useDealDraft, type DealDraft } from '../dealDraft';
 import { queueDiplomacy, proposalCounterparty, relationWith, treatyLabel } from '../diplomacy';
-import { goldTerm, goToNextAnswer, offerForecast, offerHeadline, respondToOffer, warLines, type ForYou } from '../diplomacyTerms';
+import { goToNextAnswer, offerForecast, offerHeadline, respondToOffer, warLines, type ForYou } from '../diplomacyTerms';
 import { describeLocation, empireLocation, empireMembers, empireOfPlayer, empireTitle, unmetTeam, upkeepPrice, upkeepWaiver } from '../empires';
-import { actButton, answerWindow, askFront, ours, warFront } from '../limitedWars';
+import { actButton, askFront, ours, warFront } from '../limitedWars';
 import { answerDecision } from '../notice';
 import { peaceScope } from '../peaceScope';
 import { pluralName, upperFirst, verbFor } from '../plural';
@@ -142,7 +142,7 @@ export function DealTable({ view, team: asTeam, asked, offer, chain = false, clo
   const lead = empireMembers(view, team)[0];
   // Gold and resources change hands once; Gold or Food a turn, and any treaty, starts and lasts.
   const oneOff = kind === 'Trade' && !d.gpt && !d.sides.ours.food?.amount && !d.sides.theirs.food?.amount;
-  const when = `Sent when you end the turn${front ? `. ${answerWindow(front, them)}` : `; ${them} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer.`} If they accept, it can ${oneOff ? 'happen' : 'start'} on turn ${d.action?.effective_turn}.`;
+  const when = `Sent when you end the turn; ${them} ${pluralName(name) ? 'have' : 'has'} up to 3 turns to answer. If they accept, it can ${oneOff ? 'happen' : 'start'} on turn ${d.action?.effective_turn}.`;
   const headline = !offer ? <>{war ? 'Peace' : 'Deal'} with {keepNameTogether(them)}</> : reading ? offerHeadline(offer, view) : `Your counter-offer to ${them}`;
   const what = !reading && kind ? treatyDefinition(kind) : null;
 

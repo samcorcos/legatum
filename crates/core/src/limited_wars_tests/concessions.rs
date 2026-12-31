@@ -404,41 +404,10 @@ fn an_empty_treasury_stops_no_imposed_peace_and_pays_nothing() {
     assert_eq!(refusal, concessions::NEEDS_A_RETURN);
 }
 
-/// The War's Peace is due at the end of this turn.
-fn on_its_last_turn(s: &mut GameState) {
-    let claims = limited_wars::occupations(s, s.team_of(A), s.team_of(B));
-    let (ends_turn, tired) = (s.turn, s.team_of(B));
-    toll(s, A, B).countdown = Some(Countdown {
-        ends_turn,
-        tired,
-        held: claims,
-    });
-}
-
 #[test]
-fn an_unsigned_offer_for_payment_gives_nothing_back() {
-    for (pay, kept) in [(pays(50, None), true), (None, false)] {
-        let w = beaten();
-        let (mut s, _) = turn(&w.s, &[(A, offer(&w.s, B, &[], pay))]);
-        s.turn += 1;
-        on_its_last_turn(&mut s);
-        let front = player_view(&s, A).diplomacy.limited.clone().unwrap().wars[0].clone();
-        let told: Vec<bool> = front.cities.iter().map(|c| c.kept).collect();
-        assert_eq!(told, [kept; 3], "the forecast");
-        let (s, _) = turn(&s, &[]);
-        assert!(!at_war(&s, A, B));
-        for c in &w.b[1..] {
-            assert_eq!(s.cities[c].owner, if kept { A } else { B }, "{pay:?}");
-        }
-        assert!(records(&s).is_empty(), "expiry creates no payment");
-    }
-}
-
-#[test]
-fn an_imposed_payment_outranks_the_open_offer_on_the_last_turn() {
+fn an_imposed_payment_outranks_the_open_offer() {
     let w = overrun();
     let (mut s, _) = turn(&w.s, &[(B, offer(&w.s, A, &[], None))]);
-    on_its_last_turn(&mut s);
     s.player_mut(B).gold = 100;
     let (s, _) = turn(&s, &[(A, impose(&s, &[], pays(400, None)))]);
     assert!(!at_war(&s, A, B));

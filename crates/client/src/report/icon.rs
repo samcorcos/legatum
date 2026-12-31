@@ -128,11 +128,11 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::PeaceEstablished { .. }
         | E::TreatyActivated { .. }
         | E::ConquestsCounted { .. }
-        | E::WarSettled { fallen: None, .. }
-        | E::WarWearied { .. } => "treaty-peace",
+        | E::WarSettled { fallen: None, .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }
         | E::AllianceBetrayed { .. }
+        | E::WarWearied { .. }
         | E::Coalition { .. }
         | E::VictoryHoldBroken { .. } => "ui-alert",
         E::ProposalCreated { .. }

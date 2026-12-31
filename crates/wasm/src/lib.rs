@@ -2230,7 +2230,6 @@ mod tests {
             since: 50,
             units_lost: [0; 2],
             cities_destroyed: [0; 2],
-            countdown: None,
         });
         capture_city(&mut state, town, me, &mut Vec::new());
         let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
@@ -2434,34 +2433,6 @@ mod tests {
             assert!(said[0], "{turns} turns: it would sign {free}");
             assert!(said.contains(&false), "{turns} turns");
         }
-    }
-
-    /// With the War's end announced, a payer still pays for what it would otherwise lose, though we
-    /// have an offer open that gives the town back for nothing.
-    #[test]
-    fn a_fill_still_finds_a_payment_once_the_end_is_announced() {
-        let (mut game, _) = won_war(legatum_core::AiDifficulty::Hard);
-        let free = Order::ProposeSettlement {
-            to: TeamId(1),
-            cities: vec![],
-            impose: false,
-            concession: None,
-        };
-        let state = &mut game.session.state;
-        let turn = state.turn;
-        let toll = &mut state.diplomacy.as_mut().unwrap().limited.tolls[0];
-        toll.since = turn - 45;
-        *state = legatum_core::resolve_turn(state, &[(PlayerId(0), vec![free])].into()).0;
-        let toll = &state.diplomacy.as_ref().unwrap().limited.tolls[0];
-        assert!(toll.countdown.is_some(), "{toll:?}");
-        let request = serde_json::json!({ "cities": [], "payer": 1, "recipient": 0 });
-        let said = fill(&game, request);
-        assert!(
-            said["concession"]["gold"].as_i64().unwrap_or(0) > 0,
-            "{said}"
-        );
-        let signs = game.settlement_answer_json(0, 1, "[]", &said["concession"].to_string());
-        assert_eq!(signs.unwrap(), "true");
     }
 
     /// A human who would have to sign is not spoken for. One who has no say pays what the rules let

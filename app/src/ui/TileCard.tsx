@@ -1,13 +1,14 @@
 import { cityAfterOrders } from '../tombForecast';
-import type { Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
+import type { CityView, Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
 import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { bountyUnit, freedLine } from '../foreignCity';
 import { distance, hexEq, tileIndex } from '../hex';
+import { occupiedCityAt } from '../map/occupied';
 import { handicapLevel, unitStrength } from '../map/unitEra';
 import { isCalmRouteNote } from '../path';
-import { declaredWarTeams, empireIfMet, empireOfPlayer, hideUnmetLandmarks, placeName, unmetPlayer, unmetSeats, withDeclaredWars } from '../empires';
+import { declaredWarTeams, empireIfMet, empireOfPlayer, factionIfMet, hideUnmetLandmarks, placeName, unmetPlayer, unmetSeats, withDeclaredWars } from '../empires';
 import { upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
@@ -155,6 +156,8 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
     : terrainBonusText
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: ${terrainBonusText}`
     : `${improvementName(t.improvement.kind, !!t.improvement.upgraded)}: improved`;
+  // Limited wars: the tile's owner is only the army holding it.
+  const occupied = occupiedCityAt(view, hex);
   const enemyHeld = !barbarianHeld && (!!t.blocked || (!!owner && !city && units.some((u) => u.military && !isBarbarian(u.owner) && owner.id === view.me && atWar(view, u.owner))));
   return (
     <div className="tilecard" ref={placed.ref} style={placed.style}>
@@ -223,13 +226,14 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
               : 'River · −20% melee across · +1 move across (roads on both sides remove the extra move)'}
         </div>
       )}
-      {owner && !givesUp && (
+      {owner && !givesUp && !(occupied && owner.id === reader.me) && (
         <div className="tilecard-row">
           {unmetOwner ? 'Unknown empire' : <><span className="swatch" style={{ background: playerColor(owner.id) }} />
           <FactionSeal faction={owner.faction} size={14} color={playerInk(owner.id)} /> {owner.id === reader.me ? 'Your territory' : ownerName}</>}
           {ownerRelation && <> <RelationBadge kind={ownerRelation.kind} text={ownerRelation.text} quiet /></>}
         </div>
       )}
+      {occupied && <OccupiedRow view={view} me={reader.me} city={occupied} />}
       {owningCity && outOfReach && <div className="tilecard-row muted" data-testid="tile-work-status">
         {recipient
           ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
@@ -338,6 +342,16 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {!t.visible && <div className="tilecard-row muted">Out of sight: owner and Walls are current; other details may be old.</div>}
     </div>
   );
+}
+
+/** "Munich: occupied by Athens, belongs to you", under the colour and seal its stripes wear. */
+function OccupiedRow({ view, me, city }: { view: PlayerView; me: number; city: CityView }) {
+  const legal = city.occupied_from!, faction = factionIfMet(view, legal);
+  const who = (id: number) => id === me ? 'you' : withThe(empireIfMet(view, id));
+  return <div className="tilecard-row" data-testid="tile-occupied">
+    {faction && <><span className="swatch" style={{ background: playerColor(legal) }} /><FactionSeal faction={faction} size={14} color={playerInk(legal)} /> </>}
+    {city.name}: occupied by {who(city.owner)}, belongs to {who(legal)}
+  </div>;
 }
 
 /** The wonder leads its tile: the painted vignette, the bonus in plain words, who holds it, the discovery reward. */
