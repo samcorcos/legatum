@@ -3296,8 +3296,14 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
         look(board)
     };
     let darker = |a: &image::RgbaImage, b: &image::RgbaImage, [x, y]: [u32; 2]| {
-        let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);
-        (0..3).all(|i| a[i] > b[i].saturating_add(18))
+        // All three colours together: a brown roof has hardly any blue to lose.
+        let sum = |p: &image::RgbaImage| {
+            p.get_pixel(x, y).0[..3]
+                .iter()
+                .map(|&c| u32::from(c))
+                .sum::<u32>()
+        };
+        sum(a) > sum(b) + 54
     };
     // Squares two units across, by their middles, and the pixels of one.
     let squares: Vec<[f32; 2]> = (-18..18)
