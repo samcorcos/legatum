@@ -5387,12 +5387,16 @@ mod tests {
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
             s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
-            // 10 Machines, and Steel for a second Factory beside the one in `dest`. `home` has a Forge, not a Factory, so Fighter is NOT in
+            // Machines and Oil for one of them, and Steel for a second Factory beside the one in `dest`. `home` has a Forge, not a Factory, so Fighter is NOT in
             // `home`'s initial view options.
             stock(
                 &mut s,
                 0,
-                &[(SupplyKind::Machines, 10), (SupplyKind::Steel, 12)],
+                &[
+                    (SupplyKind::Machines, 30),
+                    (SupplyKind::Oil, 20),
+                    (SupplyKind::Steel, 50),
+                ],
             );
             {
                 let h = s.cities.get_mut(&home).unwrap();
@@ -5460,7 +5464,7 @@ mod tests {
             );
 
             // Buying Factory at `home` unlocks SetProduction(Fighter), which sets the
-            // 10 Machines aside and leaves none for EarlyTank at `dest` -> banked Settler completes -> razed.
+            // Machines aside and leaves none for EarlyTank at `dest` -> banked Settler completes -> razed.
             let orders = vec![
                 Order::BuyItem {
                     city: home,

@@ -59,7 +59,6 @@ export function coreFixture(s: MState): string {
         great_work_completed: p.greatWorkCompleted ?? null,
         ...(p.greatWorkHolder !== undefined ? { great_work_holder: p.greatWorkHolder } : {}),
         // Core leaves out a kind with none.
-        ...(p.reserve ? { reserve: p.reserve } : {}),
         ...(p.stock ? { stock: Object.fromEntries(Object.entries(p.stock).filter(([, n]) => n)) } : {}),
       };
     }),

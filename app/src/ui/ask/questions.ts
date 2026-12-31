@@ -5,7 +5,7 @@ import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
 import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem, SIEGE_USES_IRON, techName } from '../../data';
-import { isIndustryMode } from '../../industry';
+import { buildingIndustryCosts, isIndustryMode } from '../../industry';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
 import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
@@ -15,8 +15,8 @@ import { tombOnAfterOrders } from '../../goalCities';
 import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isOccupied } from '../../limitedWars';
-import { itemSupplyKinds } from '../../resources';
-import { COST, freeStock } from '../../stockpile';
+import { itemCosts } from '../../resources';
+import { SMALL_COST, amountOf, freeStock } from '../../stockpile';
 import { thousands } from '../../score';
 import { effectiveProduction, effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
@@ -136,7 +136,7 @@ function siege(c: AskContext): Answer {
   if (!siegeTier(v.research.known)) {
     const mathLabel = techName('Mathematics', industry);
     text.push(effectiveResearchQueue(accepted(c), v.research)[0] === 'Mathematics' ? `You are researching ${mathLabel}.`
-      : `Research ${mathLabel} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ` for ${COST} ${siegeMaterial}` : ''}. Scouts can’t.`);
+      : `Research ${mathLabel} first.`, `Then a soldier in your own territory can equip Siege${SIEGE_USES_IRON ? ` for ${SMALL_COST} ${siegeMaterial}` : ''}. Scouts can’t.`);
     return { text, show: tech('Mathematics'), next };
   }
   const spend = pendingSpend(v, orders, errors), given = accepted(c);
@@ -146,7 +146,7 @@ function siege(c: AskContext): Answer {
   });
   const open = offers.find((o) => !o.blocker && !o.held);
   if (open) {
-    text.push(`Your ${where(v, open.u)} can equip Siege now. It costs ${SIEGE_USES_IRON ? `${COST} ${siegeMaterial} and ` : ''}the unit’s turn.`);
+    text.push(`Your ${where(v, open.u)} can equip Siege now. It costs ${SIEGE_USES_IRON ? `${SMALL_COST} ${siegeMaterial} and ` : ''}the unit’s turn.`);
     return { text, show: pick(open.u, 'siege'), next };
   }
   const equipping = army.find((u) => given.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id));
@@ -167,7 +167,7 @@ function siege(c: AskContext): Answer {
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
     text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
     if (start.o.item.kind === 'Unit' && builtInSiege(start.o.item.unit)) text.push('It has Siege built in.');
-    else text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That costs ${COST} ${siegeMaterial}.${itemSupplyKinds(v, start.o.item).includes(siegeMaterial) ? ` ${a(unit).replace(/^a/, 'A')} costs ${COST} as well.` : ''}` : ''}`);
+    else text.push(`Then select it in your territory and choose Siege.${SIEGE_USES_IRON ? ` That costs ${SMALL_COST} ${siegeMaterial}.${amountOf(itemCosts(v, start.o.item), siegeMaterial) ? ` ${a(unit).replace(/^a/, 'A')} costs ${amountOf(itemCosts(v, start.o.item), siegeMaterial)} as well.` : ''}` : ''}`);
     return { text, show: openCity(start.city, under ? undefined : { kind: 'control', name: 'build', value: itemKey(start.o.item) }), next: ['iron', 'capture', 'war'] };
   }
   const first = offers.find((o) => !o.held);
@@ -338,7 +338,7 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   const next = ['siege', 'upgrade', 'settle'];
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   const income = s.income.total;
-  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn. A unit or building that needs Iron costs ${COST}.`, s.hint,
+  return { text: [`You have ${freeStock(s)} Iron free and get ${income > 0 ? income : 'none'} a turn.${isIndustryMode(v) ? ` A Forge costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')}, once.` : ` A unit or building that needs Iron costs ${SMALL_COST}.`}`, s.hint,
     ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in Diplomacy${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
       : howToGet(v, 'Iron') ? [`You can also ${howToGet(v, 'Iron', 'it')} with another empire.`] : [])], next };
 }

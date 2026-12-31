@@ -14,12 +14,12 @@ import { CityPanel } from './CityPanel';
 import { AirWing } from './AirWing';
 import { shortReason } from '../whereToBuild';
 import { shortKind } from '../stockpile';
-import { upgradeSupplyKinds } from '../resources';
+import { upgradeCosts } from '../resources';
 import { TileCard } from './TileCard';
 import { Settings } from '../screens/lobby/Settings';
 import { drawCorridorCutMarkers, visibleCorridors } from '../map/corridorOverlay';
 import { itemSummary, availableToPlayer } from '../data';
-import { MUNITIONS_UNITS, STEEL_UNITS, unitIndustrySupplyKinds } from '../industry';
+import { MUNITIONS_UNITS, STEEL_UNITS, unitIndustryCosts } from '../industry';
 import type { Lobby } from '../lobby';
 
 function makeView(over: Partial<PlayerView> = {}): PlayerView {
@@ -149,20 +149,20 @@ function makeView(over: Partial<PlayerView> = {}): PlayerView {
   };
 }
 
-const upgradeKinds = (from: UnitView['kind'], to: UnitView['kind']) => upgradeSupplyKinds(from, to, true);
+const upgradeKinds = (from: UnitView['kind'], to: UnitView['kind']) => upgradeCosts(from, to, true);
 
 describe('Industry (Beta) Web UI', () => {
   it('shows the same requirements for both sides of each Industry upgrade', () => {
     expect(STEEL_UNITS).toEqual(['Crossbowman', 'Knight', 'Cuirassier', 'Cavalry']);
     expect(MUNITIONS_UNITS).toEqual(['Musketman', 'Arquebusier', 'Rifleman', 'FieldCannon', 'TrenchInfantry', 'Howitzer', 'Infantry', 'Artillery', 'Bomber', 'RocketArtillery', 'JetBomber', 'StealthBomber']);
-    for (const unit of MUNITIONS_UNITS) expect(unitIndustrySupplyKinds(unit)).toContain('Munitions');
+    for (const unit of MUNITIONS_UNITS) expect(unitIndustryCosts(unit)).toContain('Munitions');
     expect(upgradeKinds('Biplane', 'Bomber')).toEqual(['Munitions']);
     expect(upgradeKinds('Bomber', 'JetBomber')).toEqual(['Microchips']);
-    expect(unitIndustrySupplyKinds('StealthBomber')).toEqual(['Microchips', 'Munitions']);
+    expect(unitIndustryCosts('StealthBomber')).toEqual(['Microchips', 'Munitions']);
     expect(upgradeKinds('Crossbowman', 'Arquebusier')).toEqual(['Munitions']);
     expect(upgradeKinds('Musketman', 'Rifleman')).toEqual([]);
-    expect(unitIndustrySupplyKinds('Tank')).toEqual(['Machines']);
-    expect(unitIndustrySupplyKinds('StealthFighter')).toEqual(['Microchips']);
+    expect(unitIndustryCosts('Tank')).toEqual(['Machines']);
+    expect(unitIndustryCosts('StealthFighter')).toEqual(['Microchips']);
   });
 
   it('says how each works turns materials into goods, with one less Oil after Nuclear Fission', () => {
@@ -377,13 +377,15 @@ describe('Industry (Beta) Web UI', () => {
     // The build in progress has the 10 Munitions, so a second Musketman can't be bought.
     const buy = purchasePreviews({ kind: 'remote' } as never, city, view, [{ type: 'SetProduction', city: 1, item: musketman }], []);
     expect(buy.options.get('u:Musketman')?.reason).toBe('Needs 10 Munitions: you have 0 free. +2\u00a0a\u00a0turn, ready in 5 turns.');
-    // The city may still switch it to a Rifleman, which costs the same.
-    expect(liveResourceBlocker(view, city, opt(rifleman), pendingSpend(view, [{ type: 'SetProduction', city: 1, item: musketman }]))).toBeNull();
+    // The city may still switch it to a Rifleman once the stock covers the higher cost.
+    const switching = (held: number) => { const v = { ...view, stockpiles: [stockRow('Munitions', held)] }; return liveResourceBlocker(v, city, opt(rifleman), pendingSpend(v, [{ type: 'SetProduction', city: 1, item: musketman }])); };
+    expect(switching(20)).toBeNull();
+    expect(switching(19)).toMatch(/^Needs 20 Munitions/);
 
     const cataphract: UnitView = {
       id: 51, owner: 0, kind: 'Cataphract', pos: { q: 1, r: 1 }, hp: 100, moves_left: 3, max_moves: 3,
       goto: null, fortify: 0, strength: 22, ranged: 0, range: 0, military: true,
-      upgrade_to: 'Knight', upgrade_supply_needs: ['Steel'], upgrade_cost: 60, upgrade_steps: ['Knight'],
+      upgrade_to: 'Knight', upgrade_supply_needs: [{ kind: 'Steel', amount: 10 }], upgrade_cost: 60, upgrade_steps: ['Knight'],
     };
     const army = makeView({ units: [cataphract, { ...cataphract, id: 52, pos: { q: 2, r: 1 } }], stockpiles: [stockRow('Steel', 10)] });
     army.research.known.push('Chivalry');

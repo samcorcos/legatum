@@ -6,7 +6,7 @@ import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
 import { vowelSound } from '../plural';
 import { costText } from '../stockpile';
-import { itemSupplyKinds } from '../resources';
+import { itemCosts } from '../resources';
 import type { BuildingKind, CityView, Faction, PlayerView, ProductionItem, TechId, UnitKind } from '../types';
 
 /** One unlock on the card: an item you can now build, or a tech effect with no item behind it. */
@@ -178,7 +178,7 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
     if (!unlock) return { key: null, name: entry.label, item: null, tech, faction, icon: entry.icon, kind: 'Effect', cost: null, materials: null, turns: null, inCity: null, sentence: null, locked: null, upgradeFrom: null, notes: [], upgrades: entry.upgrades };
     const best = bestCity(view, unlock.item);
     const locked = unlock.locked_note ?? null;
-    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost, materials: locked ? null : costText(itemSupplyKinds(view, unlock.item)),
+    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost, materials: locked ? null : costText(itemCosts(view, unlock.item)),
       turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, isIndustryMode(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
   });
   const target = items.map((u) => ({ u, best: bestCity(view, u.item) })).find((x) => x.best);

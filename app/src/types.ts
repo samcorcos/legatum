@@ -375,6 +375,12 @@ interface DepositView {
   supply: number;
 }
 
+/** An amount of one material, paid once (core `industry::Cost`). */
+export interface Cost {
+  kind: SupplyKind;
+  amount: number;
+}
+
 /** One stockpile as its owner sees it (core `stockpile::StockpileView`): a strategic resource, or in Industry a good made from them. */
 export interface StockpileView {
   kind: SupplyKind;
@@ -386,12 +392,6 @@ export interface StockpileView {
   set_aside?: number;
   /** The builds that hold it. Omitted when there are none. */
   set_aside_by?: { city: CityId; item: ProductionItem }[];
-  /** What the works leave alone (`Order` `SetReserve`). */
-  keep: number;
-  /** What the works that stand take in a turn when nothing runs short. Omitted when 0. */
-  works_take?: number;
-  /** What comes in every turn before works take from it, not counting goods made from stock alone. Omitted when 0. */
-  comes_in?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How to earn it when nothing comes in, or the technology that reveals it. */
@@ -480,8 +480,8 @@ export interface UnitView {
   upgrade_breakdown?: Breakdown | null;
   /** Own units: the strategic resource the upgrade also costs (Phalangite→Pikeman: Iron). */
   upgrade_need?: Resource | null;
-  /** Every material the upgrade costs: the ones the new unit needs and the old one didn't. */
-  upgrade_supply_needs?: SupplyKind[];
+  /** What the upgrade costs in materials: what the new unit costs beyond the old one. */
+  upgrade_supply_needs?: Cost[];
   /** Own units: why the upgrade can't be paid for in materials now (the build card's sentence). */
   upgrade_supply_blocker?: string | null;
   /** Own units whose upgrade stops short of the newest researched unit for want of a material (core `UpgradeHeldBack`): that unit, the resource it needs, and why it can't be paid for. */
@@ -536,8 +536,8 @@ export interface ProductionOption {
   turns: number;
   /** The strategic resource the item costs. */
   supply_need?: Resource | null;
-  /** Every material the item costs, 10 of each. */
-  supply_needs?: SupplyKind[];
+  /** What the item costs in materials, paid once. */
+  supply_needs?: Cost[];
   /** Why it can't start now for want of a material, and when it can. It can still be queued. */
   resource_blocker?: string | null;
   /** A unit with nowhere to stand (an aircraft: no hangar slot) now, so it waits in the queue. Unlike `buy_block`, no other reason hides it. */
@@ -1610,10 +1610,8 @@ export type Order =
   | { type: 'SetResearchQueue'; techs: TechId[] }
   | { type: 'SetResearchGoal'; tech: TechId | null }
   | { type: 'SetScienceConversion'; to: 'Gold' | 'Food' | 'Production' }
-  /** How much of a material the works leave alone each turn; persists (core `Order::SetReserve`). */
-  | { type: 'SetReserve'; kind: SupplyKind; keep: number }
   /** The world market (core `market`): one order by hand per material each turn. Goods arrive next turn. */
-  | { type: 'MarketBuy'; kind: SupplyKind; amount: number; max_gold: number }
+  | { type: 'MarketBuy'; kind: SupplyKind; amount: number }
   | { type: 'MarketSell'; kind: SupplyKind; amount: number }
   /** Sell what is free above this every turn; null stops. Persists. */
   | { type: 'SetSellAbove'; kind: SupplyKind; above: number | null }
@@ -1779,10 +1777,10 @@ export type Event =
   | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: PlayerId[] }
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
-  /** Your team's purchase at the world market. `short`: why it was not filled. `rivals`: who bought too, when that is why. */
-  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; gold: number; max_gold: number; short?: 'Limit' | 'Treasury' | 'Shared'; rivals?: PlayerId[]; unmet_rivals?: boolean }
-  /** Your team's sale at the world market; `standing`: the part its standing sale sold. */
-  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; standing?: number; gold: number; short?: 'Stock' | 'Price' }
+  /** Your team's purchase at the world market. */
+  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; amount: number; gold: number }
+  /** Your team's sale at the world market; `standing`: the part its standing sale sold; `missing`: ordered by hand, but no longer in stock. */
+  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; amount: number; standing?: number; gold: number; missing?: number }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }
   | { type: 'MegaprojectStarted'; city: CityId; owner: PlayerId; building: BuildingKind }

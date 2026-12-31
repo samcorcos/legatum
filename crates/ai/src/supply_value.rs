@@ -1166,6 +1166,7 @@ mod tests {
             TechId::Gunpowder,
             TechId::Industrialization,
             TechId::Combustion,
+            TechId::Automobile,
         ]);
         v.industry = Some(legatum_core::industry::IndustryView {
             factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
@@ -1229,32 +1230,18 @@ mod tests {
         }
     }
 
+    /// Works run without materials, so an enemy's units lose only what they cost themselves.
     #[test]
-    fn industry_values_enemy_munitions_inputs_for_visible_gunpowder_units() {
+    fn industry_counts_only_the_oil_an_enemys_units_burn() {
         let mut v = ViewBuilder::new(12, 12)
             .unit(1, ENEMY, UnitKind::Infantry, Hex::new(3, 5))
+            .unit(2, ENEMY, UnitKind::Tank, Hex::new(4, 5))
             .build();
         v.rule_experiments.industry = true;
-        for r in [Resource::Coal, Resource::Niter] {
-            assert!(rival_loss(&v, ENEMY, r, 1) > 0);
+        assert!(rival_loss(&v, ENEMY, Resource::Oil, 1) > 0);
+        for r in [Resource::Coal, Resource::Niter, Resource::Iron] {
+            assert_eq!(rival_loss(&v, ENEMY, r, 1), 0);
         }
-        assert_eq!(rival_loss(&v, ENEMY, Resource::Oil, 1), 0);
-    }
-
-    #[test]
-    fn industry_values_a_shared_fab_for_rockets_and_drones() {
-        let mut v = ViewBuilder::new(12, 12)
-            .unit(1, ENEMY, UnitKind::RocketArtillery, Hex::new(3, 5))
-            .unit(2, ENEMY, UnitKind::CombatDrone, Hex::new(4, 5))
-            .build();
-        v.rule_experiments.industry = true;
-        for r in [Resource::Oil, Resource::Silicon] {
-            let pair = rival_loss(&v, ENEMY, r, 1);
-            assert!(pair > 0);
-            // One a turn already replaces both units.
-            assert_eq!(pair, rival_loss(&v, ENEMY, r, 2));
-        }
-        assert!(rival_loss(&v, ENEMY, Resource::Niter, 1) > 0);
     }
 
     #[test]

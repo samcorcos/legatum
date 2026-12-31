@@ -391,9 +391,9 @@ says whether it is on.
     (`plan_coalition_gift`), `Order::GiveGold` targets a specific player, so a moneyless proposer skips gifting and Gold-using
     proposers filter out living moneyless players when picking a recipient.
   - **World market AI** (`crates/ai/src/market.rs`, #4202, every level). Once every other order of the turn is known, the AI buys
-    what completes its next uses of a material while they are worth more than the price, and sets `max_gold` to that worth or to the
-    Gold it has free above the larger of its usual reserve and four turns of its army's upkeep. It sells stock with less worth than the price, in lots of 10, and never for under half the material's first price. It keeps back what its works leave
-    alone (`SetReserve`) and its unused imports. It trades at most 30 of a material a turn and holds at most 30 unused imports. It uses
+    what completes its next uses of a material while they are worth more than the price, with the
+    Gold it has free above the larger of its usual reserve and four turns of its army's upkeep. It sells stock with less worth than the price, in lots of 10, and never for under half the material's first price. It keeps back its unused imports.
+    It trades at most 50 of a material a turn and holds at most 50 unused imports. It uses
     hand orders, never the standing sale. It sells to the market whoever is buying.
   - **Food and commercial roads (rules 176, 185).** The AI looks for connected partners. It can offer 2 Gold per turn per Food needed by cities on roads facing starvation. It avoids another purchase during an active import deal and values incoming Food at the starvation premium up to `food_need()`, plus (only when the actual proposer or AI itself is a moneyless Inca empire via `no_gold_for_food_barter`, never granting growth-Food GPT to a Gold teammate on a mixed team) a modest growth value for connected cities (`TRADE_INCOMING_GPT_PERCENT` = `21` lump Gold per Food/turn, strictly below outgoing Food's `30` cost, capped after existing incoming Food imports so zero arbitrage exists while enabling Inca Food-for-Oil barter; incoming Food can credit outgoing strategic resources as well as outgoing GPT, never lump cash). Sales use the connected export limit and strategic-resource seller checks (`crates/ai/src/deals.rs::food_need`, `food_terms_value`, `plan_trade_offers`).
   - **Strategic resources & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037, #3937, #4200, gated behind

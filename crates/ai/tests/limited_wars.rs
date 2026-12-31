@@ -1740,6 +1740,10 @@ fn a_rollout_pays_the_deposits_of_settled_cities_as_the_game_does() {
         tile.resource = Some(legatum_core::resources::Resource::Iron);
         tile.improved = true;
     }
+    // Both have seen the Mines.
+    for p in [A, B] {
+        legatum_core::visibility::reveal_all_to_team(&mut w.s, p);
+    }
     let iron = |s: &GameState, p| s.player(p).stock.get(&Iron).copied().unwrap_or(0);
     let (real, _) = resolve_turn(&w.s, &BTreeMap::new());
     let owner = |s: &GameState| [kept, home, theirs].map(|id| s.cities[&id].owner);

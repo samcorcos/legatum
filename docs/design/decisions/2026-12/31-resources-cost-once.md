@@ -1,0 +1,43 @@
+# 2026-12-31: Resources cost once, and the market always fills at the price shown (#4641)
+
+Changes [stockpiles](30-stockpiles.md) and [the world market](30-world-market.md). It comes from the maintainer's Germany game of 2026-12-30.
+
+**Why.** He gave up on that game partly because of the resource rules. The replay agrees with him:
+
+- His empire made 3,967 Niter, and his buildings used 48.
+- Three games between AI empires had the same surplus by turn 160: 1,220 to 2,962 Niter and 2,478 to 2,997 Coal.
+- His buildings used Iron and Niter every turn, and a setting controlled how much they left. He called the setting "unnecessary complexity".
+- To buy 10 Iron he had to choose the most Gold he would pay, and could still get fewer.
+
+**Decided by the maintainer:**
+
+- **A deposit gives 1 a turn once improved, and nothing before,** "because that is also how civilization does it". Germany keeps double.
+- **Costs differ.** 10 for early units, 20 to 30 for later ones, 50 or more for the buildings that make goods.
+- **A Forge, Munitions Works, Factory or Chip Fab costs its materials once** and then makes goods for free, for good. The price must be "high enough up front to make it feel reasonable".
+- **The setting for what buildings leave alone is gone.**
+- **The market shows one price and always fills the order.**
+- **There is a limit per turn on buying and on selling a material:** "whatever is the largest amount that you would need to do a thing". That is 50.
+- **The gap between buying and selling is wide enough that allies can't make Gold by trading together:** "you would still be net less money".
+
+**Chosen while building (he has not ruled on these):**
+
+| What | Choice | Why |
+| --- | --- | --- |
+| Units | 10 up to the Renaissance, 20 in the Industrial and Machine Ages, 30 later | His ranges, by era |
+| Buildings | Forge 50 Iron; Munitions Works 50 Niter and 50 Coal; Factory 50 Steel; Chip Fab 50 Silicon and 30 Machines; Fertilizer Works 30 Niter | A Chip Fab's Machines cost as much as one late unit |
+| What they make each turn | Forge 1 Steel, Munitions Works 2 Munitions, Factory 1 Machines, Chip Fab 2 Microchips | As before |
+| Tanks and aircraft also cost 10 Oil | Oil had been used up by Factories. Without this nothing would need it | |
+| Nuclear Fission | 1 more Microchips a turn from each Chip Fab | It used to save Oil that Chip Fabs no longer use |
+| Steam Power | 1 more Iron from each improved deposit (Germany 2) | Half of before, like the deposits |
+| Upgrades | The difference between the two units' costs | An upgrade never costs more than building the new unit |
+| Recursive AI again | 30 Microchips | The price of one late weapon |
+| Market prices | You pay 150% of the middle price and get 75%. The price doubles for every 360 units bought, instead of 60 | With the limit of 50 a turn, up to eight empires trading together can't gain Gold |
+| When you pay | A purchase is paid when the turn's other purchases are, and the goods arrive at the end of the turn | The Gold you see is the Gold you pay |
+
+At the starting price 50 Iron costs 315 Gold and sells for 143.
+
+**What the price is based on.** Each order is priced from where the market stood when the turn began, plus the move that order alone causes. Everyone's trades move the price together at the end of the turn. So no other empire can change what you pay this turn.
+
+**Left as it was.** The number of deposits on the map. The maintainer floated about half as many. With deposits at a third of what they gave, the surplus should be measured again first.
+
+**A consequence.** Once an empire has built what it wants, more Iron, Niter, Coal and Silicon are only worth selling. Oil and the goods keep their use, because units cost them.

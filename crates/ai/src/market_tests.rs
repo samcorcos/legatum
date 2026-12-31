@@ -86,10 +86,10 @@ fn it_buys_what_a_use_lacks_for_what_the_use_is_worth() {
 
 #[test]
 fn it_never_spends_gold_that_other_orders_need() {
-    let s = wants_iron(0, 60);
+    let s = wants_iron(0, 500);
     let gift = Order::GiveGold {
         to: PlayerId(1),
-        amount: 50,
+        amount: 490,
     };
     assert!(purchase(&market(&s, &Trades::default(), &[])).is_some());
     assert_eq!(purchase(&market(&s, &Trades::default(), &[gift])), None);
@@ -285,7 +285,7 @@ fn it_remembers_what_it_really_traded() {
         let held = s.player(ME).stock[&IRON];
         let used = before + income + bought - sold - held;
         assert_eq!(used, if turn == 3 { SMALL_COST } else { 0 }, "turn {turn}");
-        imports = (imports + bought - used).max(0);
+        imports = (imports + bought - used).clamp(0, held);
         exports = (exports + sold - income).max(0);
         trades.observe(&player_view(&s, ME));
         assert_eq!(
@@ -294,7 +294,7 @@ fn it_remembers_what_it_really_traded() {
             "turn {turn}"
         );
     }
-    assert!(imports > 0 && incomes.len() > 2, "{imports} {incomes:?}");
+    assert!(imports > 0 && incomes.len() == 2, "{imports} {incomes:?}");
 }
 
 /// Silicon that an aircraft upgrade ordered this turn needs is not for sale.
@@ -332,7 +332,7 @@ fn it_does_not_sell_what_an_aircraft_upgrade_needs() {
         })
         .sum::<i32>()
     };
-    assert_eq!((sells(&[]), sells(&[upgrade])), (20, 10));
+    assert_eq!((sells(&[]), sells(&[upgrade])), (30, 20));
 }
 
 #[test]

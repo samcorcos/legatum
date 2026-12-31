@@ -1,7 +1,7 @@
 // The era table the UI reads from the core's rules (strategic resources start in the Classical era).
 import { expect, it } from 'vitest';
 import { RULES } from './data';
-import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, eraResource, isStrategic, unitSupplyKinds, resourceBenefitLines, supplyRuleText, supplyPerMine } from './resources';
+import { RESOURCES, RESOURCE_INFO, STRATEGIC_RESOURCES, eraResource, isStrategic, unitCosts, resourceBenefitLines, supplyRuleText, supplyPerMine } from './resources';
 
 it('the ten resources split into five bonus ones and five strategic ones in era order', () => {
   expect(RESOURCES).toHaveLength(10);
@@ -23,9 +23,9 @@ it('every era resource is strategic and every strategic resource is some era’s
 });
 
 it('turn-1 units and civilians are free, a Classical unit costs Iron, and a Renaissance one Niter', () => {
-  for (const u of ['Spearman', 'Archer', 'Horseman', 'Settler', 'Scout'] as const) expect(unitSupplyKinds(u, false), u).toEqual([]);
-  expect(unitSupplyKinds('Phalangite', false)).toEqual(['Iron']);
-  expect(unitSupplyKinds('Musketman', false)).toEqual(['Niter']);
+  for (const u of ['Spearman', 'Archer', 'Horseman', 'Settler', 'Scout'] as const) expect(unitCosts(u, false), u).toEqual([]);
+  expect(unitCosts('Phalangite', false)).toEqual(['Iron']);
+  expect(unitCosts('Musketman', false)).toEqual(['Niter']);
 });
 
 it('German deposit, tile, and improvement copy says twice as much', () => {

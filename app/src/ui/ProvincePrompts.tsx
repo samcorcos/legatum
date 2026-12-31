@@ -13,7 +13,8 @@ import { beforeRunByHand, FORGE, forgeAnswer, runByHandAnswer, withForge, withRu
 import { isReadOnlyObserver, useGame } from '../store';
 import type { CityId, CityView, PlayerView } from '../types';
 import { Icon } from './bits';
-import { COST } from '../stockpile';
+import { itemCosts } from '../resources';
+import { costText } from '../stockpile';
 import { liveResourceBlocker, pendingSpend } from './productionPurchases';
 import { ReplacementChoice } from './ProvinceControls';
 
@@ -55,7 +56,7 @@ function Prompts({ view }: { view: PlayerView }) {
     <button type="button" className="icon-btn pv-prompts-x" aria-label="Close until next turn" onClick={() => { feel.select(); setClosed(true); }}><Icon name="ui-cross" size={12} /></button>
     {forges && <div data-testid="forge-asks">
       <h3>{asking.length === 1 ? `Build a ${forge}?` : `Build ${counted(asking.length, forge)}?`}</h3>
-      <p className="pv-note">Each costs {COST} Iron, so the governor asks you first.</p>
+      <p className="pv-note">Each costs {costText(itemCosts(view, FORGE))}, so the governor asks you first.</p>
       {/* An answered city keeps its place, so no button moves under the pointer. */}
       <ul className="pv-asks">{asking.map((city) => {
         const given = forgeAnswer(city, orders);

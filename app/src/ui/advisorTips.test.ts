@@ -488,7 +488,7 @@ describe('situational tips', () => {
     city.occupation_lock = rival;
     expect(strategyTip(v, {})?.id).toBe('tip:gold');
     // A queued market purchase already spends it.
-    expect(strategyTip(v, {}, false, null, [{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 400 }])?.id).not.toBe('tip:gold');
+    expect(strategyTip(v, {}, false, null, [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }])?.id).not.toBe('tip:gold');
     city.occupied_from = rival;
     expect(strategyTip(v, {})?.id).not.toBe('tip:gold');
   });

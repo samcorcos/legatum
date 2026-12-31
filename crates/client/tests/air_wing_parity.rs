@@ -1074,11 +1074,11 @@ fn bomber_upgrades_cost_the_goods_the_bomber_did_not_use() {
         air_upgrades(&view, &plane, &[]).remove(0)
     };
     // A Bomber already carries Munitions, so only the Microchips are new.
-    assert_eq!(row(10, 0).uses.as_deref(), Some("Costs 10 Microchips"));
-    assert_eq!(row(10, 0).blocker, None);
+    assert_eq!(row(30, 0).uses.as_deref(), Some("Costs 30 Microchips"));
+    assert_eq!(row(30, 0).blocker, None);
     assert_eq!(
-        row(9, 0).blocker.as_deref(),
-        Some("Needs 10 Microchips: you have 9. No more comes in.")
+        row(29, 0).blocker.as_deref(),
+        Some("Needs 30 Microchips: you have 29. No more comes in.")
     );
 }
 

@@ -4,7 +4,7 @@
 import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
 import { MATERIALS, withThe } from './resources';
-import { COST, freeStock, pendingOutgoingResources } from './stockpile';
+import { SMALL_COST, freeStock, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
 import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
@@ -73,7 +73,7 @@ export const DEAL_GOLD_STEP = 10;
 /** The stepper's step for Gold per turn. */
 export const DEAL_GPT_STEP = 5;
 /** The stepper's step for a material, and what a new term starts at: one build's worth. Any whole number is allowed. */
-export const DEAL_RESOURCE_STEP = COST;
+export const DEAL_RESOURCE_STEP = SMALL_COST;
 /** What a new material term starts at, when `free` is all the seller has. */
 export const firstResourceAmount = (free: number): number => Math.max(1, Math.min(DEAL_RESOURCE_STEP, free));
 

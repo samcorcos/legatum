@@ -41,7 +41,7 @@ import { buyIsPrimary } from './CityBuy';
 import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
-import { MarketAlerts, TradeAlerts } from './TradeAlerts';
+import { TradeAlerts } from './TradeAlerts';
 import { useCityAlarms } from './useCityAlarms';
 
 class OrderListBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -276,7 +276,6 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <TradeAlerts view={view} />
-      {!eliminated && <MarketAlerts view={view} orders={orders[seat] ?? []} errors={seatErrors} />}
 
       <details className="sidebar-turn-more" open={!race || hostCanOpenSeat || undefined}><summary hidden={!race}>Turn details · {counted(orderCount, 'order')}</summary>
       <AirWatch view={view} />

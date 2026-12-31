@@ -1,13 +1,13 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, resourceRevealedBy } from './data';
-import { INDUSTRY_INPUTS, isIndustryMode, unitIndustrySupplyKinds } from './industry';
+import { MACHINES_PER_FACTORY, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, STEEL_PER_FORGE, buildingIndustryCosts, isIndustryMode, unitIndustryCosts } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { possessiveName } from './plural';
-import { COST, costText, freeStock } from './stockpile';
+import { SMALL_COST, amountOf, costText, freeStock } from './stockpile';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Faction, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Cost, Faction, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -26,17 +26,17 @@ export const MATERIALS: readonly SupplyKind[] = [...STRATEGIC_RESOURCES, 'Steel'
 const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[];
 /** The resource an era's new units and key building use; the last era's for any later one. */
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
+const costs = (building: BuildingKind) => costText(buildingIndustryCosts(building))!.replace(' · ', ' and ');
 /** Industry's works, as their tooltips, the command bar and the unit cards put them. */
-export const STEEL_RULE = 'Each working Forge turns 1 Iron into 1 Steel each turn. Factories do too.';
-export const MUNITIONS_RULE = `Each Munitions Works turns 1 Niter and 1 Coal into 1 Munitions, up to ${RULES.industry.munitionsPerWorks} times each turn.`;
-export const MICROCHIPS_RULE = `Each Chip Fab turns 1 Machines and 1 Silicon into ${RULES.industry.microchipsPerFab} Microchips each turn. Until Nuclear Fission it also takes 1 Oil.`;
-export const MACHINES_RULE = 'Each working Factory turns 1 Steel and 1 Oil into 1 Machines each turn.';
+export const STEEL_RULE = `A Forge costs ${costs('Forge')} to build, then makes ${STEEL_PER_FORGE} Steel each turn. A Factory keeps making it.`;
+export const MUNITIONS_RULE = `A Munitions Works costs ${costs('MunitionsWorks')} to build, then makes ${MUNITIONS_PER_WORKS} Munitions each turn.`;
+export const MICROCHIPS_RULE = `A Chip Fab costs ${costs('ChipFab')} to build, then makes ${MICROCHIPS_PER_FAB} Microchips each turn. Nuclear Fission adds ${RULES.industry.nuclearFissionMicrochips} more.`;
+export const MACHINES_RULE = `A Factory costs ${costs('Factory')} to build, then makes ${MACHINES_PER_FACTORY} Machines each turn.`;
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
 /** Deposits a technology makes visible on the map. Bonus resources are already visible. */
 export const revealedByTech = (tech: TechId, industry = false): Resource[] => STRATEGIC_RESOURCES.filter((r) => resourceRevealedBy(r, industry) === tech);
-/** What a known strategic deposit inside your borders gives each turn, and what a Mine on it adds. */
-export const SUPPLY_PER_DEPOSIT: number = RULES.supply.perDeposit;
+/** What an improved strategic deposit inside your borders gives each turn. */
 export const SUPPLY_PER_MINE: number = RULES.supply.perMine;
 export const STRATEGIC_SITE_VALUE: number = RULES.supply.strategicSiteValue;
 const UNIT_NEEDS = RULES.supply.unitNeeds as unknown as Partial<Record<UnitKind, Resource>>;
@@ -51,10 +51,10 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Silicon: 'your Future units',};
 
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
-  Iron: 'your Forges (1 Iron → 1 Steel)',
-  Niter: 'your Fertilizer Works and Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
-  Coal: 'your Munitions Works (1 Niter + 1 Coal → 1 Munitions)',
-  Oil: 'your Factories (1 Steel + 1 Oil → 1 Machines)',
+  Iron: `your Forges (${costs('Forge')} each)`,
+  Niter: 'your Munitions Works and Fertilizer Works',
+  Coal: `your Munitions Works (${buildingIndustryCosts('MunitionsWorks').find((c) => c.kind === 'Coal')!.amount} Coal each)`,
+  Oil: 'your tanks and aircraft',
   Silicon: 'your Chip Fabs',
 };
 
@@ -67,44 +67,40 @@ export const isStrategic = (r: Resource): boolean => RESOURCE_INFO[r].class === 
 /** The resource a unit costs in standard rules (Pikeman: Iron). */
 const unitNeed = (u: UnitKind): Resource | null => UNIT_NEEDS[u] ?? null;
 
-/** Every material a unit costs (core `industry::unit_supply_kinds`). */
-export function unitSupplyKinds(unit: UnitKind, industry: boolean): readonly SupplyKind[] {
-  if (industry) return unitIndustrySupplyKinds(unit);
+/** What a unit costs in materials (core `industry::unit_costs`). */
+export function unitCosts(unit: UnitKind, industry: boolean): readonly Cost[] {
+  if (industry) return unitIndustryCosts(unit);
   const need = unitNeed(unit);
-  return need ? [need] : [];
+  return need ? [{ kind: need as SupplyKind, amount: SMALL_COST }] : [];
 }
 
-/** What an upgrade costs: the materials the new unit needs and the old one didn't (core `industry::upgrade_supply_needs`). */
-export function upgradeSupplyKinds(from: UnitKind, to: UnitKind, industry: boolean): SupplyKind[] {
-  const have = unitSupplyKinds(from, industry);
-  return unitSupplyKinds(to, industry).filter((k) => !have.includes(k));
+/** What an upgrade costs in materials: what the new unit costs beyond the old one (core `industry::upgrade_costs`). */
+export function upgradeCosts(from: UnitKind, to: UnitKind, industry: boolean): Cost[] {
+  const had = unitCosts(from, industry);
+  return unitCosts(to, industry).map((c) => ({ ...c, amount: c.amount - amountOf(had, c.kind) })).filter((c) => c.amount > 0);
 }
 
 /** "Costs 10 Iron", or null. With `details`, a sentence, and where to make a unit that costs Machines. */
 export function unitSupplyLine(unit: UnitKind, industry: boolean, details?: { canBuy: boolean }): string | null {
-  const needs = unitSupplyKinds(unit, industry);
+  const needs = unitCosts(unit, industry);
   const cost = needText(needs);
   if (!cost || !details || !industry) return cost;
-  return `${cost}.${needs.includes('Machines') ? ` ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory.` : ''}`;
+  return `${cost}.${amountOf(needs, 'Machines') ? ` ${details.canBuy ? 'Build or buy' : 'Build'} in a city with a working Factory.` : ''}`;
 }
-
-/** Whether a unit costs `resource`, or in Industry a good made from it. */
-export const unitUsesResourceIn = (u: UnitKind, resource: Resource, industry: boolean): boolean =>
-  unitSupplyKinds(u, industry).some((k) => k === resource || INDUSTRY_INPUTS[k]?.includes(resource));
 
 const FUSION_WAIVED = new Set<BuildingKind>(['Factory', 'StockExchange', 'ResearchLab']);
 
-/** The resource a building costs (core `resources::building_need_with`). */
-function buildingNeedFor(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, building: BuildingKind): Resource | null {
-  if (isIndustryMode(view)) return building === 'Forge' ? 'Iron' : building === 'FertilizerWorks' ? 'Niter' : null;
-  return FUSION_WAIVED.has(building) && view.research?.known?.includes('FusionPower') ? null : BUILDING_NEEDS[building] ?? null;
+/** What a building costs in materials (core `industry::item_costs`). */
+function buildingCosts(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, building: BuildingKind): readonly Cost[] {
+  if (isIndustryMode(view)) return buildingIndustryCosts(building);
+  const need = FUSION_WAIVED.has(building) && view.research?.known?.includes('FusionPower') ? null : BUILDING_NEEDS[building] ?? null;
+  return need ? [{ kind: need as SupplyKind, amount: SMALL_COST }] : [];
 }
 
-/** Every material a production item costs, `COST` of each (core `industry::item_supply_kinds`). */
-export function itemSupplyKinds(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, item: ProductionItem | null | undefined): readonly SupplyKind[] {
-  if (item?.kind === 'Unit') return unitSupplyKinds(item.unit, isIndustryMode(view));
-  const need = item?.kind === 'Building' ? buildingNeedFor(view, item.building) : null;
-  return need ? [need] : [];
+/** What a production item costs in materials (core `industry::item_costs`). */
+export function itemCosts(view: Pick<PlayerView, 'research' | 'industry' | 'rule_experiments'>, item: ProductionItem | null | undefined): readonly Cost[] {
+  if (item?.kind === 'Unit') return unitCosts(item.unit, isIndustryMode(view));
+  return item?.kind === 'Building' ? buildingCosts(view, item.building) : [];
 }
 
 const YIELD_WORD: [keyof Yields, string][] = [
@@ -115,8 +111,8 @@ const YIELD_WORD: [keyof Yields, string][] = [
 ];
 
 /** "Costs 10 Iron", "Costs 10 Microchips · 10 Munitions", or null. */
-export const needText = (kinds: readonly SupplyKind[]): string | null => {
-  const cost = costText(kinds);
+export const needText = (costs: readonly Cost[]): string | null => {
+  const cost = costText(costs);
   return cost && `Costs ${cost}`;
 };
 
@@ -132,19 +128,18 @@ export const aWorks = (r: Resource): string => {
   return name.endsWith('s') ? name : withArticle(name);
 };
 
-/** What a deposit inside the borders gives a turn, and what its improvement adds. Twice as much for Germany. */
-export const supplyPerDeposit = (faction?: string): number => SUPPLY_PER_DEPOSIT * (faction === 'Germany' ? 2 : 1);
+/** What an improved deposit inside the borders gives a turn. Twice as much for Germany. */
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
 
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');
 
-/** "Each Iron deposit inside your borders gives 2 Iron a turn, 3 with a Mine." (3 with an Oil Well for Oil.) */
-export const supplyRuleText = (r: Resource, faction?: string): string => `Each ${RESOURCE_INFO[r].name} deposit inside your borders gives ${supplyPerDeposit(faction)} ${RESOURCE_INFO[r].name} a turn, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}.`;
+/** "Each Iron deposit inside your borders gives 1 Iron a turn once it has a Mine." (An Oil Well for Oil.) */
+export const supplyRuleText = (r: Resource, faction?: string): string => `Each ${RESOURCE_INFO[r].name} deposit inside your borders gives ${supplyPerMine(faction)} ${RESOURCE_INFO[r].name} a turn once it has ${aWorks(r)}.`;
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
- * and, for strategic ones, what a deposit inside your borders gives each turn and what costs it. Someone who only
+ * and, for strategic ones, what an improved deposit inside your borders gives each turn and what costs it. Someone who only
  * watches (`watching`) reads the same lines without "your", with the
  * name of the empire that holds the tile (`holder`).
  */
@@ -154,7 +149,7 @@ export function resourceBenefitLines(r: Resource, known: readonly TechId[], fact
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`+${supplyPerDeposit(faction)} ${info.name} a turn inside ${!watching ? 'your' : holder ? possessiveName(holder) : 'an empire’s'} borders, +${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+    lines.push(`+${supplyPerMine(faction)} ${info.name} a turn with ${aWorks(r)}, inside ${!watching ? 'your' : holder ? possessiveName(holder) : 'an empire’s'} borders`);
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction, industry);
     if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);
@@ -253,5 +248,5 @@ export function listEmpires(names: readonly string[]): string {
 
 /** The strategic resources you lack: revealed to you, none coming in and too little left for one more use. */
 export function lackedResources(stockpiles: readonly StockpileView[] | undefined): Set<SupplyKind> {
-  return new Set((stockpiles ?? []).filter((s) => s.revealed && s.income.total <= 0 && freeStock(s) < COST).map((s) => s.kind));
+  return new Set((stockpiles ?? []).filter((s) => s.revealed && s.income.total <= 0 && freeStock(s) < SMALL_COST).map((s) => s.kind));
 }

@@ -30,9 +30,9 @@ describe('tech card effect icons', () => {
     expect(fusion.join()).not.toMatch(/Coal|Oil|Stock Exchanges|Research Labs/);
 
     const steamIndia = techCardUnlocks(research, 'SteamPower', 'India', true).map((e) => e.label);
-    expect(steamIndia).toContain('Each improved Iron deposit gives 2 more Iron a turn');
+    expect(steamIndia).toContain('Each improved Iron deposit gives 1 more Iron a turn');
     const steamGermany = techCardUnlocks(research, 'SteamPower', 'Germany', true).map((e) => e.label);
-    expect(steamGermany).toContain('Each improved Iron deposit gives 4 more Iron a turn');
+    expect(steamGermany).toContain('Each improved Iron deposit gives 2 more Iron a turn');
   });
 
   it('Fusion Power card shows and explains the Coal and Oil waiver for Stock Exchanges', () => {

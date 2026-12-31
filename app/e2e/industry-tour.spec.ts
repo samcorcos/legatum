@@ -338,7 +338,7 @@ for (const vp of VIEWPORTS) {
                     yields: cap.detail.yields,
                     turns: 9,
                     supply_need: null,
-                    supply_needs: ['Machines'],
+                    supply_needs: [{ kind: 'Machines', amount: 20 }, { kind: 'Oil', amount: 10 }],
                   } as ProductionOption,
                   {
                     item: { kind: 'Unit' as const, unit: 'Rifleman' as const },
@@ -349,7 +349,7 @@ for (const vp of VIEWPORTS) {
                     yields: cap.detail.yields,
                     turns: 5,
                     supply_need: null,
-                    supply_needs: ['Munitions'],
+                    supply_needs: [{ kind: 'Munitions', amount: 20 }],
                   } as ProductionOption,
                   ...cap.detail.options,
                 ],
@@ -420,7 +420,7 @@ for (const vp of VIEWPORTS) {
           upgrade_cost: 62,
           upgrade_breakdown: { total: 62, parts: [['Base upgrade Gold', 62]] },
           upgrade_need: null,
-          upgrade_supply_needs: ['Machines'],
+          upgrade_supply_needs: [{ kind: 'Machines', amount: 20 }, { kind: 'Oil', amount: 10 }],
           sight: 2,
         };
 

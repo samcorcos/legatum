@@ -2782,7 +2782,7 @@ fn camp_distance_unit_id_renaming_city_production_failures_and_deposits() {
     );
     assert_eq!(
         oil_reveal.text,
-        "Combustion reveals Oil: you have no Oil deposit inside your borders yet. Without Oil, your Factories cannot make Machines for armour or aircraft. Trade for Oil or claim a deposit."
+        "Combustion reveals Oil: you have no Oil deposit inside your borders yet. Tanks and aircraft cost Oil. Buy some at the World Market or claim a deposit."
     );
 }
 

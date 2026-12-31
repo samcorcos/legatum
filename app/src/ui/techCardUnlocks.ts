@@ -1,7 +1,7 @@
 import { BUILDING_NAME, UNIT_NAME, industryBuildingLine, industryProduct, isGreatWork, itemKey, itemName, pluralUnit, buildingIconName, techCardEffectsFor, unitIconName } from '../data';
 import type { BuildingKind, Faction, ResearchView, TechId, TechUnlock, UnitKind } from '../types';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './yieldKeys';
-import { revealedByTech, unitSupplyKinds, unitSupplyLine } from '../resources';
+import { revealedByTech, unitCosts, unitSupplyLine } from '../resources';
 import { parseUpgradeDetail, parseUpgradeEffect } from './unlockCardModel';
 
 const NAMED_ICONS: [string, string][] = [
@@ -118,7 +118,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     if (detail && unitRow(detail.unit)) continue;
     // "Stealth aircraft cost Silicon instead of Oil": the material is on each Stealth unit's row.
     const supply = /^(\w+) .+? cost (Iron|Niter|Coal|Oil|Silicon)\b/.exec(label);
-    if (supply && items.some((item) => item.unlock?.item.kind === 'Unit' && (unitSupplyKinds(item.unlock.item.unit, false) as readonly string[]).includes(supply[2]!) && item.label.startsWith(`${supply[1]} `))) continue;
+    if (supply && items.some((item) => item.unlock?.item.kind === 'Unit' && unitCosts(item.unlock.item.unit, false).some((c) => c.kind === supply[2]) && item.label.startsWith(`${supply[1]} `))) continue;
     effects.push(effect(label));
   }
   const reveals = revealedByTech(tech, industry).map((resource): TechCardUnlock => ({

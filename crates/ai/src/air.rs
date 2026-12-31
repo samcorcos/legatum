@@ -1234,14 +1234,14 @@ mod tests {
             factory_cities: vec![legatum_core::CityId(2)],
             ..Default::default()
         });
-        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, 10, 0)].into();
+        view.stockpiles = vec![crate::fixture::stockpile(SupplyKind::Microchips, 30, 0)].into();
         upgradable(&mut view.aircraft[0], UnitKind::JetBomber, 140);
         let upgrade = |view: &PlayerView| {
             let mut stock = crate::supply::Stock::of(view);
             hold_or_upgrade(view, &view.aircraft[0], 500, 0, 0, &mut stock, false, false)
         };
         assert!(upgrade(&view).is_some());
-        view.stockpiles[0].held = 9;
+        view.stockpiles[0].held = 29;
         assert!(upgrade(&view).is_none());
     }
 

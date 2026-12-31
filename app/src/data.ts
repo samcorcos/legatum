@@ -17,9 +17,9 @@ import type {
   UnitKind,
   Yields,
 } from './types';
-import { industryBuildingRecipe } from './industry';
+import { buildingIndustryCosts, costRange, industryBuildingRecipe, unitIndustryCosts } from './industry';
 // The attribute lets Node's ESM loader (Playwright specs import data.ts) load it, as Vite does.
-import { COST } from './stockpile';
+import { SMALL_COST, amountOf } from './stockpile';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
@@ -188,7 +188,7 @@ export const siegeExplained = (reach: number): string =>
   `Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level ${wallLevelLabel(reach)}.`;
 export const siegeRule = (industry = false): string => {
   const mat = industry ? 'Steel' : 'Iron';
-  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${COST} ${mat}. The unit keeps it until you remove it, which gives the ${COST} ${mat} back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
+  return `A unit with Siege does full damage to Walls up to level I, II or III. Mathematics gives level I, Machinery level II and Metallurgy level III. It is equipped in your own territory and costs ${SMALL_COST} ${mat}. The unit keeps it until you remove it, which gives the ${SMALL_COST} ${mat} back. Industrial and later units have it built in. Their Siege reaches level IV in the Industrial era and one more level in each later era.`;
 };
 /** Core `data::siege_gold`: Gold for Siege on a unit of this kind, the base price scaled by the unit's era. */
 export const siegeGold = (kind: UnitKind): number => eraScaled(RULES.siege.baseGold, unitEraTier(kind));
@@ -293,7 +293,7 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
-  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'After Nuclear Fission it needs no Oil.' },
+  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: `Nuclear Fission adds ${RULES.industry.nuclearFissionMicrochips} more a turn.` },
   MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
@@ -546,7 +546,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   get Byzantium(): UniquePiece {
     return { name: 'Tagmatic Soldier', replaces: 'Pikeman', cost: 162, effect: `${unitStatsFor('Byzantium', 'Pikeman').strength} strength, 2 moves`, requires: 'Feudalism', rules: ['Phalangite upgrade costs 84 Gold.'] };
   },
-  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 10 Iron.'] },
+  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 50 Iron.'] },
   Celts: null,
   // The Keshig's numbers are the Cataphract's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
   get Mongols(): UniquePiece {
@@ -923,17 +923,17 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
 
 /** Show the payoff before the player can build any of the units. */
 function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
-  if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${COST} Microchips.`;
+  if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${costRange(good)}.`;
   const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
   const tech = unitRequires(first[good], true);
   if (tech && !known.includes(tech)) {
     const units = good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[first[good]]);
-    return `${techName(tech, true)} unlocks ${units}. Each costs ${COST} ${good}.`;
+    return `${techName(tech, true)} unlocks ${units}. Each costs ${amountOf(unitIndustryCosts(first[good]), good)} ${good}.`;
   }
   switch (good) {
-    case 'Steel': return `Each Crossbowman costs ${COST} Steel. Factories use Steel to make Machines.`;
-    case 'Munitions': return `Musketmen through Infantry and Arquebusiers through Rocket Artillery each cost ${COST} Munitions. So does every bomber.`;
-    case 'Machines': return `Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each cost ${COST} Machines. Chip Fabs also use Machines.`;
+    case 'Steel': return `Crossbowmen, Knights, Cuirassiers and Cavalry each cost ${costRange(good)}. A Factory costs ${amountOf(buildingIndustryCosts('Factory'), good)}.`;
+    case 'Munitions': return `Musketmen through Infantry and Arquebusiers through Rocket Artillery each cost ${costRange(good)}. So does every bomber.`;
+    case 'Machines': return `Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each cost ${costRange(good)}. A Chip Fab costs ${amountOf(buildingIndustryCosts('ChipFab'), good)}.`;
   }
 }
 
@@ -948,7 +948,7 @@ export function industryProduct(building: BuildingKind): ManufacturedGood | null
 }
 
 export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
-  const recipe = industryBuildingRecipe(building, faction, known.includes('Combustion'), known.includes('NuclearFission'));
+  const recipe = industryBuildingRecipe(building, faction, known.includes('NuclearFission'));
   const good = industryProduct(building);
   return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
 }

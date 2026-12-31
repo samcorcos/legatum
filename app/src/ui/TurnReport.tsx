@@ -357,9 +357,6 @@ export function TurnReport() {
                     {l.openInboxTeam !== undefined && <button className="btn" onClick={() => set({
                       diplomacyOpen: true, diplomacyTeam: l.openInboxTeam!, reportOpen: false,
                     })}>Open Diplomacy</button>}
-                    {l.buyMore && !!seatView?.market?.length && <button className="btn" data-testid="report-buy-more" onClick={() => set({
-                      diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind: l.buyMore!.kind, amount: l.buyMore!.amount, side: 'buy' }, reportOpen: false, techOpen: false,
-                    })}>{l.buyMore.none ? `Try again for ${l.buyMore.amount}` : `Buy ${l.buyMore.amount} more`}</button>}
                     {l.findResource && seatView?.diplomacy?.deals && <button className="btn" data-testid="report-find-resource" onClick={() => set({
                       diplomacyOpen: true, diplomacyTab: 'trade', dealsTab: 'buy', dealsResource: l.findResource!, reportOpen: false, techOpen: false,
                     })}>Find {l.findResource}</button>}

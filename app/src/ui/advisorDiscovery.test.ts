@@ -346,40 +346,13 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Steel', 4)];
     ctx.selection = { kind: 'city', id: city.id };
     city.detail!.producing = option.item;
-    city.detail!.options = [{ ...option, item: { kind: 'Building', building: 'Factory' }, resource_blocker: 'Needs more than 10 Steel: you have 4 free.' }];
+    city.detail!.options = [{ ...option, item: { kind: 'Building', building: 'Factory' }, resource_blocker: 'Needs 50 Steel: you have 4 free.' }];
     const other = { ...structuredClone(city), id: 200 };
     other.detail!.producing = null;
     other.detail!.production_queue = [option.item];
     other.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Steel: you have 4.' }];
     view.cities.push(other);
     expect(discoverySuggestion(ctx, [...seen, 'cityAutomation'], [], {})?.title).toBe('You need more Steel');
-  });
-
-  it('teaches raising what buildings leave when more waits for a resource than they leave', async () => {
-    const { ctx, view, city } = await fixture();
-    const others = [...seen, 'cityAutomation', 'stockpiles'];
-    const option = city.detail!.options[0]!;
-    city.detail!.producing = null; city.detail!.production_queue = [option.item];
-    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Iron: you have 4. How to earn Iron.' }];
-    const other = { ...structuredClone(city), id: 200 };
-    view.cities.push(other);
-    view.stockpiles = [stockRow('Iron', 4, { income: 8 })];
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
-    view.stockpiles = [stockRow('Iron', 4, { income: [['Iron near Bern', 8], ['Made into Steel', -2]] })];
-    // One waiting build is paid from the 10 they leave, so raising it would gain nothing.
-    other.detail!.production_queue = [];
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
-    other.detail!.production_queue = [option.item];
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'worksReserve', title: 'Save more Iron',
-      why: 'Your buildings turn Iron above 10 into Steel. To pay for 2 builds at once, let them use only Iron above 20.',
-      steps: [{ target: { kind: 'control', name: 'stockpileKeep', value: 'Iron' } }] });
-    // Told to leave nothing, they take what even one build waits for.
-    other.detail!.production_queue = [];
-    view.stockpiles = [stockRow('Iron', 4, { keep: 0, income: [['Iron near Bern', 2], ['Made into Steel', -2]] })];
-    expect(discoverySuggestion(ctx, others, [], {})?.why).toBe('Your buildings turn all your Iron into Steel. Let them use only Iron above 10.');
-    ctx.selection = { kind: 'city', id: city.id };
-    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('worksReserve');
-    expect(discoveriesUsed([{ type: 'SetReserve', kind: 'Iron', keep: 20 }])).toEqual(['worksReserve']);
   });
 
   it('teaches selling what lies unused, once, and never what a build waits for', async () => {
@@ -396,7 +369,7 @@ describe('feature discovery', () => {
     expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
     // Never while a build is short of it: the stockpiles lesson says to keep less of it, not to sell it.
     const options = city.detail!.options;
-    city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs more than 10 Iron: you have 50 free. How to earn Iron.' }];
+    city.detail!.options = [{ ...options[0]!, resource_blocker: 'Needs 60 Iron: you have 50 free. How to earn Iron.' }];
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     city.detail!.options = options;
     view.market[0]!.can_sell = 39;
@@ -420,7 +393,7 @@ describe('feature discovery', () => {
     const { ctx } = await fixture();
     const learned = [...seen, ...DISCOVERY_IDS];
     const with_ = (plan: Order[]) => advisorSuggestion({ ...ctx, plan }, learned, []);
-    expect(with_([{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 60 }, { type: 'MarketSell', kind: 'Steel', amount: 10 }, { type: 'SetSellAbove', kind: 'Oil', above: 50 }])).toEqual(with_([]));
+    expect(with_([{ type: 'MarketBuy', kind: 'Iron', amount: 10 }, { type: 'MarketSell', kind: 'Steel', amount: 10 }, { type: 'SetSellAbove', kind: 'Oil', above: 50 }])).toEqual(with_([]));
   });
 
   it('points at Research when Recursive AI can be researched again', async () => {

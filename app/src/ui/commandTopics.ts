@@ -2,10 +2,10 @@ import {
   ageName, BUILDING_KINDS, BUILDING_NAME, buildingRequires, FACTIONS, FACTION_INFO, IMPROVEMENT_INFO, IMPROVEMENT_KINDS, siegeRule, TECH_ERA, TERRAIN_NAME,
   RULES, UNIT_KINDS, UNIT_NAME, unitRequires, availableToPlayer, defenseBonus, eraName, eraWords, isGreatWork, isNoGoldPlayer, itemDescription, itemName, itemSummary, pluralUnit, resourceRevealedBy, techName, terrainYieldsFor, treeTechs, viewerMoveCost,
 } from '../data';
-import { INDUSTRY_UNITS_BY_ERA, MACHINES_UNITS, MICROCHIP_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode } from '../industry';
+import { buildingIndustryCosts, MACHINES_UNITS, MICROCHIP_UNITS, MUNITIONS_UNITS, STEEL_UNITS, isIndustryMode } from '../industry';
 import { perkName, perkSummary } from '../promotion';
-import { COST } from '../stockpile';
-import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitSupplyKinds, unitSupplyLine, unitUsesResourceIn } from '../resources';
+import { amountOf } from '../stockpile';
+import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitCosts, unitSupplyLine } from '../resources';
 import { missionTree } from '../missions/catalog';
 import { missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
@@ -41,7 +41,10 @@ export function topics(s: State): Destination[] {
   /** What a material is for comes before how it is made: that is what players ask. */
   const unitNames = (units: readonly UnitKind[]) => andList(units.map((unit) => ({ kind: 'Unit', unit }) as const)
     .filter((it) => availableToPlayer(faction, it, industry)).map((it) => pluralUnit(itemName(it, faction))));
-  const usedBy = (units: readonly UnitKind[], material: SupplyKind) => `Your ${unitNames(units)} each cost ${COST} ${material}`;
+  const usedBy = (units: readonly UnitKind[], material: SupplyKind) => {
+    const amounts = [...new Set(units.map((u) => amountOf(unitCosts(u, industry), material)))].sort((a, b) => a - b);
+    return `Each of these costs ${material}: ${amounts.map((n) => `${n} for ${unitNames(units.filter((u) => amountOf(unitCosts(u, industry), material) === n))}`).join('; ')}`;
+  };
   if (industry) rows.push(
     topic('Steel', 'Industry good', 'forge foundry factory', [usedBy(STEEL_UNITS, 'Steel'), STEEL_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
     topic('Munitions', 'Industry good', 'munitions works powder', [usedBy(MUNITIONS_UNITS, 'Munitions'), MUNITIONS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')),
@@ -49,17 +52,10 @@ export function topics(s: State): Destination[] {
     topic('Microchips', 'Industry good', 'chips microchip chip fab semiconductor', [usedBy(MICROCHIP_UNITS, 'Microchips'), MICROCHIPS_RULE], guide('cities', 'Steel, Munitions, Machines and Microchips')));
 
   for (const r of RESOURCES) {
-    const direct = UNIT_KINDS.filter((u) => unitSupplyKinds(u, industry).includes(r as SupplyKind));
-    const indirect = industry ? INDUSTRY_UNITS_BY_ERA.filter((u) => unitUsesResourceIn(u, r, industry) && !direct.includes(u)) : [];
-    const users = direct.length ? [usedBy(direct, r)] : [];
-    if (indirect.length) users.push(`Your ${unitNames(indirect)} use ${r === 'Oil' ? 'Machines' : 'Munitions'} made with ${RESOURCE_INFO[r].name}`);
-    if (industry && (r === 'Silicon' || r === 'Oil' || r === 'Iron')) {
-      users.push(`Your ${unitNames(MICROCHIP_UNITS)} need Microchips`, MICROCHIPS_RULE);
-    }
-    // Forges use the Iron, so no unit names it: its Steel and Machines do.
-    if (industry && r === 'Iron') users.push(
-      `Iron makes Steel for your ${unitNames(STEEL_UNITS)}`,
-      `Steel also goes into Machines for your ${unitNames(MACHINES_UNITS)}`);
+    const direct = UNIT_KINDS.filter((u) => amountOf(unitCosts(u, industry), r as SupplyKind) > 0);
+    const users = direct.length ? [usedBy(direct, r as SupplyKind)] : [];
+    if (industry) users.push(...BUILDING_KINDS.filter((b) => amountOf(buildingIndustryCosts(b), r as SupplyKind) > 0)
+      .map((b) => `A ${itemName({ kind: 'Building', building: b }, faction)} costs ${amountOf(buildingIndustryCosts(b), r as SupplyKind)} ${r}, once`));
     rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
       [...users,
         ...resourceBenefitLines(r, research.known, faction, false, undefined, industry),

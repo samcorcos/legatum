@@ -246,7 +246,7 @@ mod tests {
         assert_eq!((tip.chip.free, tip.chip.income), (0, 0));
         assert_eq!(tip.held, [("You have", 0)]);
         assert_eq!((&tip.income, tip.sources.len()), (&None, 0));
-        let hint = "Bring an Iron deposit inside your borders.";
+        let hint = "Bring an Iron deposit inside your borders and build a Mine on it.";
         assert_eq!(tip.hint.as_deref(), Some(hint));
 
         stock(&mut s, 0, &[(SupplyKind::Iron, 24)]);
@@ -255,10 +255,10 @@ mod tests {
         mine.improved = true;
         let view = view_of(s, 0);
         let tip = iron(&view, &[], &[]);
-        assert_eq!((tip.chip.free, tip.chip.income), (24, 3));
+        assert_eq!((tip.chip.free, tip.chip.income), (24, 1));
         assert_eq!(tip.held, [("You have", 24)]);
-        assert_eq!(tip.income.as_deref(), Some("+3 a turn"));
-        assert_eq!(tip.sources.iter().map(|s| s.1).sum::<i32>(), 3);
+        assert_eq!(tip.income.as_deref(), Some("+1 a turn"));
+        assert_eq!(tip.sources.iter().map(|s| s.1).sum::<i32>(), 1);
         assert_eq!(tip.hint, None);
 
         // A build queued this turn sets its Iron aside at once, unless the engine refused the order.

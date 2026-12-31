@@ -708,7 +708,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 50;
+    const ORDER_VARIANTS: usize = 49;
 
     fn variant_index(order: &Order) -> usize {
         match order {

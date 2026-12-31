@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import type { ReactNode } from 'react';
-import type { Breakdown, Faction, PlayerView, SupplyKind, TechId, UnitKind, UnitView } from '../types';
+import type { Breakdown, Cost, Faction, PlayerView, SupplyKind, TechId, UnitKind, UnitView } from '../types';
 import { builtInSiege, isNoGoldPlayer, itemName, siegeExplained, techName, unitClass, unitStatsFor, unitRequires } from '../data';
 import { isIndustryMode } from '../industry';
 import { siegeTier } from '../combat';
@@ -11,8 +11,8 @@ import { isOccupied } from '../limitedWars';
 import { Amounts } from './Amounts';
 import { andList } from '../rivalWin';
 import { thousands } from '../score';
-import { COST, costText, freeStock, materialShortage } from '../stockpile';
-import { goldOnHand, resolveUpgradePlan, siegeSupplyKinds, type ResolvedUpgradePlan, type Stock } from './productionPurchases';
+import { costText, freeStock, materialShortage } from '../stockpile';
+import { goldOnHand, resolveUpgradePlan, siegeCosts, type ResolvedUpgradePlan, type Stock } from './productionPurchases';
 import { missingBefore } from './eraResearch';
 import { BreakdownTable, Icon, Kbd, Tip } from './index';
 import { NotMetMark } from './bits';
@@ -37,9 +37,9 @@ export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
 const sentence = (why: string) => `${why.replace(/\.$/, '')}.`;
 
 /** What an order leaves of each material it costs, after the orders before it: "Iron: 10 → 0." Nothing for one it is short of, which the refusal names. */
-function MaterialsAfter({ kinds, stock }: { kinds: readonly SupplyKind[]; stock: Stock }) {
-  const paid = kinds.flatMap((k) => stock.filter((s) => s.kind === k && freeStock(s) >= COST));
-  return paid.length ? <p>{paid.map((s) => `${s.kind}: ${freeStock(s)} → ${freeStock(s) - COST}.`).join(' ')}</p> : null;
+function MaterialsAfter({ costs, stock }: { costs: readonly Cost[]; stock: Stock }) {
+  const paid = costs.flatMap(({ kind, amount }) => stock.filter((s) => s.kind === kind && freeStock(s) >= amount).map((s) => `${kind}: ${freeStock(s)} → ${freeStock(s) - amount}.`));
+  return paid.length ? <p>{paid.join(' ')}</p> : null;
 }
 
 /** A blocked button's tooltip opens with why, then what the order would give. */
@@ -74,7 +74,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     && view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r && c.detail?.buildings.includes('Walls'))
     && unitClass(unit.kind) === 'Melee' ? Math.min(50, 100 - unit.hp) : 0;
   const offer = noSiege ? undefined : unit.siege_offer;
-  const siegeNeeds = siegeSupplyKinds(view);
+  const siegeNeeds = siegeCosts(view);
   const upgradeNeeds = check?.supplies ?? [];
   // The newer unit the stockpiles can't pay for: one quiet line under the upgrade, as in the build list.
   const held = check?.heldBack;
@@ -109,12 +109,12 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on.</p>}
         {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold.`} /></p>}
-        <MaterialsAfter kinds={upgradeNeeds} stock={stock} />
+        <MaterialsAfter costs={upgradeNeeds} stock={stock} />
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
       <Tip as="span" className="upgrade-detail" placement="right" summary={held.reason} content={<p><Amounts text={held.reason} /></p>}>
-        <ResourceReason text={`${itemName({ kind: 'Unit', unit: held.to }, faction)} needs ${COST} ${held.need}`} resource={held.need} />
+        <ResourceReason text={`${itemName({ kind: 'Unit', unit: held.to }, faction)} needs ${held.amount} ${held.need}`} resource={held.need} />
       </Tip>
     </div>}
     {offer && <ImproveRow label="Siege" effect={siegeEffect}
@@ -122,7 +122,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       summary={<BlockedTip why={siegeWhy} effect={siegeEffect} />}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>
-        <MaterialsAfter kinds={siegeNeeds} stock={siegeStock} />
+        <MaterialsAfter costs={siegeNeeds} stock={siegeStock} />
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold.`} /></p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0} givesBack={siegeNeeds}
@@ -143,7 +143,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
 }
 
 /** The material a refusal is about, so its name can open that stockpile. */
-const namedMaterial = (reason: string, kinds: readonly SupplyKind[]): SupplyKind | null => kinds.find((k) => reason.includes(`${COST} ${k}:`)) ?? null;
+const namedMaterial = (reason: string, costs: readonly Cost[]): SupplyKind | null => costs.find((c) => reason.includes(`${c.amount} ${c.kind}:`))?.kind ?? null;
 
 /** The reason with what it is about in it ("Upgrade needs 60 Gold"), so it still reads when its row is folded away
  * (unitPanel.css, a promotion waiting). */
@@ -164,7 +164,7 @@ function ImproveReason({ text, resource }: { text: string; resource: SupplyKind 
 export function ImproveRow({ label, effect, icon, cost, supplies = [], givesBack = [], closed, primary, active, blocked, reasonId, onClick, tip, hotkey, locked, summary }: {
   /** `locked`: the technology to research first, on the button in place of the effect. `summary`: the hover text (default: the effect). */
   locked?: string | null; summary?: ReactNode;
-  label: string; effect: string; icon: string; cost: number | null; /** The materials it costs, 10 of each. */ supplies?: readonly SupplyKind[]; /** The materials it returns, 10 of each. */ givesBack?: readonly SupplyKind[]; closed?: string | null;
+  label: string; effect: string; icon: string; cost: number | null; /** The materials it costs. */ supplies?: readonly Cost[]; /** The materials it returns. */ givesBack?: readonly Cost[]; closed?: string | null;
   primary: boolean; active: boolean; blocked: boolean; reasonId?: string; onClick(): void; tip: ReactNode; hotkey?: string;
 }) {
   const costId = useId();
@@ -183,8 +183,8 @@ export function ImproveRow({ label, effect, icon, cost, supplies = [], givesBack
     {closed ? <div className="improve-cost improve-closed" id={reasonId}>{closed}</div>
       : <div className="improve-cost" id={costId} role="img" aria-label={costAria}>
         {cost !== null && cost > 0 && <span><Amounts text={`−${thousands(cost)} Gold`} /></span>}
-        {materials && <span className="improve-supply"><Amounts text={supplies.map((k) => `−${COST} ${k}`).join(' · ')} /></span>}
-        {returned && <span className="improve-supply improve-gain"><Amounts text={givesBack.map((k) => `+${COST} ${k}`).join(' · ')} /></span>}
+        {materials && <span className="improve-supply"><Amounts text={supplies.map((c) => `−${c.amount} ${c.kind}`).join(' · ')} /></span>}
+        {returned && <span className="improve-supply improve-gain"><Amounts text={givesBack.map((c) => `+${c.amount} ${c.kind}`).join(' · ')} /></span>}
       </div>}
   </div>;
 }
@@ -199,8 +199,8 @@ export type UpgradeCheck = {
   breakdown?: Breakdown | null;
   /** Every requirement, met or not, in the order the engine checks them. */
   needs: { label: string; met: boolean }[];
-  /** The materials it costs, 10 of each. */
-  supplies: readonly SupplyKind[];
+  /** The materials it costs. */
+  supplies: readonly Cost[];
   /** What to do first, when something is unmet. */
   blocker: string | null;
   /** The upgraded unit's technology, while it is still unknown. */
@@ -243,10 +243,10 @@ export function upgradeCheck(
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   const inSpot = !occupiedLand && (noGold ? inOwnCity : inTerritory);
   const affordable = noGold ? true : (cost !== null && gold >= cost);
-  const material = (kind: SupplyKind) => {
+  const material = ({ kind, amount }: Cost) => {
     const row = stock.find((s) => s.kind === kind);
-    const met = row ? freeStock(row) >= COST : !supplyBlocker;
-    return { label: met || !row ? `${COST} ${kind}` : `${COST} ${kind} (you have ${freeStock(row)} free)`, met };
+    const met = row ? freeStock(row) >= amount : !supplyBlocker;
+    return { label: met || !row ? `${amount} ${kind}` : `${amount} ${kind} (you have ${freeStock(row)} free)`, met };
   };
   const needs = [
     ...(tech ? [{ label: techName(tech, industry), met: hasTech }] : []),
@@ -267,7 +267,7 @@ export function upgradeCheck(
 
 /** What an upgrade costs, in a sentence: "for 60 Gold and 10 Iron". */
 export function upgradePrice(view: PlayerView, { cost, supplies }: Pick<UpgradeCheck, 'cost' | 'supplies'>): string {
-  const parts = [...(isNoGoldPlayer(view) ? [] : [`${thousands(cost ?? 0)} Gold`]), ...supplies.map((kind) => `${COST} ${kind}`)];
+  const parts = [...(isNoGoldPlayer(view) ? [] : [`${thousands(cost ?? 0)} Gold`]), ...supplies.map((c) => `${c.amount} ${c.kind}`)];
   return parts.length ? `for ${andList(parts)}` : 'for free';
 }
 
@@ -277,7 +277,7 @@ export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, sto
   if (!offer) return null;
   if (offer.blocker) return offer.blocker;
   if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${thousands(offer.price.total)} Gold (${goldOnHand(gold, view)})`;
-  return materialShortage(stock, siegeSupplyKinds(view));
+  return materialShortage(stock, siegeCosts(view));
 }
 
 /**

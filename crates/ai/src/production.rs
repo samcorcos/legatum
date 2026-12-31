@@ -1504,7 +1504,6 @@ impl Planner<'_> {
         self.keep_guard_builds();
         if self.difficulty == AiDifficulty::Hard {
             self.air_orders_claim_oil_first();
-            if self.view().rule_experiments.industry {}
         }
         self.drop_set_production_blocked_by_buys();
         // The reserve ledger closes the turn: troops the runway can't pay for pause in
@@ -7938,7 +7937,7 @@ mod bombardment_purchase_tests {
     use legatum_core::Hex;
 
     #[test]
-    fn gunpowder_prioritizes_one_works_then_expands_only_with_demand_and_inputs() {
+    fn gunpowder_prioritizes_one_works_then_expands_only_with_demand() {
         use legatum_core::industry::IndustryView;
         let mut v = ViewBuilder::new(30, 20)
             .known_techs(&[
@@ -7950,15 +7949,8 @@ mod bombardment_purchase_tests {
             .build();
         v.rule_experiments.industry = true;
         v.industry = Some(IndustryView::default());
-        let stocks = |munitions, coal| {
-            vec![
-                stockpile(SupplyKind::Niter, 0, 4),
-                stockpile(SupplyKind::Coal, 0, coal),
-                stockpile(SupplyKind::Munitions, munitions, 0),
-            ]
-            .into()
-        };
-        v.stockpiles = stocks(0, 4);
+        let stocks = |munitions| vec![stockpile(SupplyKind::Munitions, munitions, 0)].into();
+        v.stockpiles = stocks(0);
         let value = |view: &PlayerView, orders| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.orders = orders;
@@ -7972,18 +7964,16 @@ mod bombardment_purchase_tests {
                 building: BuildingKind::MunitionsWorks,
             },
         };
-        assert_eq!(value(&v, vec![start]), 0);
+        assert!(value(&v, vec![start]) < first);
         v.industry.as_mut().unwrap().munitions_cities = vec![CityId(2)];
         let second = value(&v, vec![]);
         assert!(second > 0 && second < first);
-        v.stockpiles = stocks(20, 4);
+        v.stockpiles = stocks(40);
         assert_eq!(value(&v, vec![]), 0, "a use for each city is in stock");
-        v.stockpiles = stocks(0, 2);
-        assert_eq!(value(&v, vec![]), 0, "the first works takes all the Coal");
     }
 
     #[test]
-    fn chip_fab_needs_both_inputs_coming_in_or_piled_up() {
+    fn a_second_chip_fab_waits_until_microchips_run_short() {
         let mut v = ViewBuilder::new(30, 20)
             .known_techs(&[legatum_core::TechId::Semiconductors])
             .city(1, ME, Hex::new(5, 5), 8)
@@ -7997,11 +7987,12 @@ mod bombardment_purchase_tests {
             let p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.converter_value(&view.cities[0], false, BuildingKind::ChipFab)
         };
-        v.stockpiles = vec![stockpile(SupplyKind::Machines, 0, 1)].into();
-        assert_eq!(value(&v), 0);
-        v.stockpiles.push(stockpile(SupplyKind::Silicon, 30, 0));
-        assert!(value(&v) > 0);
+        v.stockpiles = vec![stockpile(SupplyKind::Microchips, 0, 0)].into();
+        let first = value(&v);
+        assert!(first > 0);
         v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));
+        assert!((1..first).contains(&value(&v)));
+        v.stockpiles[0].held = 30;
         assert_eq!(value(&v), 0);
     }
 
@@ -12682,7 +12673,7 @@ mod coastal_fish_tests {
         v.stockpiles = vec![
             crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
             crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
-            crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
+            crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 50, 1),
         ]
         .into();
 
@@ -12824,7 +12815,7 @@ mod coastal_fish_tests {
             v.stockpiles = vec![
                 crate::fixture::stockpile(legatum_core::SupplyKind::Niter, 20, 2),
                 crate::fixture::stockpile(legatum_core::SupplyKind::Coal, 10, 1),
-                crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 0, 1),
+                crate::fixture::stockpile(legatum_core::SupplyKind::Steel, 50, 1),
             ]
             .into();
             v

@@ -106,6 +106,7 @@ fn industry_tree() -> Value {
         "munitionsPerWorks": legatum_core::industry::MUNITIONS_PER_WORKS,
         "microchipsPerFab": legatum_core::industry::MICROCHIPS_PER_FAB,
         "nuclearFissionMicrochips": legatum_core::industry::NUCLEAR_FISSION_MICROCHIPS,
+        "recursiveAiMicrochips": legatum_core::recursive_ai::COST.amount,
         "techsLeftOut": left_out(industry),
         "techs": techs,
         "requires": requires,

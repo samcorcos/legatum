@@ -77,20 +77,6 @@ it('the tooltip lists the builds that hold the material', () => {
   expect(lines).toEqual(['You have26', 'Set aside for builds−10', 'Astra: Pikeman', 'Free to spend16']);
 });
 
-it('a tip offers to save a material only for materials the working works use', () => {
-  const rows = [stockRow('Iron', 30, { income: 2 }), stockRow('Niter', 30), stockRow('Steel', 30)];
-  const keeps = (industry: PlayerView['industry']) => stockpileChips(view(4, rows, {}, { industry }))
-    .filter((c) => renderToStaticMarkup(c.tip).includes('Your buildings only use')).map((c) => c.kind);
-  expect(keeps({})).toEqual([]);
-  expect(keeps({ forge_cities: [1] })).toEqual(['Iron']);
-  expect(keeps({ forge_cities: [1], factory_cities: [1], munitions_cities: [1] })).toEqual(['Iron', 'Niter', 'Steel']);
-});
-
-it('keeps the setting accessible after losing the last Factory', () => {
-  const v = view(4, [stockRow('Steel', 50, { keep: 100 })], {}, { industry: {} });
-  expect(renderToStaticMarkup(stockpileChips(v)[0]!.tip)).toContain('stockpile-keep-Steel');
-});
-
 it('the tooltip gives the hint only when nothing comes in', () => {
   const s = stockRow('Niter', 0, { hint: 'Bring a Niter deposit inside your borders.' });
   const text = dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).textContent;

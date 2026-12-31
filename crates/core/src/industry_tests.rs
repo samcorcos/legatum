@@ -1914,7 +1914,7 @@ fn industry_prepares_both_inputs_before_gunpowder_units() {
         (Rifleman, vec![(Munitions, 20)]),
         (Howitzer, vec![(Munitions, 20)]),
         (TrenchInfantry, vec![(Munitions, 20)]),
-        (Artillery, vec![(Munitions, 20)]),
+        (Artillery, vec![(Munitions, 30)]),
         (Infantry, vec![(Munitions, 30)]),
         (EarlyTank, vec![(Machines, 20), (Oil, 10)]),
         (Tank, vec![(Machines, 30), (Oil, 10)]),

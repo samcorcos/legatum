@@ -547,7 +547,7 @@ mod tests {
         );
     }
 
-    /// Recursive AI again (`legatum_core::recursive_ai`) takes 10 Microchips from the same stock.
+    /// Recursive AI again (`legatum_core::recursive_ai`) takes Microchips from the same stock.
     #[test]
     fn a_step_of_recursive_ai_and_a_weapon_share_the_microchips() {
         let (mut s, [a, _], _) = fixture();
@@ -567,7 +567,7 @@ mod tests {
             [again.clone(), build.clone()],
             [build.clone(), again.clone()],
         ] {
-            for (chips, refused) in [(20, vec![]), (10, vec![1]), (9, vec![0, 1])] {
+            for (chips, refused) in [(60, vec![]), (30, vec![1]), (29, vec![0, 1])] {
                 let mut s = s.clone();
                 stock(&mut s, 0, &[(SupplyKind::Microchips, chips)]);
                 assert_as_the_engine(&s, &orders, &refused, &format!("{orders:?}, {chips}"));
@@ -575,7 +575,7 @@ mod tests {
         }
         // The engine refuses a second start because one is under way, and it pays no chips.
         let orders = [again.clone(), again, build];
-        for (chips, refused, short) in [(20, vec![1], vec![]), (10, vec![1, 2], vec![2])] {
+        for (chips, refused, short) in [(60, vec![1], vec![]), (30, vec![1, 2], vec![2])] {
             stock(&mut s, 0, &[(SupplyKind::Microchips, chips)]);
             let engine = legatum_core::rules::validate_orders(&s, ME, &orders);
             assert_eq!(engine.iter().map(|e| e.index).collect::<Vec<_>>(), refused);
@@ -634,7 +634,7 @@ mod tests {
     }
 
     #[test]
-    fn new_works_without_an_input_are_refused_as_the_engine_refuses_them() {
+    fn new_works_without_their_materials_are_refused_as_the_engine_refuses_them() {
         let (mut s, [a, b], _) = fixture();
         s.setup.industry = true;
         s.setup = industry::apply(&s.setup);
@@ -646,23 +646,23 @@ mod tests {
             building: BuildingKind::MunitionsWorks,
         };
         let build = Order::SetProduction { city: a, item };
-        for (coal, refused) in [(11, vec![]), (10, vec![0])] {
+        for (coal, refused) in [(50, vec![]), (49, vec![0])] {
             stock(
                 &mut s,
                 0,
-                &[(SupplyKind::Niter, 11), (SupplyKind::Coal, coal)],
+                &[(SupplyKind::Niter, 50), (SupplyKind::Coal, coal)],
             );
             let case = format!("{coal} Coal");
             assert_as_the_engine(&s, std::slice::from_ref(&build), &refused, &case);
         }
-        // Works started or bought before them this turn have first call on the inputs.
+        // Works started or bought before them this turn have first call on the materials.
         let second = Order::SetProduction { city: b, item };
         let buy = Order::BuyItem { city: a, item };
-        for (niter, refused) in [(12, vec![1]), (13, vec![])] {
+        for (niter, refused) in [(99, vec![1]), (100, vec![])] {
             stock(
                 &mut s,
                 0,
-                &[(SupplyKind::Niter, niter), (SupplyKind::Coal, 50)],
+                &[(SupplyKind::Niter, niter), (SupplyKind::Coal, 100)],
             );
             for first in [&build, &buy] {
                 let case = format!("{niter} Niter, {first:?} first");
