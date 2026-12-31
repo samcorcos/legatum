@@ -771,11 +771,12 @@ impl Land {
                 z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag + eased, inland);
                 if crag > 0. {
                     // Boulders along the waterline, and a few that stand out in the surf.
-                    let lump = swell(x / 4.8, y / 4.8, 91) + 0.4 * swell(x / 2.2, y / 2.2, 92);
+                    let lump = swell(x / 4.8, y / 4.8, 91) + 0.25 * swell(x / 2.2, y / 2.2, 92);
                     let line = smooth(-6., -1., inland) * (1. - smooth(2., 5.5, inland));
                     let up = crag * line * smooth(0.04, 0.32, lump);
-                    z += 3.4 * up;
-                    rock = rock.max(127. * smooth(0.12, 0.36, up));
+                    z += 3. * up;
+                    // Stone from its very foot: water painted up its sides would leave it hanging in the air.
+                    rock = rock.max(127. * smooth(0.02, 0.12, up));
                 }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;

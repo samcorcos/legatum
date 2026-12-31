@@ -447,7 +447,7 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
     // Where two grounds meet they lie in patches and tongues, snow in the hollows and sand in drifts, rather than fade evenly.
     // At the middle of a hex its own ground outweighs any other a hundred times, so no patch reaches there.
     let ragged = clamp(2.6*grain(p0+vec2(57.,31.),.017,scale)+2.2*grain(p0+vec2(17.,203.),.045,scale)+1.4*grain(p0.yx+vec2(91.,5.),.13,scale),-1.3,1.3);
-    let w = pow(out.biome/max(all_,1e-9)*exp(ragged*vec4(-.6,-.6,.9,1.)),vec4(1.9));
+    let w = pow(out.biome/max(all_,1e-9)*exp(ragged*vec4(-.6,-.6,.9,1.)),vec4(1.4,1.9,1.4,1.9));
     // A spit of land in the sea, with no known land near it, is dry plains. Without a ground it would be black.
     out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
     out.wood = smoothstep(.35,.75,out.wood/max(all_,1e-9));
@@ -694,7 +694,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
             // between the fields of them the sand lies bare, so that no two hexes have the same.
             let phase = fract(dot(q,vec2(.91309,-.40776))/27.+2.6*grain(q,.012,scale)+1.1*grain(q,.031,scale));
             let field_ = smoothstep(-.14,.12,grain(q.yx+vec2(23.,91.),.0135,scale));
-            let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(216.,205.,174.),1.);
+            let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(214.,201.,168.),1.);
             let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
             let crest = smoothstep(.50,.74,phase)*step(phase,.74);
             let floor_ = parched(sand,q,field_*max(lee,crest),lumps,scale);
@@ -862,6 +862,8 @@ fn painted(p: vec2f, scale: f32) -> Painted {
             water *= 1.-smoothstep(.85,1.,textureSampleLevel(wonders,clamped,(p-middle(hex))/72.+.5,wonder-1u,0.).a);
         }
     }
+    // A rock in the surf is wet and dark at its foot.
+    if bare > 0. && wet > .5 && wonder == 0u { base *= 1.-.5*bare*smoothstep(.5,.7,wet)*(1.-smoothstep(-1.2,.2,height_at(p))); }
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     // Fog changes within a texel, from the nearest hex to the next.

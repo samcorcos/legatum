@@ -38,7 +38,7 @@ fn sward(t: f32) -> vec3f {
     let k = min(i32(at),3);
     return mix(SWARD[k],SWARD[k+1],smoothstep(0.,1.,at-f32(k)))/255.;
 }
-const SWARD = array<vec3f,5>(vec3(177.,157.,107.),vec3(194.,177.,117.),vec3(170.,171.,115.),vec3(137.,155.,105.),vec3(107.,131.,90.));
+const SWARD = array<vec3f,5>(vec3(177.,159.,114.),vec3(191.,175.,125.),vec3(170.,171.,115.),vec3(137.,155.,105.),vec3(107.,131.,90.));
 
 // Small round things in one cell of so many units each, `share` of the cells having one: its cover, the light on it, and its luck.
 fn dotted(p: vec2f, cell: f32, share: f32, size: f32, salt: u32, scale: f32) -> vec3f {
@@ -135,7 +135,7 @@ fn weathered(hill: vec3f, q: vec2f, down: vec2f, steep: f32, b: vec4f, l: Lumps,
 // gravel and cracked clay. `dune` is how much of a dune lies here.
 fn parched(sand: vec3f, q: vec2f, dune: f32, l: Lumps, scale: f32) -> vec3f {
     let region = 1.1*grain(q+vec2(411.,17.),.0062,scale)+.6*grain(q.yx+vec2(71.,7.),.019,scale);
-    var c = sand*mix(vec3(1.05,1.06,1.09),vec3(1.02,.94,.84),smoothstep(-.30,.45,region+.15*l.high));
+    var c = sand*mix(vec3(1.02,1.02,1.02),vec3(1.01,.95,.87),smoothstep(-.30,.45,region+.15*l.high));
     let bare = grain(TURN*q+vec2(3.,57.),.021,scale)+.55*grain(q,.061,scale)+.28*grain(q.yx,.17,scale)+.12*l.fine;
     let pave = smoothstep(.06,.17,bare)*(1.-.8*dune);
     if pave > 0. {
