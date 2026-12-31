@@ -2479,8 +2479,9 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     let sum = |p: &image::Rgba<u8>| p.0[..3].iter().map(|&v| f32::from(v)).sum::<f32>();
     let mut wrong = vec![];
     let others = ["Spearman", "Tank", "MechanisedInfantry"].map(|kind| (kind, AHEAD));
-    // A rider's fall goes by the way he faces.
-    for (kind, way) in (others.into_iter()).chain(FACINGS.map(|way| ("Horseman", way))) {
+    // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
+    let rides = FACINGS.into_iter().chain([(0., 1.)]);
+    for (kind, way) in (others.into_iter()).chain(rides.map(|way| ("Horseman", way))) {
         let mut draw = going(&gpu, kind, TEAL, 4., way, true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));

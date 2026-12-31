@@ -2656,15 +2656,16 @@ impl Board {
                     }
                     clip.at(phase)
                 }
-                (Some(key), _) => (fell(&loaded.clips, p.steps))
-                    .filter(|_| key == "fall")
-                    .or(loaded.clips.get(key))
-                    .map_or(([0; 2], 0), |clip| {
-                        if let Some(idle) = loaded.idle {
-                            blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
-                        }
-                        clip.at(p.share)
-                    }),
+                (Some(key), _) => match key {
+                    "fall" => fell(&loaded.clips, p.steps),
+                    _ => loaded.clips.get(key),
+                }
+                .map_or(([0; 2], 0), |clip| {
+                    if let Some(idle) = loaded.idle {
+                        blend = idle.under(unit.id, self.drawn, idle::kept(key, p.share));
+                    }
+                    clip.at(p.share)
+                }),
                 (None, _) => idle.map_or(([0; 2], 0), |idle| idle.at(unit.id, self.drawn)),
             };
             let [r, g, b, _] = unit.color;
@@ -3408,7 +3409,7 @@ fn fell(clips: &BTreeMap<String, models::Clip>, way: f32) -> Option<&models::Cli
     let own = |name: &&str| clips.get(*name);
     falls
         .iter()
-        .take(way.max(0.) as usize + 1)
+        .take(way.clamp(0., 2.) as usize + 1)
         .rev()
         .find_map(own)
 }
@@ -3608,6 +3609,9 @@ mod tests {
                 serde_json::from_value(pack.manifest["clips"].clone()).unwrap();
             let shown = [0., 1., 2.].map(|way| fell(&clips, way).unwrap().first);
             assert_eq!(shown, falls.map(|name| clips[name].first), "{piece}");
+            // A pose may send any number.
+            let far = [-f32::MAX, f32::MAX].map(|way| fell(&clips, way).unwrap().first);
+            assert_eq!(far, [shown[0], shown[2]], "{piece}");
         }
     }
 
