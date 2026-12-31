@@ -597,7 +597,7 @@ test('buildGameSetup creates live-matching deterministic setups and honest basel
     profileLabel: 'Shipped Normal baseline',
   });
   assert.deepEqual(profileMetadataForDifficulty('Hard', 'live'), {
-    profileKind: 'live_normal_baseline_explicit',
+    profileKind: 'live_hard_baseline_explicit',
     profileLabel: 'Live Normal baseline (live)',
   });
   assert.deepEqual(profileMetadataForDifficulty('Hard', 'k=0,jt,jtd=2,vf,wp'), {

@@ -183,7 +183,7 @@ export function profileMetadataForDifficulty(difficulty, searchSpec = null) {
       const spec = searchSpec.trim();
       if (spec.toLowerCase() === 'live') {
         return {
-          profileKind: 'live_normal_baseline_explicit',
+          profileKind: 'live_hard_baseline_explicit',
           profileLabel: `Live Normal baseline (${spec})`,
         };
       }
@@ -858,7 +858,7 @@ export function usageText() {
     `  --max-turns <n>           Maximum turns per game (default: ${DEFAULT_MAX_TURNS})`,
     `  --seeds <n>               Number of consecutive seeds per lobby size (default: ${DEFAULT_SEEDS})`,
     `  --start-seed <n>          First seed (default: ${DEFAULT_START_SEED})`,
-    '  --difficulty <level>      AI difficulty: Easy | Easy | Normal (default: Normal; !=Normal -> NON_GATING)',
+    '  --difficulty <level>      Stored AI level: Easy | Normal | Hard (default: Hard, Normal on screen; !=Hard -> NON_GATING)',
     '  --search-spec <spec>      Optional SearchConfig spec override for Normal AI seats (e.g.',
     '                            "k=0,jt,jtd=2,vf,wp"; omit = shipped Normal baseline)',
     '  --all-ai-seats            Make all N seats AI (default: N-1 AI seats + 1 active stand-in seat)',
@@ -875,7 +875,7 @@ export function usageText() {
     '  -h, --help                Show this help',
     '',
     'Gate G4 Eligibility:',
-    '  PASS (exit 0 under --strict) requires BOTH on-spec settings (deals=true, difficulty=Normal,',
+    '  PASS (exit 0 under --strict) requires BOTH on-spec settings (deals=true, difficulty=Hard,',
     `  players>=6, thresholdMs=${DEFAULT_G4_THRESHOLD_MS}, late.turns>=minLateTurns) AND a verified build (clean git`,
     '  tree, matching HEAD commit, .build-stamp.json matching both .wasm and JS entry SHA-256,',
     `  profile=${DEFAULT_PROFILE}, wasm-opt enabled, not stale). Stale, unstamped (profile=unknown),`,

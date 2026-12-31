@@ -19,5 +19,4 @@ export const FACTIONS: readonly string[] = [
   "Inca",
 ];
 
-/** Stored level names, as games upload them. On screen they read Very Easy, Easy and Normal, in this order. */
 export const DIFFICULTIES: readonly string[] = ["Easy", "Normal", "Hard"];

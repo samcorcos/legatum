@@ -285,8 +285,10 @@ def load_run(run, *, role, expected_rule=None, expected_commit=None, expected_se
         _require(flags.get("--players") == [str(REQUIRED_PLAYERS)],
                  f"{context}: meta.command must specify --players {REQUIRED_PLAYERS} (got {flags.get('--players')!r})")
         diff_vals = flags.get("--difficulty")
-        _require(diff_vals and all(isinstance(v, str) and v.lower() == "hard" for v in diff_vals),
-                 f"{context}: meta.command must specify --difficulty hard (got {diff_vals!r})")
+        # `hard` is the old name of `normal`. On builds from before 2026-12-31 `normal` meant Easy;
+        # the seat check below rejects those.
+        _require(diff_vals and all(isinstance(v, str) and v.lower() in ("hard", "normal") for v in diff_vals),
+                 f"{context}: meta.command must specify --difficulty normal or hard (got {diff_vals!r})")
         _require(meta.get("brain") == REQUIRED_BRAIN,
                  f"{context}: meta.brain must be {REQUIRED_BRAIN!r} (got {meta.get('brain')!r})")
         _require(_parse_rule_off(flags.get("--rule-off", []), context) == expected_rules_off,

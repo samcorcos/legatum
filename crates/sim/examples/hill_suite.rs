@@ -1476,7 +1476,7 @@ impl Hybrid {
             "dropped_invalid": self.dropped_invalid, "dropped_then": self.dropped_then,
             "rerouted": self.rerouted, "salvaged": self.salvaged,
             "research_steered": self.research_steered,
-            "defence_turns": self.defence_turns, "defence_overrides": self.defence_overrides, "normal_orders": self.normal_orders,
+            "defence_turns": self.defence_turns, "defence_overrides": self.defence_overrides, "hard_orders": self.normal_orders,
             "steered": self.steered, "handed_unit_turns": self.handed_unit_turns,
             "handed_city_turns": self.handed_city_turns, "handed_units": self.handed_units.len(),
             "handed_cities": self.handed_cities.len(),
