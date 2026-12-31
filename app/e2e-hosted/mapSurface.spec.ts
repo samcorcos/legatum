@@ -1006,13 +1006,19 @@ test.describe('optional Rust map surface', () => {
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
         await waitForFightEnd(page, false);
-        await clearOverlays(page);
-        await page.keyboard.press('l');
         const panel = page.getByRole('complementary', { name: 'Turn report' });
+        // A Peace offer can open just after the fight, before L is pressed: put it away and ask again.
+        await expect(async () => {
+          await clearOverlays(page);
+          await page.keyboard.press('l');
+          await expect(panel).toBeVisible({ timeout: 2_000 });
+        }).toPass({ timeout: 60_000 });
         const notices = panel.locator('.report-group:is([data-category="combat"], [data-category="losses"]) .rline-main');
         await expect(notices.first()).toBeVisible();
         const messages = await notices.allInnerTexts();
         await panel.getByRole('button', { name: 'Close report' }).click();
+        // An offer that waited for the report opens now.
+        await clearOverlays(page);
         const report = await page.evaluate(at => {
           const store = (window as unknown as Host).legatum, s = store.getState();
           return { lines: s.report!.lines[s.seat], events: s.report!.events[s.seat],
