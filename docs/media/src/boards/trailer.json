@@ -2,7 +2,7 @@
   "note": "The whole game in a minute: a city bombed to open, then explore, expand, build, compete, and be remembered. The music's biggest drums are at 0, 16, 22, 30 and 54 s: the era's name arrives on 22 and the city begins to grow on 30.",
   "outputs": [
     { "name": "trailer-1440p", "w": 2560, "h": 1440, "crf": 20, "maxMB": 160 },
-    { "name": "trailer-1080p", "w": 1920, "h": 1080, "crf": 19, "maxMB": 40 }
+    { "name": "trailer-1080p", "w": 1920, "h": 1080, "crf": 26, "maxMB": 40 }
   ],
   "music": { "parts": [{ "file": "music/atlas.m4a", "from": 104, "to": 126 }, { "file": "music/atlas.m4a", "from": 170, "to": 208 }], "fadeOut": 2.5 },
   "shots": [
