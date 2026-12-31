@@ -442,6 +442,16 @@ describe('selling', () => {
     expect(pendingSpend(view, list).stock.find((s) => s.kind === 'Iron')).toMatchObject({ held: 10, set_aside: 10 });
   });
 
+  it.each([[10, 10], [14, 6], [160, 40]])('with %i Iron and a sale of %i, the forecast is what the turn brings', (held, amount) => {
+    const view = open({ change: (s) => { s.players[0]!.stock = { Iron: held }; } });
+    const sale: Order = { type: 'MarketSell', kind: 'Iron', amount };
+    const rows = pendingSpend(view, [sale]).stock.filter((s) => s.kind === 'Iron' || s.kind === 'Steel');
+    if (held === 10) expect(rows.map((s) => s.income.total)).toEqual([4, 0]);
+    client.endTurn({ 0: [sale] });
+    const after = client.view(0).stockpiles!;
+    for (const s of rows) expect(after.find((x) => x.kind === s.kind)!.held).toBe(s.held - (s.kind === 'Iron' ? amount : 0) + s.income.total);
+  });
+
   it('queued orders leave less to sell', () => {
     const view = open();
     const row = view.market!.find((m) => m.kind === 'Iron')!;

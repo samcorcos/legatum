@@ -36,20 +36,25 @@ export function setReserve(orders: readonly Order[], row: Pick<StockpileView, 'k
   return next;
 }
 
-/** The stockpiles with this turn's queued reserves in force: what the works leave, and the income that follows (core `stockpile::income_from`). */
+/**
+ * The stockpiles with this turn's queued reserves and sales by hand in force: what the works leave, and the income that
+ * follows (core `stockpile::income_from`). The market sells before the works use any.
+ */
 export function withReserves(view: PlayerView, orders: readonly Order[], rejected: ReadonlySet<number>): readonly StockpileView[] {
   const stock = view.stockpiles ?? [];
   const keeps = new Map(stock.map((s) => [s.kind, s.keep]));
   orders.forEach((o, i) => { if (o.type === 'SetReserve' && !rejected.has(i)) keeps.set(o.kind, o.keep); });
-  if (stock.every((s) => keeps.get(s.kind) === s.keep)) return stock;
+  const sold = new Map(orders.flatMap((o, i) => (o.type === 'MarketSell' && !rejected.has(i) ? [[o.kind, o.amount] as const] : [])));
+  if (!sold.size && stock.every((s) => keeps.get(s.kind) === s.keep)) return stock;
 
   const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
   const madeAt = (works: BuildingKind) => `Made at your ${itemName({ kind: 'Building', building: works }, faction)}`;
   const made = new Set(RECIPES.flatMap((r) => [`Made into ${r.good}`, madeAt(r.works)]));
   const parts = new Map(stock.map((s) => [s.kind, s.income.parts.filter(([label]) => !made.has(label))]));
-  // The income rows already hold what a Peace takes this turn.
+  // The income rows already hold what a Peace takes this turn. What one brings in arrives after the works have run.
+  const arrives = ([label, n]: readonly [string, number]) => n > 0 && label.startsWith('Peace terms with ');
   const free = new Map(stock.map((s) => [s.kind,
-    looseStock(s) - pendingOutgoingResources(view, s.kind as Resource) + parts.get(s.kind)!.reduce((n, [, v]) => n + v, 0)]));
+    looseStock(s) - (sold.get(s.kind) ?? 0) - pendingOutgoingResources(view, s.kind as Resource) + parts.get(s.kind)!.reduce((n, p) => n + (arrives(p) ? 0 : p[1]), 0)]));
   for (const recipe of RECIPES) {
     const { good, works } = recipe, inputs = inputsOf(view, recipe), cities = worksCities(view, good);
     // A Factory on ammonia makes no Steel.

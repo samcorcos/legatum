@@ -44,6 +44,15 @@ it('counts a Peace payment once: its income row is all that lowers what the work
   expect(rows([reserve('Steel', 0)], v).Iron).toEqual([10, -2]);
 });
 
+it('takes a sale off before the works run, and leaves them what a Peace brings only next turn', () => {
+  const sell: Order = { type: 'MarketSell', kind: 'Iron', amount: 12 };
+  // 20 Iron, 12 sold and 3 coming in leave 1 above the 10 kept: one Forge works.
+  expect(rows([sell])).toMatchObject({ Iron: [10, 2], Steel: [10, 0] });
+  expect(withReserves(view(), [sell], new Set([0]))).toEqual(view().stockpiles);
+  const paid = view({ stockpiles: [stockRow('Iron', 10, { income: [['Peace terms with the Romans', 5]] }), ...view().stockpiles!.slice(1)] });
+  expect(rows([{ ...sell, kind: 'Oil', amount: 1 } as Order], paid).Iron).toEqual([10, 5]);
+});
+
 it('shows at once what a higher setting saves', () => {
   // 12 Steel and 2 made leave none above 20, so the Factory rests and its Oil stays too.
   expect(rows([reserve('Steel', 20)])).toEqual({ Iron: [10, 1], Oil: [10, 2], Steel: [20, 2], Machines: [10, 0] });
