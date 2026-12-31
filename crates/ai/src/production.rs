@@ -1936,7 +1936,7 @@ impl Planner<'_> {
                     .as_ref()
                     .zip(a.upgrade_options.first())
                     .is_some_and(|(stock, o)| {
-                        !stock.covers(&legatum_core::industry::upgrade_supply_needs(
+                        !stock.covers(&legatum_core::industry::upgrade_costs(
                             v.rule_experiments,
                             a.kind,
                             o.to,
@@ -11369,7 +11369,7 @@ mod obsolete_and_thrashing_tests {
         };
         use UnitKind::{Biplane, Fighter};
         assert_eq!(guards(Fighter, 0, Biplane), 5, "stuck Biplanes");
-        assert_eq!(guards(Fighter, 10, Biplane), 3, "they can upgrade");
+        assert_eq!(guards(Fighter, 30, Biplane), 3, "they can upgrade");
         assert_eq!(guards(Biplane, 0, Biplane), 3, "nothing better to build");
         assert_eq!(guards(Fighter, 0, Fighter), 3, "Fighters always count");
     }
