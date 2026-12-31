@@ -237,7 +237,10 @@ impl Planner<'_> {
                     if captives.contains(&pos) {
                         if self.safe_campaign_tile(pos)
                             && let Some((u, to)) = ready.iter().copied().find_map(|u| {
-                                if self.reaches_this_turn(u, pos) {
+                                // The late campaign pass has yet to order its committed troops.
+                                if self.in_strike(u) || self.last_garrison_under_attack(u) {
+                                    None
+                                } else if self.reaches_this_turn(u, pos) {
                                     Some((u, pos))
                                 } else {
                                     self.campaign_staging_spot(u, pos, 1).map(|to| (u, to))
@@ -372,6 +375,58 @@ mod tests {
                 "a raider in reach: not safe"
             );
         }
+    }
+
+    /// The late campaign pass has not ordered its troops yet when captives are fetched, and a
+    /// city's last defender stays while an enemy is at its door.
+    #[test]
+    fn a_captive_never_takes_a_committed_soldier_or_a_last_garrison() {
+        use legatum_core::{CityId, PlayerId, UnitId, UnitKind};
+
+        let at = off(9, 6);
+        let fetchers = |v: &legatum_core::view::PlayerView, committed: Vec<UnitId>| {
+            let knobs = Knobs::for_faction(Faction::Germany);
+            let mut p = Planner::new(v, knobs, Faction::Germany, 1);
+            p.difficulty = AiDifficulty::Hard;
+            p.campaigns.active = Some(crate::campaign::Campaign {
+                target: CityId(9),
+                start_turn: v.turn,
+                committed,
+                deadline: None,
+                expected_value: 100,
+                target_was_unwalled: true,
+                target_owner: None,
+            });
+            let army: Vec<_> = p.ctx.own_units.clone();
+            p.clear_barbarian_camps(&army);
+            [UnitId(1), UnitId(2)].map(|u| p.has_acted(u))
+        };
+        let field = |one, two| {
+            ViewBuilder::new(20, 14)
+                .faction(Faction::Germany)
+                .city(1, ME, off(5, 6), 3)
+                .unit(1, ME, UnitKind::Spearman, one)
+                .unit(2, ME, UnitKind::Spearman, two)
+                .unit(3, PlayerId::BARBARIAN, UnitKind::Settler, at)
+        };
+        let v = field(off(8, 6), off(5, 8)).build();
+        assert_eq!(fetchers(&v, vec![]), [true, false], "the nearest unit goes");
+        assert_eq!(
+            fetchers(&v, vec![UnitId(1)]),
+            [false, true],
+            "the committed soldier stays with his campaign; the spare one goes"
+        );
+
+        // Unit 1 holds the city. The enemy beside it cannot reach the road to the captive.
+        let mut v = field(off(5, 6), off(5, 8))
+            .unit(4, PlayerId::BARBARIAN, UnitKind::Spearman, off(4, 6))
+            .build();
+        v.units
+            .iter_mut()
+            .find(|u| u.id == UnitId(4))
+            .unwrap()
+            .max_moves = 1;
+        assert_eq!(fetchers(&v, vec![UnitId(2)]), [false, false]);
     }
 
     #[test]
