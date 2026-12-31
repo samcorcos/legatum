@@ -2,6 +2,8 @@
 
     python3 tools/art/tabletop/units/archers.py [--out DIR] [UNIT ...]     then, for packs in the repository:
     python3 tools/art/tabletop/roll.py UNIT ... && python3 tools/art/tabletop/idle.py UNIT ...
+    python3 tools/art/tabletop/steps.py UNIT ... && python3 tools/art/tabletop/rests/bows.py
+    python3 tools/art/tabletop/rests/bows.py --verify
 
 The arms, hands, string, arrows, sleeves and every pose but `idle` are new and drawn here, with archery.py. The Archer's body and tunic are
 the plain Spearman's (LEVY), and his quiver is new: a man called up with his own bow, and no soldier's kit. The rest is
