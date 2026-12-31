@@ -175,8 +175,12 @@ fn finer(triangles: [usize; 2], paint: [u32; 2]) -> Files {
     {
         let corners: Vec<Corner> = mesh.iter().map(|c| c[k].0).collect();
         let mut starts = corners.clone();
-        // In a start, the last byte is how late the corner goes.
-        starts.iter_mut().for_each(|c| c.extra[3] = 0);
+        // In a start, the last byte is how late the corner goes: a slow wave through the figure.
+        for c in &mut starts {
+            let [x, y, z] = c.position;
+            let wave = (0.31 * z).sin() * (0.19 * x - 0.27 * y + 0.11 * z).cos();
+            c.extra[3] = (127.5 + 127.5 * wave) as u8;
+        }
         let holds: Vec<Hold> = mesh.iter().map(|c| c[k].1).collect();
         let corners = if k == 0 { corners } else { starts };
         files.insert(names[0].into(), bytemuck::cast_slice(&corners).to_vec());
@@ -234,12 +238,24 @@ fn settle(gpu: &Gpu, board: &mut Board) {
     (0..32).for_each(|n| drop(look(gpu, board, 4.8, n as f32 / 10.)));
 }
 
-/// The zoom at which the view first takes more triangles than this.
-fn turning_point(gpu: &Gpu, board: &mut Board, mut zoom: [f32; 2], triangles: usize) -> [f32; 2] {
+/// How many triangles more the view takes on the first board than on the second, which has no finer copy. What lies round the unit is in
+/// both.
+fn more(gpu: &Gpu, boards: &mut [Board; 2], zoom: f32) -> usize {
+    let [fine, plain] = boards.each_mut().map(|board| {
+        look(gpu, board, zoom, 5.);
+        board.work()
+    });
+    assert_eq!(fine[1], plain[1], "the shadow is the lighter copy's");
+    fine[0][1] - plain[0][1]
+}
+
+/// The zooms, next to each other, between which the view comes to take so many triangles more.
+fn turning_point(gpu: &Gpu, boards: &mut [Board; 2], mut zoom: [f32; 2], than: usize) -> [f32; 2] {
+    let ends = zoom.map(|z| more(gpu, boards, z) > than);
+    assert_eq!(ends, [false, true], "nothing turns there");
     while zoom[1] - zoom[0] > 1e-4 {
         let half = f32::midpoint(zoom[0], zoom[1]);
-        look(gpu, board, half, 5.);
-        zoom[usize::from(board.work()[0][1] > triangles)] = half;
+        zoom[usize::from(more(gpu, boards, half) > than)] = half;
     }
     zoom
 }
@@ -341,18 +357,14 @@ fn a_unit_asks_for_its_finer_copy_only_from_close_by() {
     assert!(asks(&mut board, 1.8).is_empty(), "it is here");
     assert_eq!(board.work(), few, "not near enough to show it");
     settle(&gpu, &mut board);
-    // Its detail begins to grow at 2.1x, and goes the same way back.
-    let mut triangles = |zoom| {
-        look(&gpu, &mut board, zoom, 0.);
-        board.work()
-    };
-    let far = triangles(2.);
-    let near = triangles(2.4);
-    assert!(near[0][1] > far[0][1] + 3_000, "{far:?} {near:?}");
-    assert_eq!(near[1], far[1], "the shadow is still the lighter copy's");
-    assert!(triangles(4.)[0][1] > near[0][1] + 5_000);
-    assert_eq!(triangles(2.4), near);
-    assert_eq!(triangles(2.), far);
+    // Its detail grows with the zoom and goes the same way back. In so small a window the unit shows a little larger than the zoom says.
+    let mut boards = [board, country(&gpu, &[HOME], |_| true)];
+    let zooms = [1.7, 2.2, 4.9];
+    let way = zooms.map(|zoom| more(&gpu, &mut boards, zoom));
+    assert!(way[0] == 0 && way[1] > 8_000 && way[2] > 12_000, "{way:?}");
+    let back = [2, 1, 0].map(|k| more(&gpu, &mut boards, zooms[k]));
+    assert_eq!(back, [way[2], way[1], way[0]]);
+    let [mut board, _] = boards;
     board.close_ups = false;
     look(&gpu, &mut board, 4.8, 0.);
     assert!(board.packs_close().is_empty(), "switched off");
@@ -398,20 +410,14 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
         };
         moments.iter().map(picture).collect()
     };
-    look(&gpu, &mut board, 2., 5.);
-    let light = board.work()[0][1];
-    come(
-        &gpu,
-        &mut board,
-        &finer([20_000, 10_000], [1536, 1024]),
-        true,
-    )
-    .unwrap();
+    let fine = finer([20_000, 10_000], [1536, 1024]);
+    come(&gpu, &mut board, &fine, true).unwrap();
     settle(&gpu, &mut board);
-    let first = turning_point(&gpu, &mut board, [1.9, 2.4], light);
-    look(&gpu, &mut board, 2.4, 5.);
-    let coarser = board.work()[0][1];
-    let second = turning_point(&gpu, &mut board, [2.8, 3.6], coarser);
+    let mut boards = [board, country(&gpu, &[HOME], |_| true)];
+    let first = turning_point(&gpu, &mut boards, [1.7, 2.2], 0);
+    let coarser = more(&gpu, &mut boards, 2.3);
+    let second = turning_point(&gpu, &mut boards, [2.3, 3.4], coarser);
+    let [mut board, _] = boards;
     for [before, after] in [first, second] {
         let (a, b) = (film(&mut board, before), film(&mut board, after));
         for (k, (a, b)) in a.iter().zip(&b).enumerate() {
@@ -421,7 +427,7 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
                 moments[k],
                 change(&a.0, &b.0)
             );
-            assert!(b.1 > a.1, "{:?}: the finer copy is not drawn", moments[k]);
+            assert!(b.1 > a.1 + 3_000, "{:?}: nothing new is drawn", moments[k]);
             assert!(far <= 12, "{:?} at {after}: {far} pixels", moments[k]);
         }
     }
@@ -444,7 +450,7 @@ fn no_frame_of_a_slow_zoom_changes_much_more_than_those_round_it() {
         return eprintln!("skipped: no graphics here");
     };
     let mut board = country(&gpu, &[HOME], |_| true);
-    let mut zooms = vec![1.9_f32];
+    let mut zooms = vec![1.7_f32];
     while zooms[zooms.len() - 1] < 5. {
         zooms.push(zooms[zooms.len() - 1] * 1.01);
     }
@@ -629,8 +635,10 @@ fn close_unit_films() {
     let to = PathBuf::from(std::env::var_os("LEGATUM_FILM").unwrap());
     let (folder, fine) = given();
     let bring = |board: &mut Board| come_from(&gpu, board, folder.as_deref(), &fine, true).unwrap();
-    let frames = 180;
-    for density in [1, 2] {
+    let frames = 120;
+    let densities =
+        std::env::var("LEGATUM_DENSITY").map_or(vec![1, 2], |d| vec![d.parse().unwrap()]);
+    for density in densities {
         for (what, clip) in [("stands", 0.), ("marches", 1.), ("late", 0.)] {
             let late = what == "late";
             let mut boards = [0, 1].map(|_| country(&gpu, &[HOME], |_| true));
@@ -655,7 +663,7 @@ fn close_unit_films() {
                         .set_view([x, y - 14.], zoom, 50., 0., [400., 340.])
                         .unwrap();
                     let picture = gpu.picture_at(board, [400 * density, 340 * density], seconds);
-                    if k == 0 && !board.packs_close().is_empty() && (!late || n == 20) {
+                    if k == 0 && !board.packs_close().is_empty() && (!late || n == 10) {
                         bring(board);
                     }
                     let step = last[k].as_ref().map_or(0., |l| change(l, &picture));
@@ -666,7 +674,7 @@ fn close_unit_films() {
                     step
                 });
                 list += &format!("{n},{zoom:.4},{:.4},{:.4}\n", steps[0], steps[1]);
-                if late && n == 80 {
+                if late && n == 60 {
                     break;
                 }
             }
