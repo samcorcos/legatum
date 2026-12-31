@@ -165,6 +165,20 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         !(enemy_teams.iter().any(|t| theirs(*t)) || moves && staging.is_some_and(theirs) && army())
     });
 
+    // We can't see who else defends an empire we haven't met, so the way out ends on our own or
+    // open land if any can be reached, or two defenders would pass a unit back and forth.
+    let mut foreign = enemy_teams.clone();
+    if enemy_teams.iter().any(|t| view.unmet_team(*t)) {
+        foreign.extend(
+            view.players
+                .iter()
+                .map(|p| p.team)
+                .filter(|t| *t != view.team),
+        );
+    }
+    let exit = |u: &UnitView, taken: &BTreeSet<Hex>| {
+        way_out(view, u, &foreign, taken).or_else(|| way_out(view, u, &enemy_teams, taken))
+    };
     let ours = |u: &&UnitView| u.owner == view.me;
     // Each unit with its way out if no other unit took a tile.
     let mut waiting: Vec<(&UnitView, Option<WayOut>)> = view
@@ -172,7 +186,7 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         .iter()
         .filter(ours)
         .filter(|u| leaving.contains(&u.id))
-        .map(|u| (u, way_out(view, u, &enemy_teams, &BTreeSet::new())))
+        .map(|u| (u, exit(u, &BTreeSet::new())))
         .collect();
     // The unit nearest a way out takes it first, so it never stands in another's way.
     waiting.sort_by_key(|(_, w)| w.as_ref().map_or(usize::MAX, |w| w.tiles().count()));
@@ -199,7 +213,7 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
             .and_then(|w| w.tiles().next_back())
             .is_some_and(|end| taken.contains(end))
         {
-            way_out(view, u, &enemy_teams, &taken)
+            exit(u, &taken)
         } else {
             free
         };
@@ -218,7 +232,7 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
                     && matches!(order, Order::MoveUnit { .. } | Order::MoveUnitPath { .. })
             });
             if !moving && told.insert(o.id) {
-                queue.push_back((o, way_out(view, o, &enemy_teams, &taken)));
+                queue.push_back((o, exit(o, &taken)));
             }
         }
         // Walking out in time beats losing the unit, and losing it beats losing the game to a
@@ -600,6 +614,55 @@ mod tests {
                 s.map.get(s.units[&unit].pos).unwrap().owner,
                 Some(PlayerId(2))
             );
+        }
+    }
+
+    /// Two empires defend one we haven't met, and let us pass. Our unit must not step from the
+    /// land of one into the other's and back. Another empire's land is a way out only when no
+    /// open land can be reached.
+    #[test]
+    fn a_unit_leaves_the_land_of_both_defenders_of_an_unmet_empire() {
+        for open in [true, false] {
+            let (mut s, unit) = defended();
+            let road = [h(8, 5), h(7, 5), h(6, 5), h(5, 5)];
+            wall_in(&mut s, &road[..if open { 4 } else { 2 }]);
+            for (at, owner) in road.into_iter().zip([Some(2), Some(3), Some(3), None]) {
+                s.map.get_mut(at).unwrap().owner = owner.map(PlayerId);
+            }
+            // The coalition's target.
+            s.setup.rule_experiments.vp_target = Some(5);
+            legatum_core::missions::fixture::score(&mut s, RIVAL, 4);
+            let d = s.diplomacy.as_mut().unwrap();
+            d.contacts = Some(Default::default());
+            d.meet_all(&[TeamId(0), TeamId(2), TeamId(3)]);
+            d.meet_all(&[TeamId(1), TeamId(2), TeamId(3)]);
+            d.open_borders
+                .extend([(TeamId(0), TeamId(3)), (TeamId(3), TeamId(0))]);
+            for r in &mut d.relations {
+                use legatum_core::diplomacy::RelationState::{Alliance, Peace};
+                if r.between(TeamId(0), TeamId(3)) {
+                    r.state = Peace;
+                }
+                if r.between(TeamId(1), TeamId(3)) {
+                    r.state = Alliance;
+                }
+            }
+            let fewest = engine_turns_out(&s, unit, &[1, 2, 3]);
+            assert_eq!(fewest.is_some(), open);
+            for _ in 0..fewest.unwrap_or(1) {
+                let view = legatum_core::ai_view(&s, ME);
+                assert!(view.unmet_team(TeamId(1)));
+                let mut orders = vec![declare()];
+                leave_first(&view, None, &mut orders);
+                assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+                s = resolve_turn(&s, &BTreeMap::from([(ME, orders)])).0;
+            }
+            let at = s.units.get(&unit).expect("it is not disbanded").pos;
+            if open {
+                assert!(outside(&s, at, &[1, 2, 3]), "{:?}", at.to_offset());
+            } else {
+                assert_eq!(at, h(7, 5));
+            }
         }
     }
 
