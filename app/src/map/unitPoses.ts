@@ -650,7 +650,7 @@ const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undef
 
 type Side = 'attacker' | 'defender';
 type Contact = Pt & { home: number; kind: UnitKind; owner: number };
-type ContactCache = Map<FxClash | FxShot, Partial<Record<Side, Contact | null>>>;
+type ContactCache = Map<FxClash | FxShot | FxDeath, Partial<Record<Side, Contact | null>>>;
 interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
 function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null): FightContext {
@@ -738,11 +738,11 @@ function slipAt(member: Member, view: PlayerView, plan: CombatPlan, t: number, a
   }
 }
 
-/** Where either piece stands in world coordinates at contact, including stack, slide, lunge and giving-way offsets, so the smoke and dirt stay where they started. */
-export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, blow: FxClash | FxShot, role: Side = 'attacker'): Contact | null {
-  const { view } = input, plan = input.fx?.plan, id = 'target' in blow ? blow.target : blow[role];
+/** The stand at contact, or the last stand before a body disappears, including stack and giving-way offsets. */
+export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedAir' | 'reducedMotion'>, blow: FxClash | FxShot | FxDeath, role: Side = 'attacker'): Contact | null {
+  const { view } = input, plan = input.fx?.plan, id = 'unit' in blow ? blow.unit.id : 'target' in blow ? role === 'attacker' ? blow.shooter : blow.target : blow[role];
   if (!plan || id == null || plan.seat !== view.me || plan.turn !== view.turn) return null;
-  const t = 'target' in blow ? blow.launch + blow.flight : blow.t;
+  const t = 'unit' in blow ? blow.t + fallTimes(plan).gone - 1 : 'target' in blow ? blow.launch + (role === 'attacker' ? 0 : blow.flight) : blow.t;
   const ctx = fightContext(view, plan, shownPlane({ ...input, fx: { plan, t } } as RenderInput, true));
   const airUnit = shownPlane({ view, selectedAir: input.selectedAir } as RenderInput, true);
   const airKey = airUnit?.id ?? null;
@@ -754,9 +754,10 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   if (places[role] !== undefined) return places[role];
   const member = ctx.all.find(m => m.unit.id === id);
   if (!member || member.death !== undefined && t >= member.death + fallTimes(plan).gone) { places[role] = null; return null; }
-  const steps = plan.moves.get(member.unit.id);
+  const steps = plan.moves.get(member.unit.id), units = fxUnits(plan, t);
   const base = locateMember(member, view, plan, t, slotsAt(ctx.all, plan, t, ctx.allied), ctx.towns, unitPiece(view, member.unit), waitsOf(plan), {
-    unitPos: steps?.length ? stepPos(steps, Math.min(t, member.death ?? t)) : undefined, unitShift: fxUnits(plan, t).shift.get(member.unit.id),
+    ghost: 'unit' in blow ? units.ghosts.find(g => g.unit.id === id) : undefined,
+    unitPos: steps?.length ? stepPos(steps, Math.min(t, member.death ?? t)) : undefined, unitShift: units.shift.get(member.unit.id),
   });
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
@@ -1003,6 +1004,11 @@ export function unitPoser() {
         if (fighting && beat.clip === Clip.Strike) {
           clip = Clip.Strike;
           progress = t < beat.at ? CONTACT * (t - beat.from) / Math.max(1, beat.at - beat.from) : CONTACT + (1 - CONTACT) * (t - beat.at) / (beat.to - beat.at);
+          if (base.piece.kind === 'Crossbowman' && !water && t >= beat.at + STRIKE_MS / 60) {
+            // Row 22 clears the bolt. Keep the rail up through the last release and finish on time.
+            const elapsed = t - beat.at, clear = 22 / 60, hold = 200;
+            progress = clear + (1 - clear) * Math.max(0, elapsed - hold) / (beat.to - beat.at - hold);
+          }
           if (beat === wait?.strike && t >= beat.at) {
             // The spear is still extended at 48% of the clip. Stay at contact briefly,
             // reach that pose at a quarter second, then recover up to the step.

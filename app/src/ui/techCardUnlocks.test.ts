@@ -13,7 +13,7 @@ const icons = (tech: Parameters<typeof techCardUnlocks>[1], faction: Faction = '
 describe('tech card effect icons', () => {
   it('draw the building, unit or yield an effect names', () => {
     expect(icons('Irrigation')).toEqual(['yield-food', 'yield-food']);
-    expect(icons('CodeOfLaws')).toEqual(['effect-insight', 'yield-gold']);
+    expect(icons('CodeOfLaws')).toEqual(['effect-insight']);
     // The Phalangite is an item on the view's unlock list; the upgrade and Siege lines are effects.
     expect(icons('Mathematics')).toEqual(['ui-siege', 'unit-spearman']);
     expect(icons('Feudalism')).toEqual(['unit-phalangite']);

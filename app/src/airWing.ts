@@ -6,7 +6,7 @@ import { isOccupied } from './limitedWars';
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
-import { atWar, barbariansSpareMe, relationKindOf, relationWith, queuedWarTeams, warDeclaration, warQueuedLater } from './diplomacy';
+import { atWar, barbariansSpareMe, relationKindOf, relationWith, queuedWarTeams, warDeclaration, warQueuedLater, withQueuedWars } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
 import { UNKNOWN_EMPIRE, unmetPlayer } from './empires';
 import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
@@ -239,7 +239,9 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const unlimited = hasUnlimitedAirRange(kind);
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
-  const floored = hostile.length ? [] : view.cities.filter((c) => atWar(view, c.owner) && cityAtFloor(view, c) && distance(c.pos, city.pos) <= effectiveRange(kind));
+  // War queued this turn counts: strikes land after it starts.
+  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
+  const floored = hostile.length ? [] : view.cities.filter((c) => atWar(warView, c.owner) && cityAtFloor(view, c) && distance(c.pos, city.pos) <= effectiveRange(kind));
   // A guard at Peace inside one can still be struck, once you declare War.
   if (floored.length && !floored.some((c) => peaceful.some((s) => hexEq(s.at, c.pos)))) return `${floored[0].name} is at 1 population. Only a melee unit can take it.`;
   if (peaceful.length) return `${peacefulNames(view, peaceful)} ${warToStrike(view, peaceful, orders)}.`;

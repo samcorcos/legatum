@@ -5,7 +5,7 @@ import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
-import { neighbors, tileIndex } from '../hex';
+import { hexEq, neighbors, tileIndex } from '../hex';
 import type { BuildingKind, Order, PlayerView, TechId } from '../types';
 import { TECH_NAME } from '../data';
 import { itemName } from '../data';
@@ -32,6 +32,18 @@ async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
     ({ view, orders, selection, plan: chosen, humans: 1, touch: false });
   return { view, city, unit, build, tech, plan, ctx };
 }
+
+describe("India's Revenue Office", () => {
+  it('names the corruption it halves only in a city that suffers it', async () => {
+    const { view, city } = await opening();
+    view.players.find((p) => p.id === view.me)!.faction = 'India';
+    const order: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
+    expect(advisorWhy(order, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
+    const yields = city.detail!.yields;
+    const distant = { ...city, detail: { ...city.detail!, yields: { ...yields, sources: [...yields.sources, { label: 'Corruption: 9 tiles from the capital (−50%)', yields: { food: -2, production: -1, gold: -1, science: 0 } }] } } };
+    expect(advisorWhy(order, view, distant)).toBe(`Revenue Office adds 3 Gold and halves corruption in ${city.name}.`);
+  });
+});
 
 describe('welcome', () => {
   it('teaches how to move the map before anything else on desktop, and drops straight into the first live step on touch', async () => {
@@ -923,7 +935,8 @@ describe('one decision at a time', () => {
   it('skips a planned move that needs a War declaration it does not teach', async () => {
     const { view, unit, plan, ctx } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
-    const to = neighbors(unit.pos)[0];
+    // Not your own city: a rival at Peace never stands in it.
+    const to = neighbors(unit.pos).find((h) => !view.cities.some((c) => hexEq(c.pos, h)))!;
     view.tiles[tileIndex(to, view.width, view.height)].owner = rival.id;
     const done: Order[] = [plan[0], plan[2]];
     const move: Order = { type: 'MoveUnit', unit: unit.id, to };
@@ -1036,10 +1049,23 @@ describe('research queue advice', () => {
     expect(s?.steps[1]).toEqual({ instruction: 'Click Mathematics.', target: { kind: 'control', name: 'tech', value: 'Mathematics' } });
   });
 
+  it('does not compare your army with that of an empire you have not met', async () => {
+    const { view, city, unit } = await opening();
+    const [me, rival] = [view.players.find((p) => p.id === view.me)!, view.players.find((p) => p.team !== view.team)!];
+    view.players = [{ ...me, army: 50 }, { ...rival, army: 90 }];
+    view.units.push({ ...unit, id: 9001, owner: rival.id, pos: city.pos, military: true });
+    const near = /^A foreign military unit is near one of your cities/;
+    view.diplomacy = { ...view.diplomacy, met: [rival.team] };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).toMatch(near);
+    view.diplomacy = { ...view.diplomacy, met: [], legacy: false, relations: [] };
+    expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).not.toMatch(near);
+  });
+
   it('uses visible threat or a resource reveal only when the technology provides it', async () => {
     const { view, city, unit } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
     view.players = view.players.map((p) => p.id === rival.id ? { ...p, army: 100 } : p);
+    view.diplomacy = { ...view.diplomacy, met: [rival.team] };
     view.units.push({ ...unit, id: 9001, owner: rival.id, pos: city.pos, military: true });
     expect(advisorWhy({ type: 'SetResearch', tech: 'Masonry' }, view)).toBe('A foreign military unit is near one of your cities: Masonry unlocks Walls.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'IronWorking' }, view)).toBe('Iron Working shows Iron on the map.');

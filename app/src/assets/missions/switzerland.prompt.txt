@@ -9,7 +9,7 @@ The prompts of the older paintings are further down under their OLD ids (last co
 | 1-2 | Keep the toll road | OpenAI (#4190) |  |
 | 2-1 | Swear the oath | existing | 3-1 |
 | 2-2 | Take the duke’s treasure | existing |  |
-| 3-1 | Hold the gate to Italy | OpenAI (#4190) |  |
+| 3-1 | Sell back the Vaud | OpenAI (#4507) |  |
 | 3-2 | Hire out the pikes | OpenAI edit | 3-2 |
 | 4-1 | End the civil war | existing | 3-3 |
 | 4-2 | Mint the franc | existing | 2-2 |
@@ -142,11 +142,15 @@ Southern Gaul in 107 BCE. A line of disarmed Roman republican soldiers in plain 
 ### switzerland-1-2: Keep the toll road
 Octodurus near modern Martigny, winter 57 BCE. High view over the steep-sided Alpine valley, snow on high summits and a rushing braided river on the valley floor. Several distant local Gallic fighters from behind in long wool trousers, simple tunics and checked cloaks running downhill with spears and elongated oval shields towards an embankment with Roman timber palisade around a few timber huts and leather tents on the riverbank below. No pointed Alps fantasy, horned helmets or medieval stone castles, no pitched fighting or casualties.
 
-### switzerland-3-1: Hold the gate to Italy
-Bellinzona in Ticino circa 1500, view looking east across the valley from the meadows. Long low grey crenellated defensive wall leads from foreground up to Castelgrande, two slender plain square stone towers on a rugged low rock outcrop in the valley floor. Behind it to the right, Montebello on a higher wooded spur and a third much smaller Sasso Corbaro high up the slope. A small knot of terracotta tiled roofs between the two lower castles. Steep green southern Alpine slopes, warm evening. No modern town, roads, railway, banners, spires or fantasy turrets.
-
 ### switzerland-5-2: Fight for a second home
 Champagne front, northern France, September 1915. Two anonymous Swiss volunteers in French Foreign Legion uniform from behind in a cramped pale chalk trench lined with wicker revetments and sandbags. Faded horizon-blue greatcoats, plain blue-grey Adrian steel helmets with narrow central ridge, brown leather webbing. One rests a wooden-stock long rifle at his side. They look out over a flat scarred chalk field with tangled barbed wire, grey autumn mist and distant shattered trees. No insignia, no fighting or wounds. Sombre restrained scene.
 
 ### switzerland-8-2: Stand between two armies
 Panmunjom, Korea, present day. Seen from behind, waist up, two Swiss truce observers in plain olive green military field uniforms and dark berets holding a closed folder stand quietly on the SOUTH approach to a single powder blue wooden meeting hut. View squarely towards its narrow gable end with a centred rectangular blue door, shallow grey pitched roof and small windows. Other identical blue gable ends cut off at edges. No view between huts. Distant tree-covered green Korean hills. Quiet hazy morning. No symbols or insignia on clothing or buildings. No fences, lines, weapons, texts, people facing camera or flags.
+
+## OpenAI painting for #4507
+
+2026-12-31 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+### switzerland-3-1: Sell back the Vaud
+The settlement returning the Vaud to Savoy, Fribourg 1476. Close view across a rough oak counting table inside a Swiss late Gothic council chamber, dark wood panelling, small leaded casement window left. In sharp warm side light at the very centre, a Savoyard burgher in deep madder red wool gown with narrow fur cuff slides a heavy open leather purse of small shining gold florins across a deep green cloth to a Swiss burgher in sombre dark blue and a low black wool cap. On the other side of the coins lies a single large forged iron castle key pointing back toward him. Emphasise purse, glints of gold and key as a bold still life. Only cropped torsos, sleeves and natural hands, no faces, no paper, no jewellery, no crowns, no weapons. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.

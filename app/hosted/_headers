@@ -18,6 +18,18 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# The 3D map's shapes and movements (assets/tabletop) are our own binary files. Cloudflare compresses a file only when its type is on
+# a fixed list (developers.cloudflare.com/speed/optimization/content/compression) and has no entry for raw bytes, so these go out as the
+# list's one general binary type. They are not Protocol Buffers. The loader (app/src/map/mapSurface.ts) reads bytes and never looks at it.
+/map-gpu/*.v
+  Content-Type: application/x-protobuf
+/map-gpu/*.i
+  Content-Type: application/x-protobuf
+/map-gpu/*.f32
+  Content-Type: application/x-protobuf
+/map-gpu/*.u16
+  Content-Type: application/x-protobuf
+
 # The list of builds the site serves (tools/release/keep-builds.mjs): every tab must see the newest one.
 /versions.json
   Cache-Control: no-cache

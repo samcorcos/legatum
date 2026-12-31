@@ -14,7 +14,7 @@ import { pendingDecisions } from '../turnFlow';
 import { Tip } from './Tip';
 import { useModalDialog } from './useModalDialog';
 import { BreakdownTable, Icon, Kbd } from './bits';
-import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
+import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, UNKNOWN_EMPIRE } from '../empires';
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
 import { treatyDefinition } from '../treaties';
@@ -38,6 +38,7 @@ import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { WorldMarket } from './WorldMarket';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
 import { VpPips } from './vpParts';
+import { PaymentRows } from './PeacePayments';
 
 export { actionLines, goldTerm, offerForecast, offerHeadline, peaceBorders, respondToOffer, warLines, type ForYou };
 
@@ -259,7 +260,7 @@ export function DiplomacyPanel() {
   const d = view.diplomacy;
   // An empire not met yet is hidden, as in the rivals table: one line counts them.
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
-  const teams = living.filter((s) => !hiddenEmpire(view, s.team, orders, errors));
+  const teams = living.filter((s) => !hiddenEmpire(view, s.team));
   const unmetCount = living.length - teams.length;
   const team = selected !== null && teams.some((s) => s.team === selected) ? selected : teams[0]?.team;
   const selectedStanding = team === undefined ? undefined : teams.find((s) => s.team === team);
@@ -341,7 +342,7 @@ export function DiplomacyPanel() {
                 {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
                 {/* Show who committed a betrayal and how long the other team (or third-party AI empires) remember. */}
                 {betrayalsBy(view, s.team).map((b) => {
-                  const victim = b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against));
+                  const victim = b.against === view.team ? 'your team' : hiddenEmpire(view, b.against) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, b.against));
                   return <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
                     {isTeamAlive(view, b.against)
                       ? `Betrayal on turn ${b.turn}: ${victim} won't ally until turn ${b.until}`
@@ -416,6 +417,7 @@ export function DiplomacyPanel() {
                 <p key={`gpt-${i}`} className={`diplomacy-gpt-deal ${sending ? 'cost' : 'gain'}`} data-testid="active-gpt-deal">
                   <span className="for-you-mark" aria-hidden="true">{sending ? '−' : '+'}</span>{' '}<Amounts text={text} />
                 </p>)}
+              <PaymentRows view={view} team={team} />
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}
             </div>

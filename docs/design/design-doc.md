@@ -178,7 +178,7 @@ A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026
 
 Enduring philosophy for computer-controlled empires lives in [Principles of AI Empires](principles-of-ai-empires.md). The AI operates strictly on each seat's fogged `PlayerView` with no bonuses at any level. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
 
-- **Deterministic scripted brains (`crates/ai`):** every level plays the Hard AI. Easy and Normal empires are handicapped instead: less Production, Gold and Science and weaker units (`crates/core/src/handicap.rs`, [decision](decisions/2026-12/30-easier-ai-handicaps.md)).
+- **Deterministic scripted brains (`crates/ai`):** every level plays the Hard AI. Easy and Normal empires are handicapped instead: less Production, Gold and Science and weaker units (`crates/core/src/handicap.rs`, [decision](decisions/2026-12/30-easier-ai-handicaps.md)). Barbarian units are weaker too ([decision](decisions/2026-12/31-easier-levels-weaken-barbarians.md)).
 - **Seeded tactical search:** human-facing AI seats wrap the scripted brain in `SearchBrain` (`SearchConfig::live_hard()`), keeping every game deterministically replayable.
 - **Simulation tuning and benchmarks:** `legatum-sim` runs thousands of headless AI-vs-AI games to measure faction balance, strategy diversity and regressions against human-proxy and benchmark suites.
 - **Offline RL research:** `crates/rl` exposes a fog-isolated C ABI environment for self-play research separate from the shipping brains.

@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken its cities and units. On Very Easy, AI cities make 25% less Production, Gold and Science. AI units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI units lose 5% of their strength before bonuses. Normal AI empires play by the same rules as you. No level gets a bonus."
+     "t": "**AI level.** Every level uses the same AI, and no level gets a bonus. On Normal, AI empires play by the same rules as you. On Easy, AI cities make 10% less Production, Gold and Science, and AI and barbarian units lose 5% of their strength before bonuses. On Very Easy, the cuts are 25% and 20%. If AI empires have different levels, barbarians follow the hardest one."
     },
     {
      "k": "p",
@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win."
     },
     {
      "k": "p",
@@ -162,7 +162,7 @@
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **resources and goods**. Once either side occupies a city in a War, Peace only decides who keeps the cities. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it, and Steel, Munitions, Machines or Microchips once both sides know the technology for it. The deal table and Quick deals show the world market’s price for the same amount. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **resources and goods**. Once either side occupies a city in a War, Peace decides who keeps the cities, and can include a payment for one handed back. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it, and Steel, Munitions, Machines or Microchips once both sides know the technology for it. The deal table and Quick deals show the world market’s price for the same amount. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. An offer they made you shows only its own terms. Press **Change terms** to answer it with a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
@@ -439,10 +439,6 @@
      "t": "**Bankruptcy.** If a turn would take your treasury below 0 Gold, it stops at 0 and your most expensive military unit disbands. Scouts and aircraft are safe."
     },
     {
-     "k": "p",
-     "t": "**City upkeep.** Up to 5 cities cost no upkeep. With more, every city you own costs 1 Gold a turn for each city past 5, up to a maximum of 5 Gold per city (at 10 or more cities). At 6 cities, each costs 1 Gold (6 in all). At 7, each costs 2 (14 in all). From 10 cities on, each city costs 5 Gold (50 at 10 cities, +5 for each city after). An Indian city with a Revenue Office pays no city upkeep, but still counts toward the city total. The Settler build card, Found City action and city attack forecast show what another city would add each turn; the Revenue Office card shows what building one would save. Code of Laws makes one more city free."
-    },
-    {
      "k": "h",
      "t": "Borders"
     },
@@ -588,7 +584,7 @@
     },
     {
      "k": "p",
-     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
+     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your Gold per turn counts what the rule should sell this turn. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
     },
     {
      "k": "p",
@@ -656,11 +652,27 @@
     },
     {
      "k": "p",
-     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first."
+     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War usually brings 4 conquest points. An original capital brings 8, and so does a city your army never took. At 12 points, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first. Points are forgotten after 20 turns."
     },
     {
      "k": "p",
-     "t": "**War weariness.** Each side of a War tires: 3 for each turn, 4 for each unit it loses, and 15 for each city the enemy occupies or destroys. At 100 it is at its limit, or at once if all its cities are occupied. Weariness takes up to half of your cities’ Gold. The Inca use no Gold, so they pay nothing. When either side reaches 100, Peace comes two turns later, signed or not. Each side keeps the cities it held when Peace was announced and still holds. If a side has an open offer that keeps fewer, it keeps only those. Decline that offer and it keeps them all. Nobody can offer Peace on the last turn. This waits while either side is holding its victory target."
+     "t": "**Your position counts.** Each time you gain points, your team is compared with the average team you know: Power, army and number of cities, counted after the cities have changed hands. The three count the same. Ahead of the average, your conquests bring more points, up to half as many again. Behind it they bring fewer, down to a quarter. Points you already have never change."
+    },
+    {
+     "k": "p",
+     "t": "**Payments for Peace.** When you hand a city back, you can ask its owner for Gold, for one strategic resource, or both. Both of you must know the resource. Gold is paid at once. The resource is paid either at once from their stock, or every turn for 30 turns. Each turn it can be at most 4 for each city handed back, and no more than the land they have after Peace gives, less what they already owe. Cities you hand back count. You can’t ask for Coal each turn from a city you keep. A payment usually brings 1 conquest point. It brings 2 if you take more than 200 Gold, 3 or more of a resource a turn, more than 20 at once, or both Gold and a resource."
+    },
+    {
+     "k": "p",
+     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. If the payer has too little or the recipient’s store is full, less is paid. Both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
+    },
+    {
+     "k": "p",
+     "t": "**The Peace table.** Every city you hold starts as given back. Switch the ones you want to Keep, then set a payment. Lock the parts you won’t change and select “What else can I get in payment?”. The game adds as much as they would agree to now, changes no city, and stops before 12 conquest points. You can still ask for more yourself."
+    },
+    {
+     "k": "p",
+     "t": "**War weariness.** Each side of a War tires: 3 for each turn, 4 for each unit it loses, and 15 for each city the enemy occupies or destroys. At 100 it is at its limit, or at once if all its cities are occupied. Weariness takes up to half of your cities’ Gold. The Inca use no Gold, so they pay nothing. When either side reaches 100, Peace comes two turns later, signed or not. Each side keeps the cities it held when Peace was announced and still holds. If a side has an open offer that keeps fewer and has no payment in it, it keeps only those. Decline that offer and it keeps them all. An offer with a payment gives nothing back unless it is signed. Nobody can offer Peace on the last turn. This waits while either side is holding its victory target."
     },
     {
      "k": "p",
@@ -736,7 +748,7 @@
     },
     {
      "k": "dd",
-     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out and makes one more city free of upkeep. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
+     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
     },
     {
      "k": "dt",
@@ -1042,7 +1054,7 @@
     },
     {
      "k": "p",
-     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing until it overtakes and strikes the target. Pursuit stops if the target enters a healthy friendly city, the path is blocked, sight is lost, or the target dies. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
+     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing, even out of your sight, until it overtakes and strikes the target. It stops if the path is blocked. If the target disappears, your horse may continue toward its last position. If the target enters a city, the horse stops beside the city and does not attack. A target that started out of reach is chased with normal moves only. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
     },
     {
      "k": "p",
@@ -1162,7 +1174,7 @@
     },
     {
      "k": "p",
-     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal city upkeep and Settler costs apply."
+     "t": "Send a Settler east across the Ocean and found a city on the new continent. Rome can also use a melee veteran at full health who has reached level 1. A colony starts with 2 population. Its deposits add to your stockpile as usual. Normal Settler costs apply."
     },
     {
      "k": "p",
@@ -1368,7 +1380,7 @@
     },
     {
      "k": "p",
-     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
+     "t": "Open Rivals in the leader ribbon to see teams ranked by how much of its VP target each has. Each row shows the team’s VP, any War or Alliance with you, and its Gold, army points, cities and Science per turn. Army points: each military unit and hangar aircraft adds its strength squared, divided by 20, scaled by its health. Army points at least 1.5 times yours are red. An empire you haven’t met shows only its VP, unless you are at War with it. If you queue War on it, its row says so, but not who it is. Unmet teams with 0 VP and the same target share one row, or two if only some of them have fought a rival. Select a rival you’ve met to open Diplomacy. Charts, in Rivals, draws every empire’s VP, cities, Science and more, turn by turn. There too, an empire you haven’t met shows only its VP."
     },
     {
      "k": "p",
@@ -1380,7 +1392,7 @@
     },
     {
      "k": "p",
-     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and the army points they have pledged near the leader; hover the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and the army points they have pledged near the leader; hover the figure to see each member’s share. If you haven’t met every member, the figure counts only those you know. If you haven’t met the leader, there is no figure. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
     },
     {
      "k": "p",
@@ -1440,11 +1452,23 @@
     },
     {
      "k": "p",
-     "t": "**Named cities.** A mission to take a city names up to three when you begin it: the nearest rival cities to the mission’s city that fit the card. Take any one of them. A mission for two cities names up to four. You must have explored them and met their owners. They are never a teammate’s or an ally’s. If no city fits, it names the nearest of any kind. Each wears the mission’s mark on the map, and its owner is told. If one is destroyed or becomes another empire’s, the mission names the next and tells you. Cities you have already taken for it still count. One capture never counts for two missions, and your own army must take the city."
+     "t": "**Named cities.** The card of a mission to take a city shows which rival cities it would name now: up to three, and you take any one of them. A mission for two cities names up to four. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s."
+    },
+    {
+     "k": "p",
+     "t": "**Getting there.** A mission names only cities your army can reach over land you have explored. Water counts as a way once your units can cross it. War opens the land of the empire you fight. Another empire’s land counts only if you may cross it now. The card says if the way is by land or across water, and whose land it crosses. It doesn’t promise a safe road."
+    },
+    {
+     "k": "p",
+     "t": "**Fixed once begun.** The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions, and your own army must take the city."
     },
     {
      "k": "p",
      "t": "**After the capture.** To hold a city, keep your army in charge of it for those turns in a row. To keep it, still own it once the War is over. To give it back, make a Peace that returns it. To bring a unit home, make Peace, then march the unit that held it to your capital."
+    },
+    {
+     "k": "p",
+     "t": "**A payment.** Some missions ask a rival to pay you. The card names the rival, and either 100 Gold or a resource you lack. Both can change until you begin the mission, then they stay. After the turn you begin, fight that rival and take one of its cities. Then make a Peace that gives a city you took back and brings the payment. Gold must be paid at once. A resource must be paid each turn, and the first turn’s delivery finishes the mission. A Peace you impose takes at most half the rival’s Gold. If a Peace falls short, you can try again in another War. The mission is cancelled if that rival falls, becomes your ally, or loses the deposits it was to pay from. One Peace counts for one mission."
     },
     {
      "k": "p",
@@ -1460,7 +1484,7 @@
     },
     {
      "k": "p",
-     "t": "**Moving and stopping.** You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays."
+     "t": "**Moving and stopping.** You can move a mission to another city or stop it at any time. Its count starts over, but what you built stays. To change the rival cities it names, stop it and begin it again next turn. You can’t move it to another of your cities if it would name different cities now."
     },
     {
      "k": "p",
@@ -1878,7 +1902,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Corruption cuts all four yields by 10% per tile beyond 4 from the capital. At 14 tiles its Food, Gold and Science reach zero, though Production never falls below 3."
+     "t": "**Price:** Corruption cuts all four yields by 10% per tile beyond 4 from the capital. Without a Revenue Office, Food, Gold and Science reach zero at 14 tiles. Production never falls below 3."
     },
     {
      "k": "p",
@@ -1890,7 +1914,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total."
+     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. It halves corruption in its city."
     },
     {
      "k": "p",
@@ -1902,7 +1926,7 @@
     },
     {
      "k": "p",
-     "t": "Revenue Office compared with the Market: its city pays no city upkeep."
+     "t": "Revenue Office compared with the Market: corruption in its city is halved."
     },
     {
      "k": "p",
@@ -2370,7 +2394,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep."
+     "t": "**Strength:** Mit'a: unit upgrades cost 0 Gold, and armies and Alliances pay no Gold upkeep."
     },
     {
      "k": "p",

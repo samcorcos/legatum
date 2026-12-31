@@ -734,6 +734,310 @@ fn a_supporter_attacked_where_it_stands_gives_no_support() {
     );
 }
 
+/// Munich T58 (#4604): a fallen city's garrison dies while its supporter is attacked where it
+/// stands. The supporter gives no support, so it doesn't keep the captor out.
+fn cut_off(attackers: usize) -> (Supported, UnitId) {
+    let mut f = supported(4, &[100], attackers);
+    f.s.cities.get_mut(&f.city).unwrap().hp = 0;
+    let sup_at = f.s.units[&f.supporters[0]].pos;
+    let cutter = unit(
+        &mut f.s,
+        0,
+        UnitKind::Spearman,
+        hex(5, 4).neighbor(0).neighbor(0),
+    );
+    goto(&mut f.s, cutter, sup_at);
+    (f, cutter)
+}
+
+#[test]
+fn a_cut_off_supporter_does_not_block_the_capture() {
+    let (f, _) = cut_off(1);
+    let (next, events) = resolve_units(&f.s, &no_orders());
+    no_contest(&events);
+    assert!(!next.units.contains_key(&f.garrison));
+    assert_eq!(next.cities[&f.city].owner, PlayerId(0), "{events:#?}");
+    assert_eq!(next.units[&f.attackers[0]].pos, hex(5, 4));
+    assert_eq!(
+        blocked_reasons(&events, f.supporters[0]),
+        vec![SUPPORT_CUT.to_string()]
+    );
+}
+
+#[test]
+fn without_the_cut_the_same_supporter_holds_the_city() {
+    let (mut f, cutter) = cut_off(1);
+    f.s.units.get_mut(&cutter).unwrap().goto = None;
+    let (next, events) = resolve_units(&f.s, &no_orders());
+    assert_eq!(next.cities[&f.city].owner, PlayerId(1));
+    assert_eq!(reinforced(&events), vec![(f.supporters[0], f.city)]);
+}
+
+#[test]
+fn rival_captors_settle_by_force_past_a_cut_off_supporter() {
+    let mut s = game(&[0, 1, 2]);
+    let at = hex(5, 4);
+    let c = city(&mut s, 1, at, 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let garrison = unit(&mut s, 1, UnitKind::Spearman, at);
+    s.units.get_mut(&garrison).unwrap().hp = 4;
+    let supporter = unit(&mut s, 1, UnitKind::Spearman, at.neighbor(0));
+    goto(&mut s, supporter, at);
+    let cutter = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(0).neighbor(0));
+    goto(&mut s, cutter, at.neighbor(0));
+    let strong = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(3));
+    goto(&mut s, strong, at);
+    let weak = unit(&mut s, 2, UnitKind::Spearman, at.neighbor(4));
+    s.units.get_mut(&weak).unwrap().hp = 60;
+    goto(&mut s, weak, at);
+    let (next, events) = resolve_units(&s, &no_orders());
+    no_contest(&events);
+    assert_eq!(next.cities[&c].owner, PlayerId(0), "{events:#?}");
+    assert_eq!(next.units[&strong].pos, at);
+    assert!(blocked_reasons(&events, weak)[0].contains(" took the city with force "));
+    assert_eq!(
+        blocked_reasons(&events, supporter),
+        vec![SUPPORT_CUT.to_string()]
+    );
+}
+
+#[test]
+fn a_cut_off_supporter_does_not_block_a_garrison_that_holds() {
+    let (mut f, _) = cut_off(1);
+    f.s.units.get_mut(&f.garrison).unwrap().hp = 100;
+    let (next, events) = resolve_units(&f.s, &no_orders());
+    assert_eq!(next.cities[&f.city].owner, PlayerId(1));
+    assert_eq!(next.units[&f.garrison].pos, hex(5, 4));
+    city_not_reported_fallen(&events);
+}
+
+/// No unit is told that the city fell, that the attack kept it out, or ("blocked by") that
+/// nobody attacked the city.
+fn city_not_reported_fallen(events: &[Event]) {
+    assert!(
+        !events
+            .iter()
+            .any(|e| matches!(e, Event::MoveBlocked { reason, .. }
+            if reason == SUPPORT_CUT || reason.contains("took the city") || reason.contains("draw for the city")
+            || reason.starts_with(FRIEND_BLOCK_PREFIX))),
+        "{events:#?}"
+    );
+}
+
+fn assert_one_unit_per_tile(s: &GameState) {
+    let mut seen = std::collections::BTreeSet::new();
+    for u in s.units.values().filter(|u| is_military(u.kind)) {
+        assert!(seen.insert(u.pos), "two military units at {:?}", u.pos);
+    }
+}
+
+/// A fallen city of P1's with a 4-HP garrison, and P1's Spearman beside it ordered in while P0
+/// attacks it where it stands. Nobody assaults the city yet.
+fn cut_in(teams: &[u8]) -> (GameState, CityId, UnitId, UnitId) {
+    let mut s = game(teams);
+    let at = hex(5, 4);
+    let c = city(&mut s, 1, at, 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let garrison = unit(&mut s, 1, UnitKind::Spearman, at);
+    s.units.get_mut(&garrison).unwrap().hp = 4;
+    let supporter = send_in(&mut s, 1, UnitKind::Spearman, 0);
+    let cutter = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(0).neighbor(0));
+    goto(&mut s, cutter, at.neighbor(0));
+    (s, c, garrison, supporter)
+}
+
+fn send_in(s: &mut GameState, owner: u8, kind: UnitKind, dir: usize) -> UnitId {
+    let u = unit(s, owner, kind, hex(5, 4).neighbor(dir));
+    goto(s, u, hex(5, 4));
+    u
+}
+
+#[test]
+fn a_cut_off_supporter_never_stacks_on_the_one_that_backfills() {
+    // The attacker kills the garrison and dies to the reply; one supporter takes the city, and
+    // the other, attacked where it stands, stays out.
+    let (mut s, c, garrison, cut) = cut_in(&[0, 1]);
+    let backfill = send_in(&mut s, 1, UnitKind::Spearman, 1);
+    let attacker = send_in(&mut s, 0, UnitKind::Spearman, 3);
+    s.units.get_mut(&attacker).unwrap().hp = 5;
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(!next.units.contains_key(&garrison), "{events:#?}");
+    assert!(!next.units.contains_key(&attacker));
+    assert_eq!(next.units[&backfill].pos, hex(5, 4));
+    assert_ne!(next.units[&cut].pos, hex(5, 4));
+    assert_one_unit_per_tile(&next);
+    assert_eq!(next.cities[&c].owner, PlayerId(1));
+    assert_eq!(blocked_reasons(&events, cut), vec![SUPPORT_CUT.to_string()]);
+}
+
+#[test]
+fn an_own_archer_never_stacks_on_the_supporter_that_backfills() {
+    let (mut s, _, _, _) = cut_in(&[0, 1]);
+    let backfill = send_in(&mut s, 1, UnitKind::Spearman, 1);
+    let archer = send_in(&mut s, 1, UnitKind::Archer, 2);
+    let attacker = send_in(&mut s, 0, UnitKind::Spearman, 3);
+    s.units.get_mut(&attacker).unwrap().hp = 5;
+    let (next, _) = resolve_units(&s, &no_orders());
+    assert_eq!(next.units[&backfill].pos, hex(5, 4));
+    assert_ne!(next.units[&archer].pos, hex(5, 4));
+    assert_one_unit_per_tile(&next);
+}
+
+#[test]
+fn rivals_are_not_told_the_city_fell_while_its_garrison_holds() {
+    let (mut s, c, garrison, _) = cut_in(&[0, 1, 2]);
+    s.units.get_mut(&garrison).unwrap().hp = 100;
+    send_in(&mut s, 0, UnitKind::Spearman, 3);
+    send_in(&mut s, 2, UnitKind::Spearman, 4);
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.cities[&c].owner, PlayerId(1));
+    assert_eq!(next.units[&garrison].pos, hex(5, 4));
+    city_not_reported_fallen(&events);
+}
+
+#[test]
+fn one_empire_cuts_the_supporter_and_another_takes_the_city() {
+    // Munich T58 (#4604), with the two attackers at War and at Peace with each other.
+    for peace in [false, true] {
+        let (mut s, c, garrison, cut) = cut_in(&[0, 1, 2]);
+        if peace {
+            for r in &mut s.diplomacy.as_mut().unwrap().relations {
+                if [r.a, r.b].contains(&TeamId(0)) && [r.a, r.b].contains(&TeamId(2)) {
+                    r.state = crate::diplomacy::RelationState::Peace;
+                }
+            }
+        }
+        let captor = send_in(&mut s, 2, UnitKind::Horseman, 3);
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert!(!next.units.contains_key(&garrison));
+        assert_eq!(next.cities[&c].owner, PlayerId(2), "{events:#?}");
+        assert_eq!(next.units[&captor].pos, hex(5, 4));
+        assert_eq!(blocked_reasons(&events, cut), vec![SUPPORT_CUT.to_string()]);
+    }
+}
+
+#[test]
+fn several_cut_off_supporters_do_not_block_the_capture() {
+    let (mut s, c, _, first) = cut_in(&[0, 1]);
+    let second = send_in(&mut s, 1, UnitKind::Spearman, 1);
+    let at = s.units[&second].pos;
+    let cutter = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(1));
+    goto(&mut s, cutter, at);
+    send_in(&mut s, 0, UnitKind::Spearman, 3);
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.cities[&c].owner, PlayerId(0));
+    for u in [first, second] {
+        assert_eq!(blocked_reasons(&events, u), vec![SUPPORT_CUT.to_string()]);
+    }
+}
+
+#[test]
+fn a_departing_garrison_with_a_cut_off_supporter_gives_up_the_city_only_if_it_gets_out() {
+    let exit = hex(5, 4).neighbor(5);
+    for blocked in [false, true] {
+        let (mut s, c, garrison, cut) = cut_in(&[0, 1]);
+        s.units.get_mut(&garrison).unwrap().hp = 100;
+        goto(&mut s, garrison, exit);
+        if blocked {
+            let rival = unit(&mut s, 0, UnitKind::Spearman, exit.neighbor(5));
+            goto(&mut s, rival, exit);
+        }
+        send_in(&mut s, 0, UnitKind::Spearman, 3);
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert_one_unit_per_tile(&next);
+        if blocked {
+            assert_eq!(next.units[&garrison].pos, hex(5, 4), "{events:#?}");
+            assert_eq!(next.cities[&c].owner, PlayerId(1));
+            city_not_reported_fallen(&events);
+        } else {
+            assert_eq!(next.units[&garrison].pos, exit, "{events:#?}");
+            assert_eq!(next.cities[&c].owner, PlayerId(0));
+            assert_eq!(blocked_reasons(&events, cut), vec![SUPPORT_CUT.to_string()]);
+        }
+    }
+}
+
+#[test]
+fn an_attacked_unit_entering_an_empty_city_still_meets_the_enemy_there() {
+    let (mut s, _, garrison, entrant) = cut_in(&[0, 1]);
+    s.units.remove(&garrison);
+    send_in(&mut s, 0, UnitKind::Spearman, 3);
+    let (_, events) = resolve_units(&s, &no_orders());
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::Battle { meeting: true, .. })),
+        "{events:#?}"
+    );
+    assert!(!blocked_reasons(&events, entrant).contains(&SUPPORT_CUT.to_string()));
+}
+
+#[test]
+fn a_teammates_unit_is_no_supporter_and_still_contests() {
+    let mut s = game(&[0, 1, 1]);
+    let at = hex(5, 4);
+    let c = city(&mut s, 1, at, 3);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let garrison = unit(&mut s, 1, UnitKind::Spearman, at);
+    s.units.get_mut(&garrison).unwrap().hp = 4;
+    let friend = send_in(&mut s, 2, UnitKind::Spearman, 0);
+    let cutter = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(0).neighbor(0));
+    goto(&mut s, cutter, at.neighbor(0));
+    send_in(&mut s, 0, UnitKind::Spearman, 3);
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert_eq!(next.cities[&c].owner, PlayerId(1));
+    assert_eq!(
+        blocked_reasons(&events, friend),
+        vec!["contested by an enemy".to_string()]
+    );
+}
+
+#[test]
+fn a_ranged_attacker_never_captures_past_a_cut_off_supporter() {
+    let (mut s, c, _, _) = cut_in(&[0, 1]);
+    send_in(&mut s, 0, UnitKind::Archer, 3);
+    let (next, _) = resolve_units(&s, &no_orders());
+    assert_eq!(next.cities[&c].owner, PlayerId(1));
+}
+
+#[test]
+fn a_celtic_captor_sacks_the_city_past_a_cut_off_supporter() {
+    let (mut s, c, _, _) = cut_in(&[0, 1]);
+    s.player_mut(PlayerId(0)).faction = Faction::Celts;
+    s.cities.get_mut(&c).unwrap().is_capital = false;
+    s.cities.get_mut(&c).unwrap().original_capital = false;
+    send_in(&mut s, 0, UnitKind::Spearman, 3);
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(!next.cities.contains_key(&c), "{events:#?}");
+}
+
+#[test]
+fn barbarians_burn_a_city_and_loot_a_capital_past_a_cut_off_supporter() {
+    for capital in [false, true] {
+        let (mut s, c, garrison, cut) = cut_in(&[0, 1]);
+        s.cities.get_mut(&c).unwrap().is_capital = capital;
+        s.cities.get_mut(&c).unwrap().original_capital = capital;
+        let raider = crate::game::spawn_unit(
+            &mut s,
+            PlayerId::BARBARIAN,
+            UnitKind::Spearman,
+            hex(5, 4).neighbor(3),
+        );
+        goto(&mut s, raider, hex(5, 4));
+        let (next, events) = resolve_units(&s, &no_orders());
+        assert!(!next.units.contains_key(&garrison), "{events:#?}");
+        assert_eq!(next.cities.contains_key(&c), capital, "{events:#?}");
+        assert_eq!(blocked_reasons(&events, cut), vec![SUPPORT_CUT.to_string()]);
+        assert_eq!(
+            events
+                .iter()
+                .any(|e| matches!(e, Event::CityLooted { city, .. } if *city == c)),
+            capital,
+            "{events:#?}"
+        );
+    }
+}
+
 #[test]
 fn a_garrison_that_survives_its_parting_hit_hands_the_city_to_the_relief_unharmed() {
     let Bukhara {
@@ -884,7 +1188,8 @@ fn rifleman_worked_example_prints_turn_by_turn() {
     // Run with --nocapture for the table. Alone the garrison falls on turn 3; with three
     // supporters the city holds and the three attackers are spent by turn 4 (Rules 122's
     // automatic +20 HP level-up heal keeps two attackers alive at 5-8 HP through turn 3);
-    // with every supporter pinned by its own attacker the city falls on turn 4. (Breakable
+    // with every supporter pinned by its own attacker the city falls on turn 3, as if it had no
+    // support (#4604; before, the pinned units blocked the capture until turn 4). (Breakable
     // Walls, rules 62: the Walls bar must be broken first, one turn more than half-damage Walls.)
     let mut ends = Vec::new();
     for v in [Variant::NoSupport, Variant::Supported, Variant::SupportCut] {
@@ -895,5 +1200,5 @@ fn rifleman_worked_example_prints_turn_by_turn() {
         }
         ends.push(e.end);
     }
-    assert_eq!(ends, vec![(3, true), (4, false), (4, true)]);
+    assert_eq!(ends, vec![(3, true), (4, false), (3, true)]);
 }

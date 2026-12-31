@@ -20,7 +20,7 @@ type Seats = Pick<PlayerView, 'players'>;
 
 /** Core reasons name players by seat ("You are at War with AI 2"): name them by their empire, as everywhere else. */
 export function renameSeats(view: Seats, text: string): string {
-  return [...view.players].sort((a, b) => b.name.length - a.name.length).reduce((out, p) => {
+  return view.players.filter((p) => p.name).sort((a, b) => b.name.length - a.name.length).reduce((out, p) => {
     const escaped = p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     return out.replace(new RegExp(`(^|[^\\w])${escaped}(?![\\w])`, 'g'), (_, before: string) => `${before}${empireOfPlayer(view, p.id)}`);
   }, text);
@@ -62,9 +62,9 @@ export function priceLines(b: Breakdown): [string, number][] {
   return b.parts.filter(([, v], i) => i === 0 || v !== 0).map(([label, v]) => [label.replace(/ x (\d)/, ' × $1').replace(/: x(\d)/, ': ×$1'), v]);
 }
 
-/** The fall of Constantinople, for a city that is a Byzantine capital. */
-export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: number): CapitalFallView | undefined {
-  return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city);
+/** The fall of Constantinople, for a city that is a Byzantine capital. None until the viewer has met Byzantium: only its fall works like this, so any word of it says who holds the city (#4553). `unseated` has already applied the watched empire's contacts. */
+export function capitalFallOf(view: Contacts & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: number): CapitalFallView | undefined {
+  return (view.byzantine_capitals ?? []).find((fall) => fall.capital === city && (isUnseated(view) || !unmetPlayer(view, fall.player)));
 }
 
 /** "3 other cities become barbarian camps and raid you, and 2 you have not seen may too": what the fall does besides the capital. Empty when it does nothing more. */
@@ -98,7 +98,6 @@ export function capitalFallLine(view: Contacts & Pick<PlayerView, 'cities'> & Pa
   const fall = capitalFallOf(view, typeof city === 'number' ? city : city.id);
   if (!fall) return null;
   if (isUnseated(view)) return `Whoever takes it ends Byzantium. Armies keep the cities they hold. The rest ${fall.camps ? 'become barbarian camps' : 'are destroyed'}.`;
-  if (unmetPlayer(view, fall.player)) return null;
   if (fall.player === view.me) return 'Lose this city and your empire falls.';
   if (view.players.find((p) => p.id === fall.player)?.team === view.team) return 'Lose this city and Byzantium falls.';
   const rest = townsTurn(fall, barbariansSpareMe(view));

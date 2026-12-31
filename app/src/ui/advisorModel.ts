@@ -5,11 +5,11 @@ import { andList } from '../rivalWin';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
-import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
+import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireIsLethal } from '../cityFire';
-import { placeName } from '../empires';
+import { placeName, unmetPlayer } from '../empires';
 import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
 import { canImpose, lastCitiesOccupied, warFront } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
@@ -124,7 +124,7 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   const unlocks = techCardUnlocks(view.research, tech, factionOf(view), industry);
   const military = DEFENCE_TECHS.has(tech) && unlocks.find((u) => u.kind === 'Unit' || u.label === 'Walls');
   const nearArmy = view.units.some((u) => u.military && otherSide(view, u.owner) && ownCities(view).some((c) => distance(c.pos, u.pos) <= 6)
-    && (isThreat(view, u.owner) || (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0)));
+    && (isThreat(view, u.owner) || (!unmetPlayer(view, u.owner) && (view.players.find((p) => p.id === u.owner)?.army ?? 0) > (view.players.find((p) => p.id === view.me)?.army ?? 0))));
   const ahead = view.players.some((p) => p.alive && otherSide(view, p.id) && p.era > view.research.era + 1
     && view.cities.some((c) => c.owner === p.id && ownCities(view).some((own) => distance(c.pos, own.pos) <= 12)));
   const label = techName(tech, industry);
@@ -223,6 +223,10 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (item.building === 'MunitionsWorks') return `It makes Munitions from your ${inputs('MunitionsWorks')}. ${leaves('MunitionsWorks')}`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
+      // India's Revenue Office wins back more than its Gold in a city that loses yields to distance (#4587).
+      if (faction === 'India' && item.building === 'Market' && city.detail?.yields.sources.some((s) => s.label.startsWith('Corruption:'))) {
+        return `${itemName(item, faction)} adds ${yields.gold} Gold and halves corruption in ${city.name}.`;
+      }
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return cardReason(item, faction);
     }
@@ -583,7 +587,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (d.kind === 'treasury' && !ctx.techOpen && d.target && ctx.selection?.kind === d.target.kind && ctx.selection.id === d.target.id) {
       return null;
     }
-    const peace = d.kind === 'diplomacy' && v.diplomacy.proposals.some((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace');
+    const offer = d.kind === 'diplomacy' ? v.diplomacy.proposals.find((p) => p.id === d.id && (p.kind ?? 'Peace') === 'Peace') : undefined, peace = !!offer;
+    // Their offer is the time to learn that a city handed back can be paid for.
+    if (offer && paymentFrom(v, orders) === offer.from) {
+      const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
+      if (discovery?.id === 'peacePayment') return discovery;
+    }
     // Inside Research the turn's button is under the takeover: name only what is on screen, its Close.
     return { id, title: peace ? 'Answer the peace talks' : 'Answer this first', why: d.label, current: 0,
       steps: [ctx.techOpen

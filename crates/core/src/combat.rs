@@ -1452,7 +1452,7 @@ pub struct Fighter<'a> {
     /// A Cossack in or next to its own territory (`add_cossack_homeland_bonus_rules`).
     pub homeland: bool,
     pub barbarian: bool,
-    /// Percent off its base strength for an easier AI (`handicap::Handicap::strength`).
+    /// Percent off its base strength on an easier level (`handicap::Handicap::strength`).
     pub handicap: i32,
 }
 

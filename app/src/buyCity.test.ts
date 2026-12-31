@@ -1,6 +1,7 @@
 // Byzantium's Buy a city and the fall of Constantinople: the shared words (city panel, tile card, report).
 import { describe, expect, it } from 'vitest';
 import { decodeOrders } from './orderDecoding';
+import { unseated } from './capitalMark';
 import { buyChoice, capitalFallLine, cityBuyTileLines, priceLines, renameSeats, withBuy, withoutBuy } from './buyCity';
 import { contextFromViews, formatEvents } from './format';
 import { promisedGold } from './deals';
@@ -27,6 +28,9 @@ describe('the price', () => {
   });
   it('names players by their empire, never their seat', () => {
     expect(renameSeats(view(0), 'You are at War with AI 2')).toBe('You are at War with Sparta');
+    // A guest is not sent the names of empires it has not met.
+    const unnamed = { players: [...view(0).players, { ...view(0).players[0], id: 9, name: '' }] };
+    expect(renameSeats(unnamed, 'Needs 100 Gold: you have 40')).toBe('Needs 100 Gold: you have 40');
     expect(renameSeats(view(0), 'War between AI 1 and AI 2')).toBe('War between Byzantium and Sparta');
   });
   it('queues one purchase per turn, decodes it from storage and counts its Gold as promised', () => {
@@ -91,6 +95,10 @@ describe('the fall of Constantinople', () => {
     expect(capitalFallLine(view(0, fall), 1)).toBe('Lose this city and your empire falls.');
     expect(capitalFallLine(view(-1, fall), 1)).toBe('Whoever takes it ends Byzantium. Armies keep the cities they hold. The rest become barbarian camps.');
     expect(capitalFallLine(view(1, fall), 2)).toBeNull();
+    // Watching through one empire's eyes, it waits for that empire's contact; the whole map counts everyone as met (#4553).
+    const watched = (met: number[]) => unseated(view(1, { ...fall, diplomacy: { met, relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'] }));
+    expect(capitalFallLine(watched([]), 1)).toBeNull();
+    expect(capitalFallLine(watched([0]), 1)).toMatch(/^Whoever takes it ends Byzantium\./);
     // Not before you have met Byzantium: the line names it. Someone who only watches still reads it.
     const diplomacy = { met: [], relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'];
     expect(capitalFallLine(view(1, { ...fall, diplomacy }), 1)).toBeNull();

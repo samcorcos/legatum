@@ -457,6 +457,7 @@ pub fn resolve_turn(
             for (p, os) in &orders {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -468,6 +469,7 @@ pub fn resolve_turn(
             for (p, os) in &kept {
                 cities::apply_city_orders_with_evacuations(
                     &mut s,
+                    state,
                     *p,
                     os,
                     &mut evacuated,
@@ -475,7 +477,7 @@ pub fn resolve_turn(
                 );
             }
             for lost in deferred {
-                cities::settle_deferred_tile_buy(&mut s, lost, &mut evacuated, &mut events);
+                cities::settle_deferred_tile_buy(&mut s, state, lost, &mut evacuated, &mut events);
             }
         }
     }
@@ -619,16 +621,13 @@ pub fn resolve_turn(
             .unwrap_or_default()
     };
     let sight_before = sight_shares(&s);
+    let mut dealt = crate::concessions::Dealt::before(&s);
     crate::diplomacy::resolve_boundary(state, &mut s, &orders, pre_sale.as_ref(), &mut events);
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
     // After the deals, so an empire can sell all it saw in stock before its works use any, and after
-    // the settlements, so a city that changes hands pays its new owner. Goods bought at the market
-    // are stored last: they are there next turn, untouched by the works.
-    let arriving = crate::market::settle(state, &mut s, &orders, &mut events);
-    crate::stockpile::collect(&mut s);
-    for (p, kind, amount) in arriving {
-        crate::stockpile::add(&mut s, p, kind, amount);
-    }
+    // the settlements, so a city that changes hands pays its new owner.
+    dealt.arriving = crate::market::settle(state, &mut s, &orders, &mut events);
+    crate::stockpile::collect(&mut s, &dealt, &mut events);
     scoring::update(&mut s, &mut events, &capitals);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers

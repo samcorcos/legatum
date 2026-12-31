@@ -51,6 +51,15 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, 'sell-and-rule');
     await page.keyboard.press('Escape');
 
+    // The Gold breakdown counts what the rule sells, but not the sale by hand.
+    await page.locator('.gold-stat').click();
+    await expect(page.locator('.bd-row', { hasText: 'Iron sales' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('sales-note')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('desert-note')).toBeInViewport({ ratio: 1 });
+    await shot(page, 'gold-breakdown');
+    await page.locator('.gold-stat').click();
+    await expect(page.getByTestId('sales-note')).toHaveCount(0);
+
     // This Turn names the short order; See why opens the report, and its button leads back with the rest filled in.
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { toggleReady(): Promise<void> } } }).legatum.getState().toggleReady());
     await expect(page.getByTestId('urgent-news')).toContainText(/Bought\s+\d+\s+of\s+100\s+Machines/, { timeout: 60_000 });

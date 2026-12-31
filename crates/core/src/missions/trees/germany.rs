@@ -37,14 +37,14 @@ pub(super) const TREE: Tree = Tree {
         [
             Mission {
                 name: "Take the straits castle",
-                why: "Find an ally and take the port that shut you out, so that your ships sail free.",
-                history: "In 1362 Lübeck lost to Denmark at Helsingborg and executed its mayor for it. The trading towns then joined with Sweden and Mecklenburg. They destroyed Copenhagen, took Helsingborg castle in 1369, and made Denmark sign a peace the next year.",
+                why: "With a friend, take the port that shut you out. Give it back once your trade is safe.",
+                history: "In 1369 the Hanseatic towns and their allies took Helsingborg castle from Denmark. The peace of 1370 gave them four castles on the straits and income from the great herring market for fifteen years. In 1385 they handed the castles back.",
                 site: &[Provincial],
                 deeds: &[
                     Take {
                         aim: Aim::Port,
                         cities: 1,
-                        terms: Terms::Taken,
+                        terms: Terms::Return,
                     },
                     Friends(1),
                 ],
@@ -127,18 +127,11 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Open the line to Paris",
-                why: "A fortress stands in your army’s way. Take it, and the trains can get through.",
-                history: "In 1870 the French fortress of Toul stopped trains to the German army around Paris. It fell on 23 September, and Strasbourg five days later. The shelling of Strasbourg killed 341 civilians, and Germany then annexed the city.",
+                name: "Stay until they pay",
+                why: "Join your towns by road, and stay on their land until the Gold is on the table.",
+                history: "The peace of 1871 made France pay five billion francs and give up Alsace and part of Lorraine. German troops stayed in France until the money was paid. France finished early, and the last garrison left Verdun in September 1873.",
                 site: &[Frontier(5)],
-                deeds: &[
-                    Take {
-                        aim: Aim::River,
-                        cities: 1,
-                        terms: Terms::Taken,
-                    },
-                    Link(2),
-                ],
+                deeds: &[Concession(Want::Gold), Link(2)],
                 prize: Prize::Units {
                     unit: Howitzer,
                     count: 1,

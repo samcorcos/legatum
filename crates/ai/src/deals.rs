@@ -20,6 +20,7 @@ use crate::supply_value;
 use legatum_core::diplomacy::{
     MAX_DEAL_GOLD, MAX_DEAL_GPT, PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind,
 };
+use legatum_core::resources::Resource;
 use legatum_core::stockpile::COST;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
@@ -344,6 +345,13 @@ pub(crate) enum Threat {
     End,
 }
 
+/// Gold for a use worth one Production per turn, as the price of a Peace: to the side that gives it
+/// up, and to the side that gets it, which counts at most [`MOST_WANT_GOLD`] for each `COST`. The rates of
+/// ordinary deals (`market.rs`) before the treasury and the market's price change them.
+const GIVE_GOLD_PER_PPT: i32 = 50;
+const WANT_GOLD_PER_PPT: i32 = 40;
+const MOST_WANT_GOLD: i32 = 240;
+
 impl Planner<'_> {
     pub(crate) fn deals_on(&self) -> bool {
         self.view().diplomacy.deals
@@ -378,7 +386,7 @@ impl Planner<'_> {
 
     /// Gold we have free for deals this turn (`gold_left` already holds back what our open
     /// offers may still have to pay). On Hard, never dips into a live held Swiss VP hoard.
-    fn deal_gold(&self) -> i32 {
+    pub(crate) fn deal_gold(&self) -> i32 {
         let free = self.gold_left.max(0);
         if self.difficulty == legatum_core::AiDifficulty::Hard && self.hoard_held() {
             let floor = legatum_core::goals::SWISS_HOARD_GOLD + (-self.planned_net_gold(0)).max(0);
@@ -765,7 +773,11 @@ impl Planner<'_> {
             .proposals
             .iter()
             .filter(|p| p.proposer == v.me)
-            .flat_map(|p| p.resources.iter())
+            .flat_map(|p| {
+                let pay = crate::payment::ours(p.settlement.as_ref(), v.me);
+                let lump = pay.filter(|c| c.at_once);
+                (p.resources.iter().copied()).chain(lump.and_then(|c| c.resource?.lump()))
+            })
             .filter(|t| t.resource == resource && t.amount > 0)
             .map(|t| t.amount)
             .sum();
@@ -947,6 +959,34 @@ impl Planner<'_> {
         ))
     }
 
+    /// What `amount` of `resource` is worth to us as the price of a Peace: what we would lose by it,
+    /// and never less than `floor` Gold for each `COST`. Nobody can trade it back and forth, so it
+    /// needs no seller's margin.
+    pub(crate) fn resource_give_gold(&self, resource: Resource, amount: i32, floor: i32) -> i32 {
+        let up = |n: i32, by: i32| (n + by - 1) / by;
+        let worth = SupplyKind::from_resource(resource)
+            .map_or(0, |kind| self.lump_worth(kind, -amount) * GIVE_GOLD_PER_PPT);
+        up(floor * amount, COST).max(up(worth, 1000))
+    }
+
+    /// What `amount` of `resource` is worth to us as the price of a Peace, by the uses it pays for.
+    /// It may come over 30 turns, so the world market's price and its limit on imports, which hold for
+    /// what is bought in one turn, don't bound it.
+    pub(crate) fn resource_want_gold(&self, resource: Resource, amount: i32) -> i32 {
+        let Some(kind) = SupplyKind::from_resource(resource).filter(|_| amount > 0) else {
+            return 0;
+        };
+        (self.lump_worth(kind, amount) * WANT_GOLD_PER_PPT / 1000)
+            .min(MOST_WANT_GOLD * amount / COST)
+    }
+
+    /// The Gold we would want for `per_turn` of our income of `resource`, over the 30 turns
+    /// `supply_value` counts, by the uses it pays for.
+    pub(crate) fn resource_income_gold(&self, resource: Resource, per_turn: i32) -> i32 {
+        supply_value::own_loss_cached(self.view(), &self.supply_demand, resource, per_turn)
+            * GIVE_GOLD_PER_PPT
+    }
+
     /// Maximum lump-sum Gold this AI will pay out in a standalone `TreatyKind::Trade`.
     pub(crate) fn trade_lump_cap(&self) -> i32 {
         (self.deal_gold() * TRADE_PAY_PERCENT / 100).min(TRADE_PAY_MAX)
@@ -1066,7 +1106,7 @@ impl Planner<'_> {
     }
 
     /// Whether a living member of `other` knows `resource` and has too little for one use to sell.
-    fn runs_short_of(&self, other: TeamId, resource: SupplyKind) -> bool {
+    pub(crate) fn runs_short_of(&self, other: TeamId, resource: SupplyKind) -> bool {
         let v = self.view();
         v.players.iter().any(|p| {
             p.team == other
@@ -2189,8 +2229,11 @@ impl Planner<'_> {
             .diplomacy
             .proposals
             .iter()
-            .filter(|p| p.proposer == v.me && p.gold > 0)
-            .map(|p| p.gold)
+            .filter(|p| p.proposer == v.me)
+            .map(|p| {
+                let pay = p.settlement.as_ref().and_then(|s| s.concession);
+                p.gold.max(0) + pay.filter(|c| c.payer == v.me).map_or(0, |c| c.gold)
+            })
             .sum();
         self.gold_left -= owed;
     }
@@ -8747,6 +8790,7 @@ mod tests {
             prize_given: false,
             muster: None,
             prize_use: None,
+            demand: None,
             targets: Vec::new(),
             travellers: Default::default(),
             deeds,
@@ -9154,6 +9198,7 @@ mod tests {
                     })
                     .collect(),
                 stand_in: None,
+                demand: None,
                 targets: vec![],
                 travellers: Default::default(),
                 next: None,
@@ -10264,6 +10309,7 @@ mod tests {
                 prize_given: false,
                 muster: None,
                 prize_use: None,
+                demand: None,
                 targets: Vec::new(),
                 travellers: Default::default(),
                 deeds,

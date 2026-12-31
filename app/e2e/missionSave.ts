@@ -28,7 +28,7 @@ export function withMissions(game: string, seat: number, missions: Record<number
 /** The text of one `{...}` that opens at `from`, by its braces (strings hold none in a save). */
 const objectAt = (text: string, from: number) => { let depth = 0, i = from; do { if (text[i] === '{') depth++; else if (text[i] === '}') depth--; i++; } while (depth); return text.slice(from, i); };
 
-export function missionSave({ faction = 'Russia', deals = false, missions = LATE, rival = RIVAL }: { faction?: string; deals?: boolean; missions?: Record<number, MissionRecord>; rival?: Record<number, MissionRecord> } = {}): string {
+export function missionSave({ faction = 'Russia', deals = false, missions = LATE, rival = RIVAL, stock = true }: { stock?: boolean; faction?: string; deals?: boolean; missions?: Record<number, MissionRecord>; rival?: Record<number, MissionRecord> } = {}): string {
   const file = JSON.parse(readSaveFile('p892-race-panel-t203.current.legatum.gz')) as { game: string };
   let game = file.game;
   const setup = game.indexOf('"setup":{');
@@ -43,10 +43,10 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
   // The empires, in seat order: yours is the first, India the third.
   let at = game.indexOf('"players":[{') + '"players":['.length;
   for (let seat = 0; seat < 3; seat++) {
-    const player = objectAt(game, at);
+    const text = objectAt(game, at), player = seat === 0 && !stock ? text.replace(/"stock":\{[^}]*\}/, '"stock":{}') : text;
     const mine = seat === 0 ? missions : seat === 2 ? rival : null;
     const next = mine ? `{"missions":${JSON.stringify(mine)},${(seat === 0 ? player.replace('"faction":"Switzerland"', `"faction":"${faction}"`) : player).slice(1)}` : player;
-    game = game.slice(0, at) + next + game.slice(at + player.length);
+    game = game.slice(0, at) + next + game.slice(at + text.length);
     at += next.length + 1;
   }
   return JSON.stringify({ ...file, game });

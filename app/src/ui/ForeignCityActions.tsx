@@ -1,6 +1,6 @@
 import { useGame } from '../store';
 import type { CityView, Order, OrderError, PlayerView } from '../types';
-import { empireTitle, unmetTeam, UNKNOWN_EMPIRE, withDeclaredWars } from '../empires';
+import { empireTitle, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
 import { itemName } from '../data';
 import { withThe } from '../resources';
 import { foreignCityChoice, freedLine } from '../foreignCity';
@@ -29,8 +29,8 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
   const choice = foreignCityChoice(view, city, attackerId, orders, errors);
   if (!choice) return null;
   const { team, relation, state, atWar, war, declared, unit, ranged, bow, canShoot, tiles, reach, inRange, canAttack } = choice;
-  // A city on fogged land can belong to an empire you have not met: it goes unnamed (`unmetTeam`), until a valid War declaration is queued (#2805).
-  const unmet = unmetTeam(withDeclaredWars(view, orders, errors), team);
+  // A city on fogged land can belong to an empire you have not met: it goes unnamed (`unmetTeam`), even once War on it is queued (#4553).
+  const unmet = unmetTeam(view, team);
   const name = unmet ? UNKNOWN_EMPIRE : empireTitle(view, team);
   const them = withThe(name);
   const starts = 'action' in war && war.action.effective_turn === view.turn ? 'this turn' : 'next turn';
@@ -58,12 +58,12 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
     feel.select();
     rangedSelected(city.pos);
   };
-  const badge = !unmet && <RelationBadge kind={declared ? 'War' : state} text={declared ? 'War declared' : state} />;
+  const badge = (!unmet || declared) && <RelationBadge kind={declared ? 'War' : state} text={declared ? unmet ? 'War queued' : 'War declared' : state} />;
   return <div className="foreign-city" data-testid="foreign-city-actions">
     <p className="foreign-city-relation">{badge} {standing}</p>
     {city.visible && city.razing && <p className="prod-blocked" data-testid="foreign-city-razing">Being razed: loses 1 population each turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left). Retaking it stops razing.</p>}
     {freedLine(view, city) && <p className="foreign-city-prize" data-testid="foreign-city-freed">{freedLine(view, city)}</p>}
-    {city.greece_captive_tech && <p className="foreign-city-prize">Capture it: +1 free technology</p>}
+    {city.greece_captive_tech && !unmet && <p className="foreign-city-prize">Capture it: +1 free technology</p>}
     {unit && !inRange && <p className="muted foreign-city-why">Your {unitName} is {tiles} tiles away ({ranged ? `range ${reach}` : `${reach} moves`}): move it closer to attack.</p>}
     {/* Byzantium's Buy a city, and any offer running on this city (core `buy_city`). */}
     <CityBuy view={view} city={city} />

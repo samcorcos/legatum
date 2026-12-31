@@ -8,6 +8,7 @@ import {
   clampDealResource,
   firstResourceAmount,
   freeExportableResource,
+  promisedGold,
   freeGold,
   freeGpt,
   giftRecipient,
@@ -296,6 +297,15 @@ describe('materials in a deal', () => {
     expect(theirExportableResource(v, 1, 'Niter')).toBe(33);
     expect(freeExportableResource(v, [], 'Iron')).toBe(24);
     expect(freeExportableResource(v, [{ type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }], 'Iron')).toBe(14);
+    // So does what a Peace takes at once for our cities, asked of us or offered by us; a payment each turn doesn't (#4506).
+    const pay = (at_once: boolean, payer = 0) => ({ payer, recipient: 1 - payer, gold: 30, resource: { resource: 'Iron' as const, amount: 9 }, at_once });
+    const peace = (concession: ReturnType<typeof pay>): Order => ({ type: 'ProposeSettlement', to: 1, cities: [], concession });
+    expect([true, false].map((once) => freeExportableResource(v, [peace(pay(once))], 'Iron'))).toEqual([15, 24]);
+    expect([0, 1].map((payer) => promisedGold(v, [peace(pay(true, payer))]))).toEqual([30, 0]);
+    const asked = { ...v, diplomacy: { ...v.diplomacy, proposals: [{ id: 5, from: 1, to: 0, proposer: 1, kind: 'Peace', expires_turn: 9, settlement: { claims: [], concession: pay(true) } }] } } as unknown as typeof v;
+    const yes: Order = { type: 'RespondToProposal', proposal: 5, accept: true };
+    expect([freeExportableResource(asked, [yes], 'Iron'), promisedGold(asked, [yes])]).toEqual([15, 30]);
+    expect([freeExportableResource(asked, [], 'Iron'), promisedGold(asked, [])]).toEqual([24, 0]);
     // A term starts at 10, or at all there is when that is less.
     expect([firstResourceAmount(24), firstResourceAmount(7)]).toEqual([10, 7]);
 

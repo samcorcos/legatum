@@ -9,14 +9,14 @@ import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
-import { empireLocation, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
+import { empireIfMet, empireLocation, empireNameOf, empireOfPlayer, empireTitle, knownPlayers, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { distance, fromOffset, hexAt, hexEq } from '../hex';
 import { turnsWord } from '../victoryHold';
 import { allianceTerms } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
-import { missionText, missionTree, prizeGiven, type MissionText } from '../missions/catalog';
+import { droppedWords, missionText, missionTree, payerWords, prizeGiven, type MissionText } from '../missions/catalog';
 import { viewOf, winRule } from '../missions/model';
 import { eraName } from '../ui/eraResearch';
 import { KEPT, ownHeldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
@@ -131,7 +131,7 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
   const us = leader(after.team), them = leader(other);
   if (!us || !them) return null;
   const kind: TreatyKind = p.kind ?? 'Peace';
-  const name = withThe(empireNameOf(after.players.filter((x) => x.team === other), after.players));
+  const name = withThe(empireNameOf(after.players.filter((x) => x.team === other), knownPlayers(after)));
   const next = events[index + 1];
   const paid = next?.type === 'GoldGiven' ? next : null;
   const mine = new Set(after.players.filter((x) => x.team === after.team).map((x) => x.id));
@@ -237,7 +237,7 @@ export function meetingsForTurn(before: PlayerView | null, after: PlayerView, ba
     if (!lead) return [];
     const where = empireLocation(after, team);
     return [{ id: `${after.turn}:meet:${team}`, eventIndex: base + i, tier: 'major' as const, owner: lead.id, faction: lead.faction, partner: false,
-      at: where?.at ?? null, title: `You meet ${empireNameOf(members, after.players)}`, effect: '', lore: '', details: [], deltas: [],
+      at: where?.at ?? null, title: `You meet ${empireNameOf(members, knownPlayers(after))}`, effect: '', lore: '', details: [], deltas: [],
       meeting: { team, members: members.map((p) => ({ id: p.id, faction: p.faction })), where } }];
   });
 }
@@ -591,6 +591,15 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           effect: e.vp ? `−${e.vp} VP · ${e.name} is no longer yours` : `${e.name} is no longer yours`, lore: '',
           details: [e.vp ? `Retake ${e.name} to get the VP back, or do the mission in another city.` : 'You can begin it again in another city.'],
           deltas: e.vp ? [{ counter: 'vp', amount: -e.vp }] : [], loss: true, keepDetails: true, emblem: 'milestone' });
+        break;
+      }
+      case 'MissionCancelled': {
+        const own = faction(e.player), text = missionText(own, e.chapter, e.route);
+        if (!own || !text) break;
+        push(i, e.player, { tier: 'notable', at: null, kicker: 'A mission was cancelled', title: text.name,
+          effect: e.payer ? upperFirst(payerWords(withThe(empireIfMet(after, e.payer[0])), e.payer[1])) : e.lost?.length ? upperFirst(e.lost.map(([name, why]) => droppedWords(name, why)).join(', ')) : 'It can’t be done any more', lore: '',
+          details: ['The mission’s progress is lost. What you built stays.', e.payer ? 'You can begin it again once another empire can pay.' : 'You can begin it again once it has a city to name.'],
+          deltas: [], loss: true, keepDetails: true, emblem: 'milestone' });
         break;
       }
       case 'VeteranRetired':

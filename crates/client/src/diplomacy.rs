@@ -7,12 +7,13 @@
 //!
 //! The parity test `app/src/client.wasm.test.ts` checks the offers and calls left to answer against the TS.
 
+use legatum_core::concessions::Concession;
 use legatum_core::diplomacy::{
     DiplomaticAction, PeaceProposal, ProposalId, Relation, RelationState, TreatyKind, WarCall,
 };
 pub use legatum_core::diplomacy::{plural_name, plural_people};
 use legatum_core::view::{PlayerPublic, PlayerView, TeamStanding};
-use legatum_core::{Faction, Order, PlayerId, TeamId};
+use legatum_core::{Faction, Order, PlayerId, SupplyKind, TeamId};
 use serde::Serialize;
 
 /// Whether `team` is a rival this seat has not met (TS `unmetTeam`): not met, and no War, Alliance or Peace truce
@@ -20,6 +21,11 @@ use serde::Serialize;
 /// contact record at all as every empire met; a view from the core always carries the record.)
 pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
     view.unmet_team(team)
+}
+
+/// Whether this seat has not met the empire `id` leads (TS `unmetPlayer`).
+pub fn unmet_player(view: &PlayerView, id: PlayerId) -> bool {
+    (view.players.iter()).any(|p| p.id == id && unmet_team(view, p.team))
 }
 
 /// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
@@ -53,6 +59,9 @@ pub fn verb_for(name: &str, verb: &str) -> String {
 /// One empire's name (TS `empireOfPlayer`): its people, with the player's own name when another team plays the
 /// same people.
 pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
+    if p.unmet {
+        return crate::coalition::UNKNOWN_EMPIRE.into();
+    }
     let people = legatum_core::data::faction_name(p.faction);
     match twin_seat(view, p) {
         Some(seat) => format!("{people} · {seat}"),
@@ -61,12 +70,14 @@ pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
 }
 
 /// The seat name that tells an empire from another team's of the same people ("AI 2"), or none when no other team
-/// plays it (TS `twinSeat`).
+/// this seat has met plays it (TS `twinSeat` over `knownPlayers`): the suffix would say that a second one plays.
+/// Someone who only watches and a finished game know everyone.
 pub fn twin_seat<'a>(view: &PlayerView, p: &'a PlayerPublic) -> Option<&'a str> {
-    let twin = view
-        .players
-        .iter()
-        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    let all = view.finished || !view.players.iter().any(|q| q.team == view.team);
+    let known = |q: &PlayerPublic| all || !unmet_team(view, q.team);
+    let twin = known(p)
+        && (view.players.iter())
+            .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction && known(o));
     (twin && p.name != legatum_core::data::faction_name(p.faction)).then_some(p.name.as_str())
 }
 
@@ -414,6 +425,20 @@ pub fn gold_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
     if p.from == view.team { -p.gold } else { p.gold }
 }
 
+/// `c`, if the viewer pays it (TS `peacePaidBy`).
+pub(crate) fn peace_paid(view: &PlayerView, c: Option<Concession>) -> Option<Concession> {
+    c.filter(|c| c.payer == view.me)
+}
+
+/// The part of it that leaves the stock at once (TS `lumpOf`).
+pub(crate) fn peace_lump(view: &PlayerView, c: Option<Concession>, resource: SupplyKind) -> i32 {
+    peace_paid(view, c)
+        .filter(|c| c.at_once)
+        .and_then(|c| c.resource?.lump())
+        .filter(|t| t.resource == resource)
+        .map_or(0, |t| t.amount)
+}
+
 /// Gold that queued orders already promise (TS `promisedGold`): gifts, offers you pay for, accepting an offer
 /// that asks you for Gold, and Byzantium's city purchase. Not market purchases: they are paid last, from what is left.
 pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
@@ -427,6 +452,9 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
                 .find(|b| b.city == *city && b.buyer == view.me)
                 .map_or(0, |b| b.price),
             Order::ProposeTreaty { gold, .. } => (*gold).max(0),
+            Order::ProposeSettlement { concession, .. } => {
+                peace_paid(view, *concession).map_or(0, |c| c.gold)
+            }
             Order::RespondToProposal {
                 proposal,
                 accept: true,
@@ -436,7 +464,11 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
                 .proposals
                 .iter()
                 .find(|p| p.id == *proposal)
-                .map_or(0, |p| (-gold_for_viewer(view, p)).max(0)),
+                .map_or(0, |p| {
+                    let peace = p.settlement.as_ref().and_then(|s| s.concession);
+                    (-gold_for_viewer(view, p)).max(0)
+                        + peace_paid(view, peace).map_or(0, |c| c.gold)
+                }),
             _ => 0,
         })
         .sum()
