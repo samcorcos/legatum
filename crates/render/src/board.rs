@@ -984,12 +984,16 @@ impl Board {
                     // Off the water and off a town beside it, and with room for that as large as it may ever grow.
                     let taken = |[a, b]: [f32; 2]| {
                         let [x, y] = [x + a, y + b];
-                        // The sea is shallow for a little way out, and boulders lie in it.
+                        // The sea is shallow for a little way out, and boulders lie in it. Some turn always keeps 2.5 units from the
+                        // shore, and one that keeps 4.2 is better.
                         let water = match afloat {
-                            true => self.land.river_from(x, y).min(-self.land.inland(x, y) - 1.),
-                            false => self.land.dry(x, y),
+                            true => {
+                                let out = -self.land.inland(x, y);
+                                [self.land.river_from(x, y).min(out + 0.7), out - 1.]
+                            }
+                            false => [self.land.dry(x, y), f32::MAX],
                         };
-                        towns.iter().fold([water, f32::MAX], |[now, later], t| {
+                        towns.iter().fold(water, |[now, later], t| {
                             let [c, d] = geom::center(t.0 as i32 % w, t.0 as i32 / w);
                             let far = (x - c).hypot(y - d);
                             [now.min(far - t.1), later.min(far - towns::MOST)]
