@@ -167,7 +167,8 @@ pub struct Board {
     /// Cached center and slope factor of every known hill and mountain tile for `wanted_pages`.
     steep: Vec<([f32; 2], f32)>,
     /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
-    turns: BTreeMap<u32, (&'static str, Way, Vec<u32>, f32)>,
+    /// Whether the hex is sea counts as well: what works the sea stands in it.
+    turns: BTreeMap<u32, (&'static str, bool, Way, Vec<u32>, f32)>,
     /// The lots of each town pack that is here.
     lots: BTreeMap<String, Vec<plan::Lot>>,
     /// How each town is laid out. New water by it empties its place, as with `turns`.
@@ -789,7 +790,6 @@ impl Board {
         Ok(())
     }
 
-    /// The shores of a part of the map are new.
     /// Send what of the shoreline is new to the graphics chip, oldest first.
     fn send_shores(&mut self, d: &Device, q: &Queue) {
         let size = self.land.shore_size();
@@ -798,6 +798,7 @@ impl Board {
         }
     }
 
+    /// The shores of a part of the map are new.
     fn shored(&mut self, part: land::Rect) {
         self.pages.change(seen_from(part));
         // A work stands clear of the water and never reaches out of its hex. A large town does.
@@ -901,8 +902,12 @@ impl Board {
             let towns: Vec<u32> = (self.cities.iter().map(|c| c.tile))
                 .filter(|t| beside.contains(t))
                 .collect();
+            let at_sea = matches!(terrain, Terrain::Ocean | Terrain::Coast);
+            let same = (model, at_sea, way);
             let turn = match self.turns.get(&tile) {
-                Some((of, by, near, turn)) if (*of, *by) == (model, way) && *near == towns => *turn,
+                Some((of, sea, by, near, turn)) if (*of, *sea, *by) == same && *near == towns => {
+                    *turn
+                }
                 _ => {
                     // It leaves room for a town beside it, as large as that may ever grow.
                     let most = towns::MOST;
@@ -911,15 +916,14 @@ impl Board {
                             let [c, d] = geom::center(t as i32 % w, t as i32 / w);
                             (x + a - c).hypot(y + b - d) - most
                         });
-                        // What works the sea stands in it.
-                        let water = match terrain {
-                            Terrain::Ocean | Terrain::Coast => self.land.river_from(x + a, y + b),
-                            _ => self.land.dry(x + a, y + b),
+                        let water = match at_sea {
+                            true => self.land.river_from(x + a, y + b),
+                            false => self.land.dry(x + a, y + b),
                         };
                         far.fold(water, f32::min)
                     };
                     let turn = feet.turn(model, tile as usize, way, taken);
-                    self.turns.insert(tile, (model, way, towns, turn));
+                    self.turns.insert(tile, (model, at_sea, way, towns, turn));
                     turn
                 }
             };
