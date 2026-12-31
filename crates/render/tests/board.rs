@@ -4754,10 +4754,10 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         let closed = shot(&mut board, 0.);
         board.update_caravans("[0, []]").unwrap();
         let bare = shot(&mut board, 0.);
-        let there = [&closed, &looks[looks.len() - 1]].map(|p| differ(p, &bare));
+        assert!(differ(&closed, &bare) > 50, "they wait on the road, {era}");
         assert!(
-            there[0] == 0 && there[1] > 50,
-            "nobody goes to a fight, era {era}: {there:?}"
+            differ(&bare, &empty) < differ(&closed, &empty),
+            "all gone, {era}"
         );
     }
     // A town's pennants beside the road ask for fewer frames, and take none from the caravans.
