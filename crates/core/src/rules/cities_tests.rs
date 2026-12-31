@@ -4152,224 +4152,17 @@ fn experimental_city_research_tracks_ownership_diffusion_and_resolution() {
 }
 
 #[test]
-fn city_upkeep_is_paid_and_forecast_and_only_code_of_laws_moves_it() {
-    let mut s = two_players();
-    for (x, y) in [(5, 5), (12, 5), (5, 12), (12, 12)] {
-        found(&mut s, P0, at(x, y));
+fn owning_more_cities_costs_no_gold() {
+    for faction in [Faction::Athens, Faction::India] {
+        let mut s = test_game(&[(faction, 0)]);
+        for i in 0..12 {
+            found(&mut s, P0, at(2 + (i % 4) * 5, 2 + (i / 4) * 5));
+        }
+        s.player_mut(P0).techs.clear();
+        assert_eq!(economy::upkeep(&s, P0), 0);
+        let income = economy::player_income(&s, P0);
+        assert_eq!(income.gold.total, income.cities.gold);
     }
-    // Four cities are within the free six: nothing to pay.
-    assert_eq!(economy::upkeep(&s, P0), 0);
-    // With two free cities (one, and one more from Code of Laws), each of the four costs
-    // 4 - 2 = 2 Gold. No other technology moves the bill.
-    s.setup.rule_experiments.city_upkeep_free = Some(1);
-    s.player_mut(P0).gold = 100;
-    s.player_mut(P0).techs.extend(TechId::ALL);
-    assert_eq!(economy::upkeep(&s, P0), 8);
-    let income = economy::player_income(&s, P0);
-    assert_eq!(
-        income.gold.total,
-        income.cities.gold - 8 + income.science.total / 2
-    );
-    let v = crate::view::player_view(&s, P0);
-    assert_eq!(v.economy.upkeep, 8);
-    assert_eq!(v.economy.gold_per_turn, income.gold);
-    process_cities(&mut s, &mut Vec::new());
-    assert_eq!(s.player(P0).gold, 100 + income.gold.total);
-    // Administration still applies during resistance, when the city's income is absent.
-    for c in s.cities.values_mut() {
-        c.resistance = 2;
-    }
-    s.player_mut(P0).gold = 0;
-    let v = crate::view::player_view(&s, P0);
-    assert_eq!(v.economy.bankruptcy.clone().unwrap().gold.total, -8);
-}
-
-#[test]
-fn city_upkeep_rate_caps_at_five_gold_per_city() {
-    let rules = crate::experiments::RuleExperiments::default();
-    for cities in 1..=5 {
-        assert_eq!(rules.city_upkeep(cities), 0, "{cities} cities must be free");
-    }
-    for (cities, expected) in [
-        (6, 6),
-        (7, 14),
-        (8, 24),
-        (9, 36),
-        (10, 50),
-        (11, 55),
-        (16, 80),
-        (18, 90),
-        (25, 125),
-    ] {
-        assert_eq!(
-            rules.city_upkeep(cities),
-            expected,
-            "{cities} cities must cost {expected} GPT"
-        );
-    }
-
-    // Verify in-game economy totals, added-city forecast, breakdown label, and India Revenue
-    // Office exemption at the 5 GPT/city cap.
-    let mut s = test_game(&[(Faction::India, 0)]);
-    let mut ids = Vec::new();
-    for i in 0..11 {
-        let pos = at(2 + (i % 6) * 3, 2 + (i / 6) * 5);
-        ids.push(found(&mut s, P0, pos));
-    }
-    assert_eq!(economy::city_upkeep(&s, P0), 55);
-    assert_eq!(economy::added_city_upkeep(&s, P0), 5);
-    assert_eq!(
-        economy::city_upkeep_label(&s, P0),
-        "City upkeep (free up to 5 cities, max 5 Gold/city)"
-    );
-    assert_eq!(
-        economy::revenue_office_upkeep_savings(&s, city(&s, ids[0])),
-        5,
-        "India Revenue Office must save 5 GPT at the per-city rate cap"
-    );
-    city_mut(&mut s, ids[0])
-        .buildings
-        .insert(BuildingKind::Market);
-    assert_eq!(economy::city_upkeep(&s, P0), 50);
-    assert_eq!(economy::added_city_upkeep(&s, P0), 5);
-}
-
-#[test]
-fn india_revenue_office_waives_upkeep_and_has_its_own_ablation() {
-    let mut s = test_game(&[(Faction::India, 0)]);
-    let capital = found(&mut s, P0, at(5, 5));
-    let office = found(&mut s, P0, at(12, 5));
-    found(&mut s, P0, at(5, 12));
-    s.setup.rule_experiments.city_upkeep_free = Some(1);
-    s.setup.rule_experiments.city_upkeep_percent = Some(50);
-    city_mut(&mut s, office)
-        .buildings
-        .insert(BuildingKind::Market);
-
-    // Three cities determine the rate; only two pay it. Round the whole bill once.
-    assert_eq!(economy::city_upkeep(&s, P0), 2);
-    assert_eq!(economy::added_city_upkeep(&s, P0), 2);
-    assert_eq!(
-        economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
-        1
-    );
-    assert_eq!(
-        economy::revenue_office_upkeep_savings(&s, city(&s, office)),
-        0
-    );
-    let with_office = economy::player_income(&s, P0);
-    let label = "Revenue Offices (";
-    assert_eq!(
-        with_office
-            .gold
-            .parts
-            .iter()
-            .filter(|(name, _)| name.starts_with(label))
-            .count(),
-        1
-    );
-    assert!(
-        with_office
-            .gold
-            .parts
-            .iter()
-            .any(|(name, amount)| name.starts_with(label)
-                && name.contains(&city(&s, office).name)
-                && *amount == 1)
-    );
-    assert!(
-        with_office
-            .gold
-            .parts
-            .iter()
-            .any(|(name, amount)| name.starts_with("City upkeep") && *amount == -3)
-    );
-    assert_eq!(
-        with_office
-            .gold
-            .parts
-            .iter()
-            .map(|(_, amount)| amount)
-            .sum::<i32>(),
-        with_office.gold.total
-    );
-    let upkeep = economy::upkeep_breakdown(&s, P0);
-    assert!(
-        upkeep
-            .parts
-            .iter()
-            .any(|(name, amount)| name.starts_with(label) && *amount == -1)
-    );
-    assert!(
-        upkeep
-            .parts
-            .iter()
-            .any(|(name, amount)| name.starts_with("City upkeep") && *amount == 3)
-    );
-    assert_eq!(
-        upkeep.parts.iter().map(|(_, amount)| amount).sum::<i32>(),
-        upkeep.total
-    );
-    let own_view = crate::view::player_view(&s, P0);
-    let own_city = own_view
-        .cities
-        .iter()
-        .find(|city| city.id == capital)
-        .unwrap();
-    assert_eq!(own_city.revenue_office_upkeep_savings, Some(1));
-    let own_json = serde_json::to_value(own_city).unwrap();
-    assert_eq!(own_json["revenue_office_upkeep_savings"], 1);
-
-    s.setup.rule_experiments.no_city_upkeep = true;
-    assert_eq!(
-        economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
-        0
-    );
-    s.setup.rule_experiments.no_city_upkeep = false;
-    s.setup.rule_experiments.city_upkeep_free = Some(3);
-    assert_eq!(
-        economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
-        0
-    );
-    s.setup.rule_experiments.city_upkeep_free = Some(1);
-    s.player_mut(P0).faction = Faction::Rome;
-    assert_eq!(
-        economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
-        0
-    );
-    s.player_mut(P0).faction = Faction::India;
-
-    s.setup
-        .rule_experiments
-        .faction_rules_off
-        .insert(FactionRule::IndiaOfficeUpkeep);
-    assert_eq!(economy::city_upkeep(&s, P0), 3);
-    assert_eq!(economy::added_city_upkeep(&s, P0), 3);
-    assert_eq!(
-        economy::revenue_office_upkeep_savings(&s, city(&s, capital)),
-        0
-    );
-    assert!(
-        !economy::player_income(&s, P0)
-            .gold
-            .parts
-            .iter()
-            .any(|(label, _)| label.starts_with("Revenue Offices ("))
-    );
-    s.setup
-        .rule_experiments
-        .faction_rules_off
-        .remove(FactionRule::IndiaOfficeUpkeep);
-
-    // Every city sends its Gold to the treasury, with or without a Revenue Office.
-    assert!(
-        !economy::player_income(&s, P0)
-            .gold
-            .parts
-            .iter()
-            .any(|(label, _)| label.contains("regional court"))
-    );
-    assert!(city(&s, capital).is_capital);
 }
 
 #[test]
@@ -5135,6 +4928,57 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
 }
 
 #[test]
+fn india_revenue_office_halves_corruption_in_its_own_city() {
+    let corruption = |s: &GameState, id| {
+        economy::city_yields(s, city(s, id))
+            .sources
+            .iter()
+            .find(|x| x.label.starts_with("Corruption:"))
+            .map(|x| x.label.clone())
+    };
+    let mut s = test_game(&[(Faction::India, 0)]);
+    let capital = found(&mut s, P0, at(5, 2));
+    let far = found(&mut s, P0, at(5, 12));
+    let other = found(&mut s, P0, at(14, 12));
+    let before = corruption(&s, other);
+    assert!(corruption(&s, far).unwrap().ends_with("(−60%)"));
+    for building in [BuildingKind::Market, BuildingKind::Bank] {
+        city_mut(&mut s, far).buildings = [building].into_iter().collect();
+        assert!(
+            corruption(&s, far)
+                .unwrap()
+                .ends_with("(−30%, halved by the Revenue Office)")
+        );
+    }
+    assert_eq!(corruption(&s, other), before);
+    assert_eq!(corruption(&s, capital), None);
+
+    // Fourteen tiles out, corruption alone leaves nothing but the 3 Production floor.
+    let mut s = test_game(&[(Faction::India, 0)]);
+    found(&mut s, P0, at(5, 2));
+    let edge = found(&mut s, P0, at(5, 16));
+    let total = |s: &GameState| economy::city_yields(s, city(s, edge)).total;
+    assert_eq!(total(&s), crate::Yields::new(0, 3, 0, 0));
+    city_mut(&mut s, edge).buildings = [BuildingKind::Market].into_iter().collect();
+    let with_office = total(&s);
+    assert!(with_office.food > 0 && with_office.gold > 0);
+
+    // Switched off, the Office is a Market: it still makes its 3 Gold, and corruption takes it all.
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(FactionRule::IndiaOfficeCorruption);
+    assert_eq!(total(&s), crate::Yields::new(0, 3, 0, 0));
+    assert!(corruption(&s, edge).unwrap().ends_with("(−100%)"));
+    let gold: i32 = economy::city_yields(&s, city(&s, edge))
+        .sources
+        .iter()
+        .map(|x| x.yields.gold.max(0))
+        .sum();
+    assert!(gold >= 3);
+}
+
+#[test]
 fn india_provincial_city_sends_its_gold_before_a_revenue_office() {
     let mut s = test_game(&[(Faction::India, 0)]);
     found(&mut s, P0, at(5, 5));
@@ -5183,28 +5027,6 @@ fn horsemanship_adds_one_production_to_a_pasture() {
         crate::improvements::production_bonus_tech(Resource::Wheat),
         None
     );
-}
-
-#[test]
-fn code_of_laws_frees_one_more_city_of_upkeep() {
-    let mut s = two_players();
-    for (x, y) in [(3, 3), (9, 3), (15, 3), (3, 9), (9, 9), (15, 9)] {
-        found(&mut s, P0, at(x, y));
-    }
-    assert_eq!(economy::city_upkeep_free(&s, P0), data::CITY_UPKEEP_FREE);
-    assert_eq!(economy::city_upkeep(&s, P0), 6);
-    s.player_mut(P0).techs.insert(TechId::CodeOfLaws);
-    assert_eq!(
-        economy::city_upkeep_free(&s, P0),
-        data::CITY_UPKEEP_FREE + 1
-    );
-    assert_eq!(economy::city_upkeep(&s, P0), 0);
-    assert_eq!(
-        economy::city_upkeep_label(&s, P0),
-        "City upkeep (free up to 6 cities, max 5 Gold/city)"
-    );
-    // The rival's bill does not move.
-    assert_eq!(economy::city_upkeep_free(&s, P1), data::CITY_UPKEEP_FREE);
 }
 
 #[test]

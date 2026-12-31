@@ -541,6 +541,8 @@ describe('event formatting', () => {
       .toMatchObject({ category: 'orders', weight: 2, text: "Your Spearman couldn't reach Saint Veyra's Scout at this tile this turn. Needs orders." });
     expect(formatEvent({ ...base, target_at: null, outcome: 'LostSight' }, ctx))
       .toMatchObject({ category: 'orders', text: "Saint Veyra's Scout slipped away; your Spearman lost sight of it and needs orders" });
+    expect(formatEvent({ ...base, target_at: null, outcome: 'ChasedOutOfSight' }, { ...ctx, unitKind: (id) => (id === 7 ? 'Horseman' : ctx.unitKind(id)) }))
+      .toMatchObject({ category: 'orders', weight: 2, at: base.at, text: "Your Horseman chased Saint Veyra's Scout out of sight without catching it. Needs orders." });
     expect(formatEvent({ ...base, target_at: { q: 3, r: 1 }, outcome: 'Attacked' }, ctx).text)
       .toBe("Saint Veyra's Scout slipped away; your Spearman followed and attacked it at this tile");
     expect(formatEvent({ ...base, target_at: { q: 2, r: 1 }, outcome: 'AwaitingWar' }, ctx).text)
@@ -1064,7 +1066,7 @@ describe('razed cities in the report', () => {
     const event: Event = { type: 'CityRazed', city: 1, from: 2, by: 0, at: { q: 2, r: 2 }, sack_gold: 10, ordered: true, occupied: true };
     const mine = formatEvent(event, ctx);
     expect(mine.text).toBe("You razed Hollow Crown's city at this tile and gained 10 Gold");
-    expect(mine.details[0]).toContain('counts as 1 conquest');
+    expect(mine.details[0]).toContain('count it as a conquest');
     const lost = formatEvent({ ...event, from: 0, by: 2 }, ctx);
     expect(lost).toMatchObject({ category: 'losses', tone: 'bad', weight: 2 });
     expect(lost.text).toContain('razed your city at this tile');

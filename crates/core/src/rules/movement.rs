@@ -499,7 +499,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
         borders.reset_for_turn();
         let mut prev_seen: Option<BTreeMap<TeamId, crate::bitset::BitSet>> = None;
         loop {
-            aim_pursuits(state, &pursuit, &mut stopped);
+            aim_pursuits(state, &pursuit, &mut stopped, &events[first_event..]);
             let Some(seen) = movement_round_cached(
                 state,
                 round,
@@ -547,10 +547,9 @@ pub(crate) fn resolve_movement_with_standby_dirty(
 }
 
 /// This turn's melee attacks on units (`Unit::attack_target`). Normally the attack follows the
-/// unit: each round a pursuer's goto is re-aimed at its target. A distant melee attack on a
-/// pre-Modern horse keeps its original aim; if the horse moves, the attack ends. Every round
-/// still resolves from one
-/// snapshot, so an attacker that starts a round adjacent pins its target (contact pins) and
+/// unit: each round a pursuer's goto is re-aimed at its target, out of sight too for a horse
+/// (#4642). A distant melee attack on a pre-Modern horse keeps its original aim; if the horse
+/// moves, the attack ends. Every round still resolves from one snapshot, so an attacker that starts a round adjacent pins its target (contact pins) and
 /// nobody gains from unit ids or seats. The order lasts this turn only (G18): whether it
 /// attacked, lost its target or could not reach it, it ends when movement is over, except
 /// while it waits for a War declared this turn.
@@ -574,13 +573,25 @@ struct Pursuit {
     /// Pursuers that fought the escort screening their target, whether or not the escort fell:
     /// the battle explains why the order stopped.
     fought_escort: BTreeSet<UnitId>,
-    /// The city or peak that stopped each pursuit. A fleeing civilian
+    /// The city or peak that stopped each pursuit. A fleeing target
     /// might leave it again before the end of movement.
     sheltered: BTreeMap<UnitId, Hex>,
     /// Surviving units that attacked this turn (including meeting participants and assaults on
     /// an ungarrisoned 0-HP city). Their order ends after movement: one attack per order, never
     /// a standing re-attack (G18, rules 121).
     engaged: BTreeSet<UnitId>,
+    /// Horse-mounted pursuers: they keep chasing a target that leaves sight (#4642).
+    chases: BTreeMap<UnitId, Chase>,
+    /// Why a pursuer in `chases` found no way on. It names the target's tile, so it is reported
+    /// only if the team sees the target there when movement is over.
+    blocked: BTreeMap<UnitId, Event>,
+}
+
+/// Where a mounted pursuer set off, and its target when movement began.
+struct Chase {
+    from: Hex,
+    target_owner: PlayerId,
+    target_kind: UnitKind,
 }
 
 /// One attack per order (G18, rules 121): every surviving unit that attacked drops its
@@ -762,7 +773,8 @@ fn is_harrying_active(state: &GameState, pursuit: &Pursuit, id: UnitId) -> bool 
     let Some(u) = state.units.get(&id) else {
         return false;
     };
-    u.attack_target == Some(target) && state.units.get(&target).is_some_and(|t| t.pos != start_pos)
+    // A target that is gone counts as fled: a horse that slowed down would tell of its death.
+    u.attack_target == Some(target) && state.units.get(&target).is_none_or(|t| t.pos != start_pos)
 }
 
 fn start_pursuits(
@@ -845,7 +857,7 @@ fn start_pursuits(
         } else {
             false
         };
-        let (at, target_owner) = (t.pos, t.owner);
+        let (at, target_owner, target_kind) = (t.pos, t.owner, t.kind);
         let horse_mounted = data::is_horse_mounted(u.kind);
         let start_hex = u.pos;
         if escapes {
@@ -862,9 +874,17 @@ fn start_pursuits(
             }
             continue;
         }
-        if team_sees(state, &mut sight, owner, Some(start_hex), at) {
+        if horse_mounted || team_sees(state, &mut sight, owner, Some(start_hex), at) {
             aim_at(state, id, at);
             if horse_mounted {
+                p.chases.insert(
+                    id,
+                    Chase {
+                        from: start_hex,
+                        target_owner,
+                        target_kind,
+                    },
+                );
                 let occ = occ_start.get_or_insert_with(|| occupancy(state));
                 if can_reach_at_turn_start(state, occ, id, at) {
                     p.harrying.insert(id);
@@ -879,9 +899,41 @@ fn start_pursuits(
     p
 }
 
-/// Before each round: aim pursuers at their target's current tile. A pursuer whose target
-/// left its team's sight stops (reported at the end), never walking on into the unknown.
-fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitId>) {
+/// True when `player`'s team took part in the last battle of `target`, which is gone: they know
+/// that it fell.
+fn fell_to_team(state: &GameState, player: PlayerId, target: UnitId, events: &[Event]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::Battle {
+                attacker,
+                attacker_owner,
+                defender,
+                ..
+            } => {
+                let (struck, defender_owner) = match defender {
+                    crate::events::Defender::Unit { unit, owner, .. } => (Some(*unit), *owner),
+                    crate::events::Defender::City { owner, .. } => (None, *owner),
+                };
+                (struck == Some(target) || *attacker == target).then(|| {
+                    state.same_team(player, *attacker_owner)
+                        || state.same_team(player, defender_owner)
+                })
+            }
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
+/// Before each round: aim pursuers at their target's current tile. A horse keeps after a target
+/// that left its team's sight (#4642); any other pursuer stops (reported at the end).
+fn aim_pursuits(
+    state: &mut GameState,
+    p: &Pursuit,
+    stopped: &mut BTreeSet<UnitId>,
+    events: &[Event],
+) {
     let mut sight = BTreeMap::new();
     for (&id, &(target, _)) in &p.chasing {
         let Some(u) = state.units.get(&id) else {
@@ -909,8 +961,16 @@ fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitI
             .filter(|t| !state.same_team(owner, t.owner))
             .map(|t| t.pos)
         {
+            // Stopping would tell the player that someone else destroyed the target: the horse
+            // rides on toward its last tile.
+            None if p.chases.contains_key(&id)
+                && !state.units.contains_key(&target)
+                && !fell_to_team(state, owner, target, events) => {}
             None => void_pursuit(state, id),
-            Some(at) if team_sees(state, &mut sight, owner, Some(u_pos), at) => {
+            Some(at)
+                if p.chases.contains_key(&id)
+                    || team_sees(state, &mut sight, owner, Some(u_pos), at) =>
+            {
                 aim_at(state, id, at)
             }
             Some(_) => {
@@ -957,7 +1017,7 @@ fn finish_pursuits(
                 _ => None,
             })
         });
-        let mut report = |outcome, target_at| {
+        let report = |events: &mut Vec<Event>, outcome, target_at| {
             if let Some((target_owner, target_kind)) = who {
                 events.push(Event::AttackPursuit {
                     unit: id,
@@ -973,14 +1033,51 @@ fn finish_pursuits(
         };
         let fought = p.fought.get(&id).copied();
         if fought.is_some() && fought != start {
-            report(PursuitOutcome::Attacked, fought);
+            report(events, PursuitOutcome::Attacked, fought);
+        }
+        let out_of_sight = match target_now {
+            Some((_, _, pos)) => !team_sees(state, &mut sight, owner, Some(at), pos),
+            None => !fell_to_team(state, owner, target, &events[first_event..]),
+        };
+        if let Some(chase) = p.chases.get(&id).filter(|_| out_of_sight) {
+            // Nothing here tells whether the target was destroyed or captured out of sight. A
+            // player who does see it fall isn't told this (`event_visibility::visible_events`).
+            end_pursuit(state, id);
+            if fought.is_none() && !p.fought_escort.contains(&id) {
+                events.push(Event::AttackPursuit {
+                    unit: id,
+                    owner,
+                    at,
+                    target,
+                    target_owner: chase.target_owner,
+                    target_kind: chase.target_kind,
+                    target_at: None,
+                    outcome: if at == chase.from {
+                        PursuitOutcome::LostSight
+                    } else {
+                        PursuitOutcome::ChasedOutOfSight
+                    },
+                });
+            }
+            continue;
         }
         let Some((_, _, target_pos)) = target_now.filter(|t| !state.same_team(owner, t.0)) else {
             // Destroyed or captured: the order is complete.
             void_pursuit(state, id);
             continue;
         };
-        if state.units[&id].attack_target != Some(target) {
+        // The way was lost toward a tile that may be hidden: a target that has moved on since is
+        // only reported as not reached. The horse sees the tiles beside it.
+        let (told, withheld) = match p.blocked.get(&id) {
+            Some(Event::MoveBlocked { toward, .. })
+                if *toward != target_pos && at.distance(*toward) > 1 =>
+            {
+                (None, true)
+            }
+            why => (why, false),
+        };
+        events.extend(told.cloned());
+        if state.units[&id].attack_target != Some(target) && !withheld {
             // Ended by movement itself (no route left): its MoveBlocked explains.
             continue;
         }
@@ -1005,12 +1102,12 @@ fn finish_pursuits(
         }
         if !team_sees(state, &mut sight, owner, Some(at), target_pos) {
             end_pursuit(state, id);
-            report(PursuitOutcome::LostSight, None);
+            report(events, PursuitOutcome::LostSight, None);
             continue;
         }
         if p.awaiting.contains(&id) {
             aim_at(state, id, target_pos);
-            report(PursuitOutcome::AwaitingWar, Some(target_pos));
+            report(events, PursuitOutcome::AwaitingWar, Some(target_pos));
             continue;
         }
         // One turn, one attack (G18): the order never carries over to another turn.
@@ -1060,7 +1157,7 @@ fn finish_pursuits(
             } else {
                 PursuitOutcome::OutOfReach
             };
-            report(outcome, Some(target_pos));
+            report(events, outcome, Some(target_pos));
         }
     }
 }
@@ -2402,6 +2499,32 @@ fn reserves(
     out
 }
 
+/// Supporters cut off this round: units `reserves` would take for a garrisoned city, but that an
+/// enemy attacks where they stand. They give no support, so they don't stop an enemy from taking
+/// the city either (#4604). Into an empty city such a unit is still an ordinary claimant.
+fn cut_supporters(
+    state: &GameState,
+    intents: &FlatMap<UnitId, Intent>,
+    occ: &Occupancy,
+) -> BTreeSet<UnitId> {
+    intents
+        .values()
+        .filter_map(|j| match j.step {
+            Step::Attack(Target::Unit(u)) => intents.get(&u),
+            _ => None,
+        })
+        .filter(|i| {
+            let o = occ.at(i.to);
+            i.step == Step::Move
+                && i.military
+                && data::attacks_in_melee(state.units[&i.unit].kind)
+                && o.military.is_some_and(|g| state.units[&g].owner == i.owner)
+                && o.city.is_some_and(|c| state.cities[&c].owner == i.owner)
+        })
+        .map(|i| i.unit)
+        .collect()
+}
+
 /// A relief unit steps into its own city and becomes its garrison: it pays its step and emits
 /// `UnitMoved` then `CityReinforced`.
 fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut Vec<Event>) {
@@ -2438,6 +2561,10 @@ fn enter_own_city(state: &mut GameState, i: Intent, city: CityId, events: &mut V
 
 /// MoveBlocked reason for an enemy claimant of a city whose relief survived the assault.
 const CITY_REINFORCED: &str = "the city was reinforced";
+/// MoveBlocked reason for a step onto a tile an enemy also claims.
+const CONTESTED: &str = "contested by an enemy";
+/// MoveBlocked reason for a supporter that was attacked on its own tile while its city fell.
+const SUPPORT_CUT: &str = "an enemy attack kept it out of the city";
 /// MoveBlocked reason for a relief unit behind the one that holds its city.
 pub const CITY_HELD: &str = "another of your units holds the city";
 
@@ -2846,7 +2973,7 @@ fn movement_round_cached(
         let u = &state.units[&id];
         let Some(mut to) = route.as_ref().and_then(StepRoute::first) else {
             let held = routing.held.contains(&id);
-            events.push(Event::MoveBlocked {
+            let why = Event::MoveBlocked {
                 unit: id,
                 owner: u.owner,
                 at: u.pos,
@@ -2859,7 +2986,12 @@ fn movement_round_cached(
                     "no route to the destination"
                 }
                 .into(),
-            });
+            };
+            if pursuit.chases.contains_key(&id) {
+                pursuit.blocked.insert(id, why);
+            } else {
+                events.push(why);
+            }
             let u = state.units.get_mut(&id).expect("unit");
             if u.path_stop_on_block || held {
                 u.needs_orders = true;
@@ -3061,8 +3193,10 @@ fn movement_round_cached(
             } else {
                 o.civilian == Some(target) && !o.city.iter().any(hostile_city)
             };
-            if !hits_target {
-                if o.civilian == Some(target) && o.city.iter().any(hostile_city) {
+            // A horse chases its target up to a city, never into it, whatever the city's HP (#4642).
+            let at_city = pursuit.chases.contains_key(&id) && o.city.iter().any(hostile_city);
+            if !hits_target || at_city {
+                if at_city || o.civilian == Some(target) && o.city.iter().any(hostile_city) {
                     pursuit.sheltered.insert(id, goto);
                 }
                 stopped.insert(id);
@@ -3283,6 +3417,11 @@ fn movement_round_cached(
         }
     }
     let at = |h: Hex| occ.at(h);
+    let cut = if has_attack_intent {
+        cut_supporters(state, intents, occ)
+    } else {
+        BTreeSet::new()
+    };
 
     // Capture pins: civilians a hostile military unit steps onto stay and are captured. An
     // attacked unit is never pinned: it takes the hit and completes its step (G21).
@@ -3492,7 +3631,11 @@ fn movement_round_cached(
             {
                 gend += 1;
             }
-            let group = &claimants[gi..gend];
+            let group: Vec<_> = claimants[gi..gend]
+                .iter()
+                .filter(|(_, _, u)| !cut.contains(u))
+                .copied()
+                .collect();
             gi = gend;
             if !military || group.len() < 2 {
                 continue;
@@ -3665,13 +3808,17 @@ fn movement_round_cached(
             let mut rivals: Vec<UnitId> = group
                 .iter()
                 .map(|&(_, _, u)| u)
-                .filter(|&u| alive(state, u))
+                .filter(|&u| alive(state, u) && !cut.contains(&u))
                 .collect();
             if rivals.is_empty()
                 || !hostile(state, state.units[&rivals[0]].owner, state.cities[&c].owner)
             {
                 continue;
             }
+            // A garrison that stands its ground keeps the city: nobody takes it this round.
+            let held_by_garrison = at(tile).military.is_some_and(|g| {
+                alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
+            });
             if rivals
                 .iter()
                 .any(|r| !state.same_team(state.units[&rivals[0]].owner, state.units[r].owner))
@@ -3683,7 +3830,9 @@ fn movement_round_cached(
                     continue;
                 };
                 let (winners, reasons) = settle_by_force(state, tile, force, &rivals, &pinned);
-                decided.extend(reasons);
+                if !held_by_garrison {
+                    decided.extend(reasons);
+                }
                 if winners.is_empty() {
                     continue;
                 }
@@ -3726,6 +3875,22 @@ fn movement_round_cached(
             if let Some(chosen) = chosen {
                 team_captors.insert(tile, chosen);
             }
+        }
+    }
+    // A cut-off supporter never keeps the captor out.
+    for u in cut.iter().filter(|u| alive(state, **u)) {
+        let to = intents[u].to;
+        let garrison_stays = at(to).military.is_some_and(|g| {
+            alive(state, g) && intents.get(&g).is_none_or(|j| j.step != Step::Move)
+        });
+        if team_captors.contains_key(&to) {
+            // Never a "blocked by" reason: the report reads that as a quiet turn beside the city.
+            let why = if garrison_stays {
+                CONTESTED
+            } else {
+                SUPPORT_CUT
+            };
+            decided.insert(*u, why.into());
         }
     }
     // Units of teams not at war contesting one tile: the strongest side moves in, the others
@@ -3860,6 +4025,14 @@ fn movement_round_cached(
                     reasons.insert(i.unit, CITY_REINFORCED.into());
                     continue;
                 }
+                // Anyone else on the owner's side stays out too: the holder has the tile.
+                let why = if cut.contains(&i.unit) {
+                    SUPPORT_CUT
+                } else {
+                    "tile occupied"
+                };
+                reasons.insert(i.unit, why.into());
+                continue;
             } else if !relief_units.is_empty() && relief_units.contains(&i.unit) {
                 reasons.insert(i.unit, CITY_HELD.into());
                 continue;
@@ -3888,7 +4061,7 @@ fn movement_round_cached(
                             if friendly {
                                 "bounced: friendly units contested the tile"
                             } else {
-                                "contested by an enemy"
+                                CONTESTED
                             }
                             .into(),
                         );
@@ -3981,6 +4154,17 @@ fn movement_round_cached(
                     .filter(|u| intents[u].to == *tile)
                     .collect();
                 if eligible.is_empty() {
+                    // The garrison could not step out after all, so the city never fell.
+                    if at(*tile)
+                        .military
+                        .is_some_and(|g| alive(state, g) && !ok.contains_key(&g))
+                    {
+                        for u in cut.iter().filter(|u| {
+                            alive(state, **u) && intents.get(u).is_some_and(|i| i.to == *tile)
+                        }) {
+                            reasons.insert(*u, CONTESTED.into());
+                        }
+                    }
                     continue;
                 }
                 eligible.sort_by_key(|u| (std::cmp::Reverse(state.units[u].hp), intents[u].from));

@@ -664,8 +664,14 @@ fn small_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
 }
 
 /// The same without a single model.
-fn bare_board(gpu: &Gpu, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
+fn bare_board(gpu: &Gpu, land: &str, shore: ([u32; 2], Vec<u8>)) -> Board {
     let mut board = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    // As the page does.
+    board.warm(&gpu.device, &gpu.queue);
+    lay(gpu, board, land, shore)
+}
+
+fn lay(gpu: &Gpu, mut board: Board, land: &str, (size, texels): ([u32; 2], Vec<u8>)) -> Board {
     gpu.grounds(&mut board);
     board.update(&gpu.device, land).unwrap();
     board
@@ -2135,11 +2141,22 @@ fn giving(
     people: Option<&str>,
     edit: &dyn Fn(&mut serde_json::Value),
 ) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
+    numbered(gpu, 1, kind, people, edit)
+}
+
+/// The same for the unit of this number.
+fn numbered(
+    gpu: &Gpu,
+    id: u32,
+    kind: &str,
+    people: Option<&str>,
+    edit: &dyn Fn(&mut serde_json::Value),
+) -> impl FnMut(f32, f32, f32, f32, f32) -> image::RgbaImage {
     let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
-    let units = serde_json::json!([0, [{"id": 1, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
+    let units = serde_json::json!([0, [{"id": id, "kind": kind, "faction": people.filter(|p| *p != "Barbarians"),
         "raider": people == Some("Barbarians"), "color": [20, 80, 100, 255]}]]);
     board.update_units(&units.to_string()).unwrap();
     let wanted = board.packs_wanted();
@@ -2197,6 +2214,38 @@ fn a_horse_goes_a_whole_round_to_a_hex() {
     };
     let [half, next] = [half, next].map(|b| apart(&b));
     assert!(half > 3000 && next * 20 < half, "{half} {next}");
+}
+
+/// Two of a kind that set off together stand alike at both ends of the way, and lift different feet in between.
+#[test]
+fn two_of_a_kind_never_march_in_step() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, people) in [
+        ("Spearman", None),
+        ("Settler", None),
+        ("Horseman", None),
+        ("Cavalry", None),
+        ("Archer", Some("Egypt")),
+        ("Knight", Some("India")),
+        ("FieldCannon", None),
+    ] {
+        let mut two = [1, 2].map(|id| numbered(&gpu, id, kind, people, &|_| {}));
+        // On a stopped clock nobody breathes, which each does in his own time too.
+        let mut apart = |share: f32| {
+            let [a, b] = two.each_mut().map(|draw| draw(0., 1., 2. * share, 0., 2.));
+            a.pixels()
+                .zip(b.pixels())
+                .filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24))
+                .count()
+        };
+        assert_eq!([0., 1.].map(&mut apart), [0, 0], "{kind}");
+        for share in [0.25, 0.4, 0.5, 0.7] {
+            let off = apart(share);
+            assert!(off > 100, "{kind}: {off} pixels at {share} of the way");
+        }
+    }
 }
 
 /// People, a vehicle and an aircraft go the way they are pushed, and the ring under them stays where it is.
@@ -5483,7 +5532,10 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         .unwrap();
     let fast_img = gpu.picture(&mut via_paint_ground, size);
 
-    let mut via_full_draw = small_board(&gpu, &packet, (tile_grid, dry));
+    // Its shaders have not been used ahead of the first frame either.
+    let cold = Board::new(&gpu.device, TextureFormat::Rgba8Unorm);
+    let mut via_full_draw = lay(&gpu, cold, &packet, (tile_grid, dry));
+    gpu.packs(&mut via_full_draw);
     via_full_draw
         .set_view(aim, 1.4, 50., 0., [360., 225.])
         .unwrap();

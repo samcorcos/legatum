@@ -25,13 +25,12 @@ import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
-import { handicapLoss, unitEra } from '../map/unitEra';
+import { easierNote, handicapLoss, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { joinsNote } from '../provinces';
 import { coloniaSiteKnown } from '../settlement';
 import { COLONIA_REACH, COLONIA_SITE_LEAD, isColoniaFounder } from '../goalCities';
 import { UnitImprovements } from './UnitImprovements';
-import { cityUpkeepForecast } from './cityUpkeepForecast';
 export { upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 import { RingMedallion } from './ringMedallion';
 import './unitPanel.css';
@@ -64,7 +63,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
-  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, −${loss} for an easier AI (${unit.handicap}% less)` : ''; };
+  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, −${loss} for an ${easierNote(unit)} (${unit.handicap}% less)` : ''; };
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
@@ -182,7 +181,6 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
           {readyToFound && !foundBlocked && joinsNote(view, unit.pos) && <div className="prod-upkeep" data-testid="found-city-joins">{joinsNote(view, unit.pos)}</div>}
-          {readyToFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
           {unit.pillage && (() => {
             const p = unit.pillage;
             const imp = improvementName(p.improvement, undefined);

@@ -1,7 +1,7 @@
 // The star that marks an original capital for the whole game, even after it is captured.
 // It follows the scoring rule (core `City::original_capital`), not the current capital (`is_capital`),
 // which moves to a replacement city that scores nothing. One place decides the mark and its words.
-import { empireIfMet, empireOfPlayer } from './empires';
+import { empireIfMet, empireOfPlayer, unmetPlayer } from './empires';
 import { playerInk } from './theme';
 import type { CityView, PlayerId, PlayerView } from './types';
 
@@ -27,8 +27,12 @@ export interface CapitalMark {
 type MarkView = Pick<PlayerView, 'me' | 'team' | 'players'>;
 const NOBODY = -1;
 
-/** The view for words that say "you" or "your" to someone who only watches: they own nothing, so every empire goes by its name. */
-export const unseated = (view: PlayerView): PlayerView => ({ ...view, me: NOBODY, team: NOBODY });
+/** The view for words that say "you" or "your" to someone who only watches: they own nothing, so every empire goes by its name.
+ * Whose contacts count is lost with the seat, so a Byzantine capital the watched empire has not met is left out here (#4553). */
+export const unseated = (view: PlayerView): PlayerView => ({
+  ...view, me: NOBODY, team: NOBODY,
+  ...(view.byzantine_capitals && { byzantine_capitals: view.byzantine_capitals.filter((f) => !unmetPlayer(view, f.player)) }),
+});
 
 /** Whether a view was made by `unseated`: its reader only watches. */
 export const isUnseated = (view: { me?: PlayerId }): boolean => view.me === NOBODY;
@@ -58,6 +62,9 @@ type NameView = Pick<PlayerView, 'players'> & Partial<Pick<PlayerView, 'team' | 
 const founderName = (view: NameView & { me?: PlayerId }, id: PlayerId): string =>
   isUnseated(view) || !view.diplomacy ? empireOfPlayer(view, id) : empireIfMet(view as PlayerView, id);
 
+const unmetFounder = (view: NameView & { me?: PlayerId }, id: PlayerId): boolean =>
+  !isUnseated(view) && !!view.diplomacy && unmetPlayer(view as PlayerView, id);
+
 /** The one plain line every surface prints for a mark. */
 export function capitalLine(view: NameView & { me?: PlayerId }, mark: CapitalMark): string {
   if (mark.occupied) return `${mark.own ? 'Your' : possessive(founderName(view, mark.founder).replace(/^an /, 'An '))} original capital. A captor that keeps it at Peace scores 1 VP.`;
@@ -67,6 +74,8 @@ export function capitalLine(view: NameView & { me?: PlayerId }, mark: CapitalMar
   if (isUnseated(view)) return `${possessive(empire)} original capital. A rival that keeps it at Peace scores 1 VP.`;
   if (mark.scored === 'you') return `${possessive(empire)} original capital. You score 1 VP while you hold it.`;
   if (mark.scored === 'teammate') return `${possessive(empire)} original capital. Your teammate scores 1 VP while holding it.`;
+  // True of Byzantium's capital too, which is yours without a Peace: before contact the line must not differ (#4553).
+  if (unmetFounder(view, mark.founder)) return `${possessive(empire)} original capital. It scores 1 VP once it is yours.`;
   return `${possessive(empire)} original capital. Keep it at Peace to score 1 VP.`;
 }
 

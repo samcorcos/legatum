@@ -97,6 +97,7 @@ animals: ears, trunk, neck, head and tail move, and legs, barrel and stone never
 standing as it glides along. A clip named `idle` must loop, hold 3 to 255 rows and be the last in `poses.f32`, where the shader looks
 for it. The renderer refuses a pack in which two clips share a row. With either kind, a march (`march::step`) and a
 strike (`idle::kept`) blend with the standing pose at both ends, and a fall (`idle::kept`) only at its start.
+Each unit has its own constant offset in its march (`march::apart`), so units that move together are out of step.
 
 A builder that rolls a forearm or a hand for each row alone can turn it over between two rows. `tools/art/tabletop/roll.py`
 spreads such turns out in a finished pack (#3551); run it before `idle.py`. `app/src/map/tableStrike.test.ts` refuses a pack in which

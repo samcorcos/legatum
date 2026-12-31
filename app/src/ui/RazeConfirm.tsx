@@ -12,7 +12,7 @@ export function RazeForecast({ turns, reward, occupied = false, burns }: { turns
   return <>
     {burns === undefined ? `Gone in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : `Loses ${burns} population before Peace`}
     {reward && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} {reward} a turn</span></>}
-    {occupied && burns === undefined && ' · counts as 1 conquest'}
+    {occupied && burns === undefined && ' · counts as a conquest'}
   </>;
 }
 
@@ -56,7 +56,7 @@ export function RazeConfirm({ view, city, orders, reward, onCancel, onConfirm, d
   const occupied = isOccupied(city);
   const burning = view.cities.filter((c) => c.id !== city.id && c.owner === view.me && isOccupied(c) && effectiveRazing(c, orders)
     && !razeCutShort(view, c, c.population));
-  const conquest = cut ? null : razeBacklash(view, city, turns, burning.map((c) => c.population));
+  const conquest = cut ? null : razeBacklash(view, city, turns, burning.map((c) => ({ turns: c.population, from: c.occupied_from! })));
 
   return (
     <div className="raze-confirm" role="alertdialog" aria-label={`Raze ${city.name}?`} aria-modal="true" data-testid="raze-confirm">

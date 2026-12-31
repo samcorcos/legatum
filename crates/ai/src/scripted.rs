@@ -1253,6 +1253,62 @@ impl ScriptedBrain {
         view: &PlayerView,
         offer: &legatum_core::diplomacy::PeaceProposal,
     ) -> Option<bool> {
+        self.settling(view, Some(offer), |p| {
+            p.settlement_answer(offer, offer.from)
+        })?
+    }
+
+    /// `Brain::payment_limits`.
+    pub fn payment_limits(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+        recipient: PlayerId,
+        terms: &[Option<crate::payment::Goods>],
+    ) -> Option<Vec<crate::payment::GoldLimit>> {
+        self.settling(view, Some(offer), |p| {
+            p.payment_limits(offer, recipient, terms)
+        })
+    }
+
+    /// The payment from `payer` worth most to `recipient`, on this brain's team, as it would choose
+    /// it for its own offer, but never one that crosses the coalition's line by itself: the flag
+    /// says a better one would. `pair` is the payer and the recipient. `limits` are what the payer
+    /// agrees to, `None` for a Peace that is imposed. The outer `None`: nothing fits `locks`.
+    pub fn suggest_payment(
+        &self,
+        view: &PlayerView,
+        cities: &BTreeSet<legatum_core::CityId>,
+        pair: [PlayerId; 2],
+        terms: Vec<Option<crate::payment::Goods>>,
+        limits: Option<Vec<crate::payment::GoldLimit>>,
+        locks: &crate::payment::Locks,
+    ) -> Option<(Option<legatum_core::concessions::Concession>, bool)> {
+        let answered = limits.is_some();
+        self.settling(view, None, |p| {
+            let front = p.war_front(view.team_of(pair[0]))?;
+            let at = view.turn + u32::from(limits.is_some());
+            let o = p.outlook(front, view.team, at, view.me);
+            let limits = limits.unwrap_or_else(|| {
+                let row = front
+                    .payments
+                    .iter()
+                    .find(|r| [r.payer, r.recipient] == pair);
+                let returned = row.map_or(0, |r| r.returned(&front.cities, cities));
+                p.imposed_limits(pair, returned, terms)
+            });
+            p.best_below_line(&o, cities, pair, &limits, locks, answered)
+        })?
+    }
+
+    /// Ask `f` of the planner that answers this turn's offers, once it has answered those waiting:
+    /// all of them, or those it answers before `offer`.
+    fn settling<R>(
+        &self,
+        view: &PlayerView,
+        offer: Option<&legatum_core::diplomacy::PeaceProposal>,
+        f: impl FnOnce(&Planner) -> R,
+    ) -> Option<R> {
         if view.finished {
             return None;
         }
@@ -1267,9 +1323,13 @@ impl ScriptedBrain {
         copy.planning_campaigns = Some((affordable.turn, starting_campaigns.clone()));
         copy.campaigns = starting_campaigns;
         let mut p = copy.planner_through_plan(&affordable, false);
-        // Offers already waiting are answered first.
-        p.prepare_and_answer_incoming(None, None);
-        p.settlement_answer(offer, offer.from)
+        match offer {
+            Some(offer) => p.answer_incoming_before(offer),
+            None => {
+                p.prepare_and_answer_incoming(None, None);
+            }
+        }
+        Some(f(&p))
     }
 
     /// Keep this turn's strike orders, to learn next turn which were intercepted.
@@ -1844,6 +1904,16 @@ impl Brain for ScriptedBrain {
         ScriptedBrain::would_settle(self, view, offer)
     }
 
+    fn payment_limits(
+        &self,
+        view: &PlayerView,
+        offer: &legatum_core::diplomacy::PeaceProposal,
+        recipient: PlayerId,
+        terms: &[Option<crate::payment::Goods>],
+    ) -> Option<Vec<crate::payment::GoldLimit>> {
+        ScriptedBrain::payment_limits(self, view, offer, recipient, terms)
+    }
+
     /// Quote a deal including Food per turn, signed like Gold per turn.
     #[allow(clippy::too_many_arguments)]
     fn suggest_deal_gold_with_food(
@@ -2047,6 +2117,8 @@ pub(crate) type WalkTurnMemo = RefCell<
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
+    /// Cached `(coalition_target, diversion_cost)` for below-Hold side-war pricing this pass.
+    pub(crate) runaway_diversion: std::cell::OnceCell<Option<(legatum_core::TeamId, i32)>>,
     /// Per unit, tiles it can't reach this pass once a campaign approach search failed.
     pub(crate) approach_reach: std::cell::RefCell<
         std::collections::BTreeMap<UnitId, std::rc::Rc<crate::military::ApproachReach>>,
@@ -2120,11 +2192,16 @@ pub(crate) struct Planner<'a> {
     pub(crate) settled: BTreeMap<legatum_core::TeamId, crate::settlement::Titles>,
     /// The enemies we signed Peace with this turn.
     pub(crate) signed: BTreeSet<legatum_core::TeamId>,
+    /// The payment in each of those Peaces, if it has one.
+    pub(crate) payments:
+        BTreeMap<legatum_core::TeamId, Option<legatum_core::concessions::Concession>>,
     /// Per-turn grain commitments from proposals answered in this pass.
     pub(crate) food_sold: i32,
     pub(crate) food_bought: i32,
     /// Outgoing strategic resources committed this turn by accepted demands or outgoing offers.
     pub(crate) resource_committed: BTreeMap<legatum_core::SupplyKind, i32>,
+    /// What we agreed this turn to pay of each resource every turn for cities coming back.
+    pub(crate) rates_committed: BTreeMap<legatum_core::Resource, i32>,
     /// Incoming strategic resources already accepted or requested this turn (for marginal bid pricing).
     pub(crate) resource_bought_committed: BTreeMap<legatum_core::SupplyKind, i32>,
     /// Gold set aside for the Siege the war on a walled city still needs (`siege_buy.rs`).
@@ -2395,6 +2472,7 @@ impl<'a> Planner<'a> {
     ) -> Self {
         Self {
             conquest_city: Default::default(),
+            runaway_diversion: Default::default(),
             diplomatic_campaigns: Default::default(),
             strike_forces: Default::default(),
             arrivals: Default::default(),
@@ -2464,7 +2542,9 @@ impl<'a> Planner<'a> {
             gpt_committed: 0,
             settled: BTreeMap::new(),
             signed: BTreeSet::new(),
+            payments: BTreeMap::new(),
             resource_committed: BTreeMap::new(),
+            rates_committed: BTreeMap::new(),
             food_sold: 0,
             food_bought: 0,
             resource_bought_committed: BTreeMap::new(),
