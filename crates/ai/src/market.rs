@@ -54,7 +54,7 @@ struct Position {
     imports: i32,
     /// Sold and not made again since.
     exports: i32,
-    /// The stock and the income when this turn's orders were given.
+    /// The stock when this turn's orders were given, and what its works were to make.
     held: i32,
     made: i32,
     /// What those orders sold, offered to a partner, and may have bought.
@@ -80,21 +80,31 @@ impl Trades {
         self.0.get(&kind).map_or(0, |p| p.exports)
     }
 
-    /// Read last turn's trades and uses off the stock: what it holds beyond its income was bought,
-    /// what is missing was used.
+    /// Read last turn's trades and uses off the stock: what it holds beyond what its land paid was
+    /// bought, what is missing was used.
+    ///
+    /// Stockpiles are filled after every change of land that turn, so what the deposits pay now is
+    /// what they paid then. What works made can't be seen: they stop when an input runs out. So
+    /// imported goods count as used only when the stock falls.
     pub(crate) fn observe(&mut self, view: &PlayerView) {
         for s in view.stockpiles.iter() {
             let Some(p) = self.0.get_mut(&s.kind) else {
                 continue;
             };
-            let change = s.held + p.sold - p.held - p.made;
+            let (paid, made) = match s.kind.as_resource() {
+                Some(_) => (comes_in(s), comes_in(s)),
+                None => (0, p.made.min(comes_in(s))),
+            };
+            let change = s.held + p.sold - p.held - paid;
             // An offer of ours that was signed took stock as well.
             let signed = (-change).clamp(0, p.offered);
             *p = Position {
-                imports: (p.imports + change + signed).clamp(0, p.imports + p.bought),
-                exports: (p.exports + p.sold + signed - p.made).max(0),
+                imports: (p.imports + change + signed)
+                    .min(s.held)
+                    .clamp(0, p.imports + p.bought),
+                exports: (p.exports + p.sold + signed - made).max(0),
                 held: s.held,
-                made: made(s),
+                made: comes_in(s),
                 ..Position::default()
             };
         }
@@ -117,7 +127,7 @@ impl Trades {
                 let p = self.0.entry(s.kind).or_default();
                 *p = Position {
                     held: s.held,
-                    made: made(s),
+                    made: comes_in(s),
                     sold,
                     offered: deals.offered,
                     bought,
@@ -129,7 +139,7 @@ impl Trades {
 }
 
 /// What comes in of a material each turn before works take from it.
-fn made(s: &StockpileView) -> i32 {
+fn comes_in(s: &StockpileView) -> i32 {
     s.income.parts.iter().map(|(_, n)| (*n).max(0)).sum()
 }
 
