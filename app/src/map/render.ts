@@ -1775,6 +1775,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const radius = isArtilleryKind(kind) && kind !== 'RocketArtillery' ? 18 : kind === 'CombatDrone' ? 13 : 20;
       return table.board.at(cam, w, h, tip.x, tip.y, table.board.under(foot.x, foot.y, radius) + rise);
     };
+    // A volley can outlive its shooter. Keep the last stand, even in a shared hex, only where this seat saw him fall.
+    const shooterPlace = (id: number) => {
+      const standing = inp.modeledUnits?.get(id);
+      if (standing || !inp.modeledUnits) return standing;
+      const { plan, t } = inp.fx!, death = plan.deaths.find(d => d.unit.id === id);
+      if (!death || t < death.t + fallTimes(plan).gone) return;
+      const at = deathPos(plan, death);
+      if (view.tiles[tileIndex(pixelToHex(at.x, at.y, HEX_SIZE), W, H)]?.visible) return contactPlace(inp, death) ?? undefined;
+    };
     const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers, figures: figureBoxes,
       cityGround: (id) => {
         const c = view.cities.find((x) => x.id === id);
@@ -1796,8 +1805,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         } else {
           // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
           if (s.kind === 'stone' || s.kind === 'bombs') return null;
-          posed = s.shooter === null ? undefined : inp.modeledUnits?.get(s.shooter);
-          u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.ghosts?.find((g) => g.unit.id === s.shooter)?.unit);
+          if (s.shooter === null) return null;
+          posed = shooterPlace(s.shooter);
+          u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.fx!.plan.ghosts.get(s.shooter));
         }
         if (!u || !posed) return null;
         const origin = 'attacker' in s ? clashStart : shotStart;
@@ -1827,7 +1837,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       return (blow && defender(blow, inp.fx!.t >= d.t + fallTimes(plan).gone)) || deathPos(plan, d);
     };
     if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, factionOf, badges: unitHits, reducedMotion: inp.reducedMotion, defender, previousT: inp.fx.previousT,
-      visibleShooter: id => !!(inp.modeledUnits?.has(id) || inp.paintedUnits?.has(id)),
+      visibleShooter: id => !!(inp.paintedUnits?.has(id) || shooterPlace(id)),
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;

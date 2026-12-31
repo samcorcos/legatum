@@ -777,8 +777,17 @@ it('shows only the impact when the shooter is out of sight, even if a generic vo
   for (const kind of KINDS.filter(k => k !== 'bombs')) for (const far of [false, true]) {
     const p = plan({ shots: [shot(kind)] });
     const ink = (t: number) => calls(p, t, { ...hidden, far }).filter(c => c.name === 'drawImage');
-    expect(ink(1200)).toHaveLength(0);
-    expect(ink(1750).map(c => keys.get(c.args[0]))).toEqual(Array(3).fill(expect.stringMatching(/^table-air-earth/)));
+    for (const t of [1000, 1200, 1699]) expect(ink(t)).toHaveLength(0);
+    const marks = ink(1750).map(c => keys.get(c.args[0]));
+    expect(marks.length).toBeGreaterThan(0);
+    expect(marks.every(k => /^table-(air-(earth|sunlit)|shadow|lump-earth)/.test(k!))).toBe(true);
+    if (!far) {
+      if (kind === 'arrows' || kind === 'bolts') expect(marks).toHaveLength(4);
+      else if (kind === 'shot') expect(marks).toHaveLength(3);
+      else expect(marks.some(k => k?.includes('lump-earth'))).toBe(true);
+    }
+    const opposite = plan({ shots: [shot(kind, { from: { x: 420, y: 200 } })] });
+    expect(calls(opposite, 1750, { ...hidden, far }).filter(c => c.name === 'drawImage')).toEqual(ink(1750));
   }
   expect(calls(plan({ shots: [shot('arrows', { city: true, shooter: null })] }), 1200, hidden)
     .some(c => keys.get(c.args[0]) === 'table-arrows')).toBe(true);

@@ -158,6 +158,34 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
   expect(shoot(true, true, { turn: 4 })).toBeNull();
 });
 
+it.each([true, false])('keeps a fallen archer’s last place for his arrows only on a visible tile (visible %s)', visible => {
+  const { input, at, shot } = shotScene(visible, false);
+  const death = { ...input.fx!.plan.deaths[0]!, t: 450 };
+  const plan = { ...input.fx!.plan, solid: true, deaths: [death] };
+  input.fx = { plan, t: 0 };
+  if (visible) input.view.units.push({ ...death.unit, id: 8, kind: 'Settler', military: false });
+  const poser = unitPoser(), gone = death.t + fallTimes(plan).gone;
+  poser.cast(input);
+  const frame = (t: number) => {
+    input.fx!.t = t;
+    input.ghosts = fxUnits(plan, t).ghosts;
+    input.modeledUnits = poser.pose(input, t).places;
+    vi.mocked(drawTableFx).mockClear();
+    draw(paper(), input);
+    const v = vi.mocked(drawTableFx).mock.calls[0]![3];
+    return { seen: v.visibleShooter!(7), muzzle: v.muzzle!(shot) };
+  };
+  const last = frame(gone - 1);
+  expect(last.seen).toBe(visible);
+  if (visible) {
+    expect(last.muzzle?.rear).toBeDefined();
+    expect(input.modeledUnits!.get(7)!.x).not.toBe(at.x);
+  } else expect(last.muzzle).toBeNull();
+  expect(frame(gone)).toEqual(last);
+  expect(input.modeledUnits!.has(7)).toBe(false);
+  expect(frame(gone + 100)).toEqual(last);
+});
+
 it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps it fixed as the attacker withdraws, and falls back when unmodeled', () => {
   const from = hexToPixel(A, HEX_SIZE), to = hexToPixel(B, HEX_SIZE);
   const board = new Board(tableStandIn(6, 6, 0, undefined, true));
