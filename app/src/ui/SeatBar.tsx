@@ -33,7 +33,7 @@ import { useReducedMotion } from './useReducedMotion';
 import { motionStill } from './motion';
 import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 import { useAdvisor } from './advisorModel';
-import { LastTurnButton } from './TurnReport';
+import { LastTurnButton, UrgentNews } from './TurnReport';
 import { useScrollHint } from './useScrollHint';
 import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
@@ -257,6 +257,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   ) : <div id="turn-details" className={`turn-details${quiet ? ' quiet' : ''}`}>
       {/* Once a turn has resolved, the subtitle line becomes the way back to its report. */}
       <PanelHead title="This Turn" sub={report && !railList ? <LastTurnButton /> : race || railList ? undefined : remote ? 'Every seat plans at once' : 'Plan, then end the turn'} />
+      {!railList && <UrgentNews />}
       {/* Everything that grows (seats, cities, orders, reviews) scrolls in this body on desktop, so
           the turn's primary action below stays pinned in view (styles.css, "Seats, orders"). */}
       <div ref={body} className={`turn-body${bodyScrolls ? ' scrolls' : ''}`}>
@@ -271,6 +272,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
         </li>)}</ul>
       </section>}
       {railList && report && <LastTurnButton className="rail-turn-row" />}
+      {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
       <TradeAlerts view={view} />

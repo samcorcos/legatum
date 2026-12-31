@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef } from 'react';
-import { laneDrop } from '../celebrate/laneDrop';
+import { useRef } from 'react';
 import { useGame } from '../store';
 import { undoNotice, useNoticeLifetime } from '../notice';
 import { Amounts } from './Amounts';
 import { Icon, Kbd } from './bits';
+import { useClearOfRibbon } from './useClearOfRibbon';
 import { useCoarsePointer } from './useCoarsePointer';
 import './DecisionNotice.css';
 
@@ -13,22 +13,7 @@ export function DecisionNotice() {
   const touch = useCoarsePointer();
   useNoticeLifetime();
   const box = useRef<HTMLDivElement>(null);
-  // A wide leader ribbon reaches over the middle of the map: the notice sits under it, never on a portrait.
-  useLayoutEffect(() => {
-    const el = box.current, ribbon = el?.closest('.game')?.querySelector('.leader-ribbon');
-    if (!el || !ribbon) return;
-    let drop = 0;
-    const measure = () => {
-      drop = laneDrop(el.getBoundingClientRect(), ribbon.getBoundingClientRect(), drop);
-      el.style.setProperty('--notice-drop', `${drop}px`);
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    observer.observe(ribbon);
-    window.addEventListener('resize', measure);
-    return () => { observer.disconnect(); window.removeEventListener('resize', measure); };
-  }, [notice?.id]);
+  useClearOfRibbon(box, '--notice-drop', notice?.id);
   if (!notice) return null;
   // Tooltips stay clear of it (Tip's avoid list): a hover in the sidebar must not cover Undo.
   return <div ref={box} className={`toast decision-notice${notice.tone === 'bad' ? ' bad' : ''}`} role="status" data-tip-avoid>

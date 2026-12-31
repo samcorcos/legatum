@@ -114,7 +114,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   AutomationStopped: [['yours', ev({ type: 'AutomationStopped', unit: 7, owner: 0, at, reason: 'EnemySighted' }), 'neutral']],
   UnitMoved: [['moved', ev({ type: 'UnitMoved', unit: 9, owner: 2, from: at, to: { q: 4, r: 1 } }), 'neutral']],
   MoveBlocked: [
-    ['your move stopped', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'move stopped after 2 blocked turns: blocked' }), 'bad'],
+    ['your move stopped', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'move stopped after 2 blocked turns: blocked' }), 'neutral'],
     ['ordinary block', ev({ type: 'MoveBlocked', unit: 7, owner: 0, at, toward: at, reason: 'occupied' }), 'neutral'],
   ],
   CityReinforced: [
@@ -123,7 +123,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   ],
   Bounce: [['bounce', ev({ type: 'Bounce', units: [7, 8], tile: at }), 'neutral']],
   AttackPursuit: [
-    ['your target slipped away', ev({ type: 'AttackPursuit', unit: 7, owner: 0, at, target: 9, target_owner: 2, target_kind: 'Spearman', target_at: at, outcome: 'Followed' }), 'bad'],
+    ['your target slipped away', ev({ type: 'AttackPursuit', unit: 7, owner: 0, at, target: 9, target_owner: 2, target_kind: 'Spearman', target_at: at, outcome: 'Followed' }), 'neutral'],
     ['awaiting war', ev({ type: 'AttackPursuit', unit: 7, owner: 0, at, target: 9, target_owner: 2, target_kind: 'Spearman', target_at: at, outcome: 'AwaitingWar' }), 'neutral'],
   ],
   Battle: [

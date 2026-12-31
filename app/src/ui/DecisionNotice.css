@@ -1,7 +1,7 @@
 /* G17: the confirmation after a decision, over the top of the map (clear of the unit bar and the
    bottom sheet), with Undo as its one action. */
 .toast.decision-notice {
-  /* Under the leader ribbon wherever it reaches over the notice (DecisionNotice.tsx measures it). */
+  /* Under the leader ribbon wherever it reaches over the notice (useClearOfRibbon.ts measures it). */
   top: calc(76px + var(--notice-drop, 0px));
   bottom: auto;
   display: flex;

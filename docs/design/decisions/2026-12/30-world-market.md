@@ -40,7 +40,7 @@
 
 - Before ordering, say it in one line: "100 Machines, about 3,615 Gold. You get all 100 unless other empires' orders push the cost above your limit of 4,500."
 - Offer "Get all 100" beside the limit. It sets the limit to all the Gold you have free, and says so.
-- If the order is filled in part, the turn report says so first, with the reason and the next step: "You got 80 of 100 Machines. Athens bought too, and 100 would have cost more than your limit. Buy 20 more."
+- If the order is filled in part, This Turn names it ("Bought 80 of 100 Machines", with See why) and the turn report gives the reason and the next step: "You got 80 of 100 Machines. Athens bought too, and 100 would have cost more than your limit. Buy 20 more."
 - An objective that needs the material keeps showing what is still missing.
 
 ## How it was built

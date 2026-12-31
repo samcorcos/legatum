@@ -429,6 +429,17 @@ it('a report of an order that got nothing offers to try again, not to buy "more"
   expect(bought(4)).toEqual({ kind: 'Iron', amount: 6 });
 });
 
+it('names your short market orders in This Turn, and nobody else’s', () => {
+  const view = open(), ctx = contextFromViews(view, view);
+  const urgent = (e: object) => formatEvents([{ kind: 'Iron', asked: 10, gold: 20, ...e } as never], ctx)[0]!.urgent;
+  const buy = { type: 'MarketBought', max_gold: 60, short: 'Limit' }, sell = { type: 'MarketSold', short: 'Stock' };
+  expect(urgent({ ...buy, player: 0, filled: 4 })).toEqual({ kind: 'failed', label: 'Bought 4 of 10 Iron' });
+  expect(urgent({ ...buy, player: 0, filled: 0 })).toEqual({ kind: 'failed', label: 'No Iron bought' });
+  expect(urgent({ ...sell, player: 0, filled: 4 })).toEqual({ kind: 'failed', label: 'Sold 4 of 10 Iron' });
+  expect(urgent({ ...buy, player: 1, filled: 4 })).toBeUndefined();
+  expect(urgent({ ...buy, player: 0, filled: 10, short: undefined })).toBeUndefined();
+});
+
 it('says how to get more of a material: the market, a deal, or a trade for the Inca', () => {
   expect(howToGet(open(), 'Iron')).toBe('buy Iron at the world market');
   expect(howToGet(open({ techs: ['BronzeWorking', 'IronWorking'] }), 'Machines', 'it')).toBe('buy it in a deal');

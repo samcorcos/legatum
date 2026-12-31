@@ -174,6 +174,8 @@ const MOVE_REASONS = (p: Chooser): string[] => {
     'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`, 'at Peace: foreign city occupied',
     `outmatched: ${seat}'s Knight took the tile (27 against your -3, -2 wounded)`, `${seat}'s Horseman rode away before your Spearman reached it.`,
     `${seat}'s Scout took shelter in a city before your Archer reached it.`, 'hidden movement', '',
+    'confirmed route is blocked', 'no route to the destination', 'enemy in the way', 'tile occupied', `Allied units can pass through ${p.cityName()} but can't stop there.`,
+    'The Settler took shelter in the Mountains. Only Swiss units can enter.', `blocked by ${seat}'s Spearman, which stayed to attack`,
   ];
 };
 const ORDER_REASONS = (p: Chooser): string[] => {

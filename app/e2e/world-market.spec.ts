@@ -3,6 +3,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
+import { shownReport } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { marketState } from '../src/test/marketState';
 
@@ -50,8 +51,10 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, 'sell-and-rule');
     await page.keyboard.press('Escape');
 
-    // The report opens with the short order, and its button leads back with the rest filled in.
+    // This Turn names the short order; See why opens the report, and its button leads back with the rest filled in.
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { toggleReady(): Promise<void> } } }).legatum.getState().toggleReady());
+    await expect(page.getByTestId('desk-urgent-news')).toContainText(/Bought\s+\d+\s+of\s+100\s+Machines/, { timeout: 60_000 });
+    await shownReport(page);
     const more = page.getByTestId('report-buy-more');
     await expect(more).toBeVisible({ timeout: 60_000 });
     await more.scrollIntoViewIfNeeded();
