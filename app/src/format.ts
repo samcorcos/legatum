@@ -1310,7 +1310,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return diplomacyLine(`${us ? 'you' : empire(to)} surrendered to ${from === ctx.teamId ? 'you' : empire(from)} · turn ${e.effective_turn}`, { weight: 2, tone: us ? 'bad' : 'good', details: peaceDetails(e.proposal, true) });
       }
       return diplomacyLine(`${(e.type !== 'ProposalAccepted' && demands(e.proposal)) || offer(e.proposal)} ${e.type === 'ProposalRejected' ? 'declined' : e.type.slice(8).toLowerCase()}${e.type === 'ProposalAccepted' && e.proposal.kind === 'Peace' && e.proposal.required_teams?.length ? ` · ended ${peaceWar(e.proposal)}` : ''} · turn ${e.effective_turn}`, { weight: 1, details: e.type === 'ProposalAccepted' ? peaceDetails(e.proposal, true) : [] });
-    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1 });
+    case 'ProposalInvalidated': return diplomacyLine(e.reason === COUNTERED ? `${demands(e.proposal) ?? offerFrom(e.proposal)} answered with a counter-offer` : `${demands(e.proposal) ?? offer(e.proposal)} ended: ${rename(e.reason)}`, { weight: 1,
+      // Accepted, then held up by units inside a rival's land: neither side has the Alliance it agreed to.
+      ...(e.reason === ALLIANCE_WAR_WAITS && [e.proposal.from, e.proposal.to].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'failed', 'Alliance not signed') : {}) });
     case 'OrderSuperseded': return diplomacyLine(`${possessive(ctx, e.decision.player)} diplomatic order was dropped; ${whom(ctx, e.decision.winner)} gave the order that was used`, {
       weight: 1, players: [e.decision.player, e.decision.winner], details: [
         `The lower-numbered seat's order is used. ${e.decision.winner_order.type} was used; ${e.decision.order.type} was dropped.`,
@@ -2110,13 +2112,16 @@ const plainBlocker = (reason: string) => reason
   .replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
   .replace(/\.+$/, ''); // the caller adds the full stop ("build Upgrade Walls instead.." read twice)
 
+/** Core `diplomacy::ALLIANCE_WAR_WAITS`: it doesn't say whose units are in the way. */
+const ALLIANCE_WAR_WAITS = "This Alliance would start a War that can't begin yet";
+
 /** A failed order's name in This Turn: whose it was, or what didn't happen. The report has the reason. */
 function failedOrderLabel(reason: string, unit: (id: number) => string): string {
   const what = /^(City not bought|Gold gift not given)\b/.exec(reason);
   if (what) return what[1]!;
-  // Units inside a rival's land hold up a War or an Alliance (core `diplomacy::held_up`).
-  const held = /^You can't (declare War|join this War|sign this Alliance) while /.exec(reason)?.[1];
-  if (held) return held === 'declare War' ? 'War not declared' : held === 'join this War' ? 'War not joined' : 'Alliance not signed';
+  // Units inside a rival's land hold up a War (core `diplomacy::held_up`).
+  const held = /^You can't (declare|join) (?:this )?War while /.exec(reason)?.[1];
+  if (held) return held === 'declare' ? 'War not declared' : 'War not joined';
   const id = /\b(?:Settler|unit|aircraft) (\d+)\b/i.exec(reason);
   return id ? `${unit(Number(id[1]))}’s order failed` : 'An order failed';
 }

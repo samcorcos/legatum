@@ -333,9 +333,19 @@ describe('urgent news in This Turn (#4132)', () => {
   it.each([
     ["You can't declare War while you have units in their territory", 'War not declared'],
     ["You can't join this War while your teammate has units in Rome's territory: Rome would defend them", 'War not joined'],
-    ["You can't sign this Alliance while you have units in Rome's territory: Rome would be your enemy", 'Alliance not signed'],
-  ])('names a War or an Alliance held up by units inside (#4137): %s', (reason, label) => {
+  ])('names a War held up by units inside (#4137): %s', (reason, label) => {
     expect(turnLines([{ type: 'OrderFailed', player: view.me, reason }], view, view, false)[0].urgent?.label).toBe(label);
+  });
+
+  it('names an accepted Alliance that units inside held up, for both sides only (#4137)', () => {
+    const { team } = view, other = view.players.find((p) => p.team !== team)!.team;
+    const ended = (from: number, to: number, reason = "This Alliance would start a War that can't begin yet"): Event => ({ type: 'ProposalInvalidated', effective_turn: 4, reason,
+      proposal: { id: 9, kind: 'Alliance', from, to, proposer: 0, created_turn: 3, respond_by: 4, relation_version: 1, consents: [] } });
+    const label = (e: Event, watching = false) => turnLines([e], view, view, watching)[0]?.urgent?.label;
+    expect([label(ended(team, other)), label(ended(other, team))]).toEqual(['Alliance not signed', 'Alliance not signed']);
+    expect(label(ended(90, 91))).toBeUndefined();
+    expect(label(ended(team, other), true)).toBeUndefined();
+    expect(label(ended(team, other, 'Relationship changed or a unilateral exit was ordered'))).toBeUndefined();
   });
 
   it("leaves out another empire's news", () => {
