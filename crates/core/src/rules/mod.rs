@@ -370,8 +370,8 @@ fn unit_phases_before_cities(
 
 /// Units bought this turn (`Order::BuyItem`, ids from `first_new` on) that appeared beside
 /// their city because its garrison held the tile, with that city: they back it up this turn
-/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units, as for
-/// any relief. Trained units appear after combat (phase 6), so only purchases arrive in time.
+/// (`movement::resolve_movement_with_standby`). Only melee-capable land military units: a
+/// ranged unit supports a city only when it is ordered in. Trained units appear after combat (phase 6), so only purchases arrive in time.
 fn bought_standby(state: &GameState, first_new: u32) -> BTreeMap<UnitId, CityId> {
     state
         .units

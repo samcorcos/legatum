@@ -2468,7 +2468,6 @@ fn reserves(
         let o = occ.at(i.to);
         if i.step != Step::Move
             || !i.military
-            || !data::attacks_in_melee(state.units[&i.unit].kind)
             || o.military.is_some_and(|g| state.units[&g].owner != i.owner)
             || o.civilian
                 .is_some_and(|c| hostile(state, i.owner, state.units[&c].owner))
@@ -2530,7 +2529,6 @@ fn cut_supporters(
             let o = occ.at(i.to);
             i.step == Step::Move
                 && i.military
-                && data::attacks_in_melee(state.units[&i.unit].kind)
                 && o.military.is_some_and(|g| state.units[&g].owner == i.owner)
                 && o.city.is_some_and(|c| state.cities[&c].owner == i.owner)
         })

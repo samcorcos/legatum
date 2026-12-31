@@ -702,7 +702,7 @@ describe('reinforcement note', () => {
     const from = { ...own(), pos: neighbors(city.pos)[3] };
     const unit = from;
     view.units = [unit, enemyNear(neighbors(city.pos)[0])];
-    expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toBeNull();
+    expect(reinforcementNote(view, { ...from, kind: 'Archer', ranged: 18 }, city.pos)).toContain('becomes its garrison');
     expect(reinforcementNote(view, from, neighbors(city.pos)[1])).toBeNull();
     // Your garrisoned city: a step in from beside it supports it (supported defence).
     view.units = [unit, { ...own(), id: 901, pos: city.pos }, enemyNear(neighbors(city.pos)[0])];
