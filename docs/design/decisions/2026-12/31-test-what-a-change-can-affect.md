@@ -11,5 +11,5 @@ realistically be affected by things. You don't need to run every test on every c
 - The same holds for speed tests: predict first, and time what is new or near a limit.
 - It is no reason to delete a test, loosen a limit or ignore a failure.
 
-This settles the question left open in `31-skip-3d-map-tests-when-nothing-they-use-changed.md`. Building it in CI is #4426. Until that lands,
-CI follows the older, narrower list.
+This settles the question left open in `31-skip-3d-map-tests-when-nothing-they-use-changed.md`. CI does this since #4838
+(#4426); its lists are in `tools/ci/map_3d_decision.py`.
