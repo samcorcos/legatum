@@ -141,7 +141,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 
 ## From the train-1031 review (2026-10-31, city automation and nine peoples)
 - **Automation is a state, not a hint.** When a city builds automatically, every idle cue (the banner's "? Build", "Choose what X builds", the "!" mark, the return-to-idle-city queue) changes to "Chooses at Ready · <focus>". The automation control stays in view when the panel opens, including on an idle city at 1000x600.
-- **Map tags never overprint a banner's name or meters.** A tag gets its own slot and uses a word or icon, never a code abbreviation ("SCI", "BAL"). Aircraft range labels try clear angles along each ring, avoiding every banner rectangle and each other even when three aircraft kinds put five rings on screen. If no clear slot exists, omit that label rather than covering a banner.
+- **Map tags never overprint a banner's name or meters.** A tag gets its own slot and uses a word or icon, never a code abbreviation ("SCI", "BAL"). Aircraft range labels try clear angles along each ring, avoiding every banner rectangle and each other even when three aircraft kinds put five rings on screen. If no clear slot exists, omit that label rather than covering a banner. On the 2D map, prefer a position clear of resting units. A unit alone never removes a label.
 - **An automated pick states its real reason.** "Best available choice" is not a reason; a focus that picks off-focus says why.
 - **A matrix's self cell is blank and shaded, never a bare glyph.** The artifact guard reads "·" as a stray separator.
 - **Nested and secondary rows follow the main-row rules:** prices carry their icon, and labels wrap instead of truncating.

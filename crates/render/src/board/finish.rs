@@ -16,7 +16,9 @@ pub struct Finish {
     layout: BindGroupLayout,
     soft: wgpu::Sampler,
     pipes: [RenderPipeline; 3],
-    targets: Option<Targets>,
+    pub targets: Option<Targets>,
+    /// The screen's.
+    pub format: TextureFormat,
     /// Whether contact shade is laid over the picture. Only a test leaves it out.
     pub contact: bool,
 }
@@ -62,6 +64,7 @@ impl Finish {
             soft: gpu::sampler(d, AddressMode::ClampToEdge, 1),
             layout,
             targets: None,
+            format,
             contact: true,
         }
     }

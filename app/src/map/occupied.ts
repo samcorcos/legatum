@@ -27,6 +27,7 @@ export function occupiedLand(view: PlayerView, W: number, H: number): { city: Ci
 export function occupiedCityAt(view: PlayerView, hex: Hex): CityView | null {
   const here = view.cities.find((c) => hexEq(c.pos, hex));
   if (here) return here.occupied_from != null ? here : null;
-  const i = tileIndex(hex, view.width, view.height);
+  const i = tileIndex(hex, view.width, view.height), owner = view.tiles[i]?.owner;
+  if (!view.cities.some((c) => c.occupied_from != null && c.owner === owner)) return null;
   return occupiedLand(view, view.width, view.height).find((o) => o.tiles.has(i))?.city ?? null;
 }

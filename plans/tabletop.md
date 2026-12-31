@@ -147,25 +147,29 @@ Every improvement but the plain Farm has parts that move while it is in sight an
 pack lists their poses over one round of 24 seconds, and a corner names its part. `works::moved` picks the poses for a tile, and asks for
 8 Hz while a map unit is at least a device pixel.
 
-## What is new settles into place
+## What is new comes in a puff of dust
 
-A new land improvement, a founded or grown town, a wonder and each stage of its building rise out of the ground and come to
-rest in 0.7 seconds (`crates/render/src/board/settling.rs`). What stood nowhere before comes from under the ground. What takes
-the place of something else starts at most 2 units low. In a town that grows only the new houses move, and its Walls never do:
-the page runs its light along new ones. A pennant goes up just after the roof it stands on. An upgraded improvement changes at
-once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a ruin and a
-Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not hold a tomb
-back until the turn's production. Several things in one frame set off up to 0.27 seconds apart.
+A new land improvement, a founded or grown town, a wonder and each stage of its building appear behind a puff of dust
+(`crates/render/src/board/settling.rs` says when, `dust.rs` where each part of the dust is, and `spray.wgsl` draws it). Nothing
+slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildings-come-in-a-puff-of-dust.md`). The dust hides the
+place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
+stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
+since its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
+also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
+on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
+Fishing boats and other works at sea raise none. An upgraded improvement
+changes at once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a
+ruin and a Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not
+hold a tomb back until the turn's production. Several things in one frame set off up to 0.15 seconds apart.
 
-The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So nothing
-settles in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
-sight while it rises is at rest when it comes back. A new wonder or town may need a pack that is still loading: it rises if
-the pack comes within 2 seconds, and otherwise simply stands there when it comes. A rise ends with what it was for: once that
-is gone, is something else, or lies hidden under a tomb or a wonder's site, nothing there rises for it. A new age counts only
-where it changes the look of a town (`towns::look`): one that brings no new house starts no rise and ends none. The page keeps
+The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So there is no
+dust in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
+sight in its dust has none when it comes back. A new wonder or town may need a pack that is still loading: it has its dust if
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. Dust ends with what it was for: once that
+is gone, is something else, or lies hidden under a tomb or a wonder's site, there is none for it. A new age counts only
+where it changes the look of a town (`towns::look`): one that brings no new house starts no dust and ends none. The page keeps
 the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
-earlier turn. While something rises in view, `Board::rising` asks for the next frame at once. On a stopped clock all is at
-rest.
+earlier turn. While dust is in view, `Board::rising` asks for the next frame at once. On a stopped clock there is none.
 
 ## Walking on the 3D map
 

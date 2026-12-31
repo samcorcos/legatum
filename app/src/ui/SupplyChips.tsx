@@ -4,7 +4,7 @@
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
-import { canTrade, sellable, sellingNow } from '../market';
+import { canTrade, ruleSale, sellable, sellingNow } from '../market';
 import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
@@ -67,8 +67,8 @@ export function heldLines(s: StockpileView, selling = 0): [string, number][] {
   return kept.length ? [have, ...kept, ['Free to spend', Math.max(0, freeStock(s) - selling)]] : [have];
 }
 
-/** What a chip opens: the same lines on every screen. */
-export function StockpileTip({ s, view, selling = 0, children }: { s: StockpileView; view: PlayerView; selling?: number; children?: ReactNode }) {
+/** What a chip opens: the same lines on every screen. `ruleSells` is said apart from the sum: builds can still use that stock first. */
+export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: { s: StockpileView; view: PlayerView; selling?: number; ruleSells?: number; children?: ReactNode }) {
   const { total, parts } = s.income;
   return <div className="bd supply-tip" data-testid={`stockpile-tip-${s.kind}`}>
     <div className="bd-title">{s.kind}</div>
@@ -77,6 +77,7 @@ export function StockpileTip({ s, view, selling = 0, children }: { s: StockpileV
       {i === 1 && !!s.set_aside && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
         return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
     </Fragment>)}
+    {ruleSells > 0 && <div className="bd-row" data-testid="stockpile-rule-sale"><span>Your market rule will sell</span><span>{ruleSells}</span></div>}
     {parts.length > 0 && <>
       <div className="bd-row bd-total"><span>{signed(total)} a turn</span></div>
       {parts.map(([label, n], i) => <div className="bd-row" key={`${label}-${i}`}><span>{label}</span><span>{signed(n)}</span></div>)}
@@ -96,7 +97,7 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
     const market = canTrade(view, s.kind) && view.market?.find((m) => m.kind === s.kind);
     const income = s.income.total;
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling}>{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };

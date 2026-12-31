@@ -73,19 +73,21 @@ export function standingQuote(row: MarketView, free: number, byHand: number, abo
   return quote && { offered, ...quote };
 }
 
+/** What the rule sells of a material this turn, beside any sale by hand; null when no rule is in force. Buying the material pauses its rule. */
+export function ruleSale(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView): StandingQuote | null {
+  const valid = acceptedOrders(orders, errors), above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
+  return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, above);
+}
+
 /**
  * The Gold breakdown the player reads: the engine's income, plus what each "sell everything above" rule sells this turn.
  * Offers and forecasts for later turns still count only the engine's figure (`gold_per_turn`): the rule sells only while there is stock.
  */
 export function goldLedger(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown & { sales: number } {
   const { total, parts } = view.economy.gold_per_turn;
-  const valid = acceptedOrders(orders, errors);
   const rows: Breakdown['parts'] = [];
   for (const row of hasMarket(view) && !view.finished ? view.market! : []) {
-    const above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
-    // Buying a material pauses its rule.
-    if (above === null || hand?.type === 'MarketBuy') continue;
-    const gold = standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, above)?.gold ?? 0;
+    const gold = ruleSale(view, orders, errors, row)?.gold ?? 0;
     if (gold > 0) rows.push([`${row.kind} sales`, gold]);
   }
   const sales = rows.reduce((n, [, gold]) => n + gold, 0);

@@ -10,6 +10,8 @@ use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat
 mod settling;
 #[path = "board/skyline.rs"]
 mod skyline;
+#[path = "board/warming.rs"]
+mod warming;
 
 struct Gpu {
     device: Device,
@@ -1561,7 +1563,7 @@ fn a_declared_foot_never_breathes() {
             })
         })
     };
-    // The grass about him may stir. He himself, from the knees to the helmet, is within these columns and rows.
+    // The grass about him may stir. These columns and rows show his legs, his boots and the stone.
     let moved = |a: &image::RgbaImage, b: &image::RgbaImage| {
         let on = |x: u32, y: u32| (108..148).contains(&x) && (70..160).contains(&y);
         let far = |(x, y, p): &(u32, u32, &image::Rgba<u8>)| {

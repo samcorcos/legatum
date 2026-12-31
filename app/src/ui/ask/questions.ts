@@ -79,7 +79,7 @@ function noOrders({ view: v }: AskContext, u: UnitView, saved = false): string |
 /** Why this is no city to choose builds in, so no answer points at one. */
 function noBuilds({ view: v, orders }: AskContext, city: CityView): string | null {
   const held = cityOccupiedLine(v, city);
-  if (held) return `${held}.`;
+  if (held) return `Occupied: ${city.name} ${held}.`;
   if (orders.reduce((on, o) => o.type === 'Raze' && o.city === city.id ? o.razing !== false : on, !!city.razing)) return `You are razing ${city.name}. It loses 1 population each turn. Work on its current build can continue.`;
   return city.detail?.colony ? `${city.name} is a colony. It chooses its own builds.` : null;
 }

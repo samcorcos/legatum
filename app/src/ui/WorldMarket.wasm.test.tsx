@@ -2,10 +2,11 @@
 // The world market tab against the real engine: the price it shows is what the turn then charges and pays.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatEvents, contextFromViews } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { goldFor, goldLedger, howToGet, marketPrice, MOST_A_TURN, purchaseCost, sellable } from '../market';
+import { goldFor, goldLedger, howToGet, marketPrice, MOST_A_TURN, purchaseCost, sellable, sellingNow } from '../market';
 import { useGame } from '../store';
 import { fromOffset } from '../hex';
 import { coreFixture } from '../test/coreFixture';
@@ -15,6 +16,7 @@ import type { Order, PlayerView } from '../types';
 import { CityPanel } from './CityPanel';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { pendingSpend } from './productionPurchases';
+import { stockpileChips } from './SupplyChips';
 import { WorldMarket } from './WorldMarket';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
@@ -177,9 +179,9 @@ describe('selling', () => {
     const gold = /for ([\d,]+) Gold/.exec(button(/^Sell 30 Iron/).textContent!.replace(/\u00a0/g, ' '))![1];
     submit();
     // The list takes the sale off what is free; the form, whose order would replace it, does not.
-    expect(host.querySelector('[data-testid=market-row-Iron] td')!.textContent).toBe('130');
+    expect(host.querySelector('[data-testid=market-row-Iron] td')!.textContent).toBe('10');
     click(button('Change'));
-    expect(button('All 160 free')).toBeDefined();
+    expect(button('All 40 free')).toBeDefined();
     click(button('Keep the old order'));
     expect(report(before, { 0: orders() }).lines.map((l) => l.text)).toContain(`You sold 30 Iron for ${gold} Gold`);
   });
@@ -266,6 +268,14 @@ describe('selling', () => {
     const income = (kind: string) => forecast.find((s) => s.kind === kind)!.income;
     expect([income('Iron').total, income('Steel').total]).toEqual([0, 1]);
     const { after, events } = report(before, { 0: queued });
+    // A chip's tip names every sale that lowers its forecast: the one by hand, and what the rule will sell.
+    for (const chip of stockpileChips(before, queued)) {
+      const tip = document.createElement('div');
+      tip.innerHTML = renderToStaticMarkup(chip.tip);
+      const ruleSells = Number(/(\d+)$/.exec(tip.querySelector('[data-testid=stockpile-rule-sale]')?.textContent ?? '')?.[1] ?? 0);
+      const sold = events.reduce((n, e) => n + (e.type === 'MarketSold' && e.player === 0 && e.kind === chip.kind ? e.amount : 0), 0);
+      expect(sellingNow(queued, [], chip.kind) + ruleSells, chip.kind).toBe(sold);
+    }
     for (const s of forecast) {
       const traded = events.reduce((n, e) => ((e.type !== 'MarketSold' && e.type !== 'MarketBought') || e.player !== 0 || e.kind !== s.kind ? n
         : e.type === 'MarketSold' ? n - e.amount : n + e.amount), 0);

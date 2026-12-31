@@ -82,7 +82,10 @@
   /* With a human teammate, the chips give up their pictures, never their words. */
   .d-mid.full:has(.ping-row) :is(.d-chip-art, .d-chip > img) { display: none; }
   .d-mid.full:has(.ping-row) .d-chip { padding-left: 6px; }
-  .d-mid.full .d-tools:has(.ping-go) { width: 116px; }
+  /* A teammate's ping also needs 4 px between the last chip and Ping, and has no room for the report's key hint. */
+  .d-mid.full:has(.ping-go) .d-chip { padding: 0 4px; }
+  .d-mid.full .d-tools:has(.ping-go) { width: 130px; }
+  .d-mid.full .d-tools:has(.ping-go) .last-turn .kbd { display: none; }
 }
 .d-turnbox { --focus-ring: var(--primary-ink); width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }
 .d-shell .d-turnbox button:focus-visible { outline-offset: -3px; }
