@@ -236,7 +236,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - (v.stockpiles?.find((s) => s.kind === m.kind)?.keep ?? 0) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
     if (spare) return lesson('market', `Sell ${spare.kind} you don’t need`,
-      `You have ${spare.n} ${spare.kind} to spare. You can sell it for Gold at the world market.`,
+      `You have ${spare.n} ${spare.kind} you may not need. You can sell it for Gold at the world market.`,
       [{ instruction: `${click} ${spare.kind}.`, target: control('stockpile', spare.kind) },
         { instruction: `${click} Buy or sell ${spare.kind}.`, target: control('marketOpen', spare.kind) }],
       ctx.openChip === spare.kind ? 1 : 0);

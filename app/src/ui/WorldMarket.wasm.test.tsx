@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, suggestedLimit } from '../market';
+import { buyForecasts, goldFor, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, suggestedLimit } from '../market';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
@@ -66,7 +66,7 @@ describe('buying', () => {
     type('Machines to buy', '40');
     const cost = Number(/about ([\d,]+) Gold/.exec(forecast())![1]!.replace(/,/g, ''));
     const limit = suggestedLimit(cost, 6_200);
-    expect(forecast()).toBe(`40 Machines, about ${cost.toLocaleString('en-US')} Gold. You get all 40 unless other empires’ orders push the cost above your limit of ${limit.toLocaleString('en-US')} Gold, or you run out of Gold.`);
+    expect(forecast()).toBe(`40 Machines, about ${cost.toLocaleString('en-US')} Gold, at most ${limit.toLocaleString('en-US')} Gold. You may get fewer if other empires buy too, or if you run short of Gold.`);
     expect(text()).toContain('Arrives next turn.');
     expect(host.querySelectorAll('.btn.primary')).toHaveLength(1);
     submit();
@@ -111,6 +111,28 @@ describe('buying', () => {
     expect(orders()).toMatchObject([{ type: 'MarketBuy', amount: 100 - expected }]);
     expect(useGame.getState().marketDraft).toEqual({ kind: 'Machines' });
     expect(text()).toContain(`Ordered: ${100 - expected} Machines`);
+  });
+
+  it('counts the Gold for leaving an Alliance, and says what the Gold left is', () => {
+    const view = open({ change: (s) => { s.players[0]!.gold = 2_000; } });
+    const buy: Order = { type: 'MarketBuy', kind: 'Machines', amount: 40, max_gold: 1_900 };
+    const leave: Order = { type: 'BreakTreaty', with: 1, agreement: 'Security' };
+    const alone = buyForecasts(view, [buy])[0]!;
+    const fee = { ...view, diplomacy: { ...view.diplomacy, actions: [{ order: leave, cost: 1_800 }] } } as unknown as PlayerView;
+    const cut = buyForecasts(fee, [leave, buy])[0]!;
+    expect(cut.budget).toBe(alone.budget - 1_800);
+    expect(cut.filled).toBeLessThan(alone.filled);
+    // Not the limit, which is higher than the Gold that will be left.
+    expect(cut.cause).not.toBe('limit');
+    expect(shortReason({ ...cut, cause: 'gold' })).toContain(`you will have about ${cut.budget} Gold to spend.`);
+    expect(shortReason({ ...cut, filled: 0, cost: 90, cause: 'limit', order: { ...buy, amount: 1, max_gold: 50 } })).toBe('You will get no Machines. It costs about 90 Gold, and your limit is 50 Gold.');
+  });
+
+  it('says which order holds the Gold when none is free', () => {
+    open({ change: (s) => { s.players[0]!.gold = 500; } });
+    act(() => useGame.setState({ orders: [[{ type: 'MarketBuy', kind: 'Machines', amount: 10, max_gold: 500 }]] }));
+    pick('Iron');
+    expect(text()).toContain('You have no Gold free. Your order for 10 Machines may spend up to 500 Gold: lower its limit to free some.');
   });
 
   it('counts upkeep: an order the Gold covers now can still be cut short at the end of the turn', () => {
@@ -222,7 +244,7 @@ describe('selling', () => {
     const [, sold, gold] = /This turn: (\d+) Iron for about (\d+) Gold/.exec(says)!;
     expect(text()).toContain('Your buildings use Iron above 10.');
     type('Sell all Iron above', '5');
-    expect(text()).toContain('Your buildings keep 10 Iron. Selling down to 5 may leave them without enough.');
+    expect(text()).toContain('Your buildings only use Iron above 10. If you sell down to 5, they may have none to use.');
     type('Sell all Iron above', '100');
     submit();
     expect(host.querySelector('[data-testid=market-standing-forecast]')!.textContent).toContain('Paused this turn');

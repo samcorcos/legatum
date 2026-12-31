@@ -1,6 +1,7 @@
 // The world market (#4202, core `market.rs`): what the screen asks before an order. Prices come from the engine
 // (`crates/client/src/market.rs`), in hundredths of Gold, and hold if no other empire trades this turn.
 import { isNoGoldPlayer } from './data';
+import { diplomaticCost } from './diplomacy';
 import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
@@ -67,7 +68,9 @@ export function buyForecasts(view: PlayerView, orders: readonly Order[], errors:
   if (!valid.some((o) => o.type === 'MarketBuy')) return [];
   // An offer pays nothing until the other side accepts it.
   const promised = promisedGold(view, valid.filter((o) => o.type !== 'ProposeTreaty'));
-  let left = view.economy.gold - pendingSpend(view, valid, []).entries.reduce((n, entry) => n + entry.gold, 0) - promised;
+  // Leaving an Alliance in its protected window costs Gold too.
+  const breach = valid.reduce((n, o) => n + (o.type === 'DeclareWar' || o.type === 'BreakTreaty' ? diplomaticCost(view, o) ?? 0 : 0), 0);
+  let left = view.economy.gold - pendingSpend(view, valid, []).entries.reduce((n, entry) => n + entry.gold, 0) - promised - breach;
   const net = view.economy.gold_per_turn.total;
   const out: BuyForecast[] = [];
   for (const row of view.market ?? []) {
@@ -79,7 +82,7 @@ export function buyForecasts(view: PlayerView, orders: readonly Order[], errors:
     const filled = quote.within_limit;
     out.push({ order, filled, cost: quote.cost, free, budget,
       priceAfter: filled < order.amount ? tradeQuote(row, filled)?.price_after_buying ?? row.buy_price : quote.price_after_buying,
-      cause: budget < order.max_gold ? (budget < free ? 'upkeep' : 'gold') : order.max_gold < free ? 'limit' : 'gold' });
+      cause: budget < order.max_gold ? (budget < free ? 'upkeep' : 'gold') : 'limit' });
     left -= quote.within_cost;
   }
   return out;
@@ -94,7 +97,8 @@ export function shortReason(f: BuyForecast): string {
   const { amount, kind, max_gold } = f.order, n = thousands(amount);
   const why = f.cause === 'limit' ? `your limit is ${thousands(max_gold)} Gold`
     : f.cause === 'upkeep' ? `you will have about ${thousands(f.budget)} Gold after this turn’s upkeep`
-      : `you have ${thousands(f.free)} Gold free`;
+      : `you will have about ${thousands(f.budget)} Gold to spend`;
+  if (amount === 1) return `You will get no ${kind}. ${f.cost === null ? 'No empire has the Gold for it.' : `It costs about ${thousands(f.cost)} Gold, and ${why}.`}`;
   return `You will get ${f.filled ? `only about ${thousands(f.filled)}` : 'none'} of the ${n} ${kind}. ${f.cost === null ? 'No empire has the Gold for all of them.'
     : `${amount === 1 ? '1 costs' : `All ${n} cost`} about ${thousands(f.cost)} Gold, and ${why}.`}`;
 }

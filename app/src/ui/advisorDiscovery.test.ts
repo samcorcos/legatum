@@ -387,7 +387,7 @@ describe('feature discovery', () => {
     const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'market')];
     view.stockpiles = [stockRow('Iron', 50)];
     view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 50 }];
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 40 Iron to spare. You can sell it for Gold at the world market.', current: 0,
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 40 Iron you may not need. You can sell it for Gold at the world market.', current: 0,
       steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Buy or sell Iron.', target: { name: 'marketOpen', value: 'Iron' } }] });
     expect(discoverySuggestion({ ...ctx, openChip: 'Iron' }, others, [], {})?.current).toBe(1);
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, others, [], {})?.id).not.toBe('market');

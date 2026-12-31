@@ -555,7 +555,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
     if (!s?.revealed || s.deposits?.length || s.income.total > 0 || freeStock(s) >= COST) continue;
-    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough.${canTrade(v, r) ? ' You can buy it at the world market.' : ''}`;
+    const reason = `Some units and buildings cost ${COST} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
@@ -593,7 +593,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const gold = v.economy.gold;
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
   if (v.turn < 10 || gold < 250 || isNoGoldPlayer(v) || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
-  if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) return null;
+  if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'MarketBuy')) return null;
   // A mission under way asks for this Gold to be saved.
   if (savingFor(v, orders)) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;

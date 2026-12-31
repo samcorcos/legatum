@@ -446,7 +446,7 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id }, [], city.id)?.current).toBe(2);
     expect(buy!.why).toBe(`Some units and buildings cost 10 Iron, and you don’t have enough. ${city.name} can buy the tile for 75 Gold; then improve it.`);
     v.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 }];
-    expect(strategyTip(v, {})?.why).toContain('and you don’t have enough. You can buy it at the world market. ');
+    expect(strategyTip(v, {})?.why).toContain('and you don’t have enough; the world market sells it. ');
     delete v.market;
     expect(strategyTip(v, {}, false, { kind: 'city', id: city.id })?.current).toBe(1);
     // Not when the treasury is short, the city can't buy, or the tile is already ordered: then settle instead.
@@ -487,6 +487,8 @@ describe('situational tips', () => {
     // An ordinary garrison lock changes nothing here.
     city.occupation_lock = rival;
     expect(strategyTip(v, {})?.id).toBe('tip:gold');
+    // A queued market purchase already spends it.
+    expect(strategyTip(v, {}, false, null, [{ type: 'MarketBuy', kind: 'Iron', amount: 10, max_gold: 400 }])?.id).not.toBe('tip:gold');
     city.occupied_from = rival;
     expect(strategyTip(v, {})?.id).not.toBe('tip:gold');
   });

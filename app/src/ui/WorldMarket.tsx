@@ -114,7 +114,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const filled = plan?.filled ?? null;
   const why = !valid ? `Enter a whole number from 1 to ${thousands(MAX_TRADE)}.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
-      : gold < 1 ? 'You have no Gold free to spend.'
+      : gold < 1 ? noGold(orders, kind)
         : !limit ? 'Enter the most Gold you’ll pay.'
           : plan?.filled === 0 ? `${thousands(Math.min(limit, plan.budget))} Gold${plan.cause === 'upkeep' ? ', all you will have after this turn’s upkeep,' : ''} isn’t enough to buy any ${kind}.` : null;
   // After what the order would really buy, not after all it asks for.
@@ -156,6 +156,12 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   </form>;
 }
 
+/** Why nothing is left for a new purchase: another one may spend it all, and lowering its limit frees some. */
+function noGold(orders: readonly Order[], kind: SupplyKind): string {
+  const other = withoutHandOrder(orders, kind).filter((o) => o.type === 'MarketBuy').sort((a, b) => b.max_gold - a.max_gold)[0];
+  return other ? `You have no Gold free. Your order for ${thousands(other.amount)} ${other.kind} may spend up to ${thousands(other.max_gold)} Gold: lower its limit to free some.` : 'You have no Gold free to spend.';
+}
+
 const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn.' : 'The Gold arrives next turn.'}</p>;
 
 /** What the order does, in one sentence, before it is given and after. */
@@ -169,10 +175,8 @@ function Forecast({ row, order, buy }: { row: MarketView; order: HandOrder; buy:
   }
   if (!buy) return null;
   const short = shortAmount(buy) !== null;
-  // Upkeep can leave less than the limit, and still enough if nobody else buys.
-  const most = buy.budget < order.max_gold ? `the ${thousands(buy.budget)} Gold you will have after this turn’s upkeep` : `your limit of ${thousands(order.max_gold)} Gold, or you run out of Gold`;
   const text = short ? shortReason(buy)
-    : `${n} ${kind}, about ${thousands(buy.cost!)} Gold. You get ${order.amount === 1 ? 'it' : `all ${n}`} unless other empires’ orders push the cost above ${most}.`;
+    : `${n} ${kind}, about ${thousands(buy.cost!)} Gold, at most ${thousands(order.max_gold)} Gold. You may ${order.amount === 1 ? 'not get it' : 'get fewer'} if other empires buy too, or if you run short of Gold.`;
   return <p className={`market-forecast${short ? ' short' : ''}`} data-testid="market-forecast">{short && <Icon name="ui-alert" size={14} className="ui-mark" />} <Amounts text={text} /></p>;
 }
 
@@ -206,7 +210,7 @@ function Standing({ view, row, orders, errors, readOnly }: { view: PlayerView; r
           : quote.sold === 0 ? `Sells nothing this turn: ${kind} sells for less than 1 Gold each.`
             : `This turn: ${thousands(quote.sold)} ${kind} for about ${thousands(quote.gold)} Gold.${left ? ` You keep the other ${thousands(left)}, because ${left === 1 ? 'it' : 'they'} would sell for less than 1 Gold${left === 1 ? '' : ' each'}.` : ''}`} /></p>}
     {worksUse(view, kind) && keep !== undefined && (above !== null && above < keep
-      ? <p className="market-refused" data-testid="market-below-keep"><Icon name="ui-alert" size={14} className="ui-mark" /> Your buildings keep {thousands(keep)} {kind}. Selling down to {thousands(above)} may leave them without enough.</p>
+      ? <p className="market-refused" data-testid="market-below-keep"><Icon name="ui-alert" size={14} className="ui-mark" /> Your buildings only use {kind} above {thousands(keep)}. If you sell down to {thousands(above)}, they may have none to use.</p>
       : <p className="muted">Your buildings use {kind} above {thousands(keep)}. That is a separate setting, in the top bar.</p>)}
   </section>;
 }
