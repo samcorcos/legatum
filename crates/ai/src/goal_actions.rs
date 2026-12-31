@@ -334,7 +334,7 @@ pub fn with_goal_actions(
 }
 
 /// Like `with_goal_actions`, applying Normal-only goal guardrails (such as Normal Egypt's Royal
-/// Tomb readiness checks) when `hard` is true while leaving Very Easy/Easy unchanged, and skipping
+/// Tomb readiness checks) when `normal` is true while leaving Very Easy/Easy unchanged, and skipping
 /// any unit in `protected_units` (e.g. Sparta's `RetireVeteran`).
 pub fn with_goal_actions_for_difficulty(
     view: &PlayerView,

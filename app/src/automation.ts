@@ -38,7 +38,7 @@ const generated = new WeakSet<Order>();
 const previews = new WeakMap<PlayerView, Map<string, CityAutomationPlan>>();
 const advisorPlans = new WeakMap<PlayerView, Order[]>();
 
-/** The Hard brain plans only from this seat's fogged view; this is advice, never submitted orders. */
+/** The AI brain plans only from this seat's fogged view; this is advice, never submitted orders. */
 export function advisorOrders(view: PlayerView): Order[] | null {
   const cached = advisorPlans.get(view);
   if (cached) return cached;

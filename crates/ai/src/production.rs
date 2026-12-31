@@ -11969,7 +11969,7 @@ mod coastal_fish_tests {
         assert_eq!(
             normal_on - easy_on,
             1200,
-            "Normal Sparta should get +1200 strategic Mine bonus over Easy (hard={normal_on}, normal={easy_on}, imp={:?}, stockpiles={:?})",
+            "Normal Sparta should get +1200 strategic Mine bonus over Easy (normal={normal_on}, easy={easy_on}, imp={:?}, stockpiles={:?})",
             mine_opt.improvement,
             view.stockpiles
         );

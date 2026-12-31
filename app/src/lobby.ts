@@ -25,7 +25,7 @@ export interface Slot {
   /** 0-based; shown as "Team n+1". Same team = permanent alliance, shared vision and victory. */
   team: number;
   difficulty: AiDifficulty;
-  /** Training: a Hard AI whose battles are searched (the core's Hard with `search`). */
+  /** Training: a Normal AI whose battles are searched (stored as 'Hard' with `search`). */
   search?: boolean;
 }
 
@@ -53,19 +53,21 @@ export const MIN_SEATS = 2;
 /** Plain-language summary of Provinces (Beta). */
 export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
 /**
- * A level a seat can be recorded with. Players are offered `Easy`, `Normal` and `Hard`, named by `LEVEL_LABEL`.
+ * A level a seat can be recorded with, under its stored name (see `AiDifficulty`). Players are offered three,
+ * named by `LEVEL_LABEL`.
  */
 export type AiLevel = AiDifficulty | 'Training';
 /** The levels every build offers. All three plan from the seat's own view of the map. */
 export const PLAYER_LEVELS: readonly AiLevel[] = ['Easy', 'Normal', 'Hard'];
 /**
- * How a level is named on screen: one step gentler than its id. The ids stay as they are in saves, uploaded
- * games, online rooms and the simulator.
+ * What each stored level name is called on screen, everywhere else in the code and in the docs: 'Hard' is Normal,
+ * 'Normal' is Easy, 'Easy' is Very Easy. The stored names stay in saves, uploaded games and online rooms.
+ * In this app a quoted 'Hard', 'Normal' or 'Easy' is a stored name; a level named in a comment is the one on screen.
  */
 export const LEVEL_LABEL: Record<AiLevel, string> = { Easy: 'Very Easy', Normal: 'Easy', Hard: 'Normal', Training: 'Training' };
 
 /**
- * Training (the core's Hard with `search`) is a research tool: its battle study reads the true
+ * Training (stored as 'Hard' with `search`) is a research tool: its battle study reads the true
  * state, including units the seat cannot see, so it is not a level players are offered. A
  * development build offers it with `?training=1` in the URL (remembered in this browser under
  * `legatum.dev.training`; `?training=0` forgets it). A production build never does.
@@ -84,7 +86,7 @@ export function trainingSwitch(dev: boolean, search: string, storage: Pick<Stora
 const storage = () => { try { return globalThis.localStorage; } catch { return null; } };
 export const trainingOffered = (): boolean => trainingSwitch(import.meta.env?.DEV === true, globalThis.location?.search ?? '', storage());
 
-/** What the AI-level controls offer: Easy, Normal and Hard, plus Training behind the developer switch. */
+/** What the AI-level controls offer: Very Easy, Easy and Normal, plus Training behind the developer switch. */
 export function levelsFor(training: boolean): AiLevel[] {
   return training ? [...PLAYER_LEVELS, 'Training'] : [...PLAYER_LEVELS];
 }
@@ -94,7 +96,7 @@ export const LOBBY_DIFFICULTY_KEY = 'legatum.lobby.difficulty';
 
 interface DifficultyPreference { level: AiLevel }
 const isLevel = (value: unknown): value is AiLevel => offeredLevels().includes(value as AiLevel);
-/** A stored Training (or older `HardSearch`) reads as Hard unless the dev switch is on; older `HardExperimental` reads as Hard. */
+/** A stored Training (or older `HardSearch`) reads as Normal (stored 'Hard') unless the dev switch is on; older `HardExperimental` reads as Normal. */
 const storedLevel = (value: unknown): unknown => {
   if (value === 'HardExperimental') return 'Hard';
   if (value === 'HardSearch' || value === 'Training') return trainingOffered() ? 'Training' : 'Hard';
@@ -128,8 +130,8 @@ export const DIFFICULTY_INFO: Record<AiLevel, string> = {
 };
 
 /**
- * The level a seat or the lobby default is set to. Training only counts on top of Hard, and only
- * with the developer switch: without it a lobby that says Training (a saved or online room) is Hard.
+ * The level a seat or the lobby default is set to. Training only counts on top of Normal (stored 'Hard'), and only
+ * with the developer switch: without it a lobby that says Training (a saved or online room) is Normal.
  */
 export function levelOf(s: { difficulty: AiDifficulty; search?: boolean }, training = trainingOffered()): AiLevel {
   if (training && s.difficulty === 'Hard' && s.search) return 'Training';

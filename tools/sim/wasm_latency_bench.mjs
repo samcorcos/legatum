@@ -166,11 +166,14 @@ export function phaseForTurn(turn) {
   return null;
 }
 
+/** Setups, `--difficulty` and saves use the stored level names; the reports print the names on screen. */
+const LEVEL_NAMES = { Easy: 'Very Easy', Normal: 'Easy', Hard: 'Normal' };
+
 /**
  * Honest baseline & challenger labeling.
- * - Default Hard (no `--search-spec`) runs the WASM bundle's default Hard (`SearchConfig::live_hard()`
+ * - Default Normal (no `--search-spec`) runs the WASM bundle's default Normal (`SearchConfig::live_normal()`
  *   on verified builds from this commit).
- * - Explicit `--search-spec live` runs the same Live Hard baseline without mislabeling it as a
+ * - Explicit `--search-spec live` runs the same Live Normal baseline without mislabeling it as a
  *   challenger; any other `--search-spec <spec>` (e.g. `fast`, `k=0,jt,jtd=3,jta,vf,wp`) applies a
  *   live `SearchConfig` override via `Game.set_hard_search_spec(spec)` before Turn 1.
  */
@@ -181,22 +184,22 @@ export function profileMetadataForDifficulty(difficulty, searchSpec = null) {
       if (spec.toLowerCase() === 'live') {
         return {
           profileKind: 'live_hard_baseline_explicit',
-          profileLabel: `Live Hard baseline (${spec})`,
+          profileLabel: `Live Normal baseline (${spec})`,
         };
       }
       return {
         profileKind: 'live_search_challenger',
-        profileLabel: `Hard search challenger (${spec})`,
+        profileLabel: `Normal search challenger (${spec})`,
       };
     }
     return {
       profileKind: 'shipped_hard_baseline',
-      profileLabel: 'Shipped Hard baseline',
+      profileLabel: 'Shipped Normal baseline',
     };
   }
   return {
     profileKind: `shipped_${String(difficulty).toLowerCase()}`,
-    profileLabel: `Shipped ${difficulty} (non-gating)`,
+    profileLabel: `Shipped ${LEVEL_NAMES[difficulty] ?? difficulty} (non-gating)`,
   };
 }
 
@@ -327,7 +330,7 @@ export function evaluateG4Gate(phaseStats, thresholdMs = DEFAULT_G4_THRESHOLD_MS
     configOffSpecReasons.push('deals is OFF (G4 requires deals=true)');
   }
   if (difficulty !== 'Hard') {
-    configOffSpecReasons.push(`difficulty is ${difficulty} (G4 requires Hard)`);
+    configOffSpecReasons.push(`difficulty is ${difficulty} (G4 requires Hard, the stored name of Normal)`);
   }
   if (!(typeof players === 'number' && players >= 6)) {
     configOffSpecReasons.push(`players is ${players} (G4 requires >= 6)`);
@@ -589,7 +592,7 @@ export function assertSafeSeedRange(startSeed, seeds) {
  * Build a deterministic `GameSetup` JSON payload for `legatum_wasm.Game`.
  * Uses all 13 factions rotated deterministically by seed (up to MAX_PLAYERS=8 per
  * `crates/core/src/validation.rs`), deals ON by default, barbarians ON by default,
- * and Hard (`difficulty: "Hard"`, `search: false`; shipped Hard by default, or an
+ * and Normal (`difficulty: "Hard"`, `search: false`; shipped Normal by default, or an
  * opt-in challenger via `Game.set_hard_search_spec(...)` when `--search-spec` is set).
  */
 export function buildGameSetup({
@@ -606,7 +609,7 @@ export function buildGameSetup({
     throw new RangeError(`players must be an integer in [2, ${MAX_PLAYERS}], got ${players}`);
   }
   if (!VALID_DIFFICULTIES.has(difficulty)) {
-    throw new RangeError(`difficulty must be Easy, Normal, or Hard, got ${difficulty}`);
+    throw new RangeError(`difficulty must be Easy, Normal, or Hard (the stored names), got ${difficulty}`);
   }
   const dims = defaultMapDimensions(players);
   const mapWidth = width ?? dims.width;
@@ -770,7 +773,7 @@ export function parseArgs(argv) {
       case '--difficulty': {
         const val = readVal();
         if (!VALID_DIFFICULTIES.has(val)) {
-          throw new Error(`--difficulty must be Easy, Normal, or Hard, got ${val}`);
+          throw new Error(`--difficulty must be Easy, Normal, or Hard (the stored names), got ${val}`);
         }
         opts.difficulty = val;
         break;
@@ -855,9 +858,9 @@ export function usageText() {
     `  --max-turns <n>           Maximum turns per game (default: ${DEFAULT_MAX_TURNS})`,
     `  --seeds <n>               Number of consecutive seeds per lobby size (default: ${DEFAULT_SEEDS})`,
     `  --start-seed <n>          First seed (default: ${DEFAULT_START_SEED})`,
-    '  --difficulty <level>      AI difficulty: Easy | Normal | Hard (default: Hard; !=Hard -> NON_GATING)',
-    '  --search-spec <spec>      Optional SearchConfig spec override for Hard AI seats (e.g.',
-    '                            "k=0,jt,jtd=2,vf,wp"; omit = shipped Hard baseline)',
+    '  --difficulty <level>      Stored AI level: Easy | Normal | Hard (default: Hard, Normal on screen; !=Hard -> NON_GATING)',
+    '  --search-spec <spec>      Optional SearchConfig spec override for Normal AI seats (e.g.',
+    '                            "k=0,jt,jtd=2,vf,wp"; omit = shipped Normal baseline)',
     '  --all-ai-seats            Make all N seats AI (default: N-1 AI seats + 1 active stand-in seat)',
     '  --no-deals                Disable diplomacy deals (default: deals ON; off-spec -> NON_GATING)',
     '  --no-barbarians           Disable barbarians (default: barbarians ON)',
@@ -1493,12 +1496,12 @@ export function formatSummaryTable(report) {
     );
   } else if (config.difficulty === 'Hard') {
     const hardDetail = environment.buildVerified
-      ? 'default WASM Hard SearchConfig::live_hard()'
-      : 'default WASM Hard [unverified build]';
+      ? 'default WASM Normal SearchConfig::live_normal()'
+      : 'default WASM Normal [unverified build]';
     lines.push(`Baseline: ${profileLabel} (profileKind=${profileKind}; ${hardDetail})`);
   } else {
     lines.push(
-      `Baseline: ${profileLabel} (profileKind=${profileKind}; scripted ${config.difficulty} AI)`,
+      `Baseline: ${profileLabel} (profileKind=${profileKind}; scripted ${LEVEL_NAMES[config.difficulty] ?? config.difficulty} AI)`,
     );
   }
   const searchSpecConfigSuffix = searchSpec ? ` | searchSpec=${searchSpec}` : '';

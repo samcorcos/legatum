@@ -623,10 +623,11 @@ mod tests {
         let view1 = game.view_json(1).unwrap();
         assert_ne!(view0, view1);
 
-        let req = r#"{"m":"reach_all"}"#;
+        let req = r#"{"m":"report_lines","turns":[]}"#;
         let first = client_call(&view0, req).unwrap();
         // Second call with identical JSON hits LAST_VIEW and returns the same answer.
         let second = client_call(&view0, req).unwrap();
+        assert_eq!(first, "[]");
         assert_eq!(first, second);
         LAST_VIEW.with(|slot| {
             let guard = slot.borrow();
@@ -634,6 +635,7 @@ mod tests {
                 guard.as_ref().map(|(j, _)| j.as_str()),
                 Some(view0.as_str())
             );
+            assert_eq!(guard.as_ref().unwrap().1.me.0, 0);
         });
 
         // Invalid JSON must return Err and must not silently serve the cached view.
@@ -641,13 +643,14 @@ mod tests {
 
         // Switching to a different view invalidates and replaces the cached entry.
         let other = client_call(&view1, req).unwrap();
-        assert_ne!(first, other);
+        assert_eq!(other, "[]");
         LAST_VIEW.with(|slot| {
             let guard = slot.borrow();
             assert_eq!(
                 guard.as_ref().map(|(j, _)| j.as_str()),
                 Some(view1.as_str())
             );
+            assert_eq!(guard.as_ref().unwrap().1.me.0, 1);
         });
     }
 }

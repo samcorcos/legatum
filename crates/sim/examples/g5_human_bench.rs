@@ -368,6 +368,7 @@ struct PositionMeta {
     defender_gold: i32,
     player_count: usize,
     hash_mismatches: usize,
+    #[serde(rename = "non_hard_ai_seats")]
     non_normal_ai_seats: usize,
     warmup_ai_seat_turns: u32,
     warmup_ai_order_mismatches: u32,
@@ -385,7 +386,9 @@ struct ExtractedPosition {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 struct WarmupAudit {
+    #[serde(rename = "tapes_with_non_hard_ai")]
     tapes_with_non_normal_ai: usize,
+    #[serde(rename = "total_non_hard_ai_seats")]
     total_non_normal_ai_seats: usize,
     total_ai_seat_turns: u64,
     total_ai_order_mismatches: u64,

@@ -1,5 +1,5 @@
 // Supported defence in the advisor (ui/advisorTips.ts supportTip, defenderTip): the support tip at a city three enemy
-// Spearmen can strike, with a Spearman beside it, from the Hard plan; and the second-defender tip when only the garrison holds.
+// Spearmen can strike, with a Spearman beside it, from the AI's plan; and the second-defender tip when only the garrison holds.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { openGame } from '../autosave';
@@ -46,11 +46,11 @@ async function siege(page: Page, alone: boolean, rich = false) {
     if (!alone) v.units.push(unit(9002, v.me, at(3)));
     const enemy = alone ? [at(0, 2), at(1, 2)] : [at(0), at(1), at(5)];
     enemy.forEach((p, i) => v.units.push(unit(9100 + i, rival.id, p)));
-    // Hard answers a lone garrison with an Archer when it can; this staging is the melee case.
+    // The AI answers a lone garrison with an Archer when it can; this staging is the melee case.
     if (alone) {
       city.detail = city.detail && { ...city.detail, options: city.detail.options.filter((o) => o.item.kind !== 'Unit' || o.item.unit !== 'Archer') };
     }
-    // Enough Gold that the Hard plan buys the defender instead of building it.
+    // Enough Gold that the AI's plan buys the defender instead of building it.
     if (rich) {
       v.economy.gold = 600;
       city.detail = city.detail && { ...city.detail, options: city.detail.options.map((o) => (o.buy_cost != null ? { ...o, buy_block: undefined, buy_blocker: null } : o)) };

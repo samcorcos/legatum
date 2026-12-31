@@ -247,9 +247,12 @@ def levy_head(level, sheet):
     return out
 
 
-def levy(man, level, sheet):
+def levy(man, level, sheet, close=None):
     legs = F.legs(level, sheet.patch('leg', 130, 210, F.leg_paint), sheet.patch('foot', 84, 150, sandal((116, 68, 40))))
-    plain = [*legs, *levy_head(level, sheet), F.neck(level, sheet.patch('neck', 90, 60, lambda u, v: tone(F.SKIN, .98 - .1 * v - .3 * bump(v, .1, .2) + .16 * (noise(3, u.shape, (6, 8)) - .5) + .1 * bump(np.abs(u - .5), .06, .02) * smooth(v, .3, .8))))]
+    if close is not None:
+        legs.extend(close.sandals(sheet))
+    head = levy_head(level, sheet) if close is None else close.head(sheet)
+    plain = [*legs, *head, F.neck(level, sheet.patch('neck', 90, 60, lambda u, v: tone(F.SKIN, .98 - .1 * v - .3 * bump(v, .1, .2) + .16 * (noise(3, u.shape, (6, 8)) - .5) + .1 * bump(np.abs(u - .5), .06, .02) * smooth(v, .3, .8))))]
     linen = (218, 203, 172)
 
     def tunic(u, v):
@@ -269,36 +272,55 @@ def levy(man, level, sheet):
     rows = [(13.5, 2.05, 1.5, 1.95), (13.25, 2.9, 1.9, 2.3), (12.6, 4.35, 2.35, 2.6), (11.2, 5.2, 2.8, 2.85), (9.4, 5.0, 3.15, 3.05), (7.2, 4.6, 3.2, 2.95), (5.2, 4.45, 3.15, 2.95),
             (3.9, 4.75, 3.5, 3.3), (3.1, 4.7, 3.5, 3.3), (2.7, 4.0, 2.9, 2.75)]
     rows = rows if level == 0 else [rows[i] for i in ((0, 2, 3, 5, 7, 9) if level == 1 else (0, 2, 4, 9))]
-    plain.append(garment(rows, level, box, on_trunk, (24, 14, 8)))
+    plain.append(garment(rows, level, box, on_trunk, (24, 14, 8)) if close is None else close.drape(rows, box, False))
+    if close is not None:
+        plain.append(close.collar(sheet))
     if level < 2:  # The lining at the neck.
         P = around([(13.5, 2.05, 1.5, 1.95), (12.9, 1.75, 1.3, 1.7)], pick(level, 24, 14, 8))
         plain.append(grid(P, box, on_trunk(P), vs=np.array([.0, .02]), inside=HIPS + [0, 0, 13.2], inward=True))
     skirt = [(2.9, 3.95, 2.85, 2.7), (1.4, 4.75, 3.45, 3.4), (-1.5, 5.2, 3.75, 3.8), (-4.6, 5.55, 4.1, 4.1), (-7.3, 5.75, 4.35, 4.35)]
     skirt = skirt if level == 0 else skirt[::2]
     linen_low = sheet.patch('skirt', 300, 120, cloth(linen, 13, 44, 1., hem=(.955, .03), trim=MADDER))
-    plain.append(garment(skirt, level, linen_low, hanging, (52, 20, 10), 13, .2))
-    lined(plain, skirt, level, linen_low, (26, 12, 8), 1.6)
+    plain.append(garment(skirt, level, linen_low, hanging, (52, 20, 10), 13, .2) if close is None else close.drape(skirt, linen_low, True))
+    # The close linen has deeper pleats. Keep its lining inside the troughs.
+    hem = skirt if close is None else [(-7.3, 5.27, 3.87, 3.87)]
+    lined(plain, hem, level, linen_low, (26, 12, 8), 1.6)
     belt = sheet.patch('belt', 200, 24, leather(12, (104, 58, 34)))
     P = around([(3.25, 4.15, 3.02, 2.9), (3.15, 4.4, 3.28, 3.12), (2.35, 4.45, 3.3, 3.15), (2.2, 4.15, 3.02, 2.9)] if level < 2 else [(3.2, 4.4, 3.28, 3.1), (2.2, 4.45, 3.3, 3.15)], pick(level, 20, 12, 8))
+    if close is not None:
+        P = around([(3.26, 4.19, 3.08, 2.92), (3.13, 4.49, 3.36, 3.2),
+                    (2.31, 4.54, 3.4, 3.24), (2.16, 4.28, 3.12, 3.)], 32)
     plain.append(grid(P, belt, on_trunk(P)))
     if level < 2:  # Its knot, and two ends that hang down.
-        for x0, x1, z in ((.5, .75, -1.9), (.75, 1.55, -1.2)):
+        if close is not None:
+            plain.extend(close.knot(belt))
+        ends = ((.5, .75, -1.9), (.75, 1.55, -1.2)) if close is None else ((.54, .71, .12), (.8, 1.39, .53))
+        for x0, x1, z in ends:
             way = [HIPS + q for q in ([x0, 3.42, 2.7], [(x0 + x1) / 2, 3.95, 1.2], [x1, 4.15, z])]
             plain.append(tube(way, [(.34, .16), (.3, .13), (.34, .1)], 4, belt, {'pelvis': 1.}, look=[0, 1., 0], power=4, start=45))
         plain.append(tube([HIPS + q for q in ([.2, 3.4, 2.75], [.62, 3.75, 2.78], [1.05, 3.4, 2.8])], [.3, .48, .3], 5, belt, {'pelvis': 1.}))
     F.set_up(man, plain)
     limb = []
     for s in 'lr':
-        limb.append(F.arm(man, s, level, sheet.patch('arm', 100, 230, F.arm_paint), start=.42, lean=.93))
-        limb += F.fist(man, s, level, sheet.patch('fist', 130, 80, F.fist_paint), .5)
+        if close is not None:
+            limb.extend(close.arm(man, sheet, s))
+        else:
+            limb.append(F.arm(man, s, level, sheet.patch('arm', 100, 230, F.arm_paint), start=.42, lean=.93))
+            limb += F.fist(man, s, level, sheet.patch('fist', 130, 80, F.fist_paint), .5)
         rows = [(-.4, .5, .5, 1.), (-.18, 1.3, .5, .95), (.08, 1.72, .7, .6), (.36, 1.98, 1.1, .1), (.62, 2.12, 1.6, 0.), (.6, 1.88, 1.5, 0.), (.4, 1.6, .6, 0.)]
         rows = rows if level == 0 else [rows[i] for i in ((0, 2, 4, 6) if level == 1 else (0, 2, 4))]
-        limb.append(sleeve(man, s, level, sheet.patch('sleeve', 160, 80, cloth(linen, 7, 47, .8, hem=(.955, .035), trim=MADDER)), rows, (14, 9, 6), 5, .05))
+        if close is not None:
+            # Keep the turned edge near the cuff. A long rigid lining pierces the
+            # shoulder blend when the upper arm rises for a strike.
+            rows = [(-.4,.5,.5,1.), (-.18,1.17,.48,.95), (.08,1.58,.63,.6),
+                    (.36,1.88,1.04,.1), (.62,2.12,1.6,0.), (.604,1.83,1.36,0.), (.555,1.38,.75,0.)]
+        limb.append(sleeve(man, s, level, sheet.patch('sleeve', 160, 80, cloth(linen, 7, 47, .8, hem=(.955, .035), trim=MADDER)), rows, (14, 9, 6) if close is None else close.sleeve, 5, .05 if close is None else .145))
     # Spear: a leaf-shaped bronze head with a socket, on an ash shaft.
     spear = [(-25.2, .3), (-25., .46), (0, .5), (12.6, .44), (12.7, .56), (15., .46), (16.1, 1.12, .24), (18.2, .8, .18), (20.6, .03, .02)]
     spear = spear if level == 0 else [spear[i] for i in (1, 2, 4, 6, 8)]
-    limb += in_frame(man, WEAPON, [shaft(sheet, 'spear', [(0, (112, 70, 42)), (.02, WOOD), (.826, BRONZE), (.9, (206, 170, 104))], 81, spear, level)])
-    limb += in_frame(man, SHIELD, round_shield(level, sheet, 8.4))
+    limb += in_frame(man, WEAPON, [shaft(sheet, 'spear', [(0, (112, 70, 42)), (.02, WOOD), (.826, BRONZE), (.9, (206, 170, 104))], 81, spear, level)] if close is None else close.spear(sheet))
+    shield = round_shield(level, sheet, 8.4) if close is None else close.shield(sheet)
+    limb += in_frame(man, SHIELD, shield)
     return plain + limb
 
 

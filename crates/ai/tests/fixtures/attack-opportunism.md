@@ -23,7 +23,7 @@ strike units the same turn, shot with the Ranger from T24 and captured Last Brid
 T26. Every one of 50 Hard baselines fortified for about six turns and declared around T28:
 `diplomatic_campaign` refused an optional war without `conquest_ready`'s fixed recipe of two
 ranged and two melee units, so the AI waited for a second Ranger. The tests make the seat a
-Hard AI (as the scenario baselines do) and check the T22 orders, then play every seat with the
+Normal AI (called Hard then, as the scenario baselines do) and check the T22 orders, then play every seat with the
 scripted AI until the capture.
 
 ## rush-defense ("Glass at the Gate"), the Mongols attacker
@@ -36,7 +36,7 @@ revision 2) with T21-T23 replayed from the recorded orders on the archive-compat
 orders for T21 to T29 with the archive's resolved hashes. Master's routes around friends
 (2026-10-03) resolve the same T21-T23 orders differently, so the tests start from T24.
 
-What the Mongols Hard AI (player 2) did, from its own orders and the replayed states:
+What the Mongols Normal AI (player 2, called Hard then) did, from its own orders and the replayed states:
 - T21-T23: Rangers u39/u40 shot Hymnal (23,15) and Soldier u25 assaulted it; Hymnal fell on T23.
   The treasury fell 9, 6, 3, 0: six military units on one city (two spawned by the scenario
   builder) cost 4 Gold a turn.

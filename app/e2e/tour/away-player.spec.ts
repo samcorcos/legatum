@@ -1,4 +1,4 @@
-// Screen tour, an online game with another player away while a Hard AI plays for them: the seat list, the banner and
+// Screen tour, an online game with another player away while an AI plays for them: the seat list, the banner and
 // the advisor. Staged in the store, render only. Run alone with `npx playwright test e2e/tour/away-player`.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
@@ -13,7 +13,7 @@ import { SIZES, loadFixture, shot, showMoment, type GameWindow } from './helpers
 
 type Net = NonNullable<ReturnType<GameWindow['legatum']['getState']>['net']>;
 
-/** Ben is away and a Hard AI plays for them. A closed connection gives its longest reason. */
+/** Ben is away and an AI plays for them. A closed connection gives its longest reason. */
 const stage = (page: Page, conn: 'open' | 'reconnecting' | 'closed' = 'open', { name = 'Ben', host = false, here = false, pausedBy = null as string | null } = {}) => page.evaluate(({ conn, name, host, here, pausedBy, closedReason }) => {
   const store = (window as unknown as GameWindow).legatum, s = store.getState();
   const client = s.client!.kind === 'remote' ? s.client : Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;

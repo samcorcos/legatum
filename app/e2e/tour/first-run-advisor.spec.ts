@@ -146,7 +146,7 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await expect(tech).toBeHidden();
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 
-    // The first Hard unit move teaches the right-click command and its exact destination.
+    // The first unit move in the AI's plan teaches the right-click command and its exact destination.
     let move = false;
     for (let i = 0; i < 12; i++) {
       await expect(card).toBeVisible();
@@ -154,7 +154,7 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
       if ((await card.getAttribute('data-advisor-id')) === 'endTurn') break;
       await card.getByRole('button', { name: 'Not now' }).click();
     }
-    expect(move, 'Hard should recommend a unit move in this opening').toBe(true);
+    expect(move, 'the AI should recommend a unit move in this opening').toBe(true);
     const unitId = Number((await card.getAttribute('data-advisor-id'))!.split(':')[1]);
     await expect(ring).toBeVisible();
     await capture('06-unit-ring');

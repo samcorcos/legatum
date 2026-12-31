@@ -1938,6 +1938,7 @@ impl Game {
     /// untouched. Not persisted by `save` / `from_save` (reloaded saves always run
     /// `SearchConfig::live_normal()` — even if the session was overridden to `fast_normal()` before
     /// saving — and safely refuse mismatched `adopt_planned`).
+    // The name dates from when Normal was called Hard. `tools/sim/wasm_latency_bench.mjs` calls it on older builds too.
     pub fn set_hard_search_spec(&mut self, spec: &str) -> Result<String, BindErr> {
         js(guard(|| self.set_normal_search_spec_inner(spec)))
     }

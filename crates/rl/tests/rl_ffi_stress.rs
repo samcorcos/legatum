@@ -877,7 +877,7 @@ fn vec_env_determinism_reset_seat_mode_refresh_and_rayon_counts() {
         SEAT_MODE_NORMAL_SCRIPTED,
         SEAT_MODE_NORMAL_SCRIPTED,
     ])
-    .expect("set hard scripted");
+    .expect("set scripted Normal seats");
     for _ in 0..4 {
         env.step(None).expect("step with scripted seats");
     }

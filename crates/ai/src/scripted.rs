@@ -2076,7 +2076,7 @@ pub(crate) mod tag {
     pub const SETTLE: u64 = 3;
 }
 
-/// Per-pass memo of hard-defence declaration reach, by rival unit.
+/// Per-pass memo of Normal-defence declaration reach, by rival unit.
 pub(crate) type RouteMemo = RefCell<BTreeMap<UnitId, Rc<Vec<bool>>>>;
 /// Per-pass memo of each city's attacks (`purchase_defense::city_attacks`).
 pub(crate) type AttackMemo =

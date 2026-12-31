@@ -53,7 +53,7 @@ fn standard_normal_duel_holds_are_consistent_and_never_stall() {
         "--players",
         "2",
         "--difficulty",
-        "hard",
+        "normal",
         "--threads",
         "2",
     ]);
