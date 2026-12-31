@@ -831,7 +831,7 @@ def shrine():
     return body, [more]
 
 
-def manor(base, coat, cloth, wing):
+def manor(base, coat, wing):
     """A large house on its own terrace, in the outline of the shrine: a big town has many houses of that size."""
     top, floor = 0.9 - 0.02, 3.1 - SINK
 
@@ -847,7 +847,7 @@ def manor(base, coat, cloth, wing):
 
     roofs = on_roof(0, -0.45, 3.3, 2.6, floor)
 
-    def lived(k, plant):
+    def lived(k, plant, cloth):
         def make(m):
             roofs[k](m)
             side = -wing or 1
@@ -856,7 +856,7 @@ def manor(base, coat, cloth, wing):
             tree(m, side * 1.98, -1.75, 0.5, plant, 0.5, top)
             tree(m, -side * 1.98, -0.3, 0.42, 'bloom', 0.35, top)
         return make
-    return body, [lived(0, 'olive'), lived(2, 'green'), lived(3, 'bloom')]
+    return body, [lived(0, 'olive', 'red'), lived(2, 'green', 'bars'), lived(3, 'bloom', 'gold')]
 
 
 def pen():
@@ -910,10 +910,10 @@ LOTS = {
     'ell-a': ell(0, 2.3), 'ell-b': ell(2, 2.0), 'upper-a': upper(1), 'upper-b': upper(3),
     'thatch-a': straw(3.2, 2.4, 1.4, 1.5, 0), 'thatch-b': straw(2.8, 2.3, 1.3, 1.6, 2, 0.5), 'thatch-c': straw(2.4, 2.2, 1.4, 1.4, 0),
     'hut-a': huts((0, 0, 1.35)), 'hut-b': huts((-0.85, 0, 1.0), (1.1, 0.2, 0.75)), 'granaries': granaries(),
-    'shrine~b': manor('mud', 1, 'red', 1), 'shrine~c': manor('warm', 0, 'bars', -1), 'shrine~d': manor('mud', 3, 'gold', 0), 'shrine~e': manor('warm', 2, 'blue', -1),
+    'shrine~b': manor('mud', 1, 1), 'shrine~c': manor('warm', 0, -1), 'shrine~d': manor('mud', 3, 0), 'shrine~e': manor('warm', 2, -1),
     'flat-a~b': flat(3.0, 2.5, 2.1, 1, front='blue'), 'flat-a~c': flat(3.0, 2.5, 2.1, 2, SIDE, 'gold'), 'flat-a~d': flat(3.0, 2.5, 2.1, 3, front='red'),
     'pen': pen(), 'plot-a': plot(), 'plot-b': plot(('green', 'crop', 'bloom')),
-    **{f'olive-{k}': one(lambda m, r=r: tree(m, 0, 0, r, 'olive', 0.3 + 0.2 * r)) for k, r in enumerate((0.75, 0.6, 0.7, 0.5, 0.66))},
+    **{f'olive-{k}': one(lambda m, r=r: tree(m, 0, 0, r, 'olive', 0.3 + 0.2 * r)) for k, r in enumerate((0.72, 0.58, 0.72, 0.58, 0.72))},
     **{f'date-{k}': one(lambda m: palm(m, 0, 0)) for k in range(4)}, 'well': well(),
 }
 

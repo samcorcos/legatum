@@ -69,6 +69,7 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
     clear = {'exact': True} if paint.mode == 'RGBA' else {}
     paint = paint if clear else paint.convert('RGB')
     files, listed = {'mesh.v': bytearray(), 'mesh.i': bytearray(), **(beside or {})}, {}
+    kept = {}  # Models that are the same to the last byte share one mesh.
     if poses is not None:
         poses = np.asarray(poses, '<f4')
         check(poses.ndim == 4 and poses.shape[2:] == (3, 4) and np.isfinite(poses).all(), 'poses are not rows of 3 by 4')
@@ -83,12 +84,15 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
         rows = []
         for level in levels:
             v, i, corner_count, index_count = corners(name, level)
-            rows.append({'corners': [len(files['mesh.v']) // 24, corner_count],
-                         'indices': [len(files['mesh.i']) // 2, index_count]})
-            files['mesh.v'] += v
-            files['mesh.i'] += i
-            if 'skin.v' in files:
-                files['skin.v'] += skin(name, level, poses.shape[1])
+            held = skin(name, level, poses.shape[1]) if 'skin.v' in files else b''
+            if (v, i, held) not in kept:
+                kept[v, i, held] = {'corners': [len(files['mesh.v']) // 24, corner_count],
+                                    'indices': [len(files['mesh.i']) // 2, index_count]}
+                files['mesh.v'] += v
+                files['mesh.i'] += i
+                if held:
+                    files['skin.v'] += held
+            rows.append(dict(kept[v, i, held]))
         check(all(a['indices'][1] > b['indices'][1] for a, b in zip(rows, rows[1:])), f'{name}: finest level first')
         every = np.concatenate([np.asarray(level['pos'], float) for level in levels])
         listed[name] = {

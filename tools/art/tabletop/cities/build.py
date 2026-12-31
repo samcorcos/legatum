@@ -58,7 +58,8 @@ def close_model(job):
     art = importlib.import_module(age)
     from close_kit import Mesh as Fine
     make, kind = art.MODELS[name], art.Ring if name in ('wall', 'gate') else Fine
-    mesh = kind(art.PAINT, np.random.default_rng([dice, 11]))
+    # The same dressing of two houses comes out the same, and `pack` keeps it once.
+    mesh = kind(art.PAINT, np.random.default_rng([ord(name[-1]) if '+' in name else dice, 11]))
     make(mesh)
     return name, mesh.level()
 

@@ -77,21 +77,40 @@ class Mesh:
         n = n / np.linalg.norm(n)
         turned = n @ np.array(out, float) < 0
         n = -n if turned else n
+        if n[2] < -0.94:
+            return  # The view is always from above.
         first = len(self.pos)
         if uvs is None:
             uvs = self.lay(P, n, paint)
             if len(P) == 4 and n[2] > 0.95 and min(np.linalg.norm(P[1] - P[0]), np.linalg.norm(P[2] - P[1])) > 3 * RIM:
                 return self.floor(P, n, paint, np.array(uvs), shade)
         N = np.repeat(n[None], len(P), 0) if normals is None else np.array(normals, float)
+        self.add(P, N, uvs, paint, shade)
+        for b in range(1, len(P) - 1):
+            # x east, y south, z up is left-handed, so this is counter-clockwise from outside only when the sum points in.
+            self.tris.append((first, first + b, first + b + 1) if turned else (first, first + b + 1, first + b))
+
+    def add(self, P, N, uvs, paint, shade):
         for k in range(len(P)):
             self.pos.append(P[k])
             self.normal.append(N[k] / np.linalg.norm(N[k]))
             self.uv.append(self.paint.uv(paint, *uvs[k]))
             self.shade.append(shade[k] if np.ndim(shade) else shade)
             self.least.append(0.5 if paint in self.paint.leaves else 0.08)
-        for b in range(1, len(P) - 1):
-            # x east, y south, z up is left-handed, so this is counter-clockwise from outside only when the sum points in.
-            self.tris.append((first, first + b, first + b + 1) if turned else (first, first + b + 1, first + b))
+
+    def sheet(self, rows, normals, uvs, paint, shade=1.0):
+        """A curved skin of rows of corners, each shared by the faces round it. Faces without a size are left out."""
+        first, wide = len(self.pos), len(rows[0])
+        P, N = np.array(rows, float).reshape(-1, 3), np.array(normals, float).reshape(-1, 3)
+        self.add(P, N, np.array(uvs, float).reshape(-1, 2), paint, np.array(shade).reshape(-1) if np.ndim(shade) else shade)
+        for i in range(len(rows) - 1):
+            for k in range(wide - 1):
+                a, b, c, d = i * wide + k, i * wide + k + 1, (i + 1) * wide + k + 1, (i + 1) * wide + k
+                for x, y, z in ((a, b, c), (a, c, d)):
+                    way = np.cross(P[y] - P[x], P[z] - P[x])
+                    if np.linalg.norm(way) > 1e-9:
+                        # Turned as in `face`.
+                        self.tris.append((first + x, first + y, first + z) if way @ (N[x] + N[y] + N[z]) < 0 else (first + x, first + z, first + y))
 
     def floor(self, P, n, paint, uvs, shade):
         """A wide floor, with a second ring of corners in from its edge: those in the angle of two walls are dark, and alone they
@@ -99,9 +118,9 @@ class Mesh:
         middle = P.mean(0)
         share = np.array([1 - RIM * 1.4 / np.linalg.norm(p - middle) for p in P])[:, None]
         Q, V = middle + (P - middle) * share, uvs.mean(0) + (uvs - uvs.mean(0)) * share
-        for k in range(4):
-            j = (k + 1) % 4
-            self.face([P[k], P[j], Q[j], Q[k]], n, paint, uvs=[uvs[k], uvs[j], V[j], V[k]], shade=shade)
+        ring = [0, 1, 2, 3, 0]
+        shade = np.broadcast_to(shade, 4)
+        self.sheet([P[ring], Q[ring]], [n] * 10, [uvs[ring], V[ring]], paint, [shade[ring]] * 2)
         self.face(Q, n, paint, uvs=V, shade=shade)
 
     def lay(self, P, n, paint):
@@ -125,9 +144,8 @@ class Mesh:
         return q * np.minimum(1, (TILE - 8) / np.maximum(q.max(0), 1)) + 4 + self.dice.random(2) * room
 
     def both(self, points, out, paint, **more):
-        """A thin sheet, seen from either side."""
+        """A thin sheet, seen from either side. One face does, as the board draws both sides of each."""
         self.face(points, out, paint, **more)
-        self.face(points, -np.array(out, float), paint, **more)
 
     # ---- blocks
 
@@ -171,16 +189,16 @@ class Mesh:
         dent = 1 + wave * (self.dice.random(sides) - 0.5)
         at = lambda k, r, z: (x + ring[k % sides][0] * r * dent[k % sides], y + ring[k % sides][1] * r * dent[k % sides], z)
         for (z0, r0), (z1, r1) in zip(profile, profile[1:]):
-            for k in range(sides):
-                m, n = ring[k], ring[(k + 1) % sides]
-                N = lambda c: (c[0] * max(abs(z1 - z0), 1e-3), c[1] * max(abs(z1 - z0), 1e-3), r0 - r1)
-                quad = [at(k, r0, z0), at(k + 1, r0, z0), at(k + 1, r1, z1), at(k, r1, z1)]
-                if r1 < 1e-3:
-                    self.face(quad[:3], (m[0] + n[0], m[1] + n[1], r0 - r1), paint, [N(m), N(n), N((m[0] + n[0], m[1] + n[1]))])
-                elif r0 < 1e-3:
-                    self.face([quad[0], quad[2], quad[3]], (m[0] + n[0], m[1] + n[1], r0 - r1), paint)
-                else:
-                    self.face(quad, (m[0] + n[0], m[1] + n[1], (r0 - r1) * 2), paint, [N(m), N(n), N(n), N(m)])
+            rows = [[at(k, r, z) for k in range(sides + 1)] for r, z in ((r0, z0), (r1, z1))]
+            way = [(*np.array(ring[k % sides]) * max(abs(z1 - z0), 1e-3), r0 - r1) for k in range(sides + 1)]
+            long, high = math.tau * max(r0, r1), math.hypot(z1 - z0, r1 - r0)
+            if self.paint.world(paint):
+                fit = min(SCALE, (TILE - 8) / max(long, high))
+                x0, y0 = 4 + self.dice.random(2) * np.maximum(TILE - 8 - np.array((long, high)) * fit, 0)
+                long, high = long * fit, high * fit
+            else:
+                x0, y0, long, high = 0, 0, 1, 1
+            self.sheet(rows, [way, way], [[(x0 + long * k / sides, y0 + high * v) for k in range(sides + 1)] for v in (1, 0)], paint)
         z, r = profile[-1]
         if cap and r > 0.03:
             self.face([at(k, r, z) for k in range(sides)], (0, 0, 1), paint)
@@ -188,7 +206,8 @@ class Mesh:
     def blob(self, x, y, z, r, paint, high=0.85, rough=0.3, rows=4, sides=7):
         """A tuft of leaves: an uneven ball, darker below."""
         turn = self.dice.random() * math.tau
-        rings = []
+        rows_, ways, uvs, dim = [], [], [], []
+        u, v = self.dice.random(2) * 0.4
         for i in range(rows + 1):
             t = i / rows * math.pi
             row = []
@@ -196,21 +215,14 @@ class Mesh:
                 a = turn + (k + 0.5 * (i % 2)) / sides * math.tau
                 own = r * (1 + rough * (self.dice.random() - 0.5) * (0 < i < rows))
                 way = np.array((math.sin(t) * math.cos(a), math.sin(t) * math.sin(a), -math.cos(t)))
-                row.append(((x, y, z) + way * own * (1, 1, high), way))
-            rings.append(row)
-        dim = lambda way: 0.5 + 0.5 * min(1, max(0, way[2] * 0.62 + 0.6))
-        for i in range(rows):
-            for k in range(sides):
-                j = (k + 1) % sides
-                shift = i % 2
-                a, b, c, d = rings[i][k], rings[i][j], rings[i + 1][(k + shift) % sides], rings[i + 1][(j + shift) % sides]
-                for tri in ((a, b, c), (b, d, c)):
-                    if (i == 0 and tri[0][1][2] == tri[1][1][2] == -1) or (i == rows - 1 and tri[1][1][2] == tri[2][1][2] == 1):
-                        continue
-                    way = sum(t[1] for t in tri)
-                    u, v = self.dice.random(2) * 0.55
-                    self.face([t[0] for t in tri], way, paint, [t[1] + way * 0.35 for t in tri],
-                              [(u, v), (u + 0.42, v), (u + 0.21, v + 0.42)], [dim(t[1]) for t in tri])
+                # Leaves lie every way, so no two corners take the light alike.
+                row.append(((x, y, z) + way * own * (1, 1, high), way + 0.9 * (self.dice.random(3) - 0.5)))
+            row.append(row[0])
+            rows_.append([p for p, _ in row])
+            ways.append([n for _, n in row])
+            uvs.append([(u + 0.6 * k / sides, v + 0.6 * i / rows) for k in range(sides + 1)])
+            dim.append([0.5 + 0.5 * min(1, max(0, 0.6 - 0.62 * math.cos(t)))] * (sides + 1))
+        self.sheet(rows_, ways, uvs, paint, dim)
 
     # ---- done
 
