@@ -975,22 +975,23 @@ fn a_barbarian_tells_a_guest_the_ai_level_only_where_its_strength_does() {
     assert_eq!(handicap(Easy, UnitKind::Spearman), 20, "on its card");
 }
 
-/// An unmet empire that leads by enough can have War declared on it, and the plate then gives its conquest points.
+/// Its city is in sight, so War can be declared on it, but no screen gives its conquest points.
 #[test]
-fn a_guest_is_not_told_when_an_unmet_empires_conquests_are_forgotten() {
-    let with = |turn| {
+fn a_guest_is_not_told_the_conquest_points_of_an_unmet_empire() {
+    let with = |points| {
         let mut s = two_grey_cities(2, 3);
         s.turn = 40;
         let conquests = &mut s.diplomacy.as_mut().unwrap().limited.conquests;
-        conquests.push(Conquest::plain(TeamId(2), turn, 400));
+        conquests.push(Conquest::plain(TeamId(2), 39, points));
         s
     };
-    let (old, new) = (with(21), with(39));
-    assert_ne!(player_view(&old, ME), player_view(&new, ME));
-    let v = sent(&old, &[]);
-    assert_eq!(v, sent(&new, &[]));
-    let shown = &v.diplomacy.limited.as_ref().unwrap().conquests;
-    assert_eq!((shown[0].team, shown[0].points), (TeamId(2), 400));
+    let (few, more) = (with(400), with(800));
+    assert_ne!(player_view(&few, ME), player_view(&more, ME));
+    for declared in [&[][..], &[TeamId(2)]] {
+        let v = sent(&few, declared);
+        assert_eq!(v, sent(&more, declared));
+        assert!(v.diplomacy.limited.unwrap().conquests.is_empty());
+    }
 }
 
 /// Our conquests are weighed against the empires we know, so only those are compared (#4506).

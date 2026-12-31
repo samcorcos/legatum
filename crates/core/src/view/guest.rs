@@ -316,12 +316,8 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
         }
     }
     if let Some(l) = &mut d.limited {
-        l.conquests
-            .retain(|c| !hidden.contains(&c.team) || reachable.contains(&c.team));
-        // When they are forgotten is on no screen.
-        for c in l.conquests.iter_mut().filter(|c| hidden.contains(&c.team)) {
-            (c.at_signing, c.at_answer) = (c.points, c.points);
-        }
+        // Only Diplomacy gives them, which leaves an unmet empire out. The coalition strip's figure is the pact's.
+        l.conquests.retain(|c| !hidden.contains(&c.team));
     }
 
     // An empire that founded, lost or is locked out of a city, or whose mark or Great Work stands on another's land, is
