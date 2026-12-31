@@ -110,8 +110,9 @@ impl Planner<'_> {
         })
     }
 
-    /// Hard, before any contact: a rush-capable rival (public faction rules)
-    /// that we haven't yet placed beyond striking range makes the capital a border city, so
+    /// Hard, before any contact: a likely rusher among the empires we have not met
+    /// (`rush_prior_percent`), or a rush-capable rival (public faction rules) we have met and
+    /// haven't yet placed beyond striking range, makes the capital a border city, so
     /// the Walls tech, a shooter and Walls come before the second Settler (playtest proxy:
     /// a Mongols conqueror declared on turns 12-35 and Hard's first Walls came on 34-59).
     /// Once its cities are known, only our cities within 12 of them stay on the list.
@@ -147,24 +148,31 @@ impl Planner<'_> {
                 return true;
             }
         }
+        let capital = self.ctx.capital().is_some_and(|cap| cap.pos == pos);
+        // Gene `rush_prior_turn`: through the rush window the capital is guarded in a lobby of
+        // any size (AI Sparta took 9% of seats out before turn 50, 98% of them with no Walls;
+        // issue 844 review). A small lobby, where every rival is a neighbour, always is.
+        let guarded =
+            capital && (v.players.len() <= 4 || v.turn < self.decisions.rush_prior_turn as u32);
+        // An empire we have not met may be a rusher. We don't know its people, only how likely that is.
+        if guarded && crate::opponents::unmet_rusher_percent(v) >= self.decisions.rush_prior_percent
+        {
+            return true;
+        }
         v.players.iter().any(|p| {
-            p.alive && !v.same_team(v.me, p.id) && crate::opponents::rush_capable(p.faction) && {
-                let known: Vec<_> = v.cities.iter().filter(|c| c.owner == p.id).collect();
-                let capital = self.ctx.capital().is_some_and(|cap| cap.pos == pos);
-                // Gene `rush_prior_turn`: through the rush window the capital is guarded in a
-                // lobby of any size (AI Sparta took 9% of seats out before turn 50, 98% of them
-                // with no Walls; issue 844 review).
-                let window = v.turn < self.decisions.rush_prior_turn as u32;
-                if known.is_empty() {
-                    // Unplaced: only the capital, and only in a small lobby where every
-                    // rival is a neighbour (or through the rush window).
-                    (v.players.len() <= 4 || window) && capital
-                } else {
-                    known
-                        .iter()
-                        .any(|c| c.pos.distance(pos) <= self.decisions.rival_radius)
+            p.alive
+                && !p.unmet
+                && !v.same_team(v.me, p.id)
+                && crate::opponents::rush_capable(p.faction)
+                && {
+                    let mut known = v.cities.iter().filter(|c| c.owner == p.id).peekable();
+                    // Met but unplaced: only the capital is guarded.
+                    if known.peek().is_none() {
+                        guarded
+                    } else {
+                        known.any(|c| c.pos.distance(pos) <= self.decisions.rival_radius)
+                    }
                 }
-            }
         })
     }
 

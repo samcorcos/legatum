@@ -22,8 +22,13 @@ import { cancelFeedback, useCombatFx } from '../feel';
 import { knownLegalSite, settlementSite } from '../settlement';
 import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
-import { buildCombatPlan } from './combatFx';
+import { buildCombatPlan, captureTime } from './combatFx';
+import { playedBoard } from './playedBoard';
+import { buildMomentPlan } from './momentFx';
+import { MAP_STYLES } from './style';
+import { TerrainCache } from './terrain';
 import { Game } from '../wasm-pkg/legatum.js';
+import type { Event, Hex, PlayerView } from '../types';
 
 // Settings offers 3D only in a build that asks for it (LEGATUM_WEB_MAP=1), in a browser with a GPU.
 vi.hoisted(() => {
@@ -2038,5 +2043,97 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
     act(() => {
       map.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 6, pointerType: 'mouse', bubbles: true }));
     });
+  });
+});
+
+it('keeps a city its owner\'s on the 2D map until the fight that takes it has played (#4453)', () => {
+  const base = useGame.getState().views![0], at = { q: 12, r: 12 }, from = { q: 13, r: 12 };
+  const town = { id: 77, owner: 0, name: 'Aarau', pos: at, population: 3, hp: 20, max_hp: 200, visible: true };
+  const taker = { ...base.units[0]!, id: 902, owner: 1, pos: from, hp: 100 };
+  // Its fall takes it out of sight, as in the sweep: no flip is planned for it, and only the board holds it back.
+  const tiles = base.tiles.map((t, i) => i === tileIndex(at, base.width, base.height) ? { ...t, explored: true, visible: false } : t);
+  const before = { ...base, cities: [town], units: [taker] } as unknown as PlayerView;
+  const after = { ...base, tiles, cities: [{ ...town, owner: 1, hp: 0, visible: false }], units: [{ ...taker, pos: at }] } as unknown as PlayerView;
+  const events = [
+    { type: 'Battle', attacker: 902, attacker_owner: 1, defender: { kind: 'City', city: 77, owner: 0 }, at, attacker_at: from,
+      damage_to_attacker: 0, damage_to_defender: 20, attacker_hp_after: 100, defender_hp_after: 0, ranged: false, meeting: false },
+    { type: 'UnitMoved', unit: 902, owner: 1, from, to: at },
+    { type: 'CityCaptured', city: 77, from: 0, to: 1 },
+  ] as unknown as Event[];
+  const plan = buildCombatPlan(events, before, after, { queue: true })!, falls = captureTime(plan, at)!;
+  expect(falls).toBeGreaterThan(plan.queue!.beats[0]!.start);
+  const start = performance.now(), board = playedBoard(events, before, after, plan.queue!.start, plan, null)!;
+  act(() => useGame.setState({ views: [after], anim: { start, duration: 0, rate: 1, paths: new Map(), plan, moments: null, board } }));
+  const owner = (t: number) => { frame(start + t); return vi.mocked(draw).mock.lastCall![1].view.cities[0]!.owner; };
+  expect(vi.mocked(draw).mock.lastCall![1].cam.table).toBeUndefined();
+  expect([owner(1), owner(falls - 1), owner(board.total + 1)]).toEqual([0, 0, 1]);
+  // The game itself has the new state throughout.
+  expect(useGame.getState().views![0]!.cities[0]!.owner).toBe(1);
+});
+
+describe('two cities lost far apart in one turn (#4453)', () => {
+  /** The second one falls in the last fight, and its fall takes it and its land out of sight. */
+  const lost = (withMoments: boolean) => {
+    const base = useGame.getState().views![0]!;
+    const sites = [{ q: 12, r: 12 }, { q: 4, r: 24 }], index = (h: Hex) => tileIndex(h, base.width, base.height);
+    const land = sites.map((h) => [h, ...neighbors(h)].map(index));
+    const tiles = (owner: number, sight: boolean) => base.tiles.map((t, i) => {
+      const k = land.findIndex((l) => l.includes(i));
+      // The last hex of each is given up as its city falls, and goes to nobody.
+      return { ...t, explored: true, visible: sight || k !== 1, owner: k < 0 || owner && i === land[k]!.at(-1) ? null : owner };
+    });
+    const cities = (owner: number, sight: boolean) => sites.map((pos, i) => ({ id: 77 + i, owner, name: `Lost ${i}`, pos, population: 3, hp: owner ? 0 : 20, max_hp: 200, visible: sight || i === 0 }));
+    const takers = (inside: boolean) => sites.map((h, i) => ({ ...base.units[0]!, id: 902 + i, owner: 1, pos: inside ? h : { q: h.q + 1, r: h.r }, hp: 100 }));
+    const mine = { ...base.units[0]!, id: 950, owner: base.me, pos: { q: 13, r: 14 } };
+    const before = { ...base, tiles: tiles(0, true), cities: cities(0, true), units: [...takers(false), mine] } as unknown as PlayerView;
+    const after = { ...base, tiles: tiles(1, false), cities: cities(1, false), units: [...takers(true), mine] } as unknown as PlayerView;
+    const events = sites.flatMap((at, i) => [
+      { type: 'Battle', attacker: 902 + i, attacker_owner: 1, defender: { kind: 'City', city: 77 + i, owner: 0 }, at, attacker_at: { q: at.q + 1, r: at.r },
+        damage_to_attacker: 0, damage_to_defender: 20, attacker_hp_after: 100, defender_hp_after: 0, ranged: false, meeting: false },
+      { type: 'UnitMoved', unit: 902 + i, owner: 1, from: { q: at.q + 1, r: at.r }, to: at },
+      { type: 'CityCaptured', city: 77 + i, from: 0, to: 1 },
+      { type: 'TileReleased', city: 77 + i, owner: 1, tile: neighbors(at).at(-1) },
+    ]) as unknown as Event[];
+    const plan = buildCombatPlan(events, before, after, { queue: true })!, falls = sites.map((h) => captureTime(plan, h)!), begins = plan.queue!.start;
+    const moments = withMoments ? buildMomentPlan(events, before, after, begins, (h) => captureTime(plan, h)) : null;
+    const start = performance.now(), board = playedBoard(events, before, after, begins, plan, moments)!;
+    act(() => useGame.setState({ views: [after], anim: { start, duration: 0, rate: 1, paths: new Map(), plan, moments, board } }));
+    const input = (t: number) => { frame(start + t); return vi.mocked(draw).mock.lastCall![1]; };
+    /** Who the real terrain says holds each lost hex, given what the map hands the renderer. */
+    const terrain = new TerrainCache(after, MAP_STYLES.atlas, 1, undefined, true);
+    const painted = (t: number) => {
+      const { view, moments: m } = input(t);
+      terrain.update(view);
+      terrain.setHold(m?.hold ?? null);
+      return land.map((l) => [...new Set(l.map((i) => (terrain as unknown as { ownerOf(i: number): number | null }).ownerOf(i)))]);
+    };
+    return { after, falls, begins, board, input, painted };
+  };
+
+  it.each([['a player', true], ['an observer', false]])('paints the second one\'s land its owner\'s until it falls, for %s', (_, withMoments) => {
+    const { falls, begins, painted } = lost(withMoments);
+    // Late enough for the old clock (800 ms into the queue) to have given it away.
+    expect(falls[1]).toBeGreaterThan(Math.max(falls[0]!, begins + 800) + 1000);
+    expect(painted(falls[0]! - 1)).toEqual([[0], [0]]);
+    expect(painted(falls[1]! - 1)).toEqual([[1, null], [0]]);
+    expect(painted(falls[1]! + 5000)).toEqual([[1, null], [1, null]]);
+  });
+
+  it('keeps the board in step with the fights when orders change meanwhile, and ends it on another turn', () => {
+    const { after, falls, input } = lost(true), t = falls[0]! - 1;
+    const owners = () => input(t).view.cities.map((c) => c.owner);
+    expect(owners()).toEqual([0, 0]);
+    act(() => useGame.setState({ orders: [[{ type: 'RenameUnit', unit: 950, name: 'Old Guard' }]] }));
+    expect(owners()).toEqual([0, 0]);
+    expect(input(t).view.units.find((u) => u.id === 950)!.name).toBe('Old Guard');
+    // The same view until something changes, so the terrain isn't compared on every frame.
+    expect(input(t).view).toBe(input(t).view);
+    // Online, a teammate's diplomacy sends the same turn again.
+    act(() => useGame.setState({ views: [{ ...after }] }));
+    expect(owners()).toEqual([0, 0]);
+    for (const other of [{ turn: after.turn + 1 }, { me: 1 }, { observer: true }]) {
+      act(() => useGame.setState({ views: [{ ...after, ...other }] }));
+      expect(owners()).toEqual([1, 1]);
+    }
   });
 });
