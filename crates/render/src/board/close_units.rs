@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wgpu::{Buffer, Device, Queue};
 
 /// The pieces that have a finer pack.
-pub const PIECES: [&str; 0] = [];
+pub const PIECES: [&str; 1] = ["foot"];
 
 /// The map's zoom below which no unit shows its finer copy, however sharp the screen or low the view.
 const ZOOM: f32 = 1.5;

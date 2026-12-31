@@ -22,12 +22,12 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, strategic resources: stockpiles, works, what units and buildings cost, the world market; the `no_purchase_under_threat` experiment |
 | `combat.md` | Damage formula, melee, pursuit, split counterattacks, ranged, Walls and Siege, city shield, city strike, capture, the Celtic sack, Greece's captives, original-capital VP (held, rules 50), Raze, the occupation lock, fortify and heal, promotions |
 | `diplomacy.md` | Commercial roads, Food deals, selling strategic resources and goods, Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |
-| `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, when a World Age begins, the near-victory warning, decadence (off), the game history record |
+| `victory-and-scoring.md` | VP and the VP target, winning by holding the target, winning by capitals, when a World Age begins, the near-victory warning, Power, the game history record |
 | `missions.md` | Mission trees, how every game scores VP: how a mission begins in a city, what counts, when it scores or is lost |
 | `map-and-exploration.md` | Balanced founding sites, ruins, vision and sight sharing, revealing attackers |
 | `barbarians.md` | Barbarian camps and raids, Wild camps, barbarians and the Celts, yield denial |
 | `factions.md` | Every faction's rules and goals, special units, Byzantium's Buy a city and the fall of Constantinople |
-| `experiments.md` | Simulator-only rule experiments (research cost, faction-rule ablation); the decadence experiment is in `victory-and-scoring.md`, `walls-cost` is in `units.md` |
+| `experiments.md` | Simulator-only rule experiments (research cost, faction-rule ablation); `walls-cost` is in `units.md` |
 | `coach-questions.md` | Retired Coach questions option — superseded by Live game feedback (#1888) (no rules change) |
 | `history.md` | Save compatibility history and the rules-version log |
 

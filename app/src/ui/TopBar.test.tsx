@@ -7,8 +7,6 @@ import { researchFixture } from '../test/researchFixture';
 import { useGame } from '../store';
 import { TopBar } from './TopBar';
 import { SHOW_DELAY } from './Tip';
-import { withRace } from '../test/raceFixture';
-import { decadencePercent } from '../data';
 
 /** A real mouse hover (not touch): opens the hover tooltip after `SHOW_DELAY`, never pins it. */
 const hoverIn = (el: Element) => act(() => {
@@ -112,39 +110,6 @@ it.each(['Athens', 'Byzantium'] as const)("a %s Science hover breaks down Capita
   } finally {
     vi.useRealTimers();
   }
-});
-
-it('explains opted-in decadence below the Gold and Science breakdowns', () => {
-  const view = withRace(structuredClone(useGame.getState().views![0]), { era: 2, lead: 60 });
-  view.economy.gold_per_turn = { total: -3, parts: [['Rome', 18]] };
-  view.economy.gold = 8;
-  useGame.setState({ views: [view] });
-  act(() => root.render(<TopBar />));
-  act(() => (container.querySelector('.gold-stat') as HTMLElement).click());
-  const cut = decadencePercent(60, { decadenceSlope: 45 });
-  expect(document.querySelector('[data-testid="overreach-note"]')).toBeNull();
-  const note = document.querySelector('[data-testid="decadence-note"]')!.textContent!;
-  expect(note).toContain(`your Power is 60% above the average empire’s, so your Production, Gold and Science are cut by ${cut}% and your cities grow ${cut}% slower`);
-  expect(note).toContain('The rate is in proportion to your lead: the further ahead you are, the more your people grow complacent.');
-  expect(note).toContain('Food itself is never cut, so no city starves');
-  expect(document.querySelector('[data-testid="desert-note"]')!.textContent).toContain('a unit deserts');
-});
-
-it('names opted-in decadence in the Gold summary', () => {
-  const view = withRace(structuredClone(useGame.getState().views![0]), { era: 2, lead: 100 });
-  view.economy.gold_per_turn = { total: 2, parts: [['Rome', 2]] };
-  useGame.setState({ views: [view] });
-  vi.useFakeTimers();
-  act(() => root.render(<TopBar />));
-  const gold = container.querySelector('.gold-stat') as HTMLElement;
-  hoverIn(gold);
-  act(() => { vi.advanceTimersByTime(SHOW_DELAY + 5); });
-  expect(document.querySelector('.tip-hover')?.textContent).toContain(`Decadence −${decadencePercent(100, { decadenceSlope: 45 })}% of growth, Production, Gold and Science`);
-  hoverOut(gold);
-  vi.useRealTimers();
-  act(() => gold.click());
-  expect(document.querySelector('[data-testid="overreach-note"]')).toBeNull();
-  expect(document.querySelector('[data-testid="decadence-note"]')!.textContent).toContain(`are cut by ${decadencePercent(100, { decadenceSlope: 45 })}%`);
 });
 
 it('says where the treasury warning leads, with a true minus, on hover (#2535)', () => {

@@ -1524,9 +1524,6 @@
   "constantinopleWallsQuietTurns": 5,
   "constantinopleWallsRecoveryPercent": 10,
   "cossackHomelandPercent": 20,
-  "decadence": {
-    "powerWindowTurns": 50
-  },
   "defaultTurnLimit": 500,
   "earlyTankMoves": 3,
   "egyptNileBuildPercent": 100,
