@@ -562,6 +562,8 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-31 (Claude, #4470): The AI fetches a visible, unguarded captive Settler near its cities, on a camp or not, before the campaign gathers loose soldiers. Over 128 Hard games, captives freed within 5 turns of the first safe chance rose from 7 of 64 to 26 of 60. Head-to-head over 1,600 paired games shows no strength change (1,597 wins to 1,603, p = 0.78). `human_bench.py` Gate: PASS. See docs/status/ai-landings/2026-12/31-fetch-captive-settlers.md.
 
+2026-12-31 (ChatGPT, #4623) Hard checks its peaceful strategy before selecting a new war. A planned strike or a campaign already in reach still gets a chance to attack this turn.
+
 2026-12-31 (ChatGPT, #4564) The Settler visibility experiment stopped two loops. The standard human gate passed, but both counters fell and independent review rejected changing the stricter rule after the run. Neither change shipped. See docs/status/ai-landings/2026-12/31-settler-site-visibility.md.
 
 2026-12-31 (ChatGPT, #4609) Hard uses the same faction goal decisions with and without a trace. Active Lazy rollout seats use the full turn, and searched scenarios no longer need a second brain for tracing. Added tests for Egypt’s Tomb timing and a saved position with Iron to sell.

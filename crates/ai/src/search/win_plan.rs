@@ -1493,6 +1493,7 @@ mod tests {
             .city(2, ENEMY, Hex::new(14, 5), 4)
             .build();
         view.turn = 25;
+        view.diplomacy.legacy = false;
         crate::fixture::set_armies(&mut view, &[(ME, 50), (ENEMY, 100)]);
         let against = view.team_of(ENEMY);
         let mut memory = WinPlanMemory::default();

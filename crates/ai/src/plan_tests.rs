@@ -2846,5 +2846,9 @@ fn peaceful_campaign_scoring_keeps_active_urgent_and_immediate_wars() {
     war.diplomacy.actions.clear();
     assert!(offered(&war, true));
     v.cities[1].pos = off(7, 8);
+    assert!(crate::search::win_plan::peaceful_war_veto(
+        &v,
+        brain.win_plan
+    )(team));
     assert!(offered(&v, true));
 }
