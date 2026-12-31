@@ -323,6 +323,8 @@ pub struct Models {
     town: Option<RenderPipeline>,
     /// Half there, for the eye: still, then bending. Each draws the depth of what is nearest, then its colour.
     fading: [Option<[RenderPipeline; 2]>; 2],
+    /// The same for the sun.
+    paling: [Option<RenderPipeline>; 2],
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -462,6 +464,7 @@ impl Models {
             pipes: Default::default(),
             town: None,
             fading: Default::default(),
+            paling: Default::default(),
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -520,7 +523,7 @@ impl Models {
                 &self.layout,
             ],
             vertex,
-            fragment: (!sun).then_some(fragment),
+            fragment: Some(fragment).filter(|f| !f.is_empty()),
             buffers,
             strip: false,
         };
@@ -551,11 +554,21 @@ impl Models {
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
                     let bends = self.packs[pack].holds.is_some();
-                    if !sun && self.fading[usize::from(bends)].is_none() {
+                    let way = usize::from(bends);
+                    if sun && self.paling[way].is_none() {
+                        let vertex = if bends {
+                            "paling_sun"
+                        } else {
+                            "still_paling_sun"
+                        };
+                        let built = self.build_pipe(d, vertex, "half_there", Into::Sun, bends);
+                        self.paling[way] = Some(built);
+                    }
+                    if !sun && self.fading[way].is_none() {
                         let vertex = if bends { "bending" } else { "still_fading" };
                         let pipes = [Into::Depth, Into::Fading]
                             .map(|into| self.build_pipe(d, vertex, "solid_color", into, bends));
-                        self.fading[usize::from(bends)] = Some(pipes);
+                        self.fading[way] = Some(pipes);
                     }
                     continue;
                 }
@@ -581,6 +594,7 @@ impl Models {
         pictures: Pictures,
     ) -> Result<(), String> {
         let moves = Moves::read(name, &mut pack)?;
+        super::rings::without_stone(name, &mut pack);
         let simple = moves.simple();
         let Moves {
             clips,
@@ -841,6 +855,13 @@ impl Models {
                     .expect("Models::prepare before draw")
             }
         });
+        if sun {
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                self.paling[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")
+            });
+        }
     }
 
     /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:

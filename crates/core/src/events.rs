@@ -590,7 +590,7 @@ pub enum Event {
         seller: PlayerId,
         paid: i32,
     },
-    /// A War's cities found their owners, by treaty, by exhaustion (`forced`)
+    /// A War's cities found their owners, by treaty
     /// or because their occupier had no War with their owner. `fallen`: no Peace, that empire fell.
     WarSettled {
         /// Cities that changed legal owner.
@@ -599,8 +599,6 @@ pub enum Event {
         /// Occupied cities that went home.
         #[serde(default)]
         returned: Vec<crate::limited_wars::SettledCity>,
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        forced: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fallen: Option<PlayerId>,
     },
@@ -656,12 +654,11 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fallen: Option<PlayerId>,
     },
-    /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
+    /// `team`'s weariness of its War with `enemy` passed a warning step; told to `team` alone.
     WarWearied {
-        a: TeamId,
-        b: TeamId,
-        tired: TeamId,
-        ends_turn: u32,
+        team: TeamId,
+        enemy: TeamId,
+        total: i32,
     },
     /// Public: the fall of Constantinople (`buy_city::collapse`). `captor` took Byzantium
     /// `player`'s capital, so the empire fell and its `cities` are gone (each also reported as its

@@ -71,7 +71,7 @@ export interface Outcome {
   title: string;
   /** The ribbon over the hero: the winner's name, "Victor: Sparta", "Fallen" or "No victor". */
   ribbon: string;
-  /** How the game was won, or null for an empire that fell while the game goes on. */
+  /** How the game was won, or how your empire fell; null when neither is known. */
   reason: string | null;
   /** For a loss: where you finished and the gap ("You finished 2nd, 1 VP short."). */
   finish: string | null;
@@ -108,9 +108,11 @@ export function endTurn(view: PlayerView): number {
  * The end of the game for the seat looking at it. `defeated`: the seat's empire fell while the game goes on.
  * `eliminationTurn` and `eliminationRank` are only those recorded at the actual elimination (never inferred later).
  */
-export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeated, observer, holdTurns, gameWon, eliminationTurn, eliminationRank }: {
+export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeated, observer, holdTurns, gameWon, eliminationTurn, eliminationRank, fell = null }: {
   myId: PlayerId | null; defeated: boolean; observer: boolean; holdTurns: number; gameWon?: string;
   eliminationTurn?: number; eliminationRank?: { rank: number; tied: boolean };
+  /** Why the viewer's empire fell this turn, when a Peace took its last city (`fellAtPeace`). */
+  fell?: string | null;
 }): Outcome {
   const winner = tracks.find((t) => t.team === view.winner) ?? null;
   const myTeam = myId !== null ? view.players.find((p) => p.id === myId)?.team ?? view.team : view.team;
@@ -127,7 +129,8 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
     : ended ? 'Game ended'
     : observer ? (draw ? 'Draw' : winner ? `${upperFirst(withThe(heroTitle))} ${pluralName(heroTitle) ? 'win' : 'wins'}` : 'Game over')
     : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
-  const reason = defeated ? null : ended ? endedReason(winner, observer) : winner ? winReason(winner, tracks, holdTurns, gameWon, observer) : drawReason(tracks);
+  const how = defeated ? null : ended ? endedReason(winner, observer) : winner ? winReason(winner, tracks, holdTurns, gameWon, observer) : drawReason(tracks);
+  const reason = [won ? null : fell, how].filter(Boolean).join(' ') || null;
   const tone: OutcomeTone = defeated ? 'fallen' : ended ? 'draw' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
   // A loss says where you finished and by how much, so a close defeat reads as a story.
   const you = mine && mine.members.length > 1 ? 'Your team' : 'You';

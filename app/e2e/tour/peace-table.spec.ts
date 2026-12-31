@@ -52,8 +52,6 @@ const ally = 3;
 const allied: War['edit'] = (s, held) => {
   for (const p of [s.players[ally], s.setup.players[ally]]) (p as unknown as { team: number }).team = loser;
   for (const id of held.slice(1, 3)) s.cities[id]!.occupied_from = ally;
-  const { tolls } = s.diplomacy.limited as { tolls: { countdown: { held: { city: number; legal: number }[] } }[] };
-  for (const claim of tolls[0]!.countdown.held) if (held.slice(1, 3).includes(claim.city)) claim.legal = ally;
 };
 
 for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {

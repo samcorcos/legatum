@@ -10,6 +10,7 @@ import { CUE_MIN_MS, fallTimes, fxUnits } from './combatFx';
 import { drawTableFx } from './combatFxTable';
 import { draw, type RenderInput } from './render';
 import { badgeRadius, badgeRect, pieceSpot } from './tableMarks';
+import { STONE } from './gunKind';
 import { tableStandIn } from './tableStandIn';
 import { unitPoser } from './unitPoses';
 import { drawUnitStandard } from './unitStandard';
@@ -85,7 +86,7 @@ function crossing(from: string, to: string, faction: string, met: boolean, share
       muzzle: vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(loose)!,
       start: (reach: number, high: number, side: number) => {
         const at = board.stand(cam, W, H, stand), dx = shot.to.x - shot.from.x, dy = shot.to.y - shot.from.y, far = Math.hypot(dx, dy);
-        return worldToScreen(cam, W, H, at.x + (dx * reach - dy * side) / far, at.y + (dy * reach + dx * side) / far, high);
+        return worldToScreen(cam, W, H, at.x + (dx * reach - dy * side) / far, at.y + (dy * reach + dx * side) / far, high - STONE);
       } };
   });
 }
@@ -126,11 +127,11 @@ it.each([
   });
 });
 
-/** Where a shot starts: how far ahead of the piece, how high, whether by the arrow's feathers, and how far to the right. */
+/** Where a shot starts: how far ahead of the piece, how high in its pack (a drone hangs higher, `lowered`), whether by the arrow's feathers, and how far to the right. */
 const ARCHER = [15.1, 34.8, false, 0.4], USUAL = [14, RIDER * 0.6, false, 0], DECK = [14 * boat, 17 * 0.6 * boat - sink, false, 0], KESHIG = [15, 38.5, true, -3];
 const drone = sizes['unit-drones'];
 it.each([
-  ['Plains', 'Coast', 'CombatDrone', 'Rome', true, [14 * drone, 24.6 * drone - 2.772 * (drone - 1), false, 0], DECK],
+  ['Plains', 'Coast', 'CombatDrone', 'Rome', true, [14 * drone, 24.6 * drone - 2.772 * (drone - 1) + STONE, false, 0], DECK],
   ['Plains', 'Coast', 'Archer', 'Rome', true, ARCHER, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, ARCHER],
   ['Plains', 'Coast', 'Cataphract', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Rome', true, DECK, USUAL],
   ['Plains', 'Coast', 'Cataphract', 'Mongols', true, KESHIG, DECK], ['Coast', 'Plains', 'Cataphract', 'Mongols', true, DECK, KESHIG],
@@ -172,7 +173,7 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
     vi.mocked(drawTableFx).mockClear();
     draw(paper(), input);
     if (!vi.mocked(drawTableFx).mock.calls.length) return null;
-    const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
+    const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high - STONE);
     return { muzzle, visible: vi.mocked(drawTableFx).mock.calls[0]![3].visibleShooter!(7), bow: spot(-1, 2, 27), plain: spot(15.1, 0.4, 34.8), rear: spot(-0.5, 1.82, 34.3) };
   };
   const seen = shoot(true)!;
@@ -249,7 +250,7 @@ it('projects a melee gun muzzle at contact with stack and lunge offsets, keeps i
   // At 203 ms the Musketman is stacked and at peak lunge; at 480 ms he has withdrawn significantly.
   expect(atContact.place!.x - pullingBack.place!.x).toBeGreaterThan(10);
   // Muzzle is projected at contact (including stack + lunge + barrel) and stays fixed in world space as he withdraws!
-  const want = worldToScreen(cam, W, H, atContact.place!.x + 31, atContact.place!.y - 0.3, 31.5);
+  const want = worldToScreen(cam, W, H, atContact.place!.x + 31, atContact.place!.y - 0.3, 31.5 - STONE);
   expect(atContact.muzzle).toEqual({ x: expect.closeTo(want.x, 2), y: expect.closeTo(want.y, 2), tail: false });
   expect(pullingBack.muzzle).toEqual({ x: expect.closeTo(atContact.muzzle!.x, 2), y: expect.closeTo(atContact.muzzle!.y, 2), tail: false });
   // Missing 3D model falls back to null.

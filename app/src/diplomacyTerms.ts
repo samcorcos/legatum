@@ -5,7 +5,7 @@ import { answerDecision } from './notice';
 import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
 import { bringsWar, callEnding, incomingCalls, joinedCall, joinPlannedBy, otherTeam, plannedByTeammate, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel, willJoin } from './diplomacy';
-import { bordersOpen, goldForViewer, FOOD_DEAL_TURNS, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, resourcesForViewer } from './deals';
+import { bordersOpen, goldTerm, incomingOfferHeadline } from './deals';
 import { empireTitle, isTeamAlive, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName, upperFirst, verbFor } from './plural';
 import { withThe } from './resources';
@@ -291,24 +291,6 @@ function stateText(relation: Relation, view: PlayerView, { security = true }: { 
   return lines;
 }
 
-
-/** Deals: an offer's Gold, Gold/turn and materials as terms for the viewer. */
-export function goldTerm(p: PeaceProposal, view: PlayerView): ForYou[] {
-  const g = goldForViewer(view, p);
-  const gpt = gptForViewer(view, p);
-  const out: ForYou[] = [];
-  if (g > 0) out.push({ tone: 'gain', text: `You get ${g} Gold.`, icon: 'yield-gold' });
-  else if (g < 0) out.push({ tone: 'cost', text: `You pay ${-g} Gold.`, icon: 'yield-gold' });
-  if (gpt > 0) out.push({ tone: 'gain', text: `You get ${gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
-  else if (gpt < 0) out.push({ tone: 'cost', text: `You pay ${-gpt} Gold a turn for ${GPT_DEAL_TURNS} turns.`, icon: 'yield-gold' });
-  const food = (p.from === view.team ? -1 : 1) * (p.food_per_turn ?? 0);
-  if (food) out.push({ tone: food > 0 ? 'gain' : 'cost', text: `You ${food > 0 ? 'get' : 'supply'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`, icon: 'yield-food' });
-  for (const r of resourcesForViewer(view, p)) {
-    if (r.amount > 0) out.push({ tone: 'gain', text: `You get ${r.amount} ${r.resource}.` });
-    else if (r.amount < 0) out.push({ tone: 'cost', text: `You give ${-r.amount} ${r.resource}.` });
-  }
-  return out;
-}
 
 /**
  * The concrete consequences for the viewer, costs first (red −: the Gold, the promise not to

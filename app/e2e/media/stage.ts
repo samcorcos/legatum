@@ -202,7 +202,7 @@ export async function nextTurn(page: Page, end?: () => Promise<void>): Promise<n
   if (end) await end();
   else await page.evaluate(() => { const g = (window as unknown as W).legatum.getState(); if (g.observer.active) g.observerStepForward(); else void g.toggleReady(g.seat); });
   let asked = 0;
-  await until(page, `the end of turn ${turn}`, () => page.evaluate(async ({ turn, ms }) => {
+  await until(page, `turn ${turn} to end`, () => page.evaluate(async ({ turn, ms }) => {
     const { film, legatum } = window as unknown as W;
     // The app sometimes waits a few milliseconds before it starts: give it those once it has had its chance without.
     await film.step(ms);
@@ -237,7 +237,7 @@ export async function resolveTurn(page: Page, turn: number, orders: any[] = [], 
   await clearOverlays(page);
   await endPlanning(page);
   const sure = page.getByRole('button', { name: 'End turn anyway', exact: true });
-  await until(page, `the end of turn ${turn}`, async () => {
+  await until(page, `turn ${turn} to end`, async () => {
     if (await sure.isVisible()) await sure.click({ timeout: 1000 }).catch(() => undefined);
     return page.evaluate(({ turn, fights }) => { const w = window as unknown as W, g = w.legatum.getState(); return g.views[g.seat].turn === turn + 1 && (!fights || w.film.frozen); }, { turn, fights });
   });

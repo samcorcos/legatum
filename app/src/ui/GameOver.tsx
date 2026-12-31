@@ -5,6 +5,7 @@ import { hostingHere } from '../remote';
 import { buildTracks } from '../vp';
 import { HOLD_TURNS } from '../victoryHold';
 import { useModalDialog } from './useModalDialog';
+import { fellAtPeace } from '../celebrate/alarms';
 import { canKeepPlaying, gameWonReason, outcomeFor } from '../gameOutcome';
 import { hasPostGame, postGame } from '../postgame';
 import { GameReveal } from './GameReveal';
@@ -45,6 +46,7 @@ export function GameOver() {
     const won = s.report?.events[s.seat]?.find((e) => e.type === 'GameWon');
     return won?.type === 'GameWon' ? won.reason : undefined;
   });
+  const events = useGame((s) => s.report?.events[s.seat]);
   const eliminationTurns = useGame((s) => s.eliminationTurns);
   const eliminationRanks = useGame((s) => s.eliminationRanks);
   const resolveToEnd = useGame((s) => s.resolveToEnd);
@@ -109,6 +111,7 @@ export function GameOver() {
   const tracks = buildTracks(view, { neutral: observerActive });
   const { winner: found, won, draw, title, ribbon, reason, finish, kicker, tone, hero } = outcomeFor(view, tracks, {
     myId, defeated, observer: observerActive, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon), eliminationTurn, eliminationRank,
+    fell: events && !observerActive && isSeatEliminated(view, spectator) ? fellAtPeace(view, events) : null,
   });
   const winner = found ?? undefined;
   const canContinue = canKeepPlaying(view, client, { observer: observerActive, won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });

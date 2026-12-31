@@ -130,7 +130,7 @@ describe('report lines', () => {
     expect(lines(1, [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }]))
       .toEqual(['You took Constantinople and Byzantium fell: 1 other city was destroyed']);
     const row = { city: 2, name: 'Nicaea', legal: 0, holder: 1, to: 1 };
-    const settled = { type: 'WarSettled' as const, ceded: [row], returned: [], forced: false, fallen: 0 };
+    const settled = { type: 'WarSettled' as const, ceded: [row], returned: [], fallen: 0 };
     expect(lines(1, [settled])).toEqual(['After Byzantium fell: Nicaea now belongs to you']);
     expect(lines(0, [settled])).toEqual(['After your empire fell: Nicaea now belongs to Sparta']);
     expect(eventIcon(settled)).toBe('emblem-captured');

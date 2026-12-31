@@ -82,11 +82,11 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, overStone, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponOnScreen, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, overWheels, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponOnScreen, weaponSpot } from './tableMarks';
 import { BANNER_FIGHT_ALPHA, fightShare } from './signFade';
 import { contactPlace, type Poses } from './unitPoses';
 import { besideFight, fightSpaces } from './fightSpace';
-import { gunTurn } from './gunKind';
+import { gunTurn, STONE } from './gunKind';
 import { townLook, type TownLook } from './cityOrigin';
 import { occupiedLand } from './occupied';
 import { drawProvinceDots, provinceLand, type ProvinceLand } from './provinceDots';
@@ -1845,11 +1845,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         if (!u || !posed) return null;
         const { at, start, groundGun, position } = weaponOnScreen(cam, w, h, view, u, factionOf.get(u.owner), s, posed, !far, defender);
         const turn = groundGun ? gunTurn(u.kind, factionOf.get(u.owner)) : 0;
-        const rear = start.rear && up(weaponSpot(at, s, start.rear), start.rear.high);
+        const rear = start.rear && up(weaponSpot(at, s, start.rear), start.rear.high - STONE);
         return { ...position, tail: start.tail, strike: start.strike, rear, missile: start.missile, ...(turn && { turn }) };
       },
     };
-    const { plan } = inp.fx, up = (p: Pt, rise: number, kind?: UnitKind) => overStone(cam, w, h, p, p, rise, kind);
+    const { plan } = inp.fx, up = (p: Pt, rise: number, kind?: UnitKind) => overWheels(cam, w, h, p, p, rise, kind);
     if (table) fxView.plane = (of, which, t) => {
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };

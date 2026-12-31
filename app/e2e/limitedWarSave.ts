@@ -15,8 +15,6 @@ export interface Front {
   since?: number; unitsLost?: { mine: number; theirs: number };
   /** Cities' worth of conquest points you already carry: 4 each. */
   conquests?: number;
-  /** Turn the War's announced end falls on. */
-  ends?: number;
   names?: Record<number, string>;
   edit?(save: Save): void;
 }
@@ -26,7 +24,7 @@ const open = (game: string) => JSON.parse(game.replace(/([:[,]\s*)(\d{16,})(?=\s
 const pack = (s: Save) => JSON.stringify(s).replace(/"#(\d{16,})"/g, '$1');
 
 /** The game with this front laid over it. */
-export function withFront(game: string, { me, enemy, held = [], lost = [], since, unitsLost = { mine: 4, theirs: 9 }, conquests = 0, ends, names = {}, edit }: Front): string {
+export function withFront(game: string, { me, enemy, held = [], lost = [], since, unitsLost = { mine: 4, theirs: 9 }, conquests = 0, names = {}, edit }: Front): string {
   const s = open(game);
   const begun = since ?? s.turn - 24;
   const [a, b] = me < enemy ? [me, enemy] : [enemy, me];
@@ -37,8 +35,7 @@ export function withFront(game: string, { me, enemy, held = [], lost = [], since
   s.diplomacy.proposals = [];
   const pair = (mine: number, theirs: number) => (me < enemy ? [mine, theirs] : [theirs, mine]);
   s.diplomacy.limited = {
-    tolls: [{ a, b, since: begun, units_lost: pair(unitsLost.mine, unitsLost.theirs), cities_destroyed: [0, 0], ...(ends ? { countdown: { ends_turn: ends, tired: enemy,
-      held: [...held.map((city) => ({ city, legal: enemy, holder: me })), ...lost.map((city) => ({ city, legal: me, holder: enemy }))].sort((x, y) => x.city - y.city) } } : {}) }],
+    tolls: [{ a, b, since: begun, units_lost: pair(unitsLost.mine, unitsLost.theirs), cities_destroyed: [0, 0] }],
     ...(conquests ? { conquests: [{ team: me, turn: s.turn - 6, points: 400 * conquests, cities: 400 * conquests, weight: 100 }] } : {}),
   };
   for (const [ids, holder, legal] of [[held, me, enemy], [lost, enemy, me]] as const) for (const id of ids) {
@@ -77,11 +74,11 @@ export function withTrade(game: string, { me, from, to, gold }: { me: number; fr
 
 const GERMAN = ['Dresden', 'Munich', 'Hamburg', 'Cologne', 'Leipzig', 'Essen', 'Frankfurt', 'Stuttgart', 'Bremen', 'Dortmund', 'Nuremberg', 'Berlin'];
 export const PAY_WAR = { winner: 2, loser: 4, kept: 12, turn: 119 } as const;
-/** India's war with Germany near its announced end, for the peace table with payments: Germany has lost all its cities but one,
+/** India’s war with Germany, for the peace table with payments: Germany has lost all its cities but one,
  *  and has coal, iron, niter and some Gold. `seat` plays the winner or the loser. City ids are 4 and 12, then the others' in order. */
-export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, lost = [], known = false, gold = 340, conquests = 0, ends = PAY_WAR.turn + 12, edit }: {
+export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, lost = [], known = false, gold = 340, conquests = 0, edit }: {
   seat?: 'winner' | 'loser'; held?: number; /** Cities Germany still has, and whether India has seen them. */ free?: number; known?: boolean; /** Indian cities Germany holds. */ lost?: number[];
-  gold?: number; conquests?: number; ends?: number; edit?(s: Save, held: number[]): void;
+  gold?: number; conquests?: number; edit?(s: Save, held: number[]): void;
 } = {}): { game: string; held: number[]; free: number[] } {
   const { winner, loser } = PAY_WAR, s = open(game);
   // Its towns come from its neighbours, who keep their capitals.
@@ -113,6 +110,6 @@ export function paymentWar(game: string, { seat = 'winner', held = 8, free = 1, 
   (['Coal', 'Iron', 'Coal', 'Niter'] as const).forEach((resource, i) => { const tile = s.map.tiles.find((t) => t.city === taken[Math.min(i + 1, taken.length - 1)] && !(t as { resource?: string }).resource) as { resource?: string } | undefined; if (tile) tile.resource = resource; });
   s.setup.players.forEach((p, i) => { p.is_human = i === (seat === 'winner' ? winner : loser); });
   s.players.forEach((p, i) => { (p as unknown as { is_human: boolean }).is_human = s.setup.players[i]!.is_human; });
-  const front: Front = { me: winner, enemy: loser, held: taken, lost, since: PAY_WAR.turn - 15, unitsLost: { mine: 5, theirs: 22 }, conquests, ends, edit: (x) => edit?.(x, taken) };
+  const front: Front = { me: winner, enemy: loser, held: taken, lost, since: PAY_WAR.turn - 15, unitsLost: { mine: 5, theirs: 22 }, conquests, edit: (x) => edit?.(x, taken) };
   return { game: withFront(pack(s), front), held: taken, free: left };
 }

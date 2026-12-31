@@ -15,7 +15,7 @@ User, 29 December 2026: “every war is a war of extermination” in Civ, and he
 - **Occupied is not owned.** A captured city keeps its legal owner. It pays nobody and can't be razed. An empire lives while it owns a city, held or not.
 - **Peace names the cities.** Either side offers a Peace that says who keeps what. An unnamed occupied city goes home. A side may also ask for a city it never took, except a capital; the other side must agree, and it counts double.
 - **Greed unites the neighbours.** Each city annexed or destroyed is a conquest for 20 turns (2 for an original capital, one more if the army never took it). At 3, the team becomes the coalition's target and AI empires that can reach it and have met it join. The peace table says so before anyone signs.
-- **Tired wars end.** Weariness is 3 a turn, 4 a unit lost and 15 a city lost. It costs up to half of city Gold. At 100, or with every city occupied, Peace comes two turns later and each side keeps what it holds.
+- **Tired wars end.** *(Replaced 31 December 2026: weariness costs Gold and never ends a war, [decision](31-weariness-never-ends-a-war.md).)* Weariness is 3 a turn, 4 a unit lost and 15 a city lost. It costs up to half of city Gold. At 100, or with every city occupied, Peace comes two turns later and each side keeps what it holds.
 
 **Considered and left out:** a war score that buys cities (hidden arithmetic), Gold in a settlement, client states, peace between more than two teams, a combat penalty for tired armies (it punishes the losing side twice). A third of a rival still falls in one war, so this slows conquest; it does not forbid it (pillar 10).
 

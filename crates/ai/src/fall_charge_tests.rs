@@ -3,7 +3,7 @@
 use crate::fixture::planner;
 use legatum_core::diplomacy::{RelationState, pair};
 use legatum_core::game::{blank_game, spawn_unit};
-use legatum_core::limited_wars::{Countdown, WarToll, occupations};
+use legatum_core::limited_wars::WarToll;
 use legatum_core::rules::battle::capture_city;
 use legatum_core::rules::cities::found_city;
 use legatum_core::state::{GameSetup, GameState, Map};
@@ -77,7 +77,7 @@ fn world(teammates: bool) -> World {
     let army = spawn_unit(&mut s, A, UnitKind::Spearman, place.neighbors()[3]);
     s.units.get_mut(&army).unwrap().goto = Some(place);
     let mut w = World { s, towns };
-    w.war(A, BYZ, false);
+    w.war(A, BYZ);
     w
 }
 
@@ -90,12 +90,10 @@ impl World {
         teams
     }
 
-    /// `a` and `b` are at War, and if it `ends` this turn, each has held its cities since that was
-    /// announced.
-    fn war(&mut self, a: PlayerId, b: PlayerId, ends: bool) {
+    /// `a` and `b` are at War.
+    fn war(&mut self, a: PlayerId, b: PlayerId) {
         let teams = self.relate(a, b, RelationState::War);
         let (turn, s) = (self.s.turn, &mut self.s);
-        let held = occupations(s, teams.0, teams.1);
         let tolls = &mut s.diplomacy.as_mut().unwrap().limited.tolls;
         tolls.retain(|t| (t.a, t.b) != teams);
         tolls.push(WarToll {
@@ -104,11 +102,6 @@ impl World {
             since: turn - 30,
             units_lost: [0; 2],
             cities_destroyed: [0; 2],
-            countdown: ends.then_some(Countdown {
-                ends_turn: turn,
-                tired: teams.0,
-                held,
-            }),
         });
         tolls.sort_by_key(|t| (t.a, t.b));
     }
@@ -146,22 +139,20 @@ fn the_card_the_ai_and_the_engine_charge_the_same_for_constantinople() {
             1200,
         ),
         (
-            "a War that ends",
+            "a town of another enemy's, whose War goes on",
             false,
             |w| {
-                w.war(A, C, false);
+                w.war(A, C);
                 w.take(C, A);
-                w.war(A, C, true);
             },
-            1200,
+            800,
         ),
         (
-            "a War that ends, and leaves A without a town",
+            "A's town in another enemy's hands",
             false,
             |w| {
-                w.war(A, C, false);
+                w.war(A, C);
                 w.take(A, C);
-                w.war(A, C, true);
             },
             800,
         ),
@@ -169,38 +160,34 @@ fn the_card_the_ai_and_the_engine_charge_the_same_for_constantinople() {
             "a city that burns down",
             false,
             |w| {
-                w.war(A, C, false);
+                w.war(A, C);
                 let town = w.take(C, A);
                 w.burn(town);
             },
             1200,
         ),
         (
-            "a city that burns down as its War ends",
-            false,
-            |w| {
-                w.war(A, C, false);
-                let town = w.take(C, A);
-                w.war(A, C, true);
-                w.burn(town);
-            },
-            1200,
-        ),
-        (
-            "a town of A's that Byzantium held to the War's end",
+            "a town of A's that Byzantium held",
             false,
             |w| {
                 w.take(A, BYZ);
-                w.war(A, BYZ, true);
             },
             800,
         ),
         (
-            "a town of a teammate of Byzantium's",
+            "a town of a teammate of Byzantium's, who fights on",
             true,
             |w| {
                 w.take(D, A);
-                w.war(A, BYZ, true);
+            },
+            800,
+        ),
+        (
+            "a town of a teammate of Byzantium's that burns down",
+            true,
+            |w| {
+                let town = w.take(D, A);
+                w.burn(town);
             },
             1200,
         ),
@@ -209,7 +196,6 @@ fn the_card_the_ai_and_the_engine_charge_the_same_for_constantinople() {
             true,
             |w| {
                 w.take(A, D);
-                w.war(A, BYZ, true);
             },
             800,
         ),
@@ -218,7 +204,7 @@ fn the_card_the_ai_and_the_engine_charge_the_same_for_constantinople() {
             false,
             |w| {
                 w.relate(A, D, RelationState::Alliance);
-                w.war(BYZ, D, false);
+                w.war(BYZ, D);
                 w.take(BYZ, D);
             },
             800,
