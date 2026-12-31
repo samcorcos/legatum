@@ -89,6 +89,8 @@ fn sunk(grown: f32) -> Option<f32> {
 /// One model as it stands in a town, counted from its middle.
 struct Piece {
     model: String,
+    /// How much larger it stands than the town's scale.
+    large: f32,
     at: [f32; 3],
     turn: f32,
     tint: [u8; 3],
@@ -344,9 +346,9 @@ impl Board {
         let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
         let site = plan::Site {
             tile: tile as usize,
-            scale: plan::scale(lots),
+            scale: plan::scale(lots, towns::houses(look)),
             roads: self.roads[tile as usize],
-            walled: city.walls > 0,
+            walls: (city.walls > 0).then(|| towns::walls(look)),
             room: plan::Room {
                 reach: reach(city),
                 shut: self.shut(city),
@@ -448,6 +450,7 @@ impl Board {
                 });
                 Piece {
                     model,
+                    large: p.large,
                     at,
                     turn: p.turn,
                     tint: tint(k),
@@ -502,7 +505,7 @@ impl Board {
             let model = filling.model(&p).to_string();
             pieces.push(stand(k + 1000, model, &p, Some(GAPS), true));
         }
-        let scale = plan::scale(lots);
+        let scale = plan::scale(lots, towns::houses(look));
         let walls = (city.walls, self.roads[tile as usize]);
         let same = old.filter(|old| old.walls == walls);
         Some(Closeup {
@@ -603,7 +606,7 @@ impl Closeup {
             if p.yields {
                 let room = |o: &&windows::Piece| {
                     let far = (o.at[0] - at[0]).hypot(o.at[1] - at[1]);
-                    smooth(0., YIELD, far - o.base - model.radius * self.scale)
+                    smooth(0., YIELD, far - o.base - model.radius * self.scale * p.large)
                 };
                 grown *= beside.iter().map(room).fold(1., f32::min);
             }
@@ -618,7 +621,7 @@ impl Closeup {
             // Every wall has its own shade of plaster, which comes as it grows.
             let tint = (p.tint).map(|v| (128. + grown * (f32::from(v) - 128.)).round() as u8);
             let mut body = Stand::new(at, p.turn, here.live);
-            body.scale = self.scale;
+            body.scale = self.scale * p.large;
             body.grow = [grow, 0];
             body.rows = towns::fires(&roofs, here.burnt);
             body.tint[..3].copy_from_slice(&tint);

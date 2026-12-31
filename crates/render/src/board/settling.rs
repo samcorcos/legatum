@@ -156,7 +156,9 @@ pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Op
         Err(_) => Some(Came::New),
         Ok(k) => {
             let old = &before[k];
-            let more = city.tier > old.tier || city.era > old.era;
+            let more = city.tier > old.tier
+                || city.era > old.era
+                || super::village(city) > super::village(old);
             let same = pack(city) == pack(old);
             let came = if same {
                 Came::Grew(old.clone())

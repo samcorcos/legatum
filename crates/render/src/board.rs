@@ -242,7 +242,7 @@ impl Work {
 
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
 struct Town {
-    of: (String, usize, u8, u8, u8, u8),
+    of: (String, usize, u8, u8, u8, u8, Option<u8>),
     /// The land under it has changed since.
     stale: bool,
     plan: plan::Plan,
@@ -922,7 +922,7 @@ impl Board {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
         if cities != self.cities {
             // A new age that leaves a town its pack ends no dust: its houses stay, or a few change under it.
-            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, town(c));
+            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, village(c), town(c));
             let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
@@ -1099,21 +1099,25 @@ impl Board {
             };
             let roads = self.roads[city.tile as usize];
             let shut = self.shut(city);
-            let of = (look, age(city), city.tier.min(3), city.walls, roads, shut);
+            let size = (city.tier.min(3), village(city));
+            let of = (look, age(city), size.0, city.walls, roads, shut, size.1);
             let old = before.remove(&city.tile);
             let plan = |city: &City| {
                 let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
                 let site = plan::Site {
                     tile: city.tile as usize,
-                    scale: plan::scale(lots),
+                    scale: plan::scale(lots, towns::houses(&of.0)),
                     roads,
-                    walled: city.walls > 0,
+                    walls: (city.walls > 0).then(|| towns::walls(&of.0)),
                     room: plan::Room {
                         reach: reach(city),
                         shut,
                         dry: &|[a, b]| self.land.dry(x + a, y + b),
                     },
                 };
+                if let Some(people) = village(city) {
+                    return plan::village::plan(lots, people, towns::ground(age(city)), &site);
+                }
                 let chosen = towns::chosen(lots, age(city), population(city));
                 plan::plan(lots, &chosen, &site)
             };
@@ -1139,13 +1143,18 @@ impl Board {
                         _ => {
                             anew.insert(city.tile);
                             let walls = plan.walls.as_ref();
-                            let yard = works::yard(
-                                works::TOWN,
-                                towns::ground(age(city)),
-                                |at| plan.distance(at),
-                                |at| walls.map_or(f32::MAX, |w| w.outside(at)),
-                                |at| plan.paved(at),
-                            );
+                            let yard = match &plan.village {
+                                Some(own) => {
+                                    works::map(works::TOWN, |at| plan.village_ground(own, at))
+                                }
+                                None => works::yard(
+                                    works::TOWN,
+                                    towns::ground(age(city)),
+                                    |at| plan.distance(at),
+                                    |at| walls.map_or(f32::MAX, |w| w.outside(at)),
+                                    |at| plan.paved(at),
+                                ),
+                            };
                             Town {
                                 of,
                                 stale: false,
@@ -1262,7 +1271,7 @@ impl Board {
             let houses: Vec<_> = places.map(|(_, p)| (&lots[p.lot].model[..], *p)).collect();
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
             let ring = walls(towns::ring(city.walls, roads).collect());
-            let scale = plan::scale(lots);
+            let scale = plan::scale(lots, towns::houses(&from));
             let came = self.settling.town(tile).is_some();
             if came && self.outgrown.insert(tile) {
                 self.models.set_aside(&name, &old_town(tile));
@@ -1285,7 +1294,7 @@ impl Board {
                     towns::WORKS,
                     &[],
                     walls(more),
-                    towns::WALLS,
+                    scale,
                     &ground,
                 );
             }
@@ -4011,6 +4020,19 @@ fn town(city: &City) -> String {
 /// The first population of a city's size: one of the 2D map's four.
 fn population(city: &City) -> u32 {
     towns::SIZES[usize::from(city.tier).min(3)]
+}
+
+/// The people of a city that shows as a village. A page that does not say has the middle of its size.
+fn village(city: &City) -> Option<u8> {
+    // Its size is what the rest of the board goes by.
+    let k = usize::from(city.tier).min(3);
+    let from = towns::SIZES[k];
+    let last = towns::SIZES.get(k + 1).map_or(20, |next| next - 1);
+    let people = match u32::from(city.people) {
+        0 => (from + 2).min(last),
+        people => people.clamp(from, last),
+    };
+    plan::village::people(age(city), people, city.walls > 0)
 }
 
 fn reach(city: &City) -> f32 {

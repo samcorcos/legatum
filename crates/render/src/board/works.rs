@@ -143,12 +143,19 @@ pub fn yard(
     walls: impl Fn([f32; 2]) -> f32,
     paved: impl Fn([f32; 2]) -> f32,
 ) -> Vec<[u8; 4]> {
+    map(round, |place| {
+        let bytes = [walls(place).abs() * 25., 255. * paved(place)];
+        [far(place), dark.into(), bytes[0], bytes[1]]
+    })
+}
+
+/// The map of a yard from what each place on it has: how far off it lies, and then three bytes.
+pub fn map(round: f32, of: impl Fn([f32; 2]) -> [f32; 4]) -> Vec<[u8; 4]> {
     let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * round;
     (0..YARD * YARD)
         .map(|k| {
-            let place = [at(k % YARD), at(k / YARD)];
-            let [far, walls] = [(far(place) + 2.) * 14., walls(place).abs() * 25.];
-            [far as u8, dark, walls as u8, (255. * paved(place)) as u8]
+            let [far, a, b, c] = of([at(k % YARD), at(k / YARD)]);
+            [(far + 2.) * 14., a, b, c].map(|v| v as u8)
         })
         .collect()
 }

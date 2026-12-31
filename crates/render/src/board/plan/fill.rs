@@ -144,6 +144,7 @@ impl Ground<'_> {
                 }
                 && self.off_roads(c, ROAD)
                 && self.plan.lanes.iter().all(|way| from_way(c, way) > PATH)
+                && (self.plan.village.iter()).all(|own| own.off_gardens(c) > CLEAR)
                 && self.site.room.inside(c) > EDGE
                 && (self.site.room.dry)(c) > BANK
         })

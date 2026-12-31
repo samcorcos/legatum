@@ -263,7 +263,7 @@ pub fn spots(
     let roofs = ROOFS.iter().find(|r| r.0 == pack).map_or(&[][..], |r| r.1);
     let mut roofs = roofs.iter().flat_map(|&(model, at)| {
         let here = houses.iter().filter(move |h| h.0 == model);
-        here.map(move |h| h.1.over(at, scale))
+        here.map(move |h| h.1.over(at, scale * h.1.large))
     });
     let stands = |[x, y]: [f32; 2]| {
         let z = top(mesh, [x, y])?;
@@ -482,9 +482,9 @@ fn pennants_keep_priority_clearance_and_spacing() {
     let lots = plan::lots(&pack).unwrap();
     let site = plan::Site {
         tile: 0,
-        scale: plan::scale(&lots),
+        scale: plan::scale(&lots, towns::houses("ancient")),
         roads: 0,
-        walled: true,
+        walls: Some(towns::walls("ancient")),
         room: plan::Room {
             reach: towns::reach(0, 8, true),
             shut: 0,

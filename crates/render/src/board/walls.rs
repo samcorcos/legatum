@@ -53,6 +53,11 @@ fn unit(v: [f32; 2]) -> [f32; 2] {
 }
 
 impl Walls {
+    /// How large they stand, against their models.
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
     /// Where a town's Walls may stand at the most: out in some directions and in at others, by the town's own dice, and on dry
     /// ground.
     pub fn mark_out(tile: usize, scale: f32, dry: &Room) -> Self {
@@ -352,7 +357,7 @@ mod tests {
         };
         [
             Walls::hexagon(1.).round(&ring([21., 11.]), &room(REACH)),
-            Walls::hexagon(towns::WALLS).round(&ring([24., 24.]), &room(REACH)),
+            Walls::hexagon(1.1).round(&ring([24., 24.]), &room(REACH)),
             Walls::hexagon(0.9).round(&[], &room(REACH)),
         ]
     }
@@ -362,7 +367,7 @@ mod tests {
     fn no_two_walls_are_alike_and_few_are_regular() {
         for reach in [29., REACH] {
             let all: Vec<_> = (0..40)
-                .map(|tile| Walls::mark_out(tile, towns::WALLS, &room(reach)))
+                .map(|tile| Walls::mark_out(tile, 1.1, &room(reach)))
                 .collect();
             assert!((1..40).all(|n| all[..n].iter().all(|w| *w != all[n])));
             let even = all.iter().map(Walls::evenness).sum::<f32>() / 40.;

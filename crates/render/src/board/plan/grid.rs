@@ -104,7 +104,7 @@ impl Streets<'_> {
         // One of its own next door counts as many: two alike side by side show at once.
         let beside = |l: usize| {
             let mut own = self.town.places.iter().filter(|p| p.lot == l);
-            let next = |[x, y]: [f32; 2]| (x - at[0]).hypot(y - at[1]) < NEXT;
+            let next = |[x, y]: [f32; 2]| (x - at[0]).hypot(y - at[1]) < NEXT * self.town.site.scale;
             if own.any(|p| next(p.at)) { 3 } else { 0 }
         };
         near.min_by_key(|&l| (self.used[l] + beside(l), (dice(l) * 1e6) as u32))
@@ -112,7 +112,8 @@ impl Streets<'_> {
 
     /// Where a lot stands on a block, `off` its middle.
     fn on(&self, block: &Block, lot: usize, off: [f32; 2]) -> Place {
-        let [x, y] = turned(off, self.nature.turn);
+        let large = self.town.site.scale;
+        let [x, y] = turned(off.map(|v| v * large), self.nature.turn);
         // Houses look to the street, and what fills a plot from front to back looks either way.
         let back = if off[1] == 0. {
             self.town.dice(32, block.n + lot) < 0.5
@@ -121,7 +122,7 @@ impl Streets<'_> {
         };
         let turn = self.nature.turn + if back { PI } else { 0. };
         let at = [block.at[0] + x, block.at[1] + y];
-        Place::new(lot, at, turn, self.town.lots[lot].half)
+        Place::new(lot, at, turn, self.town.lots[lot].half.map(|v| v * large))
     }
 
     /// Build there, if the plot is free and the town can still afford it.
@@ -140,7 +141,7 @@ impl Streets<'_> {
     fn quarter(&self, block: &Block, off: [f32; 2]) -> Option<Place> {
         let [i, j] = off.map(|v| usize::from(v > 0.));
         let n = block.n + 100 * (2 * i + j) + 1000;
-        let [x, y] = turned(off, self.nature.turn);
+        let [x, y] = turned(off.map(|v| v * self.town.site.scale), self.nature.turn);
         let at = [block.at[0] + x, block.at[1] + y];
         let green = block.high > LARGE || self.town.dice(33, n) < self.nature.gardens;
         let garden = (green.then(|| self.pick(Kind::Garden, QUARTER, 0., (at, n)))).flatten();
@@ -171,7 +172,7 @@ impl Streets<'_> {
         }
         for x in [-HALF[0], HALF[0]] {
             let n = n + usize::from(x > 0.) * 50;
-            let [a, b] = turned([x, 0.], self.nature.turn);
+            let [a, b] = turned([x * self.town.site.scale, 0.], self.nature.turn);
             let at = [block.at[0] + a, block.at[1] + b];
             // Two of a height side by side would look like one.
             let share = if x > 0. {
@@ -216,7 +217,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     };
     let cost = |at: [f32; 2]| {
         let nature = Nature::of(&town, at);
-        let place = peak.map(|l| Place::new(l, at, nature.turn, lots[l].half));
+        let place = peak.map(|l| Place::new(l, at, nature.turn, lots[l].half.map(|v| v * site.scale)));
         let open = place.is_none_or(|p| town.room(&p));
         let edge = wide && at[0].hypot(at[1]) > reach * bays(at, nature.edge);
         let way = place.map_or(0., |p| town.in_the_way(&p));
@@ -231,12 +232,13 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         least((0..4).filter_map(|k| cost(hall(k))))
     };
     let (_, (centre, nature)) = best.unwrap();
-    let many = (2. * reach / STEP[1]) as i32 + 1;
+    let step = STEP.map(|v| v * site.scale);
+    let many = (2. * reach / step[1]) as i32 + 1;
     let mut blocks: Vec<Block> = (-many..=many)
         .flat_map(|i| (-many..=many).map(move |j| [i, j]))
         .filter_map(|cell| {
             let [i, j] = cell;
-            let [x, y] = turned([i as f32 * STEP[0], j as f32 * STEP[1]], nature.turn);
+            let [x, y] = turned([i as f32 * step[0], j as f32 * step[1]], nature.turn);
             let at = [centre[0] + x, centre[1] + y];
             let n = (((i + 40) * 100 + j + 40) * 10_000) as usize;
             let from = x.hypot(y);
@@ -281,7 +283,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
             if !hit(p) {
                 places.push(*p);
             }
-            if p.half == QUARTER || city.town.across(p) == 0 {
+            if lots[p.lot].half == QUARTER || city.town.across(p) == 0 {
                 continue;
             }
             for off in [-1., 1.].into_iter().flat_map(|x| [[x, -1.], [x, 1.]]) {
@@ -314,5 +316,6 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         lanes: Vec::new(),
         walls,
         parade: wide,
+        village: None,
     }
 }

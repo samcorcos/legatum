@@ -21,6 +21,7 @@ use std::f32::consts::{FRAC_PI_3, PI, TAU};
 
 pub mod fill;
 mod grid;
+pub mod village;
 
 /// What a lot of a late city is to its streets (`grid.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -119,16 +120,16 @@ fn streets(lots: &[Lot]) -> bool {
     lots.iter().any(|l| l.kind.is_some())
 }
 
-/// How large the models of a look have to stand for its houses to be as large as every other town's. Each look was made to
-/// fill the same circle, so the more houses it has, the smaller they were made.
-pub fn scale(lots: &[Lot]) -> f32 {
+/// How large the models of a look have to stand for its houses to be as large as they should be: `houses` times the ordinary one
+/// (`towns::houses`). Each look was made to fill the same circle, so the more houses it has, the smaller they were made.
+pub fn scale(lots: &[Lot], houses: f32) -> f32 {
     if streets(lots) {
-        return 1.;
+        return houses;
     }
     let bulk = |l: &Lot| (4. * l.half[0] * l.half[1] * l.high).cbrt();
     let mut all: Vec<f32> = lots.iter().filter(|l| l.house).map(bulk).collect();
     all.sort_by(f32::total_cmp);
-    all.get(all.len() / 2).map_or(1., |middle| HOUSE / middle)
+    all.get(all.len() / 2).map_or(houses, |middle| houses * HOUSE / middle)
 }
 
 /// The lots that fill a town's room, out of those its look has: fewer in a small town, some of them more than once in a large
@@ -136,7 +137,7 @@ pub fn scale(lots: &[Lot]) -> f32 {
 fn filled(lots: &[Lot], chosen: &[usize], site: &Site) -> Vec<usize> {
     let area = |l: usize| 4. * lots[l].half[0] * lots[l].half[1] * site.scale * site.scale;
     // The bays of an open city take a fifth of its circle.
-    let bays = if site.room.wide() && !site.walled {
+    let bays = if site.room.wide() && site.walls.is_none() {
         0.8
     } else {
         1.
@@ -208,6 +209,8 @@ pub struct Place {
     half: [f32; 2],
     /// The cosine and sine of its turn.
     way: [f32; 2],
+    /// How much larger it stands than its look has it.
+    pub large: f32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -218,6 +221,8 @@ pub struct Plan {
     pub walls: Option<Walls>,
     /// Whether its garrison stands in its middle, as a large town's does: the ground there is trodden.
     parade: bool,
+    /// What it has besides, if it is a village.
+    pub village: Option<village::Village>,
 }
 
 /// What a town has to fit.
@@ -226,8 +231,8 @@ pub struct Site<'a> {
     /// How large its models stand.
     pub scale: f32,
     pub roads: u8,
-    /// Whether it has Walls, or has them going up.
-    pub walled: bool,
+    /// How large its Walls stand, if it has them or has them going up (`towns::walls`).
+    pub walls: Option<f32>,
     pub room: Room<'a>,
 }
 
@@ -407,6 +412,7 @@ impl Place {
             turn,
             half,
             way,
+            large: 1.,
         }
     }
 
@@ -461,7 +467,7 @@ impl Place {
         let [cos, sin] = self.way;
         let turned = |[x, y]: [f32; 2]| [cos * x - sin * y, sin * x + cos * y];
         let stood = |c: &Corner| {
-            let [x, y, z] = c.position.map(|v| v * scale);
+            let [x, y, z] = c.position.map(|v| v * scale * self.large);
             let [a, b, up, open] = c.normal;
             let ([x, y], way) = (turned([x, y]), turned([a, b].map(f32::from)));
             let [a, b] = way.map(|v| v.round() as i8);
@@ -595,13 +601,13 @@ fn bays([x, y]: [f32; 2], [one, two]: [f32; 2]) -> f32 {
 impl<'a> Mason<'a> {
     fn new(lots: &'a [Lot], site: &'a Site<'a>) -> Self {
         let middle = square(site.tile);
-        let walls = || Walls::mark_out(site.tile, towns::WALLS, &site.room);
+        let walls = |large| Walls::mark_out(site.tile, large, &site.room);
         Mason {
             site,
             lots,
             square: middle,
             ways: std::array::from_fn(|e| stretches(middle, e)),
-            walls: site.walled.then(walls),
+            walls: site.walls.map(walls),
             edge: None,
             greens: Vec::new(),
             places: Vec::new(),
@@ -1044,7 +1050,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         spots.push(place.into_iter().collect());
     }
     let mut blocks: Vec<(u8, Place)> = Vec::new();
-    if site.walled {
+    if site.walls.is_some() {
         // Inside Walls room is dear, so no more of it is kept for later. The gaps fill with small houses, some of them alike.
         let own: usize = chosen.iter().map(|&l| lots[l].corners).sum();
         let mut left = CORNERS.saturating_sub(own);
@@ -1132,6 +1138,7 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         lanes,
         walls: town.walls,
         parade: site.room.wide(),
+        village: None,
     }
 }
 
@@ -1151,6 +1158,9 @@ impl Plan {
     /// How much of a place is paved, 0 to 1: the open ways between the houses, not up to their doors and never past the Walls. A
     /// town without Walls is paved about its middle.
     pub fn paved(&self, at: [f32; 2]) -> f32 {
+        if self.village.is_some() {
+            return 0.;
+        }
         let depth = match &self.walls {
             Some(walls) => -walls.outside(at),
             None => OPEN - at[0].hypot(at[1]),
@@ -1196,6 +1206,9 @@ impl Plan {
 
     /// How far a place, counted from the hex's middle, lies from the town's trodden ground, 0 or less on it.
     pub fn distance(&self, at: [f32; 2]) -> f32 {
+        if let Some(own) = &self.village {
+            return self.in_village(own, at);
+        }
         let house = self.houses(at);
         // A lane is lost in the grass a little past the last house.
         let lanes = self.lanes.iter().filter(|_| house < 5.);
@@ -1251,15 +1264,15 @@ mod tests {
     fn site<'a>(
         lots: &[Lot],
         tile: usize,
-        (_, age, people): (&str, usize, u32),
+        (look, age, people): (&str, usize, u32),
         roads: u8,
         dry: &'a dyn Fn([f32; 2]) -> f32,
     ) -> Site<'a> {
         Site {
             tile,
-            scale: scale(lots),
+            scale: scale(lots, towns::houses(look)),
             roads,
-            walled: false,
+            walls: None,
             room: Room {
                 reach: towns::reach(age, people, false),
                 // Some towns have a side or two that they may not pass.
@@ -1270,9 +1283,9 @@ mod tests {
     }
 
     /// The same site for a town of this many people with Walls.
-    fn walled<'a>((_, age, people): (&str, usize, u32), site: Site<'a>) -> Site<'a> {
+    fn walled<'a>((look, age, people): (&str, usize, u32), site: Site<'a>) -> Site<'a> {
         Site {
-            walled: true,
+            walls: Some(towns::walls(look)),
             room: Room {
                 reach: towns::reach(age, people, true),
                 ..site.room
@@ -1639,7 +1652,7 @@ mod tests {
                         let mut own = own.flat_map(|c| p.stand(c, site.scale));
                         let inside = own.all(|c| {
                             let [x, y, _] = c.position;
-                            walls.outside([x, y]) < -towns::WALLS
+                            walls.outside([x, y]) < -walls.scale()
                         });
                         assert!(inside, "{look:?} {tile} {roads:b} {p:?}");
                     }
@@ -1831,12 +1844,12 @@ mod tests {
             for made in corners(pack, name) {
                 let before = walls.bend(side, made);
                 let mut after = before.clone();
-                reach_down(&mut after, towns::WALLS, &ground, &|at| ground(at).max(0.));
+                reach_down(&mut after, walls.scale(), &ground, &|at| ground(at).max(0.));
                 for (a, b) in before.iter().zip(after) {
                     let [x, y, z] = b.position;
-                    if a.position[2] < 0.12 * towns::WALLS {
+                    if a.position[2] < 0.12 * walls.scale() {
                         feet += 1;
-                        assert!(z - ground([x, y]) < 0.12 * towns::WALLS, "{name}: {z}");
+                        assert!(z - ground([x, y]) < 0.12 * walls.scale(), "{name}: {z}");
                         deepest = deepest.min(z);
                     } else {
                         // The rest climbs where the land does.

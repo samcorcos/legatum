@@ -42,6 +42,17 @@ pub fn look(age: usize, population: u32) -> &'static str {
     LOOKS[age.min(LOOKS.len() - 1)][size(population)]
 }
 
+/// How large the houses of a look stand, against [`super::plan`]'s ordinary house. An Ancient town shows a few houses that tell its
+/// age, not a map of all it had (`docs/design/decisions/2026-12/31-3d-ancient-houses-are-larger.md`). One number for villages and
+/// cities, so that no house shrinks as its town grows.
+pub fn houses(look: &str) -> f32 {
+    if look.trim_start_matches("town-") == "ancient" || std::env::var("LEGATUM_ROUGH").is_ok() /* NOT TO KEEP */ {
+        1.5
+    } else {
+        1.
+    }
+}
+
 fn size(population: u32) -> usize {
     SIZES
         .iter()
@@ -70,8 +81,10 @@ const REACH: [[[f32; 2]; 4]; 5] = [
 /// The furthest any city goes.
 pub const MOST: f32 = 60.;
 
-/// How large the Walls of every city stand, against their models.
-pub const WALLS: f32 = 1.1;
+/// How large the Walls of a city stand against their models: they keep their proportion to its houses.
+pub fn walls(look: &str) -> f32 {
+    1.1 * houses(look)
+}
 
 /// Where that pack lies, under the board's own folder.
 pub fn pack(look: &str) -> String {
@@ -146,6 +159,7 @@ pub fn roofs(
 ) -> Vec<[f32; 3]> {
     let candidates = houses.iter().filter_map(|(_, p)| {
         let [a, b, z] = lots[p.lot].roof?;
+        let scale = scale * p.large;
         let [x, y] = p.over([a, b], scale);
         Some(([x, y, z * scale], p))
     });
