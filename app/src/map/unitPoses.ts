@@ -895,9 +895,8 @@ export function unitPoser() {
         let clip = Clip.Rest, progress = 0, total = 0, fade = 0, ahead = 0;
         if (leg && !fighting) {
           clip = Clip.Walk;
-          // The stone eases in and out. The figure completes one step per hex, even
-          // on a short combat move. A wait splits the last hex in two, so land
-          // a foot at the edge before holding the pose there.
+          // The stone eases in and out. The pack sets the steps per hex. A wait counts
+          // each half of the last hex separately so a foot lands at the edge.
           const legs = road!.length - 1;
           total = wait ? legs + 1 : legs;
           progress = wait ? leg.across + Math.max(0, leg.across - (legs - 1))

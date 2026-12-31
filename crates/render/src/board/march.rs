@@ -249,8 +249,8 @@ pub fn close(rest: u8, ms: f32) -> u8 {
     255 - (f32::from(255 - rest) * relief::smooth(0., 210., ms)).round() as u8
 }
 
-/// Foot soldiers take one step per hex unless their pack says otherwise (`Gait::cycles`). A horse needs the full cycle to
-/// bring its hind legs through. Both blend over the outer quarter-step.
+/// The caller counts half rounds using [`Gait::cycles`]. A soldier with [`Foot::twice`] takes two steps
+/// per half round. A horse without a gait needs a full round per hex to bring its hind legs through.
 pub fn step(share: f32, steps: f32, bones: u32) -> (f32, u8) {
     let steps = if bones == 32 { 2. * steps } else { steps };
     let edge = steps * share.min(1. - share);
