@@ -257,6 +257,11 @@ for (const size of SIZES) test.describe(`advisor tips ${size.name}`, () => {
     expect(camp).toBeTruthy();
     await park(page, size.height);
     await shot(page, size, '10-barbarian-guns');
+    // Got it is the filled button here: under the mouse, Show me stays the outlined one.
+    const showMe = card.getByTestId('advisor-show'), fill = () => showMe.evaluate((el) => getComputedStyle(el).backgroundColor), outlined = await fill();
+    await showMe.hover();
+    await page.waitForTimeout(400);
+    expect(await fill()).toBe(outlined);
     await card.getByRole('button', { name: 'Got it' }).click();
     await expect(card).toHaveCount(0);
   });
