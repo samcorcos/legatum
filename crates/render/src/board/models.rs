@@ -501,6 +501,7 @@ impl Models {
         pictures: Pictures,
     ) -> Result<(), String> {
         let moves = Moves::read(name, &mut pack)?;
+        super::rings::without_stone(name, &mut pack);
         let simple = moves.simple();
         let Moves {
             clips,

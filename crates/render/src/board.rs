@@ -31,6 +31,7 @@ mod pages;
 pub mod peaks;
 mod plan;
 mod relief;
+mod rings;
 pub mod scatter;
 mod settling;
 mod spray;
@@ -112,6 +113,7 @@ pub struct Board {
     fish: fish::Fish,
     flags: flags::Flags,
     afloat: afloat::Afloat,
+    rings: rings::Rings,
     spray: spray::Spray,
     /// The waterfalls in view, for their spray.
     falls: Vec<spray::Falls>,
@@ -533,6 +535,7 @@ impl Board {
             fish: fish::Fish::new(d, &lit, &ground.layouts),
             flags: flags::Flags::new(d, &lit),
             afloat: afloat::Afloat::new(&lit, &ground.layouts),
+            rings: rings::Rings::new(&lit, &ground.layouts),
             ground,
             finish: finish::Finish::new(d, &lit, format),
             spray: spray::Spray::new(d, &lit),
@@ -2323,6 +2326,7 @@ impl Board {
             self.ambient = self.ambient.max(8);
         }
         self.afloat.send(d, q);
+        self.rings.send(d, q);
         self.spray.rise(d, q, &self.falls, seconds);
         let down = |tile| {
             let (_, own) = self.models.find(&built_town(tile))?;
@@ -2396,6 +2400,7 @@ impl Board {
                 self.flags.draw(&mut pass);
                 self.fish.draw(&mut pass, groups);
                 self.afloat.draw(&mut pass, groups);
+                self.rings.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
                 self.discs.draw(&mut pass);
                 self.spray.draw(&mut pass);
@@ -2522,6 +2527,7 @@ impl Board {
         self.rising = false;
         self.falls.clear();
         self.afloat.laps.clear();
+        self.rings.list.clear();
         self.discs.list.clear();
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
@@ -2600,7 +2606,9 @@ impl Board {
                     geom::center(p.home as i32 % land.width(), p.home as i32 / land.width());
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
-            let at = [x, y, land.under(x, y, base).max(over) + on];
+            // It stands on the land itself, so the stone its figure was made on would lie under the ground (`rings::STONE`).
+            let feet = land.under(x, y, rings::FEET * base).max(over) + on;
+            let at = [x, y, feet - rings::STONE];
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
             // Whatever has no march, such as an aircraft, stands as it glides along.
@@ -2745,8 +2753,17 @@ impl Board {
                     }
                 }
                 let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
-                if let Some(lap) = lap.filter(|_| visible) {
-                    self.afloat.laps.push(lap);
+                let much = rings::shown(p.clip, p.share, p.fade);
+                if visible && much > 0. {
+                    self.rings.list.push(rings::Ring {
+                        at: [x, y],
+                        radius: base,
+                        up: (feet - land.under(x, y, rings::FEET * base)).max(0.),
+                        color: [r, g, b, (255. * much).round() as u8],
+                    });
+                }
+                // No foam yet: it was drawn to fit the edge of the stone, not a hull.
+                if lap.is_some() && visible {
                     let (middle, radius) = afloat::bound(body.at, base, model.radius, model.high);
                     if self.drawn > 0. && sees(middle, radius) {
                         self.ambient = self.ambient.max(afloat::RATE);

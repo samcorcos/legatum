@@ -165,7 +165,7 @@ fn bone_of_body(k: usize) -> usize {
 }
 
 /// Which part of a level each of its corners belongs to: those that touch are one, across a seam in the paint too.
-fn parts(places: &[Vec3], order: &[u16]) -> Vec<usize> {
+pub fn parts(places: &[Vec3], order: &[u16]) -> Vec<usize> {
     fn root(up: &mut [usize], mut k: usize) -> usize {
         while up[k] != k {
             up[k] = up[up[k]];
