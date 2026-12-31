@@ -155,18 +155,19 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   // The era table: era, resource, what uses it, and what reveals it.
   const text = (html: string) => html.replace(/<[^>]*>/g, '').trim();
   const rows = [...cities.matchAll(/<tr>(.*?)<\/tr>/g)].filter((m) => m[1].startsWith('<td')).map((m) => [...m[1].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/g)].map((c) => text(c[1])));
-  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`]);
-  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, made from Niter and Coal. Cuirassiers cost Steel', 'Gunpowder']);
+  expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`,
+    'Forge (Germany’s Ruhr Foundry) 50 Iron', 'Munitions Works 50 Niter', 'Factory (upgrades a Forge) 50 Steel · 50 Coal', 'Chip Fab 50 Silicon · 30 Machines']);
+  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which costs Niter. Cuirassiers cost Steel', 'Gunpowder']);
   expect(rows[4][3]).toBe('Machinery');
   expect(rows[0][3]).toBe('—');
   expect(rows[1][3]).toBe('Iron Working');
   expect(rows[5][2]).toContain('Biplanes');
-  expect(rows[6][2]).toContain('Tanks and Fighters cost Machines. Infantry and Artillery cost Munitions. Bombers cost both');
+  expect(rows[6][2]).toContain('Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three');
   expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('Jets and stealth aircraft cost 10 Microchips each. Every bomber also costs 10 Munitions.');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
-  expect(cities).toContain('It also costs 10 of each resource the new unit needs and the old one didn’t.');
-  expect(cities).toContain('gives 2 of its resource every turn, whether or not you work it. Improved, it gives 3 (a Mine, Saltpetre Works, Oil Well or Quartz Mine)');
-  expect(cities).toContain('Each unit, building, upgrade or Siege that needs a resource costs 10 of it, once.');
+  expect(cities).toContain('It also costs the resources the new unit costs beyond the old one.');
+  expect(cities).toContain('each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing.');
+  expect(cities).toContain('Each thing you build costs its resources once, and uses no more after that.');
   expect(cities).toContain('Switch the city to something else and you get them back.');
   expect(cities).toContain('Disbanding a unit gives nothing back.');
   expect(cities).not.toMatch(/\bidle until|unsupplied|\bspare\b|\blease/i);
@@ -185,7 +186,7 @@ it('explains that the Mongols never have Walls and get cheaper horse-mounted uni
 it('explains Germany’s Forge replacement and double deposits', () => {
   const cities = renderToStaticMarkup(<GuideContent section="cities" />);
   expect(cities).toContain('Ruhr Foundry replaces the Forge');
-  expect(cities).toContain('German deposits give twice as much');
+  expect(cities).toContain('German deposits give 2.');
   expect(cities).not.toContain('less move until Industrialization');
 });
 

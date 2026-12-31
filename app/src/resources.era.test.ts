@@ -24,15 +24,15 @@ it('every era resource is strategic and every strategic resource is some era’s
 
 it('turn-1 units and civilians are free, a Classical unit costs Iron, and a Renaissance one Niter', () => {
   for (const u of ['Spearman', 'Archer', 'Horseman', 'Settler', 'Scout'] as const) expect(unitCosts(u, false), u).toEqual([]);
-  expect(unitCosts('Phalangite', false)).toEqual(['Iron']);
-  expect(unitCosts('Musketman', false)).toEqual(['Niter']);
+  expect(unitCosts('Phalangite', false)).toEqual([{ kind: 'Iron', amount: 10 }]);
+  expect(unitCosts('Musketman', false)).toEqual([{ kind: 'Niter', amount: 10 }]);
 });
 
 it('German deposit, tile, and improvement copy says twice as much', () => {
-  expect(supplyRuleText('Iron', 'Germany')).toContain('gives 4 Iron a turn, 6 with a Mine');
-  expect(resourceBenefitLines('Iron', ['IronWorking'], 'Germany')).toContain('+4 Iron a turn inside your borders, +6 with a Mine');
+  expect(supplyRuleText('Iron', 'Germany')).toContain('gives 2 Iron a turn once it has a Mine');
+  expect(resourceBenefitLines('Iron', ['IronWorking'], 'Germany')).toContain('+2 Iron a turn with a Mine');
   expect(resourceBenefitLines('Niter', ['Gunpowder'], 'Germany')).toContain('Used by your gunpowder units and Banks');
   for (const r of STRATEGIC_RESOURCES) expect(resourceBenefitLines(r, [], 'Rome').some((l) => l.startsWith('Used by your ')), r).toBe(true);
   expect(supplyPerMine('Germany')).toBe(2);
-  expect(supplyRuleText('Iron', 'India')).toContain('gives 2 Iron a turn, 3 with a Mine');
+  expect(supplyRuleText('Iron', 'India')).toContain('gives 1 Iron a turn once it has a Mine');
 });

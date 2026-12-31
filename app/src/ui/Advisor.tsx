@@ -106,7 +106,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'siege': return action(/^Siege/i);
     case 'stockpile': return stockpileChip(target.value!);
     // The + stands in the chip's tip: the chip until that opens.
-    case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
     // The way to the world market, in the chip's tip too.
     case 'marketOpen': return first(`[data-testid="stockpile-market-${target.value}"]`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');

@@ -946,7 +946,8 @@ mod tests {
         view.turn = 110;
         view.diplomacy.legacy = false;
         view.diplomacy.relations.clear();
-        view.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::Workshop, BuildingKind::Forge];
+        view.cities[0].detail.as_mut().unwrap().buildings =
+            vec![BuildingKind::Workshop, BuildingKind::Forge];
         view.units
             .iter_mut()
             .find(|u| u.id == UnitId(2))
@@ -959,11 +960,12 @@ mod tests {
             }
             .into(),
         );
-        view.stockpiles.push(crate::fixture::stockpile(
+        for kind in [
             legatum_core::SupplyKind::Steel,
-            50,
-            1,
-        ));
+            legatum_core::SupplyKind::Coal,
+        ] {
+            view.stockpiles.push(crate::fixture::stockpile(kind, 50, 1));
+        }
 
         // A Factory already ordered in `p.orders` takes all the Steel, so peace Siege must not
         // append `UpgradeSiege` (which `within_budget` resolves ahead of `SetProduction`).

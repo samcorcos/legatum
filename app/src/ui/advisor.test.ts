@@ -585,7 +585,7 @@ describe('one decision at a time', () => {
     // What works leave the player, and what they make.
     const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
     const knows = (known: TechId[]): PlayerView => ({ ...egyptIndustry, research: { ...egyptIndustry.research, known } });
-    expect(why('Forge')).toMatch(/ It leaves you 10 Iron\.$/);
+    expect(why('Forge')).toMatch(/ makes 1 Steel a turn in /);
     expect(why('Factory')).toMatch(/ It leaves you 10 Steel and 10 Oil\.$/);
     expect(why('MunitionsWorks')).toBe('It makes Munitions from your Niter and Coal. It leaves you 10 Niter and 10 Coal.');
     expect(why('ChipFab', knows([]))).toBe('It makes Microchips from your Machines, Silicon and Oil. It leaves you 10 Machines, 10 Silicon and 10 Oil.');

@@ -12078,6 +12078,10 @@
         {
           "amount": 50,
           "kind": "Steel"
+        },
+        {
+          "amount": 50,
+          "kind": "Coal"
         }
       ],
       "FertilizerWorks": [
@@ -12096,10 +12100,6 @@
         {
           "amount": 50,
           "kind": "Niter"
-        },
-        {
-          "amount": 50,
-          "kind": "Coal"
         }
       ]
     },

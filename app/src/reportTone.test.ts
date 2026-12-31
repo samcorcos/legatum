@@ -309,14 +309,12 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   BarbarianCampCleared: [['you cleared it', ev({ type: 'BarbarianCampCleared', camp: 1, at, by: 0, unit: 7, gold: 50 }), 'good']],
   ResourcesRevealed: [['yours', ev({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }), 'good']],
   MarketBought: [
-    ['filled', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 10, gold: 50, max_gold: 60 }), 'neutral'],
-    ['yours, the last ones went to others', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 4, filled: 3, gold: 14, max_gold: 60, short: 'Shared' }), 'bad'],
-    ['yours, short', ev({ type: 'MarketBought', player: 0, kind: 'Iron', asked: 10, filled: 8, gold: 50, max_gold: 60, short: 'Limit' }), 'bad'],
+    ['yours', ev({ type: 'MarketBought', player: 0, kind: 'Iron', amount: 10, gold: 60 }), 'neutral'],
   ],
   MarketSold: [
-    ['sold', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 10, gold: 30 }), 'neutral'],
-    ['the price fell', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 4, standing: 4, gold: 5, short: 'Price' }), 'neutral'],
-    ['not enough in stock', ev({ type: 'MarketSold', player: 0, kind: 'Iron', asked: 10, filled: 4, gold: 12, short: 'Stock' }), 'bad'],
+    ['sold', ev({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 10, gold: 30 }), 'neutral'],
+    ['your standing sale', ev({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 4, standing: 4, gold: 5 }), 'neutral'],
+    ['not enough in stock', ev({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 4, gold: 12, missing: 6 }), 'bad'],
   ],
   UnitPromoted: [['yours', ev({ type: 'UnitPromoted', unit: 7, owner: 0, unit_kind: 'Archer', level: 2, healed: 0, at }), 'good']],
   UnitSpecialized: [['yours', ev({ type: 'UnitSpecialized', unit: 7, owner: 0, unit_kind: 'Spearman', perk: 'Shock', at }), 'good']],

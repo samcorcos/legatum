@@ -300,6 +300,7 @@ fn works_make_goods_every_turn_and_use_nothing() {
 #[test]
 fn works_cost_their_materials_once() {
     let (mut s, a) = works(&[BuildingKind::Forge]);
+    s.cities.get_mut(&a).unwrap().population = 6;
     let factory = ProductionItem::Building {
         building: BuildingKind::Factory,
     };

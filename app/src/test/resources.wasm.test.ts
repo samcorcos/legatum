@@ -28,7 +28,7 @@ const SPEARMAN: ProductionItem = { kind: 'Unit', unit: 'Spearman' };
 const WALLS: ProductionItem = { kind: 'Building', building: 'Walls' };
 type Turn = Record<number, Order[]>;
 
-/** Grassland, three human empires (P0 and P1 allied), P0 knowing the first 25 techs. P0's city A owns an Iron tile (+2 Iron a turn). `stock` is what P0 has saved. */
+/** Grassland, three human empires (P0 and P1 allied), P0 knowing the first 25 techs. P0's city A owns an Iron tile with a Mine (+1 Iron a turn). `stock` is what P0 has saved. */
 function fixture(stock: NonNullable<MState['players'][number]['stock']> = {}) {
   const setup = makeStandardSetup('700011', 'Athens', 'India', 'P0', 'P1');
   setup.width = setup.height = 20;
@@ -61,10 +61,12 @@ function fixture(stock: NonNullable<MState['players'][number]['stock']> = {}) {
   const [a, b] = s.cities;
   const iron = fromOffset(5, 4);
   put(s, iron, 'Iron');
+  mine(s, iron);
   return { s, a, b, iron };
 }
 
 const put = (s: MState, h: { q: number; r: number }, r: Resource | null) => { s.resource![idxOf(s, h)] = r; };
+const mine = (s: MState, h: { q: number; r: number }, on = 1) => { (s.improved ??= s.terrain.map(() => 0))[idxOf(s, h)] = on; };
 const stockOf = (v: PlayerView, kind: SupplyKind) => v.stockpiles!.find((x) => x.kind === kind)!;
 const RELEVANT = ['ResourcesRevealed', 'OrderFailed', 'ItemBought', 'UnitUpgraded', 'ProductionCompleted', 'TileClaimed'];
 const relevant = (events: Event[]) => events.filter((e) => RELEVANT.includes(e.type));
@@ -92,7 +94,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
 
   const option = (v: PlayerView, city: number, unit = 'Pikeman') => v.cities.find((c) => c.id === city)!.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === unit)!;
 
-  it('income needs the tech and the border, and a Mine adds one', () => {
+  it('income needs the tech, the border and a Mine', () => {
     const { s, iron } = fixture();
     s.players[0].techs = s.players[0].techs.filter((t) => t !== 'IronWorking' && t !== 'Feudalism');
     let client = start(s);
@@ -100,36 +102,36 @@ describe.skipIf(!available)('WASM resource behavior', () => {
 
     s.players[0].techs.push('IronWorking');
     client = start(s);
-    expect(stockOf(client.view(0), 'Iron')).toMatchObject({ revealed: true, held: 0, income: { total: 2, parts: [['Iron near A', 2]] } });
+    expect(stockOf(client.view(0), 'Iron')).toMatchObject({ revealed: true, held: 0, income: { total: 1, parts: [['Iron near A, with a Mine', 1]] } });
     // It piles up turn after turn.
     turn(client, {});
     turn(client, {});
-    expect(stockOf(client.view(0), 'Iron').held).toBe(4);
+    expect(stockOf(client.view(0), 'Iron').held).toBe(2);
 
-    // A Mine on the deposit adds one.
-    (s.improved ??= s.terrain.map(() => 0))[idxOf(s, iron)] = 1;
+    // Without the Mine it pays nothing, and says why.
+    mine(s, iron, 0);
     client = start(s);
-    expect(stockOf(client.view(0), 'Iron').income).toEqual({ total: 3, parts: [['Iron near A, with a Mine', 3]] });
+    expect(stockOf(client.view(0), 'Iron').income).toEqual({ total: 0, parts: [['Iron near A (needs a Mine)', 0]] });
+    mine(s, iron);
 
     // A second deposit in B's territory and one outside every border.
-    put(s, fromOffset(12, 4), 'Iron');
-    put(s, fromOffset(8, 8), 'Iron');
+    for (const h of [fromOffset(12, 4), fromOffset(8, 8)]) { put(s, h, 'Iron'); mine(s, h); }
     client = start(s);
-    expect(stockOf(client.view(0), 'Iron').income).toEqual({ total: 5, parts: [['Iron near A, with a Mine', 3], ['Iron near B', 2]] });
+    expect(stockOf(client.view(0), 'Iron').income).toEqual({ total: 2, parts: [['Iron near A, with a Mine', 1], ['Iron near B, with a Mine', 1]] });
     // Losing the first deposit stops its income, not what was saved.
     turn(client, {});
     const lost = structuredClone(client.debugState());
     lost.owner[idxOf(lost, iron)] = -1;
     lost.tileCity[idxOf(lost, iron)] = -1;
     client = start(lost);
-    expect(stockOf(client.view(0), 'Iron')).toMatchObject({ held: 5, income: { total: 2 } });
+    expect(stockOf(client.view(0), 'Iron')).toMatchObject({ held: 2, income: { total: 1 } });
   });
 
   it('a Pikeman starts only with 10 Iron, and the reason says when it will be ready', () => {
     const { s, a, b } = fixture({ Iron: 4 });
     let client = start(s);
     expect(option(client.view(0), a.id).supply_need).toBe('Iron');
-    expect(option(client.view(0), a.id).resource_blocker).toBe('Needs 10 Iron: you have 4. +2\u00a0a\u00a0turn, ready in 3 turns.');
+    expect(option(client.view(0), a.id).resource_blocker).toBe('Needs 10 Iron: you have 4. +1\u00a0a\u00a0turn, ready in 6 turns.');
     const errors = client.validate(0, [{ type: 'SetProduction', city: a.id, item: PIKEMAN }, { type: 'SetProductionQueue', city: b.id, queue: [PIKEMAN, SPEARMAN] }]);
     expect(errors.map((e) => e.index)).toEqual([0, 1]);
     expect(errors[0].message).toMatch(/^A cannot start Pikeman: Needs 10 Iron: you have 4\./);

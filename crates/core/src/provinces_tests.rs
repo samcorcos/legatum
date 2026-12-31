@@ -282,12 +282,12 @@ fn an_empty_queue_hands_the_city_back() {
 
 #[test]
 fn the_governor_skips_a_factory_without_the_steel() {
-    use crate::industry::SupplyKind::Steel;
+    use crate::industry::SupplyKind::{Coal, Steel};
     let (mut s, _, rest) = empire(&[(5, 9)]);
     s.setup.rule_experiments.industry = true;
     let id = rest[0];
     s.player_mut(ME).techs.extend(TechId::ALL);
-    s.player_mut(ME).stock.insert(Steel, 50);
+    s.player_mut(ME).stock.extend([(Steel, 50), (Coal, 50)]);
     let city = s.cities.get_mut(&id).unwrap();
     city.population = 10;
     economy::install_building(city, BuildingKind::Forge);

@@ -770,13 +770,13 @@ it('a unit outside any city has no Open city line', async () => {
 
 it('says why the upgrade stops short of the newest researched unit', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 200 });
-  unit.upgrade_held_back = { to: 'Pikeman', need: 'Niter', reason: 'Needs 10 Niter: you have 0. Bring a Niter deposit inside your borders.' };
+  unit.upgrade_held_back = { to: 'Pikeman', need: 'Iron', reason: 'Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders.' };
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const button = [...container.querySelectorAll<HTMLButtonElement>('button.act')].find((b) => b.textContent?.startsWith('Upgrade to Phalangite'))!;
   expect(button.disabled).toBe(false);
   // One quiet line under the upgrade row names the newer unit and the resource it needs.
-  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs 10 Niter');
+  expect(container.querySelector('.upgrade-held-back')?.textContent).toBe('Pikeman needs 10 Iron');
 });
 
 it('shows Harrying on pre-Modern mounted unit cards and descriptions, never on foot infantry or tanks', async () => {

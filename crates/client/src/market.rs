@@ -2,11 +2,11 @@
 //! sale sells. Every price comes from `legatum_core::market`, and other empires' orders this turn
 //! don't change it.
 
+use legatum_core::PlayerView;
 use legatum_core::industry::SupplyKind;
 use legatum_core::market::{
     DOUBLING, MAX_Q, MOST_A_TURN, buy_price, buy_total, sell_price, sell_total, standing_sale,
 };
-use legatum_core::PlayerView;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Deserialize)]

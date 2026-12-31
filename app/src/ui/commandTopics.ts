@@ -58,7 +58,7 @@ export function topics(s: State): Destination[] {
       .map((b) => `A ${itemName({ kind: 'Building', building: b }, faction)} costs ${amountOf(buildingIndustryCosts(b), r as SupplyKind)} ${r}, once`));
     rows.push(topic(RESOURCE_INFO[r].name, isStrategic(r) ? 'Strategic resource' : 'Resource', 'deposit',
       [...users,
-        ...resourceBenefitLines(r, research.known, faction, false, undefined, industry),
+        ...resourceBenefitLines(r, research.known, faction, false, industry),
         ...(isStrategic(r) && !research.known.includes(resourceRevealedBy(r, industry)!) ? [revealHint(r, resourceRevealedBy(r, industry))] : [])],
       guide('cities', 'Resources: strategic resources begin with Iron')));
   }

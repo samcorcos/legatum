@@ -19,9 +19,9 @@ import type { PlayerView, ProductionOption, TechId, UnitView } from '../src/type
 const munitionsLabel = '10 Munitions';
 /** A Machine Age empire's stockpiles, after a build that has set 10 Steel aside. */
 const MACHINE_AGE_STOCK = [
-  stockRow('Iron', 32, { income: [['Iron near Berlin, with a Mine', 6], ['Ruhr Foundry in Berlin', -1]] }),
+  stockRow('Iron', 32, { income: [['Iron near Berlin, with a Mine', 4]] }),
   stockRow('Niter', 21, { income: 3 }), stockRow('Coal', 40, { income: 4 }), stockRow('Oil', 18, { income: 4 }),
-  stockRow('Steel', 34, { aside: 10, income: [['Ruhr Foundry in Berlin', 1], ['Ruhr Foundry in Cologne', 1], ['Factory in Berlin', -1]] }),
+  stockRow('Steel', 34, { aside: 10, income: [['Ruhr Foundry in Berlin', 1], ['Ruhr Foundry in Cologne', 1]] }),
   stockRow('Munitions', 16, { income: [['Munitions Works in Berlin', 2]] }),
   stockRow('Machines', 12, { income: [['Factory in Berlin', 1]] }),
 ];
@@ -183,7 +183,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.locator('.tree-inspector')).toContainText('Reveals Coal');
       await page.locator('.tree-node[data-tech="Gunpowder"]').click();
       const works = page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Munitions Works' });
-      await expect(works).toContainText('up to 2 times each turn');
+      await expect(works).toContainText('Makes 2 Munitions each turn');
       await expect(works).toContainText('Pike and Shot unlocks Musketmen and Arquebusiers');
       await works.scrollIntoViewIfNeeded();
       await shot(page, `industry-works-tech-${vp.name}`);
@@ -489,15 +489,15 @@ for (const vp of VIEWPORTS) {
       await page.evaluate((id) => {
         (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true);
       }, staged.donorId);
-      await expect(page.getByTestId('city-working-factory')).toContainText('Factory: 1 Iron → 1 Steel, then 1 Steel + 1 Oil → 1 Machines each turn');
+      await expect(page.getByTestId('city-working-factory')).toContainText('Factory: Makes 1 Machines and 1 Steel each turn');
       await expect(page.getByTestId('city-corridor-out')).toContainText('Sending 12');
       await expect(page.locator('.city-panel')).toContainText('Munitions Works');
-      await expect(page.locator('.city-panel')).toContainText('1 Niter + 1 Coal → 1 Munitions');
-      await expect(page.locator('.city-panel')).toContainText('10 Machines');
+      await expect(page.locator('.city-panel')).toContainText('Makes 2 Munitions each turn');
+      await expect(page.locator('.city-panel')).toContainText('Machines');
       await expect(page.locator('.city-panel')).toContainText(munitionsLabel);
       await shot(page, `industry-donor-munitions-${vp.name}`);
       await page.locator('.city-panel').getByText('Munitions Works', { exact: true }).scrollIntoViewIfNeeded();
-      await expect(page.locator('.city-panel .prod-effect').filter({ hasText: '1 Niter + 1 Coal' })).toContainText('Musketmen through Infantry');
+      await expect(page.locator('.city-panel .prod-effect').filter({ hasText: 'Makes 2 Munitions' })).toContainText('Musketmen through Infantry');
       await shot(page, `industry-munitions-card-${vp.name}`);
 
       // Select Cavalry to verify Upgrade to Early Tank shows only "10 Machines" (never raw Oil).
@@ -519,7 +519,7 @@ for (const vp of VIEWPORTS) {
       // Each chip's tooltip says what you have, what is set aside and where it comes from.
       await steelChip.click();
       const steelTip = page.getByTestId('stockpile-tip-Steel');
-      for (const line of ['You have34', 'Set aside for builds−10', 'Free to spend24', '+1 a turn', 'Ruhr Foundry in Berlin']) await expect(steelTip).toContainText(line);
+      for (const line of ['You have34', 'Set aside for builds−10', 'Free to spend24', '+2 a turn', 'Ruhr Foundry in Berlin']) await expect(steelTip).toContainText(line);
       await shot(page, `industry-hud-steel-${vp.name}`);
       await page.keyboard.press('Escape');
       await munitionsChip.hover();

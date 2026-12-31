@@ -234,7 +234,7 @@ fn building_supply_simplification_and_steel_machines_factory_gate() {
             s.player(p0),
             BuildingKind::Factory
         ),
-        None
+        Some(Resource::Coal)
     );
 
     // One deposit of each raw resource.
@@ -561,7 +561,11 @@ fn contestable_road_corridor_accelerates_factory_blocks_at_pass_and_reroutes() {
     put_deposit(&mut s, p0, c1, Hex::from_offset(5, 6), Resource::Coal);
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
     economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Forge);
-    stock(&mut s, p0, &[(SupplyKind::Steel, 70)]);
+    stock(
+        &mut s,
+        p0,
+        &[(SupplyKind::Steel, 70), (SupplyKind::Coal, 50)],
+    );
 
     // Lay a road through the mountain pass from hub -> frontier.
     assert_eq!(roads::connect(&mut s.map, hub, &[frontier]), 1);
@@ -599,7 +603,11 @@ fn contestable_road_corridor_accelerates_factory_blocks_at_pass_and_reroutes() {
     // make 1 each.
     assert_eq!(held(after_unblocked.player(p0), SupplyKind::Steel), 72);
     let mut poor = s.clone();
-    stock(&mut poor, p0, &[(SupplyKind::Steel, 59)]);
+    stock(
+        &mut poor,
+        p0,
+        &[(SupplyKind::Steel, 59), (SupplyKind::Coal, 50)],
+    );
     assert!(
         player_view(&poor, p0)
             .industry
@@ -746,7 +754,11 @@ fn corridor_view_never_leaks_hidden_blockers_or_switches_route_in_fog() {
     put_deposit(&mut s, p0, c1, Hex::from_offset(5, 6), Resource::Coal);
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
     economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Forge);
-    stock(&mut s, p0, &[(SupplyKind::Steel, 70)]);
+    stock(
+        &mut s,
+        p0,
+        &[(SupplyKind::Steel, 70), (SupplyKind::Coal, 50)],
+    );
 
     // Mark the map explored for p0 (known roads, but pass is NOT currently visible!).
     for i in 0..s.map.len() {
@@ -1173,7 +1185,11 @@ fn corridor_project_conserves_output_and_forecasts_transfer() {
     put_deposit(&mut s, p0, c1, Hex::from_offset(5, 6), Resource::Coal);
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
     economy::install_building(s.cities.get_mut(&c2).unwrap(), BuildingKind::Forge);
-    stock(&mut s, p0, &[(SupplyKind::Steel, 70)]);
+    stock(
+        &mut s,
+        p0,
+        &[(SupplyKind::Steel, 70), (SupplyKind::Coal, 50)],
+    );
     assert_eq!(roads::connect(&mut s.map, hub, &[frontier]), 1);
 
     let factory_item = ProductionItem::Building {
@@ -1864,7 +1880,11 @@ fn forge_steel_chain_early_cost_pop_gate_and_indirect_fire_name() {
     // A Forge makes 1 Steel, and so does the Factory above it, which burns no Coal once built.
     s.cities.get_mut(&c1).unwrap().population = 6;
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Forge);
-    stock(&mut s, p0, &[(SupplyKind::Steel, 50), (SupplyKind::Coal, 50)]);
+    stock(
+        &mut s,
+        p0,
+        &[(SupplyKind::Steel, 50), (SupplyKind::Coal, 50)],
+    );
     assert_eq!(income(&s, p0, SupplyKind::Steel), 1);
     assert_eq!(income(&s, p0, SupplyKind::Iron), 2);
     s.player_mut(p0).techs.insert(TechId::Industrialization);

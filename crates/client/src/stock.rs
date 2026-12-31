@@ -640,17 +640,19 @@ mod tests {
         s.setup = industry::apply(&s.setup);
         s.player_mut(ME).techs.extend(TechId::ALL);
         for city in [a, b] {
-            s.cities.get_mut(&city).unwrap().population = 8;
+            let c = s.cities.get_mut(&city).unwrap();
+            c.population = 8;
+            legatum_core::economy::install_building(c, BuildingKind::Forge);
         }
         let item = ProductionItem::Building {
-            building: BuildingKind::MunitionsWorks,
+            building: BuildingKind::Factory,
         };
         let build = Order::SetProduction { city: a, item };
         for (coal, refused) in [(50, vec![]), (49, vec![0])] {
             stock(
                 &mut s,
                 0,
-                &[(SupplyKind::Niter, 50), (SupplyKind::Coal, coal)],
+                &[(SupplyKind::Steel, 50), (SupplyKind::Coal, coal)],
             );
             let case = format!("{coal} Coal");
             assert_as_the_engine(&s, std::slice::from_ref(&build), &refused, &case);
@@ -658,14 +660,14 @@ mod tests {
         // Works started or bought before them this turn have first call on the materials.
         let second = Order::SetProduction { city: b, item };
         let buy = Order::BuyItem { city: a, item };
-        for (niter, refused) in [(99, vec![1]), (100, vec![])] {
+        for (steel, refused) in [(99, vec![1]), (100, vec![])] {
             stock(
                 &mut s,
                 0,
-                &[(SupplyKind::Niter, niter), (SupplyKind::Coal, 100)],
+                &[(SupplyKind::Steel, steel), (SupplyKind::Coal, 100)],
             );
             for first in [&build, &buy] {
-                let case = format!("{niter} Niter, {first:?} first");
+                let case = format!("{steel} Steel, {first:?} first");
                 assert_as_the_engine(&s, &[first.clone(), second.clone()], &refused, &case);
             }
         }

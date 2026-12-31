@@ -156,7 +156,7 @@ describe('selling', () => {
     expect(goldLedger(after, [{ type: 'MarketBuy', kind: 'Iron', amount: 5 }], []).sales).toBe(0);
     expect(goldLedger(before, [rule], [{ index: 0, message: 'No.' }]).sales).toBe(0);
     // A sale by hand comes first and is not income a turn.
-    const byHand = goldLedger(before, [{ type: 'MarketSell', kind: 'Iron', amount: 50 }, rule], []);
+    const byHand = goldLedger(before, [{ type: 'MarketSell', kind: 'Iron', amount: 20 }, rule], []);
     expect(byHand.sales).toBeGreaterThan(0);
     expect(byHand.sales).toBeLessThan(planned.sales);
   });
@@ -164,7 +164,7 @@ describe('selling', () => {
   it('the standing rule says what it sells this turn, does it, and pauses while you buy', () => {
     const before = open();
     pick('Iron');
-    type('Sell all Iron above', '100');
+    type('Sell Iron above', '100');
     click(host.querySelector('[data-testid=market-standing] input[type=checkbox]')!);
     expect(orders()).toEqual([{ type: 'SetSellAbove', kind: 'Iron', above: 100 }]);
     const says = host.querySelector('[data-testid=market-standing-forecast]')!.textContent!.replace(/\u00a0/g, ' ');

@@ -409,17 +409,17 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     return { s, ids };
   };
   /** The projected queue agrees with the core: it buys `item` in city 2 exactly when the app says it can. */
-  const agree = (core: WasmClient, orders: Order[], item: ProductionItem, kind: SupplyKind, free: number, producing: ProductionItem | null) => {
+  const agree = (core: WasmClient, orders: Order[], item: ProductionItem, kind: SupplyKind, free: number, producing: ProductionItem | null, cost = SMALL_COST) => {
     const view = core.view(0), pending = pendingSpend(view, orders, []);
     expect(pending.effectiveProducing.get(1) ?? null).toEqual(producing);
     expect(freeStock(pending.stock.find((r) => r.kind === kind)!)).toBe(free);
     const city = view.cities.find((c) => c.id === 2)!;
-    const can = free >= SMALL_COST;
+    const can = free >= cost;
     expect(core.validate(0, orders)).toEqual([]);
     expect(core.validate(0, [...orders, { type: 'BuyItem', city: 2, item }]).map((e) => e.index)).toEqual(can ? [] : [orders.length]);
     for (const client of [core, remote()]) {
       const reason = purchasePreviews(client, city, view, orders, []).options.get(itemKey(item))?.reason;
-      if (can) expect(reason).toBeNull(); else expect(reason).toContain(`Needs ${SMALL_COST} ${kind}`);
+      if (can) expect(reason).toBeNull(); else expect(reason).toContain(`Needs ${cost} ${kind}`);
     }
   };
   const musketman: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
@@ -485,17 +485,17 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
 
   it('a Factory bought this turn lets the Tank queued behind it start', () => {
     const core = makeCore();
-    core.load(coreFixture(world({ Machines: 30, Oil: 10, Steel: 50 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));
+    core.load(coreFixture(world({ Machines: 30, Oil: 10, Steel: 50, Coal: 50 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));
     const tank: ProductionItem = { kind: 'Unit', unit: 'Tank' };
     const queue: Order = { type: 'SetProductionQueue', city: 1, queue: [building('Factory'), tank] };
-    agree(core, [queue], tank, 'Machines', 30, building('Factory'));
-    agree(core, [queue, { type: 'BuyItem', city: 1, item: building('Factory') }], tank, 'Machines', 0, tank);
+    agree(core, [queue], tank, 'Machines', 30, building('Factory'), 30);
+    agree(core, [queue, { type: 'BuyItem', city: 1, item: building('Factory') }], tank, 'Machines', 0, tank, 30);
   });
 
   it('refuses new works in the core’s words', () => {
     const refusal = (Steel: number) => {
       const core = makeCore();
-      core.load(coreFixture(world({ Steel }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop']] }).s));
+      core.load(coreFixture(world({ Steel, Coal: 50 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop']] }).s));
       const view = core.view(0), option = view.cities.find((c) => c.id === 1)!.detail!.options.find((o) => sameItem(o.item, building('Factory')))!;
       return [option.resource_blocker ?? null, materialShortage(view.stockpiles!, itemCosts(view, option.item))];
     };
@@ -532,7 +532,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
   });
 
   it('Recursive AI again pays its Microchips once however often it is ordered', () => {
-    const { s, ids } = world({ Microchips: 20, Machines: 10 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }] });
+    const { s, ids } = world({ Microchips: 60, Machines: 20, Oil: 10 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }] });
     s.players[0].techs = treeTechs(true);
     const core = makeCore();
     core.load(coreFixture(s));
@@ -541,7 +541,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const free = (view = core.view(0), list = orders) => freeStock(pendingSpend(view, list).stock.find((r) => r.kind === 'Microchips')!);
     expect(core.validate(0, orders)).toEqual([{ index: 1, message: expect.stringContaining('already researching') }]);
     expect(free()).toBe(0);
-    expect(free(core.view(0), [again, again])).toBe(10);
+    expect(free(core.view(0), [again, again])).toBe(30);
     core.endTurn({ 0: orders });
     const after = core.view(0);
     expect(after.research.again?.under_way).toBe(true);
@@ -550,7 +550,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
   });
 
   it('an upgrade held back by a material stops at the last step it can pay for, at that step’s price', () => {
-    const { s, ids } = world({ Microchips: 10, Machines: 10 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }, { kind: 'Cavalry', pos: fromOffset(4, 3) }] });
+    const { s, ids } = world({ Microchips: 30, Machines: 50, Oil: 20 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }, { kind: 'Cavalry', pos: fromOffset(4, 3) }] });
     const core = makeCore();
     core.load(coreFixture(s));
     const view = core.view(0), orders = ids.map((unit): Order => ({ type: 'UpgradeUnit', unit }));

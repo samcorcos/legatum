@@ -1148,8 +1148,7 @@ fn refine_gold_spending(
                 continue;
             }
             let takes = legatum_core::stockpile::amount_of(&needs, bomber_kind);
-            if (takes > 0 && stock.free_soon(bomber_kind) - takes < reserve) || !stock.pay(&needs)
-            {
+            if (takes > 0 && stock.free_soon(bomber_kind) - takes < reserve) || !stock.pay(&needs) {
                 continue;
             }
             // Replace any passive SleepUnit/SkipUnit for this unit with UpgradeUnit.

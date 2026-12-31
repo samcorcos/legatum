@@ -32,7 +32,7 @@ describe('Egypt sees no Production', () => {
     expect(resourceBenefitLines('Stone', [], 'India')[0]).toContain('Production');
     const iron = resourceBenefitLines('Iron', [], 'Egypt');
     expect(iron.join(' ')).not.toContain('Production');
-    expect(iron[0]).toBe('+2 Iron a turn inside your borders, +3 with a Mine');
+    expect(iron[0]).toBe('+1 Iron a turn with a Mine');
     expect(resourceBenefitLines('Wheat', [], 'Egypt')[0]).toMatch(/^\+3 Food/);
   });
 });

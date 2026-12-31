@@ -4,7 +4,6 @@ import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, resourceRe
 import { MACHINES_PER_FACTORY, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, STEEL_PER_FORGE, buildingIndustryCosts, isIndustryMode, unitIndustryCosts } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
-import { possessiveName } from './plural';
 import { SMALL_COST, amountOf, costText, freeStock } from './stockpile';
 import { terrainYields } from './settlement';
 import type { BuildingKind, Cost, Faction, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
@@ -139,17 +138,16 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
- * and, for strategic ones, what an improved deposit inside your borders gives each turn and what costs it. Someone who only
- * watches (`watching`) reads the same lines without "your", with the
- * name of the empire that holds the tile (`holder`).
+ * and, for strategic ones, what an improved deposit gives each turn and what costs it. Someone who only watches
+ * (`watching`) reads the same lines without "your".
  */
-export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string, watching = false, holder?: string, industry = false): string[] {
+export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string, watching = false, industry = false): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`+${supplyPerMine(faction)} ${info.name} a turn with ${aWorks(r)}, inside ${!watching ? 'your' : holder ? possessiveName(holder) : 'an empire’s'} borders`);
+    lines.push(`+${supplyPerMine(faction)} ${info.name} a turn with ${aWorks(r)}`);
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction, industry);
     if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);

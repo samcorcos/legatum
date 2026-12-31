@@ -5387,7 +5387,7 @@ mod tests {
             legatum_core::rules::battle::capture_city(&mut s, dest, p0, &mut Vec::new());
             s.cities.get_mut(&dest).unwrap().occupied_from = None;
 
-            // Machines and Oil for one of them, and Steel for a second Factory beside the one in `dest`. `home` has a Forge, not a Factory, so Fighter is NOT in
+            // Machines and Oil for one of them, and Steel and Coal for a second Factory beside the one in `dest`. `home` has a Forge, not a Factory, so Fighter is NOT in
             // `home`'s initial view options.
             stock(
                 &mut s,
@@ -5396,6 +5396,7 @@ mod tests {
                     (SupplyKind::Machines, 30),
                     (SupplyKind::Oil, 20),
                     (SupplyKind::Steel, 50),
+                    (SupplyKind::Coal, 50),
                 ],
             );
             {

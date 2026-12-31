@@ -1158,7 +1158,7 @@ mod tests {
     }
 
     #[test]
-    fn industry_values_oil_and_coal_for_the_works_not_for_a_building() {
+    fn industry_values_coal_for_factories_and_oil_for_engines() {
         let mut v = ready_view(3);
         v.rule_experiments.industry = true;
         v.research.known.extend([
@@ -1172,6 +1172,14 @@ mod tests {
             factory_cities: vec![legatum_core::CityId(1), legatum_core::CityId(2)],
             ..Default::default()
         });
+        for c in &mut v.cities {
+            c.population = 6;
+            c.detail
+                .as_mut()
+                .unwrap()
+                .buildings
+                .push(BuildingKind::Forge);
+        }
         v.stockpiles = vec![
             stockpile(SupplyKind::Coal, 0, 0),
             stockpile(SupplyKind::Oil, 0, 1),
