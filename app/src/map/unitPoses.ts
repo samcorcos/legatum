@@ -865,7 +865,8 @@ export function unitPoser() {
         // In a replay it keeps its eye where it was until its own part is over, or it would turn from an enemy who is about to strike.
         const acted = own.some(b => b.to <= t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) <= t);
         const pending = death !== undefined || own.some(b => b.to > t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) > t);
-        const eyes = watched.get(u.id);
+        const gunOffset = water ? 0 : gunTurn(u.kind, base.piece.faction);
+        const looks = watched.get(u.id), eyes = looks === undefined ? undefined : looks + gunOffset;
         // Between two of them it stays as the last one left it.
         const eyed = was?.watch !== undefined || eyes !== undefined;
         m.watch = !fx || !was || acted && !pending ? eyes : acted && eyed && m.turn > 0 ? m.rolling?.way ?? m.facing : was.watch;
@@ -1016,7 +1017,6 @@ export function unitPoser() {
         }
 
         // A winning tank straightens its gun before it starts driving into the hex.
-        const gunOffset = fighting && !water ? gunTurn(u.kind, base.piece.faction) : 0;
         const aside = gunOffset && beat === wait?.strike ? gunOffset * smooth(clamp((wait.until - t) / TURN_MS)) : gunOffset;
         const beside = town && slot === AIR_BESIDE;
         const facing = fighting ? beat.heading + aside : leg ? heading(leg.a, leg.b) : beside ? AIR_BESIDE_HEADING : undefined;

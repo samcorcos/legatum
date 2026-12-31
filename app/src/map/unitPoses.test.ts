@@ -1736,6 +1736,24 @@ it('gives only a man on foot two steps over the last half hex, half as many agai
   expect(steps('Spearman', p => p.moves.get(1)!.push({ t0: next, t1: next + 470, path, from: path[0]!, to: path[1]! }))).toBe(1);
 });
 
+it.each(['MainBattleTank', 'Tank'])('holds opposing %s barrels apart from rest through firing and back', kind => {
+  const p = plan(), run = player();
+  Object.assign(p.clashes[0]!, { lunge: false, vehicle: 'stay', guns: true, armour: true });
+  const f = frame(p, 0, v => {
+    v.players.forEach((seat, team) => Object.assign(seat, { team, faction: 'Germany' }));
+    v.units = [unit(1, kind, 0, 33), unit(2, kind, 1, 34)];
+  });
+  const rest = { ...f, fx: null };
+  const check = (input: RenderInput) => {
+    const rows = run.show(input, 20);
+    expect(wrap(drawnWay(rows.get(1)!) + Math.PI / 2)).toBeCloseTo(Math.PI / 36, 5);
+    expect(wrap(drawnWay(rows.get(2)!) - Math.PI / 2)).toBeCloseTo(Math.PI / 36, 5);
+  };
+  check(rest);
+  for (let t = 0; t <= p.total; t += 20) check(f.at(t));
+  check(rest);
+});
+
 it('keeps the defending barrel out of the firing line in a tank duel', () => {
   for (const tile of [34, 48]) {
     const p = plan(), run = player();
