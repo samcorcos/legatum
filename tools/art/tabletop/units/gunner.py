@@ -212,7 +212,8 @@ READY = dict(at=(0.5, 1.9, -1.1), hips=(-2, 1, -8), chest=(-7, 2, -10), head=(2,
 DRILL = [(0, {}), (0.12, dict(REST, at=(0.4, 1.3, -0.5), head=(-3, 0, -56))), (0.28, CLEAR), (0.35, CLEAR), (0.42, BLAST), (0.50, BLAST), (0.68, UP), (0.84, READY), (1, {})]
 
 
-OUT = 1.2  # how far he keeps from the gun as he pushes it, so that it hides less of him from the far side
+OUT = 3.8  # how far he keeps from the gun as he pushes it, so that it hides less of him from the far side
+TRAIL = 3  # degrees the carriage tips about its axle as it rolls, so that the end of its trail clears the stone
 LIFTS = 2 / 24  # where in the round his left foot leaves the stone, two rows in
 
 
@@ -221,10 +222,17 @@ def packed(x, y, z):
     return (np.array([x, y, z], float) - STANDS) / SMALL + FROM
 
 
-def marching(t, fig):
-    """On the march he bends to the wheel and pushes, both hands on its rim and the rammer laid on the trail. Two long steps a hex: the feet
+# How he stands to it: his hips (y, z), how far they and his chest bend (forward, round), how high on the wheel his hands lie (degrees above
+# its hub), how much nearer the gun his hips are than his feet, how far under him his feet come and how long he steps.
+PUSH = dict(y=2.82, z=-0.89, hips=(-28.0, -7.93), chest=(0, -24.94), hands=28.4, x=0.92, under=2.91, reach=4.37)
+
+
+def marching(t, fig, tip, rim):
+    """On the march he leans on the wheel and pushes, both hands high on its rim and the rammer laid on the trail, which `tip` holds off the stone. `rim` says
+    where his hands lie. Two long steps a hex: the feet
     drive back under him in turn, so `gait` in the manifest says they pass. The one that bears him lies flat on the stone."""
-    row, reach = {}, 4.6
+    row, push = {}, PUSH
+    reach = push["reach"]
     for s, start, x in (("l", LIFTS, -6.4), ("r", LIFTS + 0.5, -9.2)):
         u = (t - start) % 1 * 2
         w = min(u, 1)  # through the air, and then back over the stone
@@ -232,11 +240,13 @@ def marching(t, fig):
         # The heel comes up first and lands first.
         toe = -24 * math.sin(math.pi * min(w / 0.55, 1)) + 14 * math.sin(math.pi * max((w - 0.5) / 0.5, 0))
         joint = fig.J[f"foot_{s}"]
-        row[f"foot_{s}"] = (x - OUT - joint[0], y - 8.2 - joint[1], fig.over(s, toe) + 2.4 * math.sin(math.pi * w) ** 2, toe, 0, 0)
+        row[f"foot_{s}"] = (x - OUT - joint[0], y - 8.2 + push["under"] - joint[1], fig.over(s, toe) + 2.4 * math.sin(math.pi * w) ** 2, toe, 0, 0)
     a, b = math.sin(math.tau * t), math.cos(2 * math.tau * t)
-    return REST | row | dict(at=np.array([0.3 * a - OUT, 0.4 * b - 0.6, 0.6 * b - 2.4]), hips=(-16, 0, 22 + 5 * a), chest=(-40 - 3 * b, 0, -6 * a), head=(34, 0, -14),
-                             grip=packed(2.6, -1, 11.8), shaft=(0, 1, 0.12), knees=(0, 1, 0.1), elbow_l=(0.6, -0.6, -0.5), elbow_r=(-0.8, -0.5, -0.4),
-                             free_l=(1, *packed(-6.6, 2.6, 13.6 + 0.3 * a)), free_r=(1, *packed(-10.2, 2.4, 12.6 - 0.3 * a)))
+    rammer = tip[:, :3] @ (2.6, -3.5, 11.6) + tip[:, 3]
+    return REST | row | dict(at=np.array([0.3 * a - OUT + push["x"], 0.4 * b + push["y"], 0.6 * b + push["z"]]), hips=(push["hips"][0], 0, push["hips"][1] + 5 * a),
+                             chest=(push["chest"][0] - 3 * b, 0, push["chest"][1] - 6 * a), head=(24, 0, 10),
+                             grip=packed(*rammer), shaft=tip[:, :3] @ (0.07, 1, 0.3), knees=(0, 1, 0.1), elbow_l=(0.6, -0.6, -0.5), elbow_r=(-0.8, -0.5, -0.4),
+                             free_l=(1, *packed(-6.6, *rim)), free_r=(1, *packed(-10.2, *rim)))
 
 
 def standing(t):
@@ -469,10 +479,13 @@ def cannon():
         row[22] = body if barrel is None else barrel
         rows.append(row)
 
+    up = math.radians(PUSH["hands"])
+    rim = axle[1] - r * math.cos(up), axle[2] + r * math.sin(up)
     for i in range(MARCH):
         t = i / MARCH
         jolt = -0.45 * (1 - math.cos(2 * math.tau * t)) - 0.2 * (1 - math.cos(3 * math.tau * t))
-        put(marching(t, fig), G.about_x(jolt, axle))
+        tip = G.about_x(jolt - TRAIL, axle)
+        put(marching(t, fig, tip, rim), tip)
     for i in range(STRIKE):
         t = i / (STRIKE - 1)
         far = -SHIFT * k * runs(t - G.HIT)

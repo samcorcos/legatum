@@ -80,7 +80,7 @@ impl Planner<'_> {
         let ranged_garrison = v
             .units
             .iter()
-            .any(|u| u.owner == city.owner && u.pos == city.pos && u.military && u.ranged > 0);
+            .any(|u| u.ranged > 0 && crate::analysis::defends_city(v, u, city));
         if ranged_garrison {
             if staged_close < 3 {
                 return false;
@@ -150,6 +150,10 @@ impl Planner<'_> {
         if self.view().turn > self.rome_opening_last_turn() {
             return;
         }
+        if self.active_plan_targets_rival_hold() {
+            self.campaigns.rome_opening_target = None;
+            return;
+        }
         let v = self.view();
         let candidates: Vec<_> = v
             .cities
@@ -157,6 +161,7 @@ impl Planner<'_> {
             .filter(|city| {
                 !city.owner.is_barbarian()
                     && !v.same_team(v.me, city.owner)
+                    && !self.rome_override_blocked_by_rival_hold(city)
                     && (v.at_war(v.me, city.owner)
                         || crate::opportunity::legal_declaration(v, v.team_of(city.owner)))
                     && self.rome_opening_melee().iter().any(|u| {
@@ -202,8 +207,9 @@ impl Planner<'_> {
                 .min_by_key(|city| (self.rome_opening_distance(city.pos), city.id))
         };
         let Some(city) = selected else {
-            if self.rome_finish() {
-                // No rival worth the opening yet: the march waits for one to be found.
+            if self.rome_finish() || crate::hold::rival_hold(v).is_some() {
+                // No rival worth the opening yet (or active rival Hold defers discretionary
+                // side-war targeting while keeping any active Hold-holder plan intact).
                 self.campaigns.rome_opening_target = None;
             }
             return;
@@ -467,6 +473,17 @@ mod tests {
         archer.pos = off(10, 8);
         view.units.push(archer);
         let mut planner = Planner::new(&view, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        planner.difficulty = AiDifficulty::Hard;
+        planner.choose_rome_opening();
+        assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
+
+        // The same Archer of the city owner's ally, at War with Rome, counts the same.
+        let mut ally = view.clone();
+        ally.units.iter_mut().find(|u| u.id.0 == 99).unwrap().owner = PlayerId(3);
+        let mut war = ally.diplomacy.relations[0].clone();
+        war.b = TeamId(3);
+        ally.diplomacy.relations.push(war);
+        let mut planner = Planner::new(&ally, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
         planner.difficulty = AiDifficulty::Hard;
         planner.choose_rome_opening();
         assert!(!planner.rome_opening_ready(planner.rome_opening_city().unwrap()));
