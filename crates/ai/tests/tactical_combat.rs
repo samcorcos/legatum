@@ -72,7 +72,7 @@ fn bought_any_unit(orders: &[Order]) -> bool {
 
 #[test]
 fn scouts_flee_known_attack_reach_toward_home_within_one_turn() {
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         for (enemy_kind, enemy_faction, distance) in [
             (UnitKind::Spearman, Faction::India, 1),
             (UnitKind::Archer, Faction::India, 2),
@@ -109,7 +109,7 @@ fn settler_escapes_when_the_enemy_blocks_the_route_home() {
     let mut state = scenario();
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, at(11, 8));
     spawn_unit(&mut state, ENEMY, UnitKind::Spearman, at(10, 8));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     let (next, _) = play(&state, orders, vec![]);
     assert!(next.units[&settler].pos.distance(at(10, 8)) > 2);
 }
@@ -120,7 +120,7 @@ fn settler_can_retreat_into_a_safe_city_with_a_friendly_garrison() {
     let settler = spawn_unit(&mut state, ME, UnitKind::Settler, at(10, 8));
     spawn_unit(&mut state, ME, UnitKind::Spearman, at(8, 8));
     spawn_unit(&mut state, ENEMY, UnitKind::Musketman, at(11, 8));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     let (next, _) = play(&state, orders, vec![]);
     assert_eq!(next.units[&settler].pos, at(8, 8));
 }
@@ -135,7 +135,7 @@ fn a_scout_moves_away_even_when_rough_ground_prevents_a_complete_escape() {
     for h in pos.within(3) {
         state.map.get_mut(h).unwrap().terrain = Terrain::Hills;
     }
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     let (next, _) = play(&state, orders, vec![]);
     // Only one costly step fits. Get closer to safety instead of freezing because
     // every reachable arrival remains inside the fast enemy's three-move reach.
@@ -145,7 +145,7 @@ fn a_scout_moves_away_even_when_rough_ground_prevents_a_complete_escape() {
 
 #[test]
 fn garrison_sorties_against_an_adjacent_archer_in_one_turn_even_when_wounded() {
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         for (spearman_hp, archer_hp) in [(100, 100), (55, 30)] {
             let mut state = scenario();
             let spearman = spawn_unit(&mut state, ME, UnitKind::Spearman, at(8, 8));
@@ -192,7 +192,7 @@ fn a_bombarded_city_buys_ranged_relief_when_its_garrison_cannot_answer() {
     let archer = spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(10, 8));
     state.map.get_mut(at(9, 8)).unwrap().terrain = Terrain::Ocean;
     state.player_mut(ME).gold = 1000;
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     assert!(
         orders.contains(&Order::BuyItem {
             city,
@@ -220,7 +220,7 @@ fn a_bombarded_city_buys_ranged_relief_when_its_garrison_cannot_answer() {
 #[test]
 fn three_healthy_spearmen_attack_a_lightly_defended_city_together_before_retreating() {
     let target = at(20, 8);
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         for (faction, positions) in [
             (Faction::Byzantium, [at(18, 8), at(19, 7), at(19, 9)]),
             // Separate straight approaches: the fast units must spend their third
@@ -276,7 +276,7 @@ fn two_healthy_spearmen_do_not_charge_a_full_garrison_without_a_favorable_group(
         assert_eq!(state.units[&id].pos.distance(target), 3);
         assert_eq!(state.units[&id].hp, 100);
     }
-    let mut orders = decide(&mut state, AiDifficulty::Normal);
+    let mut orders = decide(&mut state, AiDifficulty::Easy);
     orders.retain(|o| legatum_core::rules::units::order_unit(o) != Some(scout));
     orders.push(Order::SkipUnit { unit: scout });
     assert!(player_view(&state, ME).tile(target).unwrap().visible);
@@ -300,7 +300,7 @@ fn distant_support_does_not_commit_a_lone_spearman_to_an_unfavorable_city_attack
     let exposed = spawn_unit(&mut state, ME, UnitKind::Spearman, at(19, 8));
     spawn_unit(&mut state, ME, UnitKind::Spearman, at(17, 7));
     spawn_unit(&mut state, ME, UnitKind::Spearman, at(17, 9));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     assert!(
         !orders.contains(&Order::MoveUnit {
             unit: exposed,
@@ -314,7 +314,7 @@ fn distant_support_does_not_commit_a_lone_spearman_to_an_unfavorable_city_attack
 
 #[test]
 fn shardfall_spearman_counters_an_archer_in_or_near_the_city_within_two_turns() {
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         for spearman_pos in [at(8, 8), at(7, 8)] {
             let mut state = scenario();
             let spearman = spawn_unit(&mut state, ME, UnitKind::Spearman, spearman_pos);
@@ -353,7 +353,7 @@ fn wounded_spearman_retreats_out_of_archer_range_then_heals_and_fortifies() {
     let spearman = spawn_unit(&mut state, ME, UnitKind::Spearman, at(10, 8));
     state.units.get_mut(&spearman).unwrap().hp = 45;
     let archer = spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(12, 8));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     let (mut next, _) = play(
         &state,
         orders,
@@ -369,7 +369,7 @@ fn wounded_spearman_retreats_out_of_archer_range_then_heals_and_fortifies() {
     );
     assert!(next.units[&spearman].pos.distance(next.units[&archer].pos) > 2);
     let hp = next.units[&spearman].hp;
-    let orders = decide(&mut next, AiDifficulty::Normal);
+    let orders = decide(&mut next, AiDifficulty::Easy);
     assert!(orders.contains(&Order::SkipUnit { unit: spearman }));
     let (healed, _) = play(&next, orders, vec![]);
     assert!(healed.units[&spearman].hp > hp);
@@ -398,7 +398,7 @@ fn threatened_city_switches_build_and_buys_a_defender_at_the_quoted_price() {
         };
         let quote = buy_quote(&state, ME, city, shooter);
         state.player_mut(ME).gold = quote + 100;
-        let orders = decide(&mut state, AiDifficulty::Normal);
+        let orders = decide(&mut state, AiDifficulty::Easy);
         if producing.is_some() {
             assert!(
                 !orders
@@ -424,7 +424,7 @@ fn threatened_city_switches_build_and_buys_a_defender_at_the_quoted_price() {
             if *id == city && *item == shooter && *gold == quote)
         ));
         assert!(next.units_of(ME).any(|u| u.kind == UnitKind::Archer));
-        let orders = decide(&mut next, AiDifficulty::Normal);
+        let orders = decide(&mut next, AiDifficulty::Easy);
         let (_, events) = play(&next, orders, vec![]);
         assert!(events.iter().any(
             |e| matches!(e, Event::Battle { attacker_owner, at: pos, .. }
@@ -432,7 +432,7 @@ fn threatened_city_switches_build_and_buys_a_defender_at_the_quoted_price() {
         ));
 
         state.player_mut(ME).gold = quote - 1;
-        let orders = decide(&mut state, AiDifficulty::Normal);
+        let orders = decide(&mut state, AiDifficulty::Easy);
         assert!(
             !orders.contains(&Order::BuyItem {
                 city,
@@ -450,7 +450,7 @@ fn ranged_defender_returns_fire_and_prefers_a_damaged_harasser() {
     spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(9, 8));
     let wounded = spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(8, 9));
     state.units.get_mut(&wounded).unwrap().hp = 30;
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     assert!(orders.contains(&Order::RangedAttack {
         unit: archer,
         target: at(8, 9)
@@ -467,7 +467,7 @@ fn threatened_city_calls_in_a_reinforcement() {
     let spearman = spawn_unit(&mut state, ME, UnitKind::Spearman, at(4, 8));
     spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(9, 8));
     spawn_unit(&mut state, ENEMY, UnitKind::Spearman, at(10, 8));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     let (next, _) = play(&state, orders, vec![]);
     assert!(next.units[&spearman].pos.distance(at(8, 8)) < 4);
 }
@@ -477,7 +477,7 @@ fn healthy_unit_avoids_an_unfavorable_exposed_position() {
     let mut state = scenario();
     let spearman = spawn_unit(&mut state, ME, UnitKind::Spearman, at(11, 8));
     spawn_unit(&mut state, ENEMY, UnitKind::Musketman, at(12, 8));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     assert!(!orders.contains(&Order::SkipUnit { unit: spearman }));
     assert!(!orders.contains(&Order::MoveUnit {
         unit: spearman,
@@ -493,7 +493,7 @@ fn a_melee_forecast_is_not_proof_of_reaching_the_archer_this_turn() {
     let spearman = spawn_unit(&mut state, ME, UnitKind::Spearman, at(8, 8));
     spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(10, 8));
     state.map.get_mut(at(9, 8)).unwrap().terrain = Terrain::Mountains;
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     assert!(!orders.contains(&Order::MoveUnit {
         unit: spearman,
         to: at(10, 8)
@@ -516,7 +516,7 @@ fn a_trapped_wounded_archer_still_returns_fire() {
     // Keep the Archer trapped while allowing its shot through a water gap.
     state.map.get_mut(at(9, 8)).unwrap().terrain = Terrain::Ocean;
     spawn_unit(&mut state, ENEMY, UnitKind::Archer, at(10, 8));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     assert!(orders.contains(&Order::RangedAttack {
         unit: archer,
         target: at(10, 8)
@@ -532,7 +532,7 @@ fn two_archers_concentrate_fire_on_a_wounded_unit() {
     let wounded = spawn_unit(&mut state, ENEMY, UnitKind::Spearman, target);
     state.units.get_mut(&wounded).unwrap().hp = 55;
     spawn_unit(&mut state, ENEMY, UnitKind::Spearman, at(9, 9));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     for unit in [a, b] {
         assert!(orders.contains(&Order::RangedAttack { unit, target }));
     }
@@ -561,7 +561,7 @@ fn unseen_reinforcements_cannot_change_the_tactical_decision() {
     state.units.get_mut(&hidden).unwrap().goto = Some(at(19, 9));
     state.units.get_mut(&hidden).unwrap().pos = at(21, 9);
     assert_eq!(before, player_view(&state, ME));
-    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
         let orders = decide(&mut state, difficulty);
         assert_eq!(
             orders,
@@ -580,7 +580,7 @@ fn purchase_uses_cheapest_adequate_defender_and_saves_a_falling_city_after_reloa
     // Pikeman is over reserve, Spearman is affordable and survives this forecast.
     state.player_mut(ME).gold = 230;
     let enemy = spawn_unit(&mut state, ENEMY, UnitKind::Spearman, at(9, 8));
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     let buy = Order::BuyItem {
         city,
         item: ProductionItem::Unit {
@@ -603,11 +603,11 @@ fn purchase_uses_cheapest_adequate_defender_and_saves_a_falling_city_after_reloa
     );
     state.player_mut(ME).gold = 2000;
     state.player_mut(ME).military_purchases = 3;
-    assert!(decide(&mut state, AiDifficulty::Normal).contains(&buy));
+    assert!(decide(&mut state, AiDifficulty::Easy).contains(&buy));
     state.player_mut(ME).military_purchases = 4;
     let mut restored = roundtrip(&state);
     // The lifetime allowance limits optional spending, never rescue from a forecast capture.
-    assert!(decide(&mut restored, AiDifficulty::Normal).contains(&buy));
+    assert!(decide(&mut restored, AiDifficulty::Easy).contains(&buy));
 }
 
 #[test]
@@ -621,7 +621,7 @@ fn local_defense_and_unreachable_attackers_do_not_trigger_purchases() {
     spawn_unit(&mut state, ME, UnitKind::Spearman, at(8, 7));
     spawn_unit(&mut state, ME, UnitKind::Spearman, at(7, 7));
     spawn_unit(&mut state, ENEMY, UnitKind::Spearman, at(9, 8));
-    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Normal)));
+    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Easy)));
     state.units.retain(|_, u| u.owner != ME);
     state
         .units
@@ -633,7 +633,7 @@ fn local_defense_and_unreachable_attackers_do_not_trigger_purchases() {
     for h in at(8, 8).neighbors() {
         state.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
     }
-    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Normal)));
+    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Easy)));
 }
 
 #[test]
@@ -654,9 +654,9 @@ fn swiss_discount_saves_a_falling_city_without_hoarding_the_goal_reserve() {
     // This is the first military unit, so V9 budgets its free slot at zero upkeep.
     let upkeep_buffer = (0 - player_view(&state, ME).economy.gold_per_turn.total).max(0);
     state.player_mut(ME).gold = buy_cost + upkeep_buffer - 1;
-    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Normal)));
+    assert!(!bought_any_unit(&decide(&mut state, AiDifficulty::Easy)));
     state.player_mut(ME).gold = buy_cost + upkeep_buffer;
-    let orders = decide(&mut state, AiDifficulty::Normal);
+    let orders = decide(&mut state, AiDifficulty::Easy);
     assert!(orders.contains(&Order::BuyItem {
         city,
         item: spearman
@@ -706,7 +706,7 @@ fn a_bombarded_garrison_holds_its_city_instead_of_leaving_it_to_the_infantry() {
         attacks.clone(),
     );
     assert_eq!(abandoned.cities[&city_id].owner, ENEMY);
-    for difficulty in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for difficulty in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let mut state = state.clone();
         let orders = decide(&mut state, difficulty);
         assert!(

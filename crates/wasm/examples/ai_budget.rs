@@ -4,7 +4,7 @@
 //! `Game::seat_timings_json`. `scripts/perf-wasm-budget.mjs` is the same loop on the WASM build.
 //!   cargo build --release -p legatum-wasm --features seat-timing --example ai_budget
 //!   RAYON_NUM_THREADS=1 target/release/examples/ai_budget <seed> <turns> <hard|search> > out.csv
-//! `search` makes every seat Hard+Search (the lobby's option). One thread: pass
+//! `search` makes every seat Normal+Search (the lobby's option). One thread: pass
 //! `RAYON_NUM_THREADS=1`, since the WASM build is single-threaded and native plans seats in parallel.
 //! CSV: turn,end_turn_ms,view_ms,hash,seat0_ms..seat7_ms,searched_seats (bitmask).
 use legatum_wasm::Game;

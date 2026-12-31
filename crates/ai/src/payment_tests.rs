@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const A: PlayerId = PlayerId(0);
 const B: PlayerId = PlayerId(1);
 const C: PlayerId = PlayerId(2);
-const LEVELS: [AiDifficulty; 3] = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
+const LEVELS: [AiDifficulty; 3] = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal];
 
 /// A holds the first `lost` of B's three towns. Armies are counted in Horsemen.
 struct War {
@@ -223,7 +223,7 @@ fn a_winner_takes_goods_for_cities_its_neighbours_would_unite_over() {
         points: 1100,
         ..WON
     });
-    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
         let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing for {cities:?}"));
         assert!(cities.is_empty() && !impose, "{level:?} keeps {cities:?}");
@@ -247,7 +247,7 @@ fn a_winner_takes_goods_for_cities_its_neighbours_would_unite_over() {
     }
     // With nobody to fear it keeps every town.
     let w = stage(&War { c: 0, ..WON });
-    let (cities, ..) = sent(&w.s, A, AiDifficulty::Hard).unwrap();
+    let (cities, ..) = sent(&w.s, A, AiDifficulty::Normal).unwrap();
     assert_eq!(cities.len(), 3);
 }
 
@@ -291,7 +291,7 @@ fn a_loser_asked_too_much_answers_with_what_it_can_pay() {
         concession: pays(600, None),
     };
     let (s, _) = resolve_turn(&w.s, &[(A, vec![ask])].into());
-    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let (cities, impose, pay) = sent(&s, B, level).expect("a counter-offer");
         let gold = pay.expect("a payment").gold;
         assert!(cities.is_empty() && !impose);
@@ -341,7 +341,7 @@ fn a_quoted_answer_to_a_payment_is_the_one_the_ai_sends() {
 fn gold_with(w: &World, goods: Option<Goods>) -> Option<i32> {
     let (s, offer) = draft(&w.s, &[], None);
     let view = player_view(&s, B);
-    let brain = brain(&s, B, AiDifficulty::Hard);
+    let brain = brain(&s, B, AiDifficulty::Normal);
     let limits = brain.payment_limits(&view, &offer, A, &[goods]).unwrap();
     limits.first().map(|(_, most)| most.once)
 }
@@ -452,11 +452,11 @@ fn filled(w: &World, locks: &Locks, impose: bool) -> Option<Option<Concession>> 
     let limits = (!impose).then(|| {
         let (s, offer) = draft(&w.s, &[], None);
         let view = player_view(&s, B);
-        let payer = brain(&s, B, AiDifficulty::Hard);
+        let payer = brain(&s, B, AiDifficulty::Normal);
         payer.payment_limits(&view, &offer, A, &terms).unwrap()
     });
     let view = player_view(&w.s, A);
-    let own = brain(&w.s, A, AiDifficulty::Hard);
+    let own = brain(&w.s, A, AiDifficulty::Normal);
     let none = BTreeSet::new();
     let best = own.suggest_payment(&view, &none, [B, A], terms, limits, locks);
     best.map(|(pay, _)| pay)
@@ -470,7 +470,7 @@ fn what_is_filled_in_never_crosses_the_line() {
         iron_at_home(&mut w);
         let terms = offered(&w, locks, true);
         let view = player_view(&w.s, A);
-        let own = brain(&w.s, A, AiDifficulty::Hard);
+        let own = brain(&w.s, A, AiDifficulty::Normal);
         let none = BTreeSet::new();
         let (pay, held) = own
             .suggest_payment(&view, &none, [B, A], terms, None, locks)
@@ -866,7 +866,7 @@ fn nothing_better_than_what_is_filled_in_can_be_found() {
         let limits = {
             let (s, offer) = draft(&w.s, &[], None);
             let view = player_view(&s, B);
-            let payer = brain(&s, B, AiDifficulty::Hard);
+            let payer = brain(&s, B, AiDifficulty::Normal);
             payer.payment_limits(&view, &offer, A, &terms).unwrap()
         };
         let v = player_view(&w.s, A);
@@ -900,7 +900,7 @@ fn goods_already_promised_are_not_offered_again() {
     let iron_left = |s: &GameState, n: i32| {
         let (d, offer) = draft(s, &[], None);
         let view = player_view(&d, B);
-        let limits = brain(&d, B, AiDifficulty::Hard)
+        let limits = brain(&d, B, AiDifficulty::Normal)
             .payment_limits(&view, &offer, A, &[iron(n, true)])
             .unwrap();
         let quoted = signs(s, B, &[], pays(0, iron(n, true)));
@@ -999,7 +999,7 @@ fn a_winner_asks_for_coal_every_turn_and_the_loser_signs() {
     for y in [6, 11] {
         spawn_unit(&mut w.s, B, UnitKind::Scout, Hex::from_offset(15, y));
     }
-    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
         let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing for {cities:?}"));
         let coal = legatum_core::concessions::Term {
@@ -1051,10 +1051,10 @@ fn a_burning_city_counts_on_the_turn_it_is_gone() {
     assert_eq!(Burnt::of(&city, v.turn), None, "our own");
 }
 
-/// Hard looks over its orders once more: it signs no payment the plan refused, and spends neither the
+/// Normal looks over its orders once more: it signs no payment the plan refused, and spends neither the
 /// Gold nor the goods of one it signed.
 #[test]
-fn the_hard_search_keeps_to_the_payment_agreed() {
+fn the_normal_search_keeps_to_the_payment_agreed() {
     let mut w = stage(&War { lost: 1, ..WON });
     stock(&mut w.s, B, 40);
     let ask = |pay| Order::ProposeSettlement {
@@ -1071,7 +1071,7 @@ fn the_hard_search_keeps_to_the_payment_agreed() {
         s.player_mut(B).gold = 600;
         let id = s.diplomacy.as_ref().unwrap().proposals[0].id;
         let view = player_view(&s, B);
-        let plan = brain(&s, B, AiDifficulty::Hard).orders(&view);
+        let plan = brain(&s, B, AiDifficulty::Normal).orders(&view);
         let mut memory = crate::search::win_plan::WinPlanMemory::default();
         let all = crate::OperationAllocation::default();
         let orders = crate::search::win_plan::refine_turn(&mut memory, &view, plan, &all);
@@ -1149,7 +1149,7 @@ fn no_answer_or_limit_depends_on_what_the_payer_earns() {
     let limits = |s: &GameState| {
         let (s, offer) = draft(s, &[], None);
         let view = player_view(&s, B);
-        let payer = brain(&s, B, AiDifficulty::Hard);
+        let payer = brain(&s, B, AiDifficulty::Normal);
         payer.payment_limits(&view, &offer, A, &[None]).unwrap()
     };
     assert_eq!(limits(&poor), limits(&rich.s));

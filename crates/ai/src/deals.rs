@@ -6,7 +6,7 @@
 //!   reasonable price it is asked for (`truce_offer`, `truce_cap`).
 //! - A winning AI charges for Peace: it refuses a Peace that pays less than half its price and
 //!   offers Peace that asks for the price (`tribute`).
-//! - Coalition Gold: Hard gives a little Gold to a partner at War with the leader it fights
+//! - Coalition Gold: Normal gives a little Gold to a partner at War with the leader it fights
 //!   (`plan_coalition_gift`).
 //! - Open Borders with a useful, harmless neighbour at Peace, never with a threat, ended when the
 //!   partner becomes one (`open_borders_score`, `borders_threat`).
@@ -196,7 +196,7 @@ pub enum DealSuggestion {
     /// for the selected Gold-per-turn term. `reason` is an optional typed public/mutual
     /// refusal cause from the decisive veto branch.
     Refused { reason: Option<DealRefusalReason> },
-    /// Easy's seeded inattention (`difficulty::order_lapses`) drops the response order this turn,
+    /// Very Easy's seeded inattention (`difficulty::order_lapses`) drops the response order this turn,
     /// so the AI would not answer on this turn regardless of Gold.
     NoAnswer,
     /// This AI policy does not support live deal quoting (for example custom or stub brains
@@ -219,7 +219,7 @@ pub(crate) const TRUCE_OFFER_MAX: i32 = 200;
 pub(crate) const TRUCE_PAY_PERCENT: i32 = 33;
 /// ...and never more than this.
 pub(crate) const TRUCE_PAY_MAX: i32 = 300;
-/// A Hard AI fighting 2+ living rivals pays at most this percent of its spendable Gold
+/// A Normal AI fighting 2+ living rivals pays at most this percent of its spendable Gold
 /// (above deficit reserve and any live Swiss VP hoard) to buy peace with a secondary rival...
 pub(crate) const TWO_FRONT_TRUCE_PAY_PERCENT: i32 = 25;
 /// ...and never more than this.
@@ -386,10 +386,10 @@ impl Planner<'_> {
     }
 
     /// Gold we have free for deals this turn (`gold_left` already holds back what our open
-    /// offers may still have to pay). On Hard, never dips into a live held Swiss VP hoard.
+    /// offers may still have to pay). On Normal, never dips into a live held Swiss VP hoard.
     pub(crate) fn deal_gold(&self) -> i32 {
         let free = self.gold_left.max(0);
-        if self.difficulty == legatum_core::AiDifficulty::Hard && self.hoard_held() {
+        if self.difficulty == legatum_core::AiDifficulty::Normal && self.hoard_held() {
             let floor = legatum_core::goals::SWISS_HOARD_GOLD + (-self.planned_net_gold(0)).max(0);
             (free - floor).max(0)
         } else {
@@ -459,7 +459,7 @@ impl Planner<'_> {
         (self.deal_gold() * TRUCE_PAY_PERCENT / 100).min(TRUCE_PAY_MAX)
     }
 
-    /// Maximum lump-sum Gold Hard AI will pay to buy peace with a secondary rival in a
+    /// Maximum lump-sum Gold Normal AI will pay to buy peace with a secondary rival in a
     /// two-front war (above deficit reserve and any live Swiss VP hoard, never while bankrupt).
     pub(crate) fn two_front_truce_cap(&self) -> i32 {
         if self.view().economy.bankruptcy.is_some() {
@@ -469,7 +469,7 @@ impl Planner<'_> {
         (spendable * TWO_FRONT_TRUCE_PAY_PERCENT / 100).min(TWO_FRONT_TRUCE_PAY_MAX)
     }
 
-    /// Whether Hard AI in a two-front war (2+ living rivals at war) will accept a secondary
+    /// Whether Normal AI in a two-front war (2+ living rivals at war) will accept a secondary
     /// rival's lump-sum Peace tribute demand to collapse the conflict back to a single front.
     pub(crate) fn pragmatic_two_front_tribute_ok(
         &self,
@@ -477,7 +477,7 @@ impl Planner<'_> {
         lump_cost: i32,
         gpt_cost: i32,
     ) -> bool {
-        self.difficulty == legatum_core::AiDifficulty::Hard
+        self.difficulty == legatum_core::AiDifficulty::Normal
             && gpt_cost == 0
             && lump_cost <= self.two_front_truce_cap()
             && self.view().teams_at_war(self.view().team, other)
@@ -554,7 +554,7 @@ impl Planner<'_> {
     }
 
     /// Whether one of our own cities is genuinely about to fall to `enemy`: at <=50% HP (or
-    /// Constantinople Walls <=60% on Hard) with `enemy`'s military units beside it (distance <=2,
+    /// Constantinople Walls <=60% on Normal) with `enemy`'s military units beside it (distance <=2,
     /// or <=3 when Byzantine Walls are failing) outweighing our local defense. Stricter than
     /// `endangered_by` so a coalition target cannot farm Peace tribute with a token probe.
     pub(crate) fn city_falling_to(&self, enemy: TeamId) -> bool {
@@ -565,7 +565,7 @@ impl Planner<'_> {
         self.ctx.own_cities.iter().any(|c| {
             let riders = self.byz_capital_riders(c) > 0;
             let byz_walls_failing = riders
-                && self.difficulty == legatum_core::AiDifficulty::Hard
+                && self.difficulty == legatum_core::AiDifficulty::Normal
                 && c.walls_max_hp > 0
                 && c.walls_hp * 5 <= c.walls_max_hp * 3;
             let radius = if byz_walls_failing { 3 } else { 2 };
@@ -2325,7 +2325,7 @@ impl Planner<'_> {
     }
 
     /// Coalition and mission Gold gifts:
-    /// - Ordinary coalition Gold (Hard only, `gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
+    /// - Ordinary coalition Gold (Normal only, `gift == 0`, every `GIFT_EVERY_TURNS` turns): strict
     ///   public-Gold DAG comparing our start-of-turn `v.economy.gold` against the recipient
     ///   team's richest living Gold-using seat (`v.economy.gold > partner_max_gold + MIN_GIFT`),
     ///   capped at half the public Gold gap `((v.economy.gold - partner_max_gold) / 2)`, and
@@ -2377,9 +2377,9 @@ impl Planner<'_> {
         };
         if !self.deals_on()
             || self.no_gold()
-            // Every difficulty pays what its own mission asks; only Hard sends ordinary aid.
+            // Every difficulty pays what its own mission asks; only Normal sends ordinary aid.
             || gift == 0
-                && (self.difficulty != legatum_core::AiDifficulty::Hard
+                && (self.difficulty != legatum_core::AiDifficulty::Normal
                     || !v.turn.is_multiple_of(GIFT_EVERY_TURNS))
             || v.economy.bankruptcy.is_some()
             || v.economy.gold_per_turn.total - self.gpt_committed <= 0
@@ -3491,7 +3491,7 @@ mod tests {
         let v = player_view(&s, PlayerId(0));
 
         let brain =
-            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Sparta, 1, PlayerId(0), AiDifficulty::Easy);
         let suggestion = brain.suggest_deal_gold(&v, TeamId(1), TreatyKind::Peace, 0, 500, 500);
         let DealSuggestion::Accepted { gold, affordable } = suggestion else {
             panic!("expected Accepted, got {suggestion:?}");
@@ -3513,7 +3513,7 @@ mod tests {
                 Faction::Sparta,
                 1,
                 PlayerId(0),
-                AiDifficulty::Normal,
+                AiDifficulty::Easy,
             );
             let orders = brain.orders(&player_view(&state, PlayerId(0)));
             assert_eq!(response_accept(&orders, p_team2), Some(true));
@@ -3533,7 +3533,7 @@ mod tests {
         let mut s = three_player_state(false);
         let v_alone = player_view(&s, PlayerId(0));
         let brain =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Easy);
         let DealSuggestion::Accepted {
             gold: gold_alone, ..
         } = brain.suggest_deal_gold(&v_alone, TeamId(1), TreatyKind::Alliance, 0, 999, 500)
@@ -3568,7 +3568,7 @@ mod tests {
         );
         let v_ok = player_view(&s_ok, PlayerId(0));
         let mut b_ok =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Easy);
         let orders_ok = b_ok.orders(&v_ok);
         assert_eq!(response_accept(&orders_ok, p_team2), Some(true));
         assert_eq!(
@@ -3587,7 +3587,7 @@ mod tests {
         );
         let v_worse = player_view(&s_worse, PlayerId(0));
         let mut b_worse =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Easy);
         let orders_worse = b_worse.orders(&v_worse);
         assert_eq!(response_accept(&orders_worse, p_team2), Some(true));
         assert_eq!(
@@ -3639,7 +3639,7 @@ mod tests {
         );
 
         let brain =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Easy);
         let DealSuggestion::Accepted { gold, .. } =
             brain.suggest_deal_gold(&v_ai_betrayed, TeamId(1), TreatyKind::Alliance, 0, 999, 500)
         else {
@@ -3650,7 +3650,7 @@ mod tests {
         let mut s_ok = s_ai_betrayed.clone();
         let pid_ok = push_incoming(&mut s_ok, 1, TeamId(1), TreatyKind::Alliance, gold);
         let mut live_ok =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Easy);
         assert_eq!(
             response_accept(&live_ok.orders(&player_view(&s_ok, PlayerId(0))), pid_ok),
             Some(true),
@@ -3660,7 +3660,7 @@ mod tests {
         let mut s_worse = s_ai_betrayed.clone();
         let pid_worse = push_incoming(&mut s_worse, 1, TeamId(1), TreatyKind::Alliance, gold - 1);
         let mut live_worse =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Easy);
         assert_eq!(
             response_accept(
                 &live_worse.orders(&player_view(&s_worse, PlayerId(0))),
@@ -3725,7 +3725,7 @@ mod tests {
             999,
         );
         let mut live_refused =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Easy);
         assert_eq!(
             response_accept(
                 &live_refused.orders(&player_view(&s_sender_betrayed, PlayerId(0))),
@@ -3737,7 +3737,7 @@ mod tests {
     }
 
     #[test]
-    fn suggest_deal_gold_reports_no_answer_when_easy_response_lapses() {
+    fn suggest_deal_gold_reports_no_answer_when_very_easy_response_lapses() {
         use crate::{Brain, ScriptedBrain};
         use legatum_core::AiDifficulty;
 
@@ -3745,32 +3745,32 @@ mod tests {
         let v = player_view(&s, PlayerId(0));
 
         let lapsed_seed = (0u64..200)
-            .find(|&seed| crate::difficulty::order_lapses(AiDifficulty::Easy, seed, &v, 0))
-            .expect("some seed must trigger Easy lapse on order 0");
+            .find(|&seed| crate::difficulty::order_lapses(AiDifficulty::VeryEasy, seed, &v, 0))
+            .expect("some seed must trigger Very Easy lapse on order 0");
         let kept_seed = (0u64..200)
-            .find(|&seed| !crate::difficulty::order_lapses(AiDifficulty::Easy, seed, &v, 0))
-            .expect("some seed must keep order 0 on Easy");
+            .find(|&seed| !crate::difficulty::order_lapses(AiDifficulty::VeryEasy, seed, &v, 0))
+            .expect("some seed must keep order 0 on Very Easy");
 
         let brain_lapsed = ScriptedBrain::with_difficulty(
             Faction::Athens,
             lapsed_seed,
             PlayerId(0),
-            AiDifficulty::Easy,
+            AiDifficulty::VeryEasy,
         );
         assert_eq!(
             brain_lapsed.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 999, 500),
             DealSuggestion::NoAnswer,
-            "Easy quote must return NoAnswer when seeded lapse drops the response order"
+            "Very Easy quote must return NoAnswer when seeded lapse drops the response order"
         );
 
-        // Live Easy brain drops the response order on the lapsed seed.
+        // Live Very Easy brain drops the response order on the lapsed seed.
         let mut s_lapsed = s.clone();
         let pid_lapsed = push_incoming(&mut s_lapsed, 1, TeamId(1), TreatyKind::Alliance, 999);
         let mut live_lapsed = ScriptedBrain::with_difficulty(
             Faction::Athens,
             lapsed_seed,
             PlayerId(0),
-            AiDifficulty::Easy,
+            AiDifficulty::VeryEasy,
         );
         assert_eq!(
             response_accept(
@@ -3778,20 +3778,20 @@ mod tests {
                 pid_lapsed
             ),
             None,
-            "live Easy AI must drop the response order on the lapsed seed"
+            "live Very Easy AI must drop the response order on the lapsed seed"
         );
 
-        // On a non-lapsed seed, Easy returns the exact threshold and accepts live at that Gold.
+        // On a non-lapsed seed, Very Easy returns the exact threshold and accepts live at that Gold.
         let brain_kept = ScriptedBrain::with_difficulty(
             Faction::Athens,
             kept_seed,
             PlayerId(0),
-            AiDifficulty::Easy,
+            AiDifficulty::VeryEasy,
         );
         let DealSuggestion::Accepted { gold, .. } =
             brain_kept.suggest_deal_gold(&v, TeamId(1), TreatyKind::Alliance, 0, 999, 500)
         else {
-            panic!("Easy quote must return Accepted on a non-lapsed seed");
+            panic!("Very Easy quote must return Accepted on a non-lapsed seed");
         };
         let mut s_kept = s.clone();
         let pid_kept = push_incoming(&mut s_kept, 1, TeamId(1), TreatyKind::Alliance, gold);
@@ -3799,7 +3799,7 @@ mod tests {
             Faction::Athens,
             kept_seed,
             PlayerId(0),
-            AiDifficulty::Easy,
+            AiDifficulty::VeryEasy,
         );
         assert_eq!(
             response_accept(
@@ -3807,7 +3807,7 @@ mod tests {
                 pid_kept
             ),
             Some(true),
-            "live Easy AI must accept at quoted Gold ({gold}) on a non-lapsed seed"
+            "live Very Easy AI must accept at quoted Gold ({gold}) on a non-lapsed seed"
         );
     }
 
@@ -5626,7 +5626,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_search_brain_forwards_live_quotes_and_unsupported_policy_returns_unavailable() {
+    fn normal_search_brain_forwards_live_quotes_and_unsupported_policy_returns_unavailable() {
         use crate::search::{SearchBrain, SearchConfig};
         use crate::{Brain, ScriptedBrain};
         use legatum_core::AiDifficulty;
@@ -5641,21 +5641,21 @@ mod tests {
         let s = three_player_state(false);
         let v = player_view(&s, PlayerId(0));
 
-        // Promoted Hard (SearchBrain) forwards suggest_deal_gold to its inner Hard brain.
-        let inner_hard =
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Hard);
+        // Promoted Normal (SearchBrain) forwards suggest_deal_gold to its inner Normal brain.
+        let inner_normal =
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal);
         let expected =
-            inner_hard.suggest_deal_gold(&v, TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
-        let search_hard = SearchBrain::new(
-            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Hard),
+            inner_normal.suggest_deal_gold(&v, TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
+        let search_normal = SearchBrain::new(
+            ScriptedBrain::with_difficulty(Faction::Athens, 7, PlayerId(0), AiDifficulty::Normal),
             SearchConfig::in_app(4),
         );
         let forwarded =
-            search_hard.suggest_deal_gold(&v, TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
+            search_normal.suggest_deal_gold(&v, TeamId(1), TreatyKind::OpenBorders, 0, 500, 500);
         assert_ne!(
             forwarded,
             DealSuggestion::Unavailable,
-            "promoted Hard (SearchBrain) must support live deal quoting"
+            "promoted Normal (SearchBrain) must support live deal quoting"
         );
         assert_eq!(forwarded, expected);
 
@@ -5799,11 +5799,11 @@ mod tests {
             }
         }
         let mut p_gift = planner(&v_gift);
-        p_gift.difficulty = legatum_core::AiDifficulty::Hard;
+        p_gift.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_gift.plan_coalition_gift(&[]),
             None,
-            "Hard AI must not emit GiveGold to a moneyless Inca ally"
+            "Normal AI must not emit GiveGold to a moneyless Inca ally"
         );
     }
 
@@ -5871,7 +5871,7 @@ mod tests {
         ];
         let gift = |v: &PlayerView, decisions: &[Order]| {
             let mut p = planner(v);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             let declaring = p.war_before_gifts(decisions);
             p.plan_coalition_gift(&declaring)
         };
@@ -6314,7 +6314,7 @@ mod tests {
 
         // 0. Positive control: the exact same Team 1 receives a lump-Gold loan when NOT targeted.
         let mut p_control = planner(&v);
-        p_control.difficulty = legatum_core::AiDifficulty::Hard;
+        p_control.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             p_control.loan_allowed(TeamId(1)),
             "control: Team 1 must be eligible for a loan when no campaign/Strike targets it"
@@ -6334,7 +6334,7 @@ mod tests {
 
         // 1a. Active routed Campaign against Team 1: refuse lump-Gold loan in both quote & live.
         let mut p_campaign = planner(&v);
-        p_campaign.difficulty = legatum_core::AiDifficulty::Hard;
+        p_campaign.difficulty = legatum_core::AiDifficulty::Normal;
         p_campaign.plan_routing = true;
         p_campaign.campaigns.plan.active = Some(crate::plan::Plan {
             kind: crate::plan::PlanKind::Campaign {
@@ -6427,7 +6427,7 @@ mod tests {
             .expect("incoming trade from Team 2")
             .id;
         let mut p_live = planner(&v_live);
-        p_live.difficulty = legatum_core::AiDifficulty::Hard;
+        p_live.difficulty = legatum_core::AiDifficulty::Normal;
         p_live.plan_routing = true;
         p_live.campaigns.plan.active = Some(crate::plan::Plan {
             kind: crate::plan::PlanKind::Campaign {
@@ -6470,7 +6470,7 @@ mod tests {
 
         // 1b. Running OperationKind::Strike against Team 1 (no routed plan): also refused.
         let mut p_strike = planner(&v);
-        p_strike.difficulty = legatum_core::AiDifficulty::Hard;
+        p_strike.difficulty = legatum_core::AiDifficulty::Normal;
         p_strike.campaigns.operation = Some(crate::operation::Operation::new(
             crate::operation::OperationKind::Strike {
                 against: TeamId(1),
@@ -6552,7 +6552,7 @@ mod tests {
         // 0. Positive control: without an active invasion, Team 1's `gold: 30, gpt: -1` trade is
         // accepted in both `deal_response_with_veto` and `suggest_deal_gold`.
         let mut p_control = planner(&v);
-        p_control.difficulty = legatum_core::AiDifficulty::Hard;
+        p_control.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             p_control
                 .deal_response_with_veto(&proposal_from(TeamId(1)), TeamId(1), Ok(0), None)
@@ -6571,7 +6571,7 @@ mod tests {
         // 1. Active routed Campaign against Team 1: refuse outgoing GPT in live + quote, while
         // the exact same offer from non-target friend Team 2 is still accepted.
         let mut p_campaign = planner(&v);
-        p_campaign.difficulty = legatum_core::AiDifficulty::Hard;
+        p_campaign.difficulty = legatum_core::AiDifficulty::Normal;
         p_campaign.plan_routing = true;
         p_campaign.campaigns.plan.active = Some(crate::plan::Plan {
             kind: crate::plan::PlanKind::Campaign {
@@ -6613,7 +6613,7 @@ mod tests {
 
         // 2. Running OperationKind::Strike against Team 1: also refused in live + quote.
         let mut p_strike = planner(&v);
-        p_strike.difficulty = legatum_core::AiDifficulty::Hard;
+        p_strike.difficulty = legatum_core::AiDifficulty::Normal;
         p_strike.campaigns.operation = Some(crate::operation::Operation::new(
             crate::operation::OperationKind::Strike {
                 against: TeamId(1),
@@ -6702,7 +6702,7 @@ mod tests {
 
         // Control: with no active invasion against Team 1, poorest frontline partner Team 1 receives the gift.
         let mut p_control = planner(&v);
-        p_control.difficulty = legatum_core::AiDifficulty::Hard;
+        p_control.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             matches!(
                 p_control.plan_coalition_gift(&[]),
@@ -6716,7 +6716,7 @@ mod tests {
 
         // Active routed Campaign targeting Team 1 -> skip Team 1, gift Team 2 instead.
         let mut p_campaign = planner(&v);
-        p_campaign.difficulty = legatum_core::AiDifficulty::Hard;
+        p_campaign.difficulty = legatum_core::AiDifficulty::Normal;
         p_campaign.plan_routing = true;
         p_campaign.campaigns.plan.active = Some(crate::plan::Plan {
             kind: crate::plan::PlanKind::Campaign {
@@ -6744,7 +6744,7 @@ mod tests {
 
         // Running OperationKind::Strike targeting Team 1 -> skip Team 1, gift Team 2 instead.
         let mut p_strike = planner(&v);
-        p_strike.difficulty = legatum_core::AiDifficulty::Hard;
+        p_strike.difficulty = legatum_core::AiDifficulty::Normal;
         p_strike.campaigns.operation = Some(crate::operation::Operation::new(
             crate::operation::OperationKind::Strike {
                 against: TeamId(1),
@@ -7260,17 +7260,17 @@ mod tests {
             DealSuggestion::Refused { reason: None }
         );
 
-        // 6. Works across Easy, Normal, and Hard difficulties.
-        for diff in [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard] {
+        // 6. Works across Very Easy, Easy, and Normal difficulties.
+        for diff in [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal] {
             let mut v_diff = base_view.clone();
             v_diff.economy.gold = 5;
             v_diff.economy.gold_per_turn.total = 0;
             let mut p_diff =
                 Planner::new(&v_diff, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
             p_diff.difficulty = diff;
-            // Skip Easy lapse seed if it hits NoAnswer; otherwise must quote 60.
+            // Skip Very Easy lapse seed if it hits NoAnswer; otherwise must quote 60.
             let got = p_diff.suggest_deal_gold(TeamId(1), TreatyKind::Alliance, 0, 500, 500);
-            if diff == AiDifficulty::Easy && got == DealSuggestion::NoAnswer {
+            if diff == AiDifficulty::VeryEasy && got == DealSuggestion::NoAnswer {
                 continue;
             }
             assert_eq!(
@@ -7644,7 +7644,7 @@ mod tests {
             parts: Vec::new(),
         });
         let mut p3 = planner(&v3);
-        p3.difficulty = legatum_core::AiDifficulty::Hard;
+        p3.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(p3.pragmatic_two_front_tribute_ok(TeamId(1), 50, 0));
         assert_eq!(
             p3.deal_response_score(&peace_from_enemy(-50), TeamId(1), Some(20)),
@@ -7748,7 +7748,7 @@ mod tests {
         }
         v3.economy.gold = 600;
         let mut p3 = planner(&v3);
-        p3.difficulty = legatum_core::AiDifficulty::Hard;
+        p3.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(p3.quiet_war_front(TeamId(1)));
         assert!(p3.pragmatic_two_front_tribute_ok(TeamId(1), 50, 0));
         assert_eq!(
@@ -7982,7 +7982,7 @@ mod tests {
                 v.players[0].faction,
                 1,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             );
             assert!(!planner(&v).quiet_war_front(enemy));
             let q = brain.suggest_deal_gold(&v, enemy, TreatyKind::Peace, 0, 500, 500);
@@ -8085,7 +8085,7 @@ mod tests {
             v_q50.players[0].faction,
             1,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         );
         let _ = q_brain.orders(&v_q50);
         let mut q_orders = std::collections::BTreeMap::new();
@@ -8281,7 +8281,7 @@ mod tests {
             misses: 0,
         };
         let mut brain =
-            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Normal);
         brain.campaigns.plan.active = Some(peace_plan.clone());
         assert_eq!(
             brain.suggest_deal_gold(&v_t50, enemy, TreatyKind::Peace, 0, 500, 500),
@@ -8366,7 +8366,7 @@ mod tests {
         v_act_50.players[0].army = 200;
         v_act_50.players[1].army = 100;
         let mut brain_act =
-            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Hard);
+            ScriptedBrain::with_difficulty(Faction::India, 1, PlayerId(0), AiDifficulty::Normal);
         brain_act.campaigns.plan.active = Some(peace_plan);
         let DealSuggestion::Accepted { gold: q_act, .. } =
             brain_act.suggest_deal_gold(&v_act_50, enemy, TreatyKind::Peace, 0, 500, 500)
@@ -8458,9 +8458,9 @@ mod tests {
             let v0 = make_view(&s, PlayerId(0), g0);
             let v1 = make_view(&s, PlayerId(1), g1);
             let mut p0 = planner(&v0);
-            p0.difficulty = legatum_core::AiDifficulty::Hard;
+            p0.difficulty = legatum_core::AiDifficulty::Normal;
             let mut p1 = planner(&v1);
-            p1.difficulty = legatum_core::AiDifficulty::Hard;
+            p1.difficulty = legatum_core::AiDifficulty::Normal;
             let o0 = p0.plan_coalition_gift(&[]);
             let o1 = p1.plan_coalition_gift(&[]);
             assert!(
@@ -8559,7 +8559,7 @@ mod tests {
                     .map(|pid| {
                         let v = make_view(&s2, pid, s2.players[pid.0 as usize].gold);
                         let mut p = planner(&v);
-                        p.difficulty = legatum_core::AiDifficulty::Hard;
+                        p.difficulty = legatum_core::AiDifficulty::Normal;
                         (v.team, p.plan_coalition_gift(&[]))
                     })
                     .collect();
@@ -8626,7 +8626,7 @@ mod tests {
                 st.vp = if st.team == TeamId(2) { st.target } else { 1 };
             }
             let mut p = planner(&v);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.plan_coalition_gift(&[])
         };
         // Relative-need cap (`max_gold <= my_gold / 2`): donor 500g / recipient 250g qualifies.
@@ -8728,7 +8728,7 @@ mod tests {
             "PlayerView::missions must publicly expose B's active Deed::Gift mission"
         );
         let mut p_t5 = planner(&v_t5);
-        p_t5.difficulty = legatum_core::AiDifficulty::Hard;
+        p_t5.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_t5.plan_coalition_gift(&[]),
             None,
@@ -8742,7 +8742,7 @@ mod tests {
             }
         }
         let mut p_done = planner(&v_t5);
-        p_done.difficulty = legatum_core::AiDifficulty::Hard;
+        p_done.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             matches!(
                 p_done.plan_coalition_gift(&[]),
@@ -8863,7 +8863,7 @@ mod tests {
 
         let pick = |view: &PlayerView, mem_target: Option<(u8, TeamId)>| -> Option<PlayerId> {
             let mut p = planner(view);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.campaigns.plan.mission_gift_target = mem_target;
             match p.plan_coalition_gift(&[]) {
                 Some(Order::GiveGold { to, .. }) => Some(to),
@@ -8884,11 +8884,11 @@ mod tests {
             "prefers Ally on tie and over recent-peace/leader"
         );
 
-        // Every difficulty pays for its own mission. Normal once left gifts to Hard, and none of
+        // Every difficulty pays for its own mission. Easy once left gifts to Normal, and none of
         // its gift missions was ever finished.
         for difficulty in [
+            legatum_core::AiDifficulty::VeryEasy,
             legatum_core::AiDifficulty::Easy,
-            legatum_core::AiDifficulty::Normal,
         ] {
             let mut p = planner(&v);
             p.difficulty = difficulty;
@@ -9041,7 +9041,7 @@ mod tests {
 
         let pick = |view: &PlayerView, mem_target: Option<(u8, TeamId)>| -> Option<PlayerId> {
             let mut p = planner(view);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             p.campaigns.plan.mission_gift_target = mem_target;
             match p.plan_coalition_gift(&[]) {
                 Some(Order::GiveGold { to, .. }) => Some(to),
@@ -9189,7 +9189,7 @@ mod tests {
             Faction::India,
             1,
         );
-        p_mid.difficulty = legatum_core::AiDifficulty::Hard;
+        p_mid.difficulty = legatum_core::AiDifficulty::Normal;
         p_mid.campaigns.plan.mission_gift_target = Some((india_slot.key(), TeamId(1)));
         let second_gift = p_mid
             .plan_coalition_gift(&[])
@@ -9290,7 +9290,7 @@ mod tests {
             Faction::Byzantium,
             1,
         );
-        p6.difficulty = legatum_core::AiDifficulty::Hard;
+        p6.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             matches!(
                 p6.plan_coalition_gift(&[]),
@@ -9419,7 +9419,7 @@ mod tests {
             .unwrap()
             .vp = 8;
         let mut p_ord = planner(&v_ord);
-        p_ord.difficulty = legatum_core::AiDifficulty::Hard;
+        p_ord.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_ord.plan_coalition_gift(&[]),
             None,
@@ -9649,7 +9649,7 @@ mod tests {
             let mut replies = Vec::new();
             for gpt in [-4, 0, 4] {
                 let mut p = planner(view);
-                p.difficulty = legatum_core::AiDifficulty::Hard;
+                p.difficulty = legatum_core::AiDifficulty::Normal;
                 p.campaigns.plan.mission_gift_target = mem_gift;
                 quotes.push((
                     gpt,
@@ -9676,7 +9676,7 @@ mod tests {
 
         // Confirm Fix A actually suppresses outgoing offer_terms on this view.
         let mut p_check = planner(&v);
-        p_check.difficulty = legatum_core::AiDifficulty::Hard;
+        p_check.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(p_check.offer_terms(enemy, TreatyKind::Peace), (0, 0));
 
         // 1. Invariant to private `mission_gift_target` and to running `plan_coalition_gift`.
@@ -9733,7 +9733,7 @@ mod tests {
                 };
                 for gpt in [-2, 0, 2] {
                     let mut p = planner(view);
-                    p.difficulty = legatum_core::AiDifficulty::Hard;
+                    p.difficulty = legatum_core::AiDifficulty::Normal;
                     p.campaigns.plan.mission_gift_target = mem_gift;
                     out.push((
                         kind,
@@ -9990,15 +9990,15 @@ mod tests {
                 st.vp = if st.team == TeamId(0) { 6 } else { 2 };
             });
 
-            fn hard_planner(v: &PlayerView, faction: Faction) -> Planner<'_> {
+            fn normal_planner(v: &PlayerView, faction: Faction) -> Planner<'_> {
                 let mut p = Planner::new(v, Knobs::for_faction(faction), faction, 1);
-                p.difficulty = legatum_core::AiDifficulty::Hard;
+                p.difficulty = legatum_core::AiDifficulty::Normal;
                 p
             }
 
             // Without the active mission, we are strict leader + stronger neighbor -> throttled.
-            assert!(hard_planner(&v, faction).open_borders_likely_refused(TeamId(1)));
-            assert!(hard_planner(&v, faction).open_borders_offer_throttled(TeamId(1)));
+            assert!(normal_planner(&v, faction).open_borders_likely_refused(TeamId(1)));
+            assert!(normal_planner(&v, faction).open_borders_offer_throttled(TeamId(1)));
 
             // Attach the active unfinished Friends / Abroad mission -> throttle bypassed cleanly.
             v.missions.push(MissionView {
@@ -10033,10 +10033,10 @@ mod tests {
                 next: None,
                 cities: vec![],
             });
-            let mut p = hard_planner(&v, faction);
+            let mut p = normal_planner(&v, faction);
             assert!(
                 p.wants_friends(),
-                "{label} must activate wants_friends() on Hard"
+                "{label} must activate wants_friends() on Normal"
             );
             assert!(
                 p.open_borders_likely_refused(TeamId(1)),
@@ -10065,25 +10065,25 @@ mod tests {
             let roadless = v.clone();
             v.diplomacy.commercial_partners = vec![PlayerId(1)];
             let terms = |v: &PlayerView, difficulty| {
-                let mut p = hard_planner(v, faction);
+                let mut p = normal_planner(v, faction);
                 p.difficulty = difficulty;
                 p.offer_terms(TeamId(1), TreatyKind::OpenBorders)
             };
             for difficulty in [
+                legatum_core::AiDifficulty::VeryEasy,
                 legatum_core::AiDifficulty::Easy,
                 legatum_core::AiDifficulty::Normal,
-                legatum_core::AiDifficulty::Hard,
             ] {
                 assert_eq!(terms(&v, difficulty), (PASSAGE_GOLD, 0), "{label}");
             }
             let mut poor = v.clone();
             poor.economy.gold = PASSAGE_GOLD - 1;
-            assert_eq!(terms(&poor, legatum_core::AiDifficulty::Normal), (0, 0));
+            assert_eq!(terms(&poor, legatum_core::AiDifficulty::Easy), (0, 0));
             // Without a road the order would be refused, so the offer goes out free.
-            assert_eq!(terms(&roadless, legatum_core::AiDifficulty::Normal), (0, 0));
+            assert_eq!(terms(&roadless, legatum_core::AiDifficulty::Easy), (0, 0));
             let mut idle = v.clone();
             idle.missions.clear();
-            assert_eq!(terms(&idle, legatum_core::AiDifficulty::Normal), (0, 0));
+            assert_eq!(terms(&idle, legatum_core::AiDifficulty::Easy), (0, 0));
         }
     }
 
@@ -10294,12 +10294,12 @@ mod tests {
         );
         assert_eq!(p_blocked.offer_terms(enemy, TreatyKind::Peace), (0, 0));
 
-        // 5. Hard 3-row Peace-farming table (armies 200 AI vs 100 farmer, undefended city (4, 6)):
+        // 5. Normal 3-row Peace-farming table (armies 200 AI vs 100 farmer, undefended city (4, 6)):
         //    (a) bait Spearman at (9, 6) + AI Spearman at (21, 15) seen by farmer city
         //    (b) bait Spearman at (9, 6) only
         //    (c) AI Spearman at (21, 15) only
         //    In all three rows, incoming farmer demands of 20g and 100g must be REFUSED.
-        let make_hard_case = |with_bait: bool, with_ai_seen: bool| {
+        let make_normal_case = |with_bait: bool, with_ai_seen: bool| {
             let mut s = war_state(200, false);
             if with_bait {
                 spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, Hex::from_offset(8, 6));
@@ -10330,9 +10330,9 @@ mod tests {
             ("bait only", true, false, true, true, (0, 0)),
             ("AI unit seen only", false, true, false, false, (-125, 0)),
         ] {
-            let (_s, v) = make_hard_case(with_bait, with_ai_seen);
+            let (_s, v) = make_normal_case(with_bait, with_ai_seen);
             let mut p = planner(&v);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
+            p.difficulty = legatum_core::AiDifficulty::Normal;
             assert!(
                 !p.credible_incoming_pressure(enemy),
                 "{label}: credible_incoming_pressure must be false"
@@ -10365,12 +10365,12 @@ mod tests {
         //    + lone bait (`front_states = (T, false)` but `credible_pressure_states = (T, false)`),
         //    freshly-arrived Turn T+1 demands (20g and 100g) must STILL be refused.
         for ask in [20, 100] {
-            let (s_t50, v_t50) = make_hard_case(true, true);
+            let (s_t50, v_t50) = make_normal_case(true, true);
             let mut brain = crate::ScriptedBrain::with_difficulty(
                 v_t50.players[0].faction,
                 1,
                 PlayerId(0),
-                legatum_core::AiDifficulty::Hard,
+                legatum_core::AiDifficulty::Normal,
             );
             let _ = crate::Brain::orders(&mut brain, &v_t50);
             let mut orders = std::collections::BTreeMap::new();
@@ -10509,7 +10509,7 @@ mod tests {
             Faction::Byzantium,
             1,
         );
-        p_byz.difficulty = legatum_core::AiDifficulty::Hard;
+        p_byz.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             p_byz.city_falling_to(enemy) && !p_byz.enemy_near_home_pressure(enemy),
             "control: Byzantium walls-failing capital triggers city_falling_to without enemy_near_home_pressure"
@@ -10540,7 +10540,7 @@ mod tests {
         // 1. Stronger defender with enemies near a city: free offer (catches removing strength check).
         let v_strong_def = active_losing_view(200, 100, enemy, 10);
         let mut p_strong_def = planner(&v_strong_def);
-        p_strong_def.difficulty = legatum_core::AiDifficulty::Hard;
+        p_strong_def.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(!p_strong_def.winning_war(enemy));
         assert!(p_strong_def.losing_war(enemy));
         assert!(p_strong_def.credible_incoming_pressure(enemy));
@@ -10609,7 +10609,7 @@ mod tests {
         v_collapse.players[1].army = 1168;
         v_collapse.players[2].army = 2500;
         let mut p_collapse = planner(&v_collapse);
-        p_collapse.difficulty = legatum_core::AiDifficulty::Hard;
+        p_collapse.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(!p_collapse.winning_war(TeamId(1)));
         assert!(p_collapse.collapsing());
         assert!(!p_collapse.city_falling_to(TeamId(1)));
@@ -10655,7 +10655,7 @@ mod tests {
                 c.hp = c.max_hp / 2;
             }
             let mut p_fall = planner(&v_fall);
-            p_fall.difficulty = legatum_core::AiDifficulty::Hard;
+            p_fall.difficulty = legatum_core::AiDifficulty::Normal;
             assert!(
                 !p_fall.winning_war(enemy),
                 "{label}: must be in losing_war branch"
@@ -10789,7 +10789,7 @@ mod tests {
         v_gpt_strong.economy.gold_per_turn.total = 20;
         v_gpt_strong.diplomacy.commercial_partners.push(PlayerId(1));
         let mut p_gpt_strong = planner(&v_gpt_strong);
-        p_gpt_strong.difficulty = legatum_core::AiDifficulty::Hard;
+        p_gpt_strong.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(!p_gpt_strong.winning_war(enemy));
         assert!(p_gpt_strong.losing_war(enemy));
         assert_eq!(p_gpt_strong.truce_gpt_offer(), 4);
@@ -11067,7 +11067,7 @@ mod tests {
         let mut v_only_ally = build_view(&s, 60, 60);
         v_only_ally.diplomacy.met.retain(|&t| t != TeamId(2));
         let mut p_only_ally = planner(&v_only_ally);
-        p_only_ally.difficulty = legatum_core::AiDifficulty::Hard;
+        p_only_ally.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_only_ally.plan_coalition_gift(&[]),
             None,
@@ -11089,7 +11089,7 @@ mod tests {
         }
         let v_age10 = build_view(&s_mob, 60, 60);
         let mut p_age10 = planner(&v_age10);
-        p_age10.difficulty = legatum_core::AiDifficulty::Hard;
+        p_age10.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(p_age10.helper_reach_percent(TeamId(2), TeamId(3)) > 0);
         assert!(
             matches!(
@@ -11109,7 +11109,7 @@ mod tests {
         }
         let v_age11 = build_view(&s_mob, 60, 60);
         let mut p_age11 = planner(&v_age11);
-        p_age11.difficulty = legatum_core::AiDifficulty::Hard;
+        p_age11.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_age11.plan_coalition_gift(&[]),
             None,
@@ -11145,7 +11145,7 @@ mod tests {
         visibility::reveal_all_to_team(&mut s_front, PlayerId(0));
         let v_front = build_view(&s_front, 60, 60);
         let mut p_front = planner(&v_front);
-        p_front.difficulty = legatum_core::AiDifficulty::Hard;
+        p_front.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_front.helper_reach_percent(TeamId(1), TeamId(3)),
             p_front.helper_reach_percent(TeamId(2), TeamId(3)),
@@ -11175,7 +11175,7 @@ mod tests {
         }
         let v_far = build_view(&s_far, 60, 60);
         let mut p_far = planner(&v_far);
-        p_far.difficulty = legatum_core::AiDifficulty::Hard;
+        p_far.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(p_far.helper_reach_percent(TeamId(2), TeamId(3)), 0);
         assert_eq!(
             p_far.plan_coalition_gift(&[]),
@@ -11212,7 +11212,7 @@ mod tests {
         s_reach_rank.players[2].gold = 150;
         let v_reach_rank = build_view(&s_reach_rank, 60, 60);
         let mut p_reach_rank = planner(&v_reach_rank);
-        p_reach_rank.difficulty = legatum_core::AiDifficulty::Hard;
+        p_reach_rank.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             p_reach_rank.helper_reach_percent(TeamId(1), TeamId(3))
                 > p_reach_rank.helper_reach_percent(TeamId(2), TeamId(3))
@@ -11241,7 +11241,7 @@ mod tests {
         let mut v_ally_scout = build_view(&s_ally_scout, 60, 60);
         v_ally_scout.diplomacy.met.retain(|&t| t != TeamId(2));
         let mut p_ally_scout = planner(&v_ally_scout);
-        p_ally_scout.difficulty = legatum_core::AiDifficulty::Hard;
+        p_ally_scout.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_ally_scout.plan_coalition_gift(&[]),
             None,
@@ -11260,7 +11260,7 @@ mod tests {
         let mut v_terr = build_view(&s_terr, 60, 60);
         v_terr.diplomacy.met.retain(|&t| t != TeamId(2));
         let mut p_terr = planner(&v_terr);
-        p_terr.difficulty = legatum_core::AiDifficulty::Hard;
+        p_terr.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             matches!(
                 p_terr.plan_coalition_gift(&[]),
@@ -11286,7 +11286,7 @@ mod tests {
         let mut v_escout = build_view(&s_escout, 60, 60);
         v_escout.diplomacy.met.retain(|&t| t != TeamId(2));
         let mut p_escout = planner(&v_escout);
-        p_escout.difficulty = legatum_core::AiDifficulty::Hard;
+        p_escout.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_escout.plan_coalition_gift(&[]),
             None,
@@ -11303,7 +11303,7 @@ mod tests {
         let mut v_eunit = build_view(&s_eunit, 60, 60);
         v_eunit.diplomacy.met.retain(|&t| t != TeamId(2));
         let mut p_eunit = planner(&v_eunit);
-        p_eunit.difficulty = legatum_core::AiDifficulty::Hard;
+        p_eunit.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             matches!(
                 p_eunit.plan_coalition_gift(&[]),
@@ -11324,7 +11324,7 @@ mod tests {
             st.vp = if st.team == TeamId(3) { 4 } else { 1 };
         }
         let mut p_40 = planner(&v_40);
-        p_40.difficulty = legatum_core::AiDifficulty::Hard;
+        p_40.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             p_40.diplomatic_target() != Some(TeamId(3)),
             "control: 4/10 VP leader is not diplomatic_target"
@@ -11341,7 +11341,7 @@ mod tests {
             }
         }
         let mut p_50 = planner(&v_50);
-        p_50.difficulty = legatum_core::AiDifficulty::Hard;
+        p_50.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             matches!(
                 p_50.plan_coalition_gift(&[]),
@@ -11356,7 +11356,7 @@ mod tests {
         // 4. 0-army seat skipped even with frontline unit/reach; `max_gold > my_gold / 2` skipped.
         let v_zero_army = build_view(&s_front, 0, 0);
         let mut p_zero = planner(&v_zero_army);
-        p_zero.difficulty = legatum_core::AiDifficulty::Hard;
+        p_zero.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_zero.plan_coalition_gift(&[]),
             None,
@@ -11368,7 +11368,7 @@ mod tests {
         s_rich.players[2].gold = 301;
         let v_rich = build_view(&s_rich, 60, 60);
         let mut p_rich = planner(&v_rich);
-        p_rich.difficulty = legatum_core::AiDifficulty::Hard;
+        p_rich.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_rich.plan_coalition_gift(&[]),
             None,
@@ -11379,7 +11379,7 @@ mod tests {
         let mut v_unmet = v_front.clone();
         v_unmet.diplomacy.met.retain(|&t| t != TeamId(3));
         let mut p_unmet = planner(&v_unmet);
-        p_unmet.difficulty = legatum_core::AiDifficulty::Hard;
+        p_unmet.difficulty = legatum_core::AiDifficulty::Normal;
         assert_eq!(
             p_unmet.plan_coalition_gift(&[]),
             None,
@@ -11447,7 +11447,7 @@ mod tests {
             Faction::Egypt,
             1,
         );
-        p_mission.difficulty = legatum_core::AiDifficulty::Hard;
+        p_mission.difficulty = legatum_core::AiDifficulty::Normal;
         assert!(
             matches!(
                 p_mission.plan_coalition_gift(&[]),

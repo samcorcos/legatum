@@ -2714,15 +2714,15 @@ fn barbarians_weigh_an_easier_ais_weaker_units() {
             blow(&s, &s.units[&archer], r, at),
         )
     };
-    let (hard, easy) = (at_level(AiDifficulty::Hard), at_level(AiDifficulty::Easy));
+    let (normal, very_easy) = (at_level(AiDifficulty::Normal), at_level(AiDifficulty::VeryEasy));
     let cut = crate::handicap::strength_change(
-        crate::handicap::Handicap::of(AiDifficulty::Easy).strength,
+        crate::handicap::Handicap::of(AiDifficulty::VeryEasy).strength,
         data::unit_stats(UnitKind::Spearman).strength,
     );
     assert!(cut < 0);
-    assert_eq!(easy.0, hard.0 + cut);
-    assert!(easy.1 < hard.1, "a weaker melee blow");
-    assert!(easy.2 < hard.2, "a weaker shot");
+    assert_eq!(very_easy.0, normal.0 + cut);
+    assert!(very_easy.1 < normal.1, "a weaker melee blow");
+    assert!(very_easy.2 < normal.2, "a weaker shot");
 }
 
 /// On an easier level barbarians are weaker, and they plan with the strength they will fight with.
@@ -2745,9 +2745,9 @@ fn barbarians_plan_with_their_own_weaker_strength_on_an_easier_level() {
         let (r, a) = (&s.units[&raider], &s.units[&shooter]);
         [attack_of(s, r), attack_of(s, a), stand(s, r, r.pos)]
     };
-    let hard = at_level(AiDifficulty::Hard);
-    for level in [AiDifficulty::Normal, AiDifficulty::Easy] {
-        let easy = at_level(level);
+    let normal = at_level(AiDifficulty::Normal);
+    for level in [AiDifficulty::Easy, AiDifficulty::VeryEasy] {
+        let very_easy = at_level(level);
         let cut = |base| {
             let percent = crate::handicap::Handicap::of(level).strength;
             crate::handicap::strength_change(percent, base)
@@ -2757,9 +2757,9 @@ fn barbarians_plan_with_their_own_weaker_strength_on_an_easier_level() {
             data::unit_stats(UnitKind::Archer).ranged,
         );
         assert!(cut(spear) < 0 && cut(bow) < 0);
-        let before = strengths(&hard);
+        let before = strengths(&normal);
         assert_eq!(
-            strengths(&easy),
+            strengths(&very_easy),
             [
                 before[0] + cut(spear),
                 before[1] + cut(bow),

@@ -1,4 +1,4 @@
-//! Gene `rome_drill_rotation` (with `roman_founders`): Hard Rome's sieges make veterans.
+//! Gene `rome_drill_rotation` (with `roman_founders`): Normal Rome's sieges make veterans.
 //!
 //! A Roman melee unit needs 16 XP for the promotion that lets it found a city. The rules pay
 //! 3 XP for a hit on a city that still has HP and 10 XP to every attacker in the stage that
@@ -36,10 +36,10 @@ const MAX_LOSS_CHANCE: u32 = 10;
 const WING_RADIUS: i32 = 3;
 
 impl Planner<'_> {
-    /// Gene `rome_drill_rotation` is on for this (Hard Roman) planner.
+    /// Gene `rome_drill_rotation` is on for this (Normal Roman) planner.
     pub(crate) fn rome_drill(&self) -> bool {
         self.faction == Faction::Rome
-            && self.hard_defense()
+            && self.normal_defense()
             && self.decisions.rome_drill_rotation > 0
     }
 

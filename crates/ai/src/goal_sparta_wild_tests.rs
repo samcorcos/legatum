@@ -15,7 +15,7 @@ fn planner(v: &PlayerView) -> Planner<'_> {
     Planner::new(v, Knobs::for_faction(v.faction_of(ME)), v.faction_of(ME), 7)
 }
 
-/// The plain Celts path, with gene `celts_playbook` off (Hard Celts play it by default).
+/// The plain Celts path, with gene `celts_playbook` off (Normal Celts play it by default).
 fn planner_off(v: &PlayerView) -> Planner<'_> {
     let mut p = planner(v);
     p.decisions.celts_playbook = 0;
@@ -213,13 +213,13 @@ fn gather_orders(v: &PlayerView, diff: legatum_core::AiDifficulty) -> Vec<Order>
 
 #[test]
 fn veterans_gather_at_an_agoge_city_in_the_window() {
-    use legatum_core::AiDifficulty::Normal;
+    use legatum_core::AiDifficulty::Easy;
     let moved = |turn, vp, levels: &[u8]| {
         let mut v = sparta(turn, vp, 17, 0, levels);
         for u in v.units.iter_mut().filter(|u| u.level >= 4) {
             u.pos = off(3, 10);
         }
-        gather_orders(&v, Normal)
+        gather_orders(&v, Easy)
     };
     let without_mission = |turn, vp| {
         let mut v = sparta(turn, vp, 17, 0, &[4, 4, 4]);
@@ -227,7 +227,7 @@ fn veterans_gather_at_an_agoge_city_in_the_window() {
         for u in v.units.iter_mut().filter(|u| u.level >= 4) {
             u.pos = off(3, 10);
         }
-        gather_orders(&v, Normal)
+        gather_orders(&v, Easy)
     };
     let orders = moved(70, 15, &[4, 4, 4]);
     let agoge = off(3, 3);
@@ -240,7 +240,7 @@ fn veterans_gather_at_an_agoge_city_in_the_window() {
     assert!(!moved(20, 5, &[4, 4, 4]).is_empty());
     assert!(without_mission(20, 5).is_empty());
     assert!(moved(70, 15, &[4, 4]).is_empty());
-    let home = gather_orders(&sparta(70, 15, 17, 0, &[4, 4, 4]), Normal);
+    let home = gather_orders(&sparta(70, 15, 17, 0, &[4, 4, 4]), Easy);
     assert!(
         home.iter()
             .any(|o| matches!(o, Order::SkipUnit { unit } if *unit == UnitId(10)))
@@ -248,8 +248,8 @@ fn veterans_gather_at_an_agoge_city_in_the_window() {
 }
 
 #[test]
-fn gather_veterans_sort_and_limit_are_hard_only() {
-    use legatum_core::AiDifficulty::{Easy, Hard, Normal};
+fn gather_veterans_sort_and_limit_are_normal_only() {
+    use legatum_core::AiDifficulty::{VeryEasy, Normal, Easy};
     let mut v = sparta(70, 15, 17, 0, &[4, 4, 4, 4]);
     for (i, u) in v.units.iter_mut().filter(|u| u.level >= 4).enumerate() {
         u.pos = off(3, 10 - i as i32);
@@ -259,11 +259,11 @@ fn gather_veterans_sort_and_limit_are_hard_only() {
             .filter_map(legatum_core::rules::units::order_unit)
             .collect()
     };
-    let normal = gather_orders(&v, Normal);
-    assert_eq!(ids(&normal), [10, 11, 12, 13].map(UnitId));
-    let easy = crate::difficulty::lapse(normal, Easy, 1, &v, &[]);
-    assert_eq!(ids(&easy), [10, 11, 13].map(UnitId));
-    assert_eq!(ids(&gather_orders(&v, Hard)), [13, 12, 11].map(UnitId));
+    let easy = gather_orders(&v, Easy);
+    assert_eq!(ids(&easy), [10, 11, 12, 13].map(UnitId));
+    let very_easy = crate::difficulty::lapse(easy, VeryEasy, 1, &v, &[]);
+    assert_eq!(ids(&very_easy), [10, 11, 13].map(UnitId));
+    assert_eq!(ids(&gather_orders(&v, Normal)), [13, 12, 11].map(UnitId));
 }
 
 #[test]
@@ -808,9 +808,9 @@ fn a_veteran_retires_first_only_while_the_others_can_still_follow() {
 }
 
 #[test]
-fn hard_sparta_keeps_a_last_defender_until_retiring_him_wins() {
-    let hard = |v: &PlayerView| {
-        crate::goal_actions::goal_actions_hard(v)
+fn normal_sparta_keeps_a_last_defender_until_retiring_him_wins() {
+    let normal = |v: &PlayerView| {
+        crate::goal_actions::goal_actions_normal(v)
             .into_iter()
             .filter(|o| {
                 matches!(
@@ -832,7 +832,7 @@ fn hard_sparta_keeps_a_last_defender_until_retiring_him_wins() {
             .build()
     };
     let v = threatened(one_ready(80));
-    assert_eq!(hard(&v), 0);
+    assert_eq!(normal(&v), 0);
     // Two retired already, and this one takes us to the target.
     let mut v = threatened(one_ready(80));
     v.actions.retire.as_mut().unwrap().retired = 2;
@@ -840,8 +840,8 @@ fn hard_sparta_keeps_a_last_defender_until_retiring_him_wins() {
     for d in v.missions.iter_mut().flat_map(|m| &mut m.deeds).skip(1) {
         d.done = true;
     }
-    assert_eq!(hard(&v), 1);
+    assert_eq!(normal(&v), 1);
     // The same mission, but its points do not reach the target: he stays.
     standing(&mut v, 16, 30);
-    assert_eq!(hard(&v), 0);
+    assert_eq!(normal(&v), 0);
 }

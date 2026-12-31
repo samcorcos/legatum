@@ -1,6 +1,6 @@
 //! Gene `buy_hold`: a purchase competes with keeping the Gold (decision audit 2026-10-31: in
-//! the designer's seat Hard made 80 to 396 purchases a game, he made 0 to 7 and banked, and his
-//! production and buys beat Hard's by +0.13 cities and +0.15 VP per 10-turn window).
+//! the designer's seat Normal made 80 to 396 purchases a game, he made 0 to 7 and banked, and his
+//! production and buys beat Normal's by +0.13 cities and +0.15 VP per 10-turn window).
 //!
 //! A purchase is a full-price copy at 200% of Production (175% Swiss), so Gold spent today and
 //! Gold spent later convert at the same rate; what differs is the moment. Gold kept pays most at
@@ -98,7 +98,7 @@ impl Planner<'_> {
                 Some((data::unit_era_tier(unit), strength, cost))
             })
             .collect();
-        let quote = if self.difficulty == AiDifficulty::Hard {
+        let quote = if self.difficulty == AiDifficulty::Normal {
             quotes
                 .iter()
                 .max_by_key(|q| (q.0, q.1, -q.2))

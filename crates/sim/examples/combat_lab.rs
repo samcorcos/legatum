@@ -6,12 +6,12 @@
 //! garrison and HP, the terrain around it and the march distance. Each cell is played `--repeats`
 //! times with a different dice seed (the seed changes the engine's attack rolls, not just the
 //! AI's tie-breaks), once per policy with the same dice seed across all five:
-//!   - `ai`: Hard's own tactical planner (`ScriptedBrain::tactical_orders`) on the attacker side;
+//!   - `ai`: Normal's own tactical planner (`ScriptedBrain::tactical_orders`) on the attacker side;
 //!   - `storm`: every melee and mounted unit walks into the city every turn, whatever its
 //!     health; shooters fire at the city tile from the nearest firing position.
 //!   - `wait`, `surround`, and `focus`: small simulator-only policy hooks.
 //!
-//! The defender uses Hard's real city planner and tactical AI. The city begins with 300 Gold;
+//! The defender uses Normal's real city planner and tactical AI. The city begins with 300 Gold;
 //! normal city orders, production, income, upkeep, and healing run each turn. Pass
 //! `--static-defender` to disable city orders and city processing for a stage-1 comparison.
 //!
@@ -317,7 +317,7 @@ fn variant_flags(name: &str) -> &'static [&'static str] {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Policy {
     Ai,
-    /// Training mode (`legatum_ai::training`): Hard's orders with the battle searched.
+    /// Training mode (`legatum_ai::training`): Normal's orders with the battle searched.
     Training,
     Storm,
     WaitShooters,
@@ -347,7 +347,7 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
             Faction::India
         };
         p.team = TeamId(i as u8);
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
     }
     let mut map = Map::new(WIDTH, HEIGHT, Terrain::Plains);
     let centre = Hex::from_offset(CITY_COL, CITY_ROW);
@@ -442,7 +442,7 @@ fn arena(c: &Cell, seed: u64) -> (GameState, legatum_core::CityId) {
             t.city = Some(id);
         }
     }
-    // Each side also owns a far-off capital with one garrison unit, as in a real war: Hard's
+    // Each side also owns a far-off capital with one garrison unit, as in a real war: Normal's
     // strike forecast needs a home to be strategically sane, and the defender is not on its
     // last city. The two capitals are about ten hexes from the fight and never matter to it.
     for (owner, col) in [(PlayerId(0), 2), (PlayerId(1), WIDTH - 2)] {
@@ -613,12 +613,12 @@ fn policy_orders(
         return attacker_brain.tactical_orders(&legatum_core::player_view(s, side), Some(city));
     }
     if policy == Policy::Training {
-        let hard = attacker_brain.tactical_orders(&legatum_core::player_view(s, side), Some(city));
+        let normal = attacker_brain.tactical_orders(&legatum_core::player_view(s, side), Some(city));
         let cfg = TRAINING_CFG.get().cloned().unwrap_or_default();
         let plans = TRAINING_PLANS.with(|p| p.borrow().clone());
         let mut result = legatum_ai::training::search_turn_with(
             s,
-            BTreeMap::from([(side, hard)]),
+            BTreeMap::from([(side, normal)]),
             &cfg,
             &plans,
             |_| true,
@@ -815,7 +815,7 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// `--params-compare PARAMS OUT`: plain Hard against Hard with the genes in PARAMS on the fixed
+/// `--params-compare PARAMS OUT`: plain Normal against Normal with the genes in PARAMS on the fixed
 /// cells (or `--stride` of them), same dice per repeat, in the shape of `--training-compare`
 /// (the candidate in the `training_*` fields). Writes `OUT/params-compare.json`.
 fn params_compare(args: &[String], path: &str, out: &str, static_defender: bool) {
@@ -852,12 +852,12 @@ fn params_compare(args: &[String], path: &str, out: &str, static_defender: bool)
     let mean = |pick: &dyn Fn(&(Fight, Fight)) -> f64| all.iter().map(|f| pick(f)).sum::<f64>() / n;
     let summary = serde_json::json!({
         "params": path, "cells": cells.len(), "repeats": repeats, "fights": all.len(),
-        "hard_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
+        "normal_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
         "both_captured": all.iter().filter(|f| f.0.captured && f.1.captured).count(),
-        "only_hard": all.iter().filter(|f| f.0.captured && !f.1.captured).count(),
+        "only_normal": all.iter().filter(|f| f.0.captured && !f.1.captured).count(),
         "only_training": all.iter().filter(|f| !f.0.captured && f.1.captured).count(),
-        "hard_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
-        "hard_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
+        "normal_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
+        "normal_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
         "per_cell": rows.iter().map(|(id, f)| serde_json::json!({
             "cell": id,
             "hard": f.iter().filter(|x| x.0.captured).count(),
@@ -873,7 +873,7 @@ fn params_compare(args: &[String], path: &str, out: &str, static_defender: bool)
     println!("{}", serde_json::to_string(&summary).expect("json"));
 }
 
-/// `--training-compare OUT`: plain Hard against Training mode on the fixed cells (or `--stride`
+/// `--training-compare OUT`: plain Normal against Training mode on the fixed cells (or `--stride`
 /// of them), same dice per repeat. Writes `OUT/training-compare.json` and the training log.
 fn training_compare(args: &[String], out: &str, static_defender: bool) {
     let repeats: u32 = arg(args, "--repeats").map_or(4, |v| v.parse().expect("repeats"));
@@ -922,14 +922,14 @@ fn training_compare(args: &[String], out: &str, static_defender: bool) {
     };
     let mean = |pick: &dyn Fn(&(Fight, Fight)) -> f64| all.iter().map(|f| pick(f)).sum::<f64>() / n;
     let both = all.iter().filter(|f| f.0.captured && f.1.captured).count();
-    let only_hard = all.iter().filter(|f| f.0.captured && !f.1.captured).count();
+    let only_normal = all.iter().filter(|f| f.0.captured && !f.1.captured).count();
     let only_training = all.iter().filter(|f| !f.0.captured && f.1.captured).count();
     let summary = serde_json::json!({
         "cells": cells.len(), "repeats": repeats, "fights": all.len(), "budget": budget,
-        "hard_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
-        "both_captured": both, "only_hard": only_hard, "only_training": only_training,
-        "hard_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
-        "hard_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
+        "normal_capture": rate(&|f| &f.0), "training_capture": rate(&|f| &f.1),
+        "both_captured": both, "only_normal": only_normal, "only_training": only_training,
+        "normal_loss_cost": mean(&|f| f.0.loss_cost), "training_loss_cost": mean(&|f| f.1.loss_cost),
+        "normal_turns": mean(&|f| f64::from(f.0.turns)), "training_turns": mean(&|f| f64::from(f.1.turns)),
         "per_cell": rows.iter().map(|(id, f)| serde_json::json!({
             "cell": id,
             "hard": f.iter().filter(|x| x.0.captured).count(),
@@ -963,17 +963,17 @@ fn play(c: &Cell, seed: u64, policy: Policy, keep_trace: bool, static_defender: 
                 attacker_faction,
                 seed ^ 11,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
                 params,
             ),
             None => ScriptedBrain::with_difficulty(
                 attacker_faction,
                 seed ^ 11,
                 PlayerId(0),
-                AiDifficulty::Hard,
+                AiDifficulty::Normal,
             ),
         },
-        ScriptedBrain::with_difficulty(Faction::India, seed ^ 29, PlayerId(1), AiDifficulty::Hard),
+        ScriptedBrain::with_difficulty(Faction::India, seed ^ 29, PlayerId(1), AiDifficulty::Normal),
     ];
     let home = |owner: PlayerId| {
         s.cities

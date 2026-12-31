@@ -405,7 +405,7 @@ mod tests {
     }
 
     fn a_payment_replays(gold: i32, gold_per_turn: i32) {
-        let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Hard);
+        let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Normal);
         let start = game.session.state.clone();
         let (me, foe) = (PlayerId(0), PlayerId(1));
         let ask = Order::ProposeSettlement {

@@ -36,14 +36,14 @@ fn planner(v: &PlayerView) -> Planner<'_> {
     p
 }
 
-fn hard(v: &PlayerView) -> Planner<'_> {
+fn normal(v: &PlayerView) -> Planner<'_> {
     let mut p = planner(v);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p
 }
 
 fn brain(v: &PlayerView) -> Vec<Order> {
-    let out = ScriptedBrain::with_difficulty(v.faction_of(ME), 7, ME, AiDifficulty::Hard).orders(v);
+    let out = ScriptedBrain::with_difficulty(v.faction_of(ME), 7, ME, AiDifficulty::Normal).orders(v);
     assert_valid(v, &out);
     out
 }
@@ -372,7 +372,7 @@ fn a_threatened_hall_city_is_answered_before_a_busier_one() {
         .build();
     v.turn = 40;
     v.players[0].faction_goal_done = false;
-    let mut plain = hard(&v);
+    let mut plain = normal(&v);
     plain.plan_military();
     let first = |p: &Planner| {
         p.orders.iter().find_map(|o| match o {
@@ -389,7 +389,7 @@ fn a_threatened_hall_city_is_answered_before_a_busier_one() {
         "control: the harder-threatened city is answered first: {plain_to:?}"
     );
     set_hall(&mut v, ME, ME, 2);
-    let mut guard = hard(&v);
+    let mut guard = normal(&v);
     guard.plan_military();
     let guard_to = first(&guard);
     assert!(guard_to.is_some(), "{:?}", guard.orders);
@@ -433,7 +433,7 @@ fn peace(v: &mut PlayerView) {
     }];
 }
 
-/// At Peace, a Hard Sparta army beside the Mongols holder's land. The holder's territory is
+/// At Peace, a Normal Sparta army beside the Mongols holder's land. The holder's territory is
 /// every tile within 3 of its cities; the Station (if any) is in `hall_city`.
 fn staging_view(with_hall: bool) -> PlayerView {
     let hall_city = off(18, 8);
@@ -477,11 +477,11 @@ fn at_peace_rivals_stage_inside_the_holders_land_beside_the_hall_city() {
     let hall_city = off(18, 8);
     // Without a Station the holder's border is closed: the army can only stage outside it.
     let closed = staging_view(false);
-    let p = hard(&closed);
+    let p = normal(&closed);
     assert!(!p.ctx.reachable(closed.units[0].pos, hall_city));
     // With the Station every empire, military included, may cross all of the holder's land.
     let open = staging_view(true);
-    let mut p = hard(&open);
+    let mut p = normal(&open);
     assert!(p.ctx.reachable(open.units[0].pos, hall_city));
     assert_eq!(p.conquest_city().map(|c| c.id), Some(CityId(4)));
     p.plan_military();
@@ -499,7 +499,7 @@ fn at_peace_rivals_stage_inside_the_holders_land_beside_the_hall_city() {
             .any(|o| matches!(o, Order::DeclareWar { .. }))
     );
     // The control: with the border closed, every staging tile is outside the holder's land.
-    let mut c = hard(&closed);
+    let mut c = normal(&closed);
     c.plan_military();
     assert!(
         moves(&c)
@@ -620,14 +620,14 @@ fn a_hall_that_wins_the_game_replaces_the_unit_its_city_keeps_building() {
         city: site,
         item: hall_item(&v, site),
     };
-    let mut b = ScriptedBrain::with_difficulty(Faction::Mongols, 7, ME, AiDifficulty::Hard);
+    let mut b = ScriptedBrain::with_difficulty(Faction::Mongols, 7, ME, AiDifficulty::Normal);
     // Isolate the Station: modernization independently reconsiders busy queues.
     b.decisions.modernization_value = 0;
     assert!(b.orders(&v).contains(&set_hall), "the Station is built");
     // Two VP short of the target after the Station: busy cities stay busy.
     let mut far = v.clone();
     far.standings = standings(5, 10).into();
-    let mut b = ScriptedBrain::with_difficulty(Faction::Mongols, 7, ME, AiDifficulty::Hard);
+    let mut b = ScriptedBrain::with_difficulty(Faction::Mongols, 7, ME, AiDifficulty::Normal);
     b.decisions.modernization_value = 0;
     assert!(!b.orders(&far).contains(&set_hall));
 }

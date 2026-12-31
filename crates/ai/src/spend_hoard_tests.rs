@@ -4,7 +4,7 @@ use crate::{Brain, ScriptedBrain};
 use legatum_core::{AiDifficulty, CityId, Order, PlayerView, ProductionItem, UnitKind};
 
 /// The designer's 8.9.24 Swiss seat at T140 (Flight known one turn, 4,358 Gold, at War with
-/// three empires, routed plan Peace), with the seat's Hard memory warmed over T1 to T139.
+/// three empires, routed plan Peace), with the seat's Normal memory warmed over T1 to T139.
 fn swiss_140() -> (PlayerView, ScriptedBrain) {
     let mut view: PlayerView = load(include_bytes!("fixtures/swiss-1102/T140-p0.view.json.gz"));
     crate::fixture::begin_great_deed(&mut view);
@@ -12,7 +12,7 @@ fn swiss_140() -> (PlayerView, ScriptedBrain) {
         legatum_core::rng::Rng::derive(2_131_664_801_707_819, &[legatum_core::rng::purpose::AI, 0])
             .next_u64();
     let mut brain =
-        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Hard);
+        ScriptedBrain::with_difficulty(view.faction_of(view.me), seed, view.me, AiDifficulty::Normal);
     let memory: Option<crate::OpponentMemory> =
         load(include_bytes!("fixtures/swiss-1102/T140-p0.memory.json.gz"));
     brain.restore_opponent_memory(memory.unwrap());
@@ -35,7 +35,7 @@ const BOMBER: ProductionItem = ProductionItem::Unit {
 };
 
 /// Gate 1 (patterns 2026-11, fix 2): at T140 he bought a Bomber for 805 of 4,358 Gold the turn
-/// after Flight (+2.38 VP in the paired diff). Hard kept it all: its plan read Peace and the
+/// after Flight (+2.38 VP in the paired diff). Normal kept it all: its plan read Peace and the
 /// 5,000 hoard savings were the reserve. With the gene the Bomber's added capture odds on
 /// Karakorum (an original capital) and Khanbaliq (live VP) outweigh the four turns it delays
 /// the hoard.
@@ -44,8 +44,8 @@ fn swiss_140_spends_the_hoard_savings_on_the_bomber() {
     let (view, mut brain) = swiss_140();
     brain.decisions.decisive_buy = 0;
     brain.decisions.swiss_hoard_any_war = 0;
-    let recorded_hard = buys(&view, &mut brain);
-    assert!(recorded_hard.is_empty(), "gene off: {recorded_hard:?}");
+    let recorded_normal = buys(&view, &mut brain);
+    assert!(recorded_normal.is_empty(), "gene off: {recorded_normal:?}");
     let (view, mut brain) = swiss_140();
     brain.decisions.decisive_buy = 1;
     let bought = buys(&view, &mut brain);
@@ -53,7 +53,7 @@ fn swiss_140_spends_the_hoard_savings_on_the_bomber() {
     assert_eq!(bought[0].1, BOMBER, "{bought:?}");
     // Based where he based his, in Shangdu, in range of Sarai, Karakorum and the units
     // threatening Almaliq (from Biel, which reaches only Karakorum and Khanbaliq, the same
-    // plane is worth +0.12 VP over Hard in 48 paired runs to T161; from Shangdu +1.71).
+    // plane is worth +0.12 VP over Normal in 48 paired runs to T161; from Shangdu +1.71).
     assert_eq!(bought[0].0, CityId(27), "{bought:?}");
 }
 

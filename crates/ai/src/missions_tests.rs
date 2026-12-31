@@ -109,14 +109,14 @@ fn naming(terms: fn(Terms) -> bool, taken: Option<u32>) -> PlayerView {
     v
 }
 
-fn hard(v: &PlayerView) -> Planner<'_> {
+fn normal(v: &PlayerView) -> Planner<'_> {
     let mut p = planner(v, 42);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p
 }
 
 fn build(v: &PlayerView) -> Option<Item> {
-    let mut p = hard(v);
+    let mut p = normal(v);
     p.mission_production();
     p.orders.iter().find_map(|o| {
         if let Order::SetProduction { item, .. } = o {
@@ -141,7 +141,7 @@ fn choose_one_city_only_and_ignore_the_disabled_tree() {
         blocker: None,
         deeds: m.deeds.clone(),
     });
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     assert!(matches!(
         p.orders.as_slice(),
@@ -151,7 +151,7 @@ fn choose_one_city_only_and_ignore_the_disabled_tree() {
         }]
     ));
     v.missions.clear();
-    assert!(!hard(&v).plays_missions());
+    assert!(!normal(&v).plays_missions());
 }
 
 #[test]
@@ -184,7 +184,7 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
             deeds,
         });
     }
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     assert!(matches!(
         p.orders.as_slice(),
@@ -279,7 +279,7 @@ fn muster_trains_what_is_missing_and_lets_the_units_leave() {
         .retain(|o| !matches!(o.item, Item::Unit { unit } if data::unit_era_tier(unit) >= 8));
     assert_eq!(build(&late), None, "obsolete options cannot advance Muster");
     // The units need not stay: nobody is called back to the city.
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.mission_troops(&[&v.units[0], &v.units[1]]);
     assert!(p.orders.is_empty());
     for d in &mut v.missions[0].deeds {
@@ -305,7 +305,7 @@ fn garrison_home_defence_and_veterans_draw_defenders() {
     ] {
         let mut v = fixture(test);
         v.units[1].level = 4;
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.mission_troops(&[&v.units[1]]);
         assert!(
             p.orders
@@ -322,7 +322,7 @@ fn abroad_sends_a_unit_into_an_open_border() {
     let i = v.index(target).unwrap();
     v.tiles[i].owner = Some(ENEMY);
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     assert!(p.wants_friends());
     p.send_abroad();
     assert!(p.orders.contains(&Order::MoveUnit {
@@ -339,7 +339,7 @@ fn abroad_prefers_a_scout_and_leaves_a_threatened_city_its_defender() {
     v.tiles[i].owner = Some(ENEMY);
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
     let sent = |v: &PlayerView| {
-        let mut p = hard(v);
+        let mut p = normal(v);
         p.send_abroad();
         p.allocation
             .protected_units
@@ -353,7 +353,7 @@ fn abroad_prefers_a_scout_and_leaves_a_threatened_city_its_defender() {
     scout.pos = v.cities[0].pos.neighbors()[3];
     scouted.units.push(scout);
     assert_eq!(sent(&scouted), [UnitId(77)]);
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.ctx.threat.fill(500);
     assert!(p.last_defender(&v.units[0]));
 }
@@ -368,7 +368,7 @@ fn abroad_passes_over_a_locked_garrison() {
     let mut locked = v.units[1].clone();
     (locked.id, locked.pos, locked.occupation_lock) = (UnitId(9), off(7, 3), Some(ENEMY));
     v.units.push(locked);
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.send_abroad();
     assert!(!p.has_acted(UnitId(9)));
     assert!(p.has_acted(UnitId(2)));
@@ -386,7 +386,7 @@ fn abroad_for_two_units_leaves_one_defender() {
     let home = v.cities[0].pos;
     v.units[1].pos = home.neighbors()[0];
     let gone = |threat: i32| {
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.ctx.threat.fill(threat);
         p.send_abroad();
         p.orders
@@ -414,7 +414,7 @@ fn abroad_orders_outlast_the_defence() {
         v.units.remove(if arrived { 0 } else { 1 });
         v.units[0].pos = if arrived { partner } else { home };
         let id = v.units[0].id;
-        let mut p = hard(&v);
+        let mut p = normal(&v);
         p.send_abroad();
         let order = |p: &Planner| {
             let of = |o: &&Order| legatum_core::rules::units::order_unit(o) == Some(id);
@@ -430,10 +430,10 @@ fn abroad_orders_outlast_the_defence() {
 
 #[test]
 fn peace_partners_gifts_and_savings() {
-    assert!(hard(&fixture(|d| matches!(d, Deed::Peace(_)))).mission_peace());
-    assert!(hard(&fixture(|d| matches!(d, Deed::Friends(_)))).wants_friends());
+    assert!(normal(&fixture(|d| matches!(d, Deed::Peace(_)))).mission_peace());
+    assert!(normal(&fixture(|d| matches!(d, Deed::Friends(_)))).wants_friends());
     let v = fixture(|d| matches!(d, Deed::Gift(_)));
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     assert_eq!(
         p.plan_coalition_gift(&[]),
         Some(Order::GiveGold {
@@ -442,7 +442,7 @@ fn peace_partners_gifts_and_savings() {
         })
     );
     let v = fixture(|d| matches!(d, Deed::Treasury(_)));
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     assert_eq!(p.mission_savings, v.economy.gold);
     assert_eq!(p.allocation.gold_floor, v.economy.gold);
@@ -451,28 +451,28 @@ fn peace_partners_gifts_and_savings() {
 #[test]
 fn great_deed_requires_the_active_slot() {
     let mut v = fixture(|d| d == Deed::GreatDeed);
-    assert!(hard(&v).goal_pending());
+    assert!(normal(&v).goal_pending());
     assert!(great_deed_finishes(&v));
     v.missions[0].status = Status::Scored;
-    assert!(!hard(&v).goal_pending());
+    assert!(!normal(&v).goal_pending());
     assert!(!great_deed_finishes(&v));
 }
 
 #[test]
 fn conquest_and_denial_price_only_visible_targets() {
     let mut v = naming(|t| t == Terms::Taken, None);
-    assert!(hard(&v).conquest_victory_value(&v.cities[1]) > 0);
+    assert!(normal(&v).conquest_victory_value(&v.cities[1]) > 0);
     let m = &mut v.missions[0];
     m.player = ENEMY;
     m.status = Status::Scored;
     m.chapter = 4;
     m.city = None;
-    assert_eq!(hard(&v).held_points(&v.cities[1]), 0);
+    assert_eq!(normal(&v).held_points(&v.cities[1]), 0);
     v.missions[0].city = Some(CityId(2));
-    assert_eq!(hard(&v).held_points(&v.cities[1]), 1);
-    assert_eq!(hard(&v).capture_goal_swing(&v.cities[1]).1, 1);
+    assert_eq!(normal(&v).held_points(&v.cities[1]), 1);
+    assert_eq!(normal(&v).capture_goal_swing(&v.cities[1]).1, 1);
     v.missions[0].chapter = 2;
-    assert_eq!(hard(&v).held_points(&v.cities[1]), 0);
+    assert_eq!(normal(&v).held_points(&v.cities[1]), 0);
 }
 
 #[test]
@@ -500,7 +500,7 @@ fn an_empire_without_a_capital_still_plans_its_missions() {
     let mut host = v.cities[0].clone();
     (host.id, host.pos, host.population) = (CityId(3), off(8, 3), 2);
     v.cities.push(host);
-    let p = hard(&v);
+    let p = normal(&v);
     let host = p.ctx.own_cities.iter().find(|c| c.id == CityId(3)).unwrap();
     assert!(p.road_hubs(host, Deed::Road).is_some());
 }
@@ -514,14 +514,14 @@ fn raid_makes_even_a_full_health_farm_pillage_worthwhile() {
         gold: 0,
         food: None,
     });
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.pillage_standing(&[&v.units[1]]);
     assert!(p.orders.contains(&Order::Pillage { unit: UnitId(2) }));
-    let mut full = hard(&v);
+    let mut full = normal(&v);
     full.plan_military();
     assert!(full.orders.contains(&Order::Pillage { unit: UnitId(2) }));
     v.missions.clear();
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.pillage_standing(&[&v.units[1]]);
     assert!(p.orders.is_empty());
 }
@@ -565,7 +565,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
             });
         }
     }
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     assert_eq!(p.orders.len(), 2);
     for (m, id) in v.missions.iter().zip([3, 1]) {
@@ -598,7 +598,7 @@ fn moves_a_doomed_project_to_a_safe_host() {
         blocker: None,
         deeds: m.deeds.clone(),
     });
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     assert!(matches!(
         p.orders.as_slice(),
@@ -632,7 +632,7 @@ fn raid_ignores_bare_deposits_and_water_and_prices_only_a_weaker_enemy() {
         });
     }
     crate::fixture::set_armies(&mut v, &[(ME, 200), (ENEMY, 100)]);
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.raid_enemy_resources(&[&v.units[1]]);
     assert!(
         p.orders.contains(&Order::MoveUnit {
@@ -644,7 +644,7 @@ fn raid_ignores_bare_deposits_and_water_and_prices_only_a_weaker_enemy() {
     );
     assert!(p.raid_value(&v.cities[1]) > 0);
     crate::fixture::set_army(&mut v, ENEMY, 400);
-    assert_eq!(hard(&v).raid_value(&v.cities[1]), 0);
+    assert_eq!(normal(&v).raid_value(&v.cities[1]), 0);
 }
 
 #[test]
@@ -661,9 +661,9 @@ fn battles_abroad_favour_a_campaign_against_a_weaker_side_only() {
     let mut v = fixture(abroad);
     v.diplomacy.legacy = true;
     crate::fixture::set_armies(&mut v, &[(ME, 200), (ENEMY, 100)]);
-    assert!(hard(&v).field_battle_value(&v.cities[1]) > 0);
+    assert!(normal(&v).field_battle_value(&v.cities[1]) > 0);
     crate::fixture::set_army(&mut v, ENEMY, 400);
-    assert_eq!(hard(&v).field_battle_value(&v.cities[1]), 0);
+    assert_eq!(normal(&v).field_battle_value(&v.cities[1]), 0);
 
     // Defending at home is no reason to march.
     let mut v = fixture(|d| {
@@ -677,7 +677,7 @@ fn battles_abroad_favour_a_campaign_against_a_weaker_side_only() {
     });
     v.diplomacy.legacy = true;
     crate::fixture::set_armies(&mut v, &[(ME, 200), (ENEMY, 100)]);
-    assert_eq!(hard(&v).field_battle_value(&v.cities[1]), 0);
+    assert_eq!(normal(&v).field_battle_value(&v.cities[1]), 0);
 }
 
 #[test]
@@ -725,14 +725,14 @@ fn abroad_keeps_arrivals_until_the_counter_finishes() {
     let i = v.index(v.units[1].pos).unwrap();
     v.tiles[i].owner = Some(ENEMY);
     v.diplomacy.open_borders.push((v.team, TeamId(2)));
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.send_abroad();
     assert!(p.has_acted(UnitId(2)));
     assert!(!p.orders.iter().any(|o| matches!(o, Order::MoveUnit { .. })));
     for d in &mut v.missions[0].deeds {
         d.done = true;
     }
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.send_abroad();
     assert!(!p.has_acted(UnitId(2)));
 }
@@ -796,7 +796,7 @@ fn at_most_two_under_way_and_one_in_each_city() {
         m.cities[0].blocker = Some("Already has a mission".into());
         m.cities[0].deeds.clear();
     }
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     let begun: Vec<_> = p
         .orders
@@ -837,7 +837,7 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
         cities: vec![],
     };
     v.missions.push(done.clone());
-    let p = hard(&v);
+    let p = normal(&v);
     assert!(p.mission_value(first, 20, &[]) > p.mission_value(leftover, 20, &[]));
     // Its other half under way takes that extra away, and the last Age opens nothing.
     let other = Slot::new(3, 2).unwrap();
@@ -857,14 +857,14 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
     done.status = Status::Lost;
     v.missions = vec![done];
     v.turn_limit = Some(v.turn + 5);
-    assert_eq!(hard(&v).mission_value(first, 20, &[]), 0);
+    assert_eq!(normal(&v).mission_value(first, 20, &[]), 0);
 }
 
 #[test]
 fn a_stalled_mission_yields_only_when_something_else_can_be_done() {
     let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
     let stops = |v: &PlayerView| {
-        let mut p = hard(v);
+        let mut p = normal(v);
         p.choose_missions();
         p.orders
             .iter()
@@ -920,7 +920,7 @@ fn a_wonder_is_only_ever_the_work_of_a_mission() {
         option.turns = 12;
         detail.options.push(option.clone());
     }
-    let p = hard(&v);
+    let p = normal(&v);
     let plan = p.work_plan().expect("its mission is under way");
     assert_eq!(plan.host, CityId(1));
     if slot(&v.missions[0])
@@ -937,7 +937,7 @@ fn a_wonder_is_only_ever_the_work_of_a_mission() {
     assert!(commission(&v).is_some());
     // The mission's own VP is all it pays: standing, it is worth nothing to take.
     v.missions[0].status = Status::Available;
-    assert!(hard(&v).work_plan().is_none());
+    assert!(normal(&v).work_plan().is_none());
     assert!(commission(&v).is_none());
 }
 
@@ -975,7 +975,7 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
 fn the_same_assignment_costs_more_without_permission_to_enter() {
     let mut v = fixture(|d| matches!(d, Deed::Abroad { .. }));
     let cost = |v: &PlayerView| {
-        hard(v)
+        normal(v)
             .mission_cost(
                 &v.cities[0],
                 slot(&v.missions[0]),
@@ -993,9 +993,9 @@ fn the_same_assignment_costs_more_without_permission_to_enter() {
 #[test]
 fn already_met_counters_do_not_divide_by_zero() {
     let mut v = naming(|t| t == Terms::Taken, None);
-    assert!(hard(&v).mission_conquest(&v.cities[1]) > 0);
+    assert!(normal(&v).mission_conquest(&v.cities[1]) > 0);
     v.missions[0].targets[0].done = true;
-    assert_eq!(hard(&v).mission_conquest(&v.cities[1]), 0);
+    assert_eq!(normal(&v).mission_conquest(&v.cities[1]), 0);
 }
 
 /// What the terms ask for decides whether a War goes on after the city falls.
@@ -1003,26 +1003,26 @@ fn already_met_counters_do_not_divide_by_zero() {
 fn a_named_city_steers_the_peace() {
     let enemy = TeamId(2);
     let before = naming(|t| t == Terms::Return, None);
-    assert!(!hard(&before).mission_settles(enemy));
+    assert!(!normal(&before).mission_settles(enemy));
     let v = naming(|t| t == Terms::Return, Some(10));
-    assert!(hard(&v).mission_settles(enemy) && hard(&v).mission_returns(CityId(2)));
-    assert!(!hard(&v).mission_keeps(CityId(2)));
+    assert!(normal(&v).mission_settles(enemy) && normal(&v).mission_returns(CityId(2)));
+    assert!(!normal(&v).mission_keeps(CityId(2)));
     let v = naming(|t| t == Terms::Keep, Some(10));
-    assert!(hard(&v).mission_settles(enemy) && hard(&v).mission_keeps(CityId(2)));
+    assert!(normal(&v).mission_settles(enemy) && normal(&v).mission_keeps(CityId(2)));
     let v = naming(|t| matches!(t, Terms::Hold(_)), Some(10));
-    assert!(hard(&v).mission_holds_out(enemy) && !hard(&v).mission_settles(enemy));
+    assert!(normal(&v).mission_holds_out(enemy) && !normal(&v).mission_settles(enemy));
 }
 
 /// A rival's mission that names our city is public, so the city is guarded; nobody else's is.
 #[test]
 fn an_empire_knows_which_of_its_cities_a_rival_names() {
     let mut v = naming(|t| t == Terms::Taken, None);
-    assert!(hard(&v).named_by_rivals().is_empty(), "our own mission");
+    assert!(normal(&v).named_by_rivals().is_empty(), "our own mission");
     let m = &mut v.missions[0];
     m.player = ENEMY;
     (m.targets[0].city, m.targets[0].owner) = (CityId(1), ME);
-    assert!(hard(&v).is_named_by_rival(CityId(1)));
-    assert!(!hard(&v).is_named_by_rival(CityId(2)));
+    assert!(normal(&v).is_named_by_rival(CityId(1)));
+    assert!(!normal(&v).is_named_by_rival(CityId(2)));
 }
 
 #[test]
@@ -1039,7 +1039,7 @@ fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
     m.city = None;
     v.units[1].level = 1;
     v.units[1].hp = 65;
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     assert_eq!(p.colonia_student(), Some(v.units[1].id));
     p.plan_military();
     assert!(
@@ -1048,7 +1048,7 @@ fn colonia_saves_one_student_before_the_mission_starts_and_rests_him() {
             .any(|o| matches!(o,Order::MoveUnit{unit,..} if *unit==v.units[1].id))
     );
     v.units[1].level = legatum_core::goals::COLONIA_LEVEL;
-    assert_eq!(hard(&v).colonia_student(), None);
+    assert_eq!(normal(&v).colonia_student(), None);
 }
 
 #[test]
@@ -1065,7 +1065,7 @@ fn roads_are_planned_through_cities_in_range() {
     assert!(capital.pos.distance(v.cities[2].pos) > data::ROADWORKS_RANGE);
     v.research.known.retain(|t| *t != TechId::Railways);
     let hubs = |v: &PlayerView, d| {
-        let p = hard(v);
+        let p = normal(v);
         let host = p.ctx.own_cities.iter().find(|c| c.id == CityId(3)).unwrap();
         p.road_hubs(host, d)
     };
@@ -1085,7 +1085,7 @@ fn roads_are_planned_through_cities_in_range() {
 fn a_treasury_begun_when_rich_and_spent_since_begins_again() {
     let mut v = fixture(|d| matches!(d, Deed::Treasury(_)));
     let stops = |v: &PlayerView| {
-        let mut p = hard(v);
+        let mut p = normal(v);
         p.choose_missions();
         p.orders
             .iter()
@@ -1130,7 +1130,7 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
         deeds: std::mem::take(&mut offered.deeds),
     }];
     v.missions.push(offered);
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     let begun = Order::PursueMission {
         chapter: s.chapter,
@@ -1139,7 +1139,7 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
     };
     assert!(p.orders.contains(&begun), "{:?}", p.orders);
     v.missions = vec![base];
-    let mut p = hard(&v);
+    let mut p = normal(&v);
     p.choose_missions();
     p.mission_production();
     assert!(
@@ -1222,7 +1222,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
     );
     visibility::update_explored(&mut s);
 
-    // With room around the city, Hard's mission planner builds a Muster unit from ViewDetail::Decisions.
+    // With room around the city, Normal's mission planner builds a Muster unit from ViewDetail::Decisions.
     let open_view = player_view_detail(&s, p0, &public_view(&s), ViewDetail::Decisions);
     assert!(
         matches!(build(&open_view), Some(Item::Unit { unit }) if data::unit_class(unit) == Some(class)),
@@ -1254,7 +1254,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
     assert_eq!(
         build(&crowded_view),
         None,
-        "Hard mission planner must not queue an unspawnable Muster unit in a crowded city"
+        "Normal mission planner must not queue an unspawnable Muster unit in a crowded city"
     );
 
     // Sanity check: clearing `no_room` restores the Muster pick, proving `no_room` (not funding
@@ -1283,7 +1283,7 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
 #[test]
 fn a_city_without_a_way_is_a_long_wait() {
     let mut v = naming(|t| t == Terms::Taken, None);
-    let price = |v: &PlayerView, n| hard(v).take_turns(&v.missions[0].targets, n, Terms::Taken);
+    let price = |v: &PlayerView, n| normal(v).take_turns(&v.missions[0].targets, n, Terms::Taken);
     let open = price(&v, 1).unwrap();
     assert_eq!(price(&v, 2), None);
     v.missions[0].targets[0].way.as_mut().unwrap().cost = 12;
@@ -1297,7 +1297,7 @@ fn a_city_without_a_way_is_a_long_wait() {
 fn a_city_no_way_leads_to_is_no_reason_for_a_war() {
     let mut v = naming(|t| t == Terms::Taken, None);
     let kiev = v.cities.iter().position(|c| c.id == CityId(2)).unwrap();
-    let worth = |v: &PlayerView| hard(v).mission_conquest(&v.cities[kiev]);
+    let worth = |v: &PlayerView| normal(v).mission_conquest(&v.cities[kiev]);
     assert!(worth(&v) > 0);
     v.missions[0].targets[0].way = None;
     v.units.retain(|u| u.owner != ME);
@@ -1339,7 +1339,7 @@ fn a_closed_way_lowers_the_campaign_and_then_ends_the_mission() {
         declarers: Vec::new(),
     }];
     let campaign = |v: &PlayerView| {
-        let p = hard(v);
+        let p = normal(v);
         let target = |k: &PlanKind| {
             matches!(
                 k,
@@ -1353,7 +1353,7 @@ fn a_closed_way_lowers_the_campaign_and_then_ends_the_mission() {
         found.map(|c| c.value)
     };
     let stops = |v: &PlayerView| {
-        let mut p = hard(v);
+        let mut p = normal(v);
         p.choose_missions();
         let stop = |o: &Order| matches!(o, Order::PursueMission { city: None, .. });
         p.orders.iter().any(stop)
@@ -1418,32 +1418,32 @@ fn asking(change: impl Fn(&mut DemandView)) -> PlayerView {
 fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
     let v = asking(|_| ());
     let kiev = |v: &PlayerView| v.cities.iter().find(|c| c.id == CityId(2)).unwrap().clone();
-    assert!(hard(&v).mission_conquest(&kiev(&v)) > 0);
-    let turns = |v: &PlayerView| hard(v).payment_turns(v.missions[0].demand.as_ref());
+    assert!(normal(&v).mission_conquest(&kiev(&v)) > 0);
+    let turns = |v: &PlayerView| normal(v).payment_turns(v.missions[0].demand.as_ref());
     let far = turns(&v).unwrap();
     let won = asking(|d| (d.fought, d.taken) = (true, vec![CityId(2)]));
-    assert_eq!(hard(&won).mission_conquest(&kiev(&won)), 0);
-    assert!(hard(&won).mission_collects(TeamId(2)));
-    assert!(!hard(&won).mission_settles(TeamId(2)), "not for any Peace");
+    assert_eq!(normal(&won).mission_conquest(&kiev(&won)), 0);
+    assert!(normal(&won).mission_collects(TeamId(2)));
+    assert!(!normal(&won).mission_settles(TeamId(2)), "not for any Peace");
     assert_eq!(turns(&won), Some(PEACE_TURNS));
     assert!(far > PEACE_TURNS);
     let shut = asking(|d| (d.city, d.way, d.reach) = (None, None, Vec::new()));
-    assert_eq!(hard(&shut).mission_conquest(&kiev(&shut)), 0);
+    assert_eq!(normal(&shut).mission_conquest(&kiev(&shut)), 0);
     assert!(turns(&shut).unwrap() > far);
     // The way to one city says nothing of another that lies behind a closed border.
     let mut two = v.clone();
     let mut oslo = kiev(&two);
     (oslo.id, oslo.pos) = (CityId(9), off(15, 8));
     two.cities.push(oslo.clone());
-    assert!(hard(&two).mission_conquest(&kiev(&two)) > 0);
-    assert_eq!(hard(&two).mission_conquest(&oslo), 0);
+    assert!(normal(&two).mission_conquest(&kiev(&two)) > 0);
+    assert_eq!(normal(&two).mission_conquest(&oslo), 0);
     two.missions[0]
         .demand
         .as_mut()
         .unwrap()
         .reach
         .push(CityId(9));
-    assert!(hard(&two).mission_conquest(&oslo) > 0);
+    assert!(normal(&two).mission_conquest(&oslo) > 0);
     // Taking Constantinople would end the empire that is to pay, even with the army before it.
     let mut fall = v.clone();
     let payer = fall.missions[0].demand.as_ref().unwrap().payer;
@@ -1456,22 +1456,22 @@ fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
         .find(|c| c.id == capital.id)
         .unwrap()
         .is_capital = false;
-    assert!(hard(&fall).mission_conquest(&capital) > 0);
+    assert!(normal(&fall).mission_conquest(&capital) > 0);
     capital.is_capital = true;
     fall.cities
         .iter_mut()
         .find(|c| c.id == capital.id)
         .unwrap()
         .is_capital = true;
-    assert_eq!(hard(&fall).mission_conquest(&capital), 0);
+    assert_eq!(normal(&fall).mission_conquest(&capital), 0);
     // An older mission takes the credit for a Peace now, so it no longer waits for a payment.
     let mut back = naming(|t| t == Terms::Return, Some(20));
     back.missions.push(won.missions[0].clone());
-    assert!(!hard(&back).mission_settles(TeamId(2)));
+    assert!(!normal(&back).mission_settles(TeamId(2)));
     back.missions[1].demand.as_mut().unwrap().claimed = vec![CityId(2)];
-    assert!(hard(&back).mission_settles(TeamId(2)));
+    assert!(normal(&back).mission_settles(TeamId(2)));
     // Neither side is looked at as an ally meanwhile.
-    assert!(hard(&v).mission_payers().contains(&TeamId(2)));
+    assert!(normal(&v).mission_payers().contains(&TeamId(2)));
 }
 
 /// The order for the second of two missions that name one city would be refused.
@@ -1523,7 +1523,7 @@ fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
     }
     // The live AI, the scripted brain inside its search, drops it too.
     let mut brain = crate::search::SearchBrain::new(
-        crate::ScriptedBrain::with_difficulty(Faction::Mongols, 1, ME, AiDifficulty::Hard),
+        crate::ScriptedBrain::with_difficulty(Faction::Mongols, 1, ME, AiDifficulty::Normal),
         crate::search::SearchConfig::default(),
     );
     let mut orders = vec![stop.clone(), build.clone(), other.clone()];

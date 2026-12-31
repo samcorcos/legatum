@@ -98,7 +98,7 @@ fn stage(w: War) -> World {
 }
 
 fn signs(w: &World, who: PlayerId, from: PlayerId, cities: &[CityId]) -> bool {
-    let answers = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard].map(|level| {
+    let answers = [AiDifficulty::VeryEasy, AiDifficulty::Easy, AiDifficulty::Normal].map(|level| {
         let (s, offer) =
             limited_wars::draft_offer(&w.s, from, w.s.team_of(who), cities, None).unwrap();
         brain(&s, who, level)
@@ -111,7 +111,7 @@ fn signs(w: &World, who: PlayerId, from: PlayerId, cities: &[CityId]) -> bool {
 
 /// What `who` sends the other: "imposes 2", "offers 3" (the cities A keeps) or "nothing".
 fn sends(w: &World, who: PlayerId) -> String {
-    sends_at(w, who, AiDifficulty::Hard)
+    sends_at(w, who, AiDifficulty::Normal)
 }
 
 fn sends_at(w: &World, who: PlayerId, level: AiDifficulty) -> String {
@@ -224,8 +224,8 @@ fn last_capitals(w: War) -> World {
 /// No neighbours are left to fear once the game is won.
 #[test]
 fn a_winner_imposes_the_peace_that_wins_the_game() {
-    // Easy forgets some orders on purpose (`difficulty::order_lapses`).
-    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+    // Very Easy forgets some orders on purpose (`difficulty::order_lapses`).
+    for level in [AiDifficulty::Easy, AiDifficulty::Normal] {
         let w = last_capitals(war(4, TIRED, 2, 16, 2));
         let orders = brain(&w.s, A, level).orders(&player_view(&w.s, A));
         let imposed: Vec<Order> = orders
@@ -252,7 +252,7 @@ fn a_last_capital_is_no_win_for_a_team_that_never_fought() {
         if !fought {
             w.s.fought.remove(&TeamId(0));
         }
-        let orders = brain(&w.s, A, AiDifficulty::Hard).orders(&player_view(&w.s, A));
+        let orders = brain(&w.s, A, AiDifficulty::Normal).orders(&player_view(&w.s, A));
         let keeps_berlin = orders.iter().any(|o| {
             matches!(o, Order::ProposeSettlement { cities, impose: true, .. } if cities.contains(&w.b[3]))
         });
@@ -293,7 +293,7 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
         let town = (w.s.cities.values()).find(|c| c.owner == A && !c.original_capital);
         let town = town.unwrap().id;
         capture_city(&mut w.s, town, B, &mut Vec::new());
-        // Hard makes no Peace with a runaway, so ask Normal.
-        assert_eq!(sends_at(&w, A, AiDifficulty::Normal), sent, "turn {turn}");
+        // Normal makes no Peace with a runaway, so ask Easy.
+        assert_eq!(sends_at(&w, A, AiDifficulty::Easy), sent, "turn {turn}");
     }
 }

@@ -1,5 +1,5 @@
 //! A rules-50 saved state upgrades to the current rules (54) for simulation
-//! (`legatum_wasm::json::upgrade_from_49`, which also reads 50 to 53) and plays on with Hard in
+//! (`legatum_wasm::json::upgrade_from_49`, which also reads 50 to 53) and plays on with Normal in
 //! every seat. Rules 51 to 54 change no field it carries (52 renamed identifiers, which still load through serde
 //! aliases), so the upgrade is the identity plus the version stamp; a rules-51 or rules-52 save
 //! takes the same path. The fixture is the T148 state of the "India:
@@ -50,7 +50,7 @@ fn a_rules_50_state_upgrades_unchanged_and_plays_ten_turns() {
                     p.faction,
                     legatum_wasm::session::brain_seed(state.setup.seed, p.id),
                     p.id,
-                    AiDifficulty::Hard,
+                    AiDifficulty::Normal,
                 ),
             )
         })

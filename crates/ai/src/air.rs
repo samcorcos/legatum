@@ -1163,7 +1163,7 @@ pub(crate) fn production_value_with_offense(
         kind if data::is_bomber(kind) && any_own_war_in_reach => 2100,
         kind if data::is_bomber(kind) && peace_reserve => 1600,
         // The Machine Age's only aircraft both strikes and guards: worth basing for a war in its
-        // short reach, below a Bomber. Under Hard (`bomber_offense`), pre-building Biplanes while
+        // short reach, below a Bomber. Under Normal (`bomber_offense`), pre-building Biplanes while
         // researching toward Air Power puts a Bomber/Fighter fleet on the board immediately once
         // Air Power lands (capped at 4 for no-Gold empires whose upgrade costs 0 Gold, 3 otherwise).
         UnitKind::Biplane
@@ -2465,7 +2465,7 @@ mod tests {
     }
 
     #[test]
-    fn hard_prebuilds_biplanes_before_air_power_with_higher_no_gold_cap() {
+    fn normal_prebuilds_biplanes_before_air_power_with_higher_no_gold_cap() {
         let make = |faction| {
             ViewBuilder::new(24, 16)
                 .faction(faction)
@@ -2503,7 +2503,7 @@ mod tests {
             ),
             1800
         );
-        // Without `bomber_offense` (Easy/Normal), no peace Biplane pre-build occurs.
+        // Without `bomber_offense` (Very Easy/Easy), no peace Biplane pre-build occurs.
         assert_eq!(
             production_value_with_offense(
                 &sparta,

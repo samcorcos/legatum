@@ -26,7 +26,7 @@ fn playtest_brain(fixture: &PlaytestFixture, player: PlayerId) -> ScriptedBrain 
         fixture.state.player(player).faction,
         seed,
         player,
-        AiDifficulty::Hard,
+        AiDifficulty::Normal,
     );
     if let Some(memory) = fixture
         .memories
@@ -91,7 +91,7 @@ fn mongols_partial_reviews_campaign_counterfactual() {
                     ..
                 }
             )));
-            // Which plan wins depends on how well the rollouts' default Hard rivals
+            // Which plan wins depends on how well the rollouts' default Normal rivals
             // defend (Strongest Army, door defense), so only both being compared is
             // pinned here; the forced campaign below plays the campaign either way.
         }
@@ -185,7 +185,7 @@ fn mongols_win_t14_search_stages_and_presses_attack_after_early_defense() {
     state.players[0].is_human = false;
     state.setup.players[0].is_human = false;
     state.setup.players.iter_mut().for_each(|p| {
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
         p.search = true;
     });
     let mut brains: BTreeMap<_, SearchBrain> = state
@@ -406,17 +406,17 @@ fn mongols_win_t14_forced_plan_trajectories() {
     }
 }
 
-/// An 8-seat Standard Hard game played by scripted brains to `turn`.
+/// An 8-seat Standard Normal game played by scripted brains to `turn`.
 fn game_at(seed: u64, turn: u32) -> GameState {
     let mut setup = GameSetup::all_ai(seed);
     for p in &mut setup.players {
-        p.difficulty = AiDifficulty::Hard;
+        p.difficulty = AiDifficulty::Normal;
     }
     let mut state = legatum_core::new_game(&setup);
     let mut brains: Vec<ScriptedBrain> = state
         .players
         .iter()
-        .map(|p| ScriptedBrain::with_difficulty(p.faction, 3, p.id, AiDifficulty::Hard))
+        .map(|p| ScriptedBrain::with_difficulty(p.faction, 3, p.id, AiDifficulty::Normal))
         .collect();
     while state.turn < turn && !state.finished {
         let orders = brains
@@ -568,7 +568,7 @@ fn rollouts_replay_exactly_and_score_the_seat() {
     let view = legatum_core::ai_view(&state, me);
     let det = determinize(&view, &prior_map(&view, 0), 8);
     let brain =
-        || ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Hard);
+        || ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Normal);
     let a = rollout(det.clone(), me, Box::new(brain()), 6, 99, 0);
     let b = rollout(det, me, Box::new(brain()), 6, 99, 0);
     assert_eq!(a, b);
@@ -1254,32 +1254,32 @@ fn rollout_continuation_parse_label_and_non_recursive_invariants() {
         SearchConfig::parse("k=0,jt,vf,wp").unwrap(),
         SearchConfig::experimental_full()
     );
-    assert_eq!(SearchConfig::fast_hard(), SearchConfig::experimental_full());
-    assert_eq!(SearchConfig::fast_hard().joint_tactics_depth, 0);
-    assert!(!SearchConfig::fast_hard().joint_tactics_air);
+    assert_eq!(SearchConfig::fast_normal(), SearchConfig::experimental_full());
+    assert_eq!(SearchConfig::fast_normal().joint_tactics_depth, 0);
+    assert!(!SearchConfig::fast_normal().joint_tactics_air);
     assert_eq!(
         SearchConfig::parse("fast").unwrap(),
-        SearchConfig::fast_hard()
+        SearchConfig::fast_normal()
     );
     assert_eq!(
-        SearchConfig::live_hard(),
+        SearchConfig::live_normal(),
         SearchConfig::parse("k=0,jt,jtd=3,jta,vf,wp").unwrap()
     );
-    assert_eq!(SearchConfig::live_hard().joint_tactics_depth, 3);
-    assert!(SearchConfig::live_hard().joint_tactics_air);
+    assert_eq!(SearchConfig::live_normal().joint_tactics_depth, 3);
+    assert!(SearchConfig::live_normal().joint_tactics_air);
     assert_eq!(
         SearchConfig::parse("live").unwrap(),
-        SearchConfig::live_hard()
+        SearchConfig::live_normal()
     );
     assert_eq!(
         SearchConfig::parse("fast,jtd=3,jta").unwrap(),
-        SearchConfig::live_hard()
+        SearchConfig::live_normal()
     );
     assert_eq!(
         SearchConfig::parse("live,opr").unwrap(),
         SearchConfig {
             op_ranker: true,
-            ..SearchConfig::live_hard()
+            ..SearchConfig::live_normal()
         }
     );
     assert!(SearchConfig::parse("live=1").is_err());
@@ -1386,7 +1386,7 @@ fn rollout_continuation_parse_label_and_non_recursive_invariants() {
             legatum_core::Faction::Rome,
             42,
             PlayerId(0),
-            AiDifficulty::Hard,
+            AiDifficulty::Normal,
         )
     };
     let legacy_brain = make_base().with_search(SearchConfig {
@@ -1426,9 +1426,9 @@ fn rollout_continuation_macro_refined_replays_deterministically() {
     let me = PlayerId(1);
     let view = player_view(&state, me);
     let make = || {
-        let hard =
-            ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Hard);
-        SearchBrain::new(hard, cfg)
+        let normal =
+            ScriptedBrain::with_difficulty(state.player(me).faction, 4, me, AiDifficulty::Normal);
+        SearchBrain::new(normal, cfg)
     };
     let mut a = make();
     let mut b = make();
@@ -1475,7 +1475,7 @@ fn live_and_traced_search_place_the_same_market_orders() {
         .insert(legatum_core::TechId::IronWorking);
     f.state.player_mut(me).stock.insert(SupplyKind::Iron, 400);
     let view = ai_view(&f.state, me);
-    let config = SearchConfig::fast_hard();
+    let config = SearchConfig::fast_normal();
     let scripted = || playtest_brain(&f, me).with_search(config);
     let brain = || SearchBrain::new(playtest_brain(&f, me), config);
     let mut normal = brain();

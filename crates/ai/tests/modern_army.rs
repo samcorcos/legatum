@@ -40,7 +40,7 @@ fn orders(view: &PlayerView, turn: u32, gene: i32) -> Vec<Order> {
         Faction::Switzerland,
         1,
         view.me,
-        AiDifficulty::Hard,
+        AiDifficulty::Normal,
         &params,
     );
     if turn == 150 && gene == 0 {
