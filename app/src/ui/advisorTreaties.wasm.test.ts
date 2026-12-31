@@ -23,7 +23,8 @@ function humanGame(save: string, seat: number, later: number): Game {
 
 describe('treaty offers in the advisor’s plan', () => {
   it.each([
-    ['Peace', 'peace', 'p892-race-panel-t203', 4, 0, 7, false],
+    // Athens is in danger from an enemy with twice its army, so Peace is right with a wide margin.
+    ['Peace', 'peace', 'p895-athens-bomber-1916', 3, 0, 4, false],
     ['Alliance', 'ally', 'sidebar-mid-t119', 2, 0, 5, false],
     // The plan would still ask, but the deal page says they won't agree at any price: no tip.
     ['Peace', 'peace', 'sidebar-mid-t117', 0, 0, 6, true],
