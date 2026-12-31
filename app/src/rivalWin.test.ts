@@ -235,8 +235,8 @@ describe('rivalWin', () => {
       : x.team === two[1] ? { ...x, vp: 10, target: 10, victory_hold: { turns_held: 1, turns_needed: 10 } } : x)) };
     expect(nearestRival(ranked)?.team).toBe(two[1]);
     const warning = { ...pact, members: [], betrayal_through: 35 };
-    expect(pactBetrayal(v, warning)).toMatch(/^If you join and the coalition declares War on .+ by turn 35, your team commits a betrayal/);
-    expect(pactBetrayal(v, { ...warning, members: [v.team] })).toMatch(/^If the coalition declares War/);
+    expect(pactBetrayal(v, warning)).toMatch(/^If you join, War on .+ by turn 35 is a betrayal\.$/);
+    expect(pactBetrayal(v, { ...warning, members: [v.team] })).toMatch(/^War on .+ by turn 35 is a betrayal\.$/);
     expect(pactRule(v, warning)).toMatch(/^Members declare War/);
     // The Join tooltip never builds a possessive from a people's name.
     expect(pactRule(v, { ...pact, target: 2 })).not.toMatch(/s's\b/);

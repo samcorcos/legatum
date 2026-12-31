@@ -29,7 +29,8 @@ const setWarnings = (page: Page, on: boolean) => page.evaluate((on) => {
   const own = v.standings.find((r) => r.team === v.team)!, pact = v.diplomacy!.pact;
   own.fought = !on;
   if (on) own.vp = own.target - 2;
-  if (pact) { if (on && !v.diplomacy!.relations.some((r) => r.state === 'War' && [r.a, r.b].includes(v.team) && [r.a, r.b].includes(pact.target))) pact.betrayal_through = v.turn + 9; else delete pact.betrayal_through; }
+  // An empire you were allied with is one you have met.
+  if (pact) { if (on && v.diplomacy!.met?.includes(pact.target) && !v.diplomacy!.relations.some((r) => r.state === 'War' && [r.a, r.b].includes(v.team) && [r.a, r.b].includes(pact.target))) pact.betrayal_through = v.turn + 9; else delete pact.betrayal_through; }
   store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
 }, on);
 
@@ -167,8 +168,10 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
   });
 
   // Lucerne is under attack in this save. Whoever holds the VP target, the race panel and This Turn show whole without a scroll (#2462).
+  // Every height is tried before and after the orders, so these cases need longer than the default.
   const wholeBesideAlert = async (page: Page, who: string) => {
-    for (const height of size.height === 600 ? [600] : [701, 720, 800, 801, 860, 861, 900, 1080, 1081, 1120, 1121]) {
+    test.setTimeout(120_000);
+    for (const height of size.height === 600 ? [600] : [701, 720, 800, 801, 880, 881, 900, 1080, 1081, 1180, 1181]) {
       await page.setViewportSize({ width: size.width, height });
       await expect.poll(() => page.locator('.right-sidebar').evaluate((bar) => {
         const box = (sel: string) => bar.querySelector(sel)!.getBoundingClientRect();

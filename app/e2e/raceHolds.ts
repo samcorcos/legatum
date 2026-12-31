@@ -2,6 +2,8 @@
 // turn. Rivals hold, or nearly hold, their VP target while other empires' cities are under attack. A save has every
 // empire's view, so sitting in another seat gives another relation to the holders. The game was played before saves
 // recorded who has fought a rival; `fought` was added from the cities each empire had taken or lost.
+// It was also played before Limited wars, when a captured capital scored at once: on turn 289 Karakorum is marked as given
+// to Athens in a Peace, so that Athens still has the VP it holds with.
 import { expect, type Page } from '@playwright/test';
 import { openSave, readSaveFile } from './autosave';
 import { objectAt, type MissionRecord } from './missionSave';

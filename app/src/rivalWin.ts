@@ -300,7 +300,7 @@ export const PACT_AGAINST_YOU_RULE = 'They declare War on you together when thei
 
 export function pactBetrayal(view: PlayerView, pact: PactView): string | null {
   return pact.betrayal_through === undefined ? null
-    : `If ${pact.members.includes(view.team) ? '' : 'you join and '}the coalition declares War on ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through}, your team commits a betrayal.`;
+    : `${pact.members.includes(view.team) ? '' : 'If you join, '}War on ${headNameIfMet(view, pact.target)} by turn ${pact.betrayal_through} is a betrayal.`;
 }
 
 /** What joining promises, for the Join button's tooltip. */
