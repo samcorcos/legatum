@@ -2270,6 +2270,113 @@ fn the_fall_of_constantinople_gives_each_army_the_towns_it_occupies() {
     assert_eq!(next.cities[&w.b[2]].owner, C, "it stays put");
 }
 
+/// The market opens after the fall, so an empire that is out neither trades nor delivers.
+#[test]
+fn a_fallen_byzantium_trades_nothing_at_the_market_or_by_deal() {
+    use crate::diplomacy::{PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind};
+    use crate::industry::SupplyKind::{Coal, Iron};
+    use crate::rules::test_support::stock;
+    let mut w = falling_byzantium();
+    w.s.setup.industry = true;
+    w.s.setup = crate::industry::apply(&w.s.setup);
+    // A deal needs a trade road.
+    let ends = [
+        w.s.cities[&w.b[3]].pos,
+        w.s.cities_of(C).next().unwrap().pos,
+    ];
+    crate::roads::connect(&mut w.s.map, ends[0], &ends[1..]);
+    let (b, c) = (w.s.team_of(B), w.s.team_of(C));
+    let d = w.s.diplomacy.as_mut().unwrap();
+    let relation = d
+        .relations
+        .iter_mut()
+        .find(|r| (r.a, r.b) == (b.min(c), b.max(c)))
+        .unwrap();
+    relation.state = RelationState::Peace;
+    let relation_version = relation.version;
+    d.proposals.push(PeaceProposal {
+        id: ProposalId(900),
+        kind: TreatyKind::Trade,
+        settlement: None,
+        explanation: None,
+        from: c,
+        to: b,
+        proposer: C,
+        created_turn: w.s.turn,
+        respond_by: w.s.turn + 5,
+        relation_version,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![ResourceTerm {
+            resource: Iron,
+            amount: -10,
+        }],
+        consents: vec![c],
+        needs: Vec::new(),
+        required_teams: Vec::new(),
+    });
+    for p in [A, B, C] {
+        let player = w.s.player_mut(p);
+        player.techs.extend(TechId::ALL);
+        player.gold = 5_000;
+    }
+    stock(&mut w.s, B, &[(Iron, 100)]);
+    w.s.player_mut(B).sell_above.insert(Iron, 0);
+    let orders = [
+        (
+            B,
+            Order::MarketSell {
+                kind: Iron,
+                amount: 40,
+            },
+        ),
+        (
+            B,
+            Order::MarketBuy {
+                kind: Coal,
+                amount: 10,
+                max_gold: 5_000,
+            },
+        ),
+        (
+            B,
+            Order::RespondToProposal {
+                proposal: ProposalId(900),
+                accept: true,
+                explanation: None,
+            },
+        ),
+    ];
+    // While Constantinople stands, all three go through.
+    let mut standing = w.s.clone();
+    standing.units.retain(|_, u| u.owner != A);
+    let trades = |events: &[Event]| {
+        events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Event::MarketBought { player: B, .. } | Event::MarketSold { player: B, .. }
+                )
+            })
+            .count()
+    };
+    let iron = |s: &GameState, p| crate::stockpile::held(s.player(p), Iron);
+    let (s, events) = turn(&standing, &orders);
+    assert!(s.player(B).alive);
+    assert_eq!((trades(&events), iron(&s, C)), (2, 10));
+
+    let (s, events) = turn(&w.s, &orders);
+    assert!(!s.player(B).alive);
+    assert_eq!((trades(&events), iron(&s, A), iron(&s, C)), (0, 0, 0));
+    assert!(s.market.is_empty(), "the price did not move");
+    // Its standing sale stays silent, and the position is a valid save, on later turns too.
+    let (next, events) = turn(&s, &[]);
+    assert_eq!((trades(&events), next.market.is_empty()), (0, true));
+    crate::validation::check_state(&next).unwrap();
+}
+
 #[test]
 fn an_attacker_that_turns_barbarian_with_the_fall_no_longer_shows_its_tile() {
     let mut w = falling_byzantium();

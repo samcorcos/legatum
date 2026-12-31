@@ -26,3 +26,5 @@ He confirmed option A of issue 4123, his own suggestion, the same day: "let's go
 - *Independent cities.* They need city-states, a system the game does not have.
 
 **What would change it:** Constantinople almost never falls, taking it first still beats taking the towns, or Byzantium wins more than 1.5 times its fair share.
+
+**Measured on 30 December 2026** (`92f45960c0` against master `8b55f2979d`): in 2,000 paired six-player Hard games, Byzantium won 9.6% of its games with this change and 9.9% without it (p = 0.84). Constantinople fell in 12.3% of them, down from 26.5%. Ranged fire stopping at 1 population (#4530) came later and can change who takes a city and how often Byzantium falls, so these figures don't describe the game after it.
