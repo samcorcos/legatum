@@ -378,21 +378,23 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
     return c*c;
 }
 // The ground of a town: beaten earth round the houses and along the lanes between them, or paving in later ages. It has no
-// edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks.
+// edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks. From close by, where the houses
+// have yards and awnings between them (close.rs), it is trodden bare and shows more of its stones.
 fn settled(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32) -> vec3f {
     let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+yard-1u,0.).xy;
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     let rough = 2.6*grain(p,.11,scale)+1.7*grain(p,.4,scale)+.8*grain(p,1.3,scale)+.9*grass.shade*grass.cover;
     let far = own.x*18.214-2.;
-    let trodden = 1.-smoothstep(-.6,3.4,far+1.5*rough);
+    let near_ = smoothstep(2.6,4.4,scale);
+    let trodden = 1.-smoothstep(-.6,3.4,far+mix(1.5,1.1,near_)*rough-1.5*near_);
     var earth = mix(vec3(198.,186.,158.),vec3(150.,126.,94.),smoothstep(.2,.68,own.y))/255.;
     earth = mix(earth,vec3(150.,147.,139.)/255.,smoothstep(.86,.95,own.y));
     // It takes on a little of the land it lies on, so that a town in the desert is sandy and one in the snow is pale.
     earth = mix(earth,sqrt(ground),.22);
     let stone = stones(p,scale);
     earth *= 1.+.17*grain(p,.3,scale)+.15*grain(p,1.6,scale)+.07*grass.shade*grass.cover;
-    earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),.6*stone.x);
-    return mix(ground*(1.-.16*trodden*(1.-trodden)*4.),pow(earth,vec3(2.2)),.9*trodden);
+    earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),mix(.6,.85,near_)*stone.x);
+    return mix(ground*(1.-.16*trodden*(1.-trodden)*4.),pow(earth,vec3(2.2)),mix(.9,.97,near_)*trodden);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
     let e = 1./(scale*vec2f(textureDimensions(lay)));

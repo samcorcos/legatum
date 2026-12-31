@@ -47,7 +47,8 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
     };
     let mut set: Vec<Place> = Vec::new();
     let cells = (reach / STEP).ceil() as i32;
-    for wide in [true, false] {
+    // The wide pieces go round three times, so that few gaps stay large enough for one.
+    for (round, wide) in [true, true, true, false].into_iter().enumerate() {
         let own: Vec<usize> = (0..small.len())
             .filter(|&s| (small[s].half[0].max(small[s].half[1]) >= WIDE) == wide)
             .collect();
@@ -56,7 +57,7 @@ pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
             .flat_map(|j| (-cells..=cells).map(move |i| (i, j)))
             .enumerate()
         {
-            let n = 4 * n + if wide { 0 } else { 40_000 };
+            let n = 4 * n + 40_000 * round;
             let at = [i, j].map(|v| v as f32 * STEP);
             let at = [0, 1].map(|k| at[k] + STEP * (dice(k as i64, n) - 0.5));
             // The house it belongs to. A second one near by, or it would stand out past the town's edge.

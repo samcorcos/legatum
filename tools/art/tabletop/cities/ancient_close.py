@@ -15,6 +15,8 @@ from close_kit import SCALE, TILE, Mesh, Paint, noise
 
 rng = np.random.default_rng(47)
 DEEP = -3.0
+# How far a roof's floor lies below its rim. Deeper, and from above every roof is a dark pit.
+SINK = 0.18
 
 
 # ---- Paint -----------------------------------------------------------------------------------------------------------------
@@ -136,17 +138,17 @@ def planks(colour, bars=5):
 
 
 MADDER, INDIGO, OCHRE, CREAM = (158, 62, 48), (60, 82, 116), (206, 154, 70), (226, 212, 180)
-LIME, STONE, DARK = (229, 219, 197), (198, 186, 160), (44, 35, 30)
+LIME, STONE, DARK = (224, 207, 174), (196, 180, 148), (44, 35, 30)
 PAINT = Paint(
     dict(mud=plaster(MUD, 0.25), pale=plaster(PALE, 0.0), warm=plaster(WARM, 0.55), lime=plaster(LIME, 0.0, 0.035),
-         roof=plaster((198, 170, 132), 0.0, 0.0), brick=bricks((180, 142, 102), 8, 16), stone=bricks(STONE, 13, 22, 0.66, 0.1), thatch=thatch(),
+         roof=plaster((222, 196, 156), 0.0, 0.0), brick=bricks((180, 142, 102), 8, 16), stone=bricks(STONE, 13, 22, 0.66, 0.1), thatch=thatch(),
          earth=trodden((170, 144, 108)), paving=flags((186, 170, 140)), wood=wood(), soil=trodden((122, 92, 64), 0.1)),
     dict(red=cloth(MADDER, ((0.1, 0.16, CREAM), (0.84, 0.9, CREAM))), stripe=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, MADDER) for k in range(4))),
          blue=cloth(INDIGO, ((0.08, 0.13, OCHRE), (0.87, 0.92, OCHRE))), bars=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, INDIGO) for k in range(4))),
          gold=cloth(OCHRE, ((0.1, 0.18, MADDER), (0.82, 0.9, MADDER))), cream=cloth(CREAM, ((0.45, 0.55, (176, 120, 84)),)),
          reed=cloth((186, 160, 108), tuple((k / 10, k / 10 + 0.03, (128, 104, 68)) for k in range(10))), rust=cloth((178, 104, 62)),
-         olive=leaves((118, 128, 84), (138, 146, 100), (92, 106, 66)), green=leaves((84, 112, 58), (106, 132, 66), (66, 94, 50)),
-         bloom=leaves((96, 114, 62), (170, 58, 60), (184, 74, 70), (84, 104, 56)), palm=leaves((106, 124, 66), (126, 140, 78), (88, 106, 56)),
+         olive=leaves((118, 128, 84), (138, 146, 100), (92, 106, 66)), green=leaves((102, 130, 68), (124, 148, 78), (84, 112, 60)),
+         bloom=leaves((186, 66, 66), (198, 84, 78), (108, 126, 66), (172, 56, 62)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
          crop=leaves((132, 146, 76), (112, 132, 66), (152, 156, 86)), grain=plain((208, 172, 96)), dates=plain((150, 82, 44)), dark=plain(DARK),
          clay=plain((172, 104, 70)), pot=plain((196, 142, 100)), door=planks((134, 98, 64)), reddoor=planks((142, 68, 50)), water=plain((82, 116, 122)),
          teeth=frieze(LIME, MADDER, INDIGO, 'teeth'), cones=frieze((206, 180, 138), INDIGO, MADDER, 'cones'), glaze=frieze((74, 106, 130), CREAM, OCHRE, 'cones'),
@@ -244,7 +246,7 @@ def clad(m, walls, coat, z0, z1, damp=True):
             m.face(c, (*wall.out, 0), coat, shade=dark)
 
 
-def flat_roof(m, x, y, w, d, z, rim=0.2, sink=0.34, coat='roof', cap=None, horns=False, a=0.0):
+def flat_roof(m, x, y, w, d, z, rim=0.17, sink=SINK, coat='roof', cap=None, horns=False, a=0.0):
     """A trodden roof behind a rim. Gives how high its floor is."""
     outer, inner = m.corners(x, y, w, d, a), m.corners(x, y, w - 2 * rim, d - 2 * rim, a)
     floor = z - sink
@@ -544,15 +546,15 @@ def on_roof(x, y, w, d, z):
 
 # ---- Lots ------------------------------------------------------------------------------------------------------------------
 
-def flat(w, d, high, coat, door=DOOR, front=False):
+def flat(w, d, high, coat, door=DOOR, front=None):
     def body(m):
         room(m, 0, 0, w, d, high, coat, door, horns=coat == 1)
-    more = on_roof(0, 0, w, d, high - 0.34)
+    more = on_roof(0, 0, w, d, high - SINK)
     if front:
         # Its lot has room for a shade before the door.
         def outside(m, roof=more[1]):
             roof(m)
-            canopy(m, 0, d / 2 + 0.36, w * 0.78, 0.86, 1.5, 'stripe', 0.3, a=math.pi * 0)
+            canopy(m, 0, d / 2 + 0.36, w * 0.78, 0.86, 1.5, front, 0.3)
             basket(m, -0.95, d / 2 + 0.42, 0.2, 'dates')
             basket(m, 0.95, d / 2 + 0.4, 0.18, 'grain')
         more = [outside, *more[:1], more[2]]
@@ -568,8 +570,8 @@ def ell(coat, back):
         jar(m, 1.42, 0.45, 0.19)
         jar(m, 1.08, 0.36, 0.14)
         oven(m, 0.72, 0.95, 0.26)
-    main = on_roof(-0.75, -0.45, 2.1, 2.3, back - 0.34)
-    side = on_roof(1.0, -0.75, 1.55, 1.7, 1.36)
+    main = on_roof(-0.75, -0.45, 2.1, 2.3, back - SINK)
+    side = on_roof(1.0, -0.75, 1.55, 1.7, 1.7 - SINK)
     return body, [lambda m: (main[0](m), side[1](m)), lambda m: (main[2](m), side[3](m)), lambda m: (main[3](m), side[0](m))]
 
 
@@ -578,15 +580,15 @@ def upper(coat):
         room(m, 0, 0, 3.1, 2.7, 1.8, coat)
         room(m, -0.55, -0.35, 1.75, 1.75, 1.5, coat, WINDOWS, z=1.6, foot=0.2, rest=(BLANK, SIDE, WINDOWS), horns=True)
         stairs(m, 1.76, 0.1, 2.0, 1.8, 0.4)
-        jar(m, 0.95, 0.75, 0.16, 1.46)
+        jar(m, 0.95, 0.75, 0.16, 1.8 - SINK)
 
     def terrace(cloth, other):
         def make(m):
-            canopy(m, 0.93, -0.35, 0.95, 1.6, 2.75, cloth, 0.1, foot=1.46)
-            mat(m, 0.9, -0.3, 0.6, 1.0, 1.46, other)
-            line(m, (-1.25, 0.95), (0.55, 0.95), 1.46, other, 'cream', cloth)
+            canopy(m, 0.93, -0.35, 0.95, 1.6, 2.85, cloth, 0.1, foot=1.8 - SINK)
+            mat(m, 0.9, -0.3, 0.6, 1.0, 1.8 - SINK, other)
+            line(m, (-1.25, 0.95), (0.55, 0.95), 1.8 - SINK, other, 'cream', cloth)
         return make
-    top = on_roof(-0.55, -0.35, 1.75, 1.75, 2.76)
+    top = on_roof(-0.55, -0.35, 1.75, 1.75, 3.1 - SINK)
     return body, [terrace('blue', 'gold'), lambda m: (terrace('red', 'bars')(m), top[1](m)), lambda m: (terrace('reed', 'rust')(m), top[3](m))]
 
 
@@ -707,10 +709,10 @@ def palace():
         for x, y in ((-1.0, 1.05), (1.0, 1.05)):
             m.lathe(x, y, [(0.05, 0.17), (0.34, 0.22)], 'pot', 7)
             tree(m, x, y, 0.42, 'bloom', 0.3, 0.3)
-        canopy(m, 1.5, -2.4, 2.3, 1.2, 3.15, 'red', 0.12, foot=2.16)
-        mat(m, 1.5, -2.35, 1.6, 0.7, 2.16, 'gold')
-        on_roof(2.7, 0.5, 1.7, 2.8, 1.76)[3](m)
-        on_roof(-2.7, 0.7, 1.7, 2.6, 1.76)[2](m)
+        canopy(m, 1.5, -2.4, 2.3, 1.2, 3.45, 'red', 0.12, foot=2.5 - SINK)
+        mat(m, 1.5, -2.35, 1.6, 0.7, 2.5 - SINK, 'gold')
+        on_roof(2.7, 0.5, 1.7, 2.8, 2.1 - SINK)[3](m)
+        on_roof(-2.7, 0.7, 1.7, 2.6, 2.1 - SINK)[2](m)
         for s in (-1, 1):
             m.beam((s * 1.15, 3.36, -0.2), (s * 1.15, 3.36, 3.3), 0.05, 'wood')
             m.both([(s * 1.15 + 0.03, 3.36, 3.25), (s * 1.15 + s * 0.42, 3.36, 3.25), (s * 1.15 + s * 0.42, 3.36, 1.7), (s * 1.15 + 0.03, 3.36, 1.7)], (0, 1, 0), 'red', uvs=[(0, 0), (1, 0), (1, 1), (0, 1)])
@@ -828,6 +830,34 @@ def shrine():
     return body, [more]
 
 
+def manor(base, coat, cloth, wing):
+    """A large house on its own terrace, in the outline of the shrine: a big town has many houses of that size."""
+    top, floor = 0.9 - 0.02, 3.1 - SINK
+
+    def body(m):
+        stage(m, 5.2, 4.8, DEEP, 0.9, base, None, 1.1, False)
+        room(m, 0, -0.45, 3.3, 2.6, 2.2, coat, DOOR, z=0.9, foot=0.1, horns=coat == 1)
+        low_wall(m, [(-0.75, 2.12), (-2.3, 2.12), (-2.3, -2.1), (2.3, -2.1), (2.3, 2.12), (0.75, 2.12)], 1.32, 0.16, COATS[coat], 'roof')
+        flight(m, 0, 2.62, 2.0, 0, 1.0, 1.1, 4)
+        if wing:
+            room(m, wing * 1.72, 1.35, 1.1, 1.3, 1.35, coat, DOOR, z=0.9, foot=0.1, rest=(BLANK, WINDOWS, BLANK))
+        jar(m, -wing * 2.0, 1.75, 0.17, top)
+        jar(m, -wing * 1.66, 1.86, 0.13, top)
+
+    roofs = on_roof(0, -0.45, 3.3, 2.6, floor)
+
+    def lived(k, plant):
+        def make(m):
+            roofs[k](m)
+            side = -wing or 1
+            canopy(m, side * 1.55, 1.3, 1.25, 1.2, 2.2, cloth, 0.14, foot=top)
+            mat(m, side * 1.55, 1.3, 0.8, 0.7, top, CLOTHS[k])
+            tree(m, side * 1.98, -1.75, 0.5, plant, 0.5, top)
+            tree(m, -side * 1.98, -0.3, 0.42, 'bloom', 0.35, top)
+        return make
+    return body, [lived(0, 'olive'), lived(2, 'green'), lived(3, 'bloom')]
+
+
 def pen():
     def body(m):
         m.block(0, 0, 3.3, 2.3, DEEP, 0.03, 'earth')
@@ -875,10 +905,12 @@ LOTS = {
     'yard-b': yard(4.2, 4.0, 2, lambda m, c: thatched(m, 0, -0.75, 3.2, 1.8, 1.4, 1.2, c, over=0.2), 'olive'),
     'yard-c': yard(4.0, 4.2, 1, lambda m, c: (room(m, -0.7, -0.8, 2.4, 2.4, 2.4, c, horns=True), room(m, 1.05, -1.1, 1.4, 1.7, 1.6, c, BLANK)), 'green'),
     'yard-d': yard(4.0, 3.8, 3, lambda m, c: hut(m, -0.4, -0.35, 1.15, 1.3, 1.5), 'olive'),
-    'flat-a': flat(3.0, 2.5, 2.1, 0, front=True), 'flat-b': flat(2.8, 2.6, 2.2, 1), 'flat-c': flat(3.3, 2.3, 1.9, 2, SIDE), 'flat-d': flat(2.5, 2.5, 2.5, 3),
+    'flat-a': flat(3.0, 2.5, 2.1, 0, front='stripe'), 'flat-b': flat(2.8, 2.6, 2.2, 1), 'flat-c': flat(3.3, 2.3, 1.9, 2, SIDE), 'flat-d': flat(2.5, 2.5, 2.5, 3),
     'ell-a': ell(0, 2.3), 'ell-b': ell(2, 2.0), 'upper-a': upper(1), 'upper-b': upper(3),
     'thatch-a': straw(3.2, 2.4, 1.4, 1.5, 0), 'thatch-b': straw(2.8, 2.3, 1.3, 1.6, 2, 0.5), 'thatch-c': straw(2.4, 2.2, 1.4, 1.4, 0),
     'hut-a': huts((0, 0, 1.35)), 'hut-b': huts((-0.85, 0, 1.0), (1.1, 0.2, 0.75)), 'granaries': granaries(),
+    'shrine~b': manor('mud', 1, 'red', 1), 'shrine~c': manor('warm', 0, 'bars', -1), 'shrine~d': manor('mud', 3, 'gold', 0), 'shrine~e': manor('pale', 1, 'blue', -1),
+    'flat-a~b': flat(3.0, 2.5, 2.1, 1, front='blue'), 'flat-a~c': flat(3.0, 2.5, 2.1, 2, SIDE, 'gold'), 'flat-a~d': flat(3.0, 2.5, 2.1, 3, front='red'),
     'pen': pen(), 'plot-a': plot(), 'plot-b': plot(('green', 'crop', 'bloom')),
     **{f'olive-{k}': one(lambda m, r=r: tree(m, 0, 0, r, 'olive', 0.3 + 0.2 * r)) for k, r in enumerate((0.75, 0.6, 0.7, 0.5, 0.66))},
     **{f'date-{k}': one(lambda m: palm(m, 0, 0)) for k in range(4)}, 'well': well(),
@@ -891,7 +923,7 @@ def shed(w, d, high, coat, door, more):
     """A low room beside a house, lived in on top."""
     def make(m):
         room(m, 0, 0, w, d, high, coat, door, horns=m.dice.random() < 0.5)
-        on_roof(0, 0, w, d, high - 0.34)[more](m)
+        on_roof(0, 0, w, d, high - SINK)[more](m)
     return make
 
 
@@ -948,13 +980,13 @@ def heap(m):
 FILL = [
     ('shed-a', (0.98, 0.93), 1.5, shed(1.7, 1.55, 1.55, 0, DOOR, 1)), ('shed-b', (1.1, 0.98), 1.4, shed(1.95, 1.65, 1.8, 1, SIDE, 3)),
     ('shed-c', (0.95, 0.9), 1.3, shed(1.6, 1.5, 1.4, 2, DOOR, 2)), ('shed-d', (1.25, 0.95), 1.3, shed(2.25, 1.6, 1.65, 3, DOOR, 0)),
-    ('court-a', (1.36, 1.16), 0.8, court('mud', 'red', 'bloom')), ('court-b', (1.36, 1.16), 0.7, court('pale', 'bars', 'green')),
+    ('court-a', (1.36, 1.16), 1.6, court('mud', 'red', 'bloom')), ('court-b', (1.36, 1.16), 1.4, court('pale', 'bars', 'green')),
     ('stall-a', (0.94, 0.74), 0.55, stall('stripe', ('dates', 'grain', 'rust'))), ('stall-b', (0.94, 0.74), 0.5, stall('blue', ('grain', 'crop', 'dates'))),
     ('stall-c', (0.94, 0.74), 0.45, stall('gold', ('rust', 'dates', 'grain'))), ('bed', (1.13, 0.78), 0.6, garden),
-    ('palm-a', (0.42, 0.42), 1.1, lambda m: palm(m, 0, 0, 3.1)), ('palm-b', (0.42, 0.42), 0.9, lambda m: palm(m, 0, 0, 2.4, 9, 0.95)),
-    ('bloom', (0.4, 0.4), 1.0, lambda m: tree(m, 0, 0, 0.55, 'bloom', 0.45)), ('fig', (0.45, 0.45), 0.9, lambda m: tree(m, 0, 0, 0.62, 'green', 0.5)),
+    ('palm-a', (0.42, 0.42), 0.5, lambda m: palm(m, 0, 0, 3.1)), ('palm-b', (0.42, 0.42), 0.4, lambda m: palm(m, 0, 0, 2.4, 9, 0.95)),
+    ('bloom', (0.45, 0.45), 1.5, lambda m: tree(m, 0, 0, 0.72, 'bloom', 0.45)), ('fig', (0.45, 0.45), 0.9, lambda m: tree(m, 0, 0, 0.62, 'green', 0.5)),
     ('jars', (0.5, 0.52), 0.9, jars), ('oven', (0.7, 0.5), 0.5, shaded_oven), ('rack', (0.82, 0.2), 0.7, rack), ('heap', (0.62, 0.62), 0.35, heap),
-    ('shrub', (0.32, 0.32), 1.2, lambda m: bush(m, 0, 0, 0.32, 'olive')),
+    ('shrub', (0.32, 0.32), 0.7, lambda m: bush(m, 0, 0, 0.32, 'olive')),
 ]
 
 

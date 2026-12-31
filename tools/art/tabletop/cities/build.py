@@ -71,6 +71,8 @@ def build_close(age, out):
     light = json.loads((out.parent / out.name.removesuffix('-close') / 'manifest.json').read_text())
     halves = {lot['model']: lot['half'] for lot in light['lots']}
     assert set(halves) <= set(models), set(halves) - set(models)
+    # Where a lot stands many times in one town, all but the first take another shape of the same outline: `lot~b` and on.
+    halves |= {name: halves[name.split('~')[0]] for name in models if '~' in name and '+' not in name}
     for name, half in [*halves.items(), *((name, half) for name, half, *_ in art.FILL)]:
         pos = models[name][0]['pos']
         # The ends of beams stand out a little, and a tree between the houses spreads over its neighbours.
@@ -78,7 +80,7 @@ def build_close(age, out):
         out_by = (np.abs(low[:, :2]).max(0) - half).max()
         assert out_by < 0.25, f'{age} {name} stands out past its plot by {out_by:.2f}'
         if name in halves:
-            high = pos[:, 2].max() - light['models'][name]['high']
+            high = pos[:, 2].max() - light['models'][name.split('~')[0]]['high']
             assert abs(high) < 0.35, f'{age} {name} is {high:.2f} higher than its lighter copy'
     pack(out, models, art.PAINT.image, lossy=88, fill=[dict(model=name, half=list(half), share=share) for name, half, share, _ in art.FILL])
 

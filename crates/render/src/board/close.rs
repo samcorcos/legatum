@@ -3,7 +3,8 @@
 //! town is the one mesh that `Models::build` makes, and the finer pack is not even fetched.
 //!
 //! The finer pack has a model of the same name and outline for each lot, one or more dressings for it (`name+a`, `name+b`) and
-//! the pieces of its Walls. Its list `fill` has what stands in the gaps.
+//! the pieces of its Walls. A lot that a town repeats has other shapes too (`name~b`), and its list `fill` has what stands in the
+//! gaps.
 use super::models::Models;
 use super::pack::Model;
 use super::plan::{self, fill};
@@ -52,8 +53,10 @@ pub struct Closeup {
     pack: &'static str,
     scale: f32,
     pieces: Vec<Piece>,
-    /// When its small things began to come up, on the board's clock, and whether the town has changed since.
-    since: f32,
+    /// How far its small things have come up since their pack came, from 0 to 1, and the board's clock then.
+    pub up: f32,
+    clock: f32,
+    /// Whether the town has changed since it was laid out.
     pub stale: bool,
 }
 
@@ -90,13 +93,22 @@ impl Board {
 
     /// Lay out the towns that have come near.
     pub(super) fn close_up(&mut self, d: &Device) {
-        let new: Vec<_> = (self.near_towns())
+        let near: Vec<_> = self.near_towns().collect();
+        for (tile, _) in &near {
+            if let Some(own) = self.closeups.get_mut(tile) {
+                own.rise(self.drawn);
+            }
+        }
+        let new: Vec<_> = (near.into_iter())
             .filter(|(tile, _)| self.closeups.get(tile).is_none_or(|own| own.stale))
             .filter_map(|(tile, look)| Some((tile, look.clone(), pack(&look)?)))
             .collect();
         for (tile, look, fine) in new {
             let made = self.set_out(tile, &look, fine);
-            let Some(made) = made else { continue };
+            let Some(mut made) = made else { continue };
+            if self.drawn <= 0. {
+                made.up = 1.;
+            }
             self.closeups.insert(tile, made);
             // The Walls bend to the town, so they are put together for it.
             let w = self.size()[0];
@@ -161,15 +173,22 @@ impl Board {
             if cleared.contains(&k) {
                 continue;
             }
-            let model = &lots[p.lot].model;
-            let dressed = |c: char| format!("{model}+{c}");
-            let more: Vec<_> = ('a'..'e')
-                .map(dressed)
-                .filter(|m| own.models.contains_key(m))
-                .collect();
-            pieces.push(stand(k, model.clone(), p, false, false));
-            if !more.is_empty() {
-                let own = more[(dice(k, 2) * more.len() as f32) as usize % more.len()].clone();
+            let lot = &lots[p.lot].model;
+            let named = |of: &str| -> Vec<String> {
+                let names = ('a'..='f').map(|c| format!("{of}{c}"));
+                names.filter(|m| own.models.contains_key(m)).collect()
+            };
+            let pick = |mut from: Vec<String>, salt| {
+                let n = (dice(k, salt) * from.len() as f32) as usize;
+                (n < from.len()).then(|| from.swap_remove(n))
+            };
+            // The first of its kind is the thing itself: one shrine, and then the large houses of its outline.
+            let again = town.plan.places[..k].iter().any(|o| o.lot == p.lot);
+            let model = (again.then(|| pick(named(&format!("{lot}~")), 3)).flatten())
+                .unwrap_or(lot.clone());
+            let more = named(&format!("{model}+"));
+            pieces.push(stand(k, model, p, false, false));
+            if let Some(own) = pick(more, 2) {
                 pieces.push(stand(k, own, p, true, false));
             }
         }
@@ -178,12 +197,13 @@ impl Board {
             pieces.push(stand(k + 1000, model, p, true, true));
         }
         let scale = site.scale;
-        let since = self.closeups.get(&tile).map_or(self.drawn, |old| old.since);
+        let old = self.closeups.get(&tile);
         Some(Closeup {
             pack: fine,
             scale,
             pieces,
-            since,
+            up: old.map_or(0., |old| old.up),
+            clock: old.map_or(self.drawn, |old| old.clock),
             stale: false,
         })
     }
@@ -204,12 +224,15 @@ pub struct Here<'a> {
 }
 
 impl Closeup {
-    /// How far its small things have come up by now. Without a clock they stand there at once.
-    pub fn up(&self, now: f32) -> f32 {
-        if now <= 0. || now < self.since {
-            return 1.;
-        }
-        smooth(0., RISE, now - self.since)
+    /// Go on coming up. Without a clock they stand there at once, and on one that stands still each frame is a small step.
+    fn rise(&mut self, now: f32) {
+        let step = ((now - self.clock) / RISE).max(1. / 40.);
+        self.up = if now <= 0. {
+            1.
+        } else {
+            (self.up + step).min(1.)
+        };
+        self.clock = now;
     }
 
     /// Hand every piece to `stand`, with its model.
@@ -269,9 +292,10 @@ mod tests {
                 assert!((a.high - b.high).abs() < 0.35, "{}", lot.model);
             }
             for name in fine.models.keys() {
-                if let Some((lot, letter)) = name.split_once('+') {
-                    assert!(lots.iter().any(|l| l.model == lot), "{name}");
-                    assert!("abcd".contains(letter), "{name}");
+                let [own, letter] = [name.split(['+', '~']).next(), name.split(['+', '~']).last()];
+                if name.contains(['+', '~']) {
+                    assert!(lots.iter().any(|l| Some(&*l.model) == own), "{name}");
+                    assert!(letter.is_some_and(|l| "abcdef".contains(l)), "{name}");
                 }
             }
             for piece in fill::small(&fine).unwrap() {

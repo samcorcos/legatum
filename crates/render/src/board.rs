@@ -2919,7 +2919,7 @@ impl Board {
             let close = (self.closeups.get(&city.tile))
                 .filter(|own| self.close_ups && !own.stale && !settling.moves(city.tile));
             if let Some((own, grown)) = close.zip(grown) {
-                let up = own.up(self.drawn);
+                let up = relief::smooth(0., 1., own.up);
                 let here = close::Here {
                     at,
                     live: live(city.tile),
