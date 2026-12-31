@@ -1,6 +1,6 @@
 // The Guide for the Ask Claude worker (infra/ask/src/guide.ts): the Guide's own chapters (GuideContent.tsx, as a
-// computer shows them) written out as plain blocks in app/public/guide/phone.json, which the web build carries. The
-// file keeps its old name because the deployed worker fetches it from the live site by that path.
+// computer shows them, without the history articles) written out as plain blocks in app/public/guide/phone.json, which
+// the web build carries. The file keeps its old name because the deployed worker fetches it from the live site by that path.
 // GuideContent.tsx stays the one source: this test fails when the file no longer matches it.
 // Refresh it with: GUIDE_WRITE=1 npx vitest run src/ui/guideExport.test.tsx
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -13,13 +13,17 @@ import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
 
 const FILE = new URL('../../public/guide/phone.json', import.meta.url);
 
+/** The history articles: the worker answers questions about the rules, every question carries the whole file, and the
+ * worker caps it (infra/ask/test/ask.test.ts). An article's "In the game" line is a rule, so it stays. */
+const HISTORY_ONLY = '.guide-wonder-history, .wonder-history-place, .wonder-history-place + p, [data-wonder-history]';
+
 /** The Guide as a computer shows it: mouse and keyboard wording. */
 function chapters() {
   const window = new Window();
   return GUIDE_SECTIONS.map((s) => {
     const root = window.document.createElement('div');
     root.innerHTML = renderToStaticMarkup(<GuideContent section={s.id} />);
-    for (const el of root.querySelectorAll('.touch-only')) el.remove();
+    for (const el of root.querySelectorAll(`.touch-only, ${HISTORY_ONLY}`)) el.remove();
     return { id: s.id, label: s.label, blocks: guideBlocks(root as unknown as Element) };
   });
 }
@@ -51,6 +55,17 @@ describe('the Guide export', () => {
     // A table keeps its header as a bold row.
     const rows = live.chapters.flatMap((c) => c.blocks).filter((b) => b.k === 'row').map((b) => b.t);
     expect(rows[0]).toMatch(/^\*\*Era\*\* · \*\*Resource\*\*/);
+  });
+
+  it('keeps what each history article does in the game, without its prose and sources', () => {
+    expect(text).not.toContain('Historical sources');
+    const [intro, ...articles] = live.chapters.find((c) => c.id === 'history')!.blocks;
+    expect(intro.k).toBe('p');
+    expect(articles.length).toBeGreaterThan(0);
+    articles.forEach((b, i) => {
+      expect(b.k).toBe(i % 2 ? 'p' : 'h');
+      expect(b.t).toMatch(i % 2 ? /^\*\*In the game\.\*\* ./ : /^History of /);
+    });
   });
 
   // Plain text has no links: Credits print each licence and source address (CC BY and BY-SA attribution).
