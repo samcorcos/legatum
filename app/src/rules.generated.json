@@ -11,8 +11,7 @@
     "killGoldPercent": 50,
     "lootGoldPerPop": 20,
     "lootRespite": 20,
-    "restedHp": 80,
-    "retreatHp": 40
+    "restedHp": 80
   },
   "biplaneCityDamagePercent": 50,
   "biplaneStrikeRange": 3,

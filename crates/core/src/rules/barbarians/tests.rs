@@ -14,16 +14,33 @@ fn raider_plan(
     claimed: &mut BTreeSet<Hex>,
 ) -> (Option<Hex>, Option<Hex>) {
     let r = Raider {
-        sight,
+        scene: &Scene::new(s, sight, &BTreeSet::new()),
         id,
         home,
         raid,
+        gathering: false,
+        crowded: false,
+        desperate: false,
     };
-    match super::raider_plan(s, &r, &BTreeSet::new(), claimed) {
+    match super::raider_plan(s, &r, claimed) {
         Act::Goto(h) => (Some(h), None),
         Act::Shoot(h) => (None, Some(h)),
         Act::Hold | Act::Pillage => (None, None),
     }
+}
+
+fn all_seen(s: &GameState) -> BitSet {
+    let mut sight = BitSet::new(s.map.tiles.len());
+    for i in 0..s.map.tiles.len() {
+        sight.set(i);
+    }
+    sight
+}
+
+fn in_fire(s: &GameState, h: Hex) -> bool {
+    s.cities
+        .values()
+        .any(|c| fires(c) && c.pos.distance(h) <= CITY_FIRE_RANGE)
 }
 
 /// Two empires at Peace on the 12x10 grassland test map, with barbarians on.
@@ -679,16 +696,20 @@ fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire(
     let mut s = peaceful();
     let c = city(&mut s, 0, hex(5, 5), 2);
     let (_, raider) = raid_on(&mut s, c, hex(10, 8), UnitKind::Spearman, hex(6, 5));
-    let sight = BitSet::new(s.map.tiles.len());
+    let sight = all_seen(&s);
     let plan = |s: &GameState| {
         let r = Raider {
-            sight: &sight,
+            scene: &Scene::new(s, &sight, &BTreeSet::new()),
             id: raider,
             home: Some(hex(10, 8)),
             raid: Some(c),
+            gathering: false,
+            crowded: false,
+            desperate: false,
         };
-        super::raider_plan(s, &r, &BTreeSet::new(), &mut BTreeSet::new())
+        super::raider_plan(s, &r, &mut BTreeSet::new())
     };
+    s.cities.get_mut(&c).unwrap().hp = 40;
     assert_eq!(plan(&s), Act::Goto(hex(5, 5)), "no Walls: strike the city");
     // Walls fire within two tiles: the raider walks to an improvement beyond them.
     s.cities
@@ -699,8 +720,8 @@ fn raiders_attack_an_unwalled_city_but_bleed_a_walled_one_from_outside_its_fire(
     s.cities.get_mut(&c).unwrap().walls_level = 1;
     improved(&mut s, c, hex(4, 5), ImprovementKind::Mine);
     improved(&mut s, c, hex(2, 5), ImprovementKind::Mine);
-    assert!(under_fire(&s, hex(4, 5)));
-    assert!(!under_fire(&s, hex(2, 5)));
+    assert!(in_fire(&s, hex(4, 5)));
+    assert!(!in_fire(&s, hex(2, 5)));
     assert_eq!(plan(&s), Act::Goto(hex(2, 5)));
     // Standing on a Mine inside the fire, it doesn't stop to pillage; on one outside, it does.
     s.units.get_mut(&raider).unwrap().pos = hex(4, 5);
@@ -726,12 +747,15 @@ fn a_ranged_raider_closes_in_until_barbarians_can_see_the_city() {
     let mut sight = BitSet::new(s.map.tiles.len());
     let plan = |sight: &BitSet| {
         let r = Raider {
-            sight,
+            scene: &Scene::new(&s, sight, &BTreeSet::new()),
             id: raider,
             home: Some(hex(10, 8)),
             raid: Some(c),
+            gathering: false,
+            crowded: false,
+            desperate: false,
         };
-        super::raider_plan(&s, &r, &BTreeSet::new(), &mut BTreeSet::new())
+        super::raider_plan(&s, &r, &mut BTreeSet::new())
     };
     // Unseen at range 3: no shot that the turn would reject; it closes to the prowl distance.
     match plan(&sight) {
@@ -771,19 +795,31 @@ fn pillage_pays_the_camp_and_a_hurt_raider_falls_back_home() {
     t.units.get_mut(&raider).unwrap().hp = RETREAT_HP - 1;
     let sight = BitSet::new(t.map.tiles.len());
     let r = Raider {
-        sight: &sight,
+        scene: &Scene::new(&t, &sight, &BTreeSet::new()),
         id: raider,
         home: Some(hex(9, 2)),
         raid: Some(c),
+        gathering: false,
+        crowded: false,
+        desperate: false,
     };
-    match super::raider_plan(&t, &r, &BTreeSet::new(), &mut BTreeSet::new()) {
+    match super::raider_plan(&t, &r, &mut BTreeSet::new()) {
         Act::Goto(h) => assert_eq!(h.distance(hex(9, 2)), 1),
         other => panic!("expected a retreat, got {other:?}"),
     }
     improved(&mut t, c, hex(2, 5), ImprovementKind::Farm);
     t.map.get_mut(hex(2, 5)).unwrap().pillaged = false;
+    let r = Raider {
+        scene: &Scene::new(&t, &sight, &BTreeSet::new()),
+        id: raider,
+        home: Some(hex(9, 2)),
+        raid: Some(c),
+        gathering: false,
+        crowded: false,
+        desperate: false,
+    };
     assert_eq!(
-        super::raider_plan(&t, &r, &BTreeSet::new(), &mut BTreeSet::new()),
+        super::raider_plan(&t, &r, &mut BTreeSet::new()),
         Act::Pillage
     );
 }
@@ -820,15 +856,18 @@ fn scout_pillage_is_not_planned_on_a_healthy_raid() {
     let mine = hex(1, 5);
     improved(&mut s, c, mine, ImprovementKind::Mine);
     let raider = spawn(&mut s, UnitKind::Scout, hex(9, 5));
-    let sight = BitSet::new(s.map.tiles.len());
+    let sight = all_seen(&s);
     let plan = |s: &GameState| {
         let r = Raider {
-            sight: &sight,
+            scene: &Scene::new(s, &sight, &BTreeSet::new()),
             id: raider,
             home: None,
             raid: Some(c),
+            gathering: false,
+            crowded: false,
+            desperate: false,
         };
-        super::raider_plan(s, &r, &BTreeSet::new(), &mut BTreeSet::new())
+        super::raider_plan(s, &r, &mut BTreeSet::new())
     };
 
     assert_ne!(plan(&s), Act::Goto(mine));
@@ -1972,17 +2011,20 @@ fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_when_cap_full() {
 
 /// What barbarian `id` chooses with a camp at (10, 2), seeing the whole map.
 fn choice(s: &GameState, id: UnitId) -> Act {
-    let mut sight = BitSet::new(s.map.tiles.len());
-    for i in 0..s.map.tiles.len() {
-        sight.set(i);
-    }
+    choice_on(s, id, None, &all_seen(s))
+}
+
+fn choice_on(s: &GameState, id: UnitId, raid: Option<CityId>, sight: &BitSet) -> Act {
     let r = Raider {
-        sight: &sight,
+        scene: &Scene::new(s, sight, &BTreeSet::new()),
         id,
         home: Some(hex(10, 2)),
-        raid: None,
+        raid,
+        gathering: false,
+        crowded: false,
+        desperate: false,
     };
-    super::raider_plan(s, &r, &BTreeSet::new(), &mut BTreeSet::new())
+    super::raider_plan(s, &r, &mut BTreeSet::new())
 }
 
 #[test]
@@ -2089,4 +2131,248 @@ fn hurt_barbarians_rest_at_camp_until_they_have_recovered() {
         "it went home"
     );
     assert!(s.units[&scout].hp > 20, "and is healing");
+}
+
+fn wall(s: &mut GameState, c: CityId) {
+    let c = s.cities.get_mut(&c).unwrap();
+    c.buildings.insert(BuildingKind::Walls);
+    c.walls_level = 1;
+}
+
+#[test]
+fn a_resting_raider_finishes_healing_before_it_rejoins_the_raid() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    wall(&mut s, c);
+    improved(&mut s, c, hex(8, 5), ImprovementKind::Mine);
+    let sight = all_seen(&s);
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(9, 2));
+    s.units.get_mut(&raider).unwrap().hp = RETREAT_HP;
+    assert_eq!(choice_on(&s, raider, Some(c), &sight), Act::Hold);
+    s.units.get_mut(&raider).unwrap().hp = RESTED_HP;
+    let go = choice_on(&s, raider, Some(c), &sight);
+    assert_eq!(go, Act::Goto(hex(8, 5)));
+}
+
+#[test]
+fn a_hurt_raider_about_to_die_runs_instead_of_pillaging() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(3, 5), 2);
+    improved(&mut s, c, hex(5, 5), ImprovementKind::Farm);
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(5, 5));
+    s.units.get_mut(&raider).unwrap().hp = 15;
+    assert_eq!(choice(&s, raider), Act::Pillage);
+    unit(&mut s, 0, UnitKind::Horseman, hex(5, 6));
+    assert!(matches!(choice(&s, raider), Act::Goto(h) if h.distance(hex(10, 2)) == 1));
+}
+
+#[test]
+fn barbarians_plan_only_from_what_they_see() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 2);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    improved(&mut s, c, hex(4, 7), ImprovementKind::Mine);
+    let raider = spawn(&mut s, UnitKind::Horseman, hex(8, 5));
+    assert_eq!(
+        choice_on(&s, raider, Some(c), &all_seen(&s)),
+        Act::Goto(hex(5, 5))
+    );
+    // Blind, a fallen city, its garrison and its mine change nothing.
+    let blind = BitSet::new(s.map.tiles.len());
+    let plan = choice_on(&s, raider, Some(c), &blind);
+    assert_ne!(plan, Act::Goto(hex(5, 5)));
+    unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    s.cities.get_mut(&c).unwrap().hp = 100;
+    s.map.get_mut(hex(4, 7)).unwrap().pillaged = true;
+    assert_eq!(choice_on(&s, raider, Some(c), &blind), plan);
+}
+
+#[test]
+fn raiders_count_the_fire_of_walls() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(4, 5), 3);
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(7, 5));
+    s.units.get_mut(&raider).unwrap().hp = RETREAT_HP;
+    let settler = unit(&mut s, 0, UnitKind::Settler, hex(6, 5));
+    let at = s.units[&settler].pos;
+    assert_eq!(choice(&s, raider), Act::Goto(at));
+    wall(&mut s, c);
+    s.cities.get_mut(&c).unwrap().population = 12;
+    assert_ne!(choice(&s, raider), Act::Goto(at), "the Walls would kill it");
+}
+
+#[test]
+fn no_gold_is_carried_off_when_both_sides_die() {
+    let mut s = peaceful();
+    let camp_id = add_camp(&mut s, hex(10, 2));
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    for id in [raider, soldier] {
+        s.units.get_mut(&id).unwrap().hp = 5;
+    }
+    let order = Order::MoveUnit {
+        unit: soldier,
+        to: hex(6, 5),
+    };
+    let (next, _) = run(&s, &orders(0, vec![order]));
+    assert!(!next.units.contains_key(&raider) && !next.units.contains_key(&soldier));
+    assert_eq!(camp(&next, camp_id).unwrap().plunder, 0);
+}
+
+#[test]
+fn a_hurt_raider_never_wanders_and_heals_at_any_camp() {
+    let mut s = peaceful();
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(5, 5));
+    s.units.get_mut(&raider).unwrap().hp = 30;
+    // A camp whose army is full takes it in to heal all the same.
+    add_camp(&mut s, hex(8, 3));
+    for h in [hex(9, 5), hex(10, 5), hex(9, 6), hex(10, 6)] {
+        let r = spawn(&mut s, UnitKind::Spearman, h);
+        s.barbarians.as_mut().unwrap().camps[0].raiders.push(r);
+    }
+    for _ in 0..6 {
+        s = run(&s, &no_orders()).0;
+    }
+    let u = &s.units[&raider];
+    assert!(u.pos.distance(hex(8, 3)) <= 1 && u.hp > 30, "{u:?}");
+}
+
+#[test]
+fn a_recovered_raider_gives_its_place_at_camp_to_a_hurt_one() {
+    let mut s = peaceful();
+    add_camp(&mut s, hex(6, 4));
+    let scout = s.barbarians.as_mut().unwrap().camps[0]
+        .scout
+        .take()
+        .unwrap();
+    s.units.remove(&scout);
+    let mut raiders = Vec::new();
+    for h in hex(6, 4).ring(1) {
+        raiders.push(spawn(&mut s, UnitKind::Spearman, h));
+    }
+    let hurt = spawn(&mut s, UnitKind::Spearman, hex(9, 4));
+    s.units.get_mut(&hurt).unwrap().hp = 20;
+    raiders.push(hurt);
+    s.barbarians.as_mut().unwrap().camps[0].raiders = raiders;
+    for _ in 0..5 {
+        s = run(&s, &no_orders()).0;
+    }
+    assert!(s.units[&hurt].hp > 20, "it found a place to heal");
+}
+
+#[test]
+fn raiders_set_out_together_and_wait_for_the_wounded() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(2, 5), 2);
+    let (camp_id, first) = raid_on(&mut s, c, hex(9, 4), UnitKind::Spearman, hex(9, 5));
+    let second = spawn(&mut s, UnitKind::Spearman, hex(8, 4));
+    s.units.get_mut(&second).unwrap().hp = RETREAT_HP;
+    let raid = &mut s.barbarians.as_mut().unwrap().camps[0];
+    raid.raiders.push(second);
+    raid.raid.as_mut().unwrap().until_turn = s.turn + 2;
+    for _ in 0..3 {
+        s = run(&s, &no_orders()).0;
+    }
+    assert_eq!(s.units[&first].pos, hex(9, 5), "it waits at camp");
+    assert!(
+        camp(&s, camp_id).unwrap().raid.is_some(),
+        "healing keeps the raid alive"
+    );
+    for _ in 0..3 {
+        s = run(&s, &no_orders()).0;
+    }
+    for id in [first, second] {
+        assert!(s.units[&id].pos.distance(hex(9, 4)) > 1, "then both march");
+    }
+}
+
+#[test]
+fn raiders_wait_until_they_are_enough_to_break_a_city() {
+    let mut s = peaceful();
+    let c = city(&mut s, 0, hex(5, 5), 4);
+    s.cities.get_mut(&c).unwrap().hp = 200;
+    let sight = all_seen(&s);
+    let a = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    assert_ne!(choice_on(&s, a, Some(c), &sight), Act::Goto(hex(5, 5)));
+    for h in [hex(5, 4), hex(4, 5), hex(5, 6)] {
+        spawn(&mut s, UnitKind::Spearman, h);
+    }
+    assert_eq!(choice_on(&s, a, Some(c), &sight), Act::Goto(hex(5, 5)));
+}
+
+#[test]
+fn with_no_camp_left_a_barbarian_fights_to_the_death() {
+    let mut s = peaceful();
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(9, 5));
+    s.units.get_mut(&raider).unwrap().hp = 15;
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, hex(6, 5));
+    s.units.get_mut(&soldier).unwrap().fortify = 2;
+    // With a camp to live for it would go home; without one it closes in and attacks.
+    let mut drew_blood = false;
+    for _ in 0..6 {
+        s = run(&s, &no_orders()).0;
+        drew_blood |= s.units[&soldier].hp < 100;
+    }
+    assert!(!s.units.contains_key(&raider), "it died fighting");
+    assert!(drew_blood);
+}
+
+#[test]
+fn with_no_camp_left_barbarians_attack_even_a_walled_city_but_never_the_celts() {
+    for faction in [Faction::Switzerland, Faction::Celts] {
+        let mut s = peaceful();
+        s.players[0].faction = faction;
+        let c = city(&mut s, 0, hex(5, 5), 3);
+        wall(&mut s, c);
+        let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+        let (sight, claimed) = (all_seen(&s), &mut BTreeSet::new());
+        let r = Raider {
+            scene: &Scene::new(&s, &sight, &BTreeSet::new()),
+            id: raider,
+            home: None,
+            raid: Some(c),
+            gathering: false,
+            crowded: false,
+            desperate: true,
+        };
+        let attacks = super::raider_plan(&s, &r, claimed) == Act::Goto(hex(5, 5));
+        assert_eq!(attacks, faction != Faction::Celts, "{faction:?}");
+    }
+}
+
+#[test]
+fn a_killed_garrison_pays_and_so_does_an_attacker_who_dies_to_the_reply() {
+    let mut s = peaceful();
+    let camp_id = add_camp(&mut s, hex(10, 2));
+    let half = kill_gold(UnitKind::Spearman);
+    let c = city(&mut s, 0, hex(5, 5), 1);
+    s.cities.get_mut(&c).unwrap().hp = 0;
+    let garrison = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    s.units.get_mut(&garrison).unwrap().hp = 5;
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    let barb = s.barbarians.as_mut().unwrap();
+    barb.camps[0].raiders.push(raider);
+    barb.camps[0].raid = Some(Raid {
+        city: c,
+        to_spawn: 0,
+        next_spawn_turn: 0,
+        until_turn: s.turn + 9,
+    });
+    let (next, _) = run(&s, &no_orders());
+    assert!(!next.units.contains_key(&garrison));
+    assert!(camp(&next, camp_id).unwrap().plunder >= half);
+    // Barbarians never attack the Celts, but a Celt who dies attacking them is stripped too.
+    let mut s = celtic();
+    let camp_id = add_camp(&mut s, hex(10, 2));
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    s.barbarians.as_mut().unwrap().camps[0].raiders.push(raider);
+    let celt = unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    s.units.get_mut(&celt).unwrap().hp = 5;
+    let order = Order::MoveUnit {
+        unit: celt,
+        to: hex(6, 5),
+    };
+    let (next, _) = run(&s, &orders(0, vec![order]));
+    assert!(!next.units.contains_key(&celt));
+    assert_eq!(camp(&next, camp_id).unwrap().plunder, half);
 }
