@@ -52,6 +52,8 @@ const tileOf = (view: PlayerView, u: UnitView, home: number) => view.tiles[home 
 
 /** How tall a unit's piece stands, in world units: its head, not the tip of its spear (the packs' `high`). On the water every unit is a ship.
  * `home` is the tile it is drawn on while it moves, which is not yet the one it is going to. */
+export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home?: number): Solid;
+export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home: number | undefined, boarding: Boarding | undefined): PieceShape;
 export function pieceShape(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, boarding?: Boarding): PieceShape {
   return boarding ? { figure: solidShape(view, u, faction, boarding.land), share: boarding.share } : solidShape(view, u, faction, home);
 }

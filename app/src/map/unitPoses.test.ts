@@ -985,17 +985,17 @@ it('goes no further sideways in a replay that runs faster', () => {
 });
 
 it('keeps its way as it comes ashore or goes aboard, and slides no further sideways', () => {
-  for (const wet of [37, 0]) for (const to of AROUND) for (const total of [1000, 2000]) for (const ms of [10, 1000 / 60]) {
+  for (const [kind, rests] of [['Tank', RESTS], ['Artillery', -0.55], ['MechanisedInfantry', 2.6]] as const) for (const wet of [37, 0]) for (const to of AROUND) for (const total of [1000, 2000]) for (const ms of [10, 1000 / 60]) {
     const step = { t0: 0, t1: 470, path: [pt(37), pt(to)], from: pt(37), to: pt(to) };
     const f = frame({ ...plan(), shots: [], clashes: [], deaths: [], ghosts: new Map(), moves: new Map([[1, [step]]]), total }, 0, v => {
-      v.units = [unit(1, 'Tank', 0, to)];
+      v.units = [unit(1, kind, 0, to)];
       v.tiles[wet || to]!.terrain = 'Coast';
     }), run = player(), goes = Math.atan2(pt(37).x - pt(to).x, pt(to).y - pt(37).y);
     let was: Row | undefined, aside = 0;
     for (let t = 0; t <= 470 + ms; t += ms) {
       const row = run.show(f.at(t), ms).get(1)!;
       // From the first quarter on, by when it has turned, until it begins to turn back.
-      if (t > 210 && t < 280) expect(Math.abs(wrap(drawnWay(row) - goes)), `${wet ? 'from' : 'to'} the water, ${to} at ${t}`).toBeLessThan(0.15);
+      if (t > 200 && t < 280) expect(Math.abs(wrap(drawnWay(row, row.home === (wet || to) ? RESTS : rests) - goes)), `${kind} ${wet ? 'from' : 'to'} the water, ${to} at ${t}`).toBeLessThan(0.15);
       // Where the boat takes over, it is another piece in another place.
       if (was?.home === row.home && t > 200) aside += sideways(was, row);
       was = row;

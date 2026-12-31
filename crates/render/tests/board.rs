@@ -4306,15 +4306,9 @@ fn coast(shore: f32) -> ([u32; 2], Vec<u8>) {
     (size, texels.collect())
 }
 
-/// Going aboard, a unit has a row for itself and one for its boat (`Pose::read`). Each fades by its own amount, and once one
-/// is gone nothing of it is left.
-#[test]
-fn a_unit_going_aboard_shows_with_its_boat() {
-    let Some(gpu) = gpu() else {
-        return eprintln!("skipped: no graphics here");
-    };
-    let tile = 5 * SIZE[0] + 5;
-    let [x, y] = middle(tile);
+/// Land with water east of one of its hexes, and these units with every pack but `without`. Seen from over the water's edge.
+fn shore(gpu: &Gpu, units: serde_json::Value, without: &str) -> Board {
+    let [x, y] = middle(ASHORE);
     let edge = x + 62.353_83 / 2.;
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|t| {
@@ -4323,40 +4317,48 @@ fn a_unit_going_aboard_shows_with_its_boat() {
         })
         .collect();
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-    let mut board = small_board(&gpu, &land.to_string(), coast(edge));
-    let units =
-        serde_json::json!([0, [{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]]);
-    board.update_units(&units.to_string()).unwrap();
-    gpu.packs(&mut board);
+    let mut board = small_board(gpu, &land.to_string(), coast(edge));
+    board
+        .update_units(&serde_json::json!([0, units]).to_string())
+        .unwrap();
+    let mut wanted = board.packs_wanted();
+    wanted.retain(|name| name != without);
+    gpu.install_with(&mut board, &wanted, &|_| {});
     board
         .set_view([edge, y - 10.], 2.4, 50., 0., [180., 120.])
         .unwrap();
-    // On its way east: `gone` of it no longer shows.
-    let row = |home: i32, x: f32, gone: f32| -> [f32; legatum_render::board::POSE] {
-        let turned = -std::f32::consts::FRAC_PI_2;
-        [
-            0.,
-            home as f32,
-            x,
-            y,
-            turned,
-            1.,
-            -1.,
-            0.5,
-            1.,
-            0.,
-            gone,
-            x,
-            y,
-            x,
-            y,
-            0.,
-            0.,
-        ]
+    board
+}
+const ASHORE: i32 = 5 * SIZE[0] + 5;
+type Row = [f32; legatum_render::board::POSE];
+/// Unit `n` on its way east, `past` the water's edge, `gone` of it no longer shows. Its gear stands `aside`.
+fn crossing(n: usize, home: i32, [past, down]: [f32; 2], gone: f32, aside: [f32; 2]) -> Row {
+    let [x, y] = middle(ASHORE);
+    let [x, y] = [x + 62.353_83 / 2. + past, y + down];
+    let gear = [x + aside[0], y + aside[1]];
+    let turned = -std::f32::consts::FRAC_PI_2;
+    let [n, home] = [n as f32, home as f32];
+    [
+        n, home, x, y, turned, 1., -1., 0.5, 1., 0., gone, gear[0], gear[1], x, y, 0., 0.,
+    ]
+}
+fn man(gone: f32) -> Row {
+    crossing(0, ASHORE, [6., 0.], gone, [0.; 2])
+}
+fn boat(gone: f32) -> Row {
+    crossing(0, ASHORE + 1, [17.5, 0.], gone, [0.; 2])
+}
+
+/// Going aboard, a unit has a row for itself and one for its boat (`Pose::read`). Each fades by its own amount, and once one
+/// is gone nothing of it is left.
+#[test]
+fn a_unit_going_aboard_shows_with_its_boat() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
     };
-    let man = |gone| row(tile, edge + 6., gone);
-    let boat = |gone| row(tile + 1, edge + 17.5, gone);
-    let mut shot = |rows: &[[f32; legatum_render::board::POSE]]| {
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "");
+    let mut shot = |rows: &[Row]| {
         // The page counts it once.
         let had = board.pose_units(rows.as_flattened());
         assert_eq!(had, if rows.is_empty() { vec![] } else { vec![7] });
@@ -4381,6 +4383,117 @@ fn a_unit_going_aboard_shows_with_its_boat() {
     }
     assert_eq!(differ(&shot(&[man(1.), boat(0.)]), &it), 0, "he is gone");
     assert_eq!(differ(&shot(&[man(0.), boat(1.)]), &him), 0, "no boat yet");
+}
+
+/// The page paints a flat picture of whoever has no solid piece. It may not do so over a boat that is drawn.
+#[test]
+fn a_boat_stands_for_whoever_has_no_figure_yet() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "unit-foot");
+    assert!(
+        board.pose_units(&man(0.)).is_empty(),
+        "his pack is still to come"
+    );
+    assert_eq!(
+        board.pose_units([man(0.5), boat(0.)].as_flattened()),
+        [7],
+        "the boat"
+    );
+}
+
+/// How much brighter each place of `b` is than the same place of `a`, for each colour.
+fn change(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f32> {
+    (a.pixels().zip(b.pixels()))
+        .flat_map(|(a, b)| [0, 1, 2].map(|i| f32::from(b.0[i]) - f32::from(a.0[i])))
+        .collect()
+}
+
+/// A boat that comes or goes brings its shade and its shadow with it. Neither may stand there before the boat does, dark and grey
+/// on the water, nor go out at once when half of it is gone.
+#[test]
+fn a_boat_fades_with_its_shade_and_its_shadow() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "");
+    let mut shot = |gone: f32| {
+        board.pose_units(&boat(gone));
+        gpu.picture_at(&mut board, [360, 240], 0.)
+    };
+    let [bare, whole] = [1., 0.].map(&mut shot);
+    let full = change(&bare, &whole);
+    // Places that end up darker than the water and the boat both.
+    for gone in [0.95, 0.9, 0.8, 0.7] {
+        let now = change(&bare, &shot(gone));
+        let dark = (now.iter().zip(&full))
+            .filter(|(now, full)| **now < full.min(0.) - 12.)
+            .count();
+        let most = 0.35f32.max(1.5 * (1. - gone));
+        let early = (now.iter().zip(&full))
+            .filter(|(now, full)| **full < -40. && **now < **full * most - 8.)
+            .count();
+        eprintln!("drew {gone} gone: {dark} places too dark, {early} too early");
+        assert!(dark < 60 && early < 60, "{gone}: {dark}, {early}");
+    }
+    let [before, after] = [0.49, 0.51].map(&mut shot);
+    let step = change(&before, &after);
+    let jumps = step.iter().filter(|v| v.abs() > 20.).count();
+    eprintln!("drew the middle: {jumps} places jump");
+    assert!(jumps < 60, "{jumps}");
+}
+
+/// Siege gear has no bones, and fades beside whoever goes aboard, alone or among others who do.
+#[test]
+fn siege_gear_fades_with_whoever_goes_aboard() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut wrong = vec![];
+    for gear in ["ladders", "siege-tower", "catapult", "trebuchet", "bombard"] {
+        let color = [40, 90, 160, 255];
+        let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": color, "gear": gear},
+            {"id": 8, "kind": "Horseman", "color": color}]);
+        let mut board = shore(&gpu, units, "");
+        let mut shot = |rows: &[Row]| {
+            board.pose_units(rows.as_flattened());
+            gpu.picture_at(&mut board, [360, 240], 0.)
+        };
+        let him = |gone| crossing(0, ASHORE, [-8., 0.], gone, [-28., 10.]);
+        let rider = |gone| crossing(1, ASHORE, [22., -46.], gone, [0.; 2]);
+        let [bare, half, whole] = [1., 0.5, 0.].map(|gone| shot(&[him(gone)]));
+        let last = shot(&[him(0.95)]);
+        // Only where the gear is: left of whoever it belongs to.
+        let left = |v: &[f32]| -> Vec<f32> {
+            let at = |k: usize| k / 3 % 360;
+            (v.iter().enumerate())
+                .filter(|(k, _)| at(*k) < 120)
+                .map(|(_, v)| *v)
+                .collect()
+        };
+        let [half, whole, last] = [&half, &whole, &last].map(|b| left(&change(&bare, b)));
+        let pairs = || whole.iter().zip(&half).filter(|(w, _)| w.abs() > 40.);
+        let seen = pairs().count();
+        let share = pairs().map(|(w, h)| h / w).sum::<f32>() / seen.max(1) as f32;
+        let print = last.iter().filter(|v| v.abs() > 25.).count();
+        // Beside another who fades too, whose bones it must not take for its own.
+        let [alone, beside] =
+            [vec![rider(0.5)], vec![him(0.5), rider(0.5)]].map(|rows| shot(&rows));
+        let beside = left(&change(&alone, &beside));
+        let off = (beside.iter().zip(&half))
+            .filter(|(a, b)| (**a - **b).abs() > 6.)
+            .count();
+        eprintln!(
+            "drew {gear}: {seen} values, half gone shows {share}, {print} left at the last, {off} differ beside another"
+        );
+        if seen < 500 || !(0.35..0.65).contains(&share) || print > 60 || off > 60 {
+            wrong.push(gear);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]

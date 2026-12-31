@@ -18,14 +18,14 @@ function sea(wet: readonly number[], units: UnitView[], hidden: readonly number[
     players: [{ id: 0, team: 0, faction: 'Rome', era: 2 }, { id: 1, team: 1, faction: 'Mongols', era: 2 }],
   } as unknown as RenderInput['view'];
 }
-interface Row { id: number; home: number; x: number; y: number; facing: number; clip: number; progress: number; total: number; gone: number }
+interface Row { id: number; home: number; x: number; y: number; facing: number; turned: number; clip: number; progress: number; total: number; gone: number }
 function rowsOf(poser: ReturnType<typeof unitPoser>, input: RenderInput, now: number) {
   poser.cast(input);
   const { rows, places } = poser.pose(input, now), out: Row[] = [];
   for (let i = 0; i < rows.length; i += POSE_WIDTH) {
-    const [index, home, x, y, facing, , clip, progress, total, , fade] = rows.subarray(i, i + POSE_WIDTH);
+    const [index, home, x, y, facing, turned, clip, progress, total, , fade] = rows.subarray(i, i + POSE_WIDTH);
     // As `Pose::read` has it: a march fades only with its clip below zero.
-    out.push({ id: input.view.units[index!]?.id ?? -1, home: home!, x: x!, y: y!, facing: facing!, clip: Math.abs(clip!), progress: progress!, total: total!, gone: clip! < 0 || clip === STRIKE ? fade! : 0 });
+    out.push({ id: input.view.units[index!]?.id ?? -1, home: home!, x: x!, y: y!, facing: facing!, turned: turned!, clip: Math.abs(clip!), progress: progress!, total: total!, gone: clip! < 0 || clip === STRIKE ? fade! : 0 });
   }
   return { rows: out, places };
 }
@@ -101,6 +101,36 @@ it('stays one piece where the other tile is out of sight, and with nobody on the
     const { rows, places } = rowsOf(unitPoser(), { view, cam: { zoom: 2 }, unitPos: new Map(), reducedMotion } as unknown as RenderInput, 0);
     expect(rows).toMatchObject([{ home: 34, clip: 0, gone: 0 }]);
     expect(places.get(1)).toEqual({ ...pt(34), home: 34 });
+  }
+});
+
+/** Which way it is drawn, given how its pack rests (`Pose::turn` in board.rs). */
+const drawn = (r: Row, rests: number) => rests + Math.atan2(Math.sin(r.facing - rests), Math.cos(r.facing - rests)) * r.turned;
+it.each([['Tank', -0.8], ['Artillery', -0.55], ['MechanisedInfantry', 2.6]] as const)('holds the bow of the boat over the shore while a %s turns on the beach', (kind, rests) => {
+  for (const to of [36, 38, 20, 21, 52, 53]) for (const wet of [37, to]) {
+    const a = pt(37), b = pt(to), over = Math.atan2(a.x - b.x, b.y - a.y);
+    let boatWas: number | undefined, manWas: number | undefined, both = 0;
+    for (const { rows, k } of walk(kind, [37, to], [wet])) {
+      const name = `${wet === to ? 'aboard' : 'ashore'} ${to}, frame ${k}`, boat = rows.find(r => r.home === wet), man = rows.find(r => r.home !== wet);
+      if (boat && k < 100) {
+        const way = drawn(boat, -0.8);
+        // It only ever turns to the way over the shore, and none of its frames twitches.
+        if (boatWas !== undefined) {
+          expect(off(way, boatWas), name).toBeLessThan(0.15);
+          expect(off(way, over), name).toBeLessThan(off(boatWas, over) + 1e-3);
+        }
+        if (man && wet === to) expect(off(way, over), name).toBeLessThan(1e-3);
+        boatWas = way;
+      }
+      if (man && boat) both++;
+      if (man && !boat) manWas = undefined; else if (man) {
+        // He steps out as the boat points, and goes on from there.
+        if (manWas !== undefined) expect(off(drawn(man, rests), manWas), name).toBeLessThan(0.2);
+        else if (wet === 37) expect(off(drawn(man, rests), drawn(boat!, -0.8)), name).toBeLessThan(0.2);
+        manWas = drawn(man, rests);
+      }
+    }
+    expect(both).toBeGreaterThan(5);
   }
 });
 

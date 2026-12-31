@@ -9,7 +9,7 @@
 - Both follow only from how far the unit has gone on its way, so a move takes as long as before and can be stopped on any frame.
 - A unit that wins a landing attack strikes from the water's edge on foot or on horseback, with its boat behind it.
 - A boat whose attack does not take the tile stays off the beach, with its bow to the enemy.
-- The health bar and badge pass from the unit to the boat over the second half of the step.
+- The health bar and badge pass between the unit and the boat over the water half of the step.
 
 **Unchanged.**
 

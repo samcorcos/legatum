@@ -298,8 +298,8 @@ pub struct Models {
     pipes: [[Option<RenderPipeline>; 2]; 3],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
-    /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
-    fading: Option<[RenderPipeline; 2]>,
+    /// Half there, for the eye: still, then bending. Each draws the depth of what is nearest, then its colour.
+    fading: [Option<[RenderPipeline; 2]>; 2],
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -438,7 +438,7 @@ impl Models {
             module: None,
             pipes: Default::default(),
             town: None,
-            fading: None,
+            fading: Default::default(),
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -527,11 +527,12 @@ impl Models {
             let sun = sun_idx == 1;
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
-                    if !sun && self.fading.is_none() {
-                        self.fading =
-                            Some([Into::Depth, Into::Fading].map(|into| {
-                                self.build_pipe(d, "bending", "solid_color", into, true)
-                            }));
+                    let bends = self.packs[pack].holds.is_some();
+                    if !sun && self.fading[usize::from(bends)].is_none() {
+                        let vertex = if bends { "bending" } else { "still_fading" };
+                        let pipes = [Into::Depth, Into::Fading]
+                            .map(|into| self.build_pipe(d, vertex, "solid_color", into, bends));
+                        self.fading[usize::from(bends)] = Some(pipes);
                     }
                     continue;
                 }
@@ -823,8 +824,10 @@ impl Models {
     /// laid over one another, a figure, its shield and its stand would add up to nearly solid.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
         for step in 0..2 {
-            self.draw_those(pass, crowd, ground, true, |_, _| {
-                &self.fading.as_ref().expect("Models::prepare before draw")[step]
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                &self.fading[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")[step]
             });
         }
     }

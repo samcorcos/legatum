@@ -1467,7 +1467,7 @@ impl Board {
         let mut first = BTreeSet::new();
         self.poses
             .iter()
-            .filter(|p| first.insert(p.unit) && solid(p))
+            .filter(|p| solid(p) && first.insert(p.unit))
             .map(|p| self.units[p.unit].id)
             .collect()
     }
@@ -2687,7 +2687,7 @@ impl Board {
                 // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
                 // down into the ground, most of it as he begins to fade. A shadow shrinks but never pales: left whole, or lowered as he
                 // fades, what remains of a turret's lies as a hard dark patch on the hull that the land shows through.
-                let falls = stand.fades() && stand.tint[2] < 128;
+                let falls = stand.fades() && (stand.tint[2] < 128 || stand.tint[2] == lean::WHOLE);
                 let casts = !stand.fades() || falls || stand.tint[3] > 191;
                 if casts && sunlit(middle, radius) {
                     let mut stand = stand;
@@ -2921,6 +2921,9 @@ impl Board {
                 });
                 let mut body = Stand::new([x, y, land.at(x, y) - down], 0., true);
                 body.tint[3] = p.shows(true);
+                if body.fades() {
+                    body.tint[2] = lean::WHOLE;
+                }
                 stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
             }
         }

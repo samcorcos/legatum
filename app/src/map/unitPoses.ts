@@ -12,7 +12,7 @@ import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './u
 import { watches } from './watch';
 
 // Solid pieces for the painted tokens' own clock and places. Every unit in sight gets one row on every frame, whatever
-// else is going on and however far away the view is.
+// else is going on and however far away the view is. One who goes aboard or ashore gets a second for the boat (`shoreOf`).
 
 /** A unit on its way: the hexes it walks, and the eased share behind the base and the linear share for the feet. */
 export interface Walk { path: readonly Hex[]; share: number; elapsed: number }
@@ -76,7 +76,7 @@ interface Rolling {
   since: number;
   puffs: Puff[];
 }
-interface Memory { /** The step it was on, of one at the edge of sight. */ edge?: FxStep; /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; fall?: number }
+interface Memory { /** The step it was on, of one at the edge of sight. */ edge?: FxStep; /** Which way it faces at rest, if not as its pack has it (`watches`). */ watch?: number; kind: string; at: Pt; state: string; slip: Pt; gear?: Pt; facing: number; turn: number; rolled: number; rolling?: Rolling; road?: readonly unknown[]; done: number; /** The middle of the hex a winner is walking onto, and how far a blow or a passer has pushed him off his way. */ enters?: Pt; off?: Pt; eases?: Pt; /** How soon a winner begins to turn back (ms on the clock of the replay). */ turnsIn?: number; gone?: Pt; pace: Pt; usual: Pt; fall?: number; /** Which way the boat points that lets him off, and how far it has turned there. */ bow?: { facing: number; turn: number } }
 
 const clamp = (k: number) => Math.max(0, Math.min(1, k));
 const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2 * c); };
@@ -219,6 +219,7 @@ const DIPS: Partial<Record<UnitKind, number>> = {
 };
 /** Which way they rest (`base.rest` in their packs). */
 const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : kind === 'Artillery' ? -0.55 : -0.8;
+const BOAT_RESTS = -0.8;
 /** The short way round. */
 const short = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 /** The most of that, for a quick march. */
@@ -841,7 +842,7 @@ export function unitPoser() {
       giving = ctx?.giving;
       return shown.pieces;
     },
-    /** One row for each unit in sight. One who goes aboard or ashore has a second for the boat while both show. */
+    /** One row for each unit in sight, and a second for the boat of one who goes aboard or ashore, while both show. */
     pose(input: RenderInput, now: number): Poses {
       const { view, fx, cam } = input;
       const rows: number[] = [], places: Poses['places'] = new Map(), air: Poses['air'] = new Map(), dust: Poses['dust'] = [];
@@ -924,10 +925,10 @@ export function unitPoser() {
           if (m.rolling && (m.turn > 0 || was?.watch !== undefined)) { m.facing = m.rolling.way; m.turn = 1; }
           m.rolling = undefined;
         } else if (!m.rolling) {
-          const out = m.turn > 0, way = out ? packs + short(m.facing - packs) * smooth(m.turn) : m.watch ?? packs;
-          m.rolling = { way, from: out ? packs : way, out, since: DUST_APART, puffs: [] };
+          const out = m.turn > 0, way = out ? BOAT_RESTS + short(m.facing - BOAT_RESTS) * smooth(m.turn) : m.watch ?? packs;
+          m.rolling = { way, from: out ? BOAT_RESTS : way, out, since: DUST_APART, puffs: [] };
           // He may still be turning to the shore as the boat lets him off.
-          if (out) m.facing = packs + short(m.facing - packs);
+          if (out) m.facing = BOAT_RESTS + short(m.facing - BOAT_RESTS);
         }
         const heavy = m.rolling && { ...m.rolling };
         m.rolling = heavy;
@@ -1067,7 +1068,7 @@ export function unitPoser() {
           total = m.fall ??= Math.sin(seen) <= 0 ? 0 : Math.cos(seen) > -0.5 ? 1 : 2;
         }
 
-        // The board fades nobody on a march, and nobody here fades on one.
+        // A march has another number in the place of the fade, so whoever comes into sight or leaves it doesn't fade on one. Going aboard is sent apart, below.
         if (veil > 0 && clip !== Clip.Walk) fade = Math.max(fade, veil);
 
         // A winning tank straightens its gun before it starts driving into the hex.
@@ -1150,6 +1151,13 @@ export function unitPoser() {
             if (stop < ends && stop - t <= 210) { sent = Clip.Close; rolled = stop - t; }
           }
         }
+        // His boat keeps to the way over the shore, whatever he does on the beach.
+        if (shore) {
+          const over = heading(leg!.a, leg!.b), bow = shore.boards || !was?.bow && !water ? { facing: over, turn: 1 } : water ? { facing: m.facing, turn: m.turn }
+            : { facing: was!.bow!.facing + short(over - was!.bow!.facing) * (1 - Math.exp(-spent / CORNER_MS)), turn: clamp(was!.bow!.turn + spent / TURN_MS) };
+          m.bow = bow;
+          if (water) { m.facing = bow.facing; m.turn = bow.turn; }
+        } else m.bow = undefined;
         // The boat is ahead of whoever comes to it, and behind one who leaves it.
         const boat = { x, y }, turned = heavy ? Number(m.turn > 0 || m.watch !== undefined) : smooth(m.turn), faces = heavy ? short(heavy.way) : m.facing;
         if (shore) {
@@ -1165,8 +1173,7 @@ export function unitPoser() {
         rows.push(index, home, drawn.x, drawn.y, faces, turned, walks && fades ? -sent : sent, walks ? progress : clamp(progress), total, rolled,
           fades ? Math.max(fade, aboard) : walks ? ahead : fade, m.at.x + m.gear.x, m.at.y + m.gear.y, m.at.x + way.x + drawn.x - x, m.at.y + way.y + drawn.y - y, lean.x, lean.y);
         if (comes && oars) {
-          const still = fighting || !!turning;
-          rows.push(index, shore!.sea, boat.x, boat.y, still ? heading(leg!.a, leg!.b) : faces, still ? 1 : turned, -Clip.Walk, oars.done, oars.total, 0, 1 - comes, boat.x, boat.y, boat.x, boat.y, 0, 0);
+          rows.push(index, shore!.sea, boat.x, boat.y, m.bow!.facing, smooth(m.bow!.turn), -Clip.Walk, oars.done, oars.total, 0, 1 - comes, boat.x, boat.y, boat.x, boat.y, 0, 0);
         }
         places.set(u.id, { x: x + (boat.x - x) * aboard, y: y + (boat.y - y) * aboard, home, ...(shore && { boarding: { land: shore.land, share: smooth((shore.out - STEPS_OFF) / (1 - STEPS_OFF)) } }) });
       });
