@@ -24,7 +24,7 @@ import { Amount, Amounts } from './Amounts';
 import { HOLD_TURNS } from '../victoryHold';
 import { FIGHT_RULE } from '../vp';
 import { PROMOTION_XP } from '../promotion';
-import { Icon, YieldIcon } from './bits';
+import { Icon, InfoMark, YieldIcon } from './bits';
 import { WONDERS, WONDER_INFO, WONDER_PERCENT, wonderArt, wonderRewardText, wonderYieldWord } from '../wonders';
 import { slugUrl, improvementArtSlug, buildingArtSlug } from '../unlockArt';
 import type { ImprovementKind } from '../types';
@@ -139,7 +139,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>Lockdown Mode on iPad and Mac stops the game from starting. If you turn it off only for Legatum, the game starts, but each turn can take 30 seconds. For normal speed, turn Lockdown Mode off. If your browser cannot run the game for another reason, use a current version of Chrome, Safari, Edge or Firefox.</p>
     </>;
     case 'turns': return <>
-      <p className="touch-only">Tap any number for its breakdown. Use ⓘ beside an action to inspect it, and Close or tap outside to dismiss.</p>
+      <p className="touch-only">Tap any number for its breakdown. Use the <InfoMark /> button beside an action to inspect it, and Close or tap outside to dismiss.</p>
       <ol className="guide-steps">
         <li><h3>Your capital is ready</h3><p>Every empire starts with its capital founded on its starting tile. Choose what it builds on turn 1. Your Scout explores and your Spearman (or Horseman for the Mongols, Warak’aq for the Inca) can protect the start.</p></li>
         <li><h3>Give units destinations</h3>
@@ -360,7 +360,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <h3>Sight and terrain</h3>
       <p>Units see two tiles, cities three (four once you know Flight), and any aircraft {RULES.aircraftSight} around its city. Standing on Hills adds one, and on a Mountain two. Forest and Hills hide the tiles beyond them from low ground, but a hilltop or a Mountain sees over both. Mountains block sight for everyone. You can see the blocking tile itself. Units and cities always see the tiles next to them. Archers and Crossbowmen need a clear line to shoot two tiles, though a shot at a unit next to them always works. Field Cannons need a clear line like other ranged units. A unit that needs a clear line can see over Forest and Hills from a Mountain, but can’t shoot over them. {artilleryRule(industry)} Aircraft shoot over terrain, and so does a walled city: its City fire and the ranged units inside it. Their team must still see the target. A ranged unit in an unwalled city needs a clear line. When you pick a ranged target, red marks available targets and grey marks blocked ones. Inspect a grey target to see what blocks it, then move to a hill or a closer tile, or build Walls in your city.</p>
       <h3>Roads</h3>
-      <p>Entering a road tile costs 1 move, whatever the terrain. A unit that starts its turn on a road has +1 move that turn, or +{RULES.railwayMoves} with Railways. Roadworks link cities within 8 tiles, or 12 once their owner knows Railways. Everyone may use every road, rivals and enemies too. A road never opens a border, though. Peace still keeps foreign armies out, except inside the land of whoever holds a Yam Relay Station.</p>
+      <p>Entering a road tile costs 1 move, whatever the terrain. A unit that starts its turn on a road has +1 move that turn, or +{RULES.railwayMoves} with Railways. Those extra moves can carry a unit past a friendly unit of the same class if it can reach a free tile beyond. Roadworks link cities within 8 tiles, or 12 once their owner knows Railways. Everyone may use every road, rivals and enemies too. A road never opens a border, though. Peace still keeps foreign armies out, except inside the land of whoever holds a Yam Relay Station.</p>
       <p>Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving.</p>
       <p>Roads come two ways, and neither is ever removed. The Mongol Yam Relay Station lays roads once, when it is finished. They link every city on the map to the station’s city, enemy land included. While a station stands, a city founded later is linked the next turn. Any empire can also build Roadworks ({BUILDING_STATS.Roadworks.cost} Production, or buy it with Gold, after Engineering). Roadworks is a one-time build that links its city to every city within 8 tiles, whoever owns it, and to any city founded there later. It also gives +1 Gold. The Inca build the Tambos instead: {RULES.tambosCost} Production, +1 Food, and it links cities within {RULES.tambosRange} tiles ({RULES.railwaysTambosRange} with Railways). Friendly units resting in a city with Tambos heal +{RULES.tambosHealBonus} health faster. Roads help both sides, so expect your rivals to use them.</p>
       <p>When you build, buy or earn Roadworks or Tambos, they try to reach your nearby cities through your team’s territory or unclaimed land. If every road to a city crosses foreign land, they add a bypass where possible. They won’t add another if borders shift or war breaks out.</p>
@@ -498,7 +498,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div className="touch-only"><dt>Tap, then tap again</dt><dd>Select a unit, tap a destination for the path and forecast, then tap it again or Confirm to order.</dd></div>
         <div className="touch-only"><dt>Drag / pinch / double-tap</dt><dd>Pan with one finger. Pinch to zoom around both fingers. Double-tap a selected unit or an inspection tile to zoom in; a second destination tap confirms its order.</dd></div>
         <div className="touch-only"><dt>Hold a tile</dt><dd>Open its context actions. Use Select here to change selection.</dd></div>
-        <div className="touch-only"><dt>Tap a number / ⓘ</dt><dd>Read a breakdown without issuing an action. Close or tap outside to dismiss.</dd></div>
+        <div className="touch-only"><dt>Tap a number / <InfoMark /> button</dt><dd>Read a breakdown without issuing an action. Close or tap outside to dismiss.</dd></div>
         {touch && <>
           <div><dt>Research</dt><dd>Tap a technology to switch your research path to it, with anything it needs queued ahead of it. Tap + to add it to your queue. The side panel shows its details; Show details brings the panel back.</dd></div>
           <div><dt>Cities</dt><dd>Every city of yours with its population, Food, Production, Gold, Science, defence and what it is building. Tap a column heading to sort them; tap a city to go to it. Check cities to automate them together.</dd></div>
