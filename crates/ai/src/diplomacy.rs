@@ -2679,6 +2679,22 @@ impl Planner<'_> {
             .then_some(pact.target)
     }
 
+    /// Whether our own open Peace offer `p` should be taken back: its recipient is on a Hold, or is
+    /// one VP from winning and the ordinary judgement no longer wants this Peace. An endangered
+    /// empire still wants it, and must be able to get it signed. Below a Hold, terms that settle
+    /// cities stand: they are judged by their cities. Never while a city of ours is about to fall,
+    /// and never a teammate's offer.
+    pub(crate) fn regrets_peace_offer(&self, p: &legatum_core::diplomacy::PeaceProposal) -> bool {
+        let v = self.view();
+        if p.kind != TreatyKind::Peace || p.from != v.team || p.proposer != v.me {
+            return false;
+        }
+        let holds = crate::hold::rival_hold_of(v, p.to).is_some();
+        let settles_cities = (p.settlement.as_ref()).is_some_and(|s| !s.claims.is_empty());
+        (holds || (self.one_vp_from_winning(p.to) && !settles_cities && !self.wants_peace(p.to)))
+            && !self.team_collapsing()
+    }
+
     pub fn plan_diplomacy(&mut self) {
         let v = self.view();
         if v.diplomacy.legacy {
@@ -2788,6 +2804,15 @@ impl Planner<'_> {
             })
             .map(|p| v.diplomacy.counterparty(p, v.team))
             .collect();
+        // An offer from last turn can still be signed after its recipient came within reach of
+        // winning. The core takes withdrawals before acceptances.
+        for p in &v.diplomacy.proposals {
+            let order = Order::WithdrawProposal { proposal: p.id };
+            if self.regrets_peace_offer(p) && legal(&order) {
+                decisions.push(order);
+                handled.insert(p.to);
+            }
+        }
         for &enemy in &wars {
             if handled.contains(&enemy) && !self.can_impose(enemy) {
                 continue;

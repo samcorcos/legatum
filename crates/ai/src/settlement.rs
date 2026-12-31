@@ -1014,6 +1014,21 @@ impl Planner<'_> {
                 && !self.team_collapsing())
     }
 
+    /// Whether `team` has all but one of the victory points it needs, or more.
+    pub(crate) fn one_vp_from_winning(&self, team: TeamId) -> bool {
+        let short = |s: &legatum_core::view::TeamStanding| {
+            s.team == team && s.target > 0 && s.vp.saturating_add(1) >= s.target
+        };
+        self.view().standings.iter().any(short) && self.alive(team).next().is_some()
+    }
+
+    /// A Peace that moves no city, with a rival one VP from winning, gets the ordinary judgement
+    /// however tired we are. The way out stays open while it stands beside a failing city of ours.
+    /// Both sides see that (`city_in_seen_danger`), so an answer tells it nothing about defenders.
+    fn weariness_is_no_excuse(&self, enemy: TeamId) -> bool {
+        self.one_vp_from_winning(enemy) && !self.city_in_seen_danger(enemy)
+    }
+
     /// `collapsing` for the whole team: its speaker answers for every city and defender it has.
     pub(crate) fn team_collapsing(&self) -> bool {
         let v = self.view();
@@ -1069,7 +1084,11 @@ impl Planner<'_> {
                 && p.food_per_turn >= 0
                 && p.resources.iter().all(|r| r.amount >= 0);
             let tired = o.weariness + wait as i32 * WEARY_PER_TURN >= TIRED_AT;
-            return (asks_nothing && tired && !self.settlement_vetoed(other)).then_some(true);
+            return (asks_nothing
+                && tired
+                && !self.settlement_vetoed(other)
+                && !self.weariness_is_no_excuse(other))
+            .then_some(true);
         }
         Some(self.open_to(p, other) && self.accepts(&o, &cities, s.concession.as_ref()))
     }
@@ -1152,6 +1171,10 @@ impl Planner<'_> {
             .iter()
             .any(|c| occupied(c) && v.team_of(c.legal) == v.team);
         let any = front.cities.iter().any(occupied);
+        // The ordinary offers decide instead, by the score a reply to this Peace would get.
+        if !any && self.weariness_is_no_excuse(enemy) {
+            return None;
+        }
         let wanted = if any {
             front.mine.total.max(front.theirs.total) >= OFFER_AT
                 || (lost && self.war_balance(enemy) < CAN_RETAKE)
