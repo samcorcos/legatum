@@ -1542,6 +1542,11 @@ mod tests {
             for p in &real.players {
                 assert_eq!(handicap::of(&sampled, p.id), handicap::of(&real, p.id));
             }
+            let barbarians = PlayerId::BARBARIAN;
+            assert_eq!(
+                handicap::of(&sampled, barbarians),
+                handicap::of(&real, barbarians)
+            );
         }
         assert_eq!(handicap::of(&real, PlayerId(3)), handicap::Handicap::NONE);
         assert_ne!(

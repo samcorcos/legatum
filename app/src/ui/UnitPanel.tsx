@@ -25,7 +25,7 @@ import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
-import { handicapLoss, unitEra } from '../map/unitEra';
+import { easierNote, handicapLoss, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { joinsNote } from '../provinces';
 import { coloniaSiteKnown } from '../settlement';
@@ -64,7 +64,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
-  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, −${loss} for an easier AI (${unit.handicap}% less)` : ''; };
+  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, −${loss} for an ${easierNote(unit)} (${unit.handicap}% less)` : ''; };
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}

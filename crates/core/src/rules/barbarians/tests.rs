@@ -2506,3 +2506,48 @@ fn barbarians_weigh_an_easier_ais_weaker_units() {
     assert!(easy.1 < hard.1, "a weaker melee blow");
     assert!(easy.2 < hard.2, "a weaker shot");
 }
+
+/// On an easier level barbarians are weaker, and they plan with the strength they will fight with.
+#[test]
+fn barbarians_plan_with_their_own_weaker_strength_on_an_easier_level() {
+    use crate::state::AiDifficulty;
+    let mut s = peaceful();
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(6, 5));
+    let shooter = spawn(&mut s, UnitKind::Archer, hex(7, 5));
+    let at_level = |level| {
+        let mut s = s.clone();
+        s.setup.players[1].is_human = false;
+        s.players[1].is_human = false;
+        s.setup.players[1].difficulty = level;
+        s.setup.players[0].is_human = true;
+        s.players[0].is_human = true;
+        s
+    };
+    let strengths = |s: &GameState| {
+        let (r, a) = (&s.units[&raider], &s.units[&shooter]);
+        [attack_of(s, r), attack_of(s, a), stand(s, r, r.pos)]
+    };
+    let hard = at_level(AiDifficulty::Hard);
+    for level in [AiDifficulty::Normal, AiDifficulty::Easy] {
+        let easy = at_level(level);
+        let cut = |base| {
+            let percent = crate::handicap::Handicap::of(level).strength;
+            crate::handicap::strength_change(percent, base)
+        };
+        let (spear, bow) = (
+            data::unit_stats(UnitKind::Spearman).strength,
+            data::unit_stats(UnitKind::Archer).ranged,
+        );
+        assert!(cut(spear) < 0 && cut(bow) < 0);
+        let before = strengths(&hard);
+        assert_eq!(
+            strengths(&easy),
+            [
+                before[0] + cut(spear),
+                before[1] + cut(bow),
+                before[2] + cut(spear)
+            ],
+            "{level:?}"
+        );
+    }
+}
