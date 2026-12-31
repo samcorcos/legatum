@@ -7,3 +7,5 @@
 With map animations off or reduced motion there is no queue, so alarms come up at once, as before.
 
 **Why.** A playtest report (#2241) said a hit on a unit went unseen and it was unclear how a city was lost. The recording is not in the repo; from the code and a rebuilt turn, a blow could land during the camera's glide, and a city's fight could play under the "has fallen" plate. Seeing the fight first, then its meaning, follows the queue's own rule that combat never resolves unseen. The cost is at most 0.4 s a fight, and planning stays open throughout (Pillars 3 and 7).
+
+**Later.** `31-after-turn-order.md` sets where first contact, the promotion window, your own War declaration and the big sounds come in this order.

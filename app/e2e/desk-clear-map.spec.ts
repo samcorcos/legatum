@@ -180,7 +180,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
         // A step that asks for a right-click on the map gets one.
         await page.mouse.click(x, y, { button: /right-click/i.test(text) ? 'right' : 'left' });
       } else {
-        const button = card.getByRole('button').first();
+        const button = card.getByRole('button', { name: /^(Got it|Continue|Not now)/ }).first();
         expect(await button.count(), `a step with no ring has a button: ${text}`).toBeGreaterThan(0);
         await button.click();
       }

@@ -110,3 +110,24 @@ it('a failure on a later turn starts the count again', async () => {
   await vi.waitFor(() => expect(useGame.getState().error).toBeTruthy());
   expect(useGame.getState().turnFailure).toBeNull();
 });
+
+it('a War declared on the retry without orders is not taken for the player’s own', async () => {
+  const client = await start();
+  const spy = failTimes(client, 2);
+  const real = spy.getMockImplementation()!;
+  const view = useGame.getState().views![0]!;
+  const them = view.players.find((p) => p.team !== view.team)!.team;
+  spy.mockImplementation((orders) => {
+    const result = real(orders);
+    const war = { type: 'WarDeclared' as const, relation: { a: view.team, b: them, state: 'War' as const, security: null, effective_turn: 1, guarantee_until: 0, version: 1, war_id: 1, declarers: [view.team] } };
+    return { ...result, events_by_player: { ...result.events_by_player, [view.me]: [war] } };
+  });
+  useGame.setState({ orders: [[{ type: 'DeclareWar', against: them, breach: false }]] });
+  await endTurn();
+  await vi.waitFor(() => expect(useGame.getState().error).toBeTruthy());
+  await endTurn();
+  await vi.waitFor(() => expect(useGame.getState().turnFailure).not.toBeNull());
+  useGame.getState().endTurnWithoutOrders();
+  await vi.waitFor(() => expect(useGame.getState().views![0]!.turn).toBe(2), { timeout: 5000 });
+  expect(useGame.getState().report!.alarms![0]).toMatchObject([{ kind: 'warByYou', team: them }]);
+});

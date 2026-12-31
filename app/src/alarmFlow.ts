@@ -4,6 +4,7 @@
 import { useMemo } from 'react';
 import { holdAlarm, nearAlarm, alarmFocus, type Alarm } from './celebrate/alarms';
 import { useStoryWaits } from './celebrate/FightStrip';
+import { useCelebration } from './celebrate/MomentLane';
 import { contextFromViews, formatEvent, victoryNearLine } from './format';
 import { headNameIfMet } from './empires';
 import { joinButtonLabel, rivalWin } from './rivalWin';
@@ -14,6 +15,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from './warProm
 /**
  * The alarms up for the seat in play: the turn's pending ones, else a victory-hold card reopened from its report line.
  * The turn's own wait for your fights (#2241): a full-screen "Lugano has fallen" over the queue hid the fight that took it.
+ * They also wait for first contact with an empire they name (#4450).
  */
 export function useAlarmQueue(): { alarms: Alarm[]; pending: Alarm[]; view: PlayerView | null } {
   const report = useGame((s) => s.report);
@@ -25,13 +27,14 @@ export function useAlarmQueue(): { alarms: Alarm[]; pending: Alarm[]; view: Play
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const reopen = useGame((s) => s.holdReopen);
   const fightsFirst = useStoryWaits();
+  const { greeting } = useCelebration();
   const alarms = useMemo<Alarm[]>(() => {
-    if (pending.length && fightsFirst) return [];
+    if (pending.length && (fightsFirst || greeting)) return [];
     if (pending.length || !reopen || !view) return pending;
     if (reopen.near) return [nearAlarm(view, reopen, victoryNearLine(reopen, contextFromViews(null, view)))];
     const line = formatEvent({ type: 'VictoryHoldStarted', team: reopen.team, vp: reopen.vp, target: reopen.target, turns_needed: reopen.turnsNeeded }, contextFromViews(null, view));
     return [holdAlarm(view, reopen, line)];
-  }, [pending, reopen, view, fightsFirst]);
+  }, [pending, reopen, view, fightsFirst, greeting]);
   return { alarms, pending, view };
 }
 
