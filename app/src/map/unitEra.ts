@@ -13,6 +13,7 @@ import { isBarbarian } from '../barbarians';
 import { atWar } from '../diplomacy';
 import { LEVEL_LABEL } from '../lobby';
 import { distance, tileIndex } from '../hex';
+import { shownLevel } from '../rankInsignia';
 import { reachTiles } from './reach';
 import { ATLAS } from './style';
 
@@ -49,9 +50,10 @@ const peopleOf = (u: UnitView, faction: Faction | undefined): Faction =>
 export function unitStrength(u: UnitView, faction: Faction | undefined, how: 'attack' | 'defend' | 'shoot'): Breakdown {
   const f = peopleOf(u, faction);
   const kind = u.kind as UnitKind;
-  const b = how === 'shoot' ? unitRangedStrength(kind, u.hp, f, u.level ?? 0)
-    : how === 'attack' ? unitAttackStrength(kind, u.hp, f, u.level ?? 0)
-    : unitDefenseStrength(kind, u.hp, 'Grassland', 0, f, u.level ?? 0);
+  const level = shownLevel(u.level ?? 0, faction);
+  const b = how === 'shoot' ? unitRangedStrength(kind, u.hp, f, level)
+    : how === 'attack' ? unitAttackStrength(kind, u.hp, f, level)
+    : unitDefenseStrength(kind, u.hp, 'Grassland', 0, f, level);
   addPart(b, `${handicapLevel(u)} (−${u.handicap ?? 0}%)`, -handicapLoss(u, b.parts[0]?.[1] ?? 0));
   return b;
 }
@@ -63,11 +65,12 @@ const matchupCache = new Map<string, number>();
 export function matchupStrength(u: UnitView, faction: Faction | undefined, other: UnitView, attacking: boolean): number {
   const f = peopleOf(u, faction);
   const kind = u.kind as UnitKind;
+  const level = shownLevel(u.level ?? 0, faction);
   const shot = shoots(attacking ? u : other, attacking ? other : u);
-  const key = `${f}|${kind}|${u.hp}|${u.level ?? 0}|${u.handicap ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}`;
+  const key = `${f}|${kind}|${u.hp}|${level}|${u.handicap ?? 0}|${other.kind}|${attacking ? 1 : 0}|${shot ? 1 : 0}`;
   const hit = matchupCache.get(key);
   if (hit !== undefined) return hit;
-  const b = unitStrength(u, f, !attacking ? 'defend' : shot ? 'shoot' : 'attack');
+  const b = unitStrength({ ...u, level }, f, !attacking ? 'defend' : shot ? 'shoot' : 'attack');
   addFightClassBonus(b, kind, other.kind as UnitKind, attacking, shot, f);
   if (matchupCache.size >= MATCHUP_CACHE_LIMIT) {
     const oldest = matchupCache.keys().next().value;
