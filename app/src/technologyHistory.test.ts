@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
 import { FACTIONS, TECH_NAME, treeTechs } from './data';
 import { TECHNOLOGY_HISTORY, techInGame } from './technologyHistory';
-import type { TechId } from './types';
+import { citiesFixture } from './test/citiesFixture';
+import { viewFromFixture } from './test/fixtureEngine';
+import type { Faction, TechId } from './types';
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 const WRITTEN = Object.keys(TECHNOLOGY_HISTORY) as TechId[];
@@ -26,4 +28,19 @@ it('takes what each one does from the live rules, in the viewer’s own names', 
   // Machinery shows Coal only in an Industry game.
   expect(techInGame('Machinery', undefined, true)).toContain('Reveals Coal');
   expect(techInGame('Machinery', undefined, false)).not.toContain('Reveals Coal');
+});
+
+it('names only the wonders a people’s missions can ask for', () => {
+  const inGame = (faction: Faction, tech: TechId) => {
+    const state = citiesFixture();
+    state.players[0]!.faction = faction;
+    return techInGame(tech, faction, true, viewFromFixture(state, 0).research.unlocks);
+  };
+  for (const faction of ['Egypt', 'Mongols'] as const) {
+    expect(inGame(faction, 'Philosophy')).toBe('+1 Science in every city.');
+    expect(inGame(faction, 'Masonry')).not.toContain('Marib Dam');
+  }
+  expect(inGame('Mongols', 'Guilds')).toContain('Unlocks Grand Canal.');
+  expect(inGame('Egypt', 'Guilds')).not.toContain('Grand Canal');
+  expect(inGame('Athens', 'Philosophy')).toContain('Unlocks Library of Alexandria.');
 });

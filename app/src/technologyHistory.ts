@@ -1,7 +1,7 @@
 import { BUILDING_KINDS, UNIT_KINDS, availableToPlayer, buildingRequires, itemName, techCardEffectsFor, techHasBenefit, unitRequires } from './data';
 import { revealedByTech } from './resources';
 import { andList } from './rivalWin';
-import type { Faction, ProductionItem, TechId } from './types';
+import type { Faction, TechId, TechUnlock } from './types';
 import type { HistoryReading } from './wonderHistory';
 
 /** History articles for the technologies (#4839), earliest eras first. They hold history only: what each one does in the
@@ -16,11 +16,11 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
     ],
   },
   BronzeWorking: {
-    title: 'History of Bronze Working', place: 'Eastern Mediterranean', period: 'By about 3000 BC',
-    summary: 'Bronze is copper mixed with a little tin. It is harder than copper and easier to cast. Smiths in Turkey were making it by about 3000 BC. Tin is rare, so bronze depended on long trade routes. About 1320 BC a merchant ship sank off Uluburun, on the coast of Turkey. It carried ten parts of copper to one part of tin, enough for 11 tonnes of bronze. That could have made swords for almost 5,000 soldiers. About a third of the tin came from what is now Uzbekistan, more than 3,000 kilometres away.',
+    title: 'History of Bronze Working', place: 'Eastern Mediterranean', period: 'About 1320 BC',
+    summary: 'Bronze is copper mixed with a little tin. It is harder than copper and easier to cast. Tin was rare, so people who wanted bronze often had to trade for it. About 1320 BC a merchant ship sank off Uluburun, on the coast of Turkey. It carried ten parts of copper to one part of tin, enough for 11 tonnes of bronze. That could have made swords for almost 5,000 soldiers. The ship also carried ivory, glass, ostrich eggshells and jewellery. It shows how far goods could travel in the Bronze Age, long before anyone used coins.',
     sources: [
       { label: 'Institute of Nautical Archaeology: the Uluburun shipwreck', url: 'https://nauticalarch.org/projects/uluburun-late-bronze-age-shipwreck-excavation/' },
-      { label: 'Washington University in St. Louis: where the tin came from', url: 'https://source.washu.edu/2022/11/findings-from-2000-year-old-uluburun-shipwreck-reveal-complex-trade-network/' },
+      { label: 'Washington University in St. Louis: the ship’s metal', url: 'https://source.washu.edu/2022/11/findings-from-2000-year-old-uluburun-shipwreck-reveal-complex-trade-network/' },
       { label: 'Otago Daily Times: tin bronze and the shipwreck', url: 'https://www.odt.co.nz/life-and-style/the-mix/ancient-shipwreck-shows-historical-importance-of-tin-bronze-fi2malu7' },
     ],
   },
@@ -43,7 +43,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Currency: {
     title: 'History of Currency', place: 'Lydia, now in Turkey', period: 'From the late 600s BC',
-    summary: 'Before coins, traders often paid with pieces of precious metal and had to weigh them each time. In the late 600s BC the kingdom of Lydia began to make small lumps of metal to a fixed weight and stamp them with a mark. People could then count the money instead of weighing it. The first coins were electrum, a natural mix of two precious metals found in Lydia’s rivers. The mix varied, so nobody could be sure what a coin was worth. King Croesus, who came to power about 560 BC, solved this with separate coins of pure metal.',
+    summary: 'Before coins, traders often paid with pieces of precious metal and had to weigh them each time. In the late 600s BC the kingdom of Lydia began to make small lumps of metal to a fixed weight and stamp them with a mark. People could then count the money instead of weighing it. The first coins were electrum, a natural mix of two precious metals found in Lydia’s rivers. The mix varied, so nobody could be sure what a coin was worth. In the 500s BC King Croesus solved this with separate coins of pure metal.',
     sources: [
       { label: 'London Bullion Market Association: a Lydian electrum coin', url: 'https://www.lbma.org.uk/wonders-of-gold/items/lydian-electrum-coin' },
       { label: 'The Collector: the mint at Sardis', url: 'https://www.thecollector.com/ancient-city-sardis-gold-coinage/' },
@@ -51,9 +51,10 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Writing: {
     title: 'History of Writing', place: 'Mesopotamia', period: 'Before 3000 BC',
-    summary: 'The earliest known writing comes from southern Mesopotamia, now part of Iraq. Before 3000 BC, officials in the city of Uruk pressed signs into soft clay tablets with a pointed tool. Most of the tablets were accounts, not stories. One lists rations for workers, with a sign of a person’s head and a bowl. The clay dried hard, so thousands of tablets have survived. The signs later became the wedge-shaped script called cuneiform. People used it for laws, letters and poems, until it died out about AD 70.',
+    summary: 'The earliest known writing comes from southern Mesopotamia, now part of Iraq. Before 3000 BC, officials in the city of Uruk pressed signs into soft clay tablets with a pointed tool. Most of the tablets were accounts, not stories. One lists rations for workers, with a sign of a person’s head and a bowl. The clay dried hard, so thousands of tablets have survived. The signs later became the wedge-shaped script called cuneiform. People used it for laws, letters and poems.',
     sources: [
       { label: 'Getty: where did writing come from?', url: 'https://www.getty.edu/news/where-did-writing-come-from/' },
+      { label: 'Metropolitan Museum of Art: an early clay tablet', url: 'https://www.metmuseum.org/art/collection/search/327385' },
       { label: 'Cuneiform Digital Library Initiative: the first script', url: 'https://cdli.ox.ac.uk/wiki/doku.php?id=proto-cuneiform' },
     ],
   },
@@ -64,6 +65,8 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
       { label: 'New York University: Plimpton 322', url: 'https://isaw.nyu.edu/exhibitions/before-pythagoras/items/plimpton-322/' },
       { label: 'University of St Andrews: Pythagoras’s theorem in Babylonia', url: 'https://mathshistory.st-andrews.ac.uk/HistTopics/Babylonian_Pythagoras/' },
       { label: 'University of St Andrews: Euclid', url: 'https://mathshistory.st-andrews.ac.uk/Biographies/Euclid/' },
+      { label: 'Clay Mathematics Institute: Euclid’s Elements', url: 'https://www.claymath.org/library/historical/euclid/' },
+      { label: 'Folger Shakespeare Library: the edition of 1482', url: 'https://www.folger.edu/explore/collection-highlights/mathematical-diagrams-from-1482/' },
     ],
   },
   Engineering: {
@@ -76,21 +79,22 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
     ],
   },
   IronWorking: {
-    title: 'History of Iron Working', place: 'China', period: 'From the 500s or 400s BC',
-    summary: 'Smiths in most of the ancient world heated iron and hammered it into shape, one piece at a time. China found another way. By the 400s BC its workers were melting iron and pouring it into moulds. By the 200s BC most Chinese iron came from blast furnaces, which could supply large workshops. The Han emperors later took over the whole trade, and state ironworks sold tools across the empire. In Europe, casting iron did not become common until the Middle Ages, more than 1,000 years later.',
+    title: 'History of Iron Working', place: 'China', period: 'By the 400s BC',
+    summary: 'Smiths in most of the ancient world heated iron and hammered it into shape, one piece at a time. China found another way. By the 400s BC its workers were melting iron and pouring it into moulds. In time most Chinese iron came from blast furnaces, which could supply large workshops. The Han emperors later took over the whole trade, and state ironworks sold tools across the empire. In Europe, casting iron did not become common until the Middle Ages, more than 1,000 years later.',
     sources: [
       { label: 'Internet Archaeology: iron in China and the West', url: 'https://intarch.ac.uk/journal/issue69/14/full-text.html' },
+      { label: 'Han Rubin and Chen Jianli: casting iron in ancient China', url: 'https://archaeology.pku.edu.cn/2013Casting-iron-in-ancient-China.pdf' },
       { label: 'Donald B. Wagner: iron in Han China', url: 'https://donwagner.dk/EncIt/EncIt.html' },
     ],
   },
   Horsemanship: {
     title: 'History of Horsemanship', place: 'The steppe, then Assyria', period: 'From about 2200 BC',
-    summary: 'Scientists have compared the genes of 273 ancient horses. They found that today’s horses descend from herds tamed on the grasslands north of the Caucasus by about 2200 BC. These horses were calmer and had stronger backs than others. Within a few centuries they had replaced wild horses from the Atlantic to Mongolia. Fighting on horseback took longer to learn. Assyria’s first cavalry, in the 800s BC, rode in pairs. One man held the reins of both horses while the other shot a bow.',
+    summary: 'Scientists have compared the genes of 273 ancient horses. They found that today’s horses descend from herds tamed on the grasslands north of the Caucasus by about 2200 BC. Their genes suggest that they were calmer and had stronger backs than others. Within a few centuries they had replaced wild horses from the Atlantic to Mongolia. Fighting on horseback took longer to learn. Assyria’s first cavalry, in the 800s BC, rode in pairs. One man held the reins of both horses while the other shot a bow.',
     sources: [
       { label: 'CNRS: the origin of domestic horses', url: 'https://www.cnrs.fr/en/press/origin-domestic-horses-finally-established' },
       { label: 'University of Copenhagen: the same study', url: 'https://humanities.ku.dk/news/2021/origin-of-domestic-horses-finally-established/' },
       { label: 'EBSCO: the Assyrian army', url: 'https://ebsco.com/research-starters/military-history-and-science/assyrian-military-history' },
-      { label: 'War History: the first cavalry', url: 'https://warhistory.org/@msw/article/first-cavalry' },
+      { label: 'University of Pennsylvania: Andreas Fuchs on the Assyrian army', url: 'https://oracc.museum.upenn.edu/saao/aebp/downloads/fuchs_ohcc_2011.pdf#page=16' },
     ],
   },
   CodeOfLaws: {
@@ -110,10 +114,11 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
       { label: 'Internet Encyclopedia of Philosophy: Plato', url: 'https://iep.utm.edu/plato/' },
       { label: 'Internet Encyclopedia of Philosophy: the Academy', url: 'https://iep.utm.edu/plato-academy/' },
       { label: 'University of St Andrews: the Academy of Plato', url: 'https://mathshistory.st-andrews.ac.uk/Societies/Plato' },
+      { label: 'University of Washington: Aristotle', url: 'https://faculty.washington.edu/smcohen/433/arintro.htm' },
     ],
   },
   Feudalism: {
-    title: 'History of Feudalism', place: 'Western Europe', period: '800s to 1400s',
+    title: 'History of Feudalism', place: 'England', period: '1085 to 1086',
     summary: 'Under feudalism, a lord let another man hold land and protected him. In return the man swore loyalty and owed service, often as a soldier. In England all land was held from the king in the end. William the Conqueror wanted to know exactly who held what. At Christmas 1085 he ordered a survey, and it was made in 1086. The result, Domesday Book, names more than 13,000 places. For each estate it says who held it before the Norman Conquest of 1066 and who held it now. It was later used to settle quarrels over land.',
     sources: [
       { label: 'Lumen Learning: feudalism', url: 'https://courses.lumenlearning.com/atd-herkimer-westerncivilization/chapter/feudalism/' },
@@ -131,14 +136,14 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Guilds: {
     title: 'History of Guilds', place: 'Paris', period: '1200s',
-    summary: 'A guild was a group of people in one craft who agreed on rules for it. In the 1260s Étienne Boileau, the king’s chief officer in Paris, had the rules of more than 100 trades written in one book. Young people learned as apprentices, then worked for wages, and some became masters with their own workshop. An apprentice rope maker served 4 years, a jeweller 10 and a maker of coral beads 12. Many crafts, such as weaving and lock making, were forbidden at night because the light was too poor for good work.',
+    summary: 'A guild was a group of people in one craft who agreed on rules for it. In the 1200s Étienne Boileau, the king’s chief officer in Paris, had the rules of more than 100 trades written in one book. Young people learned as apprentices, then worked for wages, and some became masters with their own workshop. An apprentice rope maker served 4 years, a jeweller 10 and a maker of coral beads 12. Many crafts, such as weaving and lock making, were forbidden at night because the light was too poor for good work.',
     sources: [
       { label: 'Project Gutenberg: Craft-guilds of the thirteenth century in Paris', url: 'https://www.gutenberg.org/cache/epub/78623/pg78623-images.html' },
       { label: 'Medievalists.net: how medieval craft guilds worked', url: 'https://www.medievalists.net/2026/05/how-medieval-craft-guilds-worked/' },
     ],
   },
   Chivalry: {
-    title: 'History of Chivalry', place: 'Western Europe', period: '1000s to 1400s',
+    title: 'History of Chivalry', place: 'Western Europe', period: '1000s to 1300s',
     summary: 'Chivalry was the set of ideals that knights were meant to live by. In the 1000s the Church tried to limit private wars by forbidding fighting on certain days. It also asked warriors to swear to protect people who could not defend themselves. Boys of noble families learned to ride, fight and behave well at a lord’s court, and could become knights at about 21. In 1348 King Edward III of England founded the Order of the Garter, inspired by King Arthur’s Round Table. It still has the ruler, the heir and 24 companions.',
     sources: [
       { label: 'Catholic Encyclopedia: chivalry', url: 'https://www.newadvent.org/cathen/03691a.htm' },
@@ -150,7 +155,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Education: {
     title: 'History of Education', place: 'Bologna, Italy', period: 'From about 1088',
-    summary: 'The University of Bologna is often called the oldest in the Western world. Its founding is traditionally dated to 1088. Students started it: they formed groups, decided what should be taught and paid the teachers themselves. Many came from abroad to study law. In the 1150s Emperor Frederick I gave travelling students his protection. By the 1200s they had two large associations, one for Italians and one for foreigners. Each was called a universitas, and each elected its own head from among the students.',
+    summary: 'The University of Bologna is often called the oldest in the Western world. Its founding is traditionally dated to 1088. Students started it: they formed groups, decided what should be taught and paid the teachers themselves. Many came from abroad to study law. In the 1150s Emperor Frederick I gave travelling students his protection. Later they had two large associations, one for Italians from outside Bologna and one for foreigners. Each was called a universitas, and each elected its own head from among the students.',
     sources: [
       { label: 'University of Bologna: how the university began', url: 'https://www.unibo.it/en/university/who-we-are/our-history/nine-centuries-of-history/the-birth-of-the-studium-and-the-commune' },
       { label: 'University of Bologna: the students’ universities', url: 'https://www.unibo.it/en/university/who-we-are/our-history/nine-centuries-of-history/the-students2019-universities' },
@@ -159,7 +164,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   CropRotation: {
     title: 'History of Crop Rotation', place: 'Northern Europe', period: 'From the 800s',
-    summary: 'Land loses its strength if it grows the same crop every year. Farmers once left half of it empty each year to recover. From about the 800s, some in northern Europe divided their land into three fields instead. One grew wheat or rye, sown in autumn. The second grew oats, barley, peas or beans, sown in spring. The third rested, and each year the fields changed places. Now only a third of the land lay empty. The oats also fed horses, which could plough faster than oxen. The change took about two centuries to spread, because whole villages had to agree.',
+    summary: 'Land loses its strength if it grows the same crop every year. Farmers once left half of it empty each year to recover. From about the 800s, some in northern Europe divided their land into three fields instead. One grew wheat or rye, sown in autumn. The second grew oats, barley, peas or beans, sown in spring. The third rested. Each year farmers changed which field they planted and which they left to rest. Now only a third of the land lay empty. The oats also fed horses, which could plough faster than oxen. The change took about two centuries to spread, because whole villages had to agree.',
     sources: [
       { label: 'University of Houston: three-field rotation', url: 'https://engines.egr.uh.edu/episode/1318' },
       { label: 'Science Insights: the three-field system', url: 'https://scienceinsights.org/what-is-the-three-field-system-of-farming/' },
@@ -168,17 +173,17 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
 };
 
-/** What a technology gives, for its article: the units and buildings it unlocks, then its own rule lines (`techCardEffectsFor`)
- * and the resources it shows. Before a game there is no people: Athens has the standard lines. */
-export function techInGame(tech: TechId, faction: Faction | undefined, industry: boolean): string {
+/** What a technology gives, for its article: what it unlocks for this people (the game's own list, `unlocks`),
+ * then its rule lines (`techCardEffectsFor`) and the resources it shows. Before a game there is no list and no people: Athens has the standard ones. */
+export function techInGame(tech: TechId, faction: Faction | undefined, industry: boolean, unlocks?: readonly TechUnlock[]): string {
   const people = faction ?? 'Athens';
   if (!techHasBenefit(people, tech, industry)) return 'Your empire has no use for it, so you never research it.';
-  const items: ProductionItem[] = [
+  const names = unlocks?.filter((unlock) => unlock.tech === tech).map((unlock) => unlock.name) ?? [
     ...BUILDING_KINDS.filter((building) => buildingRequires(building, industry) === tech).map((building) => ({ kind: 'Building', building }) as const),
     ...UNIT_KINDS.filter((unit) => unitRequires(unit, industry) === tech).map((unit) => ({ kind: 'Unit', unit }) as const),
-  ].filter((item) => availableToPlayer(people, item, industry));
+  ].filter((item) => availableToPlayer(people, item, industry)).map((item) => itemName(item, faction));
   return [
-    ...(items.length ? [`Unlocks ${andList(items.map((item) => itemName(item, faction)))}`] : []),
+    ...(names.length ? [`Unlocks ${andList(names)}`] : []),
     ...techCardEffectsFor(people, tech, industry),
     ...revealedByTech(tech, industry).map((resource) => `Reveals ${resource} on the map`),
   ].map((line) => `${line}.`).join(' ');
