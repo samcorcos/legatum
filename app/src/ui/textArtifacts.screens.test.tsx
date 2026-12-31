@@ -48,6 +48,8 @@ it('the diplomacy panel reads cleanly with offers pending, at war, and with an A
   hits.push(...audit('diplomacy empire row'));
   show(client.view(0), { diplomacyTakeover: { mode: 'offer', id: 1 } });
   hits.push(...audit('an offer to answer'));
+  act(() => container.querySelector<HTMLButtonElement>('[data-testid=answer-change]')!.click());
+  hits.push(...audit('an offer whose terms can change'));
   act(() => container.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
   hits.push(...audit('a counter-offer'));
   act(() => useGame.setState({ diplomacyTakeover: null }));
