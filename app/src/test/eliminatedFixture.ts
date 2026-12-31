@@ -1,6 +1,6 @@
 import { fromOffset, within } from '../hex';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, meetAll, spawnUnit, blankMap } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 
 /** The Athens (team 4) are eliminated; four other rivals live on. */
@@ -27,7 +27,7 @@ export function eliminatedState() {
   ];
   const s = createState(setup);
   s.turn = ELIMINATED_TURN;
-  s.terrain.fill('Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
+  blankMap(s, 'Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
   s.units = []; s.nextUnitId = 0;
   const sites: [number, number, number, string][] = [
     [0, 5, 5, 'Waystation'], [1, 20, 5, 'Oathhold'], [2, 5, 14, 'Harmonia'], [3, 14, 10, 'Glasswell'], [5, 22, 15, 'Thorn'],

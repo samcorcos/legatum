@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { fromOffset, within } from '../src/hex';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
-import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit, blankMap } from '../src/test/fixtureEngine';
 import { seedGame } from './autosave';
 import { expect, test } from './fixtures';
 
@@ -24,7 +24,7 @@ function unmetCitySave() {
   setup.height = 16;
   setup.players = setup.players.slice(0, 2).map((p, id) => ({ ...p, team: id, is_human: id === 0 }));
   const s = createState(setup);
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.owner.fill(-1);
   s.tileCity.fill(-1);
   s.ruin.fill(0);

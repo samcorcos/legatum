@@ -1,6 +1,6 @@
 import { fromOffset, within } from '../hex';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, spawnUnit, blankMap } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { Event, Relation } from '../types';
 
@@ -28,7 +28,7 @@ function alarmState() {
   ];
   const s = createState(setup);
   s.turn = ALARM_TURN;
-  s.terrain.fill('Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
+  blankMap(s, 'Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
   s.units = []; s.nextUnitId = 0;
   const sites: [number, number, number, number, string][] = [
     [0, 0, 8, 8, 'Waystation'], [2, 0, 13, 8, 'Brasslock'], [1, 1, 8, 15, 'Hymnal Reach'],

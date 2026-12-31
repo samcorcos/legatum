@@ -7,7 +7,7 @@ import type { Event, Faction, Hex, Order, PlayerView, UnitKind } from '../types'
 import { fromOffset, neighbors } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, refreshVision, blankMap } from './fixtureEngine';
 import { createState, keepAliveCity, makeStandardSetup, spawnUnit, stateFromCore } from './fixtureEngine';
 import type { MCity, MState, MUnit } from './fixtureState';
 
@@ -23,7 +23,7 @@ function fixture(rival: Faction = 'Switzerland', players = 2) {
   const s = createState(setup);
   for (const relation of s.diplomacy!.relations) relation.state = 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   for (const p of s.players) { p.explored.fill(0); keepAliveCity(s, p.id, at(2 + 6 * p.id, 11)); }
   return s;

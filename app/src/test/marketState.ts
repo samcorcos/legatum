@@ -2,7 +2,7 @@
 import { TECHS } from '../data';
 import { fromOffset, within } from '../hex';
 import type { Faction } from '../types';
-import { connectForTrade, createState, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit } from './fixtureEngine';
+import { connectForTrade, createState, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit, blankMap } from './fixtureEngine';
 import type { MState } from './fixtureState';
 
 export function marketState({ faction = 'Germany', rivalHuman = false, meet = true, techs = TECHS, change }: { faction?: Faction; rivalHuman?: boolean; meet?: boolean; techs?: typeof TECHS; change?: (s: MState) => void } = {}): MState {
@@ -15,7 +15,7 @@ export function marketState({ faction = 'Germany', rivalHuman = false, meet = tr
     ...p, team: id, is_human: id === 0 || rivalHuman, ...(id === 2 ? { faction: 'Sparta' as const, name: 'Leonidas' } : {}),
   }));
   const s = createState(setup);
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.owner.fill(-1);
   s.tileCity.fill(-1);
   s.ruin.fill(0);
