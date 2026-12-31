@@ -1,5 +1,5 @@
 // Bombardment (rules 141): a city at 0 health with nobody inside loses 1 population to each ranged hit,
-// and the last hit destroys it; an empty barbarian camp can be shot for no Gold. Checks the quiet banner
+// but never its last one; an empty barbarian camp can be shot for no Gold. Checks the quiet banner
 // notches, the forecast card, the city card line and the turn report on the real WASM core.
 // BOMBARD_SHOTS=<dir> picks where the screenshots go.
 import type { Page } from '@playwright/test';
@@ -7,7 +7,6 @@ import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
-import { tileIndex } from '../src/hex';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
@@ -50,7 +49,7 @@ async function hoverUntil(page: Page, hex: Hex, testId: string) {
 }
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
-  test(`the forecast says a shot kills population, and the last hit destroys the city, at ${width}x${height}`, async ({ page }) => {
+  test(`the forecast says a shot kills population, but not the last, at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await aim(page, fx.archer);
     await hoverUntil(page, fx.openPos, 'forecast-bombard');
@@ -60,8 +59,11 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
 
     await aim(page, fx.lastArcher);
     await hoverUntil(page, fx.lastPos, 'forecast-bombard');
-    await expect(page.getByTestId('forecast-headline')).toHaveText(/^Destroys /);
-    await page.screenshot({ path: path.join(shots, `forecast-destroys-${width}.png`) });
+    await expect(page.getByTestId('forecast-headline')).toHaveText(/^Can't hurt /);
+    // At the floor of 1 population the card warns, before the order, that the shot does nothing by itself (#4380).
+    await expect(page.getByTestId('forecast-outcome')).toHaveText("Ranged attacks can't kill its last population. Move a melee unit in to take it.");
+    await expect(page.getByTestId('forecast-bombard-note')).toHaveText('The shot does nothing unless an enemy unit moves in.');
+    await page.screenshot({ path: path.join(shots, `forecast-last-${width}.png`) });
 
     await aim(page, fx.campArcher);
     await hoverUntil(page, fx.campAt, 'forecast-bombard');
@@ -121,17 +123,11 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       return v.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r)?.population;
     }, fx.openPos);
     expect(pop).toBe(2);
-    const gone = await page.evaluate((h) => {
+    const last = await page.evaluate((h) => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-      return !v.cities.some((c) => c.pos.q === h.q && c.pos.r === h.r);
+      return v.cities.find((c) => c.pos.q === h.q && c.pos.r === h.r)?.population;
     }, fx.lastPos);
-    expect(gone).toBe(true);
-    // Its land goes with it: no border is left behind for a city that no longer exists.
-    const owner = await page.evaluate((i) => {
-      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-      return v.tiles[i].owner;
-    }, tileIndex(fx.lastPos, fx.fixture.width, fx.fixture.height));
-    expect(owner).toBeNull();
+    expect(last).toBe(1);
     await page.waitForTimeout(6000);
     await page.screenshot({ path: path.join(shots, `after-replay-${width}.png`) });
     await page.screenshot({ path: path.join(shots, `after-turn-${width}.png`) });

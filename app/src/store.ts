@@ -46,6 +46,7 @@ import { warmAirArt } from './unitArt';
 import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
 import { playedBoard, type PlayedBoard } from './map/playedBoard';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
+import { shrunkPurchase } from './market';
 import { buildTracks } from './vp';
 import {
   RemoteClient,
@@ -304,7 +305,8 @@ export interface State {
    * Undo"). Undo restores `before` while the seat's orders are still exactly `after`; any other
    * order edit, a seat change or a new turn clears it.
    */
-  notice: { id: number; text: string; seat: Seat; before: Order[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
+  /** `tone: 'bad'` draws it as a warning. */
+  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
@@ -330,7 +332,8 @@ export interface State {
   reportOpen: boolean;
   /** A player asked for this report while a story card or fight was holding it back. */
   heldReportRequest?: { report: TurnReport; seat: Seat };
-  reportFocus?: EventCategory;
+  /** What the report opens at: a category, or one line of the latest report. */
+  reportFocus?: EventCategory | { line: ReportLine };
   /** Seats that have dismissed the latest report's alarm screen (each local seat sees its own). */
   alarmSeen: Seat[];
   /** Number of this turn's priority-ordered interstitials already dismissed by each local seat. */
@@ -345,7 +348,9 @@ export interface State {
   /** The Cities overview (every city of yours in one table). */
   citiesOpen: boolean;
   citiesTab: 'cities' | 'army';
-  diplomacyTab: 'inbox' | 'trade' | 'relations';
+  diplomacyTab: 'inbox' | 'trade' | 'market' | 'relations';
+  /** What the world market opens on, or null for its first material. */
+  marketDraft: { kind: import('./types').SupplyKind; side?: 'buy' | 'sell'; amount?: number } | null;
   dealsTab: 'treaties' | 'sell' | 'buy';
   /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
   dealsResource: import('./types').Resource | null;
@@ -565,6 +570,8 @@ export interface State {
 }
 
 let focusSeq = 0;
+/** Below zero, apart from `notice.ts`'s own ids. */
+let marketNotice = 0;
 
 function readViews(client: GameClient, humans: number[], firstView?: PlayerView): PlayerView[] {
   return humans.map((p) => p === firstView?.me ? firstView : client.view(p));
@@ -696,6 +703,7 @@ export function resetTransientOverlays(): Partial<State> {
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
     dealsResource: null,
+    marketDraft: null,
     diplomacyOpen: false,
     diplomacyTeam: null,
     diplomacyTakeover: null,
@@ -1594,6 +1602,7 @@ export const useGame = create<State>((set, get) => {
     }
   };
 
+  /** Whether a turn missed while disconnected opens the report: no story card replays it. */
   const hasTeamNews = (lines: ReportLine[], seatView: PlayerView) => {
     const team = seatView.players.filter((p) => p.team === seatView.team).map((p) => p.id);
     return lines.some((l) => l.weight > 0 && l.category !== 'movement' && l.players.some((p) => team.includes(p)));
@@ -1702,7 +1711,7 @@ export const useGame = create<State>((set, get) => {
       return p === prev && n === next && s.seat === seat && s.observer === obs && s.spectator === spec
         && s.eliminationTurns === turnsOut && s.eliminationRanks === ranksOut && s.unitIntros === introsBefore;
     };
-    return { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
+    return { seat, obs, spec, isRemote, seatView, readOnly, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
   };
 
   /** New views after a resolution: report, slide animation, fresh orders. */
@@ -1711,7 +1720,7 @@ export const useGame = create<State>((set, get) => {
     const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result, submitted);
     if (!turn) return;
     trainedThisTurn = null;
-    const { seat, obs, spec, isRemote, seatView, readOnly, lines, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
+    const { seat, obs, spec, isRemote, seatView, readOnly, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
@@ -1737,10 +1746,8 @@ export const useGame = create<State>((set, get) => {
       reportArrow: null,
       fights: plan?.queue ? { turn: result.turn, beats: plan.queue.beats } : null,
       pings: [],
-      // Open the report when something notable happened to this team (in observer/spectator mode keep the spectator's drawer state).
-      reportOpen: readOnly
-        ? get().reportOpen
-        : hasTeamNews(lines[seat] ?? [], seatView),
+      // A turn never opens the report (#4132): This Turn names what is urgent. Someone who only watches keeps their drawer as it was.
+      reportOpen: readOnly && get().reportOpen,
       anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
         ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, before: prev[seat] ?? null, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
@@ -2405,6 +2412,7 @@ export const useGame = create<State>((set, get) => {
     diplomacyTab: 'inbox',
     dealsTab: 'treaties',
     dealsResource: null,
+    marketDraft: null,
     territory: { open: false, claimHover: false },
     improve: { hover: null, pick: null },
     place: null,
@@ -3100,7 +3108,10 @@ export const useGame = create<State>((set, get) => {
         seatErrors.some((err) => changed.includes(err.index)),
         next.length < curOrders.length,
       );
-      set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
+      // Another order can leave a queued market purchase less Gold: say so at once.
+      const shrunk = shrunkPurchase(view, { orders: curOrders, errors: prevSeatErrors }, { orders: next, errors: seatErrors });
+      set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null,
+        notice: shrunk ? { id: --marketNotice, text: shrunk, tone: 'bad', seat, before: curOrders, after: next } : null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };

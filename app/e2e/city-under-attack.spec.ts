@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { endPlanning } from './turnActions';
+import { endPlanning, shownReport } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 
@@ -49,18 +49,6 @@ const cityHex = (page: Page, id: number) => page.evaluate((id) => {
   const s = (window as unknown as GameWindow).legatum.getState();
   return s.views![s.seat].cities.find((c) => c.id === id)!.pos;
 }, id);
-
-async function shownReport(page: Page) {
-  const report = page.getByRole('complementary', { name: 'Turn report' });
-  await expect.poll(async () => {
-    const dismiss = page.getByRole('button', { name: 'Dismiss celebration' });
-    if (await dismiss.first().isVisible()) await dismiss.first().dispatchEvent('click');
-    const open = page.getByTestId('moment-lane').getByRole('button', { name: 'Turn report', exact: true });
-    if (await open.isVisible()) await open.click();
-    return report.isVisible();
-  }).toBe(true);
-  return report;
-}
 
 for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
