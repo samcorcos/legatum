@@ -100,19 +100,26 @@ struct Grows {
     under: usize,
 }
 
-/// The same corner so far out along its normal.
-fn out((mut corner, hold): (Corner, Hold), by: f32) -> (Corner, Hold) {
-    for k in 0..3 {
-        corner.position[k] += by * f32::from(corner.normal[k]) / 127.;
+/// The way out at each place of a mesh: one for all the corners there, or it would open along its edges.
+fn ways(corners: &[(Corner, Hold)]) -> impl Fn(&Corner) -> glam::Vec3 + use<> {
+    let place = |c: &Corner| c.position.map(|v| (v * 1000.).round() as i32);
+    let mut ways: BTreeMap<_, glam::Vec3> = BTreeMap::new();
+    for (corner, _) in corners {
+        let [x, y, z] = [0, 1, 2].map(|k| f32::from(corner.normal[k]) / 127.);
+        *ways.entry(place(corner)).or_default() += glam::vec3(x, y, z);
     }
+    move |c| ways[&place(c)].normalize_or_zero()
+}
+
+/// The same corner moved so far that way.
+fn out((mut corner, hold): (Corner, Hold), way: glam::Vec3, by: f32) -> (Corner, Hold) {
+    corner.position = (glam::Vec3::from(corner.position) + way * by).into();
     (corner, hold)
 }
 
 /// How far it is from a corner straight in to the other side of the mesh.
-fn thick(from: &Corner, corners: &[(Corner, Hold)], sides: &[[u16; 3]]) -> f32 {
+fn thick(from: &Corner, way: glam::Vec3, corners: &[(Corner, Hold)], sides: &[[u16; 3]]) -> f32 {
     let p = glam::Vec3::from(from.position);
-    let [x, y, z] = [0, 1, 2].map(|k| -f32::from(from.normal[k]));
-    let way = glam::vec3(x, y, z).normalize_or_zero();
     let met = |side: &[u16; 3]| {
         let [a, b, c] = side.map(|k| glam::Vec3::from(corners[usize::from(k)].0.position));
         let across = way.cross(c - a);
@@ -134,17 +141,18 @@ fn grow(coarse: &(Vec<(Corner, Hold)>, Vec<[u16; 3]>), triangles: usize, high: f
     };
     let (mut fine, mut sides) = coarse.clone();
     refine(&mut fine, &mut sides, triangles);
+    let way = ways(&fine);
     let mut corners: Vec<_> = (fine.iter())
-        .map(|&c| [out(c, bump(&c.0)), out(c, -0.04)])
+        .map(|&c| [bump(&c.0), -0.04].map(|by| out(c, way(&c.0), by)))
         .collect();
     let first = corners.len();
     corners.extend((coarse.0.iter()).map(|&c| {
         // Its open sky says by its sign that it is the coarser copy's.
         let mut start = c;
         start.0.normal[3] = -start.0.normal[3].max(1);
-        let place = out(c, bump(&c.0));
-        let deep = (high + bump(&c.0)).min(0.4 * thick(&c.0, &fine, &sides));
-        [out(place, -0.04 - deep), start]
+        let (way, bump) = (way(&c.0), bump(&c.0));
+        let deep = (high + bump).min(0.4 * thick(&c.0, -way, &fine, &sides));
+        [out(c, way, bump - 0.04 - deep), start]
     }));
     let under = |side: &[u16; 3]| side.map(|k| u16::try_from(first + usize::from(k)).unwrap());
     sides.extend(coarse.1.iter().map(under));
