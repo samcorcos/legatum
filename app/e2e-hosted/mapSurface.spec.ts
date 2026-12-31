@@ -893,14 +893,15 @@ test.describe('optional Rust map surface', () => {
         const m = (window as unknown as Host).legatumMap, { x, y, zoom } = m.visibleCamera;
         if (m.camera.x !== x || m.camera.y !== y || m.camera.zoom !== zoom) return null;
         const p = m.toScreen(h);
-        const box = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-        return { x: box.left + p.x, y: box.top + p.y };
+        const canvas = document.querySelector('[data-game-map]')!, box = canvas.getBoundingClientRect();
+        const at = { x: box.left + p.x, y: box.top + p.y };
+        // Moving the mouse over the unit panel would cancel the glide that uncovers the city.
+        return document.elementFromPoint(at.x, at.y) === canvas ? at : null;
       }, cityPos);
       let at = { x: 0, y: 0 };
       await expect.poll(async () => {
         const aim = await point();
         if (!aim) return false;
-        // More than 8 pixels of mouse movement also calls off the glide that clears the unit of the panels.
         await page.mouse.move(aim.x + 12, aim.y + 12);
         await page.mouse.move(aim.x, aim.y);
         await page.waitForTimeout(100);
