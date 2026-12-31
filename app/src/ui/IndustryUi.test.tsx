@@ -376,7 +376,7 @@ describe('Industry (Beta) Web UI', () => {
     const view = makeView({ economy: { ...base.economy, gold: 2000 }, cities: [city], stockpiles: [stockRow('Munitions', 10, { income: 2 })] });
     // The build in progress has the 10 Munitions, so a second Musketman can't be bought.
     const buy = purchasePreviews({ kind: 'remote' } as never, city, view, [{ type: 'SetProduction', city: 1, item: musketman }], []);
-    expect(buy.options.get('u:Musketman')?.reason).toBe('Needs 10 Munitions: you have 0 free. +2 a turn, ready in 5 turns.');
+    expect(buy.options.get('u:Musketman')?.reason).toBe('Needs 10 Munitions: you have 0 free. +2\u00a0a\u00a0turn, ready in 5 turns.');
     // The city may still switch it to a Rifleman, which costs the same.
     expect(liveResourceBlocker(view, city, opt(rifleman), pendingSpend(view, [{ type: 'SetProduction', city: 1, item: musketman }]))).toBeNull();
 

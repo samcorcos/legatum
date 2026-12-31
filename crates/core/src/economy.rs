@@ -2225,9 +2225,8 @@ pub fn tech_available(state: &GameState, p: crate::types::PlayerId, tech: TechId
 pub fn settler_scale_count(state: &GameState, owner: crate::types::PlayerId) -> i32 {
     let cities = crate::limited_wars::owned_cities(state, owner).count();
     let settlers = state
-        .units
-        .values()
-        .filter(|u| u.owner == owner && u.kind == UnitKind::Settler)
+        .units_of(owner)
+        .filter(|u| u.kind == UnitKind::Settler)
         .count();
     (cities + settlers).saturating_sub(1) as i32
 }

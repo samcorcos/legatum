@@ -41,30 +41,34 @@ import { clearRetire } from '../goalActions';
 import { isTopRank } from '../rankInsignia';
 import { RankMark } from './RankMark';
 
-/** The Disband tooltip: the Gold a turn the engine says this unit's upkeep frees. */
+/** Disbanding never denies an enemy the kill (core `units::leave_disbanded`). */
+const DISBAND_RULE = 'Disband this unit after this turn’s fighting.';
+/** The Disband tooltip: when it leaves, and the Gold a turn the engine says this unit's upkeep frees. */
 export function disbandTip(saves: number | undefined): string {
-  if (saves === undefined) return 'Remove this unit permanently.';
-  return saves > 0 ? `Remove this unit permanently. Saves ${saves} Gold a turn.` : 'Remove this unit permanently. It costs no upkeep.';
+  if (saves === undefined) return DISBAND_RULE;
+  return saves > 0 ? `${DISBAND_RULE} Saves ${saves} Gold a turn.` : `${DISBAND_RULE} It costs no upkeep.`;
 }
 
 
 export { unitLead, type UnitLead } from './unitCardModel';
 import { useUnitCard } from './unitCardModel';
+import { useBeforeFight } from './beforeFight';
 import { useAdvisorCardOpen } from './advisorModel';
 
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, strength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { quiet: disconnected, mode, observerActive, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, ground, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, strength, teammate, exploring, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
+  const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
   const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, −${loss} for an easier AI (${unit.handicap}% less)` : ''; };
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
-    pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
+    pending={pending?.type} gold={gold} siegeGold={siegeGold} stock={upgradeBalance.stock} siegeStock={siegeBalance.stock} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
   // A Scout leads with it; any other land military unit has it beside Move, never as the primary.
   // A garrison held by the occupation lock is offered no movement orders, and exploring is one (its card leads with the lock).
@@ -111,9 +115,9 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               </div>
             )}
           </div>
-          {mine && unit.military && recordLine(unit.record) && (
+          {mine && unit.military && recordLine(shown.record) && (
             <p className="up-record" data-testid="unit-battle-record">
-              <Tip as="span" content="A unit's third promotion earns a name from this record."><RecordTally record={unit.record} /></Tip>
+              <Tip as="span" content="A unit's third promotion earns a name from this record."><RecordTally record={shown.record} /></Tip>
             </p>
           )}
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''}{coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
@@ -131,8 +135,8 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
       <div className="up-stats">
         <Tip content={ignoresWounds(owner?.faction, unit.kind) ? 'Health. Sparta’s melee units fight at full strength when wounded.' : 'Health. Strength drops by 1 per 10 health lost.'} className="up-stat">
           <span className="lbl">Health</span>
-          <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
-          <b>{unit.hp}</b>
+          <Bar value={shown.hp} max={100} color={healthColor(shown.hp / 100)} className="hp-bar" />
+          <b>{shown.hp}</b>
         </Tip>
         <Tip content={`${movesSentence(moves, unit.max_moves, moveBonus)} ${ignoresRoughTerrain(view, unit) ? 'Hills and Forest cost 1 move (river crossings still add 1)' : 'Forest and hills cost 2'}; a unit can always take one step at full moves.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>

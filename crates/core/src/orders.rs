@@ -132,6 +132,9 @@ pub enum Order {
     FoundCity {
         unit: UnitId,
     },
+    /// A unit on the map fights this turn's combat first and leaves after it if its owner still has
+    /// it (`rules::units::leave_disbanded`). Until then it holds its tile. A plane
+    /// leaves its hangar at once.
     DisbandUnit {
         unit: UnitId,
     },
@@ -274,7 +277,7 @@ pub enum Order {
     },
     /// Give Gold to a living teammate (same team, never yourself), or, with deals on
     /// (`GameSetup::deals`), to any living empire your team has met and is not at War with. It moves after every empire's
-    /// purchases this turn, capped at the Gold the giver has left then, so the teammate can spend
+    /// purchases and this turn's combat, capped at the Gold the giver has left then, so the teammate can spend
     /// it from next turn (`rules::gifts`).
     GiveGold {
         to: PlayerId,

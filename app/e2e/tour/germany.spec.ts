@@ -55,13 +55,8 @@ for (const size of SIZES) test.describe(`germany ${size.name}`, () => {
     await expect(card.locator('.prod-effect')).toContainText('−1');
     await park(page);
     await shot(page, size, 'g03-ruhr-foundry-build-card');
-    const more = card.getByRole('button', { name: /More/ }).first();
-    if (await more.count()) {
-      await more.click();
-      await card.scrollIntoViewIfNeeded();
-      await park(page);
-      await shot(page, size, 'g04-ruhr-foundry-build-card-more');
-    }
+    await card.locator('.tip-info').click();
+    await shot(page, size, 'g04-ruhr-foundry-build-card-details');
     // The Iron deposit's tile card.
     await page.keyboard.press('Escape');
     const pt = await hexPoint(page, g.iron);

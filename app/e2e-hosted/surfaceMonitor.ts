@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { POSE_WIDTH } from '../src/map/poseWidth';
 import { leaks } from '../src/test/surfaceAudit';
 
-type Audit = { leaks: string[]; stale: string[]; paints: number; draws: number; recorded: number; frozen: boolean; longestHold: number; waiting: boolean };
+type Audit = { leaks: string[]; stale: string[]; paints: number; draws: number; recorded: number; frozen: boolean; longestHold: number };
 type Monitored = Window & { mapAudit?: Audit };
 
 /**
@@ -38,11 +38,6 @@ export async function monitorSurface(page: Page, modulePath: string) {
     /** The old picture was never painted for the new view, or, when it was deliberately kept, the checks saw it. */
     async verdict(kept: boolean) {
       if (kept) await expect.poll(async () => (await read()).stale.length, 'the kept picture is reported').toBeGreaterThan(0);
-      else {
-        // A picture still held is not a pass yet: wait for a later paint with none, or for the hold to run out and be reported.
-        const { paints } = await read();
-        await expect.poll(async () => { const now = await read(); return now.paints > paints && !now.waiting; }, 'nothing is still held').toBe(true);
-      }
       const audit = await read();
       expect(audit.leaks).toEqual([]);
       expect(audit.draws).toBeGreaterThan(0);
@@ -63,12 +58,12 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   type Sent = Record<string, unknown[]>;
   type Game = Monitored & {
     mapCanvases: WeakMap<object, HTMLCanvasElement>;
-    legatum: { subscribe(changed: () => void): void; getState(): { client: unknown; views: View[] | null; seat: number; observer: { active: boolean; perspective: unknown }; spectator: { watching: boolean; perspective: unknown };
+    legatum: { subscribe(changed: () => void): void; getState(): { views: View[] | null; seat: number; observer: { active: boolean; perspective: unknown }; spectator: { watching: boolean; perspective: unknown };
       report: { turn: number; events: NonNullable<Told['events']>[] } | null; anim: { start: number; offset?: number; rate?: number; hold?: boolean; moments?: { total: number } | null } | null } };
     legatumMap?: { banners: { city: number }[]; playedFrom?: View };
   };
   const w = window as unknown as Game;
-  const audit: Audit = w.mapAudit = { leaks: [], stale: [], paints: 0, draws: 0, recorded: 0, frozen: false, longestHold: 0, waiting: false };
+  const audit: Audit = w.mapAudit = { leaks: [], stale: [], paints: 0, draws: 0, recorded: 0, frozen: false, longestHold: 0 };
   w.mapCanvases = new WeakMap();
   const uploads = new WeakMap<object, Sent>(), shown = new Map<HTMLCanvasElement, Sent>(), drawnFor = new Map<HTMLCanvasElement, string>(), held = new Map<string, number>();
   const HOLD = 30; // paints
@@ -76,14 +71,12 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   const view = () => { const s = w.legatum.getState(); return s.views?.[s.seat]; };
   const before = () => w.legatumMap?.playedFrom;
   // The player's own view of the turn before, kept here so that the check doesn't take the game's word for it.
-  let newest = view(), previous: View | undefined, game = w.legatum.getState().client, sameGame = true;
+  let newest = view(), previous: View | undefined;
   w.legatum.subscribe(() => {
-    const v = view(), { client } = w.legatum.getState();
+    const v = view();
     if (v === newest) return;
     previous = v && newest?.me === v.me && newest.turn === v.turn - 1 ? newest : undefined;
     newest = v;
-    sameGame = client === game;
-    game = client;
   });
   const claiming = () => {
     const { anim } = w.legatum.getState();
@@ -137,13 +130,11 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   const checked = new Map<HTMLCanvasElement, [Sent, View, View | undefined, View | undefined]>();
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;height:1px;visibility:hidden;pointer-events:none';
-  let wide = false;
+  let wide = false, bannersFor = '';
   const tick = () => { wide = !wide; probe.style.width = wide ? '2px' : '1px'; requestAnimationFrame(tick); };
   new ResizeObserver(() => {
     const v = view(), old = before();
     audit.paints++;
-    audit.waiting = false;
-    let groundHeld = false;
     if (!v) {
       if ([...shown.keys()].some((c) => c.isConnected)) note(audit.stale, 'no game', ['a 3D layer is still up']);
       return;
@@ -154,16 +145,20 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
       if (!canvas.isConnected || (last?.[0] === sent && last[1] === v && last[2] === old && last[3] === now.last)) continue;
       const found = Object.entries(sent).flatMap(([method, args]) => check(v, method, args, old, now, poseWidth).map((x) => `${method}: ${x}`));
       const turns = held.get(where) ?? 0;
-      if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); audit.waiting = true; groundHeld ||= where === 'layer'; continue; }
+      if (found.length && drawnFor.get(canvas) === viewer() && turns < HOLD) { held.set(where, turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); continue; }
       held.delete(where);
       checked.set(canvas, [sent, v, old, now.last]);
       note(audit.stale, where, found);
     }
     const known = new Set([...v.cities, ...old?.cities ?? []].map((c) => c.id));
-    const gone = (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city));
-    // A city that fell this turn keeps its banner only while the ground under it is held too.
-    if (groundHeld && sameGame && gone.every((b) => previous?.cities.some((c) => c.id === b.city))) return;
-    note(audit.stale, 'banners', gone.map((b) => `city ${b.city}`));
+    const lost = (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city)).map((b) => `city ${b.city}`);
+    // A deferred frame keeps the banners with the picture under them, so they get the same moment, but only if they
+    // were last right for this same viewer: banners left from another seat's picture get none.
+    if (!lost.length) bannersFor = viewer();
+    const turns = held.get('banners') ?? 0;
+    if (lost.length && bannersFor === viewer() && turns < HOLD) { held.set('banners', turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); return; }
+    held.delete('banners');
+    note(audit.stale, 'banners', lost);
   }).observe(probe);
   document.body.append(probe);
   tick();

@@ -1,7 +1,7 @@
 import { fromOffset, within } from '../hex';
 import { coreFixture } from './coreFixture';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, meetAll, refreshVision } from './fixtureEngine';
 
 /**
  * The real AI declares war on the human (playtest 6: Sparta's war went unnoticed). An
@@ -43,6 +43,7 @@ function warDeclaredState({ teammate = false } = {}) {
   spawnUnit(s, 0, 'Scout', fromOffset(5, 4), false);
   if (teammate) spawnUnit(s, 1, 'Scout', fromOffset(14, 13), false);
   refreshVision(s);
+  meetAll(s); // the armies are in sight of each other: an AI declares War only on an empire it has met
   return s;
 }
 
