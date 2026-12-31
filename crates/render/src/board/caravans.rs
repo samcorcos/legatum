@@ -813,6 +813,14 @@ impl Caravans {
                     lane = lane.max(LANE[0] + near * (wide + extra));
                 }
             }
+            // Beside one that waits there is no room to make way.
+            let beside = |o: &Walker| {
+                let room = half + self.routes[o.route].kind().2 + speed;
+                o.waits && along(o.ahead, w.ahead) > 0. && apart(o.at, w.at) < room
+            };
+            if before.iter().any(beside) {
+                lane = LANE[0];
+            }
             lane = lane.min(self.ways[w.route].room(w.gone, half));
             // It stops once it is at the side.
             let pace = f32::from(!(w.waits && w.lane == SIDE));
@@ -1466,7 +1474,11 @@ mod tests {
     fn others_pass_those_who_wait() {
         for era in [0, 3, 6, 8] {
             let mut c = Caravans::default();
-            let routes = vec![route(0, 5, 12, era), route(0, 3, 12, era)];
+            let routes = vec![
+                route(0, 5, 12, era),
+                route(0, 3, 12, era),
+                route(3, 0, 12, era),
+            ];
             let all = [PAIR[0], (3, 20.), PAIR[1]];
             c.set(routes.clone(), none());
             c.lay(spoke, towns(&all), |_| true);
