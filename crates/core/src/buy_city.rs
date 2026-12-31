@@ -74,7 +74,7 @@ use crate::events::Event;
 use crate::experiments::FactionRule;
 use crate::hex::Hex;
 use crate::orders::{Order, OrderError};
-use crate::position::Position;
+use crate::position::Standing;
 use crate::state::{City, GameState};
 use crate::types::*;
 use crate::view::CityView;
@@ -154,9 +154,10 @@ pub struct CapitalFallView {
     /// (`limited_wars::fall_forecast`). 0 for Byzantium's own team, or while the capital is unseen.
     #[serde(default, skip_serializing_if = "crate::orders::is_zero")]
     pub conquests: i32,
-    /// Where the fall leaves the viewer's team, which weighs them. None with no `conquests`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub position: Option<Position>,
+    /// Every empire the viewer's team knows as the fall leaves it, which weighs them with whatever
+    /// else the team gains that turn. Empty with no `conquests`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub standings: Vec<Standing>,
     /// The teams the viewer can tell could then unite against it, as
     /// `limited_wars::WarFront::joiners`. Empty with no `conquests`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1053,9 +1054,9 @@ pub fn capital_views(state: &GameState, me: PlayerId, known: &[CityView]) -> Vec
                 unseen: (state.cities_of(p.id).count() - held().count()) as i32,
                 camps: crate::rules::barbarians::on(state),
                 conquests: cost.as_ref().map_or(0, |c| c.points),
-                position: cost.as_ref().map(|c| c.position),
                 others: cost.as_ref().is_some_and(|c| c.others),
-                joiners: cost.map_or(Vec::new(), |c| c.joiners),
+                joiners: cost.as_ref().map_or(Vec::new(), |c| c.joiners.clone()),
+                standings: cost.map_or(Vec::new(), |c| c.standings),
             }
         })
         .collect()

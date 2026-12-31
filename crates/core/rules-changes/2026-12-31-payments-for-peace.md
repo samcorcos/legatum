@@ -12,7 +12,7 @@ Conquest points are kept in hundredths: a city brings 400, an original capital o
 800, a payment 100 or 200, and the line is 1,200. All that a team gains in one turn is weighed once by
 its Power, army and city count beside the average team it knows, from 25% to 150%, and stored as one
 `Conquest` with its weight. The cities kept as Constantinople falls count the same way
-(`LimitedWars::annexed`, `CapitalFallView::position`). A save from before counts its old points on the old scale, so it is
+(`LimitedWars::annexed`, `CapitalFallView::standings`). A save from before counts its old points on the old scale, so it is
 refused like any other rules change.
 
 What a Peace pays an empire at a turn's end funds none of its own payments or deals of that turn, and

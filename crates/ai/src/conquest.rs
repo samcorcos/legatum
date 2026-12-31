@@ -576,7 +576,7 @@ mod tests {
                 unseen: 0,
                 camps: true,
                 conquests: 0,
-                position: None,
+                standings: Vec::new(),
                 joiners: Vec::new(),
                 others: false,
             }];

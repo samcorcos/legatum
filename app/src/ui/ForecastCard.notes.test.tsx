@@ -86,7 +86,7 @@ const scenes: Record<string, (mine?: Faction) => Promise<Scene>> = {
   async constantinople() {
     const s = await scenes.lastCityCapture!(), id = s.v.cities.find((c) => c.name === 'Geneva')!.id;
     s.v.diplomacy.limited = { target: 1200, first_target: null, conquests: [], wars: [] } as never;
-    s.v.byzantine_capitals = [{ player: 2, capital: id, towns: 4, unseen: 1, camps: true, conquests: 1600, position: { power: 100, army: 100, cities: 100, average: 100, weight: 100 }, joiners: [1] }];
+    s.v.byzantine_capitals = [{ player: 2, capital: id, towns: 4, unseen: 1, camps: true, conquests: 1600, joiners: [1] }];
     return s;
   },
   async spearOnRider() {

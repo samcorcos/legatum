@@ -1549,8 +1549,8 @@ export interface CapitalFallView {
   camps?: boolean;
   /** The usual conquest points, in hundredths, for your team if it takes the capital now, the cities it occupies included. Absent for none. */
   conquests?: number;
-  /** Where the fall leaves your team, which weighs them. Absent with no `conquests`. */
-  position?: Position;
+  /** Every empire you know as the fall leaves it, which weighs them with your other gains that turn. Absent with no `conquests`. */
+  standings?: Standing[];
   /** The teams you can tell could then unite against you. Absent for none. */
   joiners?: TeamId[];
   /** Others may be in reach too: it depends on cities you have not seen. Absent when not. */

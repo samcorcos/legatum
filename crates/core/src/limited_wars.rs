@@ -21,7 +21,7 @@ use crate::concessions::{self, Books, Concession};
 use crate::diplomacy::{DiplomacyState, PeaceProposal, TreatyKind, pair};
 use crate::events::Event;
 use crate::hex::Hex;
-use crate::position::{self, Forecast, Position, Standing};
+use crate::position::{self, Forecast, Standing};
 use crate::state::{City, GameState};
 use crate::types::{CityId, PlayerId, TeamId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -1355,9 +1355,10 @@ pub struct ClaimView {
 /// What taking a Byzantium's capital this turn would count against the viewer's team
 /// (`fall_forecast`).
 pub(crate) struct FallForecast {
-    /// The usual points of the cities it gets, and where that leaves it.
+    /// The usual points of the cities it gets.
     pub points: i32,
-    pub position: Position,
+    /// Every empire it knows, once Byzantium is gone and each city is where the fall leaves it.
+    pub standings: Vec<Standing>,
     pub joiners: Vec<TeamId>,
     /// Teams missing from `joiners` may be in reach, by cities the viewer has not seen.
     pub others: bool,
@@ -1444,7 +1445,7 @@ pub(crate) fn fall_forecast(
     };
     let mut out = FallForecast {
         points,
-        position: position::position(&rows, team),
+        standings: rows,
         joiners: Vec::new(),
         others: false,
     };

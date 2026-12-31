@@ -189,7 +189,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
           players: v.players.map((p) => (p.id === owner ? { ...p, faction: 'Byzantium' as const } : p)),
           cities: v.cities.map((x) => (x.id === city ? { ...x, name: 'Constantinople', is_capital: true, original_capital: true } : x)),
           diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited, target: 1200, conquests: [] } as never },
-          byzantine_capitals: [{ player: owner, capital: city, towns: 4, unseen: 2, camps: true, conquests: 1600, position: { power: 100, army: 100, cities: 100, average: 100, weight: 100 }, joiners, others: true }],
+          byzantine_capitals: [{ player: owner, capital: city, towns: 4, unseen: 2, camps: true, conquests: 1600, joiners, others: true }],
         };
       }) });
       s.select({ kind: 'unit', id }, true);
@@ -289,7 +289,7 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
               cities: [...v.cities.filter((x) => x.id < 900).map((x) => (x === city ? { ...x, name: 'Constantinople' } : x)), held(900, v.me), held(901, 20)],
               diplomacy: { ...v.diplomacy, met: [...(v.diplomacy.met ?? []).filter((t) => t < 20), ...joiners.map((p) => p.team)],
                 relations: [...v.diplomacy.relations.filter((r) => r.b < 20), ...joiners.map((p, n) => ({ ...v.diplomacy.relations[0]!, a: v.team, b: p.team, state: 'Peace' as const, guarantee_until: n < truces ? 15 : 0 }))] },
-              byzantine_capitals: [{ player: city.owner, capital: city.id, towns: 4, unseen: 2, camps: true, conquests: 1200, position: { power: 100, army: 100, cities: 100, average: 100, weight: 100 }, joiners: joiners.map((p) => p.team), others }],
+              byzantine_capitals: [{ player: city.owner, capital: city.id, towns: 4, unseen: 2, camps: true, conquests: 1200, joiners: joiners.map((p) => p.team), others }],
             };
           }) });
         }, { pos: c.pos, truces, others });

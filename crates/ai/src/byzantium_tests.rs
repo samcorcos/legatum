@@ -4,7 +4,9 @@ use crate::scripted::Planner;
 use legatum_core::buy_city::{CapitalFallView, CityBuyView};
 use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
 use legatum_core::view::PlayerView;
-use legatum_core::{Breakdown, CityId, Faction, Order, PlayerId, ProductionItem, UnitId, UnitKind};
+use legatum_core::{
+    Breakdown, CityId, Faction, Order, PlayerId, ProductionItem, TeamId, UnitId, UnitKind,
+};
 
 fn peace(v: &mut PlayerView, a: PlayerId, b: PlayerId) {
     v.diplomacy.legacy = false;
@@ -177,7 +179,7 @@ fn empire(n: u32) -> PlayerView {
         unseen: 0,
         camps: true,
         conquests: 0,
-        position: None,
+        standings: Vec::new(),
         joiners: Vec::new(),
         others: false,
     }];
@@ -277,7 +279,7 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
             unseen: 0,
             camps: true,
             conquests: 0,
-            position: None,
+            standings: Vec::new(),
             joiners: Vec::new(),
             others: false,
         }];
@@ -309,7 +311,6 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
     let cost = |v: &PlayerView| planner(v).byz_conquest_cost(&v.cities[1]);
     assert_eq!(cost(&v), 0, "no points, no cost");
     v.byzantine_capitals[0].conquests = 800;
-    v.byzantine_capitals[0].position = Some(legatum_core::position::position(&[], v.team));
     assert_eq!(cost(&v), 0, "under the line");
     v.byzantine_capitals[0].conquests = 2000;
     v.byzantine_capitals[0].joiners = vec![v.team_of(PlayerId(2))];
@@ -319,6 +320,106 @@ fn rivals_want_the_byzantine_towns_before_the_capital() {
     let strong = cost(&v);
     assert!(strong >= alone, "{strong} {alone}");
     assert_eq!(strong, crate::production::city_keep_value(&v.cities[1]));
+}
+
+/// The game weighs all we gain in a turn once: a Peace due the turn Constantinople falls can take us
+/// over the coalition's line, though neither does alone.
+#[test]
+fn the_fall_is_weighed_with_a_peace_due_the_same_turn() {
+    use legatum_core::limited_wars::{ClaimView, LimitedWarsView, WarFront, Weariness};
+    use legatum_core::position::Standing;
+    let (c, d, byz) = (PlayerId(1), PlayerId(2), PlayerId(3));
+    let mut v = ViewBuilder::new(40, 24)
+        .city(1, ME, off(4, 4), 3)
+        .city(20, ME, off(10, 4), 3)
+        .city(30, byz, off(20, 4), 3)
+        .city(40, d, off(12, 8), 3)
+        .build();
+    v.players[3].faction = Faction::Byzantium;
+    for (i, p) in v.players.iter_mut().enumerate() {
+        p.team = TeamId(i as u8);
+    }
+    v.cities[1].occupied_from = Some(c);
+    v.diplomacy.legacy = false;
+    set_armies(&mut v, &[(ME, 100), (c, 100), (d, 100), (byz, 100)]);
+    let rows = |cities: &[(PlayerId, i32)]| -> Vec<Standing> {
+        let row = |(player, cities): &(PlayerId, i32)| Standing {
+            player: *player,
+            team: v.team_of(*player),
+            power: 100,
+            army: 100,
+            cities: *cities,
+        };
+        cities.iter().map(row).collect()
+    };
+    let (known, fallen) = (
+        rows(&[(ME, 2), (byz, 1), (c, 3), (d, 4)]),
+        rows(&[(ME, 3), (c, 3), (d, 4)]),
+    );
+    let joiners = vec![v.team_of(d)];
+    let front = WarFront {
+        enemy: v.team_of(c),
+        mine: Weariness::default(),
+        theirs: Weariness::default(),
+        ends_turn: Some(v.turn),
+        due_turn: None,
+        waits: false,
+        at_deadline: Some([0, 0]),
+        cities: vec![ClaimView {
+            city: CityId(20),
+            name: "Bern".into(),
+            legal: c,
+            holder: ME,
+            points: 400,
+            kept: true,
+            waived: false,
+        }],
+        impose: false,
+        imposed_on: false,
+        last_cities: Vec::new(),
+        payments: Vec::new(),
+        joiners: joiners.clone(),
+        enemy_joiners: Vec::new(),
+    };
+    v.diplomacy.limited = Some(LimitedWarsView {
+        standings: known,
+        conquests: Vec::new(),
+        target: 1200,
+        memory: 20,
+        first_target: None,
+        wars: vec![front],
+        gold_percent: 0,
+    });
+    v.byzantine_capitals = vec![CapitalFallView {
+        player: byz,
+        capital: Some(CityId(30)),
+        towns: 0,
+        unseen: 0,
+        camps: true,
+        conquests: 800,
+        standings: fallen,
+        joiners,
+        others: false,
+    }];
+    let points = |v: &PlayerView| {
+        let enemy = v.team_of(byz);
+        planner(v).points_with_fall(&v.byzantine_capitals[0], enemy)
+    };
+    let cost = |v: &PlayerView| planner(v).byz_conquest_cost(&v.cities[2]);
+    // 4 points at 106%, or all 12 at 106%: over the line of 12.
+    assert_eq!(points(&v), [424, 1272]);
+    assert!(cost(&v) > 0);
+    // A Peace that comes a turn later is weighed by itself: 8 at 92%, then 4 at 106%.
+    let wars = |v: &mut PlayerView, end| {
+        v.diplomacy.limited.as_mut().unwrap().wars[0].ends_turn = end;
+    };
+    let later = v.turn + 1;
+    wars(&mut v, Some(later));
+    assert_eq!(points(&v), [424, 736 + 424]);
+    assert_eq!(cost(&v), 0, "under the line");
+    // A city that burns down this turn counts now, whenever its War ends, and nobody has it after.
+    (v.cities[1].population, v.cities[1].razing) = (1, true);
+    assert_eq!(points(&v), [368, 1200]);
 }
 
 #[test]
@@ -529,7 +630,7 @@ fn hard_byzantium_capital_guard_does_not_reward_delay_and_respects_hangar_cap() 
         unseen: 0,
         camps: true,
         conquests: 0,
-        position: None,
+        standings: Vec::new(),
         joiners: Vec::new(),
         others: false,
     }];
@@ -654,7 +755,7 @@ fn hard_byzantium_capital_recall_counts_new_reinforcements_once_and_guard_replac
         unseen: 0,
         camps: true,
         conquests: 0,
-        position: None,
+        standings: Vec::new(),
         joiners: Vec::new(),
         others: false,
     }];
@@ -769,7 +870,7 @@ fn hard_byzantium_outer_city_garrison_stays_when_barbarian_raider_is_nearby() {
         unseen: 0,
         camps: true,
         conquests: 0,
-        position: None,
+        standings: Vec::new(),
         joiners: Vec::new(),
         others: false,
     }];
@@ -819,7 +920,7 @@ fn hard_byzantium_rally_and_guard_skip_occupation_locked_garrison_in_full_orders
         unseen: 0,
         camps: true,
         conquests: 0,
-        position: None,
+        standings: Vec::new(),
         joiners: Vec::new(),
         others: false,
     }];
