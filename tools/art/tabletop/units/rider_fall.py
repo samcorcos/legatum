@@ -7,7 +7,7 @@ import riding as R
 
 UP = np.array([0, 0, 1.])
 POLES = {'horseman': ((-.5, -.5, -1), (.55, -.5, -1)), 'cataphract': ((-.6, -.7, -1), (.8, -.5, -1)), 'rider': ((-.7, -.8, -1), (.75, -.8, -.9)),
-         'cuirassier': ((-.6, -.7, -1), (.8, -.5, -1)), 'keshig': ((-.6, -.7, -1), (.8, -.5, -1))}
+         'cavalry': ((-.6, -.7, -1), (.8, -.5, -1)), 'cuirassier': ((-.6, -.7, -1), (.8, -.5, -1)), 'keshig': ((-.6, -.7, -1), (.8, -.5, -1))}
 
 
 def norm(v):
@@ -29,8 +29,8 @@ SIDES = {'fl': (3.9, 3.8, 3.8), 'fr': (-3.5, -3.5, -3.5), 'hl': (3.9, 3.9, 4.), 
 
 
 # Where each hoof comes to lie, from its place on the trunk, and how far it is tipped back. Bent legs lie close to the belly: straight ones stood
-# up from it to the player's eye. The Cataphract and the Knight still have the straight ones, and so has
-# the Horseman's horse in `fall-up-left`, the one of his three falls that plays when he faces up and to the left.
+# up from it to the player's eye. The Cataphract and the Knight still have the straight ones, and so have
+# the falls that play when a rider faces up the screen: the Horseman's `fall-up-left` and the Cavalry's `fall-up`.
 STRAIGHT = {'fl': ((0, 1.8, 3.6), 74), 'fr': ((0, 3.2, 1.4), 26), 'hl': ((0, 2.4, 2.0), 22), 'hr': ((0, -.8, 1.4), 28)}
 BENT = {'fl': ((-7, -1.5, -1.5), 74), 'fr': ((-4.5, 3.2, 1.4), 40), 'hl': ((-6, 3.5, -2.0), 40), 'hr': ((-4, -.8, 1.4), 34)}
 FOLDS = 'cuirassier', 'keshig'
@@ -164,15 +164,39 @@ LIMP = {
     'r.elbow': ((.24, (-.81, -.51, -.72)), (.44, (-.926, -.376, -.754)), (.73, (-.77, -.48, -.76))),
     'l.elbow': ((.31, (1.22, -.02, -1.13)), (.47, (1.006, -.691, -.122)), (.73, (1, -.6, .3))),
 }
+# ACROSS begins
+# For when he faces up the screen (`fall-up`): to the same side, but he comes down flat on that side, his legs together, straight out from his horse. With
+# FALLEN his length runs up the screen there, and he seems to stand or to crouch. The first keys are the same. Found and checked as FALLEN was, on the Cavalry.
+ACROSS = {
+    'path': ((0, (0, 0, 0)), (.12, (0, .1, -.3)), (.22, (-1.4, 1.4, -.9)), (.32, (-3.8, 4.9, -2.6)), (.41, (-12.01, 5.8, -6.77)), (.5, (-20.45, 5.06, -12.19)), (.58, (-22.84, 4.63, -21.28)), (.64, (-24.31, 7.73, -23.82))),
+    'turn': ((0, (0, 0, 0)), (.12, (3, 0, 0)), (.22, (-6.2, -7.8, 5.1)), (.32, (-20.8, -18.7, 17.2)), (.41, (-19.38, -38.08, 8.18)), (.5, (-34.48, -73.03, 13.81)), (.58, (-59.78, -81.03, 52.28)), (.64, (-40.86, -93.84, 37.48))),
+    'chest': ((0, (0, 0, 0)), (.12, (-5, 0, 0)), (.24, (-5.9, -8.9, 1.5)), (.35, (-7.5, -3.4, 2.6)), (.41, (-4.93, -2.83, 4.89)), (.5, (-1.25, -2.01, 8.17)), (.58, (1.66, -1.36, 10.76)), (.64, (2.91, -1.08, 11.87))),
+    'head': ((0, (0, 0, 0)), (.12, (6, 0, 0)), (.24, (-5.2, -.5, .5)), (.35, (11, 1.5, 2.2)), (.41, (7.25, 1.07, 1.56)), (.5, (1.89, .46, .64)), (.58, (-2.34, -.02, -.09)), (.64, (-4.16, -.23, -.4))),
+    'l.thigh': ((0, (0, 0, 0)), (.12, (2, 0, 0)), (.24, (-.1, -9.5, 4.5)), (.35, (32.2, -16.8, -23.8)), (.41, (16.13, -45.64, -22.88)), (.5, (8.46, 19.75, 49.15)), (.58, (-20.81, 91.3, 39.87)), (.64, (-19.92, 56, 59.86))),
+    'r.thigh': ((0, (0, 0, 0)), (.12, (2, 0, 0)), (.24, (3.2, 5.2, 3.3)), (.35, (-10.4, 20.2, 5.9)), (.41, (-3.47, 16.68, -.2)), (.5, (-7.94, -15.67, -39.39)), (.58, (-12.42, -62.35, -32.94)), (.64, (-20.65, -20.98, -42.18))),
+    'l.calf': ((0, 0), (.2, 1.8), (.37, -29.9), (.41, -56.16), (.5, -28.06), (.58, -12.01), (.64, -4.68)),
+    'r.calf': ((0, 0), (.2, 9.1), (.37, -7.1), (.41, -2.43), (.5, -28.23), (.58, -28.3), (.64, -43.13)),
+    'r.hand': ((0, (0, 0, 0)), (.12, (-.8, .1, 1.2)), (.24, (-3.1, 1.9, 1.5)), (.36, (-1.6, .6, 2.3)), (.41, (2.33, 2.68, 1.7)), (.5, (8.06, 4.42, -1.15)), (.58, (13.83, 3.28, -1.29)), (.64, (15.06, 4.3, -1.8))),
+    'way': ((0, (0, 0, 1)), (.14, (.09, .02, .97)), (.24, (.13, -.21, .94)), (.36, (-.54, .55, .72)), (.41, (-.15, .54, .7)), (.5, (0, 1.08, .3)), (.58, (.09, 1.07, .09)), (.64, (.14, .99, 0))),
+    'roll': ((0, 0), (.24, 13.9), (.41, -14.29), (.5, -26.24), (.58, -43.52), (.64, -32.8)),
+    'l.hand': ((0, (0, 0, 0)), (.12, (3.6, 2.3, 7.3)), (.22, (2.2, .6, 1.9)), (.32, (3.6, 1.1, 3.3)), (.41, (4.38, .74, 5.98)), (.5, (4.75, .27, 7.32)), (.58, (6.15, -3.58, 10.7)), (.64, (4.99, -2.26, 9.21))),
+    'r.elbow': ((.24, (-.81, -.51, -.72)), (.41, (-1.16, -.39, -.58)), (.5, (-1.14, -.55, -1.02)), (.58, (-1.45, -.53, -.05)), (.64, (-1.48, -.45, .22))),
+    'l.elbow': ((.31, (1.22, -.02, -1.13)), (.41, (-.07, .44, -.37)), (.5, (-1.01, .06, .32)), (.58, (-1.1, -.08, .84)), (.64, (-1.38, .06, 1))),
+}
+# ACROSS ends
 STAYS = .36, .54  # When he stops going down with the saddle, for the kneeling horse takes it lower than FALLEN has it.
 SLACK = 0, .16  # When he drops the reins: at once, for his hand flies up, and would draw them out.
 FREE = .07, .36  # When he comes out of the saddle.
 LYING = 7.88, 1.67  # How high above the ground his hips and his weapon come to lie.
+BOOTED = {'cavalry': .25}  # How much higher that is in heavy boots.
 DROPPED = {'cataphract': ((-22.4, -13.2), -4.8, -2.1, .17)}  # A lance too long to go down with him: where its grip lands, its heading and its roll, and when he lets go.
 CREST = -.25, .4, -1.5  # Where the Horseman's left hand leaves the reins on the horse's neck, from its standing place.
 
-BROUGHT = {'cuirassier': (-9.2, .6, 36.2)}  # Where a weapon held far out is brought in to as he tips, or the arm would not reach.
+BROUGHT = {'cavalry': (-10.9, -.6, 35.9), 'cuirassier': (-9.2, .6, 36.2)}  # Where a weapon held far out is brought in to as he tips, or the arm would not reach.
+ROLLED = {'cavalry': -41}  # How much more a curved blade is turned about itself, to lie flat.
 FLUNG = {'cuirassier': (.17, (-32.5, 17, 2.4), 20, 0)}  # A weapon that flies on from his hand: when he lets go, where its grip lands, its heading and its roll.
+NEARER = {'cavalry': (2.5, -3, 0)}  # How much nearer the horse he comes to lie in the falls to his right, or the word "Destroyed" covers him when he faces E.
+CLEARS = {'cavalry': (0, 7, -12)}  # How much more the thigh next to the kneeling horse turns, or the calf goes into the horse as he lands.
 PADDED = {'keshig': (1, (-14, 0, 10))}  # For a long quilted coat: how much higher he goes, and how much more his left thigh turns as it clears the horse.
 
 
@@ -183,14 +207,17 @@ def fall(rig, t):
     seat, g, legs = rig.J['hips'], rig.J['grip'], 'l.calf' in rig.b
     right, left = rig.poles if rig.glass else POLES[rig.kind]
     sits = {'r.elbow': ((0, right),), 'l.elbow': ((0, left), (.14, left))}
-    ground = LYING[0] - seat[2]
-    table = LIMP if rig.kneels else FALLEN
+    ground = LYING[0] + BOOTED.get(rig.kind, 0) - seat[2]
+    table = LIMP if rig.kneels else ACROSS if rig.across else FALLEN
     now = {k: R.curve([(at, (*v, ground) if k == 'path' and len(v) == 2 else v) for at, v in sits.get(k, ()) + keys], t) for k, keys in table.items()}
     if rig.kind in PADDED:
         higher, more = PADDED[rig.kind]
         now['path'] = now['path'] + UP * higher * R.smooth(t, .2, .36)
         now['l.thigh'] = now['l.thigh'] + np.array(more) * R.curve([(.24, 0), (.35, 1), (.47, 0)], t)
+    if rig.kind in NEARER and not (rig.glass or rig.across):
+        now['path'] = now['path'] + np.array(NEARER[rig.kind]) * R.smooth(t, .4, .6)
     if rig.kneels:
+        now['l.thigh'] = now['l.thigh'] + np.array(CLEARS.get(rig.kind, (0, 0, 0))) * R.curve([(.44, 0), (.57, 1), (.68, 0)], t)
         low = copy.copy(rig)
         low.low, stays = True, 1 - R.smooth(t, *STAYS)
         lower = R.at(row['barrel'], seat) - R.at(topple(low, t)[0]['barrel'], seat)
@@ -211,7 +238,7 @@ def fall(rig, t):
     elif rig.kind in BROUGHT:
         now['r.hand'] = now['r.hand'] + (np.array(BROUGHT[rig.kind], float) - g) * R.smooth(t, 0, .2)
     hand, way = R.at(chest, g + now['r.hand']), norm(now['way'])
-    aim = R.turned(way * np.radians(now['roll'])) @ R.onto(rig.J['axis'], way)
+    aim = R.turned(way * np.radians(now['roll'] + ROLLED.get(rig.kind, 0))) @ R.onto(rig.J['axis'], way)
     held = chest[:, :3] @ R.part_way(chest[:, :3].T @ aim, R.smooth(t, .14, .34))
     dropped = None if rig.glass else DROPPED.get(rig.kind)
     if not dropped:  # His fist stays shut on the weapon, which comes down flat on the ground under it.
@@ -255,11 +282,18 @@ def fall_low(rig, t):
     return fall(low, t)
 
 
+def fall_across(rig, t):
+    """To the same side, but he lies flat and straight out from his horse. Facing up the screen he lies across it then, and plainly lies."""
+    out = copy.copy(rig)
+    out.across = True
+    return fall(out, t)
+
+
 # --- The fall to his left
 
 # In the glass his sword hand is the one that breaks the fall. So he starts as in the other fall and lets go early, and what he held drops on
 # the far side of the horse: when, where its grip lands, its heading, and how much higher than the other hand his own comes down.
-LET_GO = {'cuirassier': (.17, (-25, 21, 2.4), 40, 4)}
+LET_GO = {'cavalry': (.19, (-25, 21, 2.4), 38, 4), 'cuirassier': (.17, (-25, 21, 2.4), 40, 4)}
 # Or he takes it over with him, lets go as he comes down, and it lies with its end by that hand: when his hand starts across and how much higher
 # it comes down; how his fist tilts to lift the butt over the horse's neck, and when; when he lets go and it is down, where its grip lies, its heading.
 KEEPS = {'horseman': (.14, 4, (3, 30.1, 10.8), (.262, .371, .41, .597), (.48, .577), (29.3, 13.8, 1.67), 92)}

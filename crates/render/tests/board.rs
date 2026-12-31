@@ -2388,7 +2388,7 @@ const FACINGS: [(f32, f32); 6] = [
     (30., 1.),
     (90., 1.),
     (150., 2.),
-    (-150., 0.),
+    (-150., 3.),
 ];
 
 /// Whatever goes fades whole over the land behind it: an aircraft in the air, and one who fell. Half
@@ -2403,6 +2403,7 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
         ("JetBomber", 8.),
         ("Spearman", 4.),
         ("Horseman", 4.),
+        ("Cavalry", 4.),
         ("Tank", 4.),
         ("MechanisedInfantry", 4.),
     ] {
@@ -2607,8 +2608,10 @@ fn the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him() {
     let mut wrong = vec![];
     let others = ["Spearman", "Tank", "MechanisedInfantry"].map(|kind| (kind, AHEAD));
     // A rider's fall goes by the way he faces. No unit faces the camera, but that view of the fall to his left is the darkest.
-    let rides = FACINGS.into_iter().chain([(0., 1.)]);
-    for (kind, way) in (others.into_iter()).chain(rides.map(|way| ("Horseman", way))) {
+    let rides = ["Horseman", "Cavalry"]
+        .into_iter()
+        .flat_map(|kind| (FACINGS.into_iter().chain([(0., 1.)])).map(move |way| (kind, way)));
+    for (kind, way) in others.into_iter().chain(rides) {
         let mut draw = going(&gpu, kind, TEAL, 4., way, true);
         let shots: Vec<_> = (0..=frames).map(|k| draw(share(k))).collect();
         let (whole, gone, last) = (&shots[0], &shots[frames], draw(0.95));

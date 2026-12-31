@@ -1,6 +1,6 @@
 """Repaint, reshape and re-pose the 3D map's Cuirassier and Cavalry, starting from the packs at a pinned commit.
 
-    python3 tools/art/tabletop/units/riders_late.py [cuirassier] [cavalry]
+    python3 tools/art/tabletop/units/riders_late.py [cuirassier] [cavalry] [--out FOLDER]
     python3 tools/art/tabletop/rests/riders.py cuirassier cavalry       afterwards: how they rest, and their standing clips
 
 It needs NumPy and Pillow. The same versions give the same bytes twice. Units are map units: x to the rider's left, y ahead, z up.
@@ -9,7 +9,7 @@ Arms, hands and weapons are made anew from the parts in `rider_kit.py`, and ever
 hands, the hips and the horse's feet go. The manifest's `gait` says which feet of the horse swing together, for `march.rs`.
 """
 from pathlib import Path
-import hashlib, io, json, subprocess, sys
+import argparse, hashlib, io, json, subprocess, sys
 import numpy as np
 from PIL import Image
 
@@ -18,7 +18,7 @@ import rider_fall
 import rider_kit as kit  # noqa: E402
 
 SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'
-PACKS = Path('assets/tabletop')
+PACKS = Path(__file__).resolve().parents[4] / 'assets/tabletop'
 CORNER = np.dtype([('p', '<f4', 3), ('n', 'i1', 3), ('open', 'i1'), ('uv', '<u2', 2), ('extra', 'u1', 4)])
 CHEST, HEAD, L_UPPER, L_FORE, R_UPPER, R_FORE, HAND, WEAPON, REINS = 19, 20, 21, 22, 25, 26, 27, 30, 31
 HORSE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
@@ -423,10 +423,7 @@ def cuirassier():
     rider = kit.Rider(waist=(0, -1.74, 32.13), nape=nape, right=((-3.7, -2.5, 36.0), (-8.1, -3.9, 35.7)), left=((3.8, -1.3, 35.9), (5.5, 1.5, 32.4)),
                       hold=hold, rein=(.9, 5.7, 32.), rein_axes=((.35, .1, .95), (-.35, .9, .05)),
                       hips=((1.91, -1.7, 27.1), (-1.9, -1.89, 27.1)), knees=((5.49, .75, 22.44), (-5.45, .58, 22.42)), feet=((8.3, 1.6, 17.), (-8.3, 1.6, 17.)))
-    barrel = np.cos(np.radians(PISTOL)) * hold.rest[:, 0] + np.sin(np.radians(PISTOL)) * hold.rest[:, 1]
-    rig = rider_fall.late(pack.poses, 'cuirassier', {
-        'hips': rider.waist - [0, 0, 3.2], 'chest': rider.waist, 'head': nape, 'l.thigh': rider.hips[0], 'r.thigh': rider.hips[1], 'l.calf': rider.knees[0], 'r.calf': rider.knees[1],
-        'l.upper': rider.SL, 'l.fore': rider.EL, 'l.grip': rider.rein, 'r.upper': rider.S, 'r.fore': rider.E, 'r.hand': rider.W, 'grip': hold.grip, 'axis': barrel})
+    rig = rig_of(pack, rider, nape, np.cos(np.radians(PISTOL)) * hold.rest[:, 0] + np.sin(np.radians(PISTOL)) * hold.rest[:, 1])
     sheet = kit.Sheet(pack.rgb, AREA)
     size = sheet.size
     glove = sheet.patch('glove', 192, 128, kit.fist_paint(IRON, 31, plated=True))
@@ -443,7 +440,7 @@ def cuirassier():
     clips = pack.listed['clips']
     clips['strike']['hit'] = .35
     pack.listed['paint']['quality'] = 90
-    march, strike, fall = (horse_rows(pack, c) for c in ('march', 'strike', 'fall'))
+    march, strike = (horse_rows(pack, c) for c in ('march', 'strike'))
     march[:] = trot(pack, march, legs)
     for i, m in enumerate(march):
         rise, lag = rising(i / len(march))
@@ -473,13 +470,27 @@ def cuirassier():
             b = np.cos(np.radians(PISTOL)) * hold.rest[:, 0] + np.sin(np.radians(PISTOL)) * hold.rest[:, 1]
             u = np.sin(np.radians(PISTOL)) * hold.rest[:, 0] - np.cos(np.radians(PISTOL)) * hold.rest[:, 1]
             print('muzzle at the shot', at(m[WEAPON], hold.grip + 9.75 * b + .92 * u).round(2))
-    fall[:], left = ([way(rig, i / (len(fall) - 1)) for i in range(len(fall))] for way in (rider_fall.fall, rider_fall.fall_left))
-    clips.pop('idle')  # idle.py puts it back, last.
-    first = clips['fall']['first'] + len(fall)
-    clips['fall-left'] = dict(clips['fall'], first=first)
-    pack.poses = np.concatenate([pack.poses[:first], left])
-    pack.listed['poses'] = len(pack.poses)
+    falls(pack, rig, rider_fall.fall, rider_fall.fall_left)
     pack.write()
+
+
+def rig_of(pack, rider, nape, axis):
+    """His joints for `rider_fall.py`. `axis` is the way that what he holds points."""
+    return rider_fall.late(pack.poses, pack.name, {
+        'hips': rider.waist - [0, 0, 3.2], 'chest': rider.waist, 'head': nape, 'l.thigh': rider.hips[0], 'r.thigh': rider.hips[1], 'l.calf': rider.knees[0], 'r.calf': rider.knees[1],
+        'l.upper': rider.SL, 'l.fore': rider.EL, 'l.grip': rider.rein, 'r.upper': rider.S, 'r.fore': rider.E, 'r.hand': rider.W, 'grip': rider.hold.grip, 'axis': axis})
+
+
+def falls(pack, rig, *ways):
+    """Put his falls at the end of the pack: the one to his right, to his left, and the one for when he faces up the screen."""
+    clips = pack.listed['clips']
+    clips.pop('idle')  # idle.py puts it back, last.
+    first, count = clips['fall']['first'], clips['fall']['count']
+    rows = [[way(rig, i / (count - 1)) for i in range(count)] for way in ways]
+    for k, name in enumerate(('fall', 'fall-left', 'fall-up')[:len(ways)]):
+        clips[name] = dict(clips['fall'], first=first + k * count)
+    pack.poses = np.concatenate([pack.poses[:first], *rows])
+    pack.listed['poses'] = len(pack.poses)
 
 
 LEVELLED = 108, 9, 12  # The pistol as he holds it out: to his right, somewhat back and a little up. From the usual side it lies across, as in the painting.
@@ -665,7 +676,6 @@ def horse_rows(pack, clip):
     return pack.poses[c['first']:c['first'] + c['count']]
 
 
-HORSE_REST = np.eye(3, 4)
 
 
 LEGS = range(6, 18)
@@ -722,104 +732,9 @@ def trot(pack, rows, legs):
 TROT = 0., .5, .5, 0.
 
 
-def dropped(rows, start=.12, low=2.2):
-    """The horse goes down: its knees give first, then it rolls onto its left side, lower than with a man's leg under it. It lifts its head
-    once more and lets it sink."""
-    out, n = rows.copy(), len(rows)
-    for i in range(n):
-        s = i / (n - 1)
-        give = float(kit.step(start, .4, s) * (1 - kit.step(.42, .75, s)))
-        dip = about(turn((1, 0, 0), -11 * give), np.array([0, -10, 8.]), np.array([0, -10 + 1.5 * give, 8 - .8 * give - low * float(kit.step(.4, .75, s))]))
-        for b in range(1, 18):
-            out[i, b] = kit.after(dip, rows[i, b])
-        nod = kit.spline([(0, 0), (.2, -9), (.45, 10), (.7, -4), (.82, 9), (1, -3)], s)
-        for b, by, where in ((2, nod, NECK), (3, nod * .6, POLL)):
-            m = about(turn((1, 0, 0), by), where)
-            if b == 2:
-                neck = kit.after(kit.after(out[i, 1], m), kit.after(back_of(rows[i, 1]), rows[i, 2]))
-                head = kit.after(neck, kit.after(back_of(rows[i, 2]), rows[i, 3]))
-                out[i, 2] = neck
-            else:
-                out[i, 3] = kit.after(head, m)
-    return out
-
-
 def rising(s):
     """How far a man is out of the saddle in a rising trot, up on one beat and down on the next, and the same a little later, for his arm."""
     return tuple(.5 - .5 * np.cos(2 * np.pi * (s - late)) for late in (0, .07))
-
-
-def back_of(m):
-    return np.linalg.inv(np.r_[m, [[0, 0, 0, 1]]])[:3]
-
-
-def tumbled(waist, stirrup, horse, t, land):
-    """Hips and feet of a man thrown forward over the horse's left shoulder, from the moment that he leaves the saddle."""
-    seat = np.asarray(waist, float) - [0, 0, 3]
-    x, y, z = kit.spline([(0, (.6, .2, 30.0)), (.28, (6.5, 4.5, 28.5)), (.62, (land[0] - 1, land[1], land[2] + 1.2)), (.72, (land[0], land[1], land[2])),
-                          (.8, (land[0] + .3, land[1] + .2, land[2] + .7)), (.9, land), (1, land)], t)
-    over = kit.spline([(0, 6), (.3, 38), (.62, 82), (1, 90)], t)
-    roll = kit.spline([(0, 8), (.3, 30), (.62, 62), (.8, 36), (1, 30)], t)
-    # He leaves the saddle little by little: at first he still goes with the horse.
-    left = float(kit.step(0, .35, t))
-    body = about(blend(horse[:, :3], turn((1, 0, 0), -over) @ turn((0, 0, 1), roll), left), seat, at(horse, seat + [0, 1.2, .7]) * (1 - left) + np.array([x, y, z]) * left)
-    # Feet trail behind, one knee drawn up; they are told on the body.
-    free, near = float(kit.step(0, .3, t)), float(kit.step(0, .2, t))
-    feet = []
-    for rest, a in zip(np.asarray(stirrup, float), ((3.6, -3.2, 17.6), (-3.4, 1.2, 17.2))):
-        held = at(horse, rest)
-        feet.append((at(body, np.array(a) * free + rest * (1 - free)) if free else held) * near + held * (1 - near))
-    return body, feet
-
-
-# His empty right hand, on the body: up and out of the way of what it held, then out for the ground above his head as he lies.
-FLUNG = [(0, (-6.5, 7, 40)), (.15, (-10.5, -3, 44)), (.42, (-9.5, 4, 42.5)), (.7, (-6.5, 4.5, 43)), (1, (-6.8, 3.6, 41.5))]
-
-
-def thrown(rider, m, s, carried, land=(17.5, 4., 3.6), weapon=((-12., 21., .7), (-.75, .66, .02)), gone=.26):
-    """A row of the rider's fall. He is thrown forward over the horse's left shoulder, lands on his left side and rolls half onto his face.
-    What he held flies on and comes to lie beyond him."""
-    horse = m[1]
-    if s < gone:
-        # The horse sinks under him: he is thrown up its neck, his arm flung out.
-        t = float(kit.step(0, gone, s))
-        rider.pose(m, horse, hips=(0, 1.2 * t, .7 * t), chest=(-26 * t, 8 * t, 0), head=(16 * t, 0, 0),
-                   grip=rider.hold.grip + np.array([.5, 5.5, 1.5]) * t, axes=blend(rider.hold.rest, carried, t))
-        now = s, at(m[WEAPON], rider.hold.grip), m[WEAPON][:, :3] @ rider.hold.rest
-        rider.held = [rider.held[-1] if s else now, now]
-        return m
-    t = (s - gone) / (1 - gone)
-    body, feet = tumbled(rider.waist, rider.feet, horse, t, land)
-    chest = kit.spline([(0, (-26, 8, 0)), (.4, (-8, 0, 0)), (.64, (14, 0, 0)), (.8, (-4, 0, 0)), (1, (2, 0, 0))], t)
-    # The arms reach out for the ground, above his head as he lies.
-    right = kit.spline(FLUNG, t)
-    left = kit.spline([(0, tuple(rider.rein)), (.25, (4, 6, 37)), (.6, (4, 5, 43)), (1, (2.5, 5, 42.5))], t)
-    near = float(kit.step(0, .3, t))  # His hands leave the places over the horse where they were.
-    hand = at(body, right) * near + at(horse, rider.hold.grip + [.5, 5.5, 1.5]) * (1 - near)
-    other = at(body, left) * near + at(horse, rider.rein) * (1 - near)
-    ease = float(kit.step(0, .45, t))  # The elbows come out to his sides little by little.
-    out = [ease * np.array(to) + (1 - ease) * kit.unit(a) * 3 for to, a in (((-3, 1, .5), rider.E - rider.S), ((3, 1, .5), rider.EL - rider.SL))]
-    (fx, fy, fz), lie = weapon
-    # It leaves his hand from where that is, as it is turned and as fast as it goes, and falls as things do.
-    (before, was, _), (since, start, turned) = rider.held
-    end = gone + .7 * (1 - gone)
-    fly, pace = min((s - since) / (end - since), 1), (start - was) / (since - before) * (end - since)
-    w = start + pace * fly + (np.array([fx, fy, fz]) - start - pace) * fly ** 2
-    axes = blend(turned, kit.square(lie, (.66, .75, .1)), float(kit.step(0, 1, fly)))
-    rider.pose(m, HORSE_REST, seat=body, chest=chest, head=kit.spline([(0, (16, 0, 0)), (.6, (24, 0, 0)), (1, (8, 0, 20))], t),
-               grip=hand, axes=blend(horse[:, :3] @ carried, body[:, :3] @ carried, near), elbow=out[0], rein=other, feet=feet, elbow_left=out[1],
-               weapon=about(axes @ rider.hold.rest.T, rider.hold.grip, w))
-    m[REINS] = m[1]
-    return m
-
-
-def blend(a, b, t):
-    """From one set of axes to another, by the shortest turn."""
-    r = b @ a.T
-    w = np.array([r[2, 1] - r[1, 2], r[0, 2] - r[2, 0], r[1, 0] - r[0, 1]])
-    size = np.linalg.norm(w)
-    angle = np.degrees(np.arctan2(size, np.trace(r) - 1))
-    return turn(w / size, angle * t) @ a if size > 1e-9 else a
 
 
 RAISED = 14, -14, 170  # The sabre as he carries it: up, over his head, its edge to the rear as in the painting.
@@ -922,21 +837,24 @@ def cavalry():
     clips = pack.listed['clips']
     clips['strike']['hit'] = .35
     pack.listed['paint']['quality'] = 90  # The new patches must not make the file larger.
-    march, strike, fall = (horse_rows(pack, c) for c in ('march', 'strike', 'fall'))
+    march, strike = (horse_rows(pack, c) for c in ('march', 'strike'))
     strike[:, 1:18] = warped(strike[:, 1:18], .423, .35)
     march[:] = trot(pack, march, legs)
-    fall[:] = dropped(fall)
     for i, m in enumerate(march):
         rise, lag = rising(i / len(march))
         rider.pose(m, m[1], hips=(0, .9 * rise, 1.9 * rise), chest=(-6 - 7 * rise, 0, 0), head=(4 + 6 * rise, 0, 0),
                    grip=hold.grip + [.4, .6 + .9 * lag, .2 + 1.5 * lag], axes=blade(RAISED[0] - 4 + 8 * lag, *RAISED[1:]), rein=rider.rein + [0, .3 + .4 * rise, .15])
     cavalry_cut(rider, strike)
-    carried = blade(70, 25, 90)
-    for i, m in enumerate(fall):
-        thrown(rider, m, i / (len(fall) - 1), carried)
+    falls(pack, rig_of(pack, rider, nape, hold.rest[:, 0]), rider_fall.fall_low, rider_fall.fall_left_kneeling, rider_fall.fall_across)
     pack.write()
 
 
 if __name__ == '__main__':
-    for name in sys.argv[1:] or ('cuirassier', 'cavalry'):
+    args = argparse.ArgumentParser()
+    args.add_argument('units', nargs='*', choices=('cuirassier', 'cavalry', []))
+    args.add_argument('--out', type=Path, default=PACKS)
+    args = args.parse_args()
+    PACKS = args.out
+    for name in args.units or ('cuirassier', 'cavalry'):
+        (PACKS / f'unit-{name}').mkdir(exist_ok=True)
         {'cuirassier': cuirassier, 'cavalry': cavalry}[name]()
