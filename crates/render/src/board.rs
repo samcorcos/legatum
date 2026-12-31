@@ -166,7 +166,7 @@ pub struct Board {
     /// Cached center and slope factor of every known hill and mountain tile for `wanted_pages`.
     steep: Vec<([f32; 2], f32)>,
     /// Which way a model faces on a hex with these roads. The rivers by it count too, so new ones empty its place.
-    turns: BTreeMap<u32, (&'static str, Way, Vec<u32>, f32)>,
+    turns: BTreeMap<u32, (&'static str, Way, Vec<(u32, f32)>, f32)>,
     /// The lots of each town pack that is here.
     lots: BTreeMap<String, Vec<plan::Lot>>,
     /// How each town is laid out. New water by it empties its place, as with `turns`.
@@ -874,20 +874,24 @@ impl Board {
             // New land moves the road's bend too.
             let way = (self.roads[tile as usize], self.strays(tile as usize));
             let beside: Vec<u32> = (0..6).filter_map(|e| self.beside(tile, e)).collect();
-            let towns: Vec<u32> = (self.cities.iter().map(|c| c.tile))
-                .filter(|t| beside.contains(t))
-                .collect();
+            let next_door = self.cities.iter().filter(|c| beside.contains(&c.tile));
+            let towns: Vec<_> = next_door.map(|c| (c.tile, reach(c))).collect();
+            let afloat = matches!(terrain, Terrain::Ocean | Terrain::Coast);
             let turn = match self.turns.get(&tile) {
                 Some((of, by, near, turn)) if (*of, *by) == (model, way) && *near == towns => *turn,
                 _ => {
-                    // It leaves room for a town beside it, as large as that may ever grow.
-                    let most = towns::MOST;
+                    // Off the water and off a town beside it, and with room for that as large as it may ever grow.
                     let taken = |[a, b]: [f32; 2]| {
-                        let far = towns.iter().map(|&t| {
-                            let [c, d] = geom::center(t as i32 % w, t as i32 / w);
-                            (x + a - c).hypot(y + b - d) - most
-                        });
-                        far.fold(self.land.river_from(x + a, y + b), f32::min)
+                        let [x, y] = [x + a, y + b];
+                        let water = match afloat {
+                            true => self.land.river_from(x, y),
+                            false => self.land.dry(x, y),
+                        };
+                        towns.iter().fold([water, f32::MAX], |[now, later], t| {
+                            let [c, d] = geom::center(t.0 as i32 % w, t.0 as i32 / w);
+                            let far = (x - c).hypot(y - d);
+                            [now.min(far - t.1), later.min(far - towns::MOST)]
+                        })
                     };
                     let turn = feet.turn(model, tile as usize, way, taken);
                     self.turns.insert(tile, (model, way, towns, turn));
@@ -900,7 +904,7 @@ impl Board {
                 pillaged,
             };
             self.works.insert(tile, work);
-            if !matches!(terrain, Terrain::Ocean | Terrain::Coast) {
+            if !afloat {
                 let middles = feet
                     .turned(model, turn)
                     .map(|[a, b]| [x + a, y + b])
@@ -5150,7 +5154,7 @@ mod tests {
                     let [tier, era, walls] = [22, 23, 25].map(|salt| toss(step, salt, 3) as u8);
                     *cities.values_mut().nth(one).unwrap() = (tier, era, owner, walls);
                     grown.prepare(d, q);
-                    still = Some((heights(&grown), grown.bridges.clone()));
+                    still = Some((heights(&grown), grown.bridges.clone(), grown.works.clone()));
                 }
                 _ => {}
             }
@@ -5214,9 +5218,12 @@ mod tests {
             send(&mut grown, 0, place);
             if let Some(before) = still {
                 grown.prepare(d, q);
-                let now = (heights(&grown), grown.bridges.clone());
-                assert!(before == now, "step {step}: a known town moved the land");
-                stills += 1;
+                // Unless it grew into a work next door, and that turned away.
+                if before.2 == grown.works {
+                    let now = (heights(&grown), grown.bridges.clone(), grown.works.clone());
+                    assert!(before == now, "step {step}: a known town moved the land");
+                    stills += 1;
+                }
             }
             if toss(step, 19, 3) == 0 {
                 continue;
