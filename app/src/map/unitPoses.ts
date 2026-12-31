@@ -3,7 +3,7 @@ import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
-import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, WIND_UP_MS, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { edgeOfPlan, type EdgeTimes } from './edgeOfSight';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
@@ -57,7 +57,7 @@ const CORNER_MS = 80;
 const WATCH_MS = 160;
 const SLIP_MS = 90;
 
-interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
+interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number; /** It only shoves and tips him: he goes on with the strike that it answers. */ answer?: true }
 interface Member { unit: UnitView; death?: number; atContact?: boolean; /** One that went out of sight: when the last of it was gone, and the last tile of its way that is still in sight. */ until?: number; ground?: number }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
@@ -109,7 +109,7 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
   const beats = new Map<number, Beat[]>();
   const add = (id: number | null, b: Beat) => { if (id != null) beats.set(id, [...beats.get(id) ?? [], b]); };
   const strike = (id: number | null, at: number, from: Pt, to: Pt) =>
-    add(id, { clip: Clip.Strike, from: Math.max(0, at - STRIKE_MS * CONTACT), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to), shove: 0 });
+    add(id, { clip: Clip.Strike, from: Math.max(0, at - WIND_UP_MS), at, to: at + STRIKE_MS * (1 - CONTACT), heading: heading(from, to), shove: 0 });
   const hit = (id: number | null, at: number, from: Pt, to: Pt, shove: number) =>
     add(id, { clip: Clip.Hit, from: Math.max(0, at - TURN_MS), at, to: at + HIT_MS, heading: heading(to, from), shove });
   for (const s of plan.shots) {
@@ -119,6 +119,11 @@ function beatsOf(plan: CombatPlan): Map<number, Beat[]> {
   for (const c of plan.clashes) {
     strike(c.attacker, c.t, c.from, c.to);
     if (c.hit) hit(c.defender, c.t, c.from, c.to, c.mounted || c.armour ? 7 : 5);
+  }
+  for (const c of plan.answers ?? []) {
+    // One who has only just struck a blow of his own doesn't begin another: the clip would start over in the middle of it.
+    if (!plan.clashes.some(o => o.attacker === c.attacker && o.t <= c.t && o.t > c.t - WIND_UP_MS)) strike(c.attacker, c.t, c.from, c.to);
+    add(c.defender, { clip: Clip.Hit, from: c.t, at: c.t, to: c.t + HIT_MS, heading: heading(c.from, c.to) + Math.PI, shove: 5, answer: true });
   }
   // Of two at the same moment, the blow it deals goes before the one it takes.
   for (const list of beats.values()) list.sort((a, b) => a.at - b.at || Number(a.clip === Clip.Strike) - Number(b.clip === Clip.Strike));
@@ -163,8 +168,8 @@ function shoved(beats: readonly Beat[], t: number, member: Member, weight: Give,
     const dt = t - b.at;
     if (!b.shove || dt <= 0 || dt >= SHOVE_MS || tooLate(b, member)) continue;
     const dx = Math.sin(b.heading), dy = -Math.cos(b.heading);
-    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot.
-    const f = vehicle ? 0 : flinch(dt);
+    // Keep the shake from fxUnits on vehicles. Elsewhere remove it without disturbing a lunge or shot. An answer has none.
+    const f = vehicle || b.answer ? 0 : flinch(dt);
     shake.x += dx * f; shake.y += dy * f;
     const k = vehicle ? b.shove * (dt < 60 ? 1 - (1 - dt / 60) ** 2 : 1 - smooth((dt - 60) / (SHOVE_MS - 60)))
       : Math.min(SHOVE_MOST, 3 + b.shove) * smooth(dt / 100) * (1 - smooth((dt - 160) / (SHOVE_MS - 160)));
@@ -262,7 +267,7 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const known = waitLists.get(plan);
   if (known) return known;
   const waits = new Map<FxStep, Wait>();
-  const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t, until: d.t + enter, end: d.t + entered }));
+  const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t - (d.late ?? 0), until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
     const won = (b: typeof bodies[number]) => b.atContact && plan.clashes.find(c => !c.lunge && c.attacker === id && c.defender === b.id && c.t === b.fell && c.t >= s.t0);
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
@@ -855,7 +860,7 @@ export function unitPoser() {
         m.gear = { x: rest.x + ((m.gear?.x ?? 0) - rest.x) * lag, y: rest.y + ((m.gear?.y ?? 0) - rest.y) * lag };
 
         // A blow on its way interrupts nothing until it lands.
-        const own = beats?.get(u.id) ?? [];
+        const blows = beats?.get(u.id) ?? [], own = blows.some(b => b.answer) ? blows.filter(b => !b.answer) : blows;
         const running = [...own].reverse().filter(b => t >= starts(b, steps) && (t < b.to || fallen || (b === wait?.strike && t < wait.until)));
         const beat = running.find(b => b.clip === Clip.Strike || t >= b.at) ?? running[0];
         // A second attack may begin exactly as the winner arrives.
@@ -1056,7 +1061,7 @@ export function unitPoser() {
         if (back && m.watch === undefined) m.turn = Math.min(m.turn, clamp(1 - (unseen - turnsIn!) / RETURN_MS));
         next.set(u.id, m);
 
-        const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, own);
+        const placed = finishPlace(base, m.slip, member, view, fx?.plan, t, shown!.members, allied, small, giving, rooms, blows);
         const { way, give } = placed, off = { x: placed.x - m.at.x, y: placed.y - m.at.y };
         // What had pushed him when he was cut off eases away as well, but for what still does.
         const left = broken && was!.off ? { x: was!.off.x - off.x, y: was!.off.y - off.y } : m.eases ?? { x: 0, y: 0 };
@@ -1078,7 +1083,7 @@ export function unitPoser() {
           for (const p of puffs) if (dry(p.tile)) dust.push({ x: p.x, y: p.y, big: p.big, seed: p.seed, k: p.ms / DUST_MS, land: view.tiles[p.tile]!.terrain });
         }
         settling ||= !!m.eases || !fallen && calm && (heavy || aim === undefined ? m.turn > 0 : m.turn < 1 || m.facing !== aim) || !!heavy && (!!heavy.rises || heavy.puffs.length > 0) || m.slip.x !== 0 || m.slip.y !== 0 || lag > 0 || !input.reducedMotion && (sway.x !== 0 || sway.y !== 0);
-        const lean = leaning(own, t, member, base.piece.kind, give);
+        const lean = leaning(blows, t, member, base.piece.kind, give);
         lean.x = input.reducedMotion ? 0 : lean.x + sway.x; lean.y = input.reducedMotion ? 0 : lean.y + sway.y;
         let sent: Clip = clip, rolled = m.rolled;
         if (clip === Clip.Walk && giveOf(base.piece) === 1 && !water) {
