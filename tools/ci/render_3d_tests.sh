@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-#   tools/ci/render_3d_tests.sh [all | build | hidden-land | growing | rest | nightly]
+#   tools/ci/render_3d_tests.sh [all | build | hidden-land | growing | rest-1 | rest-2 | nightly]
 #
 # The 3D map's own Rust tests: crates/render with its `landscape` feature, which no group in rust_test_groups.py turns
 # on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which gives the long-running ones two runners of their own:
-# some by name (hidden-land), and the modules that draw many pictures of one thing (growing). The others are `rest`.
-# A new library or board test runs in `rest` unless it is named below or stands in one of those modules.
+# some by name (hidden-land), and the modules that draw many pictures of one thing (growing). The others are dealt in
+# turn, by name, to `rest-1` and `rest-2`: a new test lands in one of those unless it is named below or stands in one
+# of those modules.
 #
 # The drawing tests need a graphics chip; on Linux a software one does (apt-get install mesa-vulkan-drivers). Without
 # one they print "skipped: ..." and pass, so any such line fails this script: green means every test really ran.
@@ -46,11 +47,14 @@ case "$part" in
   hidden-land) filter=(--exact "${hidden_land[@]}") ;;
   growing) filter=("${growing[@]}") ;;
   nightly) filter=(--exact "${nightly[@]}") ;;
-  rest|all)
+  rest-1|rest-2|all)
     for name in "${nightly[@]}"; do filter+=(--skip "$name"); done
-    if [ "$part" = rest ]; then
+    if [ "$part" != all ]; then
       for name in "${hidden_land[@]}"; do filter+=(--skip "$name"); done
       for module in "${growing[@]}"; do filter+=(--skip "$module"); done
+      names="$("${cargo_test[@]}" -- --list "${filter[@]}" | sed -n 's/: test$//p' | LC_ALL=C sort)"
+      mapfile -t dealt < <(awk -v half="${part#rest-}" 'NR % 2 == half % 2' <<<"$names")
+      filter=(--exact "${dealt[@]}")
     fi
     ;;
   *) echo "unknown part: $part" >&2; exit 2 ;;
@@ -66,6 +70,14 @@ fi
 if ! grep -qE '^test result: ok\. [1-9]' "$log"; then
   echo "FAILED: no test ran" >&2
   exit 1
+fi
+if [[ "$part" = rest-* ]]; then
+  # Every test dealt to this half ran, or is one the code itself marks as ignored.
+  seen=$(awk '/^test result: ok\./ { n += $4 + $8 } END { print n+0 }' "$log")
+  if [ "$seen" -ne "${#dealt[@]}" ]; then
+    echo "FAILED: saw $seen of the ${#dealt[@]} tests dealt to $part" >&2
+    exit 1
+  fi
 fi
 if [ "$part" = nightly ]; then
   # Cargo prints a separate summary for the library and the board integration tests.
