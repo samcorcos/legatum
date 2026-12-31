@@ -212,6 +212,7 @@ impl ViewBuilder {
                 decadence_percent: 0,
                 wild_called_turn: None,
                 unmet: false,
+                wears: None,
             })
             .collect();
         let mut b = Self {
@@ -833,6 +834,7 @@ fn begin(view: &mut PlayerView, city: CityId, deed: impl Fn(legatum_core::missio
         .find(|s| s.mission(faction).deeds.iter().copied().any(&deed))
         .unwrap_or_else(|| panic!("{faction:?} has no such mission"));
     view.missions.push(MissionView {
+        demand: None,
         targets: Vec::new(),
         travellers: Default::default(),
         player: view.me,

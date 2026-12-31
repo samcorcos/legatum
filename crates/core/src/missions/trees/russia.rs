@@ -174,15 +174,11 @@ pub(super) const TREE: Tree = Tree {
                 prize: Prize::Gold { amount: 1000 },
             },
             Mission {
-                name: "Bring the banners home",
-                why: "The war ends in their capital. Take it, make peace and bring your soldiers home.",
-                history: "The Red Army took Berlin in May 1945. Historians estimate that Soviet soldiers raped about 100,000 women and girls there. On 24 June troops marched across Red Square in Moscow and threw some 200 captured German banners to the ground.",
-                site: &[Capital],
-                deeds: &[Take {
-                    aim: Aim::Capital,
-                    cities: 1,
-                    terms: Terms::Triumph,
-                }],
+                name: "Bargain over supplies",
+                why: "You hold their city, and they hold what you need. Trade one for the other.",
+                history: "The Red Army took Vienna in 1945. Soviet soldiers raped women and girls there. In 1955 all four occupying powers withdrew, and Austria promised ten million tonnes of oil over ten years to regain oilfields and refineries under Soviet control.",
+                site: &[Provincial],
+                deeds: &[Concession(Want::Resource), Road],
                 prize: Prize::Units {
                     unit: Tank,
                     count: 1,

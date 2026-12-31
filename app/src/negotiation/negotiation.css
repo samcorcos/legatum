@@ -219,6 +219,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 
 .pt-foot .pt-acts { display: grid; grid-template-columns: 1.5fr 1fr; }
 .nt .pt-foot .btn.nt-act.primary { font-variant-numeric: lining-nums; }
+.pt-mission { padding: 7px 16px; border-bottom: 1px solid var(--rule); font: 600 13.5px/1.35 var(--sans); }
 .pt-most { align-self: center; font: 600 14px/1.2 var(--sans); color: var(--ink-2); }
 .pt-over { color: var(--bad); }
 .pt-foot .nt-window .nt-link { margin-left: 8px; }
@@ -290,6 +291,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-reply .kbd { margin-left: 5px; }
   .nt-window, .nt-starts-on { font-size: 12px; }
   .pt-terms h2 { padding: 4px 10px 3px; font-size: 18px; } .pt-terms h2 small { font-size: 12px; }
+  .pt-mission { padding: 3px 10px 4px; font-size: 12.5px; }
   .nt .pt-city { min-height: 36px; } .pt-city .nt-pic { width: 54px; } .nt .more .pt-city { min-height: 33px; }
   .nt .pt-seg button { min-height: 24px; padding: 2px 6px; font-size: 11px; }
   .nt .pt-lock { width: 70px; height: 28px; font-size: 11.5px; }

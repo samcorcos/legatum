@@ -9,7 +9,7 @@ import { resourceArtSprite, resourceArtUrl } from '../icons';
 import { isDormant } from '../improvements';
 import { improvementDetail } from './improvementArt';
 import { isStrategic } from '../resources';
-import { tileIndex } from '../hex';
+import { hexCorner, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { CITY_UNIT_DROP, STACK_LIFT, centerX, centerY, HEX_SIZE, tokenHalf } from './grid';
 import { worldToScreen, type Camera } from './view';
@@ -194,6 +194,21 @@ function markImprovement(ctx: CanvasRenderingContext2D, x: number, y: number, ra
   ctx.setLineDash([]);
 }
 
+/** On the 3D table a far tile is small and flat on the screen: the slot comes in towards the middle of tile `i` until the whole medallion is on that tile, with a gap to the next one's. Where a tile is hardly larger than its medallion, from about the normal zoom out, the rim may lie over the edge, or the medallion would cover the work or unit in the middle. */
+export function onOwnTile(cam: Camera, w: number, h: number, i: number, columns: number, slot: Slot): Slot {
+  if (!cam.table) return slot;
+  const x = centerX(i, columns), y = centerY(i, columns), mid = worldToScreen(cam, w, h, x, y);
+  const corners = [0, 1, 2, 3, 4, 5].map((k) => { const p = worldToScreen(cam, w, h, ...hexCorner(x, y, HEX_SIZE, k)); return { x: p.x - mid.x, y: p.y - mid.y }; });
+  let share = 1;
+  corners.forEach((a, k) => {
+    const b = corners[(k + 1) % 6]!, edge = a.x * b.y - a.y * b.x, out = slot.dx * (b.y - a.y) - slot.dy * (b.x - a.x);
+    // `far` from the middle to the line of this edge, and `out / edge` of that way to the slot.
+    const far = Math.abs(edge) / Math.hypot(b.x - a.x, b.y - a.y), most = Math.min(0.75, Math.max(0.6, 1 - 1.15 * slot.radius / far));
+    if (out / edge > 0) share = Math.min(share, most * edge / out);
+  });
+  return { ...slot, dx: slot.dx * share, dy: slot.dy * share };
+}
+
 /** On the 3D table a medallion moves about its own hex to keep off the pieces standing in front of it. */
 function clearOfPieces(x: number, cy: number, r: number, p: Slot, covers: readonly Cover[]): Slot {
   const hidden = ({ dx, dy }: { dx: number; dy: number }) => covers.reduce((sum, c) =>
@@ -243,7 +258,8 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     const slots = cities.has(i) ? town : open;
     // A neighbouring town's art counts as a cover (its own tile keeps its town slots).
     const near = towns.length ? [...covers, ...towns.filter((c) => c.tile !== i)] : covers;
-    const p = hold(i, r, () => {
+    // Held as chosen, then fitted to the tile as it stands now: it goes on shrinking while the view moves.
+    const p = onOwnTile(cam, width, height, i, W, hold(i, r, () => {
       let p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
       if (improvements?.has(i) && t.improvement) {
         const kind = t.improvement.kind;
@@ -253,7 +269,7 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
         }
       }
       return pieces.length ? clearOfPieces(x, cy, r, p, [...near, ...pieces]) : p;
-    }, (p, by) => ({ dx: p.dx * by, dy: p.dy * by, radius: p.radius * by }));
+    }, (p, by) => ({ dx: p.dx * by, dy: p.dy * by, radius: p.radius * by })));
     medallions?.push({ x: x + p.dx - p.radius, y: cy + p.dy - p.radius, w: 2 * p.radius, h: 2 * p.radius });
     const s = resourceArtSprite(res, 2 * p.radius * dpr);
     if (!s) {

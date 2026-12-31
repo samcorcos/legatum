@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { hexToPixel } from '../hex';
+import { hexToPixel, pixelToHex, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
 import { type Held, holding } from './hold';
@@ -7,7 +7,7 @@ import { airLabelLayout, airRings } from './airOverlay';
 import { drawLens } from './drawLens';
 import { drawResourceIcons } from './resourceIcons';
 import { tableStandIn } from './tableStandIn';
-import { Board, type Camera, worldToScreen } from './view';
+import { Board, type Camera, screenToWorld, worldToScreen } from './view';
 import { drawYieldIcons } from './yieldIcons';
 
 vi.mock('../icons', async (original) => ({ ...await original<object>(), resourceArtSprite: () => ({ width: 32, height: 32 }), tintedIcon: () => ({ width: 16, height: 16 }) }));
@@ -103,4 +103,27 @@ it("a bomber's range label keeps its bearing on the ring while a plate passes, a
   expect(label(0, null, true)).toEqual(rests);
   // Far off to the side it waits at the edge of the screen.
   expect(label(2000, null, true).x).toBeGreaterThan(0);
+});
+
+it('a resource stays on its own tile as the tile goes up the 3D map and grows small', () => {
+  const images: number[][] = [];
+  const ctx = new Proxy({} as Record<PropertyKey, unknown>, { get: (t, k) => t[k] ?? ((...a: number[]) => { if (k === 'drawImage') images.push(a.slice(1, 5)); }), set: (t, k, v) => { t[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
+  const w = 1000, h = 600, tiles = Array.from({ length: 36 }, (_, i) => ({ explored: true, visible: true, terrain: 'Hills', resource: i === 14 ? 'Stone' : null, improvement: i === 14 ? { kind: 'Quarry' } : null, owner: null }));
+  const view = { me: 0, width: 6, height: 6, tiles, units: [], cities: [], players: [] } as unknown as PlayerView, board = new Board(tableStandIn(6, 6, 0, () => 0, true));
+  const at = hexToPixel({ q: 1, r: 2 }, HEX_SIZE), everywhere = { x: 0, y: 0, w, h };
+  for (const zoom of [1.25, 2.4, 4.8]) for (const covers of [[], [everywhere]]) for (const pieces of [[], [{ x: 0, y: 0, w: 510, h }]]) {
+    const places = new Map<string, Held>();
+    // Chosen with the tile in the middle, and held while the view moves down.
+    for (const down of [0, 0.4, 0.8]) {
+      const cam: Camera = { x: at.x, y: at.y + down * h / 2 / zoom, zoom, table: { board, lean: 50, turn: 0 } };
+      board.look(cam, w, h);
+      images.length = 0;
+      drawResourceIcons(ctx, view, cam, w, h, 1, 'atlas', covers, [], new Set([14]), pieces, holding(places, 'resource', down > 0));
+      const [x, y, side] = images.at(-1)!, r = side! / 2, on = (dx: number, dy: number) => { const p = screenToWorld(cam, w, h, x! + r + dx, y! + r + dy); return tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), 6, 6); };
+      const label = `${zoom} ${covers.length} ${pieces.length} ${down}`;
+      expect(on(0, 0), label).toBe(14);
+      const rim = Array.from({ length: 16 }, (_, k) => on(r * Math.cos(k * Math.PI / 8), r * Math.sin(k * Math.PI / 8)));
+      if (zoom > 2) expect(new Set(rim), label).toEqual(new Set([14]));
+    }
+  }
 });

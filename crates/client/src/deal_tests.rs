@@ -7,7 +7,7 @@ use crate::deals::{
     DealQuote, QuoteState, deal_kinds, deal_verdict, first_deal_kind, offer_gold_forecast,
     offer_gpt_forecast, with_deal_terms,
 };
-use legatum_core::diplomacy::pact::PactView;
+use legatum_core::diplomacy::pact::{PactPart, PactView};
 use legatum_core::diplomacy::{RelationState, ResourceTerm, TreatyKind};
 use legatum_core::state::{GameSetup, Map, PlayerSetup};
 use legatum_core::view::{PlayerView, TeamStanding, player_view};
@@ -301,6 +301,33 @@ fn joining_offers_an_alliance_to_its_enemies_and_joins_the_pact() {
         pact_line(&strangers, &pact)
             .unwrap()
             .starts_with("Coalition: you, 2 unknown empires. ")
+    );
+    // An unmet member's army stays out of the figure, and an unmet leader leaves none (#4644).
+    let part = |team: TeamId, points: i32| PactPart {
+        team,
+        army: points,
+        distance: None,
+        reach: 100,
+        no_city: None,
+        counted: true,
+        points,
+    };
+    let me = strangers.team;
+    let pact = PactView {
+        members: vec![TeamId(2), me],
+        strength: 5_020,
+        parts: vec![part(TeamId(2), 5_000), part(me, 20)],
+        ..pact
+    };
+    strangers.diplomacy.met = vec![me, TeamId(1)];
+    assert_eq!(
+        pact_line(&strangers, &pact).unwrap(),
+        "Coalition: you, an unknown empire. Pledged army points near them: at least 20\u{a0}of\u{a0}300. You haven't met every member."
+    );
+    strangers.diplomacy.met = vec![me, TeamId(2)];
+    assert_eq!(
+        pact_line(&strangers, &pact).unwrap(),
+        "Coalition: the Celts, you. You haven't met the leader. Its army strength is unknown."
     );
     // An order already queued to the Celts is kept: no ally left to offer.
     let gift = vec![Order::BreakTreaty {

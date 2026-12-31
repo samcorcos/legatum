@@ -32,11 +32,11 @@ The surrender and execution of the 412 defenders, the relief army, the captured 
 
 ## Renaissance
 
-### Hold the gate to Italy
+### Sell back the Vaud
 
-The capture in 1500 and the Treaty of Arona in 1503 are in [Swiss National Museum, The Battle of Novara](https://blog.nationalmuseum.ch/en/2022/06/at-the-height-of-swiss-power-the-battle-of-novara/). The three castles and the wall across the whole valley are in [Historical Dictionary of Switzerland, Bellinzona](https://hls-dhs-dss.ch/it/articles/002031/). The rule of the three cantons is in [Historical Dictionary of Switzerland, Italian campaigns](https://hls-dhs-dss.ch/it/articles/008893/).
+The 50,000 florins, the cantons’ fear of a stronger Bern and the places Bern and Fribourg kept are in [Historical Dictionary of Switzerland, Burgundian Wars](https://hls-dhs-dss.ch/fr/articles/008881/2011-03-17/). The invasion of 1475 is in [Holenstein, Berner Zeitschrift für Geschichte 2012](https://www.bezg.ch/img/publikation/12_2/02_12_BEZG_holenstein_bis.pdf).
 
-**Disputed or uncertain** The museum says Swiss forces took the town. Its people had also risen against the French and turned to the Confederates.
+**Disputed or uncertain** Not all of the Vaud belonged to Savoy, so the card says “most of which”.
 
 ### Hire out the pikes
 

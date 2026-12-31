@@ -13,7 +13,7 @@ The prompts of the older paintings are further down under their OLD ids (last co
 | 3-2 | Print the Bible | existing | 3-1 |
 | 4-1 | Beat Napoleon at Leipzig | OpenAI (#4190) |  |
 | 4-2 | Besiege the capital | OpenAI (#4190) |  |
-| 5-1 | Open the line to Paris | OpenAI (#4190) |  |
+| 5-1 | Stay until they pay | OpenAI (#4507) |  |
 | 5-2 | House the miners | existing | 1-4 |
 | 6-1 | Strike and be gone | existing |  |
 | 6-2 | Make bread from air | existing |  |
@@ -119,11 +119,15 @@ Leipzig October 1813. Two Prussian officers seen from behind in dark blue coats 
 ### germany-4-2: Besiege the capital
 Outside Paris January 1871. Silent Prussian observation post on a snowy hill. A heavy brass telescope mounted on a tall wooden tripod stands idle behind a low parapet of wicker gabions and earthworks, half-buried canvas packs nearby. Beyond bare trees the remote grey Paris skyline barely visible through winter fog with the dome of Les Invalides. No people, light effects, shelling, Eiffel Tower or modern city.
 
-### germany-5-1: Open the line to Paris
-Railway outside Toul, France in September 1870. Rear view of a halted short freight train, wooden open goods wagons on a single track, small black steam locomotive with straight tall chimney emitting faint steam far ahead. In foreground a solitary railwayman from behind in navy work clothes and cloth cap. Low grass-covered bastion walls and two Gothic cathedral towers in distance. Dull cloudy skies, no visible text, numbers, electric wires, explosions or people suffering.
-
 ### germany-8-1: Drift with the ice
 MOSAiC expedition central Arctic in early 2020. Remote German research icebreaker Polarstern locked in vast flat pack ice, dark navy hull with red lower band, white blocky superstructure, yellow cranes, antenna masts. Distant small ship in middle background, no markings visible. In foreground two scientists in bright red polar parkas and insulated trousers, hoods up, seen from behind setting up a tripod sensor on the ice beside a small low cargo sled. Pale rose horizon over blue ice ridges. No mountains, trees or open water.
 
 Edit of the 768×512 painting, without the shared suffix:
 Repaint both yellow cranes, including the stern frame, in dull orange-red paint matching the red lower hull, not yellow. Remove the second distant ship. Preserve the two scientists, equipment and icebreaker otherwise exactly. No markings, writing, flags or signatures. Landscape 3:2.
+
+## OpenAI painting for #4507
+
+2026-12-31 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+### germany-5-1: Stay until they pay
+Verdun in Lorraine France, September 1873. Last German garrison marching out. Side view from outside the shaded weathered limestone arched fortress gate set into a grassy earth rampart on the LEFT. A small column of weary Prussian infantry leaving from left to right across a pale dusty road towards open fields in late summer sun, diagonal procession curving away into distance at right. Near soldiers seen in three-quarter rear, distinctly Prussian 1870s dark Prussian blue tunics with tiny red collar, dark grey trousers tucked in black marching boots, black leather spiked Pickelhaube helmets with small brass spikes, square brown hide packs, long slim wood-stock rifles slung, no fixed bayonets. Quiet departure, no fighting or celebration, no ruins, no smoke, no khaki, no French troops, no flags. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.

@@ -1,9 +1,11 @@
 // What the works leave of each material (core `Order::SetReserve`, `stockpile::reserve`): a standing setting the player
 // changes in a stockpile chip's tip. A change queued this turn is already in the income the chips show.
-import { itemName } from './data';
-import { MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, ammoniaPlant } from './industry';
+import { promisedResources } from './deals';
+import { MUNITIONS_PER_WORKS, ammoniaPlant } from './industry';
+import { soldAtMarket, withoutHandOrder } from './market';
 import { KEPT, looseStock, pendingOutgoingResources } from './stockpile';
-import type { BuildingKind, CityId, Order, PlayerView, Resource, StockpileView, SupplyKind } from './types';
+import type { BuildingKind, CityId, Order, PlayerView, StockpileView, SupplyKind } from './types';
+import { clientCall } from './wasmClient';
 
 const RECIPES: { good: SupplyKind; works: BuildingKind; inputs: readonly SupplyKind[] }[] = [
   { good: 'Steel', works: 'Forge', inputs: ['Iron'] },
@@ -36,33 +38,25 @@ export function setReserve(orders: readonly Order[], row: Pick<StockpileView, 'k
   return next;
 }
 
-/** The stockpiles with this turn's queued reserves in force: what the works leave, and the income that follows (core `stockpile::income_from`). */
-export function withReserves(view: PlayerView, orders: readonly Order[], rejected: ReadonlySet<number>): readonly StockpileView[] {
-  const stock = view.stockpiles ?? [];
-  const keeps = new Map(stock.map((s) => [s.kind, s.keep]));
-  orders.forEach((o, i) => { if (o.type === 'SetReserve' && !rejected.has(i)) keeps.set(o.kind, o.keep); });
-  if (stock.every((s) => keeps.get(s.kind) === s.keep)) return stock;
+/**
+ * `stock`, as this turn's orders leave it, with the income that follows: the works run on what is left after builds,
+ * purchases, offers and the market's sales. `orders` are the accepted ones. The engine works it out (core
+ * `stockpile::planned_income`); until it has loaded, the income is the one the turn began with.
+ */
+export function withWorksIncome(view: PlayerView, orders: readonly Order[], stock: readonly StockpileView[]): readonly StockpileView[] {
+  if (!view.industry) return stock;
+  const promised = (kind: SupplyKind) => pendingOutgoingResources(view, kind) + promisedResources(view, withoutHandOrder(orders, kind), kind);
+  const rows = stock.map((s) => ({ kind: s.kind, keep: s.keep, income: s.income, left: looseStock(s) - promised(s.kind) - soldAtMarket(view, orders, s) }));
+  const before = new Map(view.stockpiles?.map((s) => [s.kind, s]));
+  if (rows.every((r) => { const s = before.get(r.kind)!; return r.keep === s.keep && r.left === looseStock(s) - pendingOutgoingResources(view, r.kind); })) return stock;
 
-  const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
-  const madeAt = (works: BuildingKind) => `Made at your ${itemName({ kind: 'Building', building: works }, faction)}`;
-  const made = new Set(RECIPES.flatMap((r) => [`Made into ${r.good}`, madeAt(r.works)]));
-  const parts = new Map(stock.map((s) => [s.kind, s.income.parts.filter(([label]) => !made.has(label))]));
-  // The income rows already hold what a Peace takes this turn.
-  const free = new Map(stock.map((s) => [s.kind,
-    looseStock(s) - pendingOutgoingResources(view, s.kind as Resource) + parts.get(s.kind)!.reduce((n, [, v]) => n + v, 0)]));
-  for (const recipe of RECIPES) {
-    const { good, works } = recipe, inputs = inputsOf(view, recipe), cities = worksCities(view, good);
+  const standing = Object.fromEntries(RECIPES.map(({ good }) => {
+    const cities = worksCities(view, good);
     // A Factory on ammonia makes no Steel.
     const working = good === 'Steel' ? cities.filter((id) => { const c = view.cities.find((x) => x.id === id); return !c || !ammoniaPlant(c); }) : cities;
-    const runs = Math.min(working.length * (good === 'Munitions' ? MUNITIONS_PER_WORKS : 1), ...inputs.map((k) => (free.get(k) ?? 0) - (keeps.get(k) ?? 0)));
-    if (runs <= 0) continue;
-    for (const kind of inputs) {
-      free.set(kind, free.get(kind)! - runs);
-      parts.get(kind)!.push([`Made into ${good}`, -runs]);
-    }
-    const n = runs * (good === 'Microchips' ? MICROCHIPS_PER_FAB : 1);
-    free.set(good, (free.get(good) ?? 0) + n);
-    parts.get(good)?.push([madeAt(works), n]);
-  }
-  return stock.map((s) => ({ ...s, keep: keeps.get(s.kind)!, income: { total: parts.get(s.kind)!.reduce((n, [, v]) => n + v, 0), parts: parts.get(s.kind)! } }));
+    return [good, working.length * (good === 'Munitions' ? MUNITIONS_PER_WORKS : 1)];
+  }));
+  const faction = view.players.find((p) => p.id === view.me)?.faction ?? 'India';
+  const income = clientCall<Partial<Record<SupplyKind, StockpileView['income']>>>({}, { m: 'stock_income', known: view.research.known, faction, rows, standing });
+  return income ? stock.map((s) => ({ ...s, income: income[s.kind] ?? s.income })) : stock;
 }

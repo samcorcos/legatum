@@ -15,7 +15,7 @@ Slot is <Age chapter 1-8>-<mission 1-2>. The older record under this section num
 | russia-5-1 | Cross Siberia by rail | existing | Trans-Siberian Railway |
 | russia-5-2 | Lay rails to the oasis | new (#4190) |  |
 | russia-6-1 | Hold the ruined city | existing |  |
-| russia-6-2 | Bring the banners home | new (#4190) |  |
+| russia-6-2 | Bargain over supplies | OpenAI (#4507) |  |
 | russia-7-1 | Build a city of science | existing | Akademgorodok |
 | russia-7-2 | Put a man in orbit | existing |  |
 | russia-8-1 | Break ice to the Pole | new (#4190) |  |
@@ -36,12 +36,6 @@ Transcaspian railway across the sandy steppe towards a distant low mud-brick for
 
 Edit of the 768×512 painting, without the shared suffix:
 End the two rails abruptly halfway up the picture, with a large expanse of untouched flat sand between their open ends and the distant fort. Move the three white-shirted workers to the railhead, two bending to place a timber sleeper directly ahead of the track. Preserve the straight foreground rails, sleepers, distant fort, mountains and light unchanged. No cross rail, no flags, no lettering. Keep 3:2.
-
-### russia-6-2: Bring the banners home
-June 1945, rain on Red Square in Moscow, solemn and muted. Viewed from behind, three Soviet infantrymen in olive belted 1945 tunics, tall boots, peaked service caps and gloves bow their heads and lower long wooden trophy poles diagonally to the ground. Heavy plain dark crimson unmarked ceremonial cloth drapes in loose deep folds from each pole and trails in heaps on wet cobblestones in the foreground. All cloth is down on the pavement, nothing unfurled, absolutely no flags or insignia. Side of a stepped red granite reviewing platform on right. Brick Kremlin wall, grey rain, reflections. No celebration.
-
-Edit of the 768×512 painting, without the shared suffix:
-Remove the distant twin-spired museum at the far left and all buildings to the left of the clock tower. Replace only those buildings with misty grey rain. Preserve the clock tower, the wall, the steps, the soldiers, the lowered cloth and everything else unchanged. No text, flags or symbols. Keep 3:2.
 
 ### russia-8-1: Break ice to the Pole
 High three-quarter view from just ahead of the bow of the original 1977 Soviet nuclear icebreaker Arktika near the North Pole, a solitary ship pushing towards lower left through huge fractured slabs of pale blue sea ice. Distinctive broad curved black hull with thin red waterline, boxy stepped vermilion red superstructure continuous amidships with wide forward bridge and two tall black radar masts on red towers, orange lifeboats amidships and flat helicopter deck aft. Clear clean sky, NO smoke or exhaust, no flags, no lettering. Ship centred occupying 65 percent width with ample space around. Trail of dark open water behind winds to a flat horizon in luminous low sunlight. No mountains, land or humans.
@@ -152,3 +146,10 @@ OpenAI built-in image_gen.imagegen (tools.image_gen__imagegen), model ID undiscl
 
 russia-3-2 (1536, 1024)
 Local historical correction of the FIRST image, Down the Volga. First image is exact edit target. Other two are paint texture references only. Preserve the first image as closely as possible in every respect except for the fortress and skyline on the upper right bluff. Keep the sky and clouds, distant bends, river, ALL BOATS, crews, cargo, oars, reflections, colours, framing, hills and left bank exactly as supplied in image 1. Replace the ENTIRE masonry fortress and buildings inside with 1552 Tatar Kazan: long brown rough timber palisade atop sloping grassy earthen rampart, wooden log gatehouse and squat timber watch towers. Within it a low city of wood, two historic Tatar mosques with slender wooden minarets with narrow balconies and pointed caps rising distinctly above low pitched roofs. No red tower, no brick or stone walls, no church, no domes, no crosses or religious symbols, no later Russian architecture. Keep original proportions of distant town. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Match the three supplied paintings as style references only, same hand, refined classical naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed people from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers' marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
+
+## OpenAI painting for #4507
+
+2026-12-31 · OpenAI built-in image_gen.imagegen, transparent_background=false. Lanczos3 to 768×512 WebP, quality 82, effort 6.
+
+### russia-6-2: Bargain over supplies
+Austrian oil changes hands, Matzen oilfield in Lower Austria late summer 1955. One Austrian oil worker in worn indigo cotton overalls and flat cap from behind stands by the large red iron handwheel valve on a thick low steel pipeline. Beyond him on the right, two departing Soviet servicemen walking away, backs turned, khaki belted cotton tunics with shoulder straps, plain khaki peaked caps, breeches and tall black boots, no weapons. A tall tapering steel lattice oil derrick rises left of centre over small low cylindrical riveted storage tanks in a gently rolling patchwork of golden stubble fields and green windbreaks, pale silvery cloud. Quiet transfer of control, blue figure and valve dominant at centre left. No mountains, no US desert, no cars, no logos or symbols. Strict 3:2 landscape 1536x1024, single edge-to-edge full bleed painting. Refined nineteenth-century academic naturalistic oils, finely defined silhouettes, visible directional brushwork, luminous air, warm ivory, ochre, umber, sienna, slate blue and subdued greens. Restrained clear value masses legible at 120x80. Period accurate. Anonymous clothed adults from behind or distant, no likenesses, no deaths, blood, gore or nudity. No text, letters, glyphs, national cross, coat of arms or flag, insignia, makers’ marks, borders or watermark. No photography, gloss, cartoon, CGI or grunge.
