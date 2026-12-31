@@ -33,6 +33,16 @@ def crossings(a, b, tri):
         return np.where((np.abs(det) > 1e-9) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t >= 0) & (t <= 1), t, np.nan)
 
 
+def butt_and_tip(shaft):
+    """The two ends of a weapon at rest, from its corners."""
+    middle = shaft.mean(0)
+    way = np.linalg.svd(shaft - middle, full_matrices=False)[2][0]
+    way = way * np.sign(way @ [0, 1, 1])  # Every weapon points up or ahead at rest.
+    along = (shaft - middle) @ way
+    # Each as the middle of the corners there; a blade or a throwing loop would pull one mean line aside.
+    return [shaft[along < along.min() + .3].mean(0), shaft[along > along.max() - .3].mean(0)]
+
+
 def look(folder, *, weapon=WEAPON, clips=None):
     """Every crossing: (clip, row, part, how far behind the right hand's grip it lies; ahead is negative)."""
     name = folder.name.removeprefix('unit-')
@@ -44,12 +54,7 @@ def look(folder, *, weapon=WEAPON, clips=None):
     poses = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4').reshape(-1, man['bones'], 3, 4).astype(float)
     bone = skin[np.arange(n), skin[:, 4:].argmax(1)]
     shaft = mesh[bone == weapon]
-    middle = shaft.mean(0)
-    way = np.linalg.svd(shaft - middle, full_matrices=False)[2][0]
-    way = way * np.sign(way @ [0, 1, 1])  # Every weapon points up or ahead at rest.
-    along = (shaft - middle) @ way
-    # The butt and the tip, each as the middle of the corners there; a blade or a throwing loop would pull one mean line aside.
-    ends = [shaft[along < along.min() + .3].mean(0), shaft[along > along.max() - .3].mean(0)]
+    ends = butt_and_tip(shaft)
     way = (ends[1] - ends[0]) / np.linalg.norm(ends[1] - ends[0])
     # A grip is where a hand's finger bones close on the shaft at rest: the shaft's nearest place to the hand's corners.
     grips = [((mesh[bone == h] - ends[0]) @ way)[np.linalg.norm(np.cross(mesh[bone == h] - ends[0], way), axis=1) < 1.4] for h in HANDS]
@@ -65,6 +70,8 @@ def look(folder, *, weapon=WEAPON, clips=None):
             pose = (rows[i // 2] + after[i // 2]) / 2 if i % 2 else rows[i // 2]
             at = np.einsum('nk,nkij,nj->ni', skin[:, 4:] / 255, pose[skin[:, :4]], np.c_[mesh, np.ones(n)])
             line = [pose[weapon, :, :3] @ e + pose[weapon, :, 3] for e in ends]
+            if np.linalg.norm(line[1] - line[0]) < 1e-3 * size:  # Thrown: it is in the air, and drawn apart from him.
+                continue
             x = np.cross(line[1] - line[0], [.6, 0, .8])
             x *= GIRTH / np.linalg.norm(x)
             y = np.cross(line[1] - line[0], x) / size

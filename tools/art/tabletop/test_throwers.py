@@ -86,16 +86,19 @@ class Rests(unittest.TestCase):
                 self.assertLess(max(at_all(row[19], held)[:, 2].max() for row in clip['fall']), top + 2, name)
 
     def test_a_dropped_weapon_stays_near_the_hand(self):
-        """From the hand to the nearest place of the shaft, in every row of the fall."""
+        """From the middle of the hand to the nearest place between butt and tip, in every row of the fall."""
         for name, folder, _, clip in self.packs():
             if name in GROUNDED:
-                fist, spear = corners(folder, B['hand_r']), corners(folder, 19)
-                way = np.linalg.svd(spear - spear.mean(0), full_matrices=False)[2][0]
-                along = (spear - spear.mean(0)) @ way
-                shaft = spear.mean(0) + np.linspace(along.min(), along.max(), 200)[:, None] * way
+                fist, (butt, tip) = corners(folder, B['hand_r']), shafts.butt_and_tip(corners(folder, 19))
+                shaft = butt + np.linspace(0, 1, 200)[:, None] * (tip - butt)
                 palm = (fist.min(0) + fist.max(0)) / 2
                 far = [np.linalg.norm(at_all(row[19], shaft) - at(row[B['hand_r']], palm), axis=1).min() for row in clip['fall']]
                 self.assertLess(max(far), 9, f'{name}, row {np.argmax(far)}')
+
+    def test_a_thrown_spear_is_not_looked_for(self):
+        """The Peltast's spear has no length while it flies. The search for crossings leaves those rows out."""
+        with np.errstate(all='raise'):
+            self.assertEqual(shafts.look(PACKS / 'unit-peltast', clips=['strike']), [])
 
     def test_no_arm_snaps_round_between_two_rows(self):
         for name, _, _, clip in self.packs():
