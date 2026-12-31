@@ -2187,7 +2187,7 @@ mod tests {
         let (next, events) = resolve_tactical_turn(&s2, &strike(plane, hex(7, 4)));
         assert_eq!(next.cities[&b].population, 1);
         assert!(events.iter().any(|e| matches!(e,
-            Event::OrderFailed { reason, .. } if reason.contains("below 1 population"))));
+            Event::OrderFailed { reason, .. } if reason.contains("can't kill the last population"))));
     }
 
     /// Rules 141: an empty barbarian camp can be blown up from the air, for no Gold.

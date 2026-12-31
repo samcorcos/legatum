@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { BattleForecast, Order, PlayerView, UnitView } from '../types';
+import { strikeOutcome } from '../forecastModel';
 import { warForecast } from './warForecast';
 
 const hit = (dealt: number, win = 0): BattleForecast => ({
@@ -85,17 +86,22 @@ describe('a forecast for the planned turn', () => {
     expect([lost(), lost([{ index: 0 }])]).toEqual([0, 1]);
   });
 
-  it('two Bombers over a dying garrison promise one population between them in a city of 2 (#4380)', () => {
-    const v = peaceView(), at = { q: 5, r: 3 };
-    v.aircraft = [7, 8].map((id) => ({ id, kind: 'Bomber' as const, owner: 0, city: 1, hp: 100 }));
-    const spill = (population: number, orders: Order[]) => {
-      const assault = vi.fn(() => ({ shares: [{ unit: 7, population: 1 }] }));
-      const client = { forecast: () => ({ ...hit(1, 100), spill: { population, population_lost: 1 } }), assault } as unknown as Parameters<typeof warForecast>[0];
-      return warForecast(client, v, orders).forecast(8, at, 'Ranged')?.spill;
+  it('a second Bomber over a garrison the first one kills finds an empty city (#4380)', () => {
+    const at = { q: 5, r: 3 };
+    const shown = (population: number, ordered: boolean, guardLeft = 0) => {
+      const v = { ...peaceView(), aircraft: [7, 8].map((id) => ({ id, kind: 'Bomber', owner: 0, city: 1, hp: 100 })),
+        cities: [{ id: 2, owner: 1, pos: at, hp: 0, walls_hp: 0, population }] } as unknown as PlayerView;
+      const client = {
+        forecast: () => ({ ...hit(1, 100), garrison: { shielded: false, hp: 1 }, ...(population > 1 ? { spill: { population, population_lost: 1 } } : {}) }),
+        assault: () => ({ garrison: { hp_after: guardLeft }, shares: [{ unit: 7, population: guardLeft === 0 && population > 1 ? 1 : 0 }] }),
+      } as unknown as Parameters<typeof warForecast>[0];
+      return strikeOutcome(warForecast(client, v, ordered ? [{ type: 'AirStrike', plane: 7, target: at }] : []).forecast(8, at, 'Ranged')!, true);
     };
-    const first: Order[] = [{ type: 'AirStrike', plane: 7, target: at }];
-    expect(spill(2, [])).toEqual({ population: 2, population_lost: 1 });
-    expect(spill(2, first)).toBeUndefined();
-    expect(spill(3, first)).toEqual({ population: 2, population_lost: 1 });
+    expect(shown(2, false)).toBe('Destroys the garrison · −1 population');
+    expect(shown(2, true)).toBe('No effect: your other attacks already take it to 1 population');
+    expect(shown(3, true)).toBe('−1 population');
+    expect(shown(1, true)).toBe("No effect: a strike can't kill the last population");
+    // The garrison outlives the other strike, so this one still has it to kill.
+    expect(shown(2, true, 40)).toBe('Destroys the garrison · −1 population');
   });
 });

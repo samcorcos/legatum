@@ -255,8 +255,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         const { population } = enemyCity;
         const hit = afterOrderedHits({ bombard: { population, population_lost: population > 1 ? 1 : 0 } }, view, queuedOrders ?? [], unit.id, at).bombard;
         if (hit?.population_lost === 0) {
-          const why = population > 1 ? `Your other attacks already take ${enemyCity.name} to 1 population` : `A shot can't kill the last population of ${enemyCity.name}`;
-          return `${why}, so it only hits an enemy who moves in. A melee unit ${takes} the city by walking in.`;
+          return population > 1 ? `After your other attacks, this shot only hits an enemy who moves in. A melee unit ${takes} ${enemyCity.name} by walking in.`
+            : `${enemyCity.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit ${takes} it by walking in.`;
         }
         return `This shot kills 1 population in ${enemyCity.name}. A melee unit ${takes} it by walking in.`;
       }
