@@ -95,14 +95,14 @@ function Lock({ on, name, empty, testId, onClick }: { on: boolean; name: string;
 }
 const Added = () => <em className="pt-added">Added for you</em>;
 
-/** "4 Coal a turn for 30 turns, up to 120 Coal.", "5 Gold and 4 Coal a turn for 30 turns, up to 150 Gold and 120 Coal." */
+/** "4 Coal a turn for 30 turns, up to 120 Coal.", "5 Gold and 4 Coal a turn for 30 turns." Both totals would take a second line from the cities. */
 function termsText(p: Payment, imposed: boolean): ReactNode {
   const rest = <> The truce lasts {TRUCE_TURNS} turns.</>;
   const parts: [number, string, boolean][] = [[p.gold, 'Gold', p.goldEach], [p.resource ? p.amount : 0, p.resource ?? '', !p.atOnce]];
   const sum = (each: boolean, times = 1) => parts.filter(([n, , a]) => n > 0 && a === each).map(([n, good]) => `${thousands(n * times)} ${good}`).join(' and ');
   const stream = sum(true), once = imposed ? sum(false) : '';
   // Beside a payment a turn the Gold row says "up to" by itself.
-  const bold = [once && !stream && `Up to ${once} at once.`, stream && `${stream} a turn for ${PAYMENT_TURNS} turns, up to ${sum(true, PAYMENT_TURNS)}.`].filter(Boolean).join(' ');
+  const bold = [once && !stream && `Up to ${once} at once.`, stream && `${stream} a turn for ${PAYMENT_TURNS} turns${stream.includes(' and ') ? '' : `, up to ${sum(true, PAYMENT_TURNS)}`}.`].filter(Boolean).join(' ');
   return <>{bold && <b>{bold}</b>} {stream ? 'It stops if War returns.' : `Payments per turn last ${PAYMENT_TURNS} turns and stop if War returns.`}{rest}</>;
 }
 

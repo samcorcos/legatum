@@ -113,7 +113,7 @@ it('asks for Gold each turn: a switch like the resource’s, its own limit, lock
   fills = { concession: pay({ gold_per_turn: 10, ...coal(4) }) };
   click('settle-ask');
   expect(asked).toMatchObject([{ locks: { gold: { amount: 10, each_turn: true } } }]);
-  expect($('pay-terms')!.textContent).toContain('10 Gold and 4 Coal a turn for 30 turns, up to 300 Gold and 120 Coal.');
+  expect($('pay-terms')!.textContent).toContain('10 Gold and 4 Coal a turn for 30 turns. It stops if War returns.');
   click('settle-10-yes');
   expect(amount('pay-gold')).toBe(5);
   click('settlement-propose');

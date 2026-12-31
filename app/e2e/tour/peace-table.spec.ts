@@ -114,6 +114,7 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await coal(t);
     await t.ready();
     await whole(page);
+    expect(await t.at.locator('.pt-cities').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await shot(page, size, '03d-gold-and-coal-each-turn');
     await t.id('settlement-propose').click();
     expect(await t.orders()).toEqual([{ type: 'ProposeSettlement', to: loser, cities: [], concession: { payer: loser, recipient: winner, gold_per_turn: 5, resource: { resource: 'Coal', amount: 4 } } }]);
