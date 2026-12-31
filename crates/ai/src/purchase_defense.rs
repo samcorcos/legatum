@@ -91,9 +91,8 @@ pub(crate) fn city_attacks(
     let mut attacks: Vec<_> = view
         .units
         .iter()
-        .filter(|u| u.military && view.team_of(u.owner) != view.team)
-        // Barbarians never attack the Celts: no attack on a Celtic city comes from one.
-        .filter(|u| !(u.owner.is_barbarian() && view.barbarians_spare_me()))
+        // Only units at War with the city's owner, and never barbarians against the Celts.
+        .filter(|u| u.military && view.is_threat(city.owner, u.owner))
         .filter_map(|u| {
             // One order a turn: a unit with both (the Keshig) that can arrive charges, the
             // attack that can take the city.
@@ -133,6 +132,29 @@ pub(crate) fn city_risk_with(
     city_risk_round(&mut projected, city, defender, attacks)
 }
 
+/// Whether the guard `projected.units[guard]` leaves `city` before anyone attacks in `phase`: one
+/// legal attack by an empire it does not defend against is enough (core `rules::occupation`).
+fn guard_steps_out(
+    projected: &mut PlayerView,
+    city: &CityView,
+    guard: usize,
+    attacks: &[(i32, legatum_core::UnitId, AttackMode)],
+    phase: i32,
+) -> bool {
+    attacks
+        .iter()
+        .filter(|(p, _, _)| *p == phase)
+        .any(|&(_, attacker, mode)| {
+            let Some(unit) = projected.units.iter().find(|u| u.id == attacker) else {
+                return false;
+            };
+            projected.me = unit.owner;
+            projected.team = projected.team_of(projected.me);
+            !crate::analysis::defends_city(projected, &projected.units[guard], city)
+                && forecast_attack_mode_quiet(projected, attacker, city.pos, mode).is_some()
+        })
+}
+
 /// The single-turn combat step also drives the bounded survival clock. It keeps the projected
 /// HP, casualties, and city state so the next turn's engine forecasts see the siege's attrition.
 fn city_risk_round(
@@ -144,23 +166,26 @@ fn city_risk_round(
     if attacks.is_empty() {
         return DefenseRisk::default();
     }
-    let owner_team = projected.team_of(city.owner);
     if let Some(mut unit) = defender {
-        projected.units.retain(|u| {
-            u.id != unit.id && !(u.pos == city.pos && u.military && u.owner == city.owner)
-        });
+        // It takes the place of whoever stands there: an ally's guard leaves for the owner's.
+        projected
+            .units
+            .retain(|u| u.id != unit.id && !(u.pos == city.pos && u.military));
         unit.pos = city.pos;
         unit.fortify = 0;
         projected.units.push(unit);
     }
     let guard_at = |projected: &PlayerView| {
-        projected.units.iter().position(|u| {
-            u.pos == city.pos && u.military && projected.team_of(u.owner) == owner_team
-        })
+        projected
+            .units
+            .iter()
+            .position(|u| u.pos == city.pos && u.military)
     };
     // The garrison's own shot: melee attackers it would likely destroy never arrive.
     if let Some(i) = guard_at(projected).filter(|i| projected.units[*i].ranged > 0) {
         let shooter = projected.units[i].id;
+        projected.me = projected.units[i].owner;
+        projected.team = projected.team_of(projected.me);
         let shot = attacks
             .iter()
             .filter(|(phase, _, _)| *phase == 1)
@@ -180,7 +205,14 @@ fn city_risk_round(
     }
     let snapshot_hp = city.hp;
     let mut risk = DefenseRisk::default();
+    let mut entered = None;
     for &(phase, attacker, mode) in attacks {
+        if entered.replace(phase) != Some(phase)
+            && let Some(i) = guard_at(projected)
+            && guard_steps_out(projected, city, i, attacks, phase)
+        {
+            projected.units.remove(i);
+        }
         let Some(unit) = projected.units.iter().find(|u| u.id == attacker) else {
             continue;
         };

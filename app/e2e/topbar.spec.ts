@@ -70,7 +70,7 @@ function topBarProblems(page: Page) {
     const bar = document.querySelector<HTMLElement>('.topbar')!;
     const bb = bar.getBoundingClientRect();
     type Box = { l: number; r: number; t: number; b: number };
-    const cells = [...bar.querySelectorAll<HTMLElement>('.brand, .tb-stats > :not(.supplies):not(.research-slot), .supply-stat, .research-chip, .tb-right > *')]
+    const cells = [...bar.querySelectorAll<HTMLElement>('.brand, .tb-stats > :not(.supplies):not(.research-slot), .materials-button, .supply-stat, .research-chip, .tb-right > *')]
       .filter((e) => e.getClientRects().length > 0);
     const texts = (cell: HTMLElement) => {
       const out: Box[] = [];
@@ -135,10 +135,31 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect.poll(() => topBarProblems(page)).toEqual([]);
     await expect.poll(() => researchTruncated(page)).toBe(false);
     // Iron blocks an order, so it carries the alert, never a lone name among the icons.
-    await expect(page.locator('.supply-iron .supply-alert')).toBeVisible();
-    const figure = (await page.getByTestId('supply-Iron').boundingBox())!, bar = (await page.locator('.topbar').boundingBox())!;
-    expect(figure.y + figure.height, 'the alert never pushes the figure out of the bar').toBeLessThanOrEqual(bar.y + bar.height);
     const visibleNames = page.locator('.topbar .supply-name:visible');
+    if (size.touch) {
+      // Nine chips would be under 44 px each: one button lists them, and carries the alert (#4353).
+      const button = page.locator('.materials-button');
+      await expect(page.locator('.supply-stat:visible')).toHaveCount(0);
+      await expect(button.locator('.supply-alert')).toBeVisible();
+      const box = (await button.boundingBox())!;
+      expect(Math.min(box.width, box.height), 'a finger can press it').toBeGreaterThanOrEqual(44);
+      const alert = (await button.locator('.supply-alert').boundingBox())!;
+      expect(alert.x >= box.x && alert.x + alert.width <= box.x + box.width, 'the alert is on the button').toBe(true);
+      await button.tap();
+      const rows = page.locator('.materials-list summary');
+      await expect(rows).toHaveCount(9);
+      for (const row of await rows.all()) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/materials-list-${size.width}.png` });
+      await rows.first().tap();
+      await expect(page.locator('.materials-list [data-material="Iron"]')).toContainText('Forge in Home');
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/materials-iron-${size.width}.png` });
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.materials-list')).toHaveCount(0);
+    } else {
+      await expect(page.locator('.supply-iron .supply-alert')).toBeVisible();
+      const figure = (await page.getByTestId('supply-Iron').boundingBox())!, bar = (await page.locator('.topbar').boundingBox())!;
+      expect(figure.y + figure.height, 'the alert never pushes the figure out of the bar').toBeLessThanOrEqual(bar.y + bar.height);
+    }
     expect([0, 9]).toContain(await visibleNames.count());
     if (size.width === 1000) {
       await expect(visibleNames).toHaveCount(0);

@@ -7,7 +7,7 @@ import { BreakdownTable } from './bits';
 import { RingMedallion } from './ringMedallion';
 import { VpSeal } from './vpParts';
 import { captureHoldLine } from '../holdSources';
-import { playerColor } from '../theme';
+import { playerInk } from '../theme';
 import { useGame } from '../store';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
@@ -36,7 +36,7 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   );
 }
 
-/** The widths a hover forecast tries when its own would cover the selected unit's card: 300 px fits beside a 1000 px map's
+/** The widths a hover forecast tries to clear the unit card, missions and turn dock: 300 px fits beside a 1000 px map's
  * unit card, and the tallest whole-fight card needs 320 px to keep its foot (#2539). */
 const NARROW = [300, 320];
 
@@ -229,6 +229,7 @@ export function ForecastCard({
   }
   return (
     <div className="forecast" ref={placed.ref} style={placed.style} data-verdict={m.verdict}>
+      <div className="forecast-result">
       <div className={`forecast-head ${m.tone}`}>
         <span className="forecast-kind">{ranged ? 'Ranged strike' : shot ? <>Charge <span className="forecast-key">{touch ? 'Tap twice' : 'Right-click'}</span></> : 'Attack'}</span>
         <div className="forecast-verdict" data-testid="forecast-headline">{m.headline.title}</div>
@@ -250,6 +251,8 @@ export function ForecastCard({
       {n.era &&
         // A newer, stronger unit leads the card (user, 2026-10-11: he attacked a Phalangite with a Hoplite without noticing).
         <div className="forecast-era bad" data-testid="forecast-era">{n.era.text}</div>}
+      </div>
+      <div className="forecast-figures">
       <div className="forecast-sides">
         <Side
           name={m.unitLabel}
@@ -257,7 +260,7 @@ export function ForecastCard({
           faction={faction}
           owner="You"
           era={unit.military ? unitEra(unit.kind as UnitKind) : undefined}
-          color={playerColor(unit.owner)}
+          color={playerInk(unit.owner)}
           strength={m.strengths.you.total}
           hp={f.attacker_hp}
           max={100}
@@ -273,7 +276,7 @@ export function ForecastCard({
           faction={defFaction}
           owner={m.ownerName}
           era={m.defUnit?.military ? unitEra(m.defUnit.kind as UnitKind) : undefined}
-          color={unmetPlayer(view, m.defOwner) ? undefined : playerColor(m.defOwner)}
+          color={unmetPlayer(view, m.defOwner) ? undefined : playerInk(m.defOwner)}
           strength={m.strengths.them.total}
           strengthLabel={m.intercepted ? 'Air Defence' : undefined}
           hp={f.defender_hp}
@@ -321,6 +324,7 @@ export function ForecastCard({
       {city && !m.assault && rule('capture') && <div className={`forecast-foot${ranged || !attacksInMelee(unit.kind) ? '' : ' forecast-note'}`}>{rule('capture')}</div>}
       {opens && city && m.assault && !m.assault.city_destroyed && <details className="forecast-foot forecast-strike forecast-note" data-testid="forecast-capture-rules"><summary>{m.sacked ? 'How sacking works' : 'How capture works'}</summary><span className="forecast-strike-math">{rule('capture')}</span></details>}
       {rule('pursuit') && <div className="forecast-foot forecast-pursuit forecast-note">{rule('pursuit')}</div>}
+      </div>
     </div>
   );
 }
@@ -456,7 +460,7 @@ function Side({
   const shot = Math.min(fire ?? 0, hp);
   return (
     <div className={`fside ${right ? 'right' : ''}`}>
-      <div className="fside-name" style={{ color }}>
+      <div className="fside-name" style={{ color: color && `color-mix(in srgb, ${color} 75%, var(--ink))` }}>
         <RankMark level={level ?? 0} faction={faction} compact />{name}
       </div>
       <div className="fside-owner">{owner}{era !== undefined && <> <EraTab era={era} /></>}</div>

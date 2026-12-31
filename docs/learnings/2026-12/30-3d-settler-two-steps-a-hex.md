@@ -1,11 +1,12 @@
-## 2026-12-30: 3D Settler: two steps a hex; the Spearman and the Scout keep one (Refs #3745)
+## 2026-12-30: The Settler takes two steps a hex (Refs #3745)
 
 - **What two blind panels said.** New walk against master's, at play size, in three headings. The Settler won all three with both judges. The Spearman and the Scout
-  did not, so they keep their old walk. Rule set beforehand: a unit ships only if it wins or ties everywhere.
+  lost some comparisons in that trial, so only the Settler changed then. The Spearman and Scout later gained
+  [two passing steps per hex](31-3d-foot-soldiers-two-steps.md) with a different walk.
 - **A real stride gains a lot from the side. Shield, cape and tunic decide the other headings.** The Spearman's swinging shield seemed to pump and flip at the stop, and
   from behind his tunic hid the stride. The Scout's cape, blown aside to show his feet, stood out like a board and dropped at the stop. Hold the shield steady, and
   let cloth hang.
-- **The step count is pack data.** `gait.cycles` 1 means two steps a hex. A pack with `passes` needs no renderer change for it.
+- **The step count is pack data.** The Settler swings each foot once per round and takes a full round per hex (`gait.cycles` 1).
 - **Only a whole round a hex ends in the stance.** With an odd number of steps in a move, the wrong foot is in front at the end and the feet slide back to rest, up to
   10 units. So one and a half steps is no middle way.
 - **Legs keep an even pace, only the stone eases** (`unitPoses.ts`: `walk.elapsed` for the feet, `glideEase` for the ground). Two steps a hex are 240 a minute all

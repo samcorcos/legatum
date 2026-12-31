@@ -47,7 +47,7 @@ const resolve = () => {
   useGame.setState({ views: [after], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
   const driver = createCameraDriver();
-  const stop = followQueue(anim, { canvas, cam, glide: testGlide(driver), redraw: () => {}, clearHover, covers: () => [] });
+  const stop = followQueue(anim, { canvas, cam, glide: testGlide(driver), redraw: () => {}, clearHover, moves: () => 0, story: () => false, covers: () => [] });
   return { plan, anim, cam, driver, stop };
 };
 
@@ -84,7 +84,7 @@ it('reaches an off-screen fight before its first blow lands (#2241)', () => {
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [armed], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
-  const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => [] });
+  const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, moves: () => 0, story: () => false, covers: () => [] });
   const blow = Math.min(...plan.shots.map((s) => s.launch), ...plan.clashes.map((c) => c.t));
   vi.advanceTimersByTime(blow);
   const fight = world({ q: 40, r: 30 });
@@ -104,7 +104,7 @@ it('glides to a fight that would play just under the fight strip (#2428)', () =>
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
     const cam = { x: fight.x, y: fight.y + 300 - down, zoom: 1 };
-    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => [] });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, moves: () => 0, story: () => false, covers: () => [] });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     stop(); lane.remove();
     return Math.round(fight.y - cam.y + 300);
@@ -125,7 +125,7 @@ it('glides to a fight a panel covers, and never to a spot under one (#2428)', ()
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
     const cam = { x: fight.x + (500 - x) / zoom, y: fight.y + (300 - y) / zoom, zoom };
-    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => panels });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, moves: () => 0, story: () => false, covers: () => panels });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     stop();
     return [Math.round((fight.x - cam.x) * zoom + 500), Math.round((fight.y - cam.y) * zoom + 300)];
@@ -166,7 +166,7 @@ it('moves a fight clear of a turn report opened over it, also while the camera i
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim, reportOpen: false });
     const cam = { x: 0, y: 0, zoom: 1 };
-    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => (useGame.getState().reportOpen ? [report] : []) });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, moves: () => 0, story: () => false, covers: () => (useGame.getState().reportOpen ? [report] : []) });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + wait);
     useGame.setState({ reportOpen: true });
     vi.advanceTimersByTime(900);
@@ -183,7 +183,7 @@ it('leaves the map alone when panels leave no clear spot, unless the fight is ou
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
     const cam = { x: fight.x + 500 - x, y: fight.y, zoom: 1 };
-    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, covers: () => [new DOMRect(0, 0, 1000, 600)] });
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, moves: () => 0, story: () => false, covers: () => [new DOMRect(0, 0, 1000, 600)] });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     expect(Math.round(fight.x - cam.x + 500)).toBe(ends);
     stop();
@@ -237,7 +237,7 @@ it('before the strip is up, Esc still only skips; once the fights are over it is
     stop();
     // A queue that has played out: the same playback is still the store's, and Esc must not be used up for nothing.
     useGame.setState({ anim });
-    const again = followQueue(anim, { canvas, cam: { x: 0, y: 0, zoom: 1 }, glide: testGlide(), redraw: () => {}, covers: () => [], clearHover });
+    const again = followQueue(anim, { canvas, cam: { x: 0, y: 0, zoom: 1 }, glide: testGlide(), redraw: () => {}, covers: () => [], clearHover, moves: () => 0, story: () => false });
     vi.advanceTimersByTime(anim.plan.queue!.end + 1);
     esc();
     expect([useGame.getState().anim!.plan!.queue!.skipped, game.mock.calls.length], 'after the fights').toEqual([undefined, 1]);
@@ -309,4 +309,43 @@ it('releases its camera driver token on glide landing and on early selection exi
   vi.advanceTimersByTime(500);
   expect(second.cam).toEqual(before);
   second.stop();
+});
+
+it('goes back to the selected unit after the last fight, only when it is out of sight and the player left the map alone (#4452)', () => {
+  const home = { q: 3, r: 3 }, at = world(home), fight = world({ q: 40, r: 30 });
+  const unit = { ...view.units[0]!, id: 8, pos: home };
+  const run = (meanwhile: (cam: { x: number; y: number; zoom: number }) => void = () => {}, opts: { covers?: DOMRect[]; near?: boolean; pos?: { q: number; r: number }; replay?: boolean; moved?: () => number; story?: boolean } = {}) => {
+    const plan = buildCombatPlan(events, view, after, { queue: true })!;
+    if (opts.replay) plan.queue!.replay = true;
+    const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+    const pos = opts.pos ?? (opts.near ? { q: 44, r: 30 } : home);
+    useGame.setState({ views: [{ ...after, units: [...after.units, { ...unit, pos }] } as PlayerView], seat: 0, anim, selection: { kind: 'unit', id: 8 }, focus: null, mode: 'normal' });
+    const cam = { ...(opts.replay ? fight : at), zoom: 1 };
+    const stop = followQueue(anim, { canvas, cam, glide: testGlide(), redraw: () => {}, clearHover, moves: opts.moved ?? (() => 0), story: () => !!opts.story, covers: () => opts.covers ?? [] });
+    vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
+    expect(cam.x).toBeCloseTo(fight.x, 0);
+    meanwhile(cam);
+    vi.advanceTimersByTime(plan.queue!.end + 1000);
+    stop();
+    return [Math.round(cam.x), Math.round(cam.y)];
+  };
+  const there = [Math.round(fight.x), Math.round(fight.y)];
+  expect(run(), 'off the screen').toEqual([Math.round(at.x), Math.round(at.y)]);
+  expect(run(undefined, { near: true }), 'still in sight').toEqual(there);
+  const near = world({ q: 44, r: 30 }), x = near.x - fight.x + 500, y = near.y - fight.y + 300;
+  expect(run(undefined, { near: true, covers: [new DOMRect(x - 5, y - 5, 10, 10)] }), 'under a panel').not.toEqual(there);
+  // The foot of a 340 px map cuts its tile in half.
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 340);
+  const low = { q: 40, r: 33 }, cut = Math.round(world(low).y - fight.y + 170);
+  expect([cut < 340, cut + 40 > 340]).toEqual([true, true]);
+  expect(run(undefined, { pos: low }), 'cut off by the edge').not.toEqual(there);
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 600);
+  let moves = 0;
+  expect(run(() => { moves = 1; }, { moved: () => moves }), 'moved by key or minimap').toEqual(there);
+  expect(run(() => canvas.dispatchEvent(new Event('wheel'))), 'zoomed').toEqual(there);
+  expect(run(() => useGame.getState().skipFights()), 'skipped').toEqual(there);
+  expect(run(() => useGame.getState().jumpTo({ q: 20, r: 20 }, true)), 'a Show on map').toEqual(there);
+  expect(run(() => useGame.setState({ selection: null })), 'nothing selected').toEqual(there);
+  expect(run(undefined, { replay: true }), 'a replay').toEqual(there);
+  expect(run(undefined, { story: true }), 'a card shows its own tile').toEqual(there);
 });
