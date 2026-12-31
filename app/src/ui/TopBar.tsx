@@ -9,6 +9,7 @@ import { firstScienceForecast } from '../research';
 import { allResearched, eraName, eraNumeral, queueSchedule } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
 import { signed } from './bits';
+import { goldLedger, SALES_NOTE } from '../market';
 import { GameMenu } from './GameMenu';
 import { SupplyChips } from './SupplyChips';
 import { Wordmark } from '../brand/ornaments';
@@ -122,7 +123,9 @@ export function TopBar() {
   const mePublic = view.players.find((p) => p.id === view.me);
   const decadence = decadenceRules(view.rule_experiments).decadenceSlope > 0 ? mePublic?.decadence_percent ?? 0 : 0;
   const queued = e.gold - gold;
+  const ledger = goldLedger(view, orders ?? [], errors ?? []);
   const goldNotes = <>
+    {ledger.sales > 0 && <div className="bd-note" data-testid="sales-note">{SALES_NOTE}</div>}
     {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
     {decadence > 0 && mePublic && <DecadenceNote percent={decadence} lead={mePublic.lead_percent ?? 0} />}
     <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>
@@ -161,11 +164,11 @@ export function TopBar() {
           <span className="obs-seat-badge" data-testid="obs-team-fog-badge">Observing · Team vision</span>
         )}
         {view.players.find((p) => p.id === view.me)?.faction !== 'Inca' && (
-          <Tip content={<><BreakdownTable b={e.gold_per_turn} title="Gold per turn" />{goldNotes}<AskNudge id="gold" when={e.gold_per_turn.total < 0} /></>} summary={goldSummary ? `Gold per turn: ${e.gold_per_turn.total} · ${goldSummary}` : undefined} className="stat gold-stat">
+          <Tip content={<><BreakdownTable b={ledger} title="Gold per turn" />{goldNotes}<AskNudge id="gold" when={ledger.total < 0} /></>} summary={goldSummary ? `Gold per turn: ${ledger.total} · ${goldSummary}` : undefined} className="stat gold-stat">
             <YieldIcon k="gold" size={16} />
             <b data-celebration-counter="gold"><Roll value={gold} format={thousands} /><CounterDelta counter="gold" /></b>
             <HoardReadout view={view} gold={gold} />
-            <span className={e.gold_per_turn.total < 0 ? 'neg' : 'pos'}>(<Roll value={e.gold_per_turn.total} format={signed} />)</span>
+            <span className={ledger.total < 0 ? 'neg' : 'pos'}>(<Roll value={ledger.total} format={signed} />)</span>
           </Tip>
         )}
         <TombReadout view={view} />

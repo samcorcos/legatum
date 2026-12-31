@@ -239,6 +239,16 @@ it('adds nobody from a fight of another turn', () => {
   expect(p.ids()).not.toContain(6);
 });
 
+it('holds the crossbow rail through the volley and finishes the one second strike on time', () => {
+  const f = frame(plan(), 0);
+  for (const [ms, fraction] of [[0, 0.35], [1000 / 60, 22 / 60], [117, 22 / 60], [200, 22 / 60], [400, 0.64815], [649, 0.99859]] as const) {
+    const row = one(f.at(ms), 3)!;
+    expect(row.clip).toBe(STRIKE);
+    expect(row.progress).toBeCloseTo(fraction, 5);
+  }
+  expect(one(f.at(651), 3)!.clip).toBe(REST);
+});
+
 it('lands every blow on the painted clock at the painted position', () => {
   const f = frame(plan(), 0), contact = Math.fround(0.35);
   for (const [id, t] of [[1, 1700], [3, 0], [5, 200]] as const) {

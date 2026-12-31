@@ -138,7 +138,8 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
   });
 
   it('an occupied city about to go home says what the strike does first, then who gets it back (#4531)', () => {
-    const { view } = render();
+    // The siege leaves no army beside the rival's capital to see it (#4324), and a strike needs a target in sight.
+    const { view } = render((v) => { v.cities.find((c) => c.owner !== 0)!.visible = true; });
     const { name, pos } = view.cities.find((c) => c.owner !== 0)!;
     const real = client.forecast.bind(client);
     const stub = vi.spyOn(client, 'forecast');
