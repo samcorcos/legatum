@@ -47,5 +47,47 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Education | Two associations in the 1200s, each called a universitas, with elected heads | University of Bologna |
 | Crop Rotation | Three fields from about the 800s; two centuries to spread | University of Houston; Science Insights |
 | Crop Rotation | The crops of each field; one third rests | University of Houston; University of Nottingham; Science Insights |
+| Banking | The Medici bank, 1397 to 1494 | Encyclopedia.com (both years); EBSCO (founded 1397, insolvent 1494) |
+| Banking | Branches; separate partnerships; bills of exchange; the pope as customer | New Catholic Encyclopedia (branches, partnerships); Encyclopedia.com |
+| Gunpowder | Discovered in China; a text from about 850; later fire weapons and bombs | University of Washington; Live Science |
+| Gunpowder | Cannon in Europe by the 1320s; the picture of 1326 made for Edward III; early cannon mostly frightened people | *Times Higher Education*; *History of Science and Technology* |
+| Gunpowder | Constantinople, 1453: cannon broke the walls | EBSCO; Live Science |
+| Metallurgy | Agricola's twenty years of work; twelve books; delayed by its pictures; printed 1556, a year after he died | Encyclopedia.com; Project Gutenberg (the Hoovers' introduction) |
+| Metallurgy | The Hoovers' English translation, 1912 | Encyclopedia.com; Project Gutenberg |
+| Pike and Shot | Cerignola, April 1503; the powder store blew up; the French commander killed | Encyclopedia.com; History of War (26 April; other sources give the 21st or 28th, so the article gives only the month) |
+| Pike and Shot | Pikemen protected gunners while they loaded; the system lasted into the Thirty Years' War | Encyclopedia.com; War History |
+| Printing Press | Bi Sheng's baked clay type, 1000s; little used in China | Columbia University; Live Science |
+| Printing Press | Gutenberg's Bible, about 1455; first great book from movable metal type in western Europe | Library of Congress; EBSCO |
+| Scientific Method | Telescope 1609; Jupiter's moons January 1610, published March 1610; confirmed by others; Venus later in 1610 | Stanford Encyclopedia of Philosophy; NASA (two pages) |
+| Ballistics | Robins's book, 1742; the pendulum; air resistance; Euler's German translation, 1745 | University of St Andrews; *Dictionary of Scientific Biography* |
+| Industrialization | Arkwright's patent, 1769, and Cromford, 1771 | Encyclopedia.com (both); Derbyshire Historic Environment Record (1771) |
+| Industrialization | Cottages, large families, weavers at home; division of labour | Encyclopedia.com; BBC History (division of labour) |
+| Military Science | War school in Berlin, October 1810; Clausewitz taught there | Preußen-Chronik (15 October, a reopening); History of War; Encyclopedia.com |
+| Military Science | He ran the school from 1818; died 1831; *On War* published by Marie in 1832 | Encyclopedia.com; her own preface, dated 30 June 1832; History of War |
+| Railways | 27 September 1825, Stephenson and Locomotion No. 1 | Heritage Stockton; EBSCO |
+| Railways | The horseman, the one carriage, about 600 aboard, coal for the poor, horse-drawn coaches until 1833 | Heritage Stockton |
+| Railways | Rocket's win, 1829 | BBC History; Encyclopedia.com on George Stephenson |
+| Rifling | Minié's bullet, 1849, and how it worked | HistoryNet; NRA Family |
+| Rifling | Ranges, rounded to metres | American Battlefield Trust (75 yards, 250 yards); HistoryNet and NRA Family (300 yards) |
+| Steam Power | Newcomen's engine near Dudley, 1712; ten gallons, twelve strokes a minute | BBC History (all); Encyclopedia.com (1712, Dudley) |
+| Steam Power | Watt repaired a model, added a separate condenser, patented it in 1769 | BBC History; Encyclopedia.com |
+| Assembly Line | Moving line, 1913; the slaughterhouse idea; rope, then chain | The Henry Ford; Ford; PBS (1913) |
+| Assembly Line | 12½ hours down to 93 minutes by 1914 | The Henry Ford; Ford (ninety minutes) |
+| Assembly Line | 5 dollars a day, 1914; dull work | PBS; Ford |
+| Automobile | Bertha Benz's drive with two sons, August 1888; about 100 km | Mercedes-Benz Group (month); University of Houston (65 miles); Microsoft (5 August, 60 miles) |
+| Automobile | Pharmacies, hatpin, shoemaker | University of Houston; Microsoft |
+| Combustion | Otto's four-stroke engine, 1876 | US Energy Information Administration; *Scientific American*; Technik Museum |
+| Combustion | More than 30,000 in ten years; quiet and reliable | US Energy Information Administration |
+| Electricity | Faraday's magnet and coil, 1831 | Royal Institution; BBC History |
+| Electricity | Pearl Street, 4 September 1882; six 27-ton generators; about 400 lamps | US Census Bureau (date, generators); IEEE (all) |
+| Flight | Work from 1899; at least 700 glides in 1902 | National Air and Space Museum |
+| Flight | 17 December 1903; 12 seconds, 36 metres; four flights; the longest 59 seconds; five witnesses | National Air and Space Museum; NASA |
+| Replaceable Parts | Hall's contract, 1819, for 1,000 rifles; finished in 1824 | US National Park Service (contract); National Firearms Museum (both); Shooting Illustrated (1824) |
+| Replaceable Parts | 100 rifles taken apart and mixed | National Firearms Museum |
+| Replaceable Parts | Sewing machines and reapers by the late 1850s | Digital History |
+| Indirect Fire | Guns pulled out of sight; observers; tourist maps; 32 million maps | Australian War Memorial |
+| Indirect Fire | Hidden guns found by sound, to within 25 yards | HistoryNet; Australian War Memorial (the method) |
 
 Left out because the sources disagree or only one source gave it: the first irrigation canals at Choga Mami, the year of the Han iron monopoly (117 or 119 BC), the first drawing of a sail, the date of Ramon Llull's book of chivalry, and three-field farming at St Gall in 763, bronze in Turkey by 3000 BC, and the end of cuneiform about AD 70. The claim that a third of the Uluburun tin came from Uzbekistan is disputed (*Frontiers in Earth Science*, 2023).
+
+In the second group, also left out: the date of the first Chinese army handbook with a gunpowder recipe, the Florentine order for cannon of 1326, the day of Benz's patent, the date of the test of Hall's rifles, and the first year sound ranging was accurate. Only one source we could open gave each of them. The game shows the `Steel` technology as Indirect Fire, so its article is about that.

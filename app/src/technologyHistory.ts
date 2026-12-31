@@ -171,6 +171,183 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
       { label: 'University of Nottingham: the open fields of Laxton', url: 'https://nottingham.ac.uk/manuscriptsandspecialcollections/learning/laxton/theme2/arablefarming.aspx' },
     ],
   },
+  Banking: {
+    title: 'History of Banking', place: 'Florence', period: '1397 to 1494',
+    summary: 'Banks keep money safe, lend it out and move it from place to place. The Medici bank of Florence, which lasted from 1397 to 1494, became one of the largest in Europe. It had branches in Venice, Milan, Geneva, Bruges and London, and it served the pope. Carrying coins on long journeys was risky, so the bank dealt in bills of exchange. A sum lent in one city was paid back in another, in the money used there. Each branch was a separate partnership, so that one failure would not bring down the others.',
+    sources: [
+      { label: 'Encyclopedia.com: banking and credit', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/banking-and-credit' },
+      { label: 'New Catholic Encyclopedia: the Medici', url: 'https://www.encyclopedia.com/people/history/italian-history-biographies/medici' },
+      { label: 'EBSCO: the House of Medici', url: 'https://www.ebsco.com/research-starters/history/house-medici' },
+    ],
+  },
+  Gunpowder: {
+    title: 'History of Gunpowder', place: 'China and Europe', period: 'About 850 to 1453',
+    summary: 'Gunpowder is a mixture of saltpetre, sulphur and charcoal. It was discovered in China, where a text from about 850 describes an early form. Chinese armies later used it in fire weapons and bombs. By the 1320s there were cannon in Europe. A picture of one, from 1326, is in a book made for the young King Edward III of England. Early cannon frightened people more than they hurt them, but they grew larger. In 1453 the Ottoman sultan Mehmed II used huge ones against Constantinople. They broke through its defences, and the city fell.',
+    sources: [
+      { label: 'University of Washington: gunpowder in China', url: 'https://depts.washington.edu/chinaciv/miltech/firearms.htm' },
+      { label: 'Live Science: how gunpowder changed the world', url: 'https://www.livescience.com/7476-gunpowder-changed-world.html' },
+      { label: 'Times Higher Education: the cannon of 1326', url: 'https://www.timeshighereducation.com/features/flight-of-fancy-reveals-truth-of-first-big-shot/152480.article' },
+      { label: 'History of Science and Technology: cannon and fortresses', url: 'https://press.rebus.community/historyoftech/?p=450' },
+      { label: 'EBSCO: the fall of Constantinople', url: 'https://www.ebsco.com/research-starters/history/fall-constantinople' },
+    ],
+  },
+  Metallurgy: {
+    title: 'History of Metallurgy', place: 'Saxony, Germany', period: '1556',
+    summary: 'Metallurgy is the skill of getting metals out of rock and working them. In the 1500s Georgius Agricola, a scholar from Saxony, spent about twenty years writing down how it was done. His book, De re metallica, has twelve parts. They cover finding ore, digging mines, testing metals and smelting. Its pictures of real machines took years to prepare. The book came out in 1556, the year after Agricola died, and stayed the standard work for two centuries. In 1912 it was put into English by Lou and Herbert Hoover, who were married. He was a mining engineer, and later became President of the United States.',
+    sources: [
+      { label: 'Encyclopedia.com: Georgius Agricola', url: 'https://www.encyclopedia.com/people/science-and-technology/metallurgy-and-mining-biographies/georgius-agricola' },
+      { label: 'Project Gutenberg: De re metallica, in the Hoovers’ English', url: 'https://www.gutenberg.org/files/38015/38015-h/38015-h.htm' },
+    ],
+  },
+  PikeAndShot: {
+    title: 'History of Pike and Shot', place: 'Cerignola, Italy', period: 'April 1503',
+    summary: 'Early handguns were slow to load, and a soldier busy loading could not defend himself. The Spanish general Gonzalo Fernández de Córdoba put his gunners beside men with long pikes, who could hold off a charge. In April 1503 he met a French army at Cerignola in southern Italy, from behind a ditch. His gunpowder store blew up early in the battle, so his cannon were little use. The handguns stopped the French cavalry and Swiss pikemen without them, and the French commander was shot dead. Armies across Europe copied this mix of pikes and guns for more than a century.',
+    sources: [
+      { label: 'Encyclopedia.com: Gonzalo Fernández de Córdoba', url: 'https://encyclopedia.com/history/news-wires-white-papers-and-books/gonzalo-fernandez-de-cordoba' },
+      { label: 'History of War: the battle of Cerignola', url: 'https://www.historyofwar.org/articles/battles_cerignola.html' },
+      { label: 'War History: the Spanish tercio', url: 'https://warhistory.org/2019/05/21/spanish-tercio/' },
+    ],
+  },
+  PrintingPress: {
+    title: 'History of the Printing Press', place: 'Mainz, Germany', period: 'About 1455',
+    summary: 'Printing with movable type means setting a page from separate letters, which can be used again for the next page. Bi Sheng made such type from baked clay in China in the 1000s. It was little used there, because Chinese has thousands of characters. In Mainz, Johann Gutenberg worked out how to cast letters in metal and print with them on a press. His Latin Bible, finished in about 1455, was the first great book printed this way in western Europe. Books no longer had to be copied by hand, so they became cheaper and ideas spread faster.',
+    sources: [
+      { label: 'Library of Congress: the Gutenberg Bible', url: 'https://www.loc.gov/exhibits/bibles/the-gutenberg-bible.html' },
+      { label: 'EBSCO: Gutenberg and the printing press', url: 'https://www.ebsco.com/research-starters/history/gutenberg-pioneers-printing-press' },
+      { label: 'Columbia University: printing in Song China', url: 'https://afe.easia.columbia.edu/songdynasty-module/tech-printing.html' },
+      { label: 'Live Science: who invented the printing press?', url: 'https://www.livescience.com/43639-who-invented-the-printing-press.html' },
+    ],
+  },
+  ScientificMethod: {
+    title: 'History of the Scientific Method', place: 'Italy', period: '1609 to 1610',
+    summary: 'The scientific method tests an idea against what can be seen and measured. In 1609 the Italian scholar Galileo heard of a new invention, the spyglass. He built a better one and pointed it at the sky. Most scholars believed that everything in the sky circled the Earth. In January 1610 Galileo saw small points of light beside Jupiter. He watched them night after night as they changed places, and decided that they were moons circling Jupiter. He published this in March 1610, and other astronomers looked for themselves and agreed. Later that year he saw that Venus circles the Sun.',
+    sources: [
+      { label: 'Stanford Encyclopedia of Philosophy: Galileo', url: 'https://plato.stanford.edu/entries/galileo/' },
+      { label: 'NASA: Galileo discovers Jupiter’s moons', url: 'https://www.nasa.gov/general/410-years-ago-galileo-discovers-jupiters-moons/' },
+      { label: 'NASA: what Galileo saw', url: 'https://solarsystem.nasa.gov/news/307/galileos-observations-of-the-moon-jupiter-venus-and-the-sun/' },
+    ],
+  },
+  Cannonry: {
+    title: 'History of Ballistics', place: 'England', period: '1742',
+    summary: 'Ballistics is the study of how shots fly. For a long time nobody could measure how fast a bullet left a gun. The English engineer Benjamin Robins found a way and described it in a book in 1742. He fired a bullet into a heavy block of wood that hung like a pendulum. The harder the bullet hit, the further the block swung, and from the swing he could work out the speed. He also showed that air slows a fast shot far more than people had thought. The great mathematician Euler translated the book into German in 1745 and added notes of his own.',
+    sources: [
+      { label: 'University of St Andrews: Benjamin Robins', url: 'https://mathshistory.st-andrews.ac.uk/Biographies/Robins/' },
+      { label: 'Dictionary of Scientific Biography: Benjamin Robins', url: 'https://mathshistory.st-andrews.ac.uk/DSB/Robins.pdf' },
+    ],
+  },
+  Industrialization: {
+    title: 'History of Industrialization', place: 'Cromford, England', period: '1771',
+    summary: 'Before factories, families spun thread by hand at home. In 1769 Richard Arkwright, once a barber and wig maker, patented a machine that spun strong cotton thread. It was too large to work by hand. In 1771 he leased land at Cromford in Derbyshire and built a cotton mill there, driven by water. He needed many workers, so he built cottages close by and brought in large families. Women and children worked in the mill, while weavers made cloth at home. Work was split into small steps, each with its own machine. Factories in many places later followed this pattern.',
+    sources: [
+      { label: 'Encyclopedia.com: Sir Richard Arkwright', url: 'https://www.encyclopedia.com/people/science-and-technology/technology-biographies/sir-richard-arkwright' },
+      { label: 'Derbyshire Historic Environment Record: Cromford Mill', url: 'https://her.derbyshire.gov.uk/Monument/MDR3068' },
+      { label: 'BBC History: Sir Richard Arkwright', url: 'https://www.bbc.co.uk/history/historic_figures/arkwright_richard.shtml' },
+    ],
+  },
+  MilitaryScience: {
+    title: 'History of Military Science', place: 'Berlin', period: '1810 to 1832',
+    summary: 'Some armies came to treat war as something to be studied, not only learned in battle. In the early 1800s General Scharnhorst set out to reform the Prussian army and the training of its officers. A reformed war school for officers opened in Berlin in October 1810. One of its first teachers was Carl von Clausewitz, who had been Scharnhorst’s pupil. From 1818 he ran the school. The work left him time to write about what war is and why plans go wrong. He died in 1831. His widow Marie published his book, On War, in 1832.',
+    sources: [
+      { label: 'Encyclopedia.com: Karl von Clausewitz', url: 'https://www.encyclopedia.com/people/literature-and-arts/military-affairs-biographies/karl-von-clausewitz' },
+      { label: 'Marie von Clausewitz: preface to On War, 1832', url: 'https://www.marxists.org/reference/archive/clausewitz/works/on-war/preface.htm' },
+      { label: 'Preußen-Chronik: the war academy (in German)', url: 'https://www.preussenchronik.de/begriff_jsp/key=begriff_kriegsakademie.html' },
+      { label: 'History of War: Clausewitz', url: 'https://www.historyofwar.org/articles/people_clausewitz.html' },
+    ],
+  },
+  Railways: {
+    title: 'History of Railways', place: 'Northern England', period: '27 September 1825',
+    summary: 'On 27 September 1825 a steam train ran on a public railway for the first time. George Stephenson drove his engine, Locomotion No. 1, on the new Stockton and Darlington Railway in northern England. A man on horseback rode ahead with warning flags. The train had one passenger carriage. Most people sat in goods wagons or simply climbed on, and as many as 600 may have been aboard. At Darlington some of the coal was given to the poor. For years afterwards, horses still pulled the line’s passenger coaches. In 1829 Stephenson’s Rocket won a contest for the best engine, and railways soon spread.',
+    sources: [
+      { label: 'Heritage Stockton: where passenger railways began', url: 'https://heritage.stockton.gov.uk/articles/stories/stockton-where-passenger-railways-began' },
+      { label: 'EBSCO: the first passenger locomotive', url: 'https://www.ebsco.com/research-starters/history/first-passenger-locomotive-operated' },
+      { label: 'BBC History: George Stephenson', url: 'https://www.bbc.co.uk/history/historic_figures/stephenson_george.shtml' },
+    ],
+  },
+  Rifling: {
+    title: 'History of Rifling', place: 'France', period: '1849',
+    summary: 'Rifling is a set of spiral grooves inside a gun barrel. They spin the bullet, so it flies straighter and further. Rifles were known long before 1849, but the bullet had to fit tightly, which made them slow to load. That year the French captain Claude-Étienne Minié made a bullet with a hollow base. It was small enough to drop in easily. When the gun fired, the base swelled and gripped the grooves. An ordinary soldier could now have a rifle. A smooth barrel was of little use beyond about 75 metres, while a rifle could hit at 250 metres or more.',
+    sources: [
+      { label: 'HistoryNet: the Minié ball', url: 'https://www.historynet.com/minie-ball/' },
+      { label: 'NRA Family: the Minié ball', url: 'https://www.nrafamily.org/content/throwback-thursday-minie-ball-america-s-civil-war/' },
+      { label: 'American Battlefield Trust: small arms', url: 'https://www.battlefields.org/learn/articles/small-arms-civil-war' },
+    ],
+  },
+  SteamPower: {
+    title: 'History of Steam Power', place: 'Britain', period: '1712 to 1769',
+    summary: 'Deep mines fill with water, and pumping it out by hand or with horses was slow and costly. In 1712 Thomas Newcomen, an ironmonger from Devon, built a steam engine that did the work at a coal mine near Dudley. It lifted ten gallons of water with each stroke, twelve times a minute. But it wasted much of its heat, because the cylinder was heated and cooled again every time. James Watt, a Scottish instrument maker, was given a model of the engine to repair. He added a separate chamber to cool the steam, and patented it in 1769. His engines later drove mills and factories too.',
+    sources: [
+      { label: 'BBC History: Thomas Newcomen', url: 'https://www.bbc.co.uk/history/historic_figures/newcomen_thomas.shtml' },
+      { label: 'BBC History: James Watt', url: 'https://www.bbc.co.uk/history/historic_figures/watt_james.shtml' },
+      { label: 'Encyclopedia.com: Thomas Newcomen', url: 'https://www.encyclopedia.com/people/science-and-technology/technology-biographies/thomas-newcomen' },
+      { label: 'Encyclopedia.com: James Watt', url: 'https://www.encyclopedia.com/people/science-and-technology/technology-biographies/james-watt' },
+    ],
+  },
+  AssemblyLine: {
+    title: 'History of the Assembly Line', place: 'Highland Park, Michigan', period: '1913 to 1914',
+    summary: 'On an assembly line, the work moves and the workers stay in place. Henry Ford wanted to make a car that ordinary people could buy. His engineers had seen how carcasses moved past the workers in slaughterhouses. In 1913 they tried the same idea with cars at Ford’s factory in Highland Park, Michigan. At first a rope pulled each car along, and later a chain. Building a Model T had taken more than 12 hours. By 1914 it took 93 minutes. The work was dull and many people left, so in 1914 Ford raised pay to 5 dollars a day.',
+    sources: [
+      { label: 'The Henry Ford: the assembly line', url: 'https://askus.thehenryford.org/K12/faq/433848' },
+      { label: 'Ford: the moving assembly line', url: 'https://corporate.ford.com/articles/history/moving-assembly-line.html' },
+      { label: 'PBS: Ford installs the first moving assembly line', url: 'https://www.pbs.org/wgbh/aso/databank/entries/dt13as.html' },
+    ],
+  },
+  Automobile: {
+    title: 'History of the Automobile', place: 'Mannheim, Germany', period: 'August 1888',
+    summary: 'The German engineer Karl Benz built and patented a light car with three wheels and a petrol engine. Few people wanted one. In August 1888 Bertha Benz, who was married to Karl, set out to show what it could do. Without telling him, she and their two sons drove from Mannheim to Pforzheim, about 100 kilometres away. No car had made such a long journey before. There were no petrol stations, so she bought fuel from pharmacies. She cleared a blocked fuel pipe with her hatpin. When the brakes wore down, a shoemaker fitted new leather. Then she drove home again.',
+    sources: [
+      { label: 'Mercedes-Benz Group: the first automobile', url: 'https://group.mercedes-benz.com/company/tradition/company-history/1885-1886.html' },
+      { label: 'University of Houston: Bertha Benz', url: 'https://engines.egr.uh.edu/episode/2402' },
+      { label: 'Microsoft: the woman who showed the world how to drive', url: 'https://blogs.microsoft.com/today-in-tech/the-woman-who-showed-the-world-how-to-drive/' },
+    ],
+  },
+  Combustion: {
+    title: 'History of Combustion', place: 'Germany', period: '1876',
+    summary: 'A steam engine burns its fuel outside the cylinder. A combustion engine burns it inside, so it needs no boiler. Early ones ran on gas. In 1876 the German inventor Nicolaus Otto built an engine that worked in four strokes. The piston draws in gas and air, squeezes them, is pushed back when they burn, and then clears out the smoke. Only one stroke in four gives power, but the engine was quiet and reliable. More than 30,000 were built in ten years. Most petrol cars still use these four strokes.',
+    sources: [
+      { label: 'US Energy Information Administration: Nicolaus Otto', url: 'https://www.eia.gov/kids/history-of-energy/famous-people/otto.php' },
+      { label: 'Scientific American: the origin of the automobile engine', url: 'https://www.scientificamerican.com/article/the-origin-of-the-automobile-engine/' },
+      { label: 'Encyclopedia.com: the internal combustion engine', url: 'https://www.encyclopedia.com/science-and-technology/technology/technology-terms-and-concepts/internal-combustion-engine' },
+      { label: 'Technik Museum: Otto’s engine (in German)', url: 'https://stories.technik-museum.de/en/four-stroke-engine' },
+    ],
+  },
+  Electricity: {
+    title: 'History of Electricity', place: 'London and New York', period: '1831 to 1882',
+    summary: 'In 1831 Michael Faraday, a bookbinder’s apprentice who had become a scientist, moved a magnet through a coil of wire in London. A current flowed. Almost all power stations still make electricity on this principle. It took fifty years to bring it into ordinary buildings. On 4 September 1882 Thomas Edison opened a power station in Pearl Street, New York. Its six generators weighed 27 tons each, and its cables ran under the streets. About 400 lamps were lit on the first day. The station served only a small part of the city, around its business district.',
+    sources: [
+      { label: 'Royal Institution: Faraday’s generator', url: 'https://www.rigb.org/explore-science/explore/collection/michael-faradays-generator' },
+      { label: 'BBC History: Michael Faraday', url: 'https://www.bbc.co.uk/history/historic_figures/faraday_michael.shtml' },
+      { label: 'US Census Bureau: Pearl Street Station', url: 'https://www.census.gov/about/history/stories/monthly/2026/september-2026.html' },
+      { label: 'IEEE: the start of the electrical age', url: 'https://life.ieee.org/2022/09/stamps-commemorate-the-start-of-the-electrical-age/' },
+    ],
+  },
+  Flight: {
+    title: 'History of Flight', place: 'North Carolina', period: '17 December 1903',
+    summary: 'Wilbur and Orville Wright began their flying experiments in 1899. They built gliders first and learned to steer them in the air. In 1902 alone they made at least 700 glides. Then they added an engine. On 17 December 1903, near Kitty Hawk in North Carolina, Orville flew for 12 seconds and covered 36 metres. It was the first controlled flight of a powered aeroplane. The brothers took turns and flew three more times that day. The longest flight, with Wilbur as pilot, lasted 59 seconds. Five people were there to see it, and one of them took a photograph of the first flight.',
+    sources: [
+      { label: 'National Air and Space Museum: the 1903 Wright Flyer', url: 'https://airandspace.si.edu/collection-objects/1903-wright-flyer/nasm_A19610048000' },
+      { label: 'NASA: the Wright brothers at Kitty Hawk', url: 'https://www.nasa.gov/history/115-years-ago-wright-brothers-make-history-at-kitty-hawk/' },
+      { label: 'US National Park Service: the first flight', url: 'https://www.nps.gov/wrbr/learn/historyculture/thefirstflight.htm' },
+    ],
+  },
+  ReplaceableParts: {
+    title: 'History of Replaceable Parts', place: 'Harpers Ferry, United States', period: '1819 to 1824',
+    summary: 'A gunsmith once made each gun by hand, so a part from one would not fit another. In 1819 John Hall signed a contract to make 1,000 rifles for the United States Army with parts that could be swapped. He spent about five years at Harpers Ferry building machines to cut and shape the metal exactly. The rifles were finished in 1824. Army inspectors later took 100 of them apart, mixed up the pieces and put the rifles together again without trouble. By the late 1850s, sewing machines and farm machines were also built from parts like these.',
+    sources: [
+      { label: 'US National Park Service: John H. Hall', url: 'https://www.nps.gov/hafe/learn/historyculture/john-h-hall.htm' },
+      { label: 'National Firearms Museum: Hall’s rifle', url: 'https://nramuseum.org/the-museum/the-galleries/the-prospering-new-republic/case-34-the-mexican-war/us-hall-model-1819-breechloading-percussion-rifle.aspx' },
+      { label: 'Shooting Illustrated: Hall’s rifle', url: 'https://shootingillustrated.com/content/the-classics-hall-s-rifle-carbine' },
+      { label: 'Digital History: interchangeable parts', url: 'https://www.digitalhistory.uh.edu/exhibits/ahd/lincoln10.html' },
+    ],
+  },
+  // The Industry tree shows `Steel` as Indirect Fire (`techName`).
+  Steel: {
+    title: 'History of Indirect Fire', place: 'France and Belgium', period: '1914 to 1918',
+    summary: 'Indirect fire means shooting at something the gunners cannot see. Before the First World War, armies expected to line up their guns beside the infantry. When war came in 1914, this made them easy targets, so the guns were moved back out of sight. Observers climbed trees, buildings and hills to report where the shells fell. At first they had only tourist maps to describe a place. By the end of the war, printers in England had sent about 32 million maps to France. The British also found hidden guns by their sound, using microphones, to within about 25 metres.',
+    sources: [
+      { label: 'Australian War Memorial: finding the German guns', url: 'https://www.awm.gov.au/index.php/Wartime/84/article-three' },
+      { label: 'HistoryNet: finding guns by sound', url: 'https://historynet.com/arms-men-returning-fire/' },
+    ],
+  },
 };
 
 /** What a technology gives, for its article: what it unlocks for this people (the game's own list, `unlocks`),
@@ -186,5 +363,5 @@ export function techInGame(tech: TechId, faction: Faction | undefined, industry:
     ...(names.length ? [`Unlocks ${andList(names)}`] : []),
     ...techCardEffectsFor(people, tech, industry),
     ...revealedByTech(tech, industry).map((resource) => `Reveals ${resource} on the map`),
-  ].map((line) => `${line}.`).join(' ');
+  ].map((line) => line.endsWith('.') ? line : `${line}.`).join(' ');
 }
