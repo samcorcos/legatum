@@ -4084,6 +4084,13 @@ fn lone_hill(gpu: &Gpu) -> Board {
 
 /// The same with other land all round it.
 fn lone_hill_on(gpu: &Gpu, round: &str) -> Board {
+    let mut board = lone_hill_bare(gpu, round);
+    gpu.packs(&mut board);
+    board
+}
+
+/// The same without a single model, so that nothing but the ground shows.
+fn lone_hill_bare(gpu: &Gpu, round: &str) -> Board {
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
         .map(|i| {
             let terrain = if i == LONE_HILL { "Hills" } else { round };
@@ -4103,7 +4110,7 @@ fn lone_hill_on(gpu: &Gpu, round: &str) -> Board {
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
     ];
     let dry = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
-    small_board(gpu, &packet, (size, dry))
+    bare_board(gpu, &packet, (size, dry))
 }
 
 /// A hill is pale on top and dark round its foot, whichever way its slopes face. With the sun behind the viewer, light alone
@@ -4200,7 +4207,8 @@ fn desert_hill_keeps_sand_colour_without_green_tint() {
     };
     let hill = LONE_HILL;
     let flat = 4 * SIZE[0] + 3;
-    let mut board = lone_hill(&gpu);
+    // The ground's own colour: the shrubs that grow on it are green.
+    let mut board = lone_hill_bare(&gpu, "Desert");
     let [hx, hy] = middle(hill);
     let [fx, fy] = middle(flat);
     let across = board

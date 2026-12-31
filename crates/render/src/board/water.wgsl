@@ -31,8 +31,9 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3
     // Broad sand lies in some bays, and elsewhere the grass comes almost to the water.
     let wide = mix(max(5.6+19.*grain(p+vec2(40.,9.),.013,scale),1.5),1.6,crag);
     let far = here.inland+2.2*mid+1.1*fine+.7*stroke.shade*stroke.cover;
-    // As far as the wash runs up (`surf_at`), low land is sand or shingle, or waves would break over grass and fields.
-    let washed_ = (1.-smoothstep(3.6,4.7,here.inland-.9*max(mid,0.)))*(1.-high);
+    // As far as the wash runs up (`surf_at`), low land is sand or shingle, or waves would break over grass and fields. One texel
+    // more, for a page mixes neighbours.
+    let washed_ = (1.-smoothstep(3.6,4.7,here.inland-.9*max(mid,0.)-1./scale))*(1.-high);
     let cover = max(1.-smoothstep(wide-1.,wide+.8,far),washed_)*clear;
     let b = land.biome;
     var sand = pigment(208.,194.,152.)*b.x+pigment(204.,193.,154.)*b.y+pigment(222.,203.,158.)*b.z+pigment(172.,172.,162.)*b.w;
