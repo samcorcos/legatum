@@ -1,0 +1,28 @@
+Period: Late Iron Age Celtic Britain, 1st century CE (undyed wool tunic, checked wool sagum cloak, plain bronze brooch and torc, plain hazel staff).
+Tool: Google Antigravity built-in image-generator (Nano Banana 3 / gemini-nano-banana-3)
+
+=== SPEAK PROMPT (celts-speak) ===
+Generate ONE finished 2:3 vertical portrait (about 1024x1536) oil painting of a historical court adviser for a strategy game, matching the EXACT framing, head-to-mid-thigh scale, pose direction, warm upper-left lighting, painterly brushwork, muted parchment-compatible pigments, and flat pure magenta (#FF00FF) background of the reference adviser paintings:
+- Style, pose, framing, direction, and flat magenta background reference: athens-speak-raw.png and mongols-speak.png
+- Period, palette, and textile reference ONLY (do NOT copy the young blond warrior's face): people-celts-512.png
+
+Subject: ONE unnamed adult late Iron Age Celtic learned druid counsellor, completely different face from the Athens man and from the young blond man in people-celts-512.png. A tall, lean Iron Age Brittonic/Celtic elder, about 60 years old, pale freckled weathered skin, gaunt intelligent weathered cheekbones, observant grey-green eyes, long auburn-red hair streaking to grey falling cleanly around his shoulders, and a long drooping red-and-grey Celtic moustache (clean-shaven chin, no long wizard beard).
+
+Clothing & ornaments: An undyed coarse warm-cream woven wool long-sleeved tunic beneath a heavy checked wool cloak (sagum) in muted peat brown, moss green, and dull russet draped across the shoulders and pinned with a plain round bronze brooch; a simple plain bronze neck torc with modest terminals resting at his collarbone. NO hood, NO pointed hat, NO sickle, NO runes, NO magical symbols, NO fantasy wizard robes.
+
+Pose & direction: Match athens-speak-raw.png's exact direction and layout — standing head to mid-thigh, tall lean build, large in frame, torso facing mostly front and slightly toward the viewer's right, head turned slightly toward the viewer's right with eyes gazing calmly toward the viewer's right. His right hand (on the viewer's left) is raised near chest height with palm partially open in calm explanation, natural five-fingered hand. His left hand (on the viewer's right), held lower near his waist, grips a plain straight natural hazel-wood staff (simple smooth pale-brown wooden staff, no carved head or ornaments, held slightly angled against his body and extending down to the bottom frame edge, top tip cleanly inside the frame). Entire head, shoulders, and both hands comfortably inside the frame with clear magenta margin on top, left, and right; cut cleanly at mid-thigh along the bottom edge.
+
+Finish & background: Refined realistic classical oil painting with visible brushwork, muted parchment-compatible pigments, warm soft light from the upper left. Solid, completely flat, uniform pure magenta (#FF00FF) background with ZERO gradient, ZERO shadows, ZERO cast shadow, ZERO glow, ZERO floor, ZERO furniture, ZERO text, ZERO border. Not photographic, not 3D, not fantasy, not caricature.
+
+=== POINT EDIT PROMPT (celts-point, edit of celts-speak) ===
+Edit the FIRST reference image (celts-speak) into a pointing pose matching the SECOND reference image (athens-point-raw.png).
+
+CRITICAL CONSISTENCY RULES:
+- Keep the EXACT SAME person, EXACT SAME face, age, lean build, long auburn-red hair going grey, long drooping moustache, pale freckled weathered skin, undyed cream wool tunic, peat-brown/moss-green/russet checked wool cloak (sagum), plain round bronze brooch, simple bronze neck torc, warm upper-left lighting, painterly classical oil brushwork, head-to-mid-thigh scale, and completely flat pure magenta (#FF00FF) background from the FIRST image.
+- Change ONLY his arms, hands, staff placement, and gaze direction to match athens-point-raw.png:
+  1. His left arm (on the viewer's RIGHT side of the frame) is raised and extended forward and to the viewer's right, with his left index finger pointing clearly toward the viewer's upper-right, matching the exact angle, gesture, and hand placement of athens-point-raw.png. Make sure the entire pointing hand and fingertip stay comfortably INSIDE the right edge of the frame with clear magenta margin around the fingertip (never clipped!).
+  2. His right hand (on the viewer's LEFT side, lower near his waist) now holds the plain straight hazel-wood staff from the first image, angled naturally across or beside his left-side body with the top tip cleanly inside the frame and bottom extending to the lower frame edge.
+  3. His eyes look directly where his raised left hand is pointing (toward the viewer's right), with a calm, observant, learned expression — keep his exact face and features unchanged.
+  4. Both hands must be completely natural five-fingered hands.
+
+Portrait 2:3 (about 1024x1536). Completely flat uniform pure magenta (#FF00FF) background with zero gradient, zero shadow, zero text, zero border.
