@@ -20,7 +20,7 @@ import rider_kit as kit  # noqa: E402
 SOURCE = '7450f6e19f3f2c27316f774be2e4493509fe028f'
 PACKS = Path(__file__).resolve().parents[4] / 'assets/tabletop'
 CORNER = np.dtype([('p', '<f4', 3), ('n', 'i1', 3), ('open', 'i1'), ('uv', '<u2', 2), ('extra', 'u1', 4)])
-CHEST, HEAD, L_UPPER, L_FORE, R_UPPER, R_FORE, HAND, WEAPON, REINS = 19, 20, 21, 22, 25, 26, 27, 30, 31
+CHEST, HEAD, L_UPPER, L_FORE, R_UPPER, R_FORE, HAND, WEAPON = 19, 20, 21, 22, 25, 26, 27, 30
 HORSE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
 
 
