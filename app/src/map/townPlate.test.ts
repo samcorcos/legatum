@@ -5,14 +5,16 @@ import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
 import { drawBanner } from './sprites';
 import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, type RenderInput } from './render';
-import { drawSiegeBadge, siegeRingBox } from './siegeMark';
+import type { CombatPlan } from './combatFx';
+import { drawSiegeBadge, drawSiegeBar, siegeRingBox } from './siegeMark';
+import { BANNER_FIGHT_ALPHA } from './signFade';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
 import { drawWonderBadges } from './wonderArt';
 
 vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner) }; });
 vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
-vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn() }));
+vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 const some = { addColorStop() {}, setTransform() {} }, pixels = () => ({ data: new Uint8ClampedArray(16) });
@@ -111,4 +113,44 @@ it('measuring a zoomed-out city leaves the names on the 3D map as they are', () 
   expect(before.length).toBeGreaterThan(0);
   for (const id of before) bannerReach(view.cities[id]!, { view }, cam.zoom, { cam, w: 1000, h: 600 });
   expect(nameless(true)).toEqual(before);
+});
+
+/** Two fights in the queue: unit 8 strikes Rome from the hex above at 1000, and unit 9 strikes something else at 4000. */
+const queued = (fallen = false) => {
+  const none = { volley: 0, stepMs: 400, total: 0, shots: [], clashes: [], deaths: [], captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), moves: new Map(), ghosts: new Map(), cueDelay: new Map(), hp: new Map() };
+  const strike = (attacker: number, t: number) => ({ attacker, defender: null, from: { x: 0, y: 0 }, to: { x: 0, y: 0 }, t });
+  const beat = (attacker: number, start: number, more: object = {}) => ({ start, lead: 400, plan: { ...none, clashes: [strike(attacker, 600)], ...more } });
+  const deaths = fallen ? [{ unit: { id: 8, owner: 0, kind: 'Archer', pos: { q: 3, r: 1 }, military: true }, t: 660, seed: 1 }] : [];
+  return { ...none, seat: 0, turn: 5, total: 6000, deaths: deaths.map((d) => ({ ...d, t: 1060 })), hp: new Map([['c1', [{ t: -Infinity, hp: 100 }, { t: 600, hp: 70 }]]]),
+    queue: { start: 0, end: 5000, background: none, beats: [beat(8, 0, { deaths }), beat(9, 3000)] } } as unknown as CombatPlan;
+};
+
+it.each(['stands', 'falls'])('nearly clears the sign while a unit behind it is in its own fight, keeps the health bar, and comes back in steps (attacker %s)', (end) => {
+  const o = rome(), plan = queued(end === 'falls'), siege = new Map([[1, 'now']]);
+  const archer = [{ id: 8, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }];
+  let alpha = 1;
+  const ctx = new Proxy(o.ctx, { set: (_, k, v) => { if (k === 'globalAlpha') alpha = v as number; return true; } });
+  const frame = (t: number) => {
+    const bar: number[] = [];
+    vi.mocked(drawBanner).mockClear();
+    vi.mocked(drawSiegeBar).mockImplementation((_c, _x, _y, _w, hp) => { bar.push(alpha, hp); });
+    const { bannerRects } = shot({ ...o, ctx, view: { ...o.view, units: end === 'stands' ? archer : [] } as unknown as PlayerView }, { siege, reducedMotion: false, fx: { plan, t }, modeledUnits: new Map() });
+    return { plate: bannerRects[0]!, sign: vi.mocked(drawBanner).mock.lastCall![7]!, bar };
+  };
+  const rest = end === 'stands' ? BANNER_OVERLAP_ALPHA : 1, before = frame(0), blow = frame(1000);
+  expect(before.sign).toBeCloseTo(rest);
+  expect(blow.sign).toBeCloseTo(BANNER_FIGHT_ALPHA);
+  // It keeps its place, and the city's health falls in plain sight.
+  expect(blow.plate).toEqual(before.plate);
+  expect([before.bar[1], ...blow.bar]).toEqual([100, BANNER_HEALTH_MIN_ALPHA, 70]);
+  // No jump on the way there or back, and nothing for a fight elsewhere.
+  const signs = Array.from({ length: 300 }, (_, i) => frame(i * 16).sign);
+  expect(Math.max(...signs.slice(1).map((s, i) => Math.abs(s - signs[i]!)))).toBeLessThan(0.1);
+  expect(frame(4000).sign).toBeCloseTo(rest);
+});
+
+it('leaves the sign alone while the units behind it only watch', () => {
+  const o = rome(), units = [{ id: 7, owner: 0, pos: { q: 3, r: 1 }, kind: 'Archer', military: true, hp: 100, level: 1 }];
+  shot({ ...o, view: { ...o.view, units } as unknown as PlayerView }, { reducedMotion: false, fx: { plan: queued(), t: 1000 }, modeledUnits: new Map() });
+  expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(BANNER_OVERLAP_ALPHA);
 });
