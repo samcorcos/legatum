@@ -14,6 +14,10 @@ changes.
 - **What comes with the closer view.** Doors, windows, beam ends, thatch in courses, stairs, and roofs that are lived on: awnings,
   mats, jars, drying grain, washing. Between the houses stand sheds, small courts, stalls, garden beds, palms and flowering trees. These
   grow up out of the ground between 1.7x and 2.3x.
+- **Repeated houses differ.** The town plan often uses one house many times. Close up, each copy takes one of several shapes with the
+  same outline and height: another roof use, a wing on the other side, other cloth.
+- **The ground of a town is trodden.** Close up, the grass between the houses gives way to bare earth and more stones. This is one
+  change to the ground paint, so towns of every age get it.
 - **A town reaches no further than before.** The small things stand only between two houses, and clear of roads, lanes, Walls and water.
   They make way for a unit's base.
 - **Mud brick and undyed plaster stay the main colours.** Madder red, indigo and ochre appear only on cloth, painted bands and flowers.

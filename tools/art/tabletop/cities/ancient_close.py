@@ -142,17 +142,18 @@ LIME, STONE, DARK = (224, 207, 174), (196, 180, 148), (44, 35, 30)
 PAINT = Paint(
     dict(mud=plaster(MUD, 0.25), pale=plaster(PALE, 0.0), warm=plaster(WARM, 0.55), lime=plaster(LIME, 0.0, 0.035),
          roof=plaster((222, 196, 156), 0.0, 0.0), brick=bricks((180, 142, 102), 8, 16), stone=bricks(STONE, 13, 22, 0.66, 0.1), thatch=thatch(),
-         earth=trodden((170, 144, 108)), paving=flags((186, 170, 140)), wood=wood(), soil=trodden((122, 92, 64), 0.1)),
+         earth=trodden((170, 144, 108)), paving=flags((206, 176, 132)), wood=wood(), soil=trodden((122, 92, 64), 0.1)),
     dict(red=cloth(MADDER, ((0.1, 0.16, CREAM), (0.84, 0.9, CREAM))), stripe=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, MADDER) for k in range(4))),
          blue=cloth(INDIGO, ((0.08, 0.13, OCHRE), (0.87, 0.92, OCHRE))), bars=cloth(CREAM, tuple((k / 4, k / 4 + 0.125, INDIGO) for k in range(4))),
          gold=cloth(OCHRE, ((0.1, 0.18, MADDER), (0.82, 0.9, MADDER))), cream=cloth(CREAM, ((0.45, 0.55, (176, 120, 84)),)),
          reed=cloth((186, 160, 108), tuple((k / 10, k / 10 + 0.03, (128, 104, 68)) for k in range(10))), rust=cloth((178, 104, 62)),
          olive=leaves((118, 128, 84), (138, 146, 100), (92, 106, 66)), green=leaves((102, 130, 68), (124, 148, 78), (84, 112, 60)),
-         bloom=leaves((186, 66, 66), (198, 84, 78), (108, 126, 66), (172, 56, 62)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
+         bloom=leaves((168, 66, 62), (112, 132, 72), (180, 84, 74), (98, 118, 62), (126, 140, 78)), palm=leaves((146, 160, 88), (166, 176, 102), (124, 142, 76)),
          crop=leaves((132, 146, 76), (112, 132, 66), (152, 156, 86)), grain=plain((208, 172, 96)), dates=plain((150, 82, 44)), dark=plain(DARK),
          clay=plain((172, 104, 70)), pot=plain((196, 142, 100)), door=planks((134, 98, 64)), reddoor=planks((142, 68, 50)), water=plain((82, 116, 122)),
          teeth=frieze(LIME, MADDER, INDIGO, 'teeth'), cones=frieze((206, 180, 138), INDIGO, MADDER, 'cones'), glaze=frieze((74, 106, 130), CREAM, OCHRE, 'cones'),
-         bronze=plain((168, 122, 62))))
+         bronze=plain((168, 122, 62))),
+    ('olive', 'green', 'bloom', 'palm', 'crop'))
 COATS = ('mud', 'pale', 'warm', 'mud')
 CLOTHS = ('red', 'stripe', 'blue', 'bars', 'gold', 'cream', 'rust')
 
@@ -742,10 +743,10 @@ def stage(m, w, d, z0, z1, coat, band=None, niches=0.62, lip=True):
         if band:
             wall.band(z1 - 0.36, 0.3, band, 0.1, 0.17)
     if lip:
-        flat_roof(m, 0, 0, w - 0.34, d - 0.34, z1 + 0.14, 0.24, 0.14, 'paving', 'lime')
+        flat_roof(m, 0, 0, w - 0.34, d - 0.34, z1 + 0.14, 0.24, 0.14, 'paving', 'roof')
         for k in range(4):
             p, q = m.corners(0, 0, w - 0.34, d - 0.34)[k], m.corners(0, 0, w - 0.34, d - 0.34)[(k + 1) % 4]
-            m.face([(*p, z1 - 0.05), (*q, z1 - 0.05), (*q, z1 + 0.14), (*p, z1 + 0.14)], (*walls[k].out, 0), 'lime')
+            m.face([(*p, z1 - 0.05), (*q, z1 - 0.05), (*q, z1 + 0.14), (*p, z1 + 0.14)], (*walls[k].out, 0), 'roof')
     else:
         m.face([(*p, z1) for p in top], (0, 0, 1), 'paving')
     return walls
@@ -761,23 +762,23 @@ def flight(m, x, y0, y1, z0, z1, w, many):
     for s in (-1, 1):
         a, b = x + s * w / 2, x + s * (w / 2 + 0.3)
         up = 0.32
-        m.face([(a, y0 + 0.1, z0 + up), (b, y0 + 0.1, z0 + up), (b, y1, z1 + up), (a, y1, z1 + up)], (0, z1 - z0, y0 - y1), 'lime')
+        m.face([(a, y0 + 0.1, z0 + up), (b, y0 + 0.1, z0 + up), (b, y1, z1 + up), (a, y1, z1 + up)], (0, z1 - z0, y0 - y1), 'roof')
         for c, side in ((a, -s), (b, s)):
-            m.face([(c, y0 + 0.1, DEEP), (c, y1, DEEP), (c, y1, z1 + up), (c, y0 + 0.1, z0 + up)], (side, 0, 0), 'pale')
-        m.face([(a, y0 + 0.1, DEEP), (b, y0 + 0.1, DEEP), (b, y0 + 0.1, z0 + up), (a, y0 + 0.1, z0 + up)], (0, 1, 0), 'pale')
+            m.face([(c, y0 + 0.1, DEEP), (c, y1, DEEP), (c, y1, z1 + up), (c, y0 + 0.1, z0 + up)], (side, 0, 0), 'mud')
+        m.face([(a, y0 + 0.1, DEEP), (b, y0 + 0.1, DEEP), (b, y0 + 0.1, z0 + up), (a, y0 + 0.1, z0 + up)], (0, 1, 0), 'mud')
 
 
 def temple():
     """The stepped temple: three stages of buttressed brick under painted bands, a great stair, and a white shrine on top."""
     def body(m):
         z, (w, d) = DEEP, (12.6, 10.8)
-        for (high, inset), coat, band in zip([(2.0, 3.6), (3.9, 3.3), (5.3, 0)], ('brick', 'warm', 'pale'), (None, 'cones', 'teeth')):
+        for (high, inset), coat, band in zip([(2.0, 3.6), (3.9, 3.3), (5.3, 0)], ('brick', 'warm', 'mud'), (None, 'cones', 'teeth')):
             stage(m, w, d, z, high, coat, band)
             z, w, d = high, w - inset, d - inset
         flight(m, 0, 6.3, 1.85, 0, 5.42, 1.7, 20)
         # The gate through which the stair passes, at the second stage.
         for s in (-1, 1):
-            m.block(s * 1.35, 3.6, 0.6, 0.9, 1.9, 4.5, 'lime', taper=0.94)
+            m.block(s * 1.35, 3.6, 0.6, 0.9, 1.9, 4.5, 'pale', taper=0.94)
         m.block(0, 3.6, 3.5, 0.8, 4.4, 4.75, 'glaze', 'lime', under=True)
         floor = room(m, 0, -0.3, 3.5, 2.7, 1.9, 'lime', DOOR, z=5.3, foot=0.1, beams=False, horns=True)
         shrine = shell(m, 0, -0.3, 3.5, 2.7, 5.2, 7.2, 1)
@@ -909,7 +910,7 @@ LOTS = {
     'ell-a': ell(0, 2.3), 'ell-b': ell(2, 2.0), 'upper-a': upper(1), 'upper-b': upper(3),
     'thatch-a': straw(3.2, 2.4, 1.4, 1.5, 0), 'thatch-b': straw(2.8, 2.3, 1.3, 1.6, 2, 0.5), 'thatch-c': straw(2.4, 2.2, 1.4, 1.4, 0),
     'hut-a': huts((0, 0, 1.35)), 'hut-b': huts((-0.85, 0, 1.0), (1.1, 0.2, 0.75)), 'granaries': granaries(),
-    'shrine~b': manor('mud', 1, 'red', 1), 'shrine~c': manor('warm', 0, 'bars', -1), 'shrine~d': manor('mud', 3, 'gold', 0), 'shrine~e': manor('pale', 1, 'blue', -1),
+    'shrine~b': manor('mud', 1, 'red', 1), 'shrine~c': manor('warm', 0, 'bars', -1), 'shrine~d': manor('mud', 3, 'gold', 0), 'shrine~e': manor('warm', 2, 'blue', -1),
     'flat-a~b': flat(3.0, 2.5, 2.1, 1, front='blue'), 'flat-a~c': flat(3.0, 2.5, 2.1, 2, SIDE, 'gold'), 'flat-a~d': flat(3.0, 2.5, 2.1, 3, front='red'),
     'pen': pen(), 'plot-a': plot(), 'plot-b': plot(('green', 'crop', 'bloom')),
     **{f'olive-{k}': one(lambda m, r=r: tree(m, 0, 0, r, 'olive', 0.3 + 0.2 * r)) for k, r in enumerate((0.75, 0.6, 0.7, 0.5, 0.66))},
@@ -1008,9 +1009,8 @@ class Ring(Mesh):
         self.turned = []
 
     def face(self, points, *args, **more):
-        before = len(self.pos)
         super().face(points, *args, **more)
-        self.turned += [self.post] * (len(self.pos) - before)
+        self.turned += [self.post] * (len(self.pos) - len(self.turned))
 
     def level(self, low=0.8):
         out = super().level(low)

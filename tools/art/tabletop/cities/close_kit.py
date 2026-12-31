@@ -12,6 +12,8 @@ from PIL import Image
 TILE, WIDE = 512, 2048
 # Pixels of paint to a map unit.
 SCALE = 32
+# How far in from the edge of a floor its light is taken again.
+RIM = 0.34
 
 
 def noise(rng, wide, high, x, y):
@@ -27,7 +29,8 @@ class Paint:
     """`tiles` are materials of TILE pixels, taken by their place in the world; `patches` are small pictures stretched over a
     face: cloth, leaves, plain colours. All lie on one square sheet."""
 
-    def __init__(self, tiles, patches):
+    def __init__(self, tiles, patches, leaves=()):
+        self.leaves = set(leaves)
         self.image = Image.new('RGB', (WIDE, WIDE))
         self.at, across = {}, WIDE // TILE
         for k, (name, im) in enumerate(tiles.items()):
@@ -59,6 +62,7 @@ class Mesh:
     def __init__(self, paint, dice):
         self.paint, self.dice = paint, dice
         self.pos, self.normal, self.uv, self.tris, self.shade = [], [], [], [], []
+        self.least = []  # Light falls through leaves, so they are never as dark as a wall.
 
     # ---- faces
 
@@ -76,15 +80,29 @@ class Mesh:
         first = len(self.pos)
         if uvs is None:
             uvs = self.lay(P, n, paint)
+            if len(P) == 4 and n[2] > 0.95 and min(np.linalg.norm(P[1] - P[0]), np.linalg.norm(P[2] - P[1])) > 3 * RIM:
+                return self.floor(P, n, paint, np.array(uvs), shade)
         N = np.repeat(n[None], len(P), 0) if normals is None else np.array(normals, float)
         for k in range(len(P)):
             self.pos.append(P[k])
             self.normal.append(N[k] / np.linalg.norm(N[k]))
             self.uv.append(self.paint.uv(paint, *uvs[k]))
             self.shade.append(shade[k] if np.ndim(shade) else shade)
+            self.least.append(0.5 if paint in self.paint.leaves else 0.08)
         for b in range(1, len(P) - 1):
             # x east, y south, z up is left-handed, so this is counter-clockwise from outside only when the sum points in.
             self.tris.append((first, first + b, first + b + 1) if turned else (first, first + b + 1, first + b))
+
+    def floor(self, P, n, paint, uvs, shade):
+        """A wide floor, with a second ring of corners in from its edge: those in the angle of two walls are dark, and alone they
+        would darken all of it."""
+        middle = P.mean(0)
+        share = np.array([1 - RIM * 1.4 / np.linalg.norm(p - middle) for p in P])[:, None]
+        Q, V = middle + (P - middle) * share, uvs.mean(0) + (uvs - uvs.mean(0)) * share
+        for k in range(4):
+            j = (k + 1) % 4
+            self.face([P[k], P[j], Q[j], Q[k]], n, paint, uvs=[uvs[k], uvs[j], V[j], V[k]], shade=shade)
+        self.face(Q, n, paint, uvs=V, shade=shade)
 
     def lay(self, P, n, paint):
         """Where a face lies on its paint: as large as in the world and upright, from a place of its own."""
@@ -202,7 +220,7 @@ class Mesh:
         pos, normal = np.array(self.pos), np.array(self.normal)
         sky = seen(pos, normal, np.array(self.tris))
         high = low + (1 - low) * np.clip(pos[:, 2] / 9, 0, 1)
-        open_ = np.clip(sky ** 0.9 * high * np.array(self.shade), 0.08, 1)
+        open_ = np.clip(sky ** 0.9 * high * np.array(self.shade), self.least, 1)
         return dict(pos=pos, normal=normal, open=open_, uv=np.array(self.uv), extra=np.zeros((len(pos), 4), 'u1'), tris=np.array(self.tris))
 
 
