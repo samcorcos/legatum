@@ -399,6 +399,12 @@ mod tests {
     /// save and load after every turn.
     #[test]
     fn a_payment_replays_to_the_same_hashes() {
+        for (gold, gold_per_turn) in [(30, 0), (0, 5)] {
+            a_payment_replays(gold, gold_per_turn);
+        }
+    }
+
+    fn a_payment_replays(gold: i32, gold_per_turn: i32) {
         let (game, _) = crate::tests::won_war(legatum_core::AiDifficulty::Normal);
         let start = game.session.state.clone();
         let (me, foe) = (PlayerId(0), PlayerId(1));

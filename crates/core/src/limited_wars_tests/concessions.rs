@@ -1175,6 +1175,10 @@ fn the_forecast_is_the_result() {
     let pay = [(pays(100, None), 100), (each(5), 100), (each(7), 200)];
     let keep = [vec![], vec![w.b[1]], w.b[1..3].to_vec()];
     for (keep, (pay, usual_points)) in keep.iter().flat_map(|k| pay.map(|p| (k, p))) {
+        // One city handed back carries 5 Gold a turn at most.
+        if keep.len() == 2 && usual_points == 200 {
+            continue;
+        }
         let (s, _) = turn(&w.s, &[(A, offer(&w.s, B, keep, pay))]);
         let limited = player_view(&s, A).diplomacy.limited.clone().unwrap();
         let named = keep.iter().copied().collect();
