@@ -232,8 +232,7 @@ the legs of the Horseman's march, at the stride their speed asks for.
 
 Nobody goes to or from a place that is fought over or besieged (#4465). The page works out which hexes those are from the seat's own view
 and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one, and whoever is on the way
-there turns round (`Caravans::turn_back`) and takes the same road home. Where the way home is closed too, it waits. Those on a road that goods
-no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
+there waits at the side of the road (`Caravans::wait`) while others go by. Those on a road that goods no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
 
 ## Fish
 
