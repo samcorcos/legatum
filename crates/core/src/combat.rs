@@ -1565,7 +1565,7 @@ impl Fighter<'_> {
         }
         let stats = data::unit_stats_made_by_rules(self.off, self.faction, self.made_by, self.kind);
         let base = if ranged { stats.ranged } else { stats.strength };
-        crate::handicap::add_strength::<PARTS>(b, self.handicap, base, self.barbarian);
+        crate::handicap::add_strength::<PARTS>(b, self.handicap, base);
     }
 
     fn add_attack_perks(&self, b: &mut Breakdown, ranged: bool, city: bool, foe: Option<&Fighter>) {

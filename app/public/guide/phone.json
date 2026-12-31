@@ -48,7 +48,7 @@
     },
     {
      "k": "p",
-     "t": "**AI level.** Every level uses the same AI. Very Easy and Easy only weaken AI cities, AI units and barbarians. On Very Easy, AI cities make 25% less Production, Gold and Science. AI and barbarian units lose 20% of their strength before bonuses. On Easy, AI cities make 10% less Production, Gold and Science. AI and barbarian units lose 5% of their strength before bonuses. If AI empires have different levels, barbarians follow the hardest one. Normal AI empires play by the same rules as you. No level gets a bonus."
+     "t": "**AI level.** Every level uses the same AI, and no level gets a bonus. On Normal, AI empires play by the same rules as you. On Easy, AI cities make 10% less Production, Gold and Science, and AI and barbarian units lose 5% of their strength before bonuses. On Very Easy, the cuts are 25% and 20%. If AI empires have different levels, barbarians follow the hardest one."
     },
     {
      "k": "p",
@@ -56,7 +56,7 @@
     },
     {
      "k": "p",
-     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win, with no extra resources or bonuses."
+     "t": "The game ends at turn 500, when the most VP wins, among teams that have fought a rival. After a victory, you can choose One more turn to keep playing past the win and turn limit. In an online game, only the host can choose it, and everyone keeps playing. Your original victory stays recorded, and saving and loading keeps the game in continued mode. New games always have barbarians. The lobby shows each team’s victory target. The AI looks a few turns ahead when it fights over contested ground and plans how to win."
     },
     {
      "k": "p",
