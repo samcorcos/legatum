@@ -1017,7 +1017,7 @@ export function unitPoser() {
         }
 
         // A winning tank straightens its gun before it starts driving into the hex.
-        const aside = gunOffset && beat === wait?.strike ? gunOffset * smooth(clamp((wait.until - t) / TURN_MS)) : gunOffset;
+        const aside = gunOffset && fighting && beat === wait?.strike ? gunOffset * smooth(clamp((wait.until - t) / TURN_MS)) : gunOffset;
         const beside = town && slot === AIR_BESIDE;
         const facing = fighting ? beat.heading + aside : leg ? heading(leg.a, leg.b) : beside ? AIR_BESIDE_HEADING : undefined;
         // His turn runs by the clock of the fight, also over what a fast replay left out at its end.
