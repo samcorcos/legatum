@@ -33,10 +33,9 @@ HARMLESS = [
 # reach the website, and the 3D tests play against them, so such a change can still fail a test. Each push to master that
 # changes code runs the tests again. The rest of this list never reaches the website, apart from the rules version.
 UNLIKELY = [
-    (r"crates/ai/src/(?!(air|allocation|byzantium|deals|decision_trace|diplomacy|funding|lib|market|runaway|scripted|"
-     r"settlement|threat|proxy_playbook/campaign|search/joint_tactics)\.rs).+\.(rs|json|md|gz|zst)",
-     "the computer players' choices: the map draws whatever game they play. The named files are left out, because they are "
-     "the start of every choice or handle offers to other players, and a 3D test waits for a peace offer"),
+    (r"crates/ai/src/(?!(lib|scripted)\.rs).+\.(rs|json|md|gz|zst)",
+     "the computer players' choices, offers to other players included: the map draws whatever game they play, and no 3D test "
+     "waits for an offer. The two named files are left out, because every choice goes through them"),
     (r"crates/(core|client)/src/(.+/)?(\w+_)?tests(/.+)?\.rs", "Rust unit tests, which are not part of a WASM package"),
     (r"crates/core/rules-changes/.+\.md", "one note for each change of rules; they only count up the rules version"),
     (r"crates/sim/tests/.+\.(json|md)", "expected results of the simulator's tests"),
