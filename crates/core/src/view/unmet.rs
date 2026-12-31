@@ -9,7 +9,7 @@
 //! its own included. The guess is computed only from facts the seat may see.
 
 use super::{CityView, PlayerPublic, PlayerView, TileView, UnitView};
-use crate::diplomacy::{NewWar, RelationState};
+use crate::diplomacy::{DiplomaticAction, NewWar, RelationState};
 use crate::handicap::strength_change;
 use crate::{AiDifficulty, Faction, Order, PlayerId, TeamId, combat};
 
@@ -29,6 +29,14 @@ impl PlayerView {
                 || r.guarantee_until > 0)
                 && r.between(team, self.team)
         })
+    }
+}
+
+/// A handicap is on screen only where it takes a point off `u`; elsewhere it would tell the AI level.
+pub(super) fn hide_handicap(u: &mut UnitView) {
+    let cut = |base| strength_change(u.handicap, base);
+    if cut(u.strength) == 0 && cut(u.ranged) == 0 {
+        u.handicap = 0;
     }
 }
 
@@ -70,9 +78,10 @@ pub fn hide_unmet(view: &mut PlayerView) {
         .map(|p| p.id)
         .collect();
     // The Yam Relay Station names the Mongols. On land we have not explored, its tile's owner would still mark the
-    // place. Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one, and
-    // the tiles are shared with the cache: copy them only when one changes.
-    let mongols = (view.players.iter()).any(|p| hidden(p.team) && p.faction == Faction::Mongols);
+    // place. Only the Mongols build a landmark that isn't a Great Work, so other games skip the search for one (a guest is
+    // not told who an unmet empire is), and the tiles are shared with the cache: copy them only when one changes.
+    let mongols =
+        (view.players.iter()).any(|p| hidden(p.team) && (p.unmet || p.faction == Faction::Mongols));
     let station = |t: &TileView| {
         t.landmark.as_ref().is_some_and(|l| {
             !crate::data::is_great_work(l.building)
@@ -154,18 +163,7 @@ pub fn hide_unmet(view: &mut PlayerView) {
             }
             continue;
         }
-        // A forecast says only "an unknown empire", so it keeps how many there are and not which.
-        let names = Unnamed::new(&unknown, &a.new_wars, &a.calls, &a.also_agree);
-        for w in a.new_wars.iter_mut().chain(&mut a.calls) {
-            w.team = names.of(w.team);
-            w.enemy = names.of(w.enemy);
-        }
-        for t in &mut a.also_agree {
-            *t = names.of(*t);
-        }
-        a.new_wars.sort_unstable();
-        a.calls.sort_unstable();
-        a.also_agree.sort_unstable();
+        Unnamed::hide(&unknown, a);
     }
     // A War refused above is not waiting for our units to leave, and the list would tell whose ally it is.
     let actions = &d.actions;
@@ -342,17 +340,9 @@ pub fn hide_unmet(view: &mut PlayerView) {
             }
         }
     }
-    // A handicap is on screen only where it takes a point off; elsewhere it would tell the AI level. Barbarians
-    // take theirs from the hardest AI empire, met or not.
-    for u in &mut view.units {
-        let cut = |base| strength_change(u.handicap, base);
-        if (of_unmet(u.owner) || u.owner.is_barbarian())
-            && cut(u.strength) == 0
-            && cut(u.ranged) == 0
-        {
-            u.handicap = 0;
-        }
-    }
+    // Barbarians take their handicap from the hardest AI empire, met or not.
+    let handicapped = |u: &&mut UnitView| of_unmet(u.owner) || u.owner.is_barbarian();
+    (view.units.iter_mut().filter(handicapped)).for_each(hide_handicap);
     let named = |u: &UnitView| of_unmet(u.owner) || u.occupation_lock.is_some_and(of_unmet);
     if view.units.iter().any(named) {
         for u in view.units.iter_mut().filter(|u| named(u)) {
@@ -476,12 +466,27 @@ impl Seats {
 /// Stand-ins for the empires a forecast calls "an unknown empire": each becomes one of `unknown`, chosen
 /// without looking at which it is. With one unknown empire left in the game, that is the right one, as a player
 /// could work out.
-struct Unnamed(Vec<(TeamId, TeamId)>);
+pub(super) struct Unnamed(Vec<(TeamId, TeamId)>);
 
 /// One thing a forecast says of an unknown empire: which list and side it is on, and the empire opposite.
 type Line = (u8, Option<TeamId>);
 
 impl Unnamed {
+    /// A forecast says only "an unknown empire", so it keeps how many there are and not which.
+    pub(super) fn hide(unknown: &[TeamId], a: &mut DiplomaticAction) {
+        let names = Self::new(unknown, &a.new_wars, &a.calls, &a.also_agree);
+        for w in a.new_wars.iter_mut().chain(&mut a.calls) {
+            w.team = names.of(w.team);
+            w.enemy = names.of(w.enemy);
+        }
+        for t in &mut a.also_agree {
+            *t = names.of(*t);
+        }
+        a.new_wars.sort_unstable();
+        a.calls.sort_unstable();
+        a.also_agree.sort_unstable();
+    }
+
     fn new(unknown: &[TeamId], wars: &[NewWar], calls: &[NewWar], agree: &[TeamId]) -> Self {
         // What the forecast says of each, with every other unknown empire left unnamed.
         let known = |t: TeamId| (!unknown.contains(&t)).then_some(t);
@@ -597,6 +602,7 @@ impl Guess {
             alive: p.alive,
             vp: p.vp,
             unmet: true,
+            wears: None,
             // Hidden.
             name: String::new(),
             faction: UNMET_PEOPLE,
