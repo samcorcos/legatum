@@ -1441,6 +1441,12 @@ fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
         .reach
         .push(CityId(9));
     assert!(hard(&two).mission_conquest(&oslo) > 0);
+    // An older mission takes the credit for a Peace now, so it no longer waits for a payment.
+    let mut back = naming(|t| t == Terms::Return, Some(20));
+    back.missions.push(won.missions[0].clone());
+    assert!(!hard(&back).mission_settles(TeamId(2)));
+    back.missions[1].demand.as_mut().unwrap().claimed = vec![CityId(2)];
+    assert!(hard(&back).mission_settles(TeamId(2)));
     // Neither side is looked at as an ally meanwhile.
     assert!(hard(&v).mission_payers().contains(&TeamId(2)));
 }

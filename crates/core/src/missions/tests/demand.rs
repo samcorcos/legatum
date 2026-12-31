@@ -789,7 +789,10 @@ fn two_cities_given_back_pay_one_mission() {
             .iter()
             .find_map(|m| m.demand.as_ref().filter(|d| d.fought));
         assert_eq!(card.unwrap().taken, [a.taken]);
-        assert!(card.unwrap().claimed.is_empty());
+        assert_eq!(
+            card.unwrap().claimed,
+            if older { vec![port] } else { vec![] }
+        );
         reload(&mut a.s);
         let r = record_of(&a.s, None, GOLD, vec![port, a.taken]);
         let c = a.s.cities.get_mut(&port).unwrap();
@@ -814,6 +817,76 @@ fn two_cities_given_back_pay_one_mission() {
     let r = record_of(&a.s, None, GOLD, vec![a.taken]);
     a.settle(r);
     assert!(a.demand().done);
+}
+
+/// A mission that ends on the turn of the Peace takes no credit from one that goes on: it lost its
+/// own city, the city it was first done in came back, or its victor fell.
+#[test]
+fn a_mission_that_ends_with_the_peace_takes_no_credit() {
+    type End = fn(&mut Attempt, Slot, UnitId);
+    let ends: [(Faction, Terms, End); 3] = [
+        (Faction::Germany, Terms::Return, |a, other, _| {
+            let host = record(&a.s, P0, other).unwrap().city;
+            battle::capture_city(&mut a.s, host, P2, &mut Vec::new());
+        }),
+        (Faction::Germany, Terms::Return, |a, other, _| {
+            let back = (a.town, String::new());
+            let r = a.s.player_mut(P0).missions.get_mut(&other.key());
+            r.unwrap().done_in = Some(back);
+        }),
+        (Faction::Rome, Terms::Triumph, |a, _, victor| {
+            a.s.units.remove(&victor);
+        }),
+    ];
+    for (n, (faction, terms, end)) in ends.into_iter().enumerate() {
+        for ended in [false, true] {
+            let mut a = attempt(faction);
+            a.storm();
+            let (town, at) = (a.taken, a.s.cities[&a.taken].pos);
+            let victor = a.s.units_of(P0).find(|u| u.pos == at).unwrap().id;
+            let other = waits_too(&mut a, terms, true, &[(town, Some(victor))]);
+            if ended {
+                end(&mut a, other, victor);
+            }
+            let r = record_of(&a.s, None, GOLD, vec![town]);
+            a.settle(r);
+            assert_eq!(a.demand().done, ended, "{n}");
+            let on = record(&a.s, P0, other).is_some_and(|r| r.active);
+            assert_eq!(on, !ended, "{n}");
+        }
+    }
+}
+
+/// The payer took the town back, so a closed way matters again.
+#[test]
+fn a_town_lost_again_does_not_hide_that_the_way_is_closed() {
+    let mut a = attempt(Faction::Switzerland);
+    a.s.player_mut(P0).is_human = true;
+    a.storm();
+    let warned = |s: &mut GameState| {
+        let mut events = Vec::new();
+        update(s, &mut events);
+        s.turn += 1;
+        let cut = |e: &&Event| matches!(e, Event::MissionCutOff { player: P0, .. });
+        events.iter().filter(cut).count()
+    };
+    let wall = |s: &mut GameState, terrain| {
+        for x in 0..s.map.width {
+            s.map.get_mut(at(x, 7)).unwrap().terrain = terrain;
+        }
+    };
+    // While it holds the town it needs no way.
+    let open = a.s.clone();
+    wall(&mut a.s, Terrain::Mountains);
+    assert_eq!(warned(&mut a.s), 0);
+    let city = a.s.cities.get_mut(&a.taken).unwrap();
+    (city.owner, city.occupied_from) = (P1, None);
+    assert!(a.demand().taken.contains(&a.taken));
+    assert_eq!((warned(&mut a.s), warned(&mut a.s)), (1, 0), "said once");
+    a.s.map = open.map.clone();
+    assert_eq!(warned(&mut a.s), 0);
+    wall(&mut a.s, Terrain::Mountains);
+    assert_eq!(warned(&mut a.s), 1, "and again after it opened");
 }
 
 /// A town the older mission waits to give back is not one that can pay, and the card says which.

@@ -162,6 +162,7 @@ describe('named cities', () => {
     expect(demandNotes(v, gold).join()).toContain('Their treasury holds 140 Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so 200 must be free');
     // A city an older mission waits to give back can't pay for this one.
     expect(demandWords(v, { ...gold, claimed: [home], fought: true })).toContain(`You hold ${town.name}, which a mission you began earlier waits to give back. Take another city`);
+    expect(demandWords(v, { ...gold, claimed: [home], city: undefined, way: undefined })).toContain('No known way to another city');
     expect(demandNotes(v, { ...gold, claimed: [home], taken: [home] })[0]).toContain(`also gives back ${town.name} counts for the mission you began earlier`);
     expect(demandNotes(v, iron)[0]).toContain('You lack 7 Iron for one use');
     expect(demandNotes(v, { ...iron, lacks: undefined })).toHaveLength(1);

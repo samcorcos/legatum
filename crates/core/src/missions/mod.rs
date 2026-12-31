@@ -1205,6 +1205,20 @@ pub fn great_deed_blocker(state: &GameState, p: PlayerId) -> Option<String> {
     })
 }
 
+fn owned(state: &GameState, p: PlayerId, city: CityId) -> bool {
+    (state.cities.get(&city)).is_some_and(|c| crate::limited_wars::owns(state, p, c))
+}
+
+/// Whether the city this mission was first done in is back, so there is no need to do it again.
+fn recovered(state: &GameState, p: PlayerId, r: &MissionRecord) -> bool {
+    (r.done_in.as_ref()).is_some_and(|(city, _)| owned(state, p, *city))
+}
+
+/// Whether a mission under way goes on at the end of this turn, as far as its own cities decide it.
+fn goes_on(state: &GameState, p: PlayerId, r: &MissionRecord) -> bool {
+    r.active && owned(state, p, r.city) && !recovered(state, p, r)
+}
+
 /// End of turn: count, complete, and drop or restore what a lost city held. `events` are the
 /// turn's so far.
 pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
@@ -1232,22 +1246,14 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
             let Some(r) = record(state, p, slot) else {
                 continue;
             };
-            // The city it was first done in is back, so there is no need to do it again.
-            let home = r.done_in.as_ref().map(|(city, _)| *city);
-            let owns = |city: &CityId| {
-                (state.cities.get(city)).is_some_and(|c| crate::limited_wars::owns(state, p, c))
-            };
-            if r.active && home.as_ref().is_some_and(owns) {
+            if r.active && recovered(state, p, r) {
                 let freed = auto::project_city(state, p, slot);
                 stop(state, p, slot);
                 auto::release(state, freed, None, &mut started);
             }
             let mut r = record(state, p, slot).expect("still there").clone();
             let freed = auto::project_city(state, p, slot);
-            let owned = state
-                .cities
-                .get(&r.city)
-                .is_some_and(|c| crate::limited_wars::owns(state, p, c));
+            let owned = owned(state, p, r.city);
             if r.active {
                 if !owned {
                     news.push(Event::MissionLost {
@@ -1322,7 +1328,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                 if state.player(p).is_human {
                     let reach = Reach::new(state, p);
                     let cut = targets::cut_off(&reach, &r, mission)
-                        || (r.demand.as_ref()).is_some_and(|d| demand::cut_off(&reach, d));
+                        || (r.demand.as_ref()).is_some_and(|d| demand::cut_off(&reach, slot, d));
                     if cut && !r.cut_off {
                         news.push(Event::MissionCutOff {
                             player: p,

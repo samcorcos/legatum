@@ -80,6 +80,17 @@ pub(super) fn settled_by_peace(mission: &Mission) -> bool {
     take(mission).is_some_and(|(.., terms)| matches!(terms, Terms::Return | Terms::Triumph))
 }
 
+pub(super) fn triumph(mission: &Mission) -> bool {
+    take(mission).is_some_and(|(.., terms)| terms == Terms::Triumph)
+}
+
+/// Whether somebody can still march home from `t`: the unit that held it, or another that can take
+/// its place, as `judge` finds it at the end of the turn. `ours` when the city is `p`'s this turn.
+fn victor_stands(state: &GameState, p: PlayerId, t: &Target, ours: bool) -> bool {
+    let next = || holder(state, p, state.cities.get(&t.city)?);
+    t.captor.is_some_and(|u| state.units.contains_key(&u)) || ours && next().is_some()
+}
+
 /// The cities of `payer`'s that the mission in `r` has taken, this turn's captures included, if it
 /// only waits for a Peace with it now.
 pub(super) fn waiting(
@@ -100,6 +111,10 @@ pub(super) fn waiting(
     };
     (r.targets.iter())
         .filter(|t| t.owner == payer && !t.done && (t.taken.is_some() || fell(t)))
+        .filter(|t| {
+            let held = (state.cities.get(&t.city)).is_some_and(|c| c.owner == p);
+            !triumph(mission) || victor_stands(state, p, t, held || fell(t))
+        })
         .map(|t| t.city)
         .collect()
 }

@@ -652,7 +652,9 @@ impl Planner<'_> {
             }
             any = true;
         }
-        any && !self.demands().any(|(_, d)| v.team_of(d.payer) == other)
+        // A payment is worth waiting for, unless an older mission takes the credit for this Peace.
+        let waits = |d: &DemandView| v.team_of(d.payer) == other && d.claimed.is_empty();
+        any && !self.demands().any(|(_, d)| waits(d))
     }
 
     /// Whether Peace with `other` now would cost a mission a city it is holding.

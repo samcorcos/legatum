@@ -354,7 +354,7 @@ export function demandWords(view: PlayerView, d: MissionDemand): string {
     return d.fought ? `${held}. Now make a Peace that gives ${d.taken.length > 1 ? 'one or more of them' : 'it'} back for ${sumWords(d)}`
       : `${held}. Your army must also fight ${payer} in this War`;
   }
-  if (d.claimed?.length) return `You hold ${andList(d.claimed.map(city))}, which a mission you began earlier waits to give back. Take another city of ${payer} for this one`;
+  if (d.claimed?.length) return `You hold ${andList(d.claimed.map(city))}, which a mission you began earlier waits to give back. ${d.city === undefined ? `No known way to another city of ${payer} now` : `Take another city of ${payer} for this one`}`;
   if (d.city === undefined) return `No known way to a city of ${payer} now`;
   return `The nearest city is ${city(d.city)}. ${wayWords(view, { city: d.city, name: '', owner: d.payer, way: d.way })}`;
 }

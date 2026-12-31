@@ -298,11 +298,11 @@ pub(super) fn impossible(state: &GameState, p: PlayerId, d: &Demand) -> Option<R
     }
 }
 
-/// Whether the army has no way now to any city of the payer's it knows. With one taken already it
+/// Whether the army has no way now to any city of the payer's it knows. Holding one that can pay, it
 /// needs none.
-pub(super) fn cut_off(reach: &Reach, d: &Demand) -> bool {
+pub(super) fn cut_off(reach: &Reach, slot: Slot, d: &Demand) -> bool {
     let (state, p) = (reach.state, reach.p);
-    !d.done && d.taken.is_empty() && approach(state, p, reach, d.payer).is_none()
+    !d.done && held(state, p, slot, d).0.is_empty() && approach(state, p, reach, d.payer).is_none()
 }
 
 /// The nearest known city of `payer`'s the army can get to.
@@ -321,13 +321,31 @@ fn approaches(state: &GameState, p: PlayerId, reach: &Reach, payer: PlayerId) ->
     found.into_iter().map(|(_, city)| city).collect()
 }
 
+/// The payer's cities `p`'s army holds now that can pay for `slot`'s mission, and those that a
+/// mission begun earlier waits to give back, whichever of them this one took.
+fn held(
+    state: &GameState,
+    p: PlayerId,
+    slot: Slot,
+    d: &Demand,
+) -> (BTreeSet<CityId>, BTreeSet<CityId>) {
+    let here = |city: &CityId| {
+        (state.cities.get(city)).is_some_and(|c| c.owner == p && c.occupied_from == Some(d.payer))
+    };
+    let mut claimed = older_claims(state, p, slot, d.payer);
+    claimed.retain(here);
+    let used = &state.player(p).mission_cities;
+    let pays = |c: &CityId| here(c) && used.get(c) != d.war.as_ref() && !claimed.contains(c);
+    (d.taken.iter().copied().filter(pays).collect(), claimed)
+}
+
 /// The cities of `payer`'s that missions of `p` begun before `slot`'s took and wait to give back.
 fn older_claims(state: &GameState, p: PlayerId, slot: Slot, payer: PlayerId) -> BTreeSet<CityId> {
     let faction = state.player(p).faction;
     let order = |s: Slot| record(state, p, s).map(|r| (r.started, s.key()));
     Slot::all()
         .filter(|s| order(*s) < order(slot))
-        .filter_map(|s| Some((record(state, p, s).filter(|r| r.active)?, s)))
+        .filter_map(|s| Some((record(state, p, s).filter(|r| goes_on(state, p, r))?, s)))
         .flat_map(|(r, s)| targets::waiting(state, p, r, s.mission(faction), payer, &[]))
         .collect()
 }
@@ -380,8 +398,13 @@ pub fn waits(view: &crate::view::PlayerView, terms: &Concession) -> Vec<Waits> {
                 Some(d.fought && enough(d.resource, terms.gold, terms)),
             ),
             None if targets::settled_by_peace(slot.mission(faction)) => {
-                let taken =
-                    |t: &&TargetView| t.owner == terms.payer && t.taken.is_some() && !t.done;
+                let triumph = targets::triumph(slot.mission(faction));
+                let taken = |t: &&TargetView| {
+                    t.owner == terms.payer
+                        && t.taken.is_some()
+                        && !t.done
+                        && (!triumph || victor_stands(view, t))
+                };
                 let cities = m.targets.iter().filter(taken).map(|t| t.city);
                 (cities.collect(), None)
             }
@@ -395,6 +418,15 @@ pub fn waits(view: &crate::view::PlayerView, terms: &Concession) -> Vec<Waits> {
         })
     })
     .collect()
+}
+
+/// `targets::victor_stands`, as the player sees it.
+fn victor_stands(view: &crate::view::PlayerView, t: &TargetView) -> bool {
+    let city = view.cities.iter().find(|c| c.id == t.city);
+    view.units.iter().any(|u| {
+        let there = |c: &crate::view::CityView| c.owner == view.me && u.pos.distance(c.pos) <= 1;
+        Some(u.id) == t.captor || u.owner == view.me && u.military && city.is_some_and(there)
+    })
 }
 
 /// What this turn's paying Peace counted for.
@@ -519,7 +551,7 @@ fn waiting(
     peace: &Record,
     events: &[Event],
 ) -> Option<Waits> {
-    let r = record(state, p, slot).filter(|r| r.active && r.started < state.turn)?;
+    let r = record(state, p, slot).filter(|r| goes_on(state, p, r) && r.started < state.turn)?;
     let mission = slot.mission(state.player(p).faction);
     let (cities, paid) = match &r.demand {
         Some(d) if d.done || d.payer != peace.terms.payer || d.war != peace.war => return None,
@@ -578,7 +610,8 @@ pub struct DemandView {
     /// The payer's cities your army took in this War and still holds, that can pay for it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub taken: Vec<CityId>,
-    /// Those a mission begun earlier waits to give back: a Peace that returns one counts for it.
+    /// The payer's cities you hold that a mission begun earlier waits to give back, whichever
+    /// mission took them: a Peace that returns one counts for that mission.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub claimed: Vec<CityId>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -624,21 +657,10 @@ pub(super) fn view(
         .map(|r| approaches(state, of, r, d.payer));
     let ways = ways.unwrap_or_default();
     let city = ways.first().copied();
-    let used = &state.player(of).mission_cities;
-    let pays = |city: &CityId| {
-        used.get(city) != d.war.as_ref()
-            && (state.cities.get(city))
-                .is_some_and(|c| c.owner == of && c.occupied_from == Some(d.payer))
-    };
-    let (claimed, taken) = if ours {
-        let older = slot.map(|s| older_claims(state, of, s, d.payer));
-        let older = older.unwrap_or_default();
-        (d.taken.iter().copied())
-            .filter(pays)
-            .partition(|c| older.contains(c))
-    } else {
-        Default::default()
-    };
+    let (taken, claimed) = slot
+        .filter(|_| ours && !d.done)
+        .map(|s| held(state, of, s, d))
+        .unwrap_or_default();
     Some(DemandView {
         payer: d.payer,
         resource: d.resource,
@@ -651,8 +673,8 @@ pub(super) fn view(
             .and_then(|(r, city)| targets::way(r, &state.cities[&city])),
         reach: ways,
         fought: ours && d.fought,
-        taken,
-        claimed,
+        taken: taken.into_iter().collect(),
+        claimed: claimed.into_iter().collect(),
         done: ours && d.done,
     })
 }

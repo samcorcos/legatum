@@ -1350,7 +1350,7 @@ export interface MissionDemand {
   fought?: boolean;
   /** Its cities your army took in this War and still holds. */
   taken?: CityId[];
-  /** Those a mission you began earlier waits to give back: a Peace that returns one counts for that mission. */
+  /** Cities you hold that a mission you began earlier waits to give back: a Peace that returns one counts for that mission. */
   claimed?: CityId[];
   done?: boolean;
 }
