@@ -72,18 +72,19 @@ export const governedNote = (faction: Faction | undefined, item: ProductionItem 
 export const OWN_PICK_NOTE = 'Your choice builds at normal speed. Then the governor carries on.';
 
 /**
- * A city whose governed build changes hands this turn. A mission that wants that same build takes it over, and so do you
- * when you run the city yourself: it goes on without the boost (core `missions::auto::take_up`). A governor's project ends
- * when you run the city (core `provinces::apply_order`).
+ * A city that changes hands this turn. A mission that wants what the governor is building takes the build over, and so do
+ * you when you run the city yourself: it goes on without the boost (core `missions::auto::take_up`). A city you run leaves
+ * its province, and a project only its governor wanted ends (core `provinces::apply_order`).
  */
 export function cityAfterTakeover(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
-  const d = city.detail;
-  if (!d?.governed || !d.normal_speed || city.owner !== view.me) return city;
+  if (!city.detail || city.owner !== view.me) return city;
   const mine = runByHandAnswer(orders) === city.id;
+  const d = mine ? { ...city.detail, province: undefined, governor_next: undefined } : city.detail;
+  if (!d.governed || !d.normal_speed) return mine ? { ...city, detail: d } : city;
   const wanted = orders.some((o) => o.type === 'PursueMission' && o.city === city.id && sameItem(d.producing,
     view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route)?.cities?.find((c) => c.city === city.id)?.next));
   if (!mine && !wanted) return city;
-  const ends = mine && d.producing?.kind === 'Project';
+  const ends = !wanted && d.producing?.kind === 'Project';
   const yields = ends ? d.idle_yields ?? d.normal_speed.yields : d.normal_speed.yields;
   const surplus = yields.total.food - foodEaten(city), still = d.resistance > 0 || !!city.razing;
   return { ...city, detail: {

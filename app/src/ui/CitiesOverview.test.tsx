@@ -6,6 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { CitiesOverview } from './CitiesOverview';
+import { idleCitiesNeedingProduction } from './forecastWarnings';
 import { stockRow } from '../test/stockFixture';
 
 let host: HTMLDivElement;
@@ -89,6 +90,31 @@ it.each([['Inca', ['Balanced', 'Food', 'Industry', 'Science']], ['Egypt', ['Bala
   view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [mine[1]!.id] }], next_name: null, replacements: [], offer: false };
   await openOverview(view);
   expect([...host.querySelectorAll('[data-testid="province-focus"] button')].map((b) => b.textContent)).toEqual(offered);
+});
+
+it.each([
+  ['a governor’s project, which ends', { kind: 'Project', project: 'Gold' }, 'Idle', ['Second city']],
+  ['a building, which goes on', { kind: 'Building', building: 'Granary' }, 'Granary', []],
+] as const)('calls a city yours once you run it, and Undo gives it back: %s', async (_, producing, shown, asks) => {
+  const view = await citiesView(), [first, second, third] = view.cities.filter((c) => c.owner === view.me);
+  for (const c of [first!, third!]) c.detail!.producing = { kind: 'Unit', unit: 'Spearman' };
+  const d = second!.detail!;
+  Object.assign(d, { province: 3, governed: true, producing, governor_next: { kind: 'Building', building: 'Library' }, normal_speed: { yields: d.yields, turns: 9 }, turns_to_complete: 8, production_cost: 60, resistance: 0 });
+  second!.occupation_lock = null;
+  view.provinces = { hand_run: [first!.id, third!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [second!.id] }], next_name: null, replacements: [second!.id], offer: false };
+  await openOverview(view);
+  const row = () => host.querySelector(`[data-testid="city-row"][data-city="${second!.id}"]`)!.textContent!;
+  const waiting = () => idleCitiesNeedingProduction(view, useGame.getState().orders[0]!).map((c) => c.name);
+  const before = row();
+  expect(before).toContain('governor, +10%');
+  expect(waiting()).toEqual([]);
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="replacement"] button')!.click());
+  expect(row()).toContain(shown);
+  expect(row()).not.toContain('governor');
+  expect(waiting()).toEqual(asks);
+  act(() => host.querySelector<HTMLButtonElement>('[data-testid="run-by-hand-chosen"] button')!.click());
+  expect(row()).toBe(before);
+  expect(waiting()).toEqual([]);
 });
 
 const rowIds = () => [...host.querySelectorAll<HTMLElement>('[data-testid="city-row"]')].map((row) => Number(row.dataset.city));

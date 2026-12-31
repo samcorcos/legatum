@@ -1181,7 +1181,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   </div>;
   const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
   const held = isOccupied(city) && city.owner === view.me;
-  const province = held || city.owner !== view.me ? undefined : provinceOf(view, city.id);
+  const province = held || city.owner !== view.me || runByHandAnswer(orders) === city.id ? undefined : provinceOf(view, city.id);
   const next = province ? governorNext(view, city, orders, queue) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   // Nothing chosen and nothing queued: the heading below asks for the choice, so the empty bar and queue line would only
@@ -1215,7 +1215,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           value={storedProduction} max={waitingCap !== null ? Math.max(1, waitingCap) : pendingQueue ? producing ? option?.cost ?? d.production_cost ?? 1 : d.idle_production_cap : d.production_cost ?? d.idle_production_cap} />}
 
         {province && d.governed && !buildChanged && <div className="cp-now-mission" data-testid="now-governed">{governedNote(faction, d.producing)}</div>}
-        {province && runByHandAnswer(orders) !== city.id && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
+        {province && !producing && !waitingQueue && <div className="cp-now-mission">The governor picks at turn end.</div>}
         {missionNote && <div className="cp-now-mission" data-testid="now-mission"><Icon name={MISSION_ICON} size={12} className="ui-mark" />{missionNote}</div>}
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 

@@ -74,4 +74,7 @@ it('drops the governor’s boost from a build a mission or the player takes over
   // Run by hand, the governor's project ends and the city waits for a choice.
   expect(after([{ type: 'RunByHand', city: 3 }])).toMatchObject({ governed: false, producing: null, yields: yields(5) });
   expect(after([{ type: 'RunByHand', city: null }])).toBe(city.detail);
+  // A mission that begins there first owns the project, so it goes on.
+  for (const both of [[begin, { type: 'RunByHand', city: 3 }], [{ type: 'RunByHand', city: 3 }, begin]] as Order[][])
+    expect(after(both)).toMatchObject({ governed: false, producing: gold, yields: yields(10) });
 });

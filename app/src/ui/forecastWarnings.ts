@@ -15,7 +15,7 @@ import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empir
 import { returnsHome } from '../foreignCity';
 import { productionStallText } from '../cityProgress';
 import { isOccupied } from '../limitedWars';
-import { runsItself } from '../provinces';
+import { cityAfterTakeover, runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 import { shortKind } from '../stockpile';
@@ -492,7 +492,8 @@ export function waitingTag(detail: CityDetail): string | null {
 }
 
 /** A queued replacement should not inherit the old item's stall or an idle warning. */
-export function cityProductionWarning(city: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView): string | null {
+export function cityProductionWarning(standing: CityView, orders: Order[] = [], faction?: Faction, view?: PlayerView): string | null {
+  const city = view ? cityAfterTakeover(view, standing, orders) : standing;
   const detail = city.detail;
   if (!detail) return null;
   // A frozen or occupied city has nothing to choose: never ask for production it cannot start.
@@ -514,8 +515,8 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   if (tombOnAfterOrders(view, orders)) return [];
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isOccupied(c) && !runsItself(view, c) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view)
-    && !effectiveProduction(orders, c.id, c.detail.producing))
+  return view.cities.map((c) => cityAfterTakeover(view, c, orders)).filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isOccupied(c) && !runsItself(view, c) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view)
+    && !effectiveProduction(orders, c.id, c.detail!.producing))
     .sort((a, b) => (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
 }
 

@@ -2108,6 +2108,10 @@ describe('a province city', () => {
     expect(shows(null)).toEqual([true, '3 turns']);
     expect(shows({ type: 'PursueMission', chapter: 1, route: 1, city: city.id })).toEqual([false, '9 turns']);
     expect(shows({ type: 'RunByHand', city: city.id })).toEqual([false, '9 turns']);
+    // It has left its province, so nothing speaks of a governor.
+    expect(container.querySelector('[data-testid="city-province"], [data-testid="own-pick-note"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/governor/i);
+    expect(shows(null)).toEqual([true, '3 turns']);
   });
 
   it('never sends the governor’s build back as the player’s order once something goes ahead of it', async () => {

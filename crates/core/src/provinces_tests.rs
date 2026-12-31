@@ -244,6 +244,11 @@ fn a_mission_takes_over_what_the_governor_was_already_making() {
     assert_eq!((c.producing, c.governor_pick), (Some(gold), None));
     let ran = |s: &GameState| s.player(ME).missions[&slot.key()].counts[1];
     assert_eq!(ran(&s), 1, "the first turn counts");
+    // Run by hand the same turn, the city keeps the mission's project.
+    let mut taken = s.clone();
+    apply_order(&mut taken, ME, &Order::RunByHand { city: Some(city) });
+    assert!(taken.player(ME).provinces.of(city).is_none());
+    assert_eq!(taken.cities[&city].producing, Some(gold));
 
     // A governor's project gives way at once, so that turn counts too.
     let c = s.cities.get_mut(&city).unwrap();

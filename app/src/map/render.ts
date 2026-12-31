@@ -2549,7 +2549,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, c))
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, plans?.get(c.id)?.city ?? c))
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : isOccupied(c) ? [OCCUPIED_METER] : [])
