@@ -389,6 +389,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const filmUp = useOpeningFilmUp();
   const filmUpRef = useRef(filmUp);
   filmUpRef.current = filmUp;
+  // Ask the current surface for a fresh frame, even when animations are off.
+  const quality = useMapDisplay(s => s.quality);
+  useLayoutEffect(() => { dirty.current = true; }, [quality]);
   const requested3d = useMapDisplay(s => s.enabled) && !filmUp;
   const failed = useMapDisplay(s => s.failed);
   const starting = useMapDisplay(s => s.starting);
@@ -500,6 +503,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     void import('./mapSurface').then(async ({ createMapSurface }) => {
       if (disposed) return;
       renderer = await createMapSurface(layer, lost, activation.signal, {
+        quality: useMapDisplay.getState().quality,
         redraw: () => { if (!disposed) { dirty.current = true; surfaceLoadDirty.current = true; } },
       });
       if (disposed) { renderer.dispose(); return; }
@@ -539,7 +543,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
         if (table) input.cam = { ...cam.current, table };
-        try { presented = active.draw(input); }
+        try { presented = active.draw(input, useMapDisplay.getState().quality); }
         catch (error) { lost(error); presented = false; }
         if (presented === 'defer' && layer.isConnected) return 'defer';
         // The flat map draws this very frame, and must not ask a renderer that may be gone where anything stands.

@@ -733,13 +733,13 @@ test.describe('optional Rust map surface', () => {
       const w = canvas.width = copy.width = 192, h = canvas.height = copy.height = 128;
       document.body.append(canvas);
       const ctx = copy.getContext('2d', { willReadFrequently: true })!;
-      const renderer = await module.open_map(canvas, () => {});
+      const renderer = await module.open_map(canvas, () => {}, false);
       await (window as unknown as { mapTurn(map: object): Promise<void> }).mapTurn(renderer);
       const draw = async () => {
         for (let attempt = 0; attempt < 120; attempt++) {
           await new Promise(requestAnimationFrame);
           renderer.set_view(0, 0, 2, 90, 0, w, h);
-          if (!renderer.draw_view(w, h, 0) || renderer.painting()) continue;
+          if (!renderer.draw_view(w, h, 0, false) || renderer.painting()) continue;
           ctx.drawImage(canvas, 0, 0);
           return ctx.getImageData(0, 0, w, h).data;
         }
@@ -1508,6 +1508,7 @@ test.describe('optional Rust map surface', () => {
       'whole/contact',
       'whole/calm',
       'whole/laid',
+      'stretch/plain',
     ];
     expect(Object.keys(audit.asyncPipes).sort()).toEqual([...expectedAsync].sort());
     for (const key of expectedAsync) {
@@ -1535,10 +1536,22 @@ test.describe('optional Rust map surface', () => {
       const before = await snapshot(page);
       const group = await mapSettings(page);
       await expect(group.getByRole('button', { name: current.toUpperCase() })).toHaveAttribute('aria-pressed', 'true');
-      if (current === '2d') expect(requests).toEqual([]);
+      const quality = page.getByRole('group', { name: 'Graphics quality' });
+      if (current === '2d') {
+        expect(requests).toEqual([]);
+        await expect(quality).toHaveCount(0);
+      } else {
+        await expect(quality.getByRole('button', { name: 'Low' })).toHaveAttribute('aria-pressed', 'true');
+      }
       const choice = group.getByRole('button', { name: target.toUpperCase() });
       await choice.click();
       await expect(choice).toHaveAttribute('aria-pressed', 'true');
+      if (target === '3d') {
+        await expect(quality.getByRole('button', { name: 'High' })).toHaveAttribute('aria-pressed', 'true');
+        await quality.getByRole('button', { name: 'Low' }).click();
+      } else {
+        await expect(quality).toHaveCount(0);
+      }
       await page.getByRole('button', { name: 'Close settings' }).click();
       await mode(page, target);
       expect(game(await snapshot(page))).toEqual(game(before));

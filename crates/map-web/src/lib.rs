@@ -45,6 +45,7 @@ mod wasm {
     pub async fn open_map(
         canvas: web_sys::HtmlCanvasElement,
         lost: js_sys::Function,
+        low: bool,
     ) -> Result<WebMap, JsValue> {
         let (raw_w, raw_h) = (canvas.width(), canvas.height());
         let instance =
@@ -79,7 +80,7 @@ mod wasm {
             let _ = lost.call1(&JsValue::UNDEFINED, &"The graphics device was lost".into());
         });
         surface.configure(&device, &config);
-        let board = Board::new(&device, config.format);
+        let board = Board::with_quality(&device, config.format, low);
         Ok(WebMap {
             device,
             queue,
@@ -480,7 +481,13 @@ mod wasm {
         }
 
         /// Draw one frame as `set_view` last said, `w` by `h` device pixels. False when it has to wait.
-        pub fn draw_view(&mut self, w: u32, h: u32, seconds: f32) -> Result<bool, JsValue> {
+        pub fn draw_view(
+            &mut self,
+            w: u32,
+            h: u32,
+            seconds: f32,
+            low: bool,
+        ) -> Result<bool, JsValue> {
             let DrawDecision::Draw([w, h]) =
                 validate_draw_frame(w, h, seconds, self.device.limits().max_texture_dimension_2d)
                     .map_err(JsValue::from_str)?
@@ -506,6 +513,7 @@ mod wasm {
                 _ => return Err("WebGPU surface unavailable".into()),
             };
             let screen = frame.texture.create_view(&Default::default());
+            self.board.set_low_quality(&self.device, low);
             self.board
                 .draw(&self.device, &self.queue, &screen, [w, h], seconds);
             let pending = self.pending.clone();

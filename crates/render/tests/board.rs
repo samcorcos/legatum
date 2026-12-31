@@ -5359,3 +5359,23 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
     );
 }
+
+#[test]
+fn switching_quality_keeps_the_view_and_restores_the_full_picture() {
+    let Some(gpu) = gpu() else {
+        eprintln!("skipped: no GPU");
+        return;
+    };
+    let (land, known) = land(|i| i % 4 != 0);
+    let mut board = small_board(&gpu, &land, shores(&known, 24., [0; 4]));
+    let size = [721, 451];
+    board
+        .set_view([380., 240.], 1.25, 50., 30., size.map(|n| n as f32))
+        .unwrap();
+    let high = gpu.picture(&mut board, size);
+    board.set_low_quality(&gpu.device, true);
+    let low = gpu.picture(&mut board, size);
+    assert!(high != low);
+    board.set_low_quality(&gpu.device, false);
+    assert!(gpu.picture(&mut board, size) == high);
+}

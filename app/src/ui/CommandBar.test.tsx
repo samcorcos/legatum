@@ -48,6 +48,15 @@ it('switches between the 2D and 3D map and closes', async () => {
   expect(first().textContent).toContain('Switch to the 2D map');
 });
 
+it('offers graphics quality only on the 3D map and changes the same setting as the dialog', async () => {
+  await search('graphics quality');
+  expect(screen.queryByText('Set graphics quality to low')).toBeNull();
+  act(() => useMapDisplay.setState({ enabled: true, quality: 'high' }));
+  expect(first().textContent).toContain('Set graphics quality to low');
+  await userEvent.keyboard('{Enter}');
+  expect(useMapDisplay.getState().quality).toBe('low');
+});
+
 it('changes an on/off setting in place, leaving the bar and the screen behind it open', async () => {
   useGame.setState({ citiesOpen: true });
   await search('sound');

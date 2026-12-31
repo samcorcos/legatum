@@ -1,7 +1,7 @@
 import { feel, useCombatFx, useHaptics, useSound } from '../feel';
 import { hapticsAvailable } from '../feel/haptics';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../platform/display';
-import { chooseMap, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
+import { chooseMap, chooseQuality, gpuSupported, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { useAdvisor } from './advisorModel';
 import { ASK_URL, useAskClaude } from './ask/askClaude';
 import type { Destination } from './commandDestinations';
@@ -31,6 +31,13 @@ export function useSettingRows(openSettings: () => void): Destination[] {
       label: map.enabled ? 'Switch to the 2D map' : 'Switch to the 3D map', detail: 'Settings · Map view', aliases,
       go: () => { feel.select(); chooseMap(map.enabled ? '2d' : '3d'); },
     } : blocked('Map view', aliases));
+  }
+  if (gpuSupported && map.enabled) {
+    const next = map.quality === 'high' ? 'low' : 'high';
+    rows.push({
+      label: 'Set graphics quality to ' + next, detail: 'Settings · 3D map', aliases: 'performance graphics quality speed detail',
+      go: () => { feel.select(); chooseQuality(next); },
+    });
   }
   rows.push(
     toggle('the advisor', 'advisor hints tips tutorial', advisor.enabled, advisor.setEnabled),
