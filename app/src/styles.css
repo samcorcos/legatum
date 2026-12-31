@@ -3358,6 +3358,31 @@ dialog.settings-modal {
   max-height: calc(100% - 72px);
   overflow: hidden;
 }
+/* If neither side has room, leave a clear strip across the fight between the two parts. */
+.forecast-result, .forecast-figures { display: contents; }
+.forecast[data-split] {
+  display: flex; flex-direction: column; justify-content: space-between;
+  height: calc(100% - 72px); background: transparent; border: 0; box-shadow: none;
+  & > div { display: block; flex: none; background: var(--tip-bg); border: var(--slip-border); }
+  :is(.forecast-head, .forecast-alt, .forecast-sides, .forecast-bd) { padding: 4px 8px; }
+  .forecast-verdict { font-size: 18px; }
+  .forecast-shield { margin: 4px 8px; }
+  :is(.forecast-outcome, .forecast-alt, .forecast-shield) { font-size: 12px; line-height: 1.2; }
+  .forecast-bd .bd-row { min-height: 16px; line-height: 16px; gap: 4px; font-size: 12px; }
+  .forecast-bd .bd-title { padding-bottom: 1px; margin-bottom: 1px; font-size: 14px; }
+  @media (max-height: 660px) {
+    .forecast-head { gap: 1px; }
+    .forecast-verdict { font-size: 17px; }
+    :is(.forecast-head, .forecast-alt, .forecast-sides, .forecast-bd) { padding: 3px 6px; }
+    :is(.forecast-outcome, .forecast-alt, .forecast-shield) { line-height: 1.1; }
+    .forecast-shield { margin: 3px 6px; padding-left: 5px; }
+    .fside-str { margin: 2px 0; font-size: 18px; }
+    .fside-name { font-size: 16px; }
+    .forecast-bd .bd-row:not(.bd-total) { min-height: 15px; line-height: 15px; }
+  }
+  /* Both totals appear above the health bars. */
+  .forecast-bd .bd-total { display: none; }
+}
 /* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than that column's share of the 320 px card: it pushed that whole
    side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. A hover card takes 300 or 320 px
    instead, only where that covers less of the selected unit's card and nothing is cut off (`usePlacedCard.ts`). */
