@@ -132,6 +132,29 @@ pub(crate) fn city_risk_with(
     city_risk_round(&mut projected, city, defender, attacks)
 }
 
+/// Whether the guard `projected.units[guard]` leaves `city` before anyone attacks in `phase`: one
+/// legal attack by an empire it does not defend against is enough (core `rules::occupation`).
+fn guard_steps_out(
+    projected: &mut PlayerView,
+    city: &CityView,
+    guard: usize,
+    attacks: &[(i32, legatum_core::UnitId, AttackMode)],
+    phase: i32,
+) -> bool {
+    attacks
+        .iter()
+        .filter(|(p, _, _)| *p == phase)
+        .any(|&(_, attacker, mode)| {
+            let Some(unit) = projected.units.iter().find(|u| u.id == attacker) else {
+                return false;
+            };
+            projected.me = unit.owner;
+            projected.team = projected.team_of(projected.me);
+            !crate::analysis::defends_city(projected, &projected.units[guard], city)
+                && forecast_attack_mode_quiet(projected, attacker, city.pos, mode).is_some()
+        })
+}
+
 /// The single-turn combat step also drives the bounded survival clock. It keeps the projected
 /// HP, casualties, and city state so the next turn's engine forecasts see the siege's attrition.
 fn city_risk_round(
@@ -182,18 +205,19 @@ fn city_risk_round(
     }
     let snapshot_hp = city.hp;
     let mut risk = DefenseRisk::default();
+    let mut entered = None;
     for &(phase, attacker, mode) in attacks {
+        if entered.replace(phase) != Some(phase)
+            && let Some(i) = guard_at(projected)
+            && guard_steps_out(projected, city, i, attacks, phase)
+        {
+            projected.units.remove(i);
+        }
         let Some(unit) = projected.units.iter().find(|u| u.id == attacker) else {
             continue;
         };
         projected.me = unit.owner;
         projected.team = projected.team_of(unit.owner);
-        // A guard this attacker may not fight steps out, for the rest of the turn too.
-        if let Some(i) = guard_at(projected)
-            .filter(|i| !crate::analysis::defends_city(projected, &projected.units[*i], city))
-        {
-            projected.units.remove(i);
-        }
         let Some(forecast) = forecast_attack_mode_quiet(projected, attacker, city.pos, mode) else {
             continue;
         };

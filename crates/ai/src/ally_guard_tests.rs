@@ -1,11 +1,11 @@
 //! A friend's soldier guarding a freed city (#4138) defends it like the owner's own soldier
 //! against anyone it is at War with, and steps aside for everyone else. The AI's estimates must
 //! give both the same answer (#4387).
-use crate::fixture::{ENEMY, ME, ViewBuilder, planner};
+use crate::fixture::{ENEMY, MATE, ME, ViewBuilder, planner};
 use crate::purchase_defense::{city_attacks, city_risk_with, purchased_defender};
 use legatum_core::diplomacy::{DiplomacyState, RelationState};
 use legatum_core::view::UnitView;
-use legatum_core::{Faction, Hex, PlayerId, PlayerView, UnitKind};
+use legatum_core::{Faction, Hex, PlayerId, PlayerView, TeamId, Terrain, UnitKind};
 
 const ALLY: PlayerId = PlayerId(3);
 const CITY: Hex = Hex::new(8, 8);
@@ -128,6 +128,58 @@ fn a_guard_the_attacker_may_not_fight_leaves_the_city_empty() {
             "{faction:?}"
         );
     }
+}
+
+/// Our fallen city, `ALLY`'s Spearman in it, an enemy Pikeman (id 51) beside it, and an attacker
+/// of `MATE`, moved to a team of its own at Peace with `ALLY` only.
+fn mixed(other: u32, kind: UnitKind, at: Hex) -> PlayerView {
+    let mut v = ViewBuilder::new(24, 18)
+        .city(1, ME, CITY, 3)
+        .unit(10, ALLY, UnitKind::Spearman, CITY)
+        .unit(51, ENEMY, UnitKind::Pikeman, CITY.neighbor(0))
+        .unit(other, MATE, kind, at)
+        .build();
+    v.cities[0].hp = 0;
+    v.players[MATE.0 as usize].team = TeamId(1);
+    treaties(
+        &mut v,
+        &[
+            (ME, ALLY, RelationState::Alliance),
+            (ALLY, MATE, RelationState::Peace),
+        ],
+    );
+    v
+}
+
+#[test]
+fn a_guard_leaves_before_the_fight_whatever_order_the_attackers_come_in() {
+    for other in [50, 52] {
+        let mut v = mixed(other, UnitKind::Pikeman, CITY.neighbor(3));
+        // Weak enough for the enemy to kill, had it stayed.
+        v.units.iter_mut().find(|u| u.id.0 == 10).unwrap().hp = 1;
+        let r = risk(&v, None);
+        assert!(
+            r.contains("falls: true") && r.contains("garrison_lost: false"),
+            "{other}: {r}"
+        );
+    }
+}
+
+#[test]
+fn a_blocked_shot_does_not_move_the_guard() {
+    let from = Hex::new(CITY.q + 2, CITY.r);
+    let open = mixed(50, UnitKind::Archer, from);
+    assert!(
+        risk(&open, None).contains("falls: true"),
+        "a legal shot moves it out"
+    );
+    let mut blocked = open;
+    let ridge = blocked.index(Hex::new(CITY.q + 1, CITY.r)).unwrap();
+    blocked.tiles[ridge].terrain = Some(Terrain::Mountains);
+    // The Pikeman stands elsewhere, so only the Archer's line is in question.
+    blocked.units.iter_mut().find(|u| u.id.0 == 51).unwrap().pos = CITY.neighbor(3);
+    let r = risk(&blocked, None);
+    assert!(r.contains("falls: false"), "{r}");
 }
 
 #[test]
