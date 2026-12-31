@@ -183,13 +183,18 @@ pub fn hide_unmet(view: &mut PlayerView) {
     // It lists the coalition's Alliances and wars, and no planner reads it.
     d.coalition = None;
     if let Some(p) = &mut d.pact {
-        // The screens show the pact's army figures only between its first member and its launch
-        // (`app/src/rivalWin.ts::pactLine`).
-        let shown = !p.members.is_empty() && p.launched.is_none();
-        let secret = hidden(p.target) || p.members.iter().any(|m| hidden(*m));
-        if secret && !shown {
-            // It counts the armies near the target, so it tells how far away that is.
-            p.strength = 0;
+        if hidden(p.target) || p.members.iter().any(|m| hidden(*m)) {
+            // Before launch, count only the known members' contributions. After launch there
+            // are no parts to separate, and the total would reveal distance to the target.
+            if p.launched.is_some() {
+                p.strength = 0;
+            } else {
+                for part in &p.parts {
+                    if hidden(part.team) {
+                        p.strength -= part.points;
+                    }
+                }
+            }
             if hidden(p.target) {
                 p.target_strength = view
                     .players
@@ -198,9 +203,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
                     .map(|q| q.army)
                     .sum();
             }
-        }
-        if secret {
-            // The breakdown by member; no planner reads it.
             p.parts.clear();
         }
         // The target is public, so it stands for no member.

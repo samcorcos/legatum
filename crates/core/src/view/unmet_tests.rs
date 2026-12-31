@@ -412,26 +412,47 @@ fn a_coalition_does_not_say_which_unmet_empire_joined() {
     };
     assert_eq!(pact(3), pact(4));
     assert_eq!(pact(4)[0].members.len(), 2);
-    // Before the launch the screens show its army points, not each member's.
-    let s = coalition(28, &[1, 3], None);
-    assert!(
-        !player_view(&s, ME)
-            .diplomacy
-            .pact
-            .as_ref()
-            .unwrap()
-            .parts
-            .is_empty()
-    );
-    assert!(
-        ai_view(&s, ME)
-            .diplomacy
-            .pact
-            .as_ref()
-            .unwrap()
-            .parts
-            .is_empty()
-    );
+}
+
+#[test]
+fn a_forming_pact_counts_only_members_we_have_met() {
+    let mut s = coalition(46, &[3, 4], None);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(2));
+    d.meet(TeamId(0), TeamId(3));
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    let known = full.parts.iter().find(|p| p.team == TeamId(3)).unwrap();
+    assert!(known.points > 0 && full.strength > known.points);
+    for v in brain_views(&s) {
+        let pact = v.diplomacy.pact.as_ref().unwrap();
+        assert_eq!(pact.strength, known.points);
+        assert_eq!(pact.target_strength, full.target_strength);
+        assert!(pact.parts.is_empty());
+    }
+}
+
+#[test]
+fn a_forming_pact_estimates_an_unmet_leader_like_any_other_unmet_army() {
+    let mut s = coalition(28, &[1], None);
+    s.units.retain(|_, u| u.owner != UNMET);
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    for v in brain_views(&s) {
+        let pact = v.diplomacy.pact.as_ref().unwrap();
+        assert_ne!(pact.target_strength, full.target_strength);
+        assert_eq!(pact.target_strength, public(&v, UNMET).army);
+        assert_eq!(pact.strength, full.strength);
+        assert!(pact.parts.is_empty());
+    }
+}
+
+#[test]
+fn a_forming_pact_keeps_its_figures_when_we_know_every_team_in_it() {
+    let mut s = coalition(28, &[0, 1], None);
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    for v in brain_views(&s) {
+        assert_eq!(v.diplomacy.pact.as_ref(), Some(&full));
+    }
 }
 
 /// Two unmet empires no screen can tell apart, seats 2 and 3, change places in everything that ties one of them to
