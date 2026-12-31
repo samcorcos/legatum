@@ -108,6 +108,7 @@ export function drawToken(
   alpha = 1,
   faction?: Faction,
   animFrame?: UnitAnimFrame | null,
+  seated = false,
 ) {
   const q = Math.round(w * 2) / 2;
   if (animFrame) {
@@ -124,7 +125,7 @@ export function drawToken(
   // Normal zoom: the painted miniature on a base washed in the owner's colour; the engraved glyph counter until its image loads.
   const art = miniatureImage(kind, faction);
   const sp = art
-    ? cached(`mini|${look}|${kind}|${faction ?? ''}|${color}|${q}|${dpr}`, () => miniatureToken(art, color, q, dpr))
+    ? cached(`mini|${look}|${kind}|${faction ?? ''}|${color}|${q}|${dpr}|${seated}`, () => miniatureToken(art, color, q, dpr, color, undefined, seated))
     : cached(`tok|${look}|${icon}|${color}|${military}|${q}|${dpr}`, () =>
       atlasToken(icon, color, military, q, dpr),
     );
@@ -152,12 +153,40 @@ export function miniatureGeometry(w: number) {
   return { S, baseDy: S * 0.4, baseRx: S * 0.27, baseRy: S * 0.09, bodyDy: S * 0.1, bodyRx: S * 0.22, bodyRy: S * 0.3, flankDx: S * 0.36, flankR: S * 0.08, halo: S * MINI.haloR };
 }
 
+/** Rows and columns a painting is read at to find its own stand. */
+const STAND_GRID = 64;
+/** Where a painting ends at the foot, and half the width of the stand painted there, as shares of its side. Null where it can't be read. */
+export function paintedStand(rgba: Uint8ClampedArray, n = STAND_GRID): { bottom: number; half: number } | null {
+  let bottom = -1, wide = 0;
+  for (let y = n - 1; y >= 0 && (bottom < 0 || y > bottom - n / 8); y--) {
+    let left = n, right = -1;
+    for (let x = 0; x < n; x++) if (rgba[(y * n + x) * 4 + 3]! > 128) { left = Math.min(left, x); right = x; }
+    if (right < 0) continue;
+    if (bottom < 0) bottom = y;
+    wide = Math.max(wide, right - left + 1);
+  }
+  return bottom < 0 ? null : { bottom: (bottom + 1) / n, half: wide / 2 / n };
+}
+/** The owner's base under a painting, as shares of its side: the usual one, or for a painting whose own stand ends well above that, one the
+ * size of the stand, with the painting let `down` onto it. */
+export function seatedBase(stand: ReturnType<typeof paintedStand>): { rx: number; ry: number; down: number } {
+  if (!stand || stand.bottom >= 0.9) return { rx: 0.27, ry: 0.09, down: 0 };
+  const rx = Math.max(0.27, stand.half), ry = Math.max(0.09, rx * 0.24);
+  return { rx, ry, down: 0.9 + ry - stand.bottom };
+}
+function readStand(art: HTMLImageElement) {
+  const [c, g] = canvas(STAND_GRID, STAND_GRID, 1);
+  g.drawImage(art, 0, 0, STAND_GRID, STAND_GRID);
+  return paintedStand(g.getImageData(0, 0, c.width, c.height).data);
+}
+
 /**
  * The painted miniature as a map token (`assets/units`): the figure stands on a stone base that wears the owner's colour twice,
  * a wash over the stone and a ring beneath it, so ownership reads at a glance without hiding the painting. `stone` washes the
  * base in another colour than the ring and `notch` marks the ring's left end (barbarians: charred ink stone in an ink ring with a blood-red notch).
+ * `seated` gives a painting with a wide stand of its own one base, not two (vehicles and guns on the 3D map until their models are in).
  */
-function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: number, stone = color, notch?: string): Sprite {
+function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: number, stone = color, notch?: string, seated = false): Sprite {
   const S = miniSide(w);
   const pad = Math.max(4, Math.ceil(S * (MINI.haloR - 0.5)) + 3);
   const size = S + 2 * pad;
@@ -178,7 +207,8 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
     g.restore();
   }
   // The figure's centre sits a little above the hex centre so the base falls under the counter's footing.
-  const baseY = top + S * 0.9, baseRx = S * 0.27, baseRy = S * 0.09;
+  const base = seatedBase(seated ? readStand(art) : null);
+  const baseY = top + S * 0.9, baseRx = S * base.rx, baseRy = S * base.ry;
   const ring = MINI.ring;
   const shadedStone = mixInk(stone, 0.46);
   const ellipse = (rx: number, ry: number, fill: string) => { g.beginPath(); g.ellipse(cx, baseY, rx, ry, 0, 0, Math.PI * 2); g.fillStyle = fill; g.fill(); };
@@ -194,12 +224,15 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
     g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
   }
   // Shade the stone away from the lighter forest floor while the outside ring keeps the owner's colour.
-  const [p, pg] = canvas(S, S, dpr);
-  pg.drawImage(art, 0, 0, S, S);
-  pg.globalCompositeOperation = 'source-atop';
-  pg.beginPath(); pg.ellipse(S / 2, S * 0.9 - 0 + 0, baseRx, baseRy * 1.15, 0, 0, Math.PI * 2);
-  pg.fillStyle = rgba(shadedStone, 0.52); pg.fill();
-  g.drawImage(p, cx - S / 2, top, S, S);
+  const [p, pg] = canvas(S, S * (1 + base.down), dpr);
+  pg.drawImage(art, 0, S * base.down, S, S);
+  // Not on a stand of its own: the wash would lie over the tracks and wheels on it, and the ring goes all round it.
+  if (!base.down) {
+    pg.globalCompositeOperation = 'source-atop';
+    pg.beginPath(); pg.ellipse(S / 2, S * 0.9, baseRx, baseRy * 1.15, 0, 0, Math.PI * 2);
+    pg.fillStyle = rgba(shadedStone, 0.52); pg.fill();
+  }
+  g.drawImage(p, cx - S / 2, top, S, S * (1 + base.down));
   // Anchor at the token's centre: the figure's body is centred on the hex, the base just below it.
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
@@ -567,7 +600,7 @@ const barb = () => ATLAS.barb;
  * A barbarian unit at normal zoom: its painted raider (`barbarian-*` in `assets/units`) on a charred ink stone base in an ink ring
  * with a blood-red notch (a red ring read as the crimson seat), never a seat colour and with no owner roundel. The torn engraved counter stands in only while the painting loads.
  */
-export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number, animFrame?: UnitAnimFrame | null) {
+export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number, animFrame?: UnitAnimFrame | null, seated = false) {
   const q = Math.round(w * 2) / 2;
   if (animFrame) {
     const base = cached(`barbanimbase|${look}|${q}|${dpr}`, () =>
@@ -578,7 +611,7 @@ export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, 
   }
   const art = barbarianMiniatureImage(kind);
   const sp = art
-    ? cached(`barbmini|${kind}|${q}|${dpr}`, () => miniatureToken(art, barb().ink, q, dpr, barb().ink, barb().blood))
+    ? cached(`barbmini|${kind}|${q}|${dpr}|${seated}`, () => miniatureToken(art, barb().ink, q, dpr, barb().ink, barb().blood, seated))
     : cached(`barb|${look}|${kind}|${military}|${q}|${dpr}`, () => barbarianToken(look, kind, military, q, dpr));
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
 }

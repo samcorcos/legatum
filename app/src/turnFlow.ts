@@ -18,7 +18,9 @@ import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { pluralName, verbFor } from './plural';
 import { withThe } from './resources';
-import { isOccupied } from './limitedWars';
+import { isOccupied, lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
+import { empireMembers } from './empires';
+import { foundCityUnitBlocker } from './settlement';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
@@ -28,7 +30,9 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
   /** The city whose occupation lock just lifted: this unit was holding it and asks for orders once. */
   released?: string;
   /** The city's build was refused this turn ("Musketman can't start: Needs 10 Niter"): choose another. */
-  refused?: string };
+  refused?: string;
+  /** `siege` for a city already taken: every city you own is occupied, and an order could still save you. */
+  occupied?: boolean };
 
 /**
  * Why a waiting queue head can't start, as a short row. Core keeps a head waiting for materials or
@@ -101,17 +105,43 @@ function healedUnits(view: PlayerView, local?: { humans: number[]; seat?: number
   return new Set(events.flatMap((e) => (e.type === 'UnitHealed' && e.owner === view.me ? [e.unit] : [])));
 }
 
-/** The cycle and End Turn review share one list. Invalid orders never hide a decision. */
+/** Whether an order of yours could still keep you in the game while armies occupy `held`, every city you own. */
+function canSaveLastCity(view: PlayerView, held: readonly CityView[]): boolean {
+  const own = view.units.filter((u) => u.owner === view.me);
+  // Killing the garrison is enough, so aircraft based with an ally count. A Scout can't fight, and a unit
+  // holding a captured city can neither move nor shoot.
+  if (own.some((u) => u.military && u.kind !== 'Scout' && u.occupation_lock == null) || view.aircraft?.some((a) => a.owner === view.me)) return true;
+  const wars = held.flatMap((c) => {
+    const team = view.players.find((p) => p.id === c.owner)?.team, front = team === undefined ? undefined : warFront(view, team);
+    if (!front) return [];
+    const last = !front.waits && front.ends_turn != null && front.ends_turn <= view.turn;
+    // A city taken after Peace was announced goes home when it comes (core `kept_at_expiry`).
+    return [{ front, last, lost: !!front.imposed_on || (last && !!front.cities?.find((x) => x.city === c.id)?.kept) }];
+  });
+  // With no turn to spare, only a Settler that can found a city where it stands helps.
+  const now = wars.length === held.length && wars.every((w) => w.lost);
+  if (own.some((u) => u.kind === 'Settler' && (!now || foundCityUnitBlocker(view, u) === null))) return true;
+  // Nobody can sign an offer made on the War's last turn, and an AI that can impose its own terms refuses every one
+  // (`settlement.rs::settlement_answer`).
+  return wars.some(({ front, last }) => !last && !view.diplomacy.proposals.some((p) => p.from === view.team && p.to === front.enemy)
+    && (!front.imposed_on || empireMembers(view, front.enemy).some((p) => p.alive && p.is_human)));
+}
+
 /**
  * A city an enemy can strike next turn that the player has not opened this turn (user, 2026-10-08:
  * "a city under attack is never a surprise"). Opening the city, from This Turn, the banner or the
- * Cities list, answers it; it stays in This Turn and on the map while the siege lasts.
+ * Cities list, answers it; it stays in This Turn and on the map while the siege lasts. When armies occupy every city you
+ * own and an order could still save you, that comes first (#4448).
  */
 function siegeDecisions(view: PlayerView, seen: { turn: number; cities: number[] } | undefined): PendingDecision[] {
   const opened = seen?.turn === view.turn ? seen.cities : [];
-  return citiesUnderAttack(view, null)
+  const held = lastCitiesOccupied(view);
+  const last = held.length ? lastCityWarning(view, held) : null;
+  const occupied: PendingDecision[] = last && !opened.includes(last.city.id) && canSaveLastCity(view, held)
+    ? [{ kind: 'siege', id: last.city.id, occupied: true, label: `${last.title}. ${last.danger}` }] : [];
+  return [...occupied, ...citiesUnderAttack(view, null)
     .filter((a) => a.kind === 'attack' && a.attackers.length > 0 && !opened.includes(a.cityId))
-    .map((a): PendingDecision => ({ kind: 'siege', id: a.cityId, label: `${a.name} is under attack: ${a.forecast.text.charAt(0).toLowerCase()}${a.forecast.text.slice(1)}` }));
+    .map((a): PendingDecision => ({ kind: 'siege', id: a.cityId, label: `${a.name} is under attack: ${a.forecast.text.charAt(0).toLowerCase()}${a.forecast.text.slice(1)}` }))];
 }
 
 /**
@@ -127,6 +157,7 @@ export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   return `${actHeadline(view, p) ?? peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
 }
 
+/** The cycle and End Turn review share one list. Invalid orders never hide a decision. */
 export function pendingDecisions(view: PlayerView, orders: Order[], errors: OrderError[] = [], local?: { humans: number[]; orders: Order[][]; errors: OrderError[][]; siegeSeen?: Record<number, { turn: number; cities: number[] }>; airHeld?: Record<number, Hold>; seat?: number; report?: LocalReport; selection?: { kind: string; id?: number } | null }): PendingDecision[] {
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
