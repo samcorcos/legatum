@@ -4,6 +4,7 @@ import { E2E_RELAY } from '../e2e/fixtures';
 import { ChunkAssembler } from '../src/relaySocket';
 import type { ServerMsg } from '../src/remote';
 import type { PlayerView, TurnResult } from '../src/types';
+import { openRoom } from '../src/test/onlineGuest';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
 
 type ViewPacket = Extract<ServerMsg, { type: 'view' }>;
@@ -35,7 +36,11 @@ export async function guestConnection(guest: Page) {
       try {
         const view: PlayerView = JSON.parse(perspective === 'god' ? game.observer_view_for(1)
           : game.view(perspective === 'playing' ? 1 : perspective));
-        const expected = { type: 'view', view, ...(perspective === 'playing' ? {} : { observer: true }),
+        // A guest is sent less than it could see: not who the empires are that it has not met (core `view::guest`).
+        const sent = perspective === 'playing' ? guestView(save) : view;
+        const met = new Set([view.team, ...view.diplomacy.met]);
+        if (perspective === 'playing') for (const p of sent.players) expect(!!p.unmet || met.has(p.team), `player ${p.id}`).toBe(true);
+        const expected = { type: 'view', view: sent, ...(perspective === 'playing' ? {} : { observer: true }),
           ...(typeof perspective === 'number' ? { perspective } : {}) };
         expect(views.length, 'guest received a view').toBeGreaterThan(0);
         for (const packet of views.splice(0)) expect(packet).toEqual(expected);
@@ -43,6 +48,12 @@ export async function guestConnection(guest: Page) {
       } finally { game.free(); }
     },
   };
+}
+
+/** What a host of `save` sends the guest in seat 1. */
+function guestView(save: string): PlayerView {
+  const room = openRoom(save, 1, false);
+  try { return room.first; } finally { room.free(); }
 }
 
 /** The cities `player` owns by law, whether or not an enemy army holds them. */

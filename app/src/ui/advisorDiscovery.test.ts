@@ -1276,6 +1276,15 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
     view.diplomacy.relations = [makeRelation('War')];
 
+    // A charge onto a city tile attacks the city, even at 0 health, so a garrison is never the target (#4642).
+    const cities = view.cities;
+    for (const hp of [100, 0]) {
+      view.cities = [...cities, { ...cities[0], id: 998, owner: rival.id, pos: neighborPos, hp, visible: true }];
+      expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    }
+    view.cities = cities;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
+
     // Melee-line targets (anti-mounted bonus) and unfavourable forecasts never trigger Harrying (#1542).
     (foe as { kind: string }).kind = 'Spearman';
     foe.fortify = 2;

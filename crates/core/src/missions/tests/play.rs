@@ -47,13 +47,33 @@ fn stopping_or_moving_a_mission_gives_the_city_back_its_queue() {
         c.population = 6;
         c.producing = Some(project);
         c.production_queue = vec![mine];
-        apply_order(&mut s, P0, x.chapter, x.route, to, None, &mut Vec::new());
+        let seen = s.clone();
+        apply_order(
+            &mut s,
+            &seen,
+            P0,
+            x.chapter,
+            x.route,
+            to,
+            None,
+            &mut Vec::new(),
+        );
         assert_eq!(s.cities[&town].producing, Some(mine), "{to:?}");
     }
     // A build is finished, whatever becomes of the mission.
     begin(&mut s, x, town);
     s.cities.get_mut(&town).unwrap().producing = Some(mine);
-    apply_order(&mut s, P0, x.chapter, x.route, None, None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(
+        &mut s,
+        &seen,
+        P0,
+        x.chapter,
+        x.route,
+        None,
+        None,
+        &mut Vec::new(),
+    );
     assert_eq!(s.cities[&town].producing, Some(mine));
 }
 
@@ -140,8 +160,10 @@ fn an_egyptian_city_grows_for_its_mission() {
         })
         .unwrap();
     let start = s.cities[&town].population;
+    let seen = s.clone();
     apply_order(
         &mut s,
+        &seen,
         P0,
         x.chapter,
         x.route,
@@ -176,7 +198,8 @@ fn retaking_the_city_ends_the_second_go() {
     finish(&mut s, x, town);
     s.cities.get_mut(&town).unwrap().owner = P1;
     update(&mut s, &mut Vec::new());
-    apply_order(&mut s, P0, 4, 1, Some(third), None, &mut Vec::new());
+    let seen = s.clone();
+    apply_order(&mut s, &seen, P0, 4, 1, Some(third), None, &mut Vec::new());
     update(&mut s, &mut Vec::new());
     assert_eq!(status(&s, P0, x), Status::Active);
     s.cities.get_mut(&town).unwrap().owner = P0;

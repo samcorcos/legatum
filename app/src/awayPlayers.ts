@@ -25,7 +25,7 @@ export function awayPlayers(s: Pick<State, 'client' | 'net' | 'views' | 'seat'>)
       const name = st.name || 'A player';
       return {
         name,
-        empire: !view?.players.some((p) => p.id === st.player) ? factionName(st.faction)
+        empire: !view?.players.some((p) => p.id === st.player) ? (st.faction ? factionName(st.faction) : `${name}'s empire`)
           : unmetPlayer(view, st.player) ? `${name}'s empire` : empireOfPlayer(view, st.player),
         standIn: !!st.stand_in,
       };

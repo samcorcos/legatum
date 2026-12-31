@@ -56,18 +56,16 @@ impl Handicap {
     }
 }
 
-/// The breakdown label of a cut of `percent`.
+/// The breakdown label of a cut of `percent`, by the level's name on screen (the app's
+/// `lobby.ts::LEVEL_LABEL`). No two levels share a cut, so the cut names its level.
 pub fn label(percent: i32) -> String {
-    format!("Easier AI (\u{2212}{percent}%)")
-}
-
-/// `label` for a unit of `owner`.
-pub fn unit_label(percent: i32, owner_is_barbarian: bool) -> String {
-    if owner_is_barbarian {
-        format!("Easier game (\u{2212}{percent}%)")
+    let easy = Handicap::of(AiDifficulty::Easy);
+    let level = if percent == easy.yields || percent == easy.strength {
+        "Very Easy"
     } else {
-        label(percent)
-    }
+        "Easy"
+    };
+    format!("{level} level (\u{2212}{percent}%)")
 }
 
 /// What a cut of `percent` changes a unit's strength by, to the nearest point (zero or negative).
@@ -81,18 +79,13 @@ pub fn cut_strength(percent: i32, base: i32) -> i32 {
 }
 
 /// Add a unit's line to its strength; without `PARTS` only the total changes.
-pub(crate) fn add_strength<const PARTS: bool>(
-    b: &mut Breakdown,
-    percent: i32,
-    base: i32,
-    barbarian: bool,
-) {
+pub(crate) fn add_strength<const PARTS: bool>(b: &mut Breakdown, percent: i32, base: i32) {
     let change = strength_change(percent, base);
     if change == 0 {
         return;
     }
     if PARTS {
-        b.add(unit_label(percent, barbarian), change);
+        b.add(label(percent), change);
     } else {
         b.total += change;
     }
@@ -214,12 +207,20 @@ mod tests {
             assert_eq!(y.total.food, hard.total.food);
             assert!(y.sources.iter().any(|x| x.label == label(pct)));
         }
-        assert!(
-            !hard
-                .sources
-                .iter()
-                .any(|x| x.label.starts_with("Easier AI"))
-        );
+        assert!(!hard.sources.iter().any(|x| x.label.contains(" level (")));
+    }
+
+    #[test]
+    fn a_cut_is_labelled_with_its_levels_name_on_screen() {
+        for (level, name) in [
+            (AiDifficulty::Easy, "Very Easy"),
+            (AiDifficulty::Normal, "Easy"),
+        ] {
+            let h = Handicap::of(level);
+            for cut in [h.yields, h.strength] {
+                assert_eq!(label(cut), format!("{name} level (\u{2212}{cut}%)"));
+            }
+        }
     }
 
     #[test]

@@ -130,18 +130,11 @@ pub(super) const TREE: Tree = Tree {
         ],
         [
             Mission {
-                name: "Take Edirne back",
-                why: "It was yours until the spring. Its new owner is busy elsewhere, so send the cavalry.",
-                history: "Bulgaria took Edirne from the Ottomans in March 1913. That July, while Bulgaria fought its neighbours, the Ottoman army returned and found the city evacuated. An international inquiry reported that cavalry sent ahead of the army massacred Bulgarian villagers in Thrace.",
+                name: "Settle for a share",
+                why: "Keeping this land would cost too much. Give the city back for a share of what they have.",
+                history: "Turkey gave up its claim to Mosul without retaking the city. In the 1926 frontier treaty, Iraq promised Turkey a tenth of specified oil royalties for 25 years.",
                 site: &[Provincial],
-                deeds: &[
-                    Take {
-                        aim: Aim::Lost,
-                        cities: 1,
-                        terms: Terms::Hold(3),
-                    },
-                    Raid(2),
-                ],
+                deeds: &[Concession(Want::Resource)],
                 prize: Prize::Units {
                     unit: UnitKind::TrenchInfantry,
                     count: 1,
