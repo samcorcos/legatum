@@ -7,9 +7,11 @@ From the repository root:
 The stone comes out of git history, at the commit `packs` in parts.json (c48ef4dd7). A full clone has it. In a
 shallow clone, first run `git fetch origin c48ef4dd781d994966224625a1587a833bff102e`, or `git fetch --unshallow`. After that it needs no network.
 
-The pack it writes has no standing clip. Then run `python3 tools/art/tabletop/idle.py elephant`, which adds it. `check.py` asks for it.
+The pack it writes has no standing clip. Run `python3 tools/art/tabletop/rests/beasts.py` on the checked-in packs
+to lower the trunk and weapons, adjust the march, charge and fall, and add the idle clip. Check with
+`python3 tools/art/tabletop/rests/beasts.py --verify` and `python3 tools/art/war-elephant/check.py`.
 
-The two men are in crew.py and every movement is in moves.py.
+The two men are in crew.py and the original movements are in moves.py.
 
 Made with Blender 4.0.2, NumPy 1.26.4 and Pillow 10.2.0. Pack axes: x east, y south (the way it faces), z up.
 """
