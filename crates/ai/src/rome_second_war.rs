@@ -158,6 +158,11 @@ impl Planner<'_> {
         if !self.rome_second_on() {
             return;
         }
+        if self.active_plan_targets_rival_hold() {
+            self.campaigns.rome_second_target = None;
+            self.campaigns.rome_second_enemy = None;
+            return;
+        }
         let v = self.view();
         let fit = self
             .ctx
@@ -168,7 +173,9 @@ impl Planner<'_> {
         let soft: Vec<_> = v
             .cities
             .iter()
-            .filter(|city| self.rome_second_soft(city))
+            .filter(|city| {
+                self.rome_second_soft(city) && !self.rome_override_blocked_by_rival_hold(city)
+            })
             .collect();
         // Finish a reachable open city of the opening victim first (Hard Rome hands it here post-T50).
         let victim_open = self.campaigns.rome_victim.and_then(|victim| {

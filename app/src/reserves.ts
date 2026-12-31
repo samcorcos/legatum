@@ -29,8 +29,11 @@ export const leftBy = (view: PlayerView, works: BuildingKind): [SupplyKind, numb
 
 /** The orders with `kind`'s reserve set to `keep`; none is needed for the setting already in force. */
 export function setReserve(orders: readonly Order[], row: Pick<StockpileView, 'kind' | 'keep'>, keep: number, standing: number): Order[] {
-  const rest = orders.filter((o) => o.type !== 'SetReserve' || o.kind !== row.kind);
-  return keep === standing ? rest : [...rest, { type: 'SetReserve', kind: row.kind, keep }];
+  const at = orders.findIndex((o) => o.type === 'SetReserve' && o.kind === row.kind);
+  if (keep === standing) return orders.filter((_, i) => i !== at);
+  const next = [...orders];
+  next[at < 0 ? next.length : at] = { type: 'SetReserve', kind: row.kind, keep };
+  return next;
 }
 
 /** The stockpiles with this turn's queued reserves in force: what the works leave, and the income that follows (core `stockpile::income_from`). */
