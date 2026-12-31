@@ -98,7 +98,7 @@ Every system exists to force one of these choices. A mechanic that doesn't sharp
 
 | Tradeoff | The pull | The cost |
 | --- | --- | --- |
-| War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, army upkeep, war weariness, garrisons in occupied cities, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
+| War vs peace | Land, cities, strategic leverage | Lost trade, broken promises, army upkeep, war weariness, occupied cities that yield nothing and lock a garrison, coalitions against the leader; with sticky alliances, *when* to break is itself the decision |
 | Where production goes | Growth, economy, science, military or wonders | Every turn, each city picks one |
 | Now vs later | Buy now, research the quick payoff, pursue a mission early | Saving compounds; deeper techs open better options; leading early makes you a target |
 | Security vs greed | Garrisons and walls keep what you have | Every defender is growth not built; simultaneous turns force guessing |
@@ -148,7 +148,7 @@ Enduring combat and campaign philosophy lives in [Principles of Warfare](princip
 - **Combined arms across eras:** melee, ranged, mounted, Siege, and late-game air power (Fighters, Bombers and Air Defence) counter one another.
 - **Strategic stockpiles:** resources pile up each turn and are spent on units and buildings ([decision](decisions/2026-12/30-stockpiles.md)). Industry works (Steel, Munitions, Machines, Microchips) and contestable resource tiles tie military capacity to territory and roads.
 - **Battle forecasts before committing:** exact damage, losses and city capture outcomes are computed by the core engine before you submit orders (see Legibility).
-- **Diplomacy and coalitions:** armies occupy cities and a Peace decides who keeps them, long Wars end by themselves, and neighbours unite against a conqueror ([Principles of Diplomacy](principles-of-diplomacy.md)).
+- **Diplomacy and coalitions:** armies occupy cities and a Peace decides who keeps them, war weariness makes long Wars costlier until Peace, and neighbours unite against a conqueror ([Principles of Diplomacy](principles-of-diplomacy.md)).
 
 ## Victory and anti-snowball
 
@@ -178,7 +178,7 @@ A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026
 
 Enduring philosophy for computer-controlled empires lives in [Principles of AI Empires](principles-of-ai-empires.md). The AI operates strictly on each seat's fogged `PlayerView` with no bonuses at any level. Full AI architecture lives in [ARCHITECTURE.md](../../ARCHITECTURE.md#ai-layers):
 
-- **Deterministic scripted brains (`crates/ai`):** every level plays the Hard AI. Easy and Normal empires are handicapped instead: less Production, Gold and Science and weaker units (`crates/core/src/handicap.rs`, [decision](decisions/2026-12/30-easier-ai-handicaps.md)). Barbarian units are weaker too ([decision](decisions/2026-12/31-easier-levels-weaken-barbarians.md)).
+- **Deterministic scripted brains (`crates/ai`):** every level plays the Hard AI. Easy and Very Easy empires are handicapped instead: less Production, Gold and Science and weaker units (`crates/core/src/handicap.rs`, [decision](decisions/2026-12/30-easier-ai-handicaps.md)). Barbarian units are weaker too ([decision](decisions/2026-12/31-easier-levels-weaken-barbarians.md)).
 - **Seeded tactical search:** human-facing AI seats wrap the scripted brain in `SearchBrain` (`SearchConfig::live_hard()`), keeping every game deterministically replayable.
 - **Simulation tuning and benchmarks:** `legatum-sim` runs thousands of headless AI-vs-AI games to measure faction balance, strategy diversity and regressions against human-proxy and benchmark suites.
 - **Offline RL research:** `crates/rl` exposes a fog-isolated C ABI environment for self-play research separate from the shipping brains.

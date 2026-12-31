@@ -31,7 +31,7 @@ The branch or commit you are given (default: master). If it's a branch, focus on
    - Is the wanted decision obvious, with one primary action?
    - Is anything hidden, overlapped, clipped or cut off?
    - Is text legible, including highlighted and selected states (never dark on dark)?
-   - Does each map mark in an owner's colour still show for Germany (grey) and Rome (brown), on every kind of ground, in 2D and 3D? Occupied land passed review, but in grey it looked like shadow (#4607).
+   - Does each map mark in an owner's colour still show for Germany (grey) and Rome (brown) on grass, desert and snow, in 2D and 3D (grey can read as shadow, #4607)?
    - Do costs read as costs, and do good/bad read at a glance (red/green plus an icon or sign)?
    - Can logs and reports be reopened?
    - Does it show rather than label, with Civ-6-like visual feedback?
