@@ -75,11 +75,38 @@ impl Planner<'_> {
                 (home <= range).then_some((!denial, !legal_city, home * 10, c.pos, c.visible))
             })
             .collect();
+        // A visible captive away from a camp (on the road, or left standing once no camp
+        // remains) is worth the same walk.
+        let captives: Vec<Hex> = self
+            .ctx
+            .enemy_units
+            .iter()
+            .filter(|e| e.owner.is_barbarian() && !e.military)
+            .map(|e| e.pos)
+            .collect();
+        for &pos in &captives {
+            let camp = self.view().barbarian_camps.iter().any(|c| c.pos == pos);
+            let escorted = self
+                .ctx
+                .enemy_units
+                .iter()
+                .any(|e| e.pos == pos && e.military);
+            if let Some(city) = self.ctx.nearest_own_city(pos)
+                && !camp
+                && !escorted
+                && city.pos.distance(pos) <= CAMP_RANGE
+            {
+                camps.push((true, true, city.pos.distance(pos) * 10, pos, true));
+            }
+        }
         camps.sort();
         for (not_denial, not_legal_city, _, pos, visible) in camps {
             let denial = !not_denial;
             let legal_city = !not_legal_city;
-            if keep_own && let Some(city) = self.territory_city(pos) {
+            if keep_own
+                && self.view().barbarian_camps.iter().any(|c| c.pos == pos)
+                && let Some(city) = self.territory_city(pos)
+            {
                 match own_left.get_mut(&city) {
                     Some(n) if *n > 1 => *n -= 1,
                     _ => continue,
@@ -204,6 +231,24 @@ impl Planner<'_> {
                     }
                 }
                 _ => {
+                    // A visible captive holds the camp's tile, so no route may end there
+                    // (`free_tile_for`). Walking in still clears the camp and takes the
+                    // Settler: step in when in reach, else close up beside it.
+                    if captives.contains(&pos) {
+                        if self.safe_campaign_tile(pos)
+                            && let Some((u, to)) = ready.iter().copied().find_map(|u| {
+                                if self.reaches_this_turn(u, pos) {
+                                    Some((u, pos))
+                                } else {
+                                    self.campaign_staging_spot(u, pos, 1).map(|to| (u, to))
+                                }
+                            })
+                        {
+                            self.go_to(u, to);
+                            self.mil_dest.insert(pos);
+                        }
+                        continue;
+                    }
                     // Empty when seen, or remembered: walk in (clearing it) or go and look.
                     if let Some(u) = ready.first().copied()
                         && let Some(step) = if denial {
@@ -274,6 +319,57 @@ mod tests {
                 super::defense_power(&v, &v.units[2]),
                 p.attack_threshold(),
                 p.orders,
+            );
+        }
+    }
+
+    /// Seed 7102, turns 110 to 154: an unguarded Settler stood on a camp four tiles from
+    /// Munich. A Composite Archer one to three tiles away walked at the camp while fog hid the
+    /// captive and turned back as soon as it saw it. Seed 7232: with no camp left, a captive
+    /// stood beside a German city for 69 turns.
+    #[test]
+    fn a_nearby_unit_fetches_a_visible_unguarded_captive() {
+        use legatum_core::view::BarbarianCampView;
+        use legatum_core::{Order, PlayerId, UnitId, UnitKind};
+
+        let at = off(9, 6);
+        for on_camp in [true, false] {
+            let sent = |from, extra: &[(UnitKind, legatum_core::Hex)]| {
+                let mut b = ViewBuilder::new(20, 14)
+                    .faction(Faction::Germany)
+                    .city(1, ME, off(5, 6), 3)
+                    .unit(1, ME, UnitKind::CompositeArcher, from)
+                    .unit(2, PlayerId::BARBARIAN, UnitKind::Settler, at);
+                for (id, (kind, pos)) in (3..).zip(extra) {
+                    b = b.unit(id, PlayerId::BARBARIAN, *kind, *pos);
+                }
+                let mut v = b.build();
+                if on_camp {
+                    v.barbarian_camps.push(BarbarianCampView {
+                        pos: at,
+                        visible: true,
+                    });
+                }
+                let knobs = Knobs::for_faction(Faction::Germany);
+                let mut p = Planner::new(&v, knobs, Faction::Germany, 1);
+                p.difficulty = AiDifficulty::Hard;
+                let army: Vec<_> = p.ctx.own_units.clone();
+                p.clear_barbarian_camps(&army);
+                p.orders.iter().find_map(|o| match o {
+                    Order::MoveUnit { unit, to } if *unit == UnitId(1) => Some(*to),
+                    _ => None,
+                })
+            };
+            assert_eq!(sent(off(8, 6), &[]), Some(at), "beside it: steps in");
+            let closer = sent(off(5, 7), &[]).expect("four tiles away: sets out");
+            assert_eq!(closer.distance(at), 1, "closes up beside it");
+            let guard = [(UnitKind::Spearman, at)];
+            assert_ne!(sent(off(8, 6), &guard), Some(at), "guarded");
+            let raider = [(UnitKind::Spearman, off(11, 6))];
+            assert_eq!(
+                sent(off(8, 6), &raider),
+                None,
+                "a raider in reach: not safe"
             );
         }
     }
