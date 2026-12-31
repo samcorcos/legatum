@@ -21,7 +21,18 @@ _SPEC.loader.exec_module(wasm_cache_key)
 
 
 class WasmCacheKeyTests(unittest.TestCase):
-    def test_map_web_includes_external_embedded_json_inputs(self):
+    def test_embedded_inputs_include_files_outside_crates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "crates/map").mkdir(parents=True)
+            (root / "scale.json").write_text("{}")
+            (root / "crates/map/lib.rs").write_text('const SCALE: &str = include_str!("../../scale.json");')
+            self.assertEqual(
+                wasm_cache_key.embedded_inputs(root, ["crates/map/lib.rs"], ["crates/map"]),
+                {"scale.json"},
+            )
+
+    def test_map_web_includes_unit_scale_and_build_inputs(self):
         out = subprocess.check_output(
             [
                 sys.executable,
@@ -37,8 +48,7 @@ class WasmCacheKeyTests(unittest.TestCase):
             text=True,
         )
         files = set(out.splitlines())
-        self.assertIn("app/src/map/cityScale.json", files)
-        self.assertIn("app/src/map/worldScale.json", files)
+        self.assertIn("crates/render/unitScale.json", files)
         self.assertIn("scripts/build-map-web.sh", files)
         self.assertIn("scripts/wasm-cache-key.py", files)
         self.assertIn("tools/release/build-wasm-opt.sh", files)
