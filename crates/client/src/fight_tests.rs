@@ -396,6 +396,15 @@ fn taking_constantinople_says_what_is_kept_and_what_turns_barbarian() {
     d.relations.clear();
     strangers.diplomacy = d.into();
     assert!(crate::fight::capital_fall_of(&strangers, capital).is_none());
+    // The point is worded as for any other unmet empire's capital.
+    let (_, f, a) = card(&s, soldier, to, AttackMode::Melee, &[]);
+    let u = strangers.units.iter().find(|u| u.id == soldier).unwrap();
+    let c = fight_card(&strangers, u, to, &f, a.as_ref(), 0);
+    assert_eq!(
+        note(&c, "capital-vp"),
+        Some(format!("+1 VP once {name} is yours"))
+    );
+    assert!(note(&c, "last-city").is_none());
     // Only the capital in sight.
     let mut fogged = s.clone();
     legatum_core::visibility::update_explored(&mut fogged);

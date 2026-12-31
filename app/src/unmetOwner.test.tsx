@@ -161,7 +161,7 @@ it('a refused city site and an original capital leave the empire unnamed', () =>
   expect(refusal([])).toMatch(/^This tile belongs to an unknown empire: /);
   expect(refusal([1])).toMatch(/^This tile belongs to Switzerland: /);
   const mark = { founder: 1, own: false, teammate: false, scored: null } as unknown as CapitalMark;
-  expect(capitalLine(view([]), mark)).toBe("An unknown empire's original capital. Keep it at Peace to score 1 VP.");
+  expect(capitalLine(view([]), mark)).toBe("An unknown empire's original capital. It scores 1 VP once it is yours.");
   expect(capitalLine(view([1]), mark)).toBe("Switzerland's original capital. Keep it at Peace to score 1 VP.");
   // Someone who only watches knows every empire.
   expect(capitalLine(unseated(view([])), mark)).toContain("Switzerland's original capital");

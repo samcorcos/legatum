@@ -8,7 +8,8 @@
      panel, the notice and the battle forecast keep the empire unknown and mark the order "War queued".
   3. An Athenian city says "+1 free technology" only once you have met Athens. The reward itself is unchanged.
      The attack forecast likewise says nothing of the fall of Constantinople before you have met Byzantium, since no other
-     empire falls that way (the text #4129 added).
+     empire falls that way (the text #4129 added). Any unmet empire's original capital reads "+1 VP once it is yours":
+     Byzantium's is yours when it falls, the others at Peace, and the line must not tell them apart.
   4. " · AI 2" tells two empires of one people apart only when you know both. The rules engine's own texts (treaty
      upkeep, why an order can't be given, who closed the borders) do the same, and a line that two teams read waits until
      both know both. Empire colours are unchanged.

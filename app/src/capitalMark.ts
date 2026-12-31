@@ -62,6 +62,9 @@ type NameView = Pick<PlayerView, 'players'> & Partial<Pick<PlayerView, 'team' | 
 const founderName = (view: NameView & { me?: PlayerId }, id: PlayerId): string =>
   isUnseated(view) || !view.diplomacy ? empireOfPlayer(view, id) : empireIfMet(view as PlayerView, id);
 
+const unmetFounder = (view: NameView & { me?: PlayerId }, id: PlayerId): boolean =>
+  !isUnseated(view) && !!view.diplomacy && unmetPlayer(view as PlayerView, id);
+
 /** The one plain line every surface prints for a mark. */
 export function capitalLine(view: NameView & { me?: PlayerId }, mark: CapitalMark): string {
   if (mark.occupied) return `${mark.own ? 'Your' : possessive(founderName(view, mark.founder).replace(/^an /, 'An '))} original capital. A captor that keeps it at Peace scores 1 VP.`;
@@ -71,6 +74,8 @@ export function capitalLine(view: NameView & { me?: PlayerId }, mark: CapitalMar
   if (isUnseated(view)) return `${possessive(empire)} original capital. A rival that keeps it at Peace scores 1 VP.`;
   if (mark.scored === 'you') return `${possessive(empire)} original capital. You score 1 VP while you hold it.`;
   if (mark.scored === 'teammate') return `${possessive(empire)} original capital. Your teammate scores 1 VP while holding it.`;
+  // True of Byzantium's capital too, which is yours without a Peace: before contact the line must not differ (#4553).
+  if (unmetFounder(view, mark.founder)) return `${possessive(empire)} original capital. It scores 1 VP once it is yours.`;
   return `${possessive(empire)} original capital. Keep it at Peace to score 1 VP.`;
 }
 

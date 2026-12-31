@@ -9,7 +9,7 @@
 //! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), what a capture does to a victory
 //! hold (`holdSources.ts`), and what taking Constantinople does to your conquest points (`limitedWars.ts::fallBacklash`).
 
-use crate::diplomacy::verb_for;
+use crate::diplomacy::{unmet_player, verb_for};
 use crate::founding::empire_if_met;
 use crate::look::{kind_name, met_faction};
 use crate::marks::own_unit;
@@ -351,10 +351,8 @@ pub(crate) fn capital_fall_of(
     view: &PlayerView,
     city: CityId,
 ) -> Option<&legatum_core::buy_city::CapitalFallView> {
-    let unmet = |id| {
-        (view.players.iter()).any(|p| p.id == id && crate::diplomacy::unmet_team(view, p.team))
-    };
-    (view.byzantine_capitals.iter()).find(|f| f.capital == Some(city) && !unmet(f.player))
+    (view.byzantine_capitals.iter())
+        .find(|f| f.capital == Some(city) && !unmet_player(view, f.player))
 }
 
 /// TS `townsTurn`: what the fall does besides the capital. Empty when it does nothing more.
@@ -1234,6 +1232,9 @@ pub fn fight_card(
         if !ranged && !freed && capture_scores(view, c) {
             let text = if back {
                 format!("+1 VP if you retake {}", c.name)
+            } else if unmet_player(view, c.owner) {
+                // True of Byzantium's capital and of every other: nothing tells them apart before contact (#4553).
+                format!("+1 VP once {} is yours", c.name)
             } else if capital_fall_of(view, c.id).is_some() {
                 format!("+1 VP while you hold {}", c.name)
             } else {

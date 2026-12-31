@@ -22,6 +22,11 @@ pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
     view.unmet_team(team)
 }
 
+/// Whether this seat has not met the empire `id` leads (TS `unmetPlayer`).
+pub fn unmet_player(view: &PlayerView, id: PlayerId) -> bool {
+    (view.players.iter()).any(|p| p.id == id && unmet_team(view, p.team))
+}
+
 /// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
 pub fn people_hidden(view: &PlayerView, p: &PlayerPublic) -> bool {
     !view.finished && unmet_team(view, p.team)
