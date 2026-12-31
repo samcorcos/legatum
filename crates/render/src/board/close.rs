@@ -28,8 +28,8 @@ const FROM: f32 = 1.6;
 const SHARP: f32 = 1.8;
 /// From where the finer pack is fetched, so that it is there before anything grows. Play zoom is 1.25.
 const ASK: f32 = 1.35;
-/// Where the houses and Walls have their whole shape.
-const HOUSES: f32 = 2.5;
+/// Where the houses and Walls have their whole shape, so that the lighter town need not be drawn from there on.
+const HOUSES: f32 = 2.2;
 /// What stands on and beside the houses: the first of it starts to come up here, the last there, and each takes so long.
 const DRESSING: [f32; 3] = [1.7, 2.3, 0.9];
 /// What stands in the gaps between them.
