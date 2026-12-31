@@ -10,17 +10,17 @@ struct Crop { tint: vec3f, pitch: f32, width: f32, sway: f32 }
 // Two plain tables: a table of Crop makes Apple's compiler refuse the whole shader (issue 4745).
 // Tint and pitch, then width and sway.
 const TINTS = array<vec4f,11>(
-    vec4(134.,169.,94.,2.4),  // seedlings
-    vec4(203.,181.,116.,1.9),  // ripe barley
-    vec4(152.,171.,101.,2.7),
+    vec4(126.,168.,86.,2.4),  // seedlings
+    vec4(208.,181.,107.,1.9),  // ripe barley
+    vec4(145.,170.,94.,2.7),
     vec4(193.,168.,106.,2.2),
-    vec4(135.,155.,97.,2.1),  // green grain
+    vec4(128.,155.,91.,2.1),  // green grain
     vec4(208.,190.,130.,1.8),
-    vec4(152.,166.,105.,2.3),
-    vec4(166.,134.,95.,2.4),  // turned earth
+    vec4(148.,167.,100.,2.3),
+    vec4(159.,124.,87.,2.4),  // turned earth
     vec4(199.,179.,116.,2.1),
     vec4(138.,159.,99.,2.5),
-    vec4(210.,188.,125.,2.25)  // short stubble
+    vec4(212.,187.,114.,2.25)  // short stubble
 );
 const ROWS = array<vec4f,11>(
     vec4(.46,.25,0.,0.),
@@ -39,13 +39,13 @@ fn crop_at(i: u32) -> Crop { return Crop(TINTS[i].xyz,TINTS[i].w,ROWS[i].x,ROWS[
 
 // Paint into the ground pages once. A row has a broken crown, a lit shoulder and a narrow shadow
 // on the soil below. Where the texels cannot resolve that profile, show its average cover.
-fn planted(p: vec2f, across: f32, side: vec2f, crop: Crop, bank: f32, watered: bool, scale: f32) -> vec3f {
+fn planted(p: vec2f, across: f32, side: vec2f, crop: Crop, bank: f32, room: f32, watered: bool, scale: f32) -> vec3f {
     let clump = grain(p,.23,scale);
     let tips = grain(p,1.65,scale);
     let row = (across+.42*clump+.23*tips)/crop.pitch;
     let phase = fract(.5+row)-.5;
     let detail = smoothstep(1.2,3.2,scale);
-    let width = crop.width+.18*clump;
+    let width = (crop.width+.18*clump)*mix(.48,1.,smoothstep(.8,5.6,room+3.*clump));
     let ridge = 1.-smoothstep(.18*width,.55*width+.07,abs(phase)-.13*tips);
     let cover = mix(width,ridge,detail);
     let lit = dot(side,board.sun.xy)*phase;
@@ -64,16 +64,18 @@ fn planted(p: vec2f, across: f32, side: vec2f, crop: Crop, bank: f32, watered: b
     let verge = bank+.85*tips+.9*clump;
     let wear = smoothstep(-.24,.23,clump+.35*tips);
     var edge = mix(vec3(117.,136.,82.),vec3(179.,154.,106.),wear);
-    let bank_line = 1.-smoothstep(.15,1.9,verge);
+    let inside = smoothstep(1.2,6.,room);
+    let bank_line = inside*(1.-smoothstep(.15,1.9,verge));
     edge = mix(edge,vec3(77.,94.,55.),.84*bank_line);
     if watered {
-        let water = mix(vec3(86.,108.,85.),vec3(115.,151.,143.),wear);
-        let channel = smoothstep(-.04,.18,grain(p,.047,scale));
-        edge = mix(edge,water,channel*bank_line);
+        let water = mix(vec3(81.,97.,73.),vec3(106.,130.,112.),wear);
+        let channel = smoothstep(.01,.21,grain(p,.095,scale));
+        edge = mix(edge,water,channel*inside*(1.-smoothstep(.12,1.1,verge)));
     }
-    let headland = smoothstep(.7,2.7,verge);
+    let headland = smoothstep(.7,2.7,verge)*smoothstep(.4,3.8,room);
     let c = mix(edge,field,headland);
-    return c*(1.+.21*clump+.22*tips)/255.;
+    let shadow = inside*smoothstep(.4,1.3,verge)*(1.-smoothstep(1.3,2.4,verge));
+    return c*(1.+.21*clump+.22*tips-.13*shadow)/255.;
 }
 
 // How clear a place is of all that lies over a farm's plots: the yard and its track, which cover `trodden` of it, a road with its banks

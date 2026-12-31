@@ -1647,7 +1647,7 @@ fn a_ruin_gleams_only_in_sight() {
     assert!(remembered.iter().all(|&n| n == 0), "{remembered:?}");
 }
 
-/// Every improvement but a plain Farm has parts that move while the seat sees it. A pillaged work keeps still, so does a
+/// Every improvement but the plain Farm has parts that move in sight. A pillaged work keeps still, so does a
 /// remembered one, and so does every one while the clock stands at 0, too far off to be seen moving, or out of view.
 #[test]
 fn a_work_is_worked_only_in_sight() {
@@ -1674,9 +1674,15 @@ fn a_work_is_worked_only_in_sight() {
         ("FishingBoats", false),
         ("Aquaculture", false),
     ];
-    for (kind, upgraded) in kinds {
+    // The inland farm dips a bucket into its well instead of turning a wheel.
+    let sites = kinds.map(|(kind, upgraded)| (kind, upgraded, kind == "Farm"));
+    for (kind, upgraded, riverside) in sites.into_iter().chain([("Farm", true, false)]) {
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
-            let tiles = vec![("Grassland", live, 0); count as usize];
+            let mut tiles = vec![("Grassland", live, 0); count as usize];
+            if riverside {
+                tiles[tile as usize].2 = 1;
+                tiles[tile as usize + 1].2 = 8;
+            }
             let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
             let mut board = bare_board(&gpu, &packet.to_string(), (size, inland.clone()));
             let work = serde_json::json!([0, [{"tile": tile, "kind": kind, "upgraded": upgraded, "pillaged": pillaged}]]);
@@ -1692,15 +1698,24 @@ fn a_work_is_worked_only_in_sight() {
             let (still, asked) = look(near, 0.);
             assert_eq!(asked, 0, "a stopped clock");
             let busy = live && !pillaged;
+            let mut lifts_water = false;
             let changed = [4., 9., 15.].map(|seconds| {
                 let (then, asked) = look(near, seconds);
                 assert_eq!(asked, if busy { 8 } else { 0 }, "{kind}");
+                // Wind changes the light on the crops by less than the pole or wheel
+                // moving against the ground.
+                if kind == "Farm" && busy {
+                    lifts_water |= still
+                        .enumerate_pixels()
+                        .any(|(x, y, _)| differs(&still, &then, [x, y], 48));
+                }
                 still
                     .pixels()
                     .zip(then.pixels())
                     .filter(|(a, b)| a != b)
                     .count()
             });
+            assert_eq!(lifts_water, busy && kind == "Farm", "riverside {riverside}");
             println!("{kind} {upgraded} {live} {pillaged}: {changed:?}");
             // Some of them rest for a while.
             let most = changed.into_iter().max().unwrap();
