@@ -270,5 +270,5 @@ def repair(folder):
 
 if __name__ == '__main__':
     for path in sorted(PACKS.glob('unit-*')):
-        if path.name[5:] in sys.argv[1:] or not sys.argv[1:]:
+        if not path.name.endswith('-close') and (path.name[5:] in sys.argv[1:] or not sys.argv[1:]):
             repair(path)

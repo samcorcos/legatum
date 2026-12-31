@@ -9,6 +9,7 @@ mod bridges;
 mod campfire;
 mod caravans;
 pub mod cast;
+mod close_units;
 mod crops;
 mod deposits;
 mod finish;
@@ -157,6 +158,9 @@ pub struct Board {
     ambient: u8,
     /// What has just been built and is still rising, and whether the last frame showed any of it.
     settling: Settling,
+    /// The units seen from close by (`close_units.rs`), and whether any may be. Off, their finer packs are neither fetched nor drawn.
+    pub close_ups: bool,
+    close_units: close_units::CloseUnits,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
@@ -625,6 +629,8 @@ impl Board {
             drawn: 0.,
             ambient: 0,
             settling: Settling::default(),
+            close_ups: true,
+            close_units: Default::default(),
             rising: false,
             growth: vec![],
             bare: BTreeSet::new(),
@@ -700,6 +706,8 @@ impl Board {
             self.marks = [0.; 4];
             (self.cities, self.improvements, self.sites) = Default::default();
             (self.units, self.poses, self.growth) = Default::default();
+            // Nor may a finer pack be asked for because of whom the last seat saw.
+            self.close_units.look_away();
             self.lunged.clear();
             self.roads = vec![0; (size[0] * size[1]) as usize];
             self.fields = self.roads.clone();
@@ -1625,6 +1633,9 @@ impl Board {
         } else {
             None
         };
+        if close_units::light(name).is_some() {
+            return self.install_close(d, q, name, pack, pictures);
+        }
         self.models.install(d, q, name, pack, pictures)?;
         self.warm_pack(d, q, name);
         if name == towns::WORKS {
@@ -1932,6 +1943,11 @@ impl Board {
         self.ambient
     }
 
+    /// The strokes and triangles of the solid pieces in the last frame, for the picture and for the shadows.
+    pub fn work(&self) -> [[usize; 2]; 2] {
+        [0, 1].map(|k| self.crowds[k].work())
+    }
+
     /// Whether something in the last frame is still rising into its place, so that another should follow at once.
     pub fn rising(&self) -> bool {
         self.rising
@@ -1941,6 +1957,7 @@ impl Board {
     pub fn look_away(&mut self) {
         self.settling.look_away();
         self.lunged.clear();
+        self.close_units.look_away();
     }
 
     /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
@@ -2423,6 +2440,7 @@ impl Board {
             self.ground.write_hexes(q, &hexes);
         }
         self.caravans.go(seconds);
+        self.close_units(d, &view, density, &sees);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
@@ -2448,6 +2466,7 @@ impl Board {
         self.hexes(d, q, &view, density, &sees, &sun.sees());
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
+        self.warm_close(d, q);
         let mut encoder = d.create_command_encoder(&Default::default());
         let list = self.wanted_pages(&view, density, bounds, &sees);
         let all = self.pages.moved().then(|| self.pages.places());
@@ -2455,6 +2474,7 @@ impl Board {
             .paint(d, q, &mut encoder, &self.light.blind, &list, all);
         self.run_passes(d, &mut encoder, screen, size);
         q.submit([encoder.finish()]);
+        self.pictured();
     }
 
     /// Every pass of a frame, once its rows are sent and its pages painted. [`Self::warm`] runs them too, ahead of the first frame.
@@ -2517,6 +2537,9 @@ impl Board {
                 self.afloat.draw(&mut pass, groups);
                 self.rings.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
+                if let Some((unit, nobody)) = &self.close_units.warms {
+                    self.models.warm_growing(&mut pass, unit, nobody, groups);
+                }
                 self.discs.draw(&mut pass);
                 self.spray.draw(&mut pass);
                 self.campfires.draw(&mut pass);
@@ -2638,7 +2661,7 @@ impl Board {
         sunlit: &impl Fn([f32; 3], f32) -> bool,
     ) {
         self.ambient = 0;
-        self.rising = false;
+        self.rising = self.close_units.rising();
         self.falls.clear();
         self.afloat.laps.clear();
         self.rings.list.clear();
@@ -2669,28 +2692,37 @@ impl Board {
             let below = settling.below(kind, tile, now, high);
             below.filter(|_| live(tile))
         };
-        // `fine` is how many device pixels high a thing has to show for each finer level.
-        let mut stand =
-            |pack: usize, model: &pack::Model, stand: Stand, fine: [f32; 2], wide: f32| {
-                let middle = [
-                    stand.at[0],
-                    stand.at[1],
-                    stand.at[2] + model.high * stand.scale / 2.,
-                ];
-                let radius = (model.radius.hypot(model.high / 2.)) * stand.scale * wide;
-                let pixels = near(middle) * model.high * stand.scale;
-                let last = model.levels.len() - 1;
-                let level = copy(pixels, fine);
-                let visible = sees(middle, radius);
-                if visible {
+        // `fine` is how many device pixels high a thing has to show for each finer level. `close` is the finer copy that the eye
+        // sees instead.
+        let mut put = |pack: usize,
+                       model: &pack::Model,
+                       stand: Stand,
+                       fine: [f32; 2],
+                       wide: f32,
+                       close: Option<((usize, &pack::Level), [i16; 2])>| {
+            let middle = [
+                stand.at[0],
+                stand.at[1],
+                stand.at[2] + model.high * stand.scale / 2.,
+            ];
+            let radius = (model.radius.hypot(model.high / 2.)) * stand.scale * wide;
+            let pixels = near(middle) * model.high * stand.scale;
+            let last = model.levels.len() - 1;
+            let level = copy(pixels, fine);
+            let visible = sees(middle, radius);
+            if visible {
+                if let Some(((pack, level), grow)) = close {
+                    eye[0].add(pack, level, Stand { grow, ..stand });
+                } else {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
-                // The shadow of what is half there pales too, and sooner (`half_there` in models.wgsl).
-                if sunlit(middle, radius) {
-                    sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
-                }
-                visible
-            };
+            }
+            // The shadow of what is half there pales too, and sooner (`half_there` in models.wgsl).
+            if sunlit(middle, radius) {
+                sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
+            }
+            visible
+        };
         let mut room = Vec::new();
         let mut shown = Vec::new();
         for (p, ((name, piece), [x, y], gear_at)) in self.poses.iter().zip(pieces) {
@@ -2789,7 +2821,14 @@ impl Board {
                     ..Stand::new([x, y, 0.], p.heading, true)
                 };
                 air.put(&mut body);
-                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 2.);
+                let visible = put(
+                    pack,
+                    model,
+                    body,
+                    PIECES_FINE.map(|k| k * model.high),
+                    2.,
+                    None,
+                );
                 if let Some(flight) = loaded.flight.as_ref().filter(|_| visible) {
                     let discs = flight.discs(unit.id, &body, self.drawn);
                     self.discs.list.extend(discs);
@@ -2883,7 +2922,16 @@ impl Board {
                     }
                 }
                 let wide = models::unit_extent(piece, p.clip);
-                let visible = stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), wide);
+                let close = (self.close_units.level(unit.id))
+                    .and_then(|(level, grown)| Some((models.close(&name, piece, level)?, grown)));
+                let visible = put(
+                    pack,
+                    model,
+                    body,
+                    PIECES_FINE.map(|k| k * model.high),
+                    wide,
+                    close,
+                );
                 let much = rings::shown(p.clip, p.share, p.fade);
                 if visible && much > 0. {
                     self.rings.list.push(rings::Ring {
@@ -2926,9 +2974,20 @@ impl Board {
                 });
                 let mut body = Stand::new([x, y, land.at(x, y) - down], 0., true);
                 body.tint[3] = p.shows(true);
-                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
+                put(
+                    pack,
+                    model,
+                    body,
+                    PIECES_FINE.map(|k| k * model.high),
+                    1.,
+                    None,
+                );
             }
         }
+        let mut stand =
+            |pack: usize, model: &pack::Model, stand: Stand, fine: [f32; 2], wide: f32| {
+                put(pack, model, stand, fine, wide, None)
+            };
         // On a bridge the road is higher.
         let over = |at: [f32; 2]| match bridges::lift(&self.bridges, at, 4.) {
             0. => f32::MIN,

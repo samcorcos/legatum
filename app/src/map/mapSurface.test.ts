@@ -34,7 +34,7 @@ function activation(pack: Pack = async () => ({})) {
   const owner = new AbortController(), lost = vi.fn(), redraw = vi.fn();
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
-    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
+    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
     draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void) => map);
@@ -613,6 +613,68 @@ it('fetches the files a pack lists, its pictures unpacked with their numbers as 
   expect(name).toBe('trees');
   expect(Object.keys(files)).toEqual(['manifest.json', 'mesh.v', 'paint.webp']);
   expect(files['paint.webp']).toBe(picture);
+  surface.dispose();
+});
+
+it('asks for the finer models of a near unit only once a picture is up, and draws without them', async () => {
+  const slow = pending(), asked: string[] = [];
+  const boot = activation(async (name) => { asked.push(name); if (name.endsWith('-close')) await slow.wait; return {}; });
+  boot.map.packs_wanted.mockReturnValueOnce(['unit-foot']);
+  boot.map.packs_close.mockReturnValue(['unit-foot-close']);
+  boot.map.draw_view.mockImplementation(() => { expect(asked).not.toContain('unit-foot-close'); return true; });
+  const surface = await boot.start();
+  surface.draw(frame(surface, land()));
+  expect(boot.map.draw_view).toHaveBeenCalledOnce();
+  expect(asked).toEqual(['unit-foot', 'unit-foot-close']);
+  // Later frames neither wait for it nor ask again.
+  boot.map.draw_view.mockImplementation(() => true);
+  surface.draw(frame(surface, land()));
+  expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
+  expect(asked).toHaveLength(2);
+  slow.finish();
+  await vi.waitFor(() => { surface.draw(frame(surface, land())); expect(boot.map.install_pack).toHaveBeenCalledWith('unit-foot-close', {}); });
+  surface.dispose();
+});
+
+it('asks again for the finer models of a unit that the renderer has let go of, and once more after a failed download', async () => {
+  const asked: string[] = [], close = 'unit-foot-close';
+  const boot = activation(async (name) => { asked.push(name); if (asked.length === 1) throw new Error('offline'); return {}; });
+  const surface = await boot.start(), drawn = () => surface.draw(frame(surface, land()));
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  drawn();
+  expect(asked).toEqual([]);
+  boot.map.packs_close.mockReturnValue([close]);
+  // As the renderer does, at once and not in its next picture (`nothing_is_asked_for_twice_nor_for_the_seat_before` in close_units.rs).
+  boot.map.install_pack.mockImplementation(() => { boot.map.packs_close.mockReturnValue([]); });
+  drawn();
+  // It failed, and the map goes on without it.
+  await vi.waitFor(() => expect(console.warn).toHaveBeenCalledOnce());
+  expect(drawn()).toBe(true);
+  expect(asked).toEqual([close]);
+  window.dispatchEvent(new Event('online'));
+  await vi.waitFor(() => { drawn(); expect(boot.map.install_pack).toHaveBeenCalledOnce(); });
+  drawn();
+  expect(asked).toEqual([close, close]);
+  boot.map.packs_close.mockReturnValue([close]);
+  await vi.waitFor(() => { drawn(); expect(boot.map.install_pack).toHaveBeenCalledTimes(2); });
+  expect(asked).toHaveLength(3);
+  surface.dispose();
+});
+
+it('installs what the map needs before what only makes it finer, even if that came first', async () => {
+  const slow = pending(), asked: string[] = [];
+  const boot = activation(async (name) => { asked.push(name); await slow.wait; return {}; });
+  const surface = await boot.start();
+  boot.map.packs_close.mockReturnValue(['unit-foot-close']);
+  surface.draw(frame(surface, land()));
+  boot.map.packs_wanted.mockReturnValue(['unit-tank']);
+  surface.draw(frame(surface, land()));
+  expect(asked).toEqual(['unit-foot-close', 'unit-tank']);
+  slow.finish();
+  await new Promise((done) => setTimeout(done));
+  surface.draw(frame(surface, land()));
+  surface.draw(frame(surface, land()));
+  expect(boot.map.install_pack.mock.calls.map(([name]) => name).slice(0, 2)).toEqual(['unit-tank', 'unit-foot-close']);
   surface.dispose();
 });
 
