@@ -5,4 +5,3 @@
 - **Check where the target stands too.** A count that looked only at the attacker missed the units that were struck and had already half left.
 - **The engine writes a step's fights before its moves.** So a move after a blow in the event list may belong to the same step. Playback has to put them in order itself.
 - **A shared budget can pass time from one fight to the next.** Letting each fight take only what it needs made a full queue 158 ms longer, because the slots are scaled together. Keep the old slots.
-- #4747 removed the timeline comparison. The turn report tests still exercise the Rust timeline (#4510).

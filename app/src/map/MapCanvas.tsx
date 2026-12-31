@@ -79,7 +79,7 @@ import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
 import { clearArea, forgetWholeMap, leaveWholeMap, movedFromWholeMap, useWholeMap, wholeMapShown } from './wholeMap';
-import { createCameraDriver, notifyMapCamera, onMapCamera, registerMapCamera, type CameraDriverController } from './camera';
+import { createCameraDriver, notifyMapCamera, onMapCamera, noteMapTaken, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glidePlace, glideShare, type Pull, pulled, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
@@ -957,7 +957,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   // On the 3D table, switching animations on or off ends a glide under way, and otherwise leaves the view where the player has it.
   const focused = useRef<typeof focus>(null);
   const manuallyFramed = useRef(false), handMoves = useRef(0);
-  const takeMap = () => { manuallyFramed.current = true; handMoves.current++; };
+  const takeMap = () => { manuallyFramed.current = true; handMoves.current++; noteMapTaken(); };
   const movedByHand = (zoomTo?: number) => { takeMap(); movedFromWholeMap(zoomTo ?? cam.current.zoom, zoomTo !== undefined); };
   // The shimmer on the city a mission's button leads to: which request it answers, and when it was first drawn.
   const shimmer = useRef({ seq: 0, at: -Infinity });
@@ -1303,6 +1303,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
       viewport: () => ({ ...visibleCamera(), w: size.current.w, h: size.current.h }),
+      pressed: () => gesture.current.contacts.length > 0 || !!leaning.current,
       center: (x, y, smooth, byGame) => {
         if (byGame) manuallyFramed.current = true;
         else movedByHand();
@@ -2306,6 +2307,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    noteMapTaken();
     if (leansTable(e)) return;
     if (!pointerDriverToken.current || !cameraDriver.is(pointerDriverToken.current)) {
       pointerDriverToken.current = cameraDriver.enterPointer(interruptPointer);
