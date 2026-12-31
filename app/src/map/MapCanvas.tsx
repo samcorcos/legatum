@@ -308,7 +308,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const lastTap = useRef<Tap | null>(null);
   const lastPointerType = useRef('mouse');
   const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
-  // The waiting tap and the open touch card: in a store, so the Rust map's cards read the same (mapTouch.ts).
+  // The waiting tap and the open touch card: shared with MapCards through mapTouch.ts.
   const tapPreview = useMapTouch((s) => s.tapPreview);
   const touchInfo = useMapTouch((s) => s.touchInfo);
   const setTouch = (nextInfo: TouchInfo | null, nextPreview: TapOrder | null = null) => {

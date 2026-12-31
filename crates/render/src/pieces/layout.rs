@@ -707,9 +707,9 @@ pub struct Focus {
     pub hover: Option<Hex>,
     /// A touch screen: no hover, and a unit merely behind a banner leaves it whole.
     pub touch: bool,
-    /// This turn's order badges (`legatum_client::marks::order_marks`).
+    /// This turn's order badges.
     pub badges: Vec<UnitMark>,
-    /// The strength cue (`legatum_client::marks::strength_marks`).
+    /// The strength cue.
     pub strength: Vec<StrengthMark>,
 }
 
