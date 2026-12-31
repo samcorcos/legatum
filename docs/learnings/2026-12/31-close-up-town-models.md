@@ -55,7 +55,7 @@
   picture beside the percentiles.
 - **What fills the gaps cost 30 ms a large town on a test server, and up to 72, because every try asked every house.** Asking only what lies near (`Blocks` in
   `plan/fill.rs`) makes it four times as fast with the same result, compared over 360 town sites. The rest is spread: a frame does one
-  step for one town (`close_up` in `close.rs`), and none in the frame that takes in a pack, nor before the shaders of towns are ready (`warm_close` in `close_units.rs`). Only a town that changes while it is in
+  step for one town (`close_up` in `close.rs`; filling the gaps is itself several steps, `Filling::go_on`), and none in the frame that takes in a pack, nor before the shaders of towns are ready (`warm_close` in `close_units.rs`). Only a town that changes while it is in
   view is laid out in one frame, or it would fall back to its lighter look; one that changed while it was away comes in steps too. `Board::close_work` counts it for the test
   `towns_that_come_near_are_laid_out_bit_by_bit`. The page turns this on with `Board::spread`; drawing tests of single pictures leave it off.
 - **A browser without a window can show a freeze and compare two builds. It can't show that a speed limit holds.** On a Mac, the full
