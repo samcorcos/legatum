@@ -75,6 +75,7 @@
 /* Short of room, a full row (Console.tsx) needs the links' place. A chip already opens what they do: the news opens
    the turn report, and "3 more" the This Turn list. Ping is nowhere else, so it stays. */
 @container (max-width: 840px) {
+  .d-mid.full .d-chips { gap: 4px; }
   :root .d-mid.full .d-tools .btn.last-turn { display: none; }
   .d-mid.full:has(.d-chips > .d-more) .d-tools .d-link { display: none; }
   .d-mid.full:has(.d-chips > .d-more) .d-tools:not(:has(.ping-row)) { display: none; }

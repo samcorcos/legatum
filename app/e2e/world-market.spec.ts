@@ -170,8 +170,8 @@ test('the lesson on selling rings the chip, then the button in its open tip', as
   await expect(page.getByRole('spinbutton', { name: 'Iron to sell' })).toBeVisible();
 });
 
-for (const two of [true, false]) test(`the console keeps its words apart with every alert and ${two ? 'more' : 'one piece of'} news`, async ({ page }) => {
-  const shot = async (name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-every-alert-${two ? '' : 'one-news-'}${name}1000x600.png`, animations: 'disabled' }); };
+for (const [name, two, trade] of [['every alert and more news', true, true], ['every alert and one piece of news', false, true], ['one alert and one piece of news', false, false]] as const) test(`the console keeps its words apart with ${name}`, async ({ page }) => {
+  const shot = async (state: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-${trade ? 'every' : 'one'}-alert-${two ? '' : 'one-news-'}${state}1000x600.png`, animations: 'disabled' }); };
   await page.setViewportSize({ width: 1000, height: 600 });
   await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, url: '/?client=wasm&desk=1' });
   const buy = (kind: string, amount: number, max_gold: number) => ({ type: 'MarketBuy', kind, amount, max_gold });
@@ -183,14 +183,17 @@ for (const two of [true, false]) test(`the console keeps its words apart with ev
   await expect(page.getByTestId('desk-urgent-news')).toBeVisible({ timeout: 60_000 });
   await dismissInterstitials(page);
   // Render only: a running deal whose road is blocked.
-  await page.evaluate((order) => {
+  await page.evaluate(([order, trade]) => {
     const s = (window as unknown as { legatum: { getState(): { views: { diplomacy: object }[]; set(s: object): void; editOrders(f: (o: object[]) => object[]): void } } }).legatum.getState();
     const views = structuredClone(s.views);
-    Object.assign(views[0]!.diplomacy, { blocked_partners: [1], gpt_deals: [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 9 }] });
+    if (trade) Object.assign(views[0]!.diplomacy, { blocked_partners: [1], gpt_deals: [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 9 }] });
     s.set({ views });
     s.editOrders((os) => [...os, order]);
-  }, buy('Machines', 100, 1_500));
-  for (const id of ['desk-trade-alert', 'desk-market-alert', 'desk-urgent-news']) await expect(page.getByTestId(id)).toBeVisible();
+  }, [buy('Machines', 100, 1_500), trade] as const);
+  for (const id of ['desk-market-alert', 'desk-urgent-news']) await expect(page.getByTestId(id)).toBeVisible();
+  await expect(page.getByTestId('desk-market-alert')).toHaveText(/≈\d+\sof\s100 Machines$/);
+  await expect(page.getByRole('button', { name: /^Cut short: about \d+ of 100 Machines$/ })).toBeVisible();
+  await expect(page.getByTestId('desk-trade-alert')).toHaveCount(trade ? 1 : 0);
   await expect(page.getByTestId('desk-urgent-more')).toHaveCount(two ? 1 : 0);
   await expect(page.locator('.d-chips > .d-more')).toBeVisible();
   /** Chips and buttons of the console that lie over each other, or out of the console. */
@@ -200,6 +203,7 @@ for (const two of [true, false]) test(`the console keeps its words apart with ev
     return [...boxes.filter((b) => b.r.top < console.top - 1.5 || b.r.bottom > console.bottom + 1.5).map((b) => `${b.name} is outside`),
       ...boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.r.left < b.r.right - 1.5 && a.r.right > b.r.left + 1.5 && a.r.top < b.r.bottom - 1.5 && a.r.bottom > b.r.top + 1.5).map((b) => `${a.name} / ${b.name}`))];
   });
+  expect(await page.getByTestId('desk-market-alert').locator('b').evaluate((b) => b.scrollHeight - b.clientHeight), 'the whole name fits').toBeLessThanOrEqual(1);
   await shot('');
   expect(await clashes()).toEqual([]);
 

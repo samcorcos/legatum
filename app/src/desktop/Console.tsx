@@ -63,8 +63,10 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
   const news = urgentNews(useGame((s) => s.report), turn.seat), [first, second] = news;
   const shown = Math.max(1, CHIPS - (cut ? 1 : 0) - (less ? 1 : 0) - (first ? 1 : 0) - (second ? 1 : 0));
   const more = decisions.length - shown;
+  // An estimate, short enough to leave the material's name room: "≈41 of 100 Machines".
+  const short = less && (market.length > 1 ? `${market.length} market orders` : `${shortAmount(less)} ${less.order.kind}`);
   // The row is full: where it is narrow, the links that a chip repeats give up their place (desktop.css).
-  const full = !!second || (!!first && !!cut && !!less);
+  const full = !!second || (!!first && (!!cut || !!less));
   return (
     <div className={`d-mid${full ? ' full' : ''}`}>
       <div className="d-chips" data-pending-decisions={decisions.length}>
@@ -84,9 +86,9 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
           <span><small>Not arriving</small><b>{cut.goods[0]}{trades.length + cut.goods.length > 2 && ` +${trades.reduce((n, t) => n + t.goods.length, 0) - 1}`}</b></span>
         </button>}
-        {less && <button type="button" className="d-chip alarm" data-testid="desk-market-alert" title={market.map(shortReason).join(' ')} onClick={() => openMarket(less.order.kind)}>
+        {less && <button type="button" className="d-chip alarm" data-testid="desk-market-alert" aria-label={`Cut short: ${short}`} title={market.map(shortReason).join(' ')} onClick={() => openMarket(less.order.kind)}>
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>
-          <span><small>Cut short</small><b>{market.length > 1 ? `${market.length} market orders` : `${shortAmount(less)!.replace('about ', '')} ${less.order.kind}`}</b></span>
+          <span><small>Cut short</small><b>{short!.replace('about ', '≈').replace(' of ', '\u00a0of\u00a0')}</b></span>
         </button>}
         {first && <span className="d-news"><button type="button" className={`d-chip${first.tone === 'bad' ? ' alarm' : ''}`} data-testid="desk-urgent-news" title={first.text} onClick={() => openReportAt(first)}>
           <span className="d-chip-art"><Glyph name="ui-alert" size={20} /></span>

@@ -65,11 +65,14 @@ it('on touch, more than five chips also come as one button, which says when one 
   } finally { vi.unstubAllGlobals(); }
 });
 
-it('the tooltip buys the material, and sells it only while some is free', () => {
-  const market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 }] as PlayerView['market'];
-  const links = (held: number) => [...dom(renderToStaticMarkup(stockpileChips({ ...view(2, [stockRow('Iron', held)]), market })[0]!.tip)).querySelectorAll('.market-links button')].map((b) => b.textContent);
+it('the tooltip buys the material, and sells it only while there is some to sell', () => {
+  const links = (can_sell: number, orders: Order[] = []) => [...dom(renderToStaticMarkup(stockpileChips({ ...view(2, [stockRow('Iron', 26)]), market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell }] }, orders)[0]!.tip)).querySelectorAll('.market-links button')].map((b) => b.textContent);
   expect(links(26)).toEqual(['Buy Iron', 'Sell Iron']);
   expect(links(0)).toEqual(['Buy Iron']);
+  // Some is free, but an offer promises it.
+  expect(links(20, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 20 }] }])).toEqual(['Buy Iron']);
+  // A sale already ordered can still be changed.
+  expect(links(20, [{ type: 'MarketSell', kind: 'Iron', amount: 20 }])).toEqual(['Buy Iron', 'Sell Iron']);
 });
 
 it('the tooltip says what you have, what is set aside and one line per source', () => {

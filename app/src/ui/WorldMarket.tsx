@@ -74,10 +74,12 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
 }) {
   const { kind } = row;
   const order = handOrder(orders, kind);
-  // Opened from the turn report with an amount: the form, even over an order.
-  const [editing, setEditing] = useState(amount0 !== undefined);
-  const [side, setSide] = useState<Side>(side0 ?? (order?.type === 'MarketSell' ? 'sell' : 'buy'));
-  const [amountText, setAmount] = useState(String(amount0 ?? order?.amount ?? 10));
+  const placed: Side | null = !order ? null : order.type === 'MarketSell' ? 'sell' : 'buy';
+  // Opened from the turn report with an amount, or to do the opposite of the order: the form, even over an order.
+  const other = !!side0 && !!placed && side0 !== placed;
+  const [editing, setEditing] = useState(amount0 !== undefined || other);
+  const [side, setSide] = useState<Side>(side0 ?? placed ?? 'buy');
+  const [amountText, setAmount] = useState(String(amount0 ?? (other ? 10 : order?.amount ?? 10)));
   // The limit follows the price until the player sets one: "all" keeps it at all the free Gold.
   const [limitText, setLimit] = useState<string | 'all' | null>(order?.type === 'MarketBuy' ? String(order.max_gold) : null);
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
@@ -92,7 +94,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
     <Arrives side={order.type === 'MarketBuy' ? 'buy' : 'sell'} />
     {!readOnly && <div className="market-actions">
       <button type="button" className="btn" onClick={() => {
-        setSide(order.type === 'MarketBuy' ? 'buy' : 'sell');
+        setSide(placed!);
         setAmount(String(order.amount));
         setLimit(order.type === 'MarketBuy' ? String(order.max_gold) : null);
         setEditing(true);
@@ -146,6 +148,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
       {valid && canAll && limitText === 'all' && <small className="market-all-note">Your limit is all the Gold you have free. You only pay what {amount === 1 ? 'it costs' : 'they cost'}.</small>}
     </div>}
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p> : next && <Forecast row={row} order={next} buy={plan} />}
+    {order && side !== placed && <p className="market-replaces" data-testid="market-replaces"><Amounts text={`This replaces your order to ${placed} ${thousands(order.amount)} ${kind}.`} /></p>}
     <div className="market-actions">
       <button type="submit" className="btn primary" disabled={!next || !!why}>
         {side === 'sell' ? 'Sell' : 'Buy'} {!valid ? '' : filled && filled < amount ? `about ${thousands(filled)} ` : `${thousands(amount)} `}{kind}

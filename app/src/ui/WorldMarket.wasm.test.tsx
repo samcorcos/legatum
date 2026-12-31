@@ -338,6 +338,30 @@ describe('buying', () => {
     click(button('Cancel order'));
     expect(orders()).toEqual([]);
   });
+
+  it.each([['buy', 'sell'], ['sell', 'buy']] as const)('with an order to %s placed, opening it to %s gives that form, and the new order replaces the old one', (first, second) => {
+    open();
+    const start = (side: 'buy' | 'sell') => act(() => useGame.setState({ marketDraft: { kind: 'Iron', side } }));
+    const pressed = () => host.querySelector('.trade-subtab[aria-pressed=true]')?.textContent?.toLowerCase();
+    const old: Order = first === 'buy' ? { type: 'MarketBuy', kind: 'Iron', amount: 40, max_gold: 900 } : { type: 'MarketSell', kind: 'Iron', amount: 40 };
+    act(() => useGame.setState({ orders: [[old]] }));
+    start(first);
+    // The same side shows the order, and Change keeps its side.
+    expect(host.querySelector('[data-testid=market-ordered]')).not.toBeNull();
+    click(button('Change'));
+    expect(pressed()).toBe(first);
+    expect(host.querySelector('[data-testid=market-replaces]')).toBeNull();
+    start(second);
+    expect(pressed()).toBe(second);
+    expect(host.querySelector('[data-testid=market-replaces]')!.textContent!.replace(/\u00a0/g, ' ')).toBe(`This replaces your order to ${first} 40 Iron.`);
+    click(button('Keep the old order'));
+    expect(orders()).toEqual([old]);
+    act(() => useGame.setState({ marketDraft: null }));
+    start(second);
+    submit();
+    expect(orders()).toMatchObject([{ type: second === 'buy' ? 'MarketBuy' : 'MarketSell', kind: 'Iron', amount: 10 }]);
+    expect(host.querySelector('[data-testid=market-ordered]')).not.toBeNull();
+  });
 });
 
 describe('selling', () => {

@@ -401,7 +401,11 @@ describe('feature discovery', () => {
     city.detail!.options = options;
     view.market[0]!.can_sell = 39;
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
+    // Free stock promised elsewhere has no Sell button to point at.
+    view.market[0]!.can_sell = 0;
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('market');
     view.market[0]!.can_sell = 50;
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 50 }] }] }, others, [], {})?.id).not.toBe('market');
     // Recursive AI again takes 10 Microchips, so they are not spare.
     const iron = { stockpiles: view.stockpiles, market: view.market };
     view.stockpiles = [stockRow('Microchips', 50)];
