@@ -1832,7 +1832,7 @@ fn a_plot_takes_the_gust_whole_across_a_shared_edge() {
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
     let plain = 6 * SIZE[0] + 4;
     let [x, y] = middle(plain);
-    // From the middle of the shared edge, in map units: where `CROPS` in ground.wgsl and `toss` put these plots.
+    // From the middle of the shared edge, in map units: where `CROPS` in crops.wgsl and `toss` put these plots.
     let (ripe, ploughed) = ([[-4., -12.], [4., -12.]], [[-4., 2.], [4., 2.]]);
     // Where the painter bends the lines between plots, too.
     let ditch = [15.375, -3.875];
@@ -3183,6 +3183,7 @@ fn farms_join_over_a_shared_edge() {
         differ.count()
     };
     let mut grown = start();
+    let mut unburnt = None;
     for list in [
         vec![(here, false, false)],
         vec![(here, false, false), (next, false, false)],
@@ -3201,6 +3202,22 @@ fn farms_join_over_a_shared_edge() {
         };
         let differ = a.pixels().zip(b.pixels()).filter(|p| far(*p)).count();
         assert_eq!(differ, 0, "{list:?} looks otherwise when it grew");
+        // A shared plot must not carry the fire across the edge. Sample the fields
+        // halfway from that edge to each farmyard, clear of the buildings.
+        if list.last() == Some(&(next, true, false)) {
+            unburnt = Some(a.clone());
+        } else if list.last() == Some(&(next, true, true)) {
+            let before = unburnt.as_ref().unwrap();
+            let scorched = |x| {
+                (390..510)
+                    .filter(|&y| {
+                        before.get_pixel(x, y)[1] > a.get_pixel(x, y)[1].saturating_add(35)
+                    })
+                    .count()
+            };
+            assert_eq!(scorched(720 - 128), 0, "fire spread to the other farm");
+            assert!(scorched(720 + 128) > 60, "the raided field stayed green");
+        }
         for across in [-2., 0., 2.] {
             let fields = changed(&a, across);
             if list.len() == 2 {
