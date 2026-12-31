@@ -48,7 +48,7 @@ Any agent that learns an operations rule updates it. The [constraint loop](../..
 
 - A local open-weights LLM as a cheap tier: rejected for now (user, 2026-10-04).
 - A big EC2 instance to make one job faster: no; offloading to relieve overload is wanted (user, 2026-10-04; revised 2026-10-10).
-- No faction balance sims for now (user, 2026-12-30): the rules are changing too fast for the numbers to last. Play a game or two to check that a change works. An AI change still gets its strength test. This ends when he asks for balance again.
+- No faction balance sims until the user asks for them again (user, 2026-12-30): rules are changing too fast for balance numbers to last. Still run 1–2 smoke games to check that a change works, and keep AI strength tests.
 - Budget appetite: keep the pipeline full at about 5 agents rather than throttling to pace the window (user, 2026-10-04 evening).
 
 ## References (open only when needed)

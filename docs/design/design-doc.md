@@ -119,7 +119,7 @@ Every player, human or AI, plans at the same time. When everyone locks in (or th
 3. Ranged attacks, including aircraft strikes and city-strike bombardment.
 4. Movement rounds with melee combat (looping until nobody advances; moving onto a hostile unit or city is the attack, and meeting engagements resolve simultaneously), followed by barbarian camp clearing.
 5. Pillaging and city founding.
-6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), then disbanded units leave and Gold gifts are paid, resting heal and fortification, and Heal-order wake-ups.
+6. Elimination (an empire with no cities is eliminated and its remaining army turns barbarian rebel), disbanded units leaving, Gold gifts, resting heal and fortification, and Heal-order wake-ups.
 7. City production, growth, Gold income and upkeep, research, borders and roads.
 8. The diplomacy boundary (treaties, calls to arms and Peace), city settlements, stockpiles (deposits pay in, works run), scoring and victory checks, coalition pact upkeep, and turn advance.
 
