@@ -1,4 +1,6 @@
-use legatum_core::diplomacy::{DiplomacyState, ProposalId, RelationState, TreatyKind};
+use legatum_core::diplomacy::{
+    DiplomacyState, DiplomacyView, ProposalId, RelationState, TreatyKind,
+};
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::{City, Map};
 use legatum_core::*;
@@ -4164,6 +4166,16 @@ fn a_call_to_arms_waits_for_units_inside_and_stays_open() {
     assert!(at_war(&s, 1, 2));
 }
 
+/// `p`'s diplomacy, but for the comparison that weighs conquests. It repeats every known empire's
+/// army strength, which is public (`PlayerPublic::army`), so a unit out of sight does move it.
+fn without_public_armies(s: &GameState, p: u8) -> DiplomacyView {
+    let mut d = DiplomacyView::clone(&player_view(s, PlayerId(p)).diplomacy);
+    if let Some(limited) = &mut d.limited {
+        limited.standings.clear();
+    }
+    d
+}
+
 #[test]
 fn an_alliance_that_starts_a_war_waits_and_tells_the_other_side_nothing() {
     // 2 attacks 1, so an ally of 1 defends it at once.
@@ -4182,8 +4194,8 @@ fn an_alliance_that_starts_a_war_waits_and_tells_the_other_side_nothing() {
     spawn_unit(&mut inside, PlayerId(0), UnitKind::Spearman, h(6, 5));
     // 1 can't see the unit, and neither its choices nor their reasons give it away.
     assert_eq!(
-        player_view(&inside, PlayerId(1)).diplomacy,
-        player_view(&offered, PlayerId(1)).diplomacy
+        without_public_armies(&inside, 1),
+        without_public_armies(&offered, 1)
     );
     let (after, events) = step(&inside, &[(1, vec![response(id, true)])]);
     assert_eq!(rel(&after, 0, 1).state, RelationState::Peace);
@@ -4212,7 +4224,7 @@ fn the_refusal_never_moves_with_what_the_player_cannot_see() {
     let mut s = game(&[0, 1, 2]);
     hold_land(&mut s, 1, h(6, 5));
     spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
-    let view = |s: &GameState| player_view(s, PlayerId(0)).diplomacy;
+    let view = |s: &GameState| without_public_armies(s, 0);
     let mut hidden = s.clone();
     spawn_unit(&mut hidden, PlayerId(1), UnitKind::Spearman, h(12, 1));
     spawn_unit(&mut hidden, PlayerId(2), UnitKind::Spearman, h(6, 1));
