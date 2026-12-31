@@ -203,6 +203,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 
 ## No hidden math (pillar 5)
 
+- **Say what an effect is worth here (Sam, 2026-12-31, #4755; `docs/design/decisions/2026-12/31-show-what-an-effect-is-worth.md`).** On corruption: "it's like a 20% boost to your flim flam. … Does this mean I get more gold?" Where a choice is made, show a named effect or a percentage as the Food, Production, Gold and Science it gives or takes in this city, before the player pays. When it would do nothing here, say so, and keep whatever else it is for (“No extra Production here; needed for a Forge”). Take the number from the engine's own before and after (`ProductionOption.gain`, `CityDetail.corruption`, worded in `app/src/buildingGain.ts`), never from a second copy of the formula.
 - Every number has a breakdown on hover or click; hover is for reading, click opens breakdowns; a hoverable bubble never covers its trigger.
 - A breakdown row whose figure does not follow the rule printed under it says why on the row ("counts 50%", "can't declare War on them yet"), and text shown to the player who is the subject says "you", not "them" (UI review, coalition pact breakdown).
 - A number shown is the number in force, and a limit that applies is named in the same line (user, 2026-10-17). Label gross versus net; each number once per card; one source per number.

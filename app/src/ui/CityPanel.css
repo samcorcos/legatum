@@ -129,6 +129,14 @@
   letter-spacing: normal;
 }
 
+/* What corruption costs an Indian city far from its capital (#4755): a fact, not an alarm. */
+.cp-corruption {
+  margin: 4px 0;
+  text-align: left;
+  text-wrap: balance;
+  font: 500 12px/1.35 var(--sans);
+  color: var(--ink-2);
+}
 .cp-industry-note {
   display: flex;
   align-items: center;

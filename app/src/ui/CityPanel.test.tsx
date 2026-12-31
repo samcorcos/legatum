@@ -692,6 +692,13 @@ it('shows starvation in red with the turns until a population is lost, from the 
   expect(growth.textContent).toContain('−1 population in 4');
   act(() => growth.closest<HTMLElement>('.tip-trigger')!.click());
   expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Build a Farm or a Granary to add Food.');
+  // Where corruption takes a share, it names what the advisor names: the building that really adds Food (#4755).
+  const none = { food: 0, production: 0, gold: 0, science: 0 };
+  const office = { ...city.detail!.options[0], item: { kind: 'Building' as const, building: 'Market' as const }, resource_blocker: null, gain: { total: { ...none, food: 8 }, won_back: none, after: city.detail!.yields } };
+  const corruption = { distance: 15, lost: { ...none, food: 12 }, at_minimum: false, at_limit: true, shares_food: false };
+  const corrupt = { ...city, detail: { ...city.detail!, corruption, options: [office] } };
+  act(() => root.render(<CityPanel city={corrupt} view={view} />));
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('Build a Revenue Office to add Food.');
 });
 
 it('shows a damaged city healing 20 a turn, and says why when an enemy is adjacent', async () => {
