@@ -1027,7 +1027,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: none ? 'neutral' : mine(e.owner) ? 'bad' : mine(e.by) ? 'good' : 'neutral',
         details: [over > 0
           ? (mine(e.owner) ? `${overRule} Fighters or an Air Defence stop strikes.` : overRule)
-          : none ? (mine(e.owner) ? 'An enemy melee unit can capture it. Move a unit in.' : 'Move a melee unit in to take it.') : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
+          : none ? (mine(e.owner) ? 'An enemy melee unit can capture it. Move a unit in.' : mine(e.by) ? 'Move a melee unit in to take it.' : 'Only a melee unit can take it.') : mine(e.owner) ? 'A unit inside takes the hits first.' : 'Each hit on a city at 0 health with nobody in it kills 1 population, but never its last.'],
       });
     }
     case 'CityRazed': {

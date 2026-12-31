@@ -1271,6 +1271,8 @@ describe('air strike volleys and bombardment (#1719)', () => {
     expect(last.details[0]).toBe('Move a melee unit in to take it.');
     const ours = formatEvent({ type: 'CityBombarded', city: 1, owner: 0, by: 2, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
     expect(ours.details[0]).toBe('An enemy melee unit can capture it. Move a unit in.');
+    const watched = formatEvent({ type: 'CityBombarded', city: 1, owner: 2, by: 3, at: { q: 2, r: 2 }, population_lost: 0, population_left: 1 }, ctx);
+    expect(watched.details[0]).toBe('Only a melee unit can take it.');
     // A shot that did nothing gets no line of its own; without the city's line, it takes no health off.
     const wasted: Event = { type: 'Battle', attacker: 10, attacker_owner: 0, defender: { kind: 'City', city: 1, owner: 2 }, at: { q: 2, r: 2 }, attacker_at: { q: 0, r: 0 },
       attacker_strength: { total: 30, parts: [] }, defender_strength: { total: 20, parts: [] }, attacker_roll: 0, defender_roll: 0, meeting: false,
