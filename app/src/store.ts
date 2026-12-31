@@ -1678,7 +1678,7 @@ export const useGame = create<State>((set, get) => {
     const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView, { queue: !readOnly, pace });
     for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, seatView.me, prev[seat] ?? null, seatView);
     const { duration, stepMs } = steps ? plainMoves(steps, pace) : { duration: 0 };
-    const edge = !plan && crossings.size ? edgeWalks(crossings, (n) => stepMs ? n * stepMs : plainMoves(n, pace).duration) : undefined;
+    const edge = !plan && crossings.size ? edgeWalks(crossings, (n) => stepMs ? n * stepMs : plainMoves(n, pace).duration, seatView) : undefined;
     const glide = Math.max(paths.size ? duration : 0, edge?.end ?? 0);
     const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
     const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
@@ -3324,6 +3324,8 @@ export const useGame = create<State>((set, get) => {
           defeatDismissed,
           spectator: nextSpec,
           views: nextViews,
+          // What one view saw of the turn is not shown in another.
+          ...(nextViews !== s.views && { anim: null }),
         });
         return;
       }
@@ -3349,6 +3351,7 @@ export const useGame = create<State>((set, get) => {
       set({
         spectator: { ...s.spectator, perspective, seatPlayer: myId },
         views: nextViews,
+        anim: null,
         selection: null,
         ...mapToolFields({ kind: 'idle' }),
         ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
@@ -3379,6 +3382,7 @@ export const useGame = create<State>((set, get) => {
           resolvingToEnd: true,
           spectator: nextSpec,
           views: nextViews,
+          ...(nextViews !== s.views && { anim: null }),
           error: null,
           defeatDismissed,
         });

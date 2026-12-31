@@ -1,7 +1,7 @@
 import { campaignPlans } from '../campaigns';
 import { glideSegment } from './glideSegment';
 import type { Walk } from './unitPoses';
-import { edgeOfPlan, veilAt, walkAt } from './edgeOfSight';
+import { edgeNow, edgeOfPlan } from './edgeOfSight';
 import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
@@ -65,7 +65,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepNow, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -1584,6 +1584,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Marching (momentFx.ts): a stride in the step and dust off the heels, with map animations on.
       let march: Map<number, March> | undefined;
       const marching = !still;
+      // Units at the edge of sight. What one seat saw is never drawn in another's view.
+      const crossed = still || !animating ? undefined : plan ? fxRunning ? edgeOfPlan(plan) : undefined : f.anim?.edge;
+      const edge = crossed?.seat === f.view.me && crossed.turn === f.view.turn ? crossed : undefined;
       if (plan && fxRunning) {
         const u = fxUnits(plan, fxT, spriteEnabled);
         unitPos = u.pos; unitShift = u.shift; ghosts = u.ghosts; unitMotion = u.motion;
@@ -1595,15 +1598,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       } else if (!plan && f.anim && animating) {
-        const { stepMs, edge } = f.anim, duration = f.anim.pathsMs ?? f.anim.duration;
+        const { stepMs } = f.anim, duration = f.anim.pathsMs ?? f.anim.duration;
         // Each unit's way, when it began it, and how long it has for it.
-        const ways = [...[...f.anim.paths].map(([id, path]) => ({ id, path, t0: 0, ms: duration })), ...[...edge?.units ?? []].map(([id, { walks: own }]) => ({ id, ...walkAt(own, animT) }))];
+        const ways = [...[...f.anim.paths].map(([id, path]) => ({ id, path, t0: 0, ms: duration })), ...[...edge?.units ?? []].map(([id, { steps }]) => { const s = stepNow(steps, animT); return { id, path: s.hexes!, t0: s.t0, ms: s.t1 - s.t0 }; })];
         if (surface.current) walks = new Map();
         if (spriteEnabled) unitMotion = new Map();
         for (const { id, path, t0, ms } of ways) {
           if (path.length < 2) {
             // Where the turn leaves it, it has its own place beside others.
-            if (path !== edge?.units.get(id)?.walks.at(-1)?.path) unitPos.set(id, hexToPixel(path[0], HEX_SIZE));
+            if (path !== edge?.units.get(id)?.steps.at(-1)?.hexes) unitPos.set(id, hexToPixel(path[0], HEX_SIZE));
             continue;
           }
           const { k, e } = plainGlide(path.length - 1, animT - t0, ms, stepMs);
@@ -1630,15 +1633,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
           }
         }
       }
-      // Whoever is only partly there is drawn as the fallen are, and so is one that the view no longer lists.
-      const edge = plan ? fxRunning ? edgeOfPlan(plan) : undefined : animating && !still ? f.anim?.edge : undefined;
-      const veils = edge && new Map<number, number>();
-      for (const [id, { ramps, gone }] of edge?.units ?? []) {
-        const veil = veilAt(ramps, animT), unit = gone ?? f.view.units.find((u) => u.id === id);
-        if (!unit) continue;
-        veils!.set(id, veil);
-        if (veil < 1 && (gone || veil > 0)) (ghosts ??= []).push({ unit, ...unitPos.get(id) ?? hexToPixel(unit.pos, HEX_SIZE), alpha: 1 - veil, sink: 0, tilt: 0 });
-      }
+      const edgeUnits = edge && edgeNow(edge, f.view, animT);
       const gift = f.celebration.active;
       if (!still && gift?.at && gift.scout) {
         const k = Math.min(1, Math.max(0, (t - celebStarted) / FLIGHT_MS));
@@ -1720,8 +1715,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         spriteMode: spriteCfg.mode,
         spriteIdle: spriteCfg.idle,
         ghosts,
-        veils,
-        edge,
+        edge, edgeUnits,
         march,
         idle: idleLife,
         fx: plan && fxRunning ? { plan, t: fxT } : null,

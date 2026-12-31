@@ -1,4 +1,4 @@
-import type { EdgeTimes } from './edgeOfSight';
+import type { EdgeTimes, Shown } from './edgeOfSight';
 import { MISSION_ICON, TARGET_ICON } from '../missions/model';
 import { missionSeal, targetSeal } from '../missions/model';
 import { drawTombs, tombPieces } from './tombLandmark';
@@ -337,8 +337,8 @@ export interface RenderInput {
   /** Whether opt-in looping idle animation is enabled. */
   spriteIdle?: boolean;
   ghosts?: FxGhost[];
-  /** Units at the edge of sight: how much of each is not there, and their whole turn (`edgeOfSight.ts`). */
-  veils?: ReadonlyMap<number, number>;
+  /** Units at the edge of sight: each as it is now, and their whole turn (`edgeOfSight.ts`). */
+  edgeUnits?: ReadonlyMap<number, Shown>;
   edge?: EdgeTimes;
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
@@ -1310,8 +1310,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     order = [...displayUnits].sort((a, b) => a.pos.r - b.pos.r || Number(a.id === inp.selectedUnit || a.id === selAir) - Number(b.id === inp.selectedUnit || b.id === selAir));
     if (!airUnit) vc.unitOrder = { selectedUnit: inp.selectedUnit, selectedAir: selAir, airUnit: null, order };
   }
-  // Until all of it is there, one that comes into sight is among the ghosts.
-  if (inp.veils?.size) order = order.filter((u) => !inp.veils!.get(u.id));
+  // One at the edge of sight stands where it was seen, and nowhere while it is out of sight.
+  const edged = inp.edgeUnits?.size ? inp.edgeUnits : null, veilOf = (id: number) => edged?.get(id)?.veil ?? 0;
+  if (edged) {
+    const here = [...edged.values()].filter((e) => e.veil < 1 && (!table || e.lit)).map((e) => e.unit);
+    order = [...order.filter((u) => !edged.has(u.id)), ...here].sort((a, b) => a.pos.r - b.pos.r || Number(a.id === inp.selectedUnit || a.id === selAir) - Number(b.id === inp.selectedUnit || b.id === selAir));
+  }
+  /** Draws a unit with all its marks, as far as it is there. */
+  const faded = (id: number, paint: () => void) => { const veil = veilOf(id); if (!veil) return paint(); ctx.save(); ctx.globalAlpha = 1 - veil; paint(); ctx.restore(); };
   const strengthCue: StrengthCue | null = ownSel && ownSel.military && !inp.unitPos.size
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;
@@ -1338,7 +1344,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || a.spot.foot.y - b.spot.foot.y);
     // A unit whose model is still loading has no solid piece yet.
     if (!far) for (const { u, faction, spot: { foot } } of placed) {
-      if (!inp.modeledUnits?.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
+      if (!inp.modeledUnits?.has(u.id)) faded(u.id, () => drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction));
     }
     for (const { u, faction, spot } of placed) {
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
@@ -1371,7 +1377,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           ring ??= { x: badge.x, y: badge.y, r: Math.hypot(box.half + (left || order ? box.side : 0), box.top) + 8 };
         }
         drawPieceBadge(ctx, u, badge, r, dpr, faction, { doomed, order, left });
-        unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
+        if (!edged?.get(u.id)?.gone && !veilOf(u.id)) unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
         if (target) {
           tableStrengthMarks.push({
             theirs: matchupStrength(u, faction, strengthCue!.sel, false),
@@ -1386,20 +1392,21 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         }
       };
       if (focused && u.name && u.military && !far) ribbons.push({ id: u.id, pos: u.pos, name: u.name, x: foot.x, top: front.y + plaqueHeight(tw) + 6, w: tw, hexPx });
-      if (mine || target || focused) badgesOnTop.push(paint);
-      else paint();
+      if (mine || target || focused) badgesOnTop.push(() => faded(u.id, paint));
+      else faded(u.id, paint);
     }
-  } else   for (const unit of order) {
+  } else for (const unit of order) faded(unit.id, () => {
     const fxHp = fxNow ? hpAt(fxNow.plan, `u${unit.id}`, fxNow.t) : undefined;
     const u = fxHp !== undefined && fxHp !== unit.hp ? { ...unit, hp: fxHp } : unit;
     const wp = inp.unitPos.get(u.id) ?? hxCenter(u.pos);
     let { x, y } = worldToScreen(cam, w, h, wp.x, wp.y);
-    if (x < -60 || x > w + 60 || y < -60 || y > h + 60) continue;
+    if (x < -60 || x > w + 60 || y < -60 || y > h + 60) return;
     // The hex's own centre and half-width, before a stack spreads its units: a covered unit's siege gear stays inside them.
     const hexBox = { cx: x, half: hexPx * (Math.sqrt(3) / 2) };
     const k = `${u.pos.q},${u.pos.r}`;
     const tileStack = byTile.get(k);
-    const sorted = tileStack ? tileStack.sorted : [u];
+    // One who is not there yet moves nobody aside.
+    const sorted = tileStack ? edged ? tileStack.sorted.filter((s) => veilOf(s.id) < 1) : tileStack.sorted : [u];
     if (sorted.length > 1 && !inp.unitPos.has(u.id)) {
       const i = sorted.findIndex((s) => s.id === u.id);
       const o = stackOffset(i, hexPx, stackSpacing(hexPx));
@@ -1415,7 +1422,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         // The hit box covers what shows of the token above the banner: the figure, the owner roundel at its upper left
         // (radius about 9 px, drawn by drawPlayerNumber) and the order badge at its upper right. Often the roundel is all that pokes out.
         const left = Math.min(x - tw, x - tw * 0.9 - 10), top = Math.min(y - tw * 1.3, y - tw * 0.85 - 10), right = x + tw * 1.4;
-        liftedHits.push({ hex: u.pos, rect: { x: left, y: top, w: right - left, h: y + tw * 1.3 - top } });
+        if (!edged?.has(u.id)) liftedHits.push({ hex: u.pos, rect: { x: left, y: top, w: right - left, h: y + tw * 1.3 - top } });
       }
     }
     if (inp.cues?.length) unitStands.set(u.id, { x, y });
@@ -1457,7 +1464,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
         strengthMarks.push({ theirs, yours, x: x + tw + 6, y: y - tw, scale: 0.8, markOnly: true, neutral: strengthCue.neutralBarbarians && isBarbarian(u.owner) });
       }
-      continue;
+      return;
     }
     if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
     const hasMini = isBarbarian(u.owner) ? barbarianMiniature(u.kind as UnitKind) : !!miniatureImage(u.kind as UnitKind, faction);
@@ -1484,7 +1491,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       });
     }
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
-  }
+  });
   for (const m of strengthMarks) {
     drawStrengthChip(ctx, m.theirs, m.yours, m.x, m.y, FONTS[look].sans, m.scale, m.markOnly, m.neutral);
   }

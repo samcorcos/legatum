@@ -4,7 +4,7 @@ import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, WIND_UP_MS, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
-import { edgeOfPlan, type EdgeTimes } from './edgeOfSight';
+import { edgeOfPlan, overAt, type EdgeTimes } from './edgeOfSight';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
@@ -269,6 +269,7 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
   const waits = new Map<FxStep, Wait>();
   const { enter, entered, lies, gone } = fallTimes(plan), bodies = plan.deaths.map(d => ({ id: d.unit.id, at: deathPos(plan, d), atContact: d.atContact, fell: d.t - (d.late ?? 0), until: d.t + enter, end: d.t + entered }));
   for (const [id, steps] of plan.moves) steps.forEach((s, i) => {
+    if (s.t1 <= s.t0) return;
     const won = (b: typeof bodies[number]) => b.atContact && plan.clashes.find(c => !c.lunge && c.attacker === id && c.defender === b.id && c.t === b.fell && c.t >= s.t0);
     const body = bodies.filter(b => b.id !== id && Math.hypot(b.at.x - s.to.x, b.at.y - s.to.y) < HEX_SIZE / 2 && b.fell <= s.t1)
       .sort((a, b) => b.end - a.end || Number(!!won(b)) - Number(!!won(a)))[0];
@@ -352,10 +353,10 @@ function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView
   const living = new Set(view.units.map(u => u.id));
   // Only a fight built from this seat's own events of this turn can add someone the view no longer lists.
   if (plan?.seat === view.me && plan.turn === view.turn) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d);
-  for (const [id, { gone, ramps, tiles }] of edge?.units ?? []) if (gone && !living.has(id)) {
+  if (edge?.seat === view.me && edge.turn === view.turn) for (const [id, { unit, gone, steps, tiles }] of edge.units) if (gone && !living.has(id)) {
     // The board draws nobody on a tile that is out of sight now.
     const ground = tiles.map(h => footing(view, h)).find(i => i >= 0);
-    if (ground !== undefined) out.push({ unit: gone, until: ramps.at(-1)!.to, ground });
+    if (ground !== undefined) out.push({ unit, until: overAt(steps.at(-1)!), ground });
   }
   return out;
 }
@@ -434,7 +435,7 @@ function meetingsOf(everyone: readonly Member[], plan: CombatPlan, allied: Allie
   const act = (a: Act) => { const list = acts.get(a.by); if (list) list.push(a); else acts.set(a.by, [a]); };
   for (const m of everyone) {
     const steps = plan.moves.get(m.unit.id) ?? [];
-    for (const s of steps) act({ by: m, from: s.t0, to: endOf(s, plan), along: { x: s.to.x - s.from.x, y: s.to.y - s.from.y } });
+    for (const s of steps) if (s.t1 > s.t0) act({ by: m, from: s.t0, to: endOf(s, plan), along: { x: s.to.x - s.from.x, y: s.to.y - s.from.y } });
     for (const key of groundOf(m, plan)) { const there = hexes.get(key); if (there) there.add(m); else hexes.set(key, new Set([m])); }
   }
   for (const c of plan.clashes) {
@@ -815,7 +816,8 @@ export function unitPoser() {
         memory = next;
         return { rows: new Float32Array(), places, air, dust, settling };
       }
-      const slots = slotsAt(shown.members.filter(m => m.until === undefined || (input.veils?.get(m.unit.id) ?? 1) < 1), fx?.plan, fx?.t ?? 0, allied);
+      const veilOf = (m: Member) => input.edgeUnits?.get(m.unit.id)?.veil ?? Number(m.until !== undefined);
+      const slots = slotsAt(shown.members.filter(m => veilOf(m) < 1), fx?.plan, fx?.t ?? 0, allied);
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
       const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
@@ -828,7 +830,7 @@ export function unitPoser() {
       shown.members.forEach((member, index) => {
         const { unit: u, death } = member;
         const ghost = death === undefined ? undefined : input.ghosts?.find(g => g.unit.id === u.id);
-        const veil = input.veils?.get(u.id) ?? Number(member.until !== undefined);
+        const veil = veilOf(member);
         if (death !== undefined && !ghost || veil >= 1) return;
         const t = fx?.t ?? 0, steps = fx?.plan.moves.get(u.id), walk = input.walks?.get(u.id);
         const base = locateMember(member, view, fx?.plan, t, slots, towns, shown!.pieces[index]!, waits, {
@@ -942,9 +944,9 @@ export function unitPoser() {
           const folds = FOLDS[u.kind as UnitKind];
           // A crew that waits for a body to fall keeps its feet where they are.
           if (heavy && folds && !wait?.strike && !(wait && u.kind === 'FieldCannon')) {
-            // It is up a little after it stands, but before what comes at once and by the end of the replay.
+            // It is up a little after it stands, but before what comes at once, such as a fade, and by the end of the replay.
             const sets = step ? step.t0 : 0, stop = step ? ends : legs * hexMs, clock = step ? t : walk!.elapsed * stop;
-            const up = Math.min(stop + folds.ms, after, step ? Math.max(stop, fx!.plan.total) : Infinity);
+            const up = Math.min(stop + (input.edgeUnits?.get(u.id)?.leaves ? 0 : folds.ms), after, step ? Math.max(stop, fx!.plan.total) : Infinity);
             const from = Math.max(sets, Math.min(stop, up - folds.least)), long = Math.max(1, up - from), over = sets + Math.min(FOLDS_OVER * hexMs, (from - sets) / 2);
             // How far its march is at a given time, without the folding.
             const marched = (at: number) => {
@@ -963,7 +965,7 @@ export function unitPoser() {
           m.rolled += covered;
           if (heavy) heavy.since += covered;
           m.done = leg.done;
-        } else if (heavy?.rises && !fighting && !fallen && spent < heavy.rises.ms) {
+        } else if (heavy?.rises && !fighting && !fallen && !veil && spent < heavy.rises.ms) {
           // Cut off on its way, it comes up from where it was.
           const { long, folded, walked } = heavy.rises, ms = Math.min(heavy.rises.ms - spent, long * folded);
           // Its feet go on from there too: only one that had the time to arrive, to the millisecond, has walked the whole way.
@@ -989,7 +991,7 @@ export function unitPoser() {
           if (Math.hypot(x, y) >= 0.0005) { sway.x = x; sway.y = y; }
         }
         m.road = road;
-        if (turning && !leg && !fighting && t < turning.end + STEPS_ON_MS) {
+        if (turning && !leg && !fighting && !veil && t < turning.end + STEPS_ON_MS) {
           // He goes on stepping where he stands while he turns.
           const steps = giveOf(base.piece) === 1 ? 2 : 1;
           clip = Clip.Walk; total = steps * 1.5; progress = steps * (1 + (t - turning.end) / STEPS_ON_MS / 2);
