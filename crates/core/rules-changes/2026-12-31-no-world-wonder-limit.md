@@ -1,0 +1,3 @@
+# No limit of one world wonder for each empire
+
+An empire may build more than one world wonder (#4753). A wonder is still built only in the city of a mission under way that asks for one. An empire never builds the same wonder twice while the first stands, whoever holds it. A mission that names no wonder can begin in another city while the empire's wonder stands elsewhere; one that names its wonder cannot. Several wonders can be queued in the mission's city. `Player::great_work_completed` and `Player::great_work_holder` are gone from saves: what an empire built is read from the map (`landmarks::built`). `GreatWorkView::completed` is now the list `built`, and `TechUnlock::locked_note` is gone.

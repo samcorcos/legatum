@@ -640,12 +640,14 @@ fn unfit_seeing(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option
     {
         return Some(reason);
     }
-    if mission.deeds.iter().any(|d| matches!(d, Deed::Wonder(_)))
-        && let Some(b) = state.player(p).great_work_completed
-        && !wonder_stands(state, p, c.id)
+    if let Some(b) = mission.deeds.iter().find_map(|d| match d {
+        Deed::Wonder(which) => *which,
+        _ => None,
+    }) && landmarks::built(state, p, b)
+        && !wonder_stands(state, p, c, Some(b))
     {
         return Some(format!(
-            "You already have a world wonder in another city: {}",
+            "Your {} already stands in another city",
             data::building_name_for(state.player(p).faction, b)
         ));
     }
@@ -665,12 +667,12 @@ fn unfit_seeing(state: &GameState, seen: &Reach, slot: Slot, c: &City) -> Option
     None
 }
 
-/// Whether `c` holds what the mission can only be given once: its world wonder, or the great deed
+/// Whether `c` already holds what the mission asks to be built: its world wonder, or the great deed
 /// that stands in a city. Such a city always fits, though the capital has moved, the border has or
-/// the town has grown since: no other city could take its place.
+/// the town has grown since.
 fn holds_its_work(state: &GameState, p: PlayerId, mission: &Mission, c: &City) -> bool {
     mission.deeds.iter().any(|d| match d {
-        Deed::Wonder(_) => wonder_stands(state, p, c.id),
+        Deed::Wonder(which) => wonder_stands(state, p, c, *which),
         Deed::GreatDeed => goals::standing_city(state, p).is_some_and(|home| home.id == c.id),
         _ => false,
     })
@@ -971,7 +973,7 @@ fn progress(
                 ..of(i32::from(met), 1)
             }
         }
-        Deed::Wonder(_) => of(i32::from(wonder_stands(state, p, c.id)), 1),
+        Deed::Wonder(which) => of(i32::from(wonder_stands(state, p, c, which)), 1),
     }
 }
 
@@ -1022,12 +1024,14 @@ pub(crate) fn note_projects(state: &mut GameState) {
     }
 }
 
-/// Whether `p`'s own world wonder stands on the land of `city`.
-fn wonder_stands(state: &GameState, p: PlayerId, city: CityId) -> bool {
-    state.player(p).great_work_completed.is_some_and(|b| {
-        state.map.tiles.iter().any(|t| {
-            t.landmark
-                .is_some_and(|l| l.of == p && l.building == b && l.city == city)
+/// Whether a world wonder `p` built, `which` or any, stands on the land of `city`.
+fn wonder_stands(state: &GameState, p: PlayerId, city: &City, which: Option<BuildingKind>) -> bool {
+    (city.pos.within_iter(data::CITY_WORK_RADIUS)).any(|h| {
+        (state.map.get(h).and_then(|t| t.landmark)).is_some_and(|l| {
+            l.of == p
+                && l.city == city.id
+                && data::is_great_work(l.building)
+                && which.is_none_or(|b| b == l.building)
         })
     })
 }
@@ -1222,13 +1226,6 @@ fn goes_on(state: &GameState, p: PlayerId, r: &MissionRecord) -> bool {
 /// End of turn: count, complete, and drop or restore what a lost city held. `events` are the
 /// turn's so far.
 pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
-    // An empire raises one world wonder. Razed with its city, it can be raised again.
-    for i in 0..state.players.len() {
-        let (p, built) = (state.players[i].id, state.players[i].great_work_completed);
-        if built.is_some_and(|b| landmarks::find(state, p, b).is_none()) {
-            state.players[i].great_work_completed = None;
-        }
-    }
     let players: Vec<(PlayerId, Faction)> = state
         .players
         .iter()

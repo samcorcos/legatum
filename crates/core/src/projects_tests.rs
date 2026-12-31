@@ -76,16 +76,16 @@ fn every_world_wonder_charges_the_full_cost_and_passes_to_its_captor() {
                     .collect::<Vec<_>>(),
                 [1, 2]
             );
-            let capitals = scoring::capital_holders(&s);
+            let before = scoring::Holders::of(&s);
             let mut events = Vec::new();
             cities::apply_city_orders(&mut s, P, &orders[..1], &mut events);
             assert!(matches!(events[0],Event::MegaprojectStarted { building:b,.. } if b==building));
             cities::produce(&mut s, a, cost - 1, &mut events);
-            assert_eq!(s.player(P).great_work_completed, None);
+            assert!(!crate::landmarks::built(&s, P, building));
             cities::produce(&mut s, a, 1, &mut events);
-            scoring::update(&mut s, &mut events, &capitals);
-            assert_eq!(s.player(P).great_work_completed, Some(building));
-            assert_eq!(s.player(P).great_work_holder, Some(P));
+            scoring::update(&mut s, &mut events, &before);
+            let holder = |s: &GameState, of| crate::landmarks::find(s, of, building).map(|x| x.1);
+            assert_eq!(holder(&s, P), Some(P));
             assert_eq!(
                 events
                     .iter()
@@ -93,18 +93,12 @@ fn every_world_wonder_charges_the_full_cost_and_passes_to_its_captor() {
                     .count(),
                 1
             );
-            for other in data::GREAT_WORKS {
-                assert!(!economy::can_produce(
-                    &s,
-                    &s.cities[&b],
-                    wonder(&s, b, other)
-                ));
-            }
+            assert!(!economy::can_produce(&s, &s.cities[&b], work_b));
+            let before = scoring::Holders::of(&s);
             battle::capture_city(&mut s, a, PlayerId(1), &mut events);
-            scoring::update(&mut s, &mut events, &capitals);
-            assert_eq!(s.player(P).great_work_completed, Some(building));
-            assert_eq!(s.player(P).great_work_holder, Some(PlayerId(1)));
-            assert_eq!(s.player(PlayerId(1)).great_work_completed, None);
+            scoring::update(&mut s, &mut events, &before);
+            assert_eq!(holder(&s, P), Some(PlayerId(1)));
+            assert_eq!(holder(&s, PlayerId(1)), None);
             assert!(events.iter().any(|e| matches!(
                 e,
                 Event::GreatWorkLost { player, of, .. } if *player == P && *of == P
@@ -480,26 +474,4 @@ fn switzerland_cannot_buy_a_great_work() {
     );
     assert!(!cities::validate_city_orders(&state, P, &[Order::BuyItem { city, item }]).is_empty());
     assert_eq!(state.player(P).gold, 2_000);
-}
-
-#[test]
-fn a_wonder_that_can_never_be_built_is_locked_on_its_tech_card() {
-    let (mut s, _, _) = setup(BuildingKind::MaribDam);
-    let note = |s: &GameState, building| {
-        research::tech_unlocks(s, P)
-            .into_iter()
-            .find(|u| u.item == item(building))
-            .unwrap()
-            .locked_note
-    };
-    assert_eq!(note(&s, BuildingKind::MaribDam), None, "still open");
-    // Another empire's wonder closes nothing.
-    s.player_mut(PlayerId(1)).great_work_completed = Some(BuildingKind::MaribDam);
-    assert_eq!(note(&s, BuildingKind::MaribDam), None);
-    // This empire completes its one wonder: every other wonder is closed to it.
-    s.player_mut(P).great_work_completed = Some(BuildingKind::GreatLibrary);
-    assert_eq!(
-        note(&s, BuildingKind::GrandCanal).as_deref(),
-        Some("This empire has already completed its world wonder.")
-    );
 }

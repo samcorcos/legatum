@@ -20,7 +20,6 @@ const sampleEntry: TechCardUnlock = {
   upgradeFrom: null,
   notes: [],
   upgrades: [],
-  locked: null,
   wonder: false,
   unlock: {
     tech: 'BronzeWorking',

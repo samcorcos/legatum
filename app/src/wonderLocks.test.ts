@@ -1,22 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { otherWonderSite, yamRelayHint } from './wonderLocks';
+import { yamRelayHint } from './wonderLocks';
 import type { CityView, PlayerView } from './types';
 
 const city = (id: number, o: { buildings?: string[]; producing?: unknown; options?: unknown[]; owner?: number } = {}) => ({
   id, name: `C${id}`, owner: o.owner ?? 0,
   detail: { buildings: o.buildings ?? [], producing: o.producing ?? null, production_queue: [], options: o.options ?? [] },
 }) as unknown as CityView;
-const view = (cities: CityView[], o: { known?: string[]; works?: unknown[]; faction?: string; halls?: unknown[] } = {}) => ({
-  me: 0, players: [{ id: 0, faction: o.faction ?? 'Sparta' }], cities, research: { known: o.known ?? [] }, great_works: o.works ?? [], courier_halls: o.halls,
+const view = (cities: CityView[], o: { faction?: string; halls?: unknown[] } = {}) => ({
+  me: 0, players: [{ id: 0, faction: o.faction ?? 'Sparta' }], cities, courier_halls: o.halls,
 }) as unknown as PlayerView;
-
-describe('the one world wonder', () => {
-  it('says another of your cities holds the one wonder slot', () => {
-    const here = city(1), there = city(2, { producing: { kind: 'Wonder', building: 'GrandCanal', tile: { q: 0, r: 0 } } });
-    const v = view([here, there]);
-    expect(otherWonderSite(v, here)).toMatchObject({ building: 'GrandCanal', now: true });
-  });
-});
 
 describe('the Yam Relay Station line', () => {
   it('says where the Station stands or is being built, and nothing when the city offers it or is not Mongol', () => {

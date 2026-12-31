@@ -217,29 +217,29 @@ fn retaking_the_city_ends_the_second_go() {
     ));
 }
 
-/// One wonder for each empire: lost, it must be retaken; razed, it can be raised again.
+/// A mission that names no wonder may ask another city for a different one. A wonder is never built
+/// twice while it stands: lost, it must be retaken; razed, it can be raised again.
 #[test]
-fn a_razed_wonder_can_be_raised_again() {
+fn an_empire_may_raise_several_wonders_but_never_the_same_one_twice() {
+    let refused = |s: &GameState, city, b| {
+        crate::economy::building_blocker(s, &s.cities[&city], b, true)
+            .is_some_and(|why| why == "This empire has already built this wonder")
+    };
     let (mut s, capital, town) = game();
-    let f = s.player(P0).faction;
-    let x = mission_with(f, |d| matches!(d, Deed::Wonder(_)));
-    let b = BuildingKind::GreatLibrary;
+    let (library, dam) = (BuildingKind::GreatLibrary, BuildingKind::MaribDam);
+    let x = mission_with(s.player(P0).faction, |d| matches!(d, Deed::Wonder(None)));
     let tile = at(5, 4);
-    crate::landmarks::complete(&mut s, capital, b, tile);
-    s.player_mut(P0).great_work_completed = Some(b);
-    update(&mut s, &mut Vec::new());
-    assert!(crate::economy::great_work_done(&s, P0));
-    let why = city_blocker(&s, P0, x, town).unwrap_or_default();
-    // The site may refuse the town first.
-    if site_blocker(&s, P0, &s.cities[&town], x.mission(f).site[0]).is_none() {
-        assert!(
-            why.starts_with("You already have a world wonder in another city"),
-            "{why}"
-        );
+    crate::landmarks::complete(&mut s, capital, library, tile);
+    if let Some(why) = city_blocker(&s, P0, x, town) {
+        assert!(!why.contains("wonder"), "{why}");
     }
+    begin(&mut s, x, town);
+    assert!(refused(&s, town, library));
+    assert!(!refused(&s, town, dam));
+    s.map.get_mut(tile).unwrap().owner = Some(P1);
+    assert!(refused(&s, town, library), "lost, it must be retaken");
     s.map.get_mut(tile).unwrap().landmark = None;
-    update(&mut s, &mut Vec::new());
-    assert!(!crate::economy::great_work_done(&s, P0));
+    assert!(!refused(&s, town, library), "razed, it can be raised again");
 }
 
 /// Which wonder and where is a choice made once a game, so the city leaves it to the player.
@@ -487,8 +487,8 @@ fn a_mission_only_offers_wonders_the_city_can_place() {
         .remove(&BuildingKind::Bank);
     assert_eq!(offered(&blocked), 0, "missing Bank");
     let mut completed = s.clone();
-    completed.player_mut(P0).great_work_completed = Some(BuildingKind::SuezCanal);
-    assert_eq!(offered(&completed), 0, "already completed");
+    crate::landmarks::complete(&mut completed, capital, BuildingKind::SuezCanal, at(5, 4));
+    assert_eq!(offered(&completed), 0, "already built");
     for tile in &mut s.map.tiles {
         if tile.city == Some(town) {
             tile.city = None;

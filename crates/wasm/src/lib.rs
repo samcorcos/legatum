@@ -4251,7 +4251,7 @@ mod bicycle_two_tests {
             let view: legatum_core::PlayerView =
                 serde_json::from_str(&loaded.view_json(0).unwrap()).unwrap();
             assert!(view.development.is_some());
-            assert_eq!(view.great_works[0].completed, Some(building));
+            assert_eq!(view.great_works[0].built, [building]);
             assert_eq!(
                 loaded
                     .session
@@ -4264,7 +4264,14 @@ mod bicycle_two_tests {
                     .building,
                 building
             );
-            assert!(!view.cities.iter().filter_map(|c|c.detail.as_ref()).flat_map(|d|&d.options).any(|o|matches!(o.item,ProductionItem::Wonder{building:b,..} if data::is_great_work(b))));
+            assert!(
+                !view
+                    .cities
+                    .iter()
+                    .filter_map(|c| c.detail.as_ref())
+                    .flat_map(|d| &d.options)
+                    .any(|o| matches!(o.item,ProductionItem::Wonder{building:b,..} if b==building))
+            );
         }
     }
 

@@ -11,8 +11,6 @@ const AI: Faction[] = ['Switzerland', 'Germany', 'Celts', 'Mongols', 'Sparta', '
 
 /** A world wonder built for a mission: it stands on the map and is on the final list. */
 function heldWork(s: MState, p: number) {
-  s.players[p].greatWorkCompleted = 'GreatLibrary';
-  s.players[p].greatWorkHolder = p;
   s.owner[0] = p;
   s.landmark = Array(s.terrain.length).fill(null);
   s.landmark[0] = { building: 'GreatLibrary', city: 0, of: p };

@@ -25,7 +25,7 @@ He also floated one to three missions an Age, and 2 VP for Future ones. Not buil
 - The player picks the world wonder and its tile. It is one choice in a whole game and it clears the tile, and city automation already leaves wonders to the player.
 - Troops count when the mission's city trains or buys them, wherever they go next. Before, they had to wait beside the city, and a city whose units marched off trained more without end.
 - Prizes and Gold from deals don't count toward saving Gold: some prizes paid for the whole of the partner mission.
-- An empire has one world wonder at a time. If it is razed with its city, another may be raised; if it is captured, it must be retaken.
+- An empire has one world wonder at a time. If it is razed with its city, another may be raised; if it is captured, it must be retaken. (The limit was removed on 2026-12-31: [no limit on world wonders](31-no-world-wonder-limit.md).)
 - A build the player picks by hand comes first, then the city goes back to its mission.
 - Gold saved, troops trained and growth stay done once reached, so nobody has to sit on a treasury while the rest is built.
 - AI empires plan their own builds as before.

@@ -40,7 +40,7 @@ import { closeTips } from './Tip';
 import { CapitalNote, CapitalStarGlyph, KickerDot } from './CapitalStar';
 import { capitalLine, capitalMark, replacementKickerLine, unseated } from '../capitalMark';
 import { HALL_CARD_TEXT, hallStands } from './goalText';
-import { otherWonderSite, yamRelayHint } from '../wonderLocks';
+import { yamRelayHint } from '../wonderLocks';
 import { bountyUnit, captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
@@ -1136,11 +1136,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     {autoReason}
   </section> : null;
 
-  const ownCompletedWonder = view.great_works?.find((w) => w.player === view.me && w.completed);
-  const otherWonder = otherWonderSite(view, city);
   const availableWonderCards: ReactNode[] = [];
   for (const building of GREAT_WORKS) {
-    if (ownCompletedWonder) continue;
     if (!listOptions.some((o) => o.item.kind === 'Wonder' && o.item.building === building)) continue;
     const card = siteCard(building);
     if (card) availableWonderCards.push(renderOption(card));
@@ -1444,12 +1441,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                   : queued && item.kind === 'Project' && !isGrow(item)
                     ? { label: projectRate(item, queued.yields), title: undefined }
                   : queued || nthWalls ? { label: 'no output', title: `${city.name} has no ${costYield(faction ?? 'India')} for this build at current yields.` }
-                  : item.kind === 'Wonder' && isGreatWork(item.building) && otherWonder
-                    ? { label: 'one wonder per empire', title: otherWonder.now
-                      ? `${otherWonder.city.name} is already building a world wonder; each empire builds only one.`
-                      : `${otherWonder.city.name} already has a world wonder queued; each empire builds only one.` }
-                  : item.kind === 'Wonder' && isGreatWork(item.building) && ownCompletedWonder?.completed
-                    ? { label: 'one wonder per empire', title: `You already built ${theName(baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction))}; each empire builds only one.` }
                   : { label: "can't start here now", title: `${city.name} can't start this build right now, so no turn count can be shown.` };
                 const hasTurns = !!(turns && turns > 0);
                 const upNext = [...queue];
@@ -1517,8 +1508,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {owner?.faction === 'Mongols' && <section aria-label="Yam Relay Station"><div className="cp-sub">Yam Relay Station · one per empire</div>{yamCard && <div className="prod-list">{renderOption(yamCard)}</div>}{!yamCard && <p className="hint">{yamRelayHint(view, city)}</p>}</section>}
       <section className="cp-great-works" aria-label="World wonders">
         <h3 className="cp-great-works-head">World wonders</h3>
-        {!ownCompletedWonder?.completed ? <p className="hint" data-testid="wonders-for-missions">{availableWonderCards.length ? 'Your mission here asks for one. Choose Build, then pick a highlighted tile.' : wonderAskedIn(view, city.id, orders) ? 'Your mission here asks for one, but this city can’t build one yet.' : 'You build one when a mission asks for it.'}</p>
-          : <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Each empire builds only one.</p>}
+        <p className="hint" data-testid="wonders-for-missions">{wonderAskedIn(view, city.id, orders)
+          ? availableWonderCards.length ? 'Your mission here asks for one. Choose Build, then pick a highlighted tile.' : 'Your mission here asks for one, but this city can’t build one yet.'
+          : availableWonderCards.length ? 'You can build another here until this mission is done.' : 'You build one when a mission asks for it.'}</p>
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
       </section>
       {/* Projects come last, as in Civ 6: the fallback when nothing else is worth building (Sam, 2026-11-22). */}

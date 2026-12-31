@@ -310,11 +310,6 @@ pub(crate) fn determinize_with(
         player.alive = p.alive;
         player.faction_goal_done = p.faction_goal_done;
     }
-    for g in &view.great_works {
-        if let Some(b) = g.completed {
-            state.player_mut(g.player).great_work_completed = Some(b);
-        }
-    }
     let history = legatum_core::data::SCIENCE_HISTORY_TURNS;
     for p in &view.players {
         let sum = view.advancement_of(p.id);

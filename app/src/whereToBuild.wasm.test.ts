@@ -60,14 +60,14 @@ describe.skipIf(!available)('the Library of Alexandria across five cities', () =
     expect(whereSummary(w).text).toMatch(/^Best city for this once researched: \w+, done in \d+ turns?\./);
   });
 
-  it('says where the one Great Work is already being built', () => {
+  it('says where the Great Library is already being built, and why the other cities cannot', () => {
     const f = missionIn('Bern');
     const bern = f.cities.find((c) => c.name === 'Bern')!;
     bern.producing = { kind: 'Building', building: 'GreatLibrary' };
     client.load(coreFixture(f));
     const w = whereToBuild(client.view(0), GL, []);
     expect(w.sites.find((s) => s.name === 'Bern')).toMatchObject({ state: 'building' });
-    expect(w.sites.find((s) => s.name === 'Zurich')).toMatchObject({ state: 'elsewhere', reason: 'Already building in Bern; one per empire' });
+    expect(w.sites.find((s) => s.name === 'Zurich')).toMatchObject({ state: 'blocked' });
     expect(whereSummary(w).kind).toBe('building');
   });
 

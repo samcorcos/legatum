@@ -64,10 +64,12 @@ export interface WhereToBuild {
   tomb: boolean;
 }
 
-/** One per empire: a world wonder, or the Yam Relay Station. Another city already building one is the answer, not a city to compare. */
-const oncePerEmpire = (item: ProductionItem): boolean => (item.kind === 'Building' || item.kind === 'Wonder') && (isGreatWork(item.building) || item.building === 'YamRelayStation');
+/** One per empire: another city already building it is the answer, not a city to compare. */
+const isYamRelay = (item: ProductionItem): boolean => (item.kind === 'Building' || item.kind === 'Wonder') && item.building === 'YamRelayStation';
+/** Built on a tile you pick, in one city at a time: a world wonder (its mission's city), or the Yam Relay Station. */
+const onChosenTile = (item: ProductionItem): boolean => (item.kind === 'Building' || item.kind === 'Wonder') && isGreatWork(item.building) || isYamRelay(item);
 const sameBuild = (choice: ProductionItem | null, item: ProductionItem): boolean => !!choice && (sameItem(choice, item)
-  || ((item.kind === 'Wonder' || item.kind === 'Building') && oncePerEmpire(item)
+  || ((item.kind === 'Wonder' || item.kind === 'Building') && onChosenTile(item)
     && (choice.kind === 'Wonder' || choice.kind === 'Building') && choice.building === item.building));
 
 export const withArticle = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
@@ -123,8 +125,8 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   };
   const cost = option?.cost ?? unavailable?.cost ?? unlock?.cost ?? 0;
   const known = !unlock || view.research.known.includes(unlock.tech);
-  // The one world wonder per empire: if another of your cities has it, say where.
-  const elsewhere = oncePerEmpire(item) && position < 0
+  // If another of your cities has the one Station, say where.
+  const elsewhere = isYamRelay(item) && position < 0
     ? others.find((c) => c.id !== city.id && productionQueue(orders, c.id, c.detail!.producing, c.detail!.production_queue).some((q) => sameBuild(q, item)))
     : undefined;
   if (elsewhere) {
@@ -225,7 +227,7 @@ export const saysEveryRow = (w: WhereToBuild, line: WhereSummary): boolean => !!
  * out why it can't be built here, for a line under a card that already says so.
  */
 export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereSummary {
-  const once = oncePerEmpire(w.item);
+  const once = onChosenTile(w.item);
   const building = w.sites.find((s) => s.state === 'building' || (once && s.state === 'queued'));
   if (once && building) {
     const verb = building.state === 'building' ? 'Building' : 'Queued';

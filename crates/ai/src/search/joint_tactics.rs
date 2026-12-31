@@ -2919,8 +2919,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             decadence_percent,
             provinces,
             missions,
-            great_work_completed,
-            great_work_holder,
             faction_goal_done,
             hall_city,
             diwan_city,
@@ -2954,8 +2952,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.military_purchases = *military_purchases;
         dp.decadence_percent = *decadence_percent;
         dp.provinces.clone_from(provinces);
-        dp.great_work_completed = *great_work_completed;
-        dp.great_work_holder = *great_work_holder;
         dp.faction_goal_done = *faction_goal_done;
         dp.hall_city = *hall_city;
         dp.diwan_city = *diwan_city;

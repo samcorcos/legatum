@@ -2501,7 +2501,6 @@ mod tests {
             upgrade_from: None,
             predecessor: None,
             min_population: 0,
-            locked_note: None,
             cities: Vec::new(),
         };
         v.research.unlocks.push(mk_unlock(

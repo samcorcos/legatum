@@ -19,7 +19,7 @@ fn set_work_completed(v: &mut PlayerView, completed: bool) {
     if completed {
         v.great_works.push(legatum_core::projects::GreatWorkView {
             player: ME,
-            completed: Some(BuildingKind::GreatLibrary),
+            built: vec![BuildingKind::GreatLibrary],
             building: None,
             city: None,
             progress: 0,

@@ -415,10 +415,10 @@ fn every_faction_builds_or_trains_its_unique_piece_when_useful() {
         let mut v = b.build();
         pending(&mut v);
         v.turn = 70;
-        // This check isolates each faction piece after that empire used its wonder slot.
+        // This check isolates each faction piece after that empire built a wonder.
         v.great_works.push(legatum_core::projects::GreatWorkView {
             player: ME,
-            completed: Some(BuildingKind::MaribDam),
+            built: vec![BuildingKind::MaribDam],
             building: None,
             city: None,
             progress: 0,

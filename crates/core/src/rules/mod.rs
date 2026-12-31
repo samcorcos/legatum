@@ -413,7 +413,7 @@ pub fn resolve_turn(
     if s.finished {
         return (s, events);
     }
-    let capitals = scoring::capital_holders(state);
+    let held_before = scoring::Holders::of(state);
     let turn_start: crate::flat_map::FlatMap<UnitId, Hex> =
         state.units.values().map(|u| (u.id, u.pos)).collect();
     // A landmark already in starting sight pays through this first turn's visible report.
@@ -627,7 +627,7 @@ pub fn resolve_turn(
     let settled = crate::limited_wars::settle(state, &mut s, &mut events);
     crate::market::settle(&mut s, &sales, &mut events);
     crate::stockpile::collect(&mut s, &dealt, &mut events);
-    scoring::update(&mut s, &mut events, &capitals);
+    scoring::update(&mut s, &mut events, &held_before);
     crate::diplomacy::pact::finalize(&mut s, &mut events);
     // Sync standing regular Walls after both research (era advances) and late ownership transfers
     // (city purchases), so the newly returned planning view and the next turn's combat both see

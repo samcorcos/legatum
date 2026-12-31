@@ -1708,18 +1708,4 @@ fn the_byzantium_builds_a_library_and_its_great_library_needs_one_like_everyone(
             "{faction:?}"
         );
     }
-    // The one-per-empire rule still binds the Byzantium (it hung off the requirement once).
-    let mut s = state(Faction::Byzantium);
-    let first = city(&mut s, at(4, 4));
-    let second = city(&mut s, at(12, 4));
-    s.player_mut(P).techs.extend(TechId::ALL);
-    assert!(missions::fixture::begin_wonder(
-        &mut s,
-        second,
-        BuildingKind::GreatLibrary
-    ));
-    s.cities.get_mut(&first).unwrap().producing = Some(relay(at(5, 4)));
-    let blocker =
-        economy::production_blocker(&s, &s.cities[&second], relay(at(13, 4)), true).unwrap();
-    assert!(blocker.contains("only one per empire"), "{blocker}");
 }
