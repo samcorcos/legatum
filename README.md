@@ -12,7 +12,7 @@
 <p align="center"><b><a href="https://playlegatum.com">Play free in your browser at playlegatum.com</a></b></p>
 
 <p align="center">
-  <a href="TRAILER_URL">
+  <a href="https://cinematics.playlegatum.com/marketing/trailer/77afa0389d997585949828d27685cfeeb23c9ed02fc691828263b45f26984bc8.mp4">
     <img src="docs/media/trailer-poster.jpg" alt="Play the Legatum trailer" width="100%">
   </a>
   <br>

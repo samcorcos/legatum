@@ -8,6 +8,7 @@ The look and the rules (what to show, tagline, music, what the maintainer has re
 
 | Date | Game commit | Issue | Notes |
 | --- | --- | --- | --- |
+| 2026-12-30 | `b06f4b53e7` | #4417 | Everything: key art, every clip, loop and video, README, repository description |
 
 ## The pieces
 
@@ -66,7 +67,7 @@ Filmed from the running game by `app/e2e/media/launch.media.ts`, one test per cl
 | `loop-city` | `city` | choosing what a city builds | `media-rome-t208` | no |
 | `loop-research` | `research` | comparing technologies | `media-rome-t124` | no |
 
-The saves are in `app/e2e/saves/`, from games between AI empires. The engine works out every fight and every number, in staged clips too. The close-up clips hide labels, badges and border lines. Nothing else is ever hidden: no unit, city or effect.
+The saves are in `app/e2e/saves/`, from games between AI empires. The engine works out every fight and every number, in staged clips too. The close-up clips hide labels, badges and border lines. A few clips also skip a full-screen film or hide the pop-up cards between turns. Nothing on the map itself is ever hidden: no unit, city or effect.
 
 Recorded for the videos only: `air` (`media-tanks-t234`), `battle-ancient` (`media-raid-t44`), `battle-cavalry` (`media-front-t178`), `battle-gunpowder` (`media-guns-t148`) and `victory` (`media-rome-t292`).
 
@@ -84,7 +85,17 @@ Cut by `docs/media/src/video.mjs` from the recorded clips. Each has a storyboard
 
 `docs/media/trailer-poster.jpg` is the picture in the README that links to the trailer. The builder draws it with the trailer.
 
-VIDEO_ADDRESSES
+Current addresses:
+
+| Video | Size | Address |
+| --- | --- | --- |
+| `trailer` | 1920x1080, for the web | [trailer](https://cinematics.playlegatum.com/marketing/trailer/77afa0389d997585949828d27685cfeeb23c9ed02fc691828263b45f26984bc8.mp4) |
+| `trailer` | 2560x1440, for uploads | [trailer-1440p](https://cinematics.playlegatum.com/marketing/trailer-1440p/a2d66fd5abeff8884e1f99499121a5145db16d39f6f99c3d81bcfc4ba0421162.mp4) |
+| `battle` | 2560x1440 | [battle](https://cinematics.playlegatum.com/marketing/battle/d19f051ef418d5c62a58357267faa10390f124fa282abc5af52e5ef5f48161db.mp4) |
+| `ages` | 2560x1440 | [ages](https://cinematics.playlegatum.com/marketing/ages/94399b3d7cb6e7b097082a875c57692f612dcf10f8d6a08239f137982f5f8da8.mp4) |
+| `first-turns` | 2560x1440 | [first-turns](https://cinematics.playlegatum.com/marketing/first-turns/bf5a337f0a7c6e44546e47f5503dad7b655074f9be0997675d6bf5129abcdd2f.mp4) |
+| `short` | 1920x1080, wide | [short](https://cinematics.playlegatum.com/marketing/short/5959e0c394ec61d37e2cc7e65c2cdcc9b58cb94dc4378262fd9b5a0ffa4aad84.mp4) |
+| `short` | 1080x1920, vertical | [short-vertical](https://cinematics.playlegatum.com/marketing/short-vertical/37384acdd07432c2d55fc6f57760fd8b0b92781a7c7c9b27b0ffbf5c5d76b48d.mp4) |
 
 ### Words
 
