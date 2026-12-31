@@ -1,5 +1,4 @@
 // What of a fight on the 3D map its words and numbers must leave in sight: whoever strikes, where he and his flag stand then, whoever is hit or falls, and where the weapon meets.
-import { pixelToHex, tileIndex } from '../hex';
 import type { Faction, UnitKind, UnitView } from '../types';
 import { deathPos, LOSS_DELAY_MS, lossLabelAt, type CombatPlan, type FxClash, type FxDeath, type FxShot, type Pt } from './combatFx';
 import { HEX_SIZE, isFar } from './grid';
@@ -65,9 +64,9 @@ export function fightSpaces(inp: RenderInput, plan: CombatPlan, factionOf: Reado
     out.push({ t: c.t, until: c.t + FALL_MS, attacker: c.attacker, defender: c.defender, falls: falls(c.t, [c.attacker, c.defender]), late: late(c.t, c.attacker), front: u && stand ? spot(u, stand, stand.home).front : null, boxes: seen(boxes) });
   }
   for (const s of plan.shots) {
-    const u = s.city || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs' ? undefined : unit(s.shooter), t = s.launch + s.flight;
+    const u = s.city || s.kind === 'stone' || s.kind === 'drone' || s.kind === 'bombs' ? undefined : unit(s.shooter), stand = u ? contactPlace(at, s) : null, t = s.launch + s.flight;
     out.push({ t, until: t + FALL_MS, attacker: s.shooter, defender: s.target, falls: falls(t, [s.shooter, s.target]), late: 0, front: null, boxes: seen(struck(s, s.from, s.target, t).box) });
-    if (u) out.push({ t: s.launch, until: s.launch + FLASH_MS, attacker: null, defender: null, falls: [], late: 0, front: null, boxes: seen([point(u, { ...s.from, home: tileIndex(pixelToHex(s.from.x, s.from.y, HEX_SIZE), view.width, view.height) }, s)]) });
+    if (u && stand) out.push({ t: s.launch, until: s.launch + FLASH_MS, attacker: null, defender: null, falls: [], late: 0, front: null, boxes: seen([point(u, stand, s)]) });
   }
   return out;
 }

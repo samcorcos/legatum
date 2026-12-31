@@ -1822,7 +1822,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
           // One who falls later in the turn shoots too: he is among the ghosts, and posed only where this seat may see him.
           if (s.kind === 'stone' || s.kind === 'bombs') return null;
           if (s.shooter === null) return null;
-          posed = shooterPlace(s.shooter);
+          // Where he let go, though he may have moved on since.
+          posed = shooterPlace(s.shooter) && (contactPlace(inp, s) ?? undefined);
           u = posed && (view.units.find((x) => x.id === s.shooter) ?? inp.fx!.plan.ghosts.get(s.shooter));
         }
         if (!u || !posed) return null;
