@@ -55,6 +55,14 @@ def elbow(a, b, end, t, way=0):
     return turned(along * (way + (turn - way + np.pi) % (2 * np.pi) - np.pi) * t) @ p
 
 
+def even(a, b, x):
+    """From 0 to 1 at one pace, but for a soft start and end."""
+    soft = .1
+    t = np.clip((x - a) / (b - a), 0, 1)
+    first, last = min(t, soft), max(t - (1 - soft), 0)
+    return (first ** 2 / (2 * soft) + max(min(t, 1 - soft) - soft, 0) + last - last ** 2 / (2 * soft)) / (1 - soft)
+
+
 class Man:
     """A pack taken apart. `grips` are where, in the mesh, each hand holds its thing, and `bar` the way the weapon points."""
 
@@ -151,16 +159,17 @@ class Man:
             m[b] = np.c_[m[4, :, :3] @ turn, at(m[4], place)]
         return m
 
-    def mixed(self, a, b, body, feet, arms, lift=(0, 0), via=None, clear=(0, 0, 0), way=0):
+    def mixed(self, a, b, body, feet, arms, lift=(0, 0), via=None, clear=(0, 0, 0), way=0, weapon=None):
         """Between two poses. Each share is 0 for the first: of the trunk, of the left and the right foot, and of both arms.
-        `clear` turns the weapon out of the straight way, in degrees about x, y and z and most in the middle, so that it passes his forearm."""
+        `clear` turns the weapon out of the straight way, in degrees about x, y and z and most in the middle, so that it passes his forearm.
+        `weapon` is the share of the turn of his right hand and the weapon in it, if that is not the arm's."""
         out = {'pelvis': a['pelvis'] + (b['pelvis'] - a['pelvis']) * body,
                'turns': np.array([part_way(p, q, body) for p, q in zip(a['turns'], b['turns'])])}
         for k, shares in (('a', arms), ('l', feet)):
             for i, s in enumerate('lr'):
                 p, q, t = a[f'{k}_{s}'], b[f'{k}_{s}'], shares[i]
                 mid = {n: p[n] + ((q[n] - p[n] + np.pi) % (2 * np.pi) - np.pi) * t for n in ('one', 'two')}  # Twists about the bone itself.
-                mid['turn'] = part_way(p['turn'], q['turn'], t)
+                mid['turn'] = part_way(p['turn'], q['turn'], t if weapon is None or (k, s) != ('a', 'r') else weapon)
                 if k == 'l':
                     mid['pole'] = lean(p['pole'], q['pole'], t)
                     mid['end'] = p['end'] + (q['end'] - p['end']) * t + UP * lift[i] * np.sin(np.pi * t) ** 2
@@ -171,7 +180,7 @@ class Man:
                     mid['pole'] = elbow((p['end'], p['pole']), (q['end'], q['pole']), mid['end'], t, way if s == 'r' else 0)
                 out[f'{k}_{s}'] = mid
         for b_, s in self.things():
-            t = arms['lr'.index(s)]
+            t = arms['lr'.index(s)] if weapon is None or b_ != WEAPON else weapon
             if t in (0, 1):
                 out[b_] = (a, b)[int(t)][b_]
                 continue
@@ -265,10 +274,12 @@ class Man:
             part = home if out else go
             k = i / last
             share = {n: float(step(*part[n], k)) for n in ('body', 'foot_l', 'foot_r', 'hand_l', 'hand_r')}
+            if 'weapon' in part:
+                share['weapon'] = even(*part['weapon'], k)
             if out:
                 share = {n: 1 - v for n, v in share.items()}
             rows[i] = self.write(self.mixed(ease, self.read(was[i]), share['body'], (share['foot_l'], share['foot_r']),
-                                            (share['hand_l'], share['hand_r']), part['lift'], part.get('via'), part.get('clear', (0, 0, 0)), part.get('way', 0)))
+                                            (share['hand_l'], share['hand_r']), part['lift'], part.get('via'), part.get('clear', (0, 0, 0)), part.get('way', 0), share.get('weapon')))
         rows[0] = rows[last] = rest
         return rows
 
@@ -348,7 +359,8 @@ class Man:
 
 
 # When, as shares of the blow, each part of him leaves rest and is in the old blow, and when it goes home again. `lift` is how high each
-# foot steps, left and right, and `via` how far his right hand goes out of the straight way. FALL counts rows.
+# foot steps, left and right, `via` how far his right hand goes out of the straight way, and
+# `weapon` when the weapon turns, at one pace, if not with the arm. FALL counts rows.
 GO = {'body': (0, .22), 'foot_r': (.01, .12), 'foot_l': (.10, .23), 'hand_l': (0, .2), 'hand_r': (0, .21), 'lift': (1.6, 1.4)}
 HOME = {'body': (.55, .98), 'foot_l': (.62, .78), 'foot_r': (.79, .95), 'hand_l': (.6, .97), 'hand_r': (.62, .98), 'lift': (1.6, 1.4)}
 FALL = {'body': 9, 'feet': 8, 'arms': 12}
@@ -359,6 +371,7 @@ FALL = {'body': 9, 'feet': 8, 'arms': 12}
 # his trunk is turned: yaw to his left, pitch forward, roll to his left. `straight` is how much of its length the straighter leg uses.
 MEN = {
     'barbarian-spearman': {
+        'go': {'weapon': (0, .28)}, 'home': {'weapon': (.55, 1)},  # A long spear and half a turn: at the arm's pace it whips round.
         'foot_l': (4.0, 2.2, 26), 'foot_r': (-3.4, -1.6, -22), 'over': (-.6, -.3), 'straight': .985,
         'hips': (-6, 0, -3), 'chest': (-4, 6, 2), 'head': (-10, -4, 0),
         'hand_r': {'at': (-2.6, 6.6, -2.6), 'pole': (-.7, -.2, -1), 'd': (.06, -.74, .67), 'slide': -8},

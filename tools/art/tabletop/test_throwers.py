@@ -93,6 +93,15 @@ class Rests(unittest.TestCase):
                 turn = np.degrees(np.arccos(np.clip((trace - 1) / 2, -1, 1)))
                 self.assertLess(turn.max(), 45, f'{name}, {told}, row {turn.max(1).argmax()}')  # The old blows turn a hand up to 43.
 
+    def test_the_long_spear_turns_evenly(self):
+        for name, folder, _, clip in self.packs():
+            if name == 'barbarian-spearman':
+                held = corners(folder, 19)
+                way = np.linalg.svd(held - held.mean(0), full_matrices=False)[2][0]
+                ways = clip['strike'][::2, 19, :, :3] @ way  # A film frame is two rows.
+                turn = np.degrees(np.arccos(np.clip((ways[1:] * ways[:-1]).sum(1), -1, 1)))
+                self.assertLess(turn.max(), 22)  # It was 35.
+
     def test_no_weapon_goes_through_a_man(self):
         shafted = [PACKS / f'unit-{name}' for name in BLOWS if name != 'warakaq']  # A sling is no shaft.
         with ProcessPoolExecutor(4) as workers:

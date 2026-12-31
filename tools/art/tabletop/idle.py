@@ -5,12 +5,14 @@
 
 It needs numpy and nothing outside this repository. The movement is the idle of the Universal Animation Library (Quaternius, CC0),
 in ual.npz. The joints are not in a pack, but its march and its strike turn every bone about them, which says where they are.
-The clip goes in the last rows of poses.f32: the renderer looks for it there. Nothing else in a pack changes but a spear that
+The clip goes in the last rows of poses.f32: the renderer looks for it there. Bounds include row zero. The only other change is a spear that
 its other clips hold half a turn about its shaft from the standing one (`unspun`). Run this again after building a pack.
 The War Elephant's movement (`elephant`) and the horses' (`mounted`) are our own."""
 from pathlib import Path
 import hashlib, json, sys
 import numpy as np
+
+from pack import include_rest
 
 HERE = Path(__file__).parent
 PACKS = HERE / '../../../assets/tabletop'
@@ -337,6 +339,7 @@ def made(folder, unit):
         rows = standing(moving, feet, 0 * SHIFT if unit in KNEELS else SHIFT, *UNITS[unit], rest=rest)
     # The clip moves the resting figure. The renderer takes every row directly from the mesh.
     if np.any(rest != np.eye(3, 4)):
+        include_rest(listed['models'], (folder / 'mesh.v').read_bytes(), (folder / 'skin.v').read_bytes(), rest)
         rows[..., 3] += (rows[..., :3] @ rest[..., 3:])[..., 0]
         rows[..., :3] = rows[..., :3] @ rest[..., :3]
     clips['idle'] = {'first': len(poses), 'count': len(rows), 'loop': True, 'seconds': SECONDS}
@@ -354,8 +357,9 @@ if __name__ == '__main__':
         if verify:
             had = np.frombuffer((folder / 'poses.f32').read_bytes(), '<f4')
             # The last bits of a sine differ from one processor to the next.
-            if had.size != data.size or np.abs(had - data.ravel()).max() > 1e-4 or json.loads(
-                    (folder / 'manifest.json').read_text())['clips'] != listed['clips']:
+            original = json.loads((folder / 'manifest.json').read_text())
+            if had.size != data.size or np.abs(had - data.ravel()).max() > 1e-4 or any(
+                    original[key] != listed[key] for key in ('clips', 'models')):
                 sys.exit(f'unit-{unit} is not what the library makes')
             continue
         (folder / 'poses.f32').write_bytes(data.tobytes())
