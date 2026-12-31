@@ -103,12 +103,14 @@ describe('combat plan', () => {
     }
   });
 
-  it('keeps the original fall when the defender survives and the attacker dies', () => {
+  it('brings an attacker down after the blow of the defender who survives, with his loss shown when it was', () => {
     const plan = buildCombatPlan([
       battle({ ranged: false, damage_to_attacker: 100 }),
       { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Archer', at: { q: 3, r: 3 } },
     ], before, before, { pace: SOLID_PACE })!;
-    expect(plan.deaths[0]!.t).toBe(plan.clashes[0]!.t + 60);
+    expect(plan.deaths[0]!.t).toBe(plan.answers![0]!.t + 60);
+    expect(plan.answers![0]!.t).toBe(plan.clashes[0]!.t + 200);
+    expect(lossLabelAt(plan.deaths[0]!)).toBe(plan.clashes[0]!.t + 60);
     expect(plan.deaths[0]!.atContact).toBeUndefined();
   });
 

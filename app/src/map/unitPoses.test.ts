@@ -1739,7 +1739,11 @@ it('fires from the starting hex and drives in after a kill or capture, on the sa
     } else expect(p.total - c.t).toBe(advance ? 1860 : 1400);
     const f = frame(p, 0, v => { v.units = after.units; v.cities = after.cities; });
     const row = (dt: number) => one(f.at(c.t + dt), 1)!;
-    for (const dt of [-150, 0, 70, 400, 730]) expect(row(dt).x, kind).toBeCloseTo(pt(33).x, 4);
+    for (const dt of [-150, 0, 70, 400, 730]) {
+      // A unit it attacks strikes back, which pushes it a little.
+      if (city || dt <= 0) expect(row(dt).x, kind).toBeCloseTo(pt(33).x, 4);
+      else { expect(row(dt).x, kind).toBeLessThanOrEqual(pt(33).x + 1e-4); expect(row(dt).x, kind).toBeGreaterThan(pt(33).x - 4); }
+    }
     expect(contactPlace(f.at(c.t), c)!.x).toBeCloseTo(pt(33).x, 4);
     expect(row(0).clip).toBe(STRIKE);
     expect(one({ ...f.at(c.t + 70), reducedMotion: true }, 1)!.lean).toEqual({ x: 0, y: 0 });
