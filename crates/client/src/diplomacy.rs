@@ -17,9 +17,10 @@ use serde::Serialize;
 
 /// Whether `team` is a rival this seat has not met (TS `unmetTeam`): not met, and no War, Alliance or Peace truce
 /// with it. Such an empire shows only its VP: no name, crest, treaty or numbers. (The TS reads a view with no
-/// contact record at all as every empire met; a view from the core always carries the record.)
+/// contact record at all as every empire met; a view from the core always carries the record.) An online guest's view
+/// also marks the empires its host has not named.
 pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
-    view.unmet_team(team)
+    view.unmet_team(team) || view.players.iter().any(|p| p.unmet && p.team == team)
 }
 
 /// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
@@ -53,6 +54,9 @@ pub fn verb_for(name: &str, verb: &str) -> String {
 /// One empire's name (TS `empireOfPlayer`): its people, with the player's own name when another team plays the
 /// same people.
 pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
+    if p.unmet {
+        return crate::coalition::UNKNOWN_EMPIRE.into();
+    }
     let people = legatum_core::data::faction_name(p.faction);
     match twin_seat(view, p) {
         Some(seat) => format!("{people} · {seat}"),
@@ -63,10 +67,11 @@ pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
 /// The seat name that tells an empire from another team's of the same people ("AI 2"), or none when no other team
 /// plays it (TS `twinSeat`).
 pub fn twin_seat<'a>(view: &PlayerView, p: &'a PlayerPublic) -> Option<&'a str> {
-    let twin = view
-        .players
-        .iter()
-        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    let twin = p.twin
+        || view
+            .players
+            .iter()
+            .any(|o| o.id != p.id && o.team != p.team && !o.unmet && o.faction == p.faction);
     (twin && p.name != legatum_core::data::faction_name(p.faction)).then_some(p.name.as_str())
 }
 

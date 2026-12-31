@@ -49,6 +49,7 @@ pub fn head_name(view: &PlayerView, team: TeamId) -> String {
         .iter()
         .filter(|p| p.team == team)
         .map(|p| match twin_seat(view, p) {
+            _ if p.unmet => UNKNOWN_EMPIRE.into(),
             Some(seat) => format!("the {} · {seat}", people_name(p.faction)),
             None => format!("the {}", people_name(p.faction)),
         })

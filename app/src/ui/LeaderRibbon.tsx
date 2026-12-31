@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 import type { PlayerView } from '../types';
 import type { VpModel, VpRow } from '../vpModel';
-import { empireTitle } from '../empires';
+import { empireTitle, unnamedTeam } from '../empires';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
 import { TreatyEmblem } from './ringMedallion';
@@ -57,7 +57,7 @@ export function LeaderRibbon({
       continue;
     }
     const rel = row.isMine ? null : relationOf(row);
-    const unmet = row.unmet && !rel?.declared;
+    const unmet = row.unmet && (!rel?.declared || unnamedTeam(view, row.team));
     if (!observing && unmet && row.vp === 0 && !row.isMine) {
       unmetZeroRows.push(row);
     } else {
@@ -73,7 +73,7 @@ export function LeaderRibbon({
         {visibleRows.map((row) => {
           const s = teamStats(view, row);
           const rel = row.isMine ? null : relationOf(row);
-          const unmet = row.unmet && !rel?.declared;
+          const unmet = row.unmet && (!rel?.declared || unnamedTeam(view, row.team));
           const inspected = observing && observerPerspective !== 'god' && row.members.some((m) => m.id === observerPerspective);
           const strong = !observing && !row.isMine && !unmet && myArmy >= 0 && s.army > 0 && s.army >= myArmy * STRONG_ARMY_RATIO;
           const label = observing

@@ -19,11 +19,11 @@ export function isTeamAlive(view: Pick<PlayerView, 'players'>, team: TeamId): bo
   return view.players.some((p) => p.team === team && p.alive);
 }
 
-type Named = Pick<PlayerPublic, 'id' | 'name' | 'faction' | 'team'>;
+type Named = Pick<PlayerPublic, 'id' | 'name' | 'faction' | 'team' | 'unmet' | 'twin'>;
 
 /** The seat name that tells an empire from another team's of the same people ("AI 2"), or null when no other team plays it. */
 function twinSeat(p: Named, everyone: Named[]): string | null {
-  const twin = everyone.some((o) => o.id !== p.id && o.team !== p.team && o.faction === p.faction);
+  const twin = p.twin || everyone.some((o) => o.id !== p.id && o.team !== p.team && !o.unmet && o.faction === p.faction);
   return twin && p.name !== factionName(p.faction) ? p.name : null;
 }
 
@@ -38,19 +38,25 @@ const twinSuffix = (p: Named, everyone: Named[]): string => {
  * A two-empire team: "India & Byzantium".
  */
 export function empireNameOf(members: Named[], everyone: Named[] = members): string {
-  return members.map((p) => `${factionName(p.faction)}${twinSuffix(p, everyone)}`).join(' & ');
+  return members.map((p) => (p.unmet ? UNKNOWN_EMPIRE : `${factionName(p.faction)}${twinSuffix(p, everyone)}`)).join(' & ');
 }
 
 export function empireTitle(view: PlayerView, team: TeamId): string {
   return empireNameOf(empireMembers(view, team), view.players) || `Team ${team}`;
 }
 
+/** An online guest whose host has not said who this empire is. After you queue a War on it, it stays unknown until the host's answer names it. */
+export function unnamedTeam(view: Partial<Pick<PlayerView, 'players'>>, team: TeamId): boolean {
+  return !!view.players?.some((p) => p.unmet && p.team === team);
+}
+
 /**
  * A rival team this seat has not met: every screen hides who it is and shows only its VP (the race stays public).
  * A War, Alliance, or active Peace truce names the empire even before map contact. A save from before first contact has no record and treats every empire as met.
  */
-export function unmetTeam(view: Pick<PlayerView, 'team' | 'diplomacy'>, team: TeamId): boolean {
+export function unmetTeam(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'players'>>, team: TeamId): boolean {
   if (team === view.team) return false;
+  if (unnamedTeam(view, team)) return true;
   const met = view.diplomacy?.met;
   if (!met || met.includes(team)) return false;
   return !view.diplomacy.relations.some(
@@ -70,9 +76,11 @@ export function unmetPlayer(view: Pick<PlayerView, 'team' | 'diplomacy' | 'playe
   return !!p && unmetTeam(view, p.team);
 }
 
-/** True while the seat has met no empire of this people, though one plays. */
+/** True while the seat has met no empire of this people, though one plays (or may play: an online guest is not told). */
 export function unmetFaction(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, faction: Faction): boolean {
-  const theirs = view.players.filter((p) => p.faction === faction);
+  const theirs = view.players.filter((p) => !p.unmet && p.faction === faction);
+  // An online guest is not told which peoples the empires it has not met play.
+  if (!theirs.length) return view.players.some((p) => p.unmet);
   return theirs.length > 0 && theirs.every((p) => unmetTeam(view, p.team));
 }
 
@@ -285,7 +293,7 @@ export const PEOPLE_NAME: Record<Faction, string> = {
 
 /** A people's plural name in a headline, such as "the Swiss and the Indians"; "the Swiss · AI 2" when another team plays them too. */
 export function empireHeadName(view: PlayerView, team: TeamId): string {
-  const names = empireMembers(view, team).map((p) => `the ${PEOPLE_NAME[p.faction]}${twinSuffix(p, view.players)}`);
+  const names = empireMembers(view, team).map((p) => (p.unmet ? UNKNOWN_EMPIRE : `the ${PEOPLE_NAME[p.faction]}${twinSuffix(p, view.players)}`));
   return names.length ? names.join(' and ') : `Team ${team}`;
 }
 

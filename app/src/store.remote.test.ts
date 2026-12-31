@@ -6,6 +6,9 @@ import { FixtureClient } from './test/fixtureEngine';
 import { FakeSocket } from './test/fakeSocket';
 import type { PlayerView } from './types';
 import { clearUnitOrder, setUnitOrder } from './orders';
+import { empireTitle } from './empires';
+import { answerDecision, undoNotice } from './notice';
+import { withThe } from './resources';
 
 class Socket extends FakeSocket {
   static instances: Socket[] = [];
@@ -202,6 +205,22 @@ it("keeps my order errors and Ready when a teammate's diplomacy sends a same-tur
   socket.push({ type: 'view', view: { ...view } });
   expect(useGame.getState().ready).toEqual([true]);
   expect(useGame.getState().errors).toEqual([[{ index: 0, message: 'bad order' }]]);
+});
+
+it('names the empire in the notice of a queued War once the host does, and keeps its Undo', () => {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const socket = joinReadyWithRejectedOrder();
+  // What a guest is sent of an empire it has not met.
+  const unmet = { ...view, players: view.players.map((p) => (p === rival ? { ...p, name: '', faction: 'India' as const, unmet: true } : p)) };
+  socket.push({ type: 'view', view: unmet });
+  expect(answerDecision(() => `War declared on ${withThe(empireTitle(unmet, rival.team))}`, () => [{ type: 'DeclareWar', against: rival.team }], undefined, undefined, rival.team)).toBe(true);
+  expect(useGame.getState().notice!.text).toBe('War declared on an unknown empire');
+  const { orders } = useGame.getState();
+  socket.push({ type: 'view', view });
+  expect(useGame.getState().notice!.text).toBe(`War declared on ${withThe(empireTitle(view, rival.team))}`);
+  expect(useGame.getState().orders).toBe(orders);
+  undoNotice();
+  expect(useGame.getState().orders[0]!.some((o) => o.type === 'DeclareWar')).toBe(false);
 });
 
 it.each([['host', true], ['guest', false]] as const)('opens the report on the %s when the game is ended, even after an earlier win was put away', (_who, isLocal) => {

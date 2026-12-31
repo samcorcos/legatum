@@ -1,4 +1,4 @@
-import type { Faction } from './types';
+import type { Faction, PlayerPublic } from './types';
 
 /**
  * Each faction keeps one colour in every game (the way Civ gives each leader a preferred colour):
@@ -38,15 +38,21 @@ export function colorFactions(factions: readonly Faction[]): Faction[] {
   });
 }
 
+/** `colorFactions` for a view's players. An online guest is told the colours: it does not know every people that plays. */
+export function colorsOf(players: readonly Pick<PlayerPublic, 'faction' | 'wears'>[]): Faction[] {
+  const own = colorFactions(players.map((p) => p.faction));
+  return players.map((p, i) => p.wears ?? own[i]!);
+}
+
 let seatFactions: Faction[] = [];
 let hiddenSeats: ReadonlySet<number> = new Set();
 
 /**
  * The game on screen: which faction's colour each player id wears (see colorFactions). Set by the store whenever a game's players are known.
- * `hidden`: the empires this seat has not met (`unmetSeats`). They wear no colour, so every surface paints them grey.
+ * `hidden`: the empires this seat has not met (`unmetSeats`). They wear no colour, so every surface paints them grey. `worn`: the colours, when the host sent them (`colorsOf`).
  */
-export function setSeatFactions(factions: readonly Faction[], hidden: ReadonlySet<number> = new Set()) {
-  seatFactions = colorFactions(factions);
+export function setSeatFactions(factions: readonly Faction[], hidden: ReadonlySet<number> = new Set(), worn: Faction[] = colorFactions(factions)) {
+  seatFactions = worn;
   hiddenSeats = hidden;
 }
 

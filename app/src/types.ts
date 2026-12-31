@@ -755,6 +755,12 @@ export interface PlayerPublic {
   id: PlayerId;
   name: string;
   faction: Faction;
+  /** The host has not told this guest who the empire is: the name is empty, and the people and most numbers are placeholders (core `view::guest`). */
+  unmet?: boolean;
+  /** Sent only to a guest who has not met everyone: another team plays the same people, met or not (`twinSeat`). */
+  twin?: boolean;
+  /** Sent with `twin`: whose colour the empire wears (`colorsOf`). */
+  wears?: Faction;
   /** Public game setup; an omitted difficulty means Normal in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;

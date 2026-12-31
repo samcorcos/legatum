@@ -34,11 +34,15 @@ pub fn empire_of_player(view: &PlayerView, id: legatum_core::PlayerId) -> String
     let Some(p) = view.players.iter().find(|p| p.id == id) else {
         return format!("Empire {}", id.0 as u32 + 1);
     };
+    if p.unmet {
+        return crate::coalition::UNKNOWN_EMPIRE.into();
+    }
     let faction = legatum_core::data::faction_name(p.faction);
-    let twin = view
-        .players
-        .iter()
-        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    let twin = p.twin
+        || view
+            .players
+            .iter()
+            .any(|o| o.id != p.id && o.team != p.team && !o.unmet && o.faction == p.faction);
     if twin && p.name != faction {
         format!("{faction} · {}", p.name)
     } else {

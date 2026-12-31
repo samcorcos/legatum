@@ -145,6 +145,11 @@ pub struct PostGamePlayer {
     pub faction: Faction,
     pub team: TeamId,
     pub alive: bool,
+    /// `PlayerPublic::twin` and `unmet`, for the charts of an online guest during play.
+    #[serde(default)]
+    pub twin: bool,
+    #[serde(default)]
+    pub unmet: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -186,6 +191,8 @@ struct PlayerRef<'a> {
     faction: Faction,
     team: TeamId,
     alive: bool,
+    twin: bool,
+    unmet: bool,
 }
 
 struct EmpireSeriesRef<'a> {
@@ -256,6 +263,8 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
+                    twin: p.twin,
+                    unmet: p.unmet,
                 })
                 .collect(),
             standings: view
@@ -284,6 +293,8 @@ impl<'a> InputRef<'a> {
                     faction: p.faction,
                     team: p.team,
                     alive: p.alive,
+                    twin: p.twin,
+                    unmet: p.unmet,
                 })
                 .collect(),
             standings: input
@@ -299,10 +310,9 @@ impl<'a> InputRef<'a> {
 
     fn player_name(&self, p: &PlayerRef<'a>) -> String {
         let people = legatum_core::data::faction_name(p.faction);
-        let twin = self
-            .players
-            .iter()
-            .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+        let same =
+            |o: &PlayerRef| o.id != p.id && o.team != p.team && !o.unmet && o.faction == p.faction;
+        let twin = p.twin || self.players.iter().any(same);
         if twin && p.name != people {
             format!("{people} · {}", p.name)
         } else {
@@ -387,6 +397,8 @@ pub fn game_report_from_state(
                 faction: p.faction,
                 team: p.team,
                 alive: p.alive,
+                twin: false,
+                unmet: false,
             })
             .collect(),
         standings: state

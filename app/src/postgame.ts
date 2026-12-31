@@ -166,6 +166,8 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
           faction: p.faction,
           team: p.team,
           alive: p.alive,
+          twin: p.twin,
+          unmet: p.unmet,
         })),
         standings: (view.standings ?? []).map((s) => ({ members: s.members, target: s.target })),
         history: {

@@ -27,6 +27,9 @@ describe('the price', () => {
   });
   it('names players by their empire, never their seat', () => {
     expect(renameSeats(view(0), 'You are at War with AI 2')).toBe('You are at War with Sparta');
+    // A guest is not sent the names of empires it has not met.
+    const unnamed = { players: [...view(0).players, { ...view(0).players[0], id: 9, name: '' }] };
+    expect(renameSeats(unnamed, 'Needs 100 Gold: you have 40')).toBe('Needs 100 Gold: you have 40');
     expect(renameSeats(view(0), 'War between AI 1 and AI 2')).toBe('War between Byzantium and Sparta');
   });
   it('queues one purchase per turn, decodes it from storage and counts its Gold as promised', () => {

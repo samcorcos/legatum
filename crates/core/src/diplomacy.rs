@@ -556,6 +556,16 @@ impl DiplomacyState {
                 .is_none_or(|c| c.contains(&pair(a, b)))
     }
 
+    /// Whether `team`'s screens hide who `other` is: no contact, and no War, Alliance or Peace truce with it
+    /// (`PlayerView::unmet_team`).
+    pub fn unmet(&self, team: TeamId, other: TeamId) -> bool {
+        !self.met(team, other)
+            && !self.relation(team, other).is_some_and(|r| {
+                matches!(r.state, RelationState::War | RelationState::Alliance)
+                    || r.guarantee_until > 0
+            })
+    }
+
     /// Whether `a` and `b` have Open Borders (deals, rules 61).
     pub fn borders_open(&self, a: TeamId, b: TeamId) -> bool {
         a != b && self.open_borders.contains(&pair(a, b))

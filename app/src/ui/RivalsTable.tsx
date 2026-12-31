@@ -2,7 +2,7 @@ import { Fragment, type ReactNode } from 'react';
 import { possessiveName } from '../plural';
 import type { PlayerView } from '../types';
 import { unmetFolds, type VpModel, type VpRow } from '../vpModel';
-import { empireOfPlayer, empireTitle } from '../empires';
+import { empireOfPlayer, empireTitle, unnamedTeam } from '../empires';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { PortraitRoundel } from './premium';
 import { TreatyEmblem } from './ringMedallion';
@@ -89,7 +89,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         const s = teamStats(view, row);
         const rel = row.isMine ? null : relationOf(row);
         // A War names the enemy even before contact (`unmetTeam`), and so does your own declaration queued this turn.
-        const unmet = row.unmet && !rel?.declared;
+        const unmet = row.unmet && (!rel?.declared || unnamedTeam(view, row.team));
         const inspected = observing && observerPerspective !== 'god' && row.members.some((m) => m.id === observerPerspective);
         const strong = !observing && !row.isMine && !unmet && myArmy >= 0 && s.army > 0 && s.army >= myArmy * STRONG_ARMY_RATIO;
         const label = observing

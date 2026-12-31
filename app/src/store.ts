@@ -83,8 +83,9 @@ import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
-import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
-import { setSeatFactions } from './theme';
+import { declaredWarTeams, empireTitle, UNKNOWN_EMPIRE, unmetSeats, unnamedTeam, withDeclaredWars } from './empires';
+import { withThe } from './resources';
+import { colorsOf, setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
 import { rustMapFlag } from './rustmap/flag';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
@@ -2148,7 +2149,13 @@ export const useGame = create<State>((set, get) => {
           const airHeld = get().airHeld;
           const hold = airHeld[view.me];
           const localRests = hold?.healing?.filter((id) => view.aircraft?.some((a) => a.id === id && !isFighter(a.kind))) ?? [];
+          // The same list, when it says the same: an Undo and the move-on after an order look for it.
+          const same = !rejoined && JSON.stringify(get().orders) === JSON.stringify(orders);
+          // The host names an empire once a War on it is queued, so the notice of that War can too.
+          const notice = get().notice, at = notice?.declaredWarTeam;
+          const named = notice && at !== undefined && old && unnamedTeam(old, at) && !unnamedTeam(view, at);
           set({
+            ...(named ? { notice: { ...notice, text: notice.text.replace(UNKNOWN_EMPIRE, withThe(empireTitle(view, at))) } } : {}),
             ...(rejoined ? { airHeld: { ...airHeld, [view.me]: {
               ...hold, turn: hold?.turn ?? view.turn,
               planes: (hold?.planes ?? []).filter((id) => !healing.includes(id)),
@@ -2159,7 +2166,7 @@ export const useGame = create<State>((set, get) => {
             // What one seat saw of the turn does not play on in another's view.
             ...((nextSpectator.perspective !== prevSpec.perspective || nextSpectator.watching !== prevSpec.watching) && { anim: null }),
             views: next,
-            orders,
+            ...(same ? {} : { orders }),
             errors: [rc.validate(seatPlayer, submitted)],
             ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
             ...(ended ? { ...resetTransientOverlays(), ...emptySeats(1), outcomeDismissed: false, outcomeStage: 'report' as const } : {}),
@@ -3756,7 +3763,7 @@ useGame.subscribe((state, previous) => {
   const orders = state.orders[state.seat];
   const errors = state.errors[state.seat];
   if (view?.players && (state.views !== previous.views || state.seat !== previous.seat || orders !== previous.orders[previous.seat] || errors !== previous.errors[previous.seat])) {
-    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(withDeclaredWars(view, orders, errors)));
+    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(withDeclaredWars(view, orders, errors)), colorsOf(view.players));
   }
   const n = state.notice;
   if (n?.declaredWarTeam !== undefined && state.errors !== previous.errors) {

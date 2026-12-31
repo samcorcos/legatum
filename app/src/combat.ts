@@ -189,7 +189,9 @@ export function cityStrengthParts(view: Pick<PlayerView, 'players' | 'team' | 'd
   const b: Breakdown = projection({ op: 'cityDefense', faction: owner?.faction ?? 'India', population: city.population, tier, covered: 0, hp: city.hp, era: (owner?.era ?? 1) - 1, rules: view.rule_experiments ?? {} });
   const ownWalls = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
   const word = (label: string) => CITY_STRENGTH_LABEL[label]?.(city) ?? (label === ownWalls && !factionIfMet(view, city.owner) ? 'Walls' : label);
-  return { ...b, parts: b.parts.map(([label, n]) => [word(label), n]) };
+  // An online guest is not told an unmet empire's people, so its people's Walls are the rest of the strength the host sent.
+  const rest = owner?.unmet ? city.strength - b.total : 0;
+  return { ...b, total: b.total + rest, parts: b.parts.map(([label, n]) => [word(label), label === ownWalls ? n + rest : n]) };
 }
 
 /**

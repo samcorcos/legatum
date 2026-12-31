@@ -17,6 +17,9 @@ use std::sync::Arc;
 
 #[cfg(test)]
 mod forecast_tests;
+pub mod guest;
+#[cfg(test)]
+mod guest_tests;
 pub mod unmet;
 #[cfg(test)]
 mod unmet_tests;
@@ -1566,10 +1569,17 @@ pub struct PlayerPublic {
     /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wild_called_turn: Option<u32>,
-    /// Only in a view a brain plans from: this seat has not met the empire, so only its VP, seat and
-    /// life are real. Its people is a placeholder and its numbers are guesses (`unmet::hide_unmet`).
+    /// This seat has not met the empire, so its people is a placeholder. Set in a view a brain plans from, where the
+    /// numbers are guesses (`unmet::hide_unmet`), and in one sent to an online guest (`guest::hide_unmet_for_guest`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unmet: bool,
+    /// Only for an empire named in the view of an online guest who has not met every empire, who cannot work these out
+    /// (`guest::hide_unmet_for_guest`): another team plays the same people, so its name carries its seat's.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub twin: bool,
+    /// With `twin`: the people whose colour it wears (`data::colors_worn`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wears: Option<Faction>,
 }
 
 fn capital_stands_default() -> bool {
@@ -2988,6 +2998,8 @@ pub fn public_view(state: &GameState) -> PublicView {
                 decadence_percent: scoring::decadence_percent(state, p.id),
                 wild_called_turn: p.wild_called_turn,
                 unmet: false,
+                twin: false,
+                wears: None,
             }
         })
         .collect();
@@ -3084,6 +3096,8 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     decadence_percent: 0,
                     wild_called_turn: p.wild_called_turn,
                     unmet: false,
+                    twin: false,
+                    wears: None,
                 }
             })
             .collect(),
