@@ -40,6 +40,8 @@
 - Goods an empire receives and sells on in the same turn don't count against what it owes: its own stock from before still pays. Goods it buys that turn keep their room in the store ahead of a payment.
 - The AI weighs a payment by what it would use the goods for, not by the market's price. That price holds for one turn's trade, and a payment can run for 30.
 
+**Reading their offer.** [An incoming offer shows only its own terms](31-offer-shows-only-its-terms.md) (#4611) applies here too. Before **Change terms**, each occupied city shows its outcome as text ("Comes home", "They keep it") and only the payment they ask for is listed. The switches, the resources to choose from and the free cities you could ask for appear after it. Decided by the agents while merging the two.
+
 **When Constantinople falls** ([decision](30-constantinople-is-no-free-lunch.md)), which landed while this was being built. Decided by the agents, to keep its rule that the fall costs what a Peace would:
 
 - Constantinople brings 8 points and each other Byzantine city an army keeps brings 4. The line is 12 and points last 20 turns, as after a Peace. Towns that turn barbarian bring none.

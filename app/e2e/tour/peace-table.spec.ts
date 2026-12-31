@@ -33,8 +33,8 @@ async function coal(t: Awaited<ReturnType<typeof table>>, amount = 4) {
   await expect(t.id('lock-resource')).toHaveAttribute('aria-pressed', 'true');
 }
 /** The rows and both bottom parts stay whole on the screen; only the cities may scroll. */
-async function whole(page: Page) {
-  for (const part of ['.pt-pay >> nth=0', '.pt-pay >> nth=1', '.pt-pick', '.pt-note', '.pt-risk', '.pt-foot']) await expect(page.locator('dialog.nt').locator(part)).toBeInViewport({ ratio: 1 });
+async function whole(page: Page, /** Their offer, before Change terms: no resource to choose. */ read = false) {
+  for (const part of ['.pt-pay >> nth=0', '.pt-pay >> nth=1', ...(read ? [] : ['.pt-pick']), '.pt-note', '.pt-risk', '.pt-foot']) await expect(page.locator('dialog.nt').locator(part)).toBeInViewport({ ratio: 1 });
   expect(await page.locator('.pt-terms').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
 }
 /** The winner's demands, waiting on the loser's table: one city, 180 Gold and 4 Coal a turn. */
@@ -132,7 +132,7 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
   test('the loser reads an offer, and changes it', async ({ page }) => {
     const t = await table(page, { seat: 'loser', edit: demands }, { mode: 'offer', id: 901 });
     await expect(t.id('answer-accept')).toBeEnabled();
-    await whole(page);
+    await whole(page, true);
     await expect(t.at.locator('.pt-terms :is(button, input)')).toHaveCount(0);
     await shot(page, size, '07-loser-reads-offer');
     await t.id('answer-change').click();
