@@ -755,6 +755,7 @@ describe('event formatting', () => {
 });
 
 it('reports research advancement and a finished queue as the next decision', () => {
+  expect(formatEvent({ type: 'RecursiveAiAgain', player: 0, percent: 20 }, ctx).text).toContain('researched Recursive AI again: cities now make 20% more Production');
   expect(formatEvent({ type: 'ResearchQueueAdvanced', player: 0, next: 'Writing' }, ctx).text).toBe('Next research: Writing');
   expect(formatEvent({ type: 'ResearchQueueAdvanced', player: 0, next: null }, ctx).text).toBe('Research queue finished: choose next');
 });

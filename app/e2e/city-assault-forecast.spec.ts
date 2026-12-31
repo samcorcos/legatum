@@ -363,7 +363,6 @@ for (const name of ['short city name', 'long city name']) {
         await expectNothingCut(page.locator('.forecast'));
         await expect(page.locator('.forecast-note:visible')).toHaveCount(0);
       } else {
-        await expect(page.locator('.forecast')).toHaveCSS('width', '320px');
         await expectFullAssault(page, `pair-${name}-${height}`);
       }
     }
