@@ -4,6 +4,7 @@
 //     split large texts into chunks, push the status and lobby row, keep the tunnel alive and reconnect;
 //   - the host's own UI: an in-tab socket and status/admin calls, so RemoteClient and the staging room work
 //     unchanged, as the one `local` (host) connection.
+import type { EndTurnAsyncOptions } from '../client';
 import type { FetchLike, ServerStatus, SocketLike } from '../remote';
 import { type Frame, CHUNK_BYTES, KIND_BYE, KIND_CLOSE, KIND_DATA, KIND_OPEN, KIND_PING, KIND_STATUS, KIND_SUMMARY, chunkText, decodeFrame, encodeFrame, frameText } from './tunnel';
 
@@ -31,10 +32,16 @@ export interface HostEngine {
   /** Plan one more AI seat ahead of turn resolution; returns how many AI seats remain. */
   plan_ahead?(): number;
   take_recordings(): string;
+  /** The turn that resolved since the last call, once. */
+  take_resolved_turn?(): number | undefined;
+  record_turn_time?(turn: number, endedAt: string, activeSeconds: number, era: number, sessionId: string, workloadJson?: string): void;
   /** As take_recordings, with every seat under its default name: what a build that uploads games keeps and sends. */
   take_public_recordings?(): string;
   free?(): void;
 }
+
+/** The host's own play time and counts for one turn, added to the game's record in this tab. */
+export type TurnTime = NonNullable<EndTurnAsyncOptions['turnTime']>;
 
 export interface RoomAnnounce {
   name: string;
@@ -83,6 +90,8 @@ export interface HostOptions {
   onSave?: (save: string) => void;
   /** A game history to keep in the archive. */
   onRecording?: (json: string) => void;
+  /** A turn resolved. Asked before the host's own UI hears of it, so its counts are still that turn's. */
+  turnTime?: (turn: number) => TurnTime | null;
   /** Hand over histories with every seat under its default name (a build that uploads games). */
   publicRecordings?: boolean;
   /** The tunnel's state, and the room it serves (it changes only if the relay forgot the room). */
@@ -458,6 +467,7 @@ export class BrowserHost {
       }
     }
     if (this.stopped) return;
+    this.recordTurnTime();
     const save = this.engine.take_save();
     if (save !== undefined && save !== null) {
       this.options.onSave?.(save);
@@ -471,6 +481,17 @@ export class BrowserHost {
       if (this.stopped) return;
     }
     this.push();
+  }
+
+  private recordTurnTime() {
+    const turn = this.engine.take_resolved_turn?.();
+    if (turn === undefined) return;
+    try {
+      const t = this.options.turnTime?.(turn);
+      if (t) this.engine.record_turn_time?.(t.turn, t.endedAt, t.activeSeconds, t.era, t.sessionId, t.workloadJson);
+    } catch (e) {
+      console.error('legatum: turn play time was not recorded', e);
+    }
   }
 
   private push(force = false) {

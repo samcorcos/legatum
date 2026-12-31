@@ -46,7 +46,8 @@ UNLIKELY = [
 # (paths, why no Rust test can notice a change there).
 NOT_RUST = [
     (r"(docs|plans|\.claude)/.+\.md|[^/]+\.md", "notes, which skip every test when they change alone"),
-    (r"app/(src|e2e|e2e-hosted)/.+\.(ts|tsx|css)", "the app's own code; Rust tests read only its JSON files, saves and pictures"),
+    (r"app/(src|e2e|e2e-hosted)/(?!map/mapSurface\.ts$).+\.(ts|tsx|css)",
+     "the app's own code; Rust tests read only its JSON files, saves and pictures, and one number in mapSurface.ts"),
 ]
 FILE_MODES = {"000000", "100644", "100755"}  # Absent, plain or executable: not a symlink or a submodule.
 

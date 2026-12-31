@@ -297,6 +297,7 @@ fn building_upgrade_quotes_match_paid_completion() {
 fn research_quotes_diffusion_at_its_cap_and_completes_with_the_leftover_science() {
     let mut s = fixture(&[0, 1, 2, 3, 4, 5, 6]);
     crate::rules::test_support::know_eras_before(&mut s, P, 1);
+    crate::rules::test_support::join_by_road(&mut s);
     // Five other empires knowing Philosophy reaches the 50% cap; a sixth adds nothing.
     let base = data::tech_stats(s.setup.rule_experiments, TechId::Philosophy).cost;
     for n in 1..=6u8 {
@@ -310,7 +311,7 @@ fn research_quotes_diffusion_at_its_cap_and_completes_with_the_leftover_science(
     assert_eq!(quote.total, base / 2); // maximum diffusion
     s.player_mut(P).science_stored = quote.total + 17;
     s.player_mut(P).researching = Some(TechId::Philosophy);
-    cities::process_research(&mut s, &mut Vec::new());
+    crate::rules::test_support::process_research(&mut s, &mut Vec::new());
     assert!(s.player(P).techs.contains(&TechId::Philosophy));
     assert_eq!(s.player(P).science_stored, 17);
     assert!(!s.player(P).techs.contains(&TechId::IronWorking));

@@ -216,7 +216,9 @@ fn what_comes_with_a_pack_that_is_still_loading_has_its_dust_once_it_is_here() {
                 look(&gpu, board, 1.25, seconds);
                 board.rising()
             };
-            assert!(!frame(&mut board, 5.));
+            // An Ancient town has a finer copy, whose shaders come next, one a picture.
+            let still = (0..4).find(|_| !frame(&mut board, 5.));
+            assert!(still.is_some(), "{k}");
             change(&mut board, k, true);
             assert!(!frame(&mut board, 6.), "{k}: its pack is not here");
             let wanted = board.packs_wanted();

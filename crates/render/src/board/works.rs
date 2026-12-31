@@ -135,19 +135,20 @@ pub const TOWN: f32 = 2. * (super::towns::MOST + 5.);
 pub const YARDS: usize = WORN.len();
 
 /// The map of one yard: how far off each place lies from what stands there, how dark its earth is, and how far off the line of
-/// a town's Walls lies.
+/// a town's Walls lies, and last how much of it is paved.
 pub fn yard(
     round: f32,
     dark: u8,
     far: impl Fn([f32; 2]) -> f32,
     walls: impl Fn([f32; 2]) -> f32,
+    paved: impl Fn([f32; 2]) -> f32,
 ) -> Vec<[u8; 4]> {
     let at = |k: u32| ((k as f32 + 0.5) / YARD as f32 - 0.5) * round;
     (0..YARD * YARD)
         .map(|k| {
             let place = [at(k % YARD), at(k / YARD)];
             let [far, walls] = [(far(place) + 2.) * 14., walls(place).abs() * 25.];
-            [far as u8, dark, walls as u8, 0]
+            [far as u8, dark, walls as u8, (255. * paved(place)) as u8]
         })
         .collect()
 }
@@ -288,7 +289,7 @@ impl Feet {
                     _ => self.distance((model, 0., [0.; 2]), [x, y]),
                 }
             };
-            yard(ROUND, dark, far, |_| f32::MAX)
+            yard(ROUND, dark, far, |_| f32::MAX, |_| 0.)
         };
         WORN.into_iter().flat_map(map).collect()
     }

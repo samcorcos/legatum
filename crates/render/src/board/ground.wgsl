@@ -247,6 +247,9 @@ fn stones(p: vec2f, scale: f32) -> vec3f {
     var out = vec3(0.);
     for (var k = 0; k < 9; k++) {
         let cell = vec2i(floor(p/1.5))+vec2(k%3-1,k/3-1);
+        // The largest is .47 wide.
+        let gap = max(vec2f(cell)*1.5-p,p-vec2f(cell+1)*1.5);
+        if max(gap.x,1.25*gap.y) > .48+soft { continue; }
         let r = toss(cell,61u);
         if r.z > .42 { continue; }
         let off = (p-(vec2f(cell)+r.xy)*1.5)*vec2(1.,1.25);
@@ -255,6 +258,22 @@ fn stones(p: vec2f, scale: f32) -> vec3f {
         if cover > out.x { out = vec3(cover,dot(off,board.sun.xy)/size,r.w); }
     }
     return vec3(out.x*smoothstep(3.,7.,scale),out.yz);
+}
+// Paving in uneven rows: how much of a stone covers this place, and its shade.
+fn slabs(p: vec2f, scale: f32) -> vec2f {
+    let q = (p+.5*vec2(grain(p,.3,99.),grain(p+31.,.3,99.)))/vec2(.5,.36);
+    let row = floor(q.y);
+    let x = q.x+7.*toss(vec2(i32(row),0),83u).x;
+    var stone = vec2i(i32(floor(x)),i32(row));
+    // Every joint lies a little to one side of its place.
+    var start = f32(stone.x)+.3*toss(stone,84u).x;
+    if x < start { stone.x -= 1; start = f32(stone.x)+.3*toss(stone,84u).x; }
+    let to = f32(stone.x)+1.+.3*toss(stone+vec2(1,0),84u).x;
+    let side = min(x-start,to-x)*.5;
+    let end = min(fract(q.y),1.-fract(q.y))*.36;
+    // Its corners are worn round.
+    let in_ = max(0.,.08-length(max(vec2f(.08)-vec2(side,end),vec2f(0.))));
+    return vec2(smoothstep(0.,.07+.3/scale,in_),toss(stone,85u).z);
 }
 // A road's course at a place: how far off its middle runs, how near ways meet, half its width, and how much of it is left
 // where it leads no further. `rough` makes that end uneven.
@@ -390,21 +409,66 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec3f {
     return c*c;
 }
 // The ground of a town: beaten earth round the houses and along the lanes between them, or paving in later ages. It has no
-// edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks.
-fn settled(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32) -> vec3f {
-    let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+yard-1u,0.).xy;
-    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
-    let rough = 2.6*grain(p,.11,scale)+1.7*grain(p,.4,scale)+.8*grain(p,1.3,scale)+.9*grass.shade*grass.cover;
+// edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks. `near_` is 1 for its look from close
+// by, where the houses have yards and awnings between them (close.rs): it is trodden bare there, and shows more of its stones.
+// The last value is how far it covers the ground.
+fn beaten(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32, near_: f32) -> vec4f {
+    let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+yard-1u,0.);
+    // The kept paint is seen a little blurred, and this never is: its finest strokes need more pixels before they show.
+    let calm = scale*mix(1.,.45,near_);
+    let loose = 2.6*grain(p,.11,scale)+1.7*grain(p,.4,scale)+.8*grain(p,1.3,calm);
     let far = own.x*18.214-2.;
-    let trodden = 1.-smoothstep(-.6,3.4,far+1.5*rough);
+    // Whatever the grass does, nobody has walked here.
+    if far+mix(1.5,1.1,near_)*(loose-.91)-1.5*near_ > 3.41 { return vec4(0.); }
+    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
+    let rough = loose+.9*grass.shade*grass.cover;
+    let trodden = 1.-smoothstep(-.6,3.4,far+mix(1.5,1.1,near_)*rough-1.5*near_);
     var earth = mix(vec3(198.,186.,158.),vec3(150.,126.,94.),smoothstep(.2,.68,own.y))/255.;
     earth = mix(earth,vec3(150.,147.,139.)/255.,smoothstep(.86,.95,own.y));
     // It takes on a little of the land it lies on, so that a town in the desert is sandy and one in the snow is pale.
     earth = mix(earth,sqrt(ground),.22);
     let stone = stones(p,scale);
-    earth *= 1.+.17*grain(p,.3,scale)+.15*grain(p,1.6,scale)+.07*grass.shade*grass.cover;
-    earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),.6*stone.x);
-    return mix(ground*(1.-.16*trodden*(1.-trodden)*4.),pow(earth,vec3(2.2)),.9*trodden);
+    earth *= 1.+.17*grain(p,.3,scale)+.15*grain(p,1.6,calm)+.07*grass.shade*grass.cover;
+    earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),mix(.6,.85,near_)*stone.x);
+    if near_ > 0. {
+        // The open ways are paved (`Plan::paved`), worn bare in places. It shows once a stone is a few pixels wide.
+        let worn_ = smoothstep(-.35,.25,grain(p,.19,scale)+.5*grain(p,.7,scale)+.1);
+        let paved = own.w*worn_*smoothstep(4.,8.,scale);
+        if paved > 0. {
+            let slab = slabs(p,scale);
+            earth *= mix(1.,mix(.88,mix(1.,1.08,slab.y),slab.x),paved);
+        }
+        // It is browner than the ground that shows from further off, so that pale walls and awnings stand out from it, but lighter
+        // than that alone would make it: much more stands here by now, and throws a shadow.
+        earth = 1.12*pow(earth,vec3(1.5));
+    }
+    return vec4(pow(earth,vec3(2.2)),trodden);
+}
+fn settled(ground: vec3f, p: vec2f, at: vec2f, yard: u32, scale: f32) -> vec3f {
+    let own = beaten(ground,p,at,yard,scale,0.);
+    return mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.9*own.a);
+}
+// How near a place is, as `close.rs` counts it for the houses, and between which two the ground of a town turns to its look from
+// close by. It is laid over the kept paint anew in every frame, since that is painted once for a whole range of zooms: the
+// change would come at one blow, and show at play zoom too.
+const NEAR = vec2f(1.6,2.8);
+fn nearness(p: vec3f) -> f32 {
+    let pixels = board.reach.w/distance(board.eye,p);
+    return min(min(pixels/board.near.y,pixels*(1.6/1.8)),board.near.x);
+}
+// `paint`, the square root of a colour as it is kept, with that look on it. Roads, water and its banks keep their own. Where a
+// large town goes on into the next hex the look has worn off.
+fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, road: Course, edge: f32, scale: f32, near_: f32) -> vec3f {
+    var share = near_*(1.-smoothstep(27.,31.,edge))*(1.-smoothstep(0.,.05,paint.a));
+    share *= 1.-road.on*(1.-smoothstep(road.half_+.8,road.half_+3.4,road.way));
+    let here = shore_at(p);
+    share *= smoothstep(1.,4.,here.inland);
+    if here.half_width > 0. { share *= smoothstep(1.,3.5,from_river(here,half_river(here))); }
+    if share <= 0. { return paint.rgb; }
+    let own = beaten(paint.rgb*paint.rgb,p,at,hex.w>>8u,scale,1.);
+    // It goes out of sight with the land round it.
+    let earth = remembered(own.rgb,p,in_sight(p),0.,scale);
+    return mix(paint.rgb,sqrt(earth),.97*share*own.a);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
     let e = 1./(scale*vec2f(textureDimensions(lay)));
@@ -815,6 +879,16 @@ fn in_sight(p: vec2f) -> vec2f {
     return vec2(smoothstep(.2,.8,part+drift*part*(1.-part)),1.-known/all);
 }
 
+// A colour as it shows with so much of the land round it in sight (`in_sight`), `sea` how much of it is water.
+fn remembered(known: vec3f, p: vec2f, sight: vec2f, sea: f32, scale: f32) -> vec3f {
+    let past = washed(known);
+    // The strokes stand at their full strength as soon as the wash is half in, so that it reads at once. They are stronger where
+    // they are hard to see: on pale sand and snow, and on the sea beside the fog.
+    let pale = smoothstep(.72,.84,dot(sqrt(past),vec3(.3,.59,.11)));
+    let stroke = .26+.12*max(pale,sea*smoothstep(0.,.12,sight.y));
+    return mix(past,known,sight.x)*(1.-stroke*hatched(p,scale)*smoothstep(.15,.5,1.-sight.x));
+}
+
 // The board's paint at one place, as the square root of its colour, then how much of it is water. `sways` is how much of a gust it
 // shows (crops.wgsl).
 struct Painted { paint: vec4f, sways: f32 }
@@ -891,12 +965,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     let known = max(base,vec3(.0005));
-    let past = washed(known);
-    // The strokes stand at their full strength as soon as the wash is half in, so that it reads at once. They are stronger where
-    // they are hard to see: on pale sand and snow, and on the sea beside the fog.
-    let pale = smoothstep(.72,.84,dot(sqrt(past),vec3(.3,.59,.11)));
-    let stroke = .26+.12*max(pale,sea*smoothstep(0.,.12,sight.y));
-    let land = mix(past,known,sight.x)*(1.-stroke*hatched(p,scale)*smoothstep(.15,.5,1.-sight.x));
+    let land = remembered(known,p,sight,sea,scale);
     // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
     // own ground.
     let paint = vec4(sqrt(land),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
@@ -1033,12 +1102,29 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
         let rise = select(0.,smoothstep(5.,13.,v.at.z),wonder_of(own.hex) == FUJI);
         mark *= 1.-max(stony(p,lie.w,zoom),rise)*(1.-smoothstep(.5,.85,mark.a));
     }
+    let at = p-middle(own.at);
+    var near_ = 0.;
+    if board.near.x > NEAR.x && (own.hex.w&TOWN) != 0u && own.hex.w>>8u != 0u && (own.hex.x&BURNT) == 0u {
+        near_ = smoothstep(NEAR.x,NEAR.y,nearness(vec3(p,v.at.z)));
+    }
+    // Where no road runs, one is far away.
+    var road = Course(1e3,0.,1.,1.);
+    if (own.hex.w&63u) != 0u && (mark.a > 0. || near_ > 0.) {
+        road = course(at,own.hex,wonder_of(own.hex),0.,1./zoom,from_walls(at,own.hex));
+    }
     // A road keeps most of its own pale earth under a country's tint, or it takes on a colour no road has. It stays whole under the
     // stripes on occupied land too (`drawOccupied` in render.ts). The border's line, which is opaque, still crosses it.
     if mark.a > 0. && (own.hex.w&63u) != 0u {
-        let road = course(p-middle(own.at),own.hex,wonder_of(own.hex),0.,1./zoom,from_walls(p-middle(own.at),own.hex));
         let bed = road.on*(1.-smoothstep(road.half_,road.half_+1.5,road.way));
         mark *= 1.-.75*bed*(1.-smoothstep(.88,.96,mark.a));
+    }
+    // So does the trodden ground of a town from close by, or it looks like grass again.
+    var paint = c.rgb;
+    if near_ > 0. {
+        paint = lived_in(c,p,at,own.hex,road,edge_d,zoom,near_);
+        let far = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(own.hex.w>>8u)-1u,0.).x*18.214-2.;
+        let bare = near_*(1.-smoothstep(-.6,4.4,far))*(1.-smoothstep(25.,30.5,edge_d));
+        mark *= 1.-.7*bare*(1.-smoothstep(.5,.85,mark.a));
     }
     mark += hidden_line(vec3(p,v.at.z))*(1.-mark.a);
     // Fine unevenness of the paint itself.
@@ -1047,7 +1133,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let slope_ = normalize(lie.xyz*2.-1.);
     let ease = eased(slope_,lie.w);
     var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
-    var base = c.rgb+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(c.rgb,vec3(.3,.6,.1));
+    var base = paint+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(paint,vec3(.3,.6,.1));
     var gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.
