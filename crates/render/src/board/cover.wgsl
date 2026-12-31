@@ -16,7 +16,10 @@ fn lumps_at(p: vec2f, scale: f32) -> Lumps {
     var east = vec2(1.,0.);
     var south = vec2(0.,1.);
     for (var i = 0; i < 6; i++) {
-        let s = raw_swell(q)*smoothstep(.7,2.2,scale/each);
+        let shows = smoothstep(.7,2.2,scale/each);
+        // The rest are finer still.
+        if shows <= 0. { break; }
+        let s = raw_swell(q)*shows;
         out.light -= dot(s.zy,sun_)*LIT[i];
         if i < 3 {
             out.high += s.x*(1.-.22*f32(i));
@@ -85,10 +88,12 @@ fn covered(q: vec2f, g: Grounds, wet: f32, steep: f32, l: Lumps, scale: f32) -> 
     // Turf stands a little over the earth and darkens it along its edge.
     c *= 1.-.17*smoothstep(edge-.07,edge,raw)*(1.-soil);
     // Coarse tussocks, darker below and dry at their tips.
-    let clump = dotted(TURN*q,5.2,mix(.42,.55,green),.33,71u,scale);
+    var clump = vec3f(0.);
+    if soil < 1. { clump = dotted(TURN*q,5.2,mix(.42,.55,green),.33,71u,scale); }
     c = mix(c,c*mix(vec3(.82,.88,.74),vec3(1.12,1.07,.90),clump.z)*(1.+.16*clump.y),.62*clump.x*(1.-soil));
     // Flowers, in meadows here and there.
-    let meadow = smoothstep(.10,.24,grain(q+vec2(133.,71.),.037,scale))*smoothstep(.4,.6,t)*(1.-soil)*(1.-g.wood);
+    var meadow = smoothstep(.4,.6,t)*(1.-soil)*(1.-g.wood);
+    if meadow > 0. { meadow *= smoothstep(.10,.24,grain(q+vec2(133.,71.),.037,scale)); }
     if meadow > 0. {
         let bloom = dotted(q+3.7,1.5,.30*meadow,.17,83u,scale);
         c = mix(c,select(vec3(236.,226.,196.),vec3(226.,196.,104.),grain(q,.05,scale) > 0.)/255.,.8*bloom.x);
