@@ -23,14 +23,17 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3
     let land = grounds_at(p,scale);
     // Low land has rocky stretches too. The sand narrows into them slowly, or it would end as if cut off.
     let rocky = smoothstep(.08,.34,grain(p.yx+vec2(3.,151.),.011,scale)+.08*grain(p,.06,scale))*(1.-land.biome.z);
-    let crag = max(smoothstep(.3,.6,land.hills+land.peaks),rocky);
+    let high = smoothstep(.3,.6,land.hills+land.peaks);
+    let crag = max(high,rocky);
     let mid = grain(p,.21,scale);
     let fine = grain(p,.8,scale);
     let stroke = brushed_on(p,normalize(along_shore(p)+vec2(.02,0.)),vec2(5.,.7),.16,67u,scale);
     // Broad sand lies in some bays, and elsewhere the grass comes almost to the water.
     let wide = mix(max(5.6+19.*grain(p+vec2(40.,9.),.013,scale),1.5),1.6,crag);
     let far = here.inland+2.2*mid+1.1*fine+.7*stroke.shade*stroke.cover;
-    let cover = (1.-smoothstep(wide-1.,wide+.8,far))*clear;
+    // As far as the wash runs up (`surf_at`), low land is sand or shingle, or waves would break over grass and fields.
+    let washed_ = (1.-smoothstep(3.6,4.7,here.inland-.9*max(mid,0.)))*(1.-high);
+    let cover = max(1.-smoothstep(wide-1.,wide+.8,far),washed_)*clear;
     let b = land.biome;
     var sand = pigment(208.,194.,152.)*b.x+pigment(204.,193.,154.)*b.y+pigment(222.,203.,158.)*b.z+pigment(172.,172.,162.)*b.w;
     sand *= 1.+.22*grain(p,.09,scale)+.14*fine+.13*stroke.shade*stroke.cover+.1*stroke.light;

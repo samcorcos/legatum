@@ -730,6 +730,8 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
         h = mix(h,vec3(232.,217.,182.)/255.,(.30*crest+.45*brink)*b.z);
         h = mix(h,vec3(144.,152.,148.)/255.,.45*shadow_*b.w);
         h = mix(h,vec3(212.,218.,214.)/255.,.30*crest*b.w);
+        // Bare sand hills are of redder earth, as the gravel is on the flat.
+        h *= mix(vec3(1.),vec3(1.015,.98,.94),b.z);
         h = weathered(h,q,down,steep,b,lumps,scale);
         c = mix(c,h,rise);
     }
