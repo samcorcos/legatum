@@ -882,7 +882,6 @@ pub fn collapse(state: &mut GameState, before: &[(PlayerId, CityId)], events: &m
                         city,
                         by,
                         ordered: false,
-                        bombed: false,
                         ..
                     } if *city == capital => Some(*by),
                     _ => None,

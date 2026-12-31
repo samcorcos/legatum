@@ -1234,7 +1234,7 @@ fn a_sacked_capital_falls_only_to_an_enemy() {
         for late_first in [false, true] {
             let tag = format!("friend {friend}, late first {late_first}");
             let (mut s, cities) = collapse_world(&[]);
-            // Founded after a bombardment destroyed the first one.
+            // Original capitals are never sacked.
             s.cities.get_mut(&cities[0]).unwrap().original_capital = false;
             if friend {
                 s.player_mut(THIRD).team = s.team_of(BYZ);
@@ -1342,13 +1342,7 @@ fn occupy(s: &mut GameState, city: CityId, by: PlayerId, hp: i32) {
 #[test]
 fn an_empire_is_ended_by_whoever_destroys_its_last_legal_city() {
     let (byz, swiss, athens, celts) = (PlayerId(0), PlayerId(1), PlayerId(2), PlayerId(3));
-    #[derive(Clone, Copy, Debug, PartialEq)]
-    enum How {
-        Untouched,
-        Sacked,
-        Bombarded,
-    }
-    for how in [How::Untouched, How::Sacked, How::Bombarded] {
+    for sacked in [false, true] {
         for reversed in [false, true] {
             for late in [false, true] {
                 let mut s = empires(&[
@@ -1364,8 +1358,7 @@ fn an_empire_is_ended_by_whoever_destroys_its_last_legal_city() {
                     t.city = t.city.filter(|c| *c != first);
                 }
                 let town = city(&mut s, swiss, h(12, 10), 1);
-                let garrison = if how == How::Bombarded { 0 } else { 1 };
-                occupy(&mut s, town, athens, garrison);
+                occupy(&mut s, town, athens, 1);
                 s.cities.get_mut(&town).unwrap().hp = 0;
                 let mut armies = vec![(swiss, h(4, 3), 1), (athens, h(1, 3), 100)];
                 if reversed {
@@ -1375,30 +1368,18 @@ fn an_empire_is_ended_by_whoever_destroys_its_last_legal_city() {
                     let unit = storm(&mut s, ours, by, from);
                     s.units.get_mut(&unit).unwrap().hp = hp;
                 }
-                let mut orders = vec![];
-                match how {
-                    How::Untouched => {}
-                    How::Sacked => {
-                        let from = if late { h(15, 10) } else { h(13, 10) };
-                        let rider = spawn_unit(&mut s, celts, UnitKind::Horseman, from);
-                        s.units.get_mut(&rider).unwrap().goto = Some(h(12, 10));
-                    }
-                    How::Bombarded => {
-                        let archer = spawn_unit(&mut s, celts, UnitKind::Archer, h(13, 10));
-                        orders.push(Order::RangedAttack {
-                            unit: archer,
-                            target: h(12, 10),
-                        });
-                    }
+                if sacked {
+                    let from = if late { h(15, 10) } else { h(13, 10) };
+                    let rider = spawn_unit(&mut s, celts, UnitKind::Horseman, from);
+                    s.units.get_mut(&rider).unwrap().goto = Some(h(12, 10));
                 }
-                let (next, events) = step(&s, &[(celts, orders)]);
-                let tag = format!("{how:?}, reversed {reversed}, late {late}");
-                let gone = how != How::Untouched;
-                assert_eq!(next.player(swiss).alive, !gone, "{tag}");
-                assert_eq!(next.cities.contains_key(&town), !gone, "{tag}");
+                let (next, events) = step(&s, &[]);
+                let tag = format!("sacked {sacked}, reversed {reversed}, late {late}");
+                assert_eq!(next.player(swiss).alive, !sacked, "{tag}");
+                assert_eq!(next.cities.contains_key(&town), !sacked, "{tag}");
                 let blows = |p| decisive(&s, &next, &events, p);
                 assert_eq!(blows(athens), [(byz, ours, athens)], "{tag}");
-                let theirs = if gone {
+                let theirs = if sacked {
                     vec![(swiss, town, celts)]
                 } else {
                     vec![]

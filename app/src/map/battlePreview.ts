@@ -14,6 +14,7 @@ import type {
   UnitView,
 } from '../types';
 import type { GameClient } from '../client';
+import { afterOrderedHits } from '../bombard';
 import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
 import { emptyCampAt, enemyAt, rangedEnemyAt } from '../commands';
@@ -172,7 +173,10 @@ export function useBattlePreview(
   const blockedShot = mode === 'ranged' && ownSel && view && target
     && distance(ownSel.pos, target) <= ownSel.range
     ? shotBlockReason(view, ownSel.pos, target, ownSel.kind) : null;
-  const forecast: BattleForecast | null = useMemo(() => {
+  // Your other shots and strikes on an empty fallen city come off what this hit can kill (#4380).
+  const planned = (f: BattleForecast | null) => (f?.bombard && view && ownSel && target
+    ? afterOrderedHits(f, view, (orders ?? []).filter((_, i) => !orderErrors?.some((e) => e.index === i)), ownSel.id, target) : f);
+  const forecastAlone: BattleForecast | null = useMemo(() => {
     if (!client || !view || !ownSel || !ownSel.military || !target) return null;
     if (!enemyAt(view, target) && !(mode === 'ranged' && emptyCampAt(view, target))) return null;
     if (mode === 'ranged' && (distance(ownSel.pos, target) > ownSel.range || blockedShot)) return null;
@@ -183,6 +187,8 @@ export function useBattlePreview(
       return null;
     }
   }, [client, view, ownSel, target, mode, pendingPromotions, forecastTick, blockedShot, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const forecast = useMemo(() => planned(forecastAlone), [forecastAlone, orders, orderErrors]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The whole fight at an enemy city: core pools this attack with every other attack of yours queued on the same tile this turn.
   const assault: CityAssaultForecast | null = useMemo(() => {
@@ -234,11 +240,11 @@ export function useBattlePreview(
   const shotForecast: BattleForecast | null = useMemo(() => {
     if (!bow || mode === 'ranged' || shotWhy || !forecast || forecast.ranged || !client || !view || !ownSel || !target) return null;
     try {
-      return client.forecast(view.me, ownSel.id, target, 'Ranged', ...extra());
+      return planned(client.forecast(view.me, ownSel.id, target, 'Ranged', ...extra()));
     } catch {
       return null;
     }
-  }, [client, view, ownSel, target, mode, pendingPromotions, forecastTick, bow, shotWhy, forecast, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, target, mode, orders, orderErrors, pendingPromotions, forecastTick, bow, shotWhy, forecast, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Core splits one counterattack among every melee attacker on the tile, aimed at the strongest of them: their
   // own forecasts make the selected unit's share exact (ForecastCard forecastModel). A partner counts on the same

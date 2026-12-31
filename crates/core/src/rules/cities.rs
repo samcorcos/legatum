@@ -1139,7 +1139,6 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 camp: None,
                 ordered: true,
                 occupied,
-                bombed: false,
                 legal: None,
             });
         } else {

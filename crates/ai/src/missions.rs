@@ -12,6 +12,40 @@ use legatum_core::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
+/// City quotes predate mission orders. Check them last so a refused build cannot
+/// change another city's budget or which orders Easy forgets.
+pub(crate) fn drop_closed_mission_builds(view: &PlayerView, orders: &mut Vec<Order>) {
+    let mut projected = None;
+    orders.retain(|order| {
+        if let Order::PursueMission {
+            chapter,
+            route,
+            city,
+        } = *order
+        {
+            let state = projected.get_or_insert_with(|| {
+                missions::ProjectedMissions::from_view(view, view.faction_of(view.me))
+            });
+            // choose_missions only selects eligible hosts from the city's quotes.
+            state.apply_order(chapter, route, city, |_, _| true);
+        }
+        let Some(state) = &projected else { return true };
+        let (Order::SetProduction { city, item } | Order::BuyItem { city, item }) = *order else {
+            return true;
+        };
+        let (Item::Building { building } | Item::Wonder { building, .. }) = item else {
+            return true;
+        };
+        match building {
+            B::YamRelayStation | B::ImperialDiwan | B::WallsOfConstantinople => {
+                state.great_deed_open()
+            }
+            b if data::is_great_work(b) => state.wonder_allowed(city, b),
+            _ => true,
+        }
+    });
+}
+
 pub(crate) fn goal_on(v: &PlayerView, rule: legatum_core::goals::GoalRule) -> bool {
     missions::great_deed_allowed(v, v.faction_of(v.me))
         && !legatum_core::goals::goal_switch(rule).is_some_and(|r| v.rule_experiments.rule_off(r))

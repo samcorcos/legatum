@@ -1,35 +1,57 @@
-//! Bombarding what has no defence left (rules 141): a ranged shot or air strike on a hostile city
-//! at 0 HP with nobody in it kills one population; the hit that kills its last population
-//! destroys the city. A shot or strike on a barbarian camp with no unit on it destroys the camp.
+//! Ranged fire at what has no defence left. A shot or air strike on a hostile city at 0 HP with
+//! nobody in it kills one population (rules 141), but never the last one: ranged fire stops at
+//! [`POPULATION_FLOOR`], and only a melee unit can finish such a city, by taking it (#4380). A shot
+//! or strike on a barbarian camp with no unit on it destroys the camp.
 //!
-//! Before this, a fallen, empty city took such hits for nothing, so it could be shot at forever
-//! (Civ 6's "infinite XP" target). The hits still earn no XP (`promotion::city_attack_xp` is 0 for
-//! a city already at 0 HP), and nothing is carried off: no Gold, no plunder, no capture. The city
-//! is simply blown up (`Event::CityRazed { bombed: true }`), so it never counts as a city taken.
-//! A garrison still shields the population: while a military unit of the city's side stands in
-//! it, every hit lands on that unit (`battle::target_at`). Ground shots at a fallen, empty city
-//! are still held for whoever slips in (`battle::HeldShot`), so a melee unit that walks in that
-//! turn captures the city whole; only the held shots that find nobody land on the population.
+//! The floor holds for every weapon, for any number of hits in one turn, for overkill carried past
+//! a garrison, and for capitals and occupied cities alike: all of them reach the population
+//! through [`apply`]. At the floor an air strike on the empty city is refused
+//! ([`at_floor`], `air::validate_strike`), because it lands before anyone moves and could do nothing.
+//! A ground shot stays legal: it waits for whoever slips in (`battle::HeldShot`). One that finds
+//! nobody does nothing at all, even to Walls that recovered while the city stayed at 0 HP.
+//!
+//! The hits earn no XP (`promotion::city_attack_xp` is 0 for a city already at 0 HP). A garrison
+//! still shields the population: while a military unit of the city's side stands in it, every hit
+//! lands on that unit (`battle::target_at`). A melee unit that walks in that turn captures the
+//! city whole; only the held shots that find nobody land on the population.
 //!
 //! Overkill carries over (rules 147): an air strike on a city at 0 HP that kills its last
 //! defender with damage to spare, or lands after they are all dead, kills one population too, as
-//! if the city had been empty (`battle::Carry::spill`). Before this a volley of bombers on a
-//! fallen city spent itself on one wounded garrison and the rest of the damage vanished. Only
-//! aircraft: a ground shot aims at a unit, and a city a melee unit can walk into must not shrink
-//! under its own side's guns. The cap is the same as for an empty city: one population per
-//! strike, so a city falls no faster than if it had stood empty. Capitals are not spared, as for
-//! an empty city: its walls, its health and its garrison all fell first. A strike that kills the
-//! garrison still earns its XP; the population lost is reported apart (`overkill`).
+//! if the city had been empty (`battle::Carry::spill`). Only aircraft: a ground shot aims at a
+//! unit, and a city a melee unit can walk into must not shrink under its own side's guns. A strike
+//! that kills the garrison still earns its XP; the population lost is reported apart (`overkill`).
 
 use super::{hostile, is_military};
 use crate::events::Event;
 use crate::hex::Hex;
-use crate::state::GameState;
+use crate::state::{City, GameState};
 use crate::types::*;
 use std::collections::BTreeMap;
 
 /// Population one bombarding hit kills.
 pub const POPULATION_PER_HIT: i32 = 1;
+
+/// The population ranged fire always leaves a city.
+pub const POPULATION_FLOOR: i32 = 1;
+
+/// The population `hits` bombarding hits kill in a city of `population`.
+pub(crate) fn population_lost(population: i32, hits: i32) -> i32 {
+    (hits * POPULATION_PER_HIT).clamp(0, (population - POPULATION_FLOOR).max(0))
+}
+
+/// The last of `hits` bombarding hits killed nobody: those before it left only the last population.
+pub(crate) fn spent(population: i32, hits: i32) -> bool {
+    population_lost(population, hits) == population_lost(population, hits - 1)
+}
+
+/// An air strike by `attacker` on the city at `target` could do nothing: it is at 0 HP with
+/// nobody in it, and ranged fire has already killed all the population it can.
+pub(crate) fn at_floor(state: &GameState, attacker: PlayerId, target: Hex) -> Option<&City> {
+    state
+        .city_at(target)
+        .filter(|c| c.hp <= 0 && c.population <= POPULATION_FLOOR)
+        .filter(|c| !garrisoned(state, c.id, attacker))
+}
 
 /// A military unit of a side hostile to `attacker` stands on `city`'s tile: it takes the hits.
 pub(crate) fn garrisoned(state: &GameState, city: CityId, attacker: PlayerId) -> bool {
@@ -45,10 +67,11 @@ pub(crate) fn garrisoned(state: &GameState, city: CityId, attacker: PlayerId) ->
 /// landed the first of them.
 pub(crate) type Hits = BTreeMap<CityId, (i32, PlayerId)>;
 
-/// Kill the population the stage's bombarding hits took; a city that loses its last population
-/// is destroyed. `spilled` holds the air strikes that outlasted a fallen city's defenders this
-/// stage (rules 147): they count only where no defender is left standing on the tile. Runs after
-/// the stage's Battle events and deaths, so the events still name the city.
+/// Kill the population the stage's bombarding hits took, down to [`POPULATION_FLOOR`]. `spilled`
+/// holds the air strikes that outlasted a fallen city's defenders this stage (rules 147): they count
+/// only where no defender is left standing on the tile. Runs after the stage's Battle events and
+/// deaths, so the events still name the city. A shot that found only the last population still
+/// reports that it killed nobody.
 pub(crate) fn apply(state: &mut GameState, hits: &Hits, spilled: &Hits, events: &mut Vec<Event>) {
     let mut all: BTreeMap<CityId, (i32, i32, PlayerId)> = BTreeMap::new();
     for (&city, &(count, by)) in hits {
@@ -65,9 +88,11 @@ pub(crate) fn apply(state: &mut GameState, hits: &Hits, spilled: &Hits, events: 
         let Some(c) = state.cities.get_mut(&city) else {
             continue;
         };
-        let lost = ((count + over) * POPULATION_PER_HIT).min(c.population.max(0));
-        c.last_attacked_turn = Some(state.turn);
-        if lost <= 0 {
+        let lost = population_lost(c.population, count + over);
+        if lost > 0 {
+            // Only a hit that did something stops the city healing, as for an ordinary hit.
+            c.last_attacked_turn = Some(state.turn);
+        } else if count <= 0 {
             continue;
         }
         c.population -= lost;
@@ -78,42 +103,13 @@ pub(crate) fn apply(state: &mut GameState, hits: &Hits, spilled: &Hits, events: 
             by,
             at,
             population_lost: lost,
-            population_left: left.max(0),
+            population_left: left,
             overkill: (over * POPULATION_PER_HIT).min(lost),
         });
-        if left <= 0 {
-            destroy_city(state, city, by, events);
-        } else {
+        if lost > 0 {
             super::cities::settle_territory(state, city, events);
         }
     }
-}
-
-/// Blow up `city` (its last population was killed by `by`'s bombardment): the city, its tiles'
-/// improvements and its based aircraft are gone, as in a raze, and nothing is carried off.
-fn destroy_city(state: &mut GameState, city: CityId, by: PlayerId, events: &mut Vec<Event>) {
-    let Some(victim) = state.cities.get(&city) else {
-        return;
-    };
-    let (from, at, original_capital) = (victim.owner, victim.pos, victim.original_capital);
-    let legal = crate::limited_wars::legal_if_occupied(state, victim);
-    crate::limited_wars::note_hangar(state, city, by);
-    crate::limited_wars::note_destroyed(state, city, by);
-    super::cities::remove_city(state, city, events);
-    events.push(Event::CityRazed {
-        food: None,
-        city,
-        from,
-        by,
-        at,
-        original_capital,
-        sack_gold: None,
-        camp: None,
-        ordered: false,
-        occupied: false,
-        bombed: true,
-        legal,
-    });
 }
 
 /// The barbarian camp at `target` that `player` could destroy with a shot or strike: a camp with

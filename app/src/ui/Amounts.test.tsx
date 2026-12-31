@@ -37,7 +37,13 @@ it('a minus sign is a real minus and "/turn" stays text', () => {
 it('brackets stay on the line of the amount they hold', () => {
   render(createElement(Amounts, { text: 'You lost The Reserve (−2 VP) until 3 Gold (+1 VP): next (see 4 Gold and more)' }));
   expect(container.textContent).toBe('You lost The Reserve (−2 VP) until 3 Gold (+1 VP): next (see 4 Gold and more)');
-  expect([...container.querySelectorAll('.amt-bracket')].map((b) => b.textContent)).toEqual(['(−2 VP)', '(+1 VP)']);
+  expect([...container.querySelectorAll('.amt-line')].filter((b) => b.textContent!.startsWith('(')).map((b) => b.textContent)).toEqual(['(−2 VP)', '(+1 VP):']);
+});
+
+it('punctuation stays on the line of the amount before it', () => {
+  render(createElement(Amounts, { text: 'Pay 5 Gold. Get 3 Food, then 2 Science' }));
+  expect(container.textContent).toBe('Pay 5 Gold. Get 3 Food, then 2 Science');
+  expect([...container.querySelectorAll('.amt-line')].map((b) => b.textContent)).toEqual(['5 Gold.', '3 Food,']);
 });
 
 it('structured yields render as amounts, in yield order', () => {

@@ -570,6 +570,19 @@ describe('strike targets: one per tile', () => {
     // The count on the card matches the rows: three tiles, three targets.
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'ready', targets: 3 });
   });
+  it.each(['War', 'Peace'])('a third empire\'s guard in a city at 1 population is its own target, at %s with you', (state) => {
+    const { v, city, bomber } = wing(null, (view) => {
+      Object.assign(addCity(view, 2, 'Surat', fromOffset(11, 8)), { hp: 0, population: 1 });
+      addUnit(view, 3, 'Rifleman', fromOffset(11, 8));
+      const team = (id: number) => view.players.find((p) => p.id === id)!.team;
+      view.players.find((p) => p.id === 3)!.team = Math.max(...view.players.map((p) => p.team)) + 1;
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: view.players.map((p) => p.team), relations: [{ a: view.team, b: team(2), state: 'War' }, { a: view.team, b: team(3), state }] } as unknown as PlayerView['diplomacy'];
+    });
+    const { hostile, peaceful } = spotsIn(v, city, 8);
+    expect(hostile.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [[3, false]] : []);
+    expect(peaceful.map((s) => [s.owner, s.city])).toEqual(state === 'War' ? [] : [[3, false]]);
+    expect(airState(v, city, bomber, [], undefined)).toMatchObject(state === 'War' ? { kind: 'ready', targets: 1 } : { kind: 'idle', targets: 0 });
+  });
   it('a strike an Air Defence stops comes after every strike that can land', () => {
     const { v, city } = wing(null, (view) => {
       for (const col of [9, 10, 11]) addUnit(view, 2, 'Spearman', fromOffset(col, 8));

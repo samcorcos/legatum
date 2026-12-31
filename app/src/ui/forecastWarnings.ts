@@ -241,7 +241,7 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
       + (ranged ? '' : sacks ? ' A melee attacker sacks the city if the garrison falls.' : ' A melee attacker captures if the garrison falls.');
   }
   if (ranged) {
-    const noun = air || f.spill?.destroys ? 'strike' : 'shot';
+    const noun = air ? 'strike' : 'shot';
     return `${cityName} has fallen: this ${noun} hits its ${name} garrison (${g.hp} health).`;
   }
   return `${cityName} has fallen: you fight its ${name} garrison (${g.hp} health), and destroying it ${sacks ? 'sacks' : 'captures'} the city.`;
@@ -253,8 +253,6 @@ export function liberationLine(view: PlayerView, city: string, to: PlayerId, fre
   if (freed) return `You free ${city}. It returns to ${who}.`;
   return `${city} returns to ${who} unless a replacement arrives.`;
 }
-
-export const CITY_DESTROYED = 'Kills its last population. Nothing is captured.';
 
 /** One line of the combined card: a thing that takes damage, its HP before and after (all numbers come from core's `CityAssaultForecast`). */
 export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: number; after: number; note?: string }
@@ -290,10 +288,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
-  if (a.city_destroyed) {
-    capture = CITY_DESTROYED;
-    captureTone = 'plain';
-  } else if (!a.can_capture) {
+  if (!a.can_capture) {
     capture = `A shot cannot ${sacked ? 'sack' : 'capture'} a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
@@ -599,27 +594,26 @@ export function cityEntryWarning(unit: Pick<UnitView, 'kind'>, shot = false, sac
  * to spare, and the rest reaches the people. Board-game short.
  */
 export function spillLine(b: BombardForecast, cityName: string): string {
-  if (b.destroys) return `This strike kills the garrison and destroys ${cityName}. Nothing is captured.`;
   return `This strike kills the garrison and ${b.population_lost} population in ${cityName}: ${b.population - b.population_lost} left.`;
 }
 
 /**
  * The card for a bombarding hit (rules 141, core `forecast::BombardForecast`): what has no defence left is
- * blown up, one population a hit, then the city; an empty camp at once. Board-game short: the Guide holds the rest.
+ * hit: a city loses one population a hit, but never its last; an empty camp is destroyed at once. Board-game short: the Guide holds the rest.
  * `air`: an air strike lands at once; a ground shot still hits a unit that moves in first (core `HeldShot`).
+ * `earlier` (bombard.ts `afterOrderedHits`): what your other attacks on the city already kill.
  */
 export function bombardText(f: BattleForecast, cityName: string | null, air: boolean): { title: string; detail: string; note: string | null } | null {
   const b = f.bombard;
   if (!b) return null;
   if (b.camp) return { title: 'Destroys the camp', detail: 'Nobody guards it. No Gold: walk in instead to take the reward.', note: null };
   const name = cityName ?? 'the city';
-  // A ground shot waits for movement, so a defender stepping in takes it; a strike lands before anyone moves,
-  // so it also beats your own walk-in to a capture.
-  const note = air
-    ? (b.destroys ? `Strikes land before units move: walking in can't capture ${name} after this.` : null)
-    : 'A unit that moves in first takes the shot.';
-  if (b.destroys) return { title: `Destroys ${name}`, detail: 'Kills its last population. Nothing is captured.', note };
+  // A ground shot waits for movement, so a defender stepping in takes it; a strike lands before anyone moves.
+  const note = air ? null : b.population_lost === 0 ? 'The shot does nothing unless an enemy unit moves in.' : 'A unit that moves in first takes the shot.';
+  const earlier = b.earlier ?? 0;
+  if (b.population_lost === 0 && earlier > 0) return { title: `Adds nothing at ${name}`, detail: 'Your other attacks already take it to 1 population. Move a melee unit in to take it.', note };
+  if (b.population_lost === 0) return { title: `Can't hurt ${name}`, detail: "Ranged attacks can't kill its last population. Move a melee unit in to take it.", note };
   const killed = b.population_lost === 1 ? '1 population' : `${b.population_lost} population`;
-  const left = b.population - b.population_lost;
-  return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; it will have ${left}.`, note };
+  const left = b.population - earlier - b.population_lost;
+  return { title: `Kills ${killed}`, detail: `${name} has ${b.population} population; it will have ${left}${earlier > 0 ? ' with your other attacks' : ''}.`, note };
 }

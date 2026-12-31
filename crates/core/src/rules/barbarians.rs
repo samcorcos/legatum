@@ -1707,7 +1707,6 @@ pub fn scatter_town(
         camp: camp.then_some(at),
         ordered: false,
         occupied: false,
-        bombed: false,
         legal: None,
     });
 }
@@ -1868,7 +1867,6 @@ pub fn burn_city(state: &mut GameState, city: CityId, unit: UnitId, events: &mut
         camp: None,
         ordered: false,
         occupied: false,
-        bombed: false,
         legal,
     });
 }

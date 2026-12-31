@@ -624,11 +624,9 @@ fn observe_events(
             {
                 *athenian_city_captures += 1
             }
-            // A city bombarded to ruins (rules 141) is destroyed, not taken: no Athenian capture.
             Event::CityRazed {
                 from,
                 ordered: false,
-                bombed: false,
                 ..
             } if !from.is_barbarian()
                 && state.player(*from).faction == legatum_core::Faction::Athens =>
@@ -1429,14 +1427,14 @@ pub fn check_tape(json: &str) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn a_bombed_city_is_neither_an_athenian_capture_nor_a_sack() {
+    fn a_sacked_athenian_city_counts_as_a_capture_and_a_sack_but_a_razed_one_does_not() {
         use super::*;
         use legatum_core::{CityId, Faction, Hex, PlayerId};
         let mut setup = GameSetup::all_ai(1);
         setup.players.truncate(2);
         let mut state = legatum_core::new_game(&setup);
         state.players[0].faction = Faction::Athens;
-        let razed = |bombed| Event::CityRazed {
+        let razed = |ordered| Event::CityRazed {
             food: None,
             city: CityId(90),
             from: PlayerId(0),
@@ -1445,9 +1443,8 @@ mod tests {
             original_capital: false,
             sack_gold: None,
             camp: None,
-            ordered: false,
+            ordered,
             occupied: false,
-            bombed,
             legal: None,
         };
         let count = |events: &[Event]| {
@@ -1491,7 +1488,6 @@ mod tests {
             camp: Some(Hex::new(0, 0)),
             ordered: false,
             occupied: false,
-            bombed: false,
             legal: None,
         };
         let captured = |city, from, to| Event::CityCaptured {

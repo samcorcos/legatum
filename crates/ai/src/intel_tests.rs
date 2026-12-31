@@ -203,3 +203,84 @@ fn passive_sentry_holds_its_post_while_rival_cities_are_unknown() {
         "passive sentry holds its post"
     );
 }
+
+// Seed 7102: the two grassland tiles north of Trebizond are in sight range,
+// but the hills between them and the city block both lines of sight.
+fn trebizond_order(kind: UnitKind, start: Hex, hills: bool, west_open: bool) -> Option<Hex> {
+    use legatum_core::{CityId, Faction, Terrain};
+    let city = Hex::new(15, 13);
+    let mut b = ViewBuilder::new(48, 32)
+        .faction(Faction::Russia)
+        .city(1, ME, Hex::new(13, 8), 3)
+        .city(2, ME, Hex::new(18, 7), 3)
+        .city(3, ENEMY, city, 3)
+        .unit(1, ME, kind, start);
+    for h in city.ring(2) {
+        if h != Hex::new(16, 11) && h != Hex::new(17, 11) {
+            b = b.terrain(h, Terrain::Mountains);
+        }
+    }
+    if west_open {
+        b = b.terrain(Hex::new(14, 12), Terrain::Hills);
+    }
+    if hills {
+        b = b
+            .terrain(Hex::new(15, 12), Terrain::Hills)
+            .terrain(Hex::new(16, 12), Terrain::Hills);
+    }
+    let mut v = b.build();
+    v.diplomacy = approach().diplomacy;
+    v.cities[2].visible = false;
+    let i = v.index(city).unwrap();
+    v.tiles[i].visible = false;
+    v.turn = 150;
+    let mut p = crate::fixture::planner(&v, 7102);
+    p.difficulty = AiDifficulty::Hard;
+    p.decisions.conquest_enabled = 1;
+    p.decisions.stale_intel = 5;
+    p.campaigns.city_seen.insert(CityId(3), 100);
+    assert_eq!(p.choose_conquest_city(false), Some(CityId(3)));
+    p.refresh_stale_nominee();
+    match p.orders.as_slice() {
+        [
+            Order::MoveUnit {
+                unit: UnitId(1),
+                to,
+            },
+        ] => Some(*to),
+        [] => None,
+        orders => panic!("unexpected orders {orders:?}"),
+    }
+}
+
+#[test]
+fn horseman_refreshes_from_a_tile_with_sight() {
+    assert_eq!(
+        trebizond_order(UnitKind::Horseman, Hex::new(17, 11), true, true),
+        Some(Hex::new(14, 12))
+    );
+}
+
+#[test]
+fn scout_refreshes_from_a_tile_with_sight() {
+    assert_eq!(
+        trebizond_order(UnitKind::Scout, Hex::new(16, 11), true, true),
+        Some(Hex::new(14, 12))
+    );
+}
+
+#[test]
+fn no_sighting_post_leaves_the_scout_free_for_other_work() {
+    assert_eq!(
+        trebizond_order(UnitKind::Scout, Hex::new(16, 11), true, false),
+        None
+    );
+}
+
+#[test]
+fn open_ground_keeps_the_nearest_sighting_post() {
+    assert_eq!(
+        trebizond_order(UnitKind::Horseman, Hex::new(18, 11), false, true),
+        Some(Hex::new(17, 11))
+    );
+}

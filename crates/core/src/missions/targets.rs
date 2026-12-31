@@ -315,9 +315,9 @@ fn judge(
     if t.taken.is_none() && !t.ringed {
         t.ringed = ring_closed(state, p, &t, ring);
     }
-    // The Celts sack the cities they take, and that is a capture. A raze or a bombardment is not.
+    // The Celts sack the cities they take, and that is a capture. A raze is not.
     let sacked = events.iter().any(|e| {
-        matches!(e, Event::CityRazed { city, by, ordered: false, bombed: false, .. }
+        matches!(e, Event::CityRazed { city, by, ordered: false, .. }
             if *city == t.city && *by == p)
     });
     let mut captured = sacked

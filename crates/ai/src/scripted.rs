@@ -1495,6 +1495,14 @@ impl ScriptedBrain {
             before,
             &orders,
         );
+        let before = trace.before(&orders);
+        crate::missions::drop_closed_mission_builds(view, &mut orders);
+        trace.stage(
+            "mission-builds",
+            "an earlier mission order closed this building",
+            before,
+            &orders,
+        );
         orders
     }
 

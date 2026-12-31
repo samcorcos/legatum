@@ -67,7 +67,7 @@ pub fn event_visibility_view(state: &GameState, player: PlayerId) -> PlayerView 
 /// it has one answer. None for a sale, a Peace or its own doing.
 ///
 /// An empire lives while it owns a city by law, whoever holds it. A capture only changes the
-/// holder, so only destruction ends an empire: a sack, a bombardment or a raze by
+/// holder, so only destruction ends an empire: a sack or a raze by
 /// the army that occupies the city. In an all-war benchmark (`GameSetup::legacy_all_war`) a city is
 /// its captor's at once, so there the capture of the last one ends an empire too.
 pub fn final_blow(
@@ -605,7 +605,7 @@ mod tests {
         let raze = |city, from, by, ordered: bool| -> Event {
             serde_json::from_value(serde_json::json!({
                 "type": "CityRazed", "city": city, "from": from, "by": by, "at": {"q": 1, "r": 1},
-                "ordered": ordered, "bombed": !ordered,
+                "ordered": ordered,
             }))
             .unwrap()
         };
@@ -780,7 +780,6 @@ mod tests {
             camp: None,
             ordered: false,
             occupied: false,
-            bombed: false,
             legal: None,
         };
         for blow in [won.clone(), vec![sacked(near, mate, 8), out.clone()]] {
@@ -894,7 +893,6 @@ mod tests {
             camp: Some(Hex::new(6, 5)),
             ordered,
             occupied: false,
-            bombed: false,
             legal: None,
         };
         let field = |events: &Vec<VisibleEvent>, name: &str| {

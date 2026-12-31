@@ -250,7 +250,6 @@ mod alliance_visibility {
                 camp: None,
                 ordered: false,
                 occupied: false,
-                bombed: true,
                 legal: None,
             },
             Event::PlayerEliminated {

@@ -9,11 +9,11 @@ import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
-import { assaultFixture, destructionFixture } from '../src/test/assaultFixture';
+import { assaultFixture, lastPopulationFixture } from '../src/test/assaultFixture';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 const fx = assaultFixture();
-const destruction = destructionFixture();
+const lastPop = lastPopulationFixture();
 const liberation = assaultFixture(true);
 const occupied = liberation.fixture.cities.find((c) => c.id === liberation.walled.city)!;
 Object.assign(occupied, { buildings: [], wallsLevel: 0, hp: 0, founder: 0 });
@@ -66,7 +66,7 @@ test.beforeEach(async ({ page }, info) => {
   }
   // The WASM engine boots slowly on a loaded machine.
   test.setTimeout(120_000);
-  await openGame(page, info.title.includes('last population') ? coreFixture(destruction.fixture) : info.title.includes('Siege line') ? siegeSave : info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
+  await openGame(page, info.title.includes('last population') ? coreFixture(lastPop.fixture) : info.title.includes('Siege line') ? siegeSave : info.title.includes('every attack') ? bigSave : info.title.includes('Celtic sack') ? sackSave : info.title.includes('0 health') ? fallenSave : info.title.includes('long city name') ? longSave : coreFixture(fx.fixture), { turn: 2, names: ['Explorer'], timeout: 60_000 });
   await mkdir(shots, { recursive: true });
 });
 
@@ -214,22 +214,21 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.screenshot({ path: path.join(shots, `liberation-${width}.png`) });
   });
 
-  test(`shots kill the last population before the Spearman arrives at ${width}x${height}`, async ({ page }) => {
+  test(`shots spare the last population and the Spearman takes the city at ${width}x${height}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.evaluate(({ id, orders }) => {
       const s = (window as unknown as GameWindow).legatum.getState();
       s.editOrders((o) => [...o, ...orders]);
       s.select({ kind: 'unit', id }, true);
-    }, { id: destruction.open.first, orders: destruction.shots });
+    }, { id: lastPop.open.first, orders: lastPop.shots });
     await revealDone(page);
-    await hoverAssault(page, destruction.open);
+    await hoverAssault(page, lastPop.open);
     const card = page.locator('.forecast');
-    await expect(page.getByTestId('forecast-headline')).toHaveText(`Destroys ${destruction.city.name}`);
-    await expect(page.getByTestId('forecast-assault-capture')).toHaveText('Kills its last population. Nothing is captured.');
-    await expect(page.getByTestId('forecast-assault-shares')).toContainText('−1 population');
-    await expect(card).not.toContainText(/Not needed[^·]*Archer|takes the city|stops its|sack|cannot capture|is not captured|attacks once/i);
+    await expect(page.getByTestId('forecast-assault-capture')).toHaveText(`${lastPop.city.name} is captured this turn.`);
+    await expect(page.getByTestId('forecast-assault-shares')).toContainText('takes the city');
+    await expect(card).not.toContainText(/−1 population|destroys|is not captured/i);
     await expectNothingCut(card);
-    await page.screenshot({ path: path.join(shots, `destruction-${width}.png`) });
+    await page.screenshot({ path: path.join(shots, `last-population-${width}.png`) });
   });
 }
 

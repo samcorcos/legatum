@@ -32,7 +32,7 @@ Teammates keep their usual free access. Ordering a unit into an ally's city expl
 
 Freed cities count before the turn's Peace terms are read. An ally that frees one city gives its friend a free city, so terms imposed on that friend, or signed that turn, lapse and nobody is annexed. If it is the War's last turn, Peace still comes: the freed city stays with its owner, and the enemy keeps only the others it still holds. Freeing a city is not a conquest and adds no conquest points.
 
-Destroying the city is different. An ally's guns or aircraft can still kill the last population of an occupied city that stands empty at 0 health, and that counts as a conquest, as for any other empire.
+Destroying the city is different. An ally's guns or aircraft can still kill the last population of an occupied city that stands empty at 0 health, and that counts as a conquest, as for any other empire. (Changed on 2026-12-30: ranged fire stops at 1 population, so guns and aircraft no longer destroy any city. See [the decision](30-ranged-fire-stops-at-one-population.md).)
 
 ## Left as it was
 

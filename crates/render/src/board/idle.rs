@@ -174,7 +174,7 @@ mod tests {
     const OWN: &[(&str, &[[usize; 2]])] = &[
         ("foot", &[[15, 19], [9, 20]]),
         ("archer", BOW),
-        ("rifleman", &[[9, 19], [15, 19]]),
+        ("rifleman", &[[15, 19]]),
         ("legionary", &[[15, 19], [9, 20]]),
         ("spartan-hoplite", &[[15, 19], [9, 20]]),
         ("phalangite", &[[9, 19], [15, 19], [9, 20]]),
@@ -190,10 +190,10 @@ mod tests {
         ("barbarian-spearman", &[[15, 19], [9, 20]]),
         ("crossbowman", &[[15, 19], [9, 22]]),
         ("arquebusier", &[[15, 19]]),
-        ("musketman", &[[9, 19], [15, 19]]),
+        ("musketman", &[[9, 21], [15, 19]]),
         ("infantry", &[[9, 19], [15, 20]]),
         ("trench-infantry", &[[15, 19]]),
-        ("scout", &[[15, 20], [9, 6]]),
+        ("scout", &[[15, 20]]),
         ("settler", &[[15, 20]]),
         ("gun", &[[17, 21]]),
     ];

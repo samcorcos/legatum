@@ -831,9 +831,13 @@ describe('one decision at a time', () => {
     view.cities[view.cities.length - 1].hp = 0;
     expect(advisorWhy(order, view, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     view.cities[view.cities.length - 1].population = 3;
-    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. Walking in captures it instead.`);
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot kills 1 population in ${city.name}. A melee unit captures it by walking in.`);
+    // Another Archer's shot already takes a city of 2 to its last population: this one is wasted.
+    view.cities[view.cities.length - 1].population = 2;
+    expect(advisorWhy(shot, view, undefined, unit, stub(100), [{ type: 'RangedAttack', unit: 777, target: to }]))
+      .toBe(`After your other attacks, this shot only hits an enemy who moves in. A melee unit captures ${city.name} by walking in.`);
     view.cities[view.cities.length - 1].population = 1;
-    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in captures it instead.`);
+    expect(advisorWhy(shot, view, undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit captures it by walking in.`);
     // An ally's city goes home (#4135): walking in frees it, for a charge or a shot's alternative, and for the Celts too.
     const last = view.cities.length - 1;
     const ally = 77;
@@ -842,7 +846,7 @@ describe('one decision at a time', () => {
     for (const faction of ['Rome', 'Celts'] as const) {
       const v = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction } : p)) };
       expect(advisorWhy(order, v, undefined, unit, stub(100))).toBe(`Walking in frees ${city.name}.`);
-      expect(advisorWhy(shot, v, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in frees it instead.`);
+      expect(advisorWhy(shot, v, undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit frees it by walking in.`);
     }
     view.players.pop();
     view.cities[last] = { ...view.cities[last], freed_for: null };
@@ -850,7 +854,7 @@ describe('one decision at a time', () => {
     const celts = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Celts' as const } : p)) };
     celts.cities[celts.cities.length - 1] = { ...celts.cities[celts.cities.length - 1], founder: rival.id, original_capital: false };
     expect(advisorWhy(order, celts, undefined, unit, stub(100))).toBe(`Walking in sacks ${city.name}.`);
-    expect(advisorWhy(shot, celts, undefined, unit, stub(100))).toBe(`This shot destroys ${city.name}. Walking in sacks it instead.`);
+    expect(advisorWhy(shot, celts, undefined, unit, stub(100))).toBe(`${city.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit sacks it by walking in.`);
     const keep = { ...celts, rule_experiments: { faction_rules_off: ['celts_no_keep'] } };
     expect(advisorWhy(order, keep, undefined, unit, stub(100))).toBe(`Walking in captures ${city.name}.`);
     // An original capital cannot burn: the Celts capture it.
@@ -881,9 +885,11 @@ describe('one decision at a time', () => {
     const { view } = await opening();
     const unit = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
     const to = neighbors(unit.pos)[0];
-    view.cities.push({ ...view.cities[0], id: 9997, owner: view.me, pos: to, hp: 0, visible: true, name: 'Ostia' });
+    view.cities.push({ ...view.cities[0], id: 9997, owner: view.me, pos: to, hp: 0, visible: true, name: 'Ostia', population: 3 });
     const order: Order = { type: 'MoveUnit', unit: unit.id, to };
-    expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population. A unit inside takes the hits first.');
+    expect(advisorWhy(order, view, undefined, unit)).toBe('Each hit on Ostia now kills 1 population, down to 1. A unit inside takes the hits first.');
+    view.cities.at(-1)!.population = 1;
+    expect(advisorWhy(order, view, undefined, unit)).toBe('Ostia is undefended: an enemy melee unit can capture it. A unit inside defends it.');
   });
 
   it('the first-run tour seed has a Hard move to teach', async () => {
@@ -932,7 +938,7 @@ describe('research queue advice', () => {
     expect(advisorSuggestion({ ...open(), touch: true }, seen, [])?.steps[2].instruction)
       .toBe(`Tap + on ${names[1]} to queue it next.`);
     const one = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 1) }];
-    expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2 });
+    expect(advisorSuggestion(open(one), seen, [])).toMatchObject({ id: 'research', title: expectedTitle, current: 2, about: { tech: techs[1] }, why: advisorWhy({ type: 'SetResearch', tech: techs[1] }, view) });
     const two = [{ type: 'SetResearchQueue' as const, techs: techs.slice(0, 2) }];
     expect(advisorSuggestion(open(two), seen, [])).toMatchObject({ id: 'research', current: 3 });
     expect(advisorSuggestion(open([{ type: 'SetResearchQueue', techs }]), seen, [])?.id).toBe('closeResearch');
