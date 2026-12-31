@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import sizes from '../../../crates/render/unitScale.json';
 import { hexAt, hexToPixel } from '../hex';
 import type { PlayerView } from '../types';
 import { HEX_SIZE } from './grid';
@@ -36,7 +37,8 @@ beforeAll(() => {
 });
 afterAll(() => { vi.unstubAllGlobals(); HTMLCanvasElement.prototype.getContext = getContext; });
 
-const W = 1000, H = 600, A = hexAt(14, 6), B = hexAt(15, 6), SHIP = 17, ELEPHANT = 50, RIDER = 46;
+const boat = sizes['unit-ship'], sink = 2.772 * (boat - 1);
+const W = 1000, H = 600, A = hexAt(14, 6), B = hexAt(15, 6), SHIP = 17 * boat - sink, ELEPHANT = 50, RIDER = 46;
 /** The Marib Dam lifts a piece 14.5 units. */
 const DAM = ELEPHANT + 14.5;
 const ground = (name: string) => name === 'Dam' ? { terrain: 'Plains', landmark: { building: 'MaribDam', city: 1, of: 1 } } : { terrain: name };
@@ -96,7 +98,7 @@ it.each([
 });
 
 /** Where a shot starts: how far ahead of the piece, how high, whether by the arrow's feathers, and how far to the right. */
-const USUAL = [14, RIDER * 0.6, false, 0], DECK = [14, SHIP * 0.6, false, 0], KESHIG = [15, 38.5, true, -3];
+const USUAL = [14, RIDER * 0.6, false, 0], DECK = [14 * boat, 17 * 0.6 * boat - sink, false, 0], KESHIG = [15, 38.5, true, -3];
 it.each([
   ['Plains', 'Coast', 'Archer', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, USUAL],
   ['Plains', 'Coast', 'Cataphract', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Rome', true, DECK, USUAL],
@@ -258,7 +260,7 @@ it('draws the blow and the landing at the fallen defender’s stand beside a par
   };
   const blow = sample(0), { x, y } = input.modeledUnits!.get(death.unit.id)!;
   expect(Math.abs(x - at.x)).toBeGreaterThan(16);
-  expect(blow.hit).toEqual({ x, y });
+  expect(blow.hit).toEqual({ x, y, kind: death.unit.kind, owner: death.unit.owner });
   expect(sample(340).landing).toEqual(blow.hit);
   expect(sample(744).hit).toEqual(blow.hit);
   // Smoke from a machine can last longer than its model.

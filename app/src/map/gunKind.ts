@@ -1,4 +1,4 @@
-import sizes from './unitScale.json';
+import sizes from '../../../crates/render/unitScale.json';
 import type { Faction, UnitKind } from '../types';
 
 // Guns, armour, vehicles and the two animal teams are rigid models. The 2D layer reads these too, so
@@ -60,4 +60,9 @@ const machineScale = {
 export function groundScale(kind: UnitKind, faction?: Faction): number {
   if (kind === 'Tank' && faction === 'Germany') return sizes['unit-panzer'];
   return isGunKind(kind) ? machineScale[kind] : 1;
+}
+
+/** The renderer keeps the top of a stone at its original height (base.high in the unit packs). */
+export function onStone(high: number, scale: number): number {
+  return high * scale - (scale - 1) * 2.772;
 }

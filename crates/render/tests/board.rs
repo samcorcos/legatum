@@ -33,6 +33,12 @@ fn sheet(path: PathBuf) -> Arc<OnceLock<image::RgbaImage>> {
     SHEETS.lock().unwrap().entry(path).or_default().clone()
 }
 
+fn unit_scale(pack: &str) -> f32 {
+    let sizes: BTreeMap<String, f32> =
+        serde_json::from_str(include_str!("../unitScale.json")).unwrap();
+    sizes[pack]
+}
+
 fn app() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public")
 }
@@ -1310,7 +1316,7 @@ fn a_declared_wheel_turns_by_the_ground_under_it() {
             0.,
             0.,
             1.,
-            rolled * 1.1, // Distance on the board for this many units of the original pack.
+            rolled * unit_scale("unit-howitzer"), // Distance on the board for this many units of the original pack.
             0.,
             x,
             y,
@@ -1443,7 +1449,7 @@ fn a_declared_track_runs_by_the_ground_under_it() {
             0.,
             0.,
             1.,
-            rolled * 1.4, // Distance on the board for this many units of the original pack.
+            rolled * unit_scale("unit-panzer"), // Distance on the board for this many units of the original pack.
             0.,
             x,
             y,

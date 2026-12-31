@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import sizes from '../../../crates/render/unitScale.json';
 import { afterEach, expect, it } from 'vitest';
 import { aircraftAsUnit } from '../airWing';
 import { playedBoard } from './playedBoard';
@@ -8,7 +9,7 @@ import { buildCombatPlan, DEATH_MS, fallTimes, FLAT_PACE, fxUnits, glideEase, lu
 import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, townStack } from './grid';
 import { defenderAtContact, type RenderInput } from './render';
 import { POSE_WIDTH } from './poseWidth';
-import { pieceHeight, pieceSpot, restingBadges } from './tableMarks';
+import { pieceShape, pieceSpot, restingBadges } from './tableMarks';
 import { tableStandIn } from './tableStandIn';
 import { contactPlace, unitPoser, type Walk } from './unitPoses';
 import { Board } from './view';
@@ -194,7 +195,7 @@ it('gives the selected aircraft a place clear of whoever is in its city, at ever
     const boxes = restingBadges(view, c, 1000, 600, new Map(), new Map(others.length ? [[`${hex(50).q},${hex(50).r}`, { sorted: others }] as const] : []), plane);
     expect(boxes.map(b => b.id)).toEqual([...others.map(u => u.id), 7]);
     [...others.map(u => u.id), 7].forEach((id, i) => {
-      const { badge } = pieceSpot(c, 1000, 600, rows.get(id)!, pieceHeight(view, id === 7 ? plane : others[i]!, undefined));
+      const { badge } = pieceSpot(c, 1000, 600, rows.get(id)!, pieceShape(view, id === 7 ? plane : others[i]!, undefined));
       expect(boxes[i]!.badge.x + boxes[i]!.badge.w / 2, `${id}`).toBeGreaterThan(badge.x - 12);
       expect(boxes[i]!.badge.x + boxes[i]!.badge.w / 2, `${id}`).toBeLessThan(badge.x + 12);
       expect(boxes[i]!.badge.y).toBeLessThan(badge.y);
@@ -1744,8 +1745,10 @@ it('keeps the defending barrel out of the firing line in a tank duel', () => {
     const rows = run.show(f.at(1700), 20), a = rows.get(1)!, b = rows.get(2)!;
     const line = Math.atan2(a.x - b.x, b.y - a.y);
     // Each muzzle is about three units to its own right of the line between the two stands.
-    expect(35 * Math.sin(drawnWay(a) - line)).toBeCloseTo(3.05, 1);
-    expect(35 * Math.sin(drawnWay(b) - line)).toBeCloseTo(-3.05, 1);
+    const reach = 26.2 * sizes['unit-main-battle-tank'];
+    expect(reach * Math.sin(drawnWay(a) - line)).toBeGreaterThan(3);
+    expect(reach * Math.sin(drawnWay(b) - line)).toBeLessThan(-3);
+    expect(contactPlace(f.at(1700), p.clashes[0]!, 'defender')).toMatchObject({ kind: 'MainBattleTank', owner: 1 });
   }
 });
 

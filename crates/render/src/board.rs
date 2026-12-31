@@ -215,7 +215,7 @@ const PAIR: [f32; 2] = [13.6, -7.85];
 /// Where it puts the aircraft shown over a town in which one unit stands, who has the second of those two places then, and where
 /// if two stand there (`townStack`).
 const AIR_BESIDE: [f32; 2] = [20.59, -11.89];
-const AIR_BEHIND: [f32; 2] = [-27., -24.];
+const AIR_BEHIND: [f32; 2] = [-27.6, -24.5];
 const APART: f32 = 15.7;
 /// Where it rests siege gear in a town, for one alone and for the first of two (`gearSpot` in unitPoses.ts).
 const GEAR_ALONE: [f32; 2] = [22.5, 12.];
@@ -2696,7 +2696,9 @@ impl Board {
             }
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
-                let high = model.high * scale;
+                // Keep the top of the stone at the same height on land, on a bridge or at sea.
+                let buried = loaded.base.map_or(0., |b| (scale - 1.) * b.high);
+                let high = model.high * scale - buried;
                 let sinks = piece == "ship";
                 let down = if sinks { p.sunk(high, base) } else { 0. };
                 let at = [x, y, at[2] - down];
@@ -2715,7 +2717,11 @@ impl Board {
                     rows,
                     blend,
                     owner: [r, g, b, part],
-                    ..Stand::new(at, p.turn(loaded.base.map_or(0., |b| b.rest)), true)
+                    ..Stand::new(
+                        [x, y, at[2] - buried],
+                        p.turn(loaded.base.map_or(0., |b| b.rest)),
+                        true,
+                    )
                 };
                 if !sinks {
                     body.tint[3] = models::shows(1. - p.fade);

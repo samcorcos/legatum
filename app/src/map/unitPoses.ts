@@ -636,7 +636,7 @@ const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undef
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
 type Side = 'attacker' | 'defender';
-type Contact = Pt & { home: number; kind?: UnitKind };
+type Contact = Pt & { home: number; kind: UnitKind; owner: number };
 type ContactCache = Map<FxClash | FxShot, Partial<Record<Side, Contact | null>>>;
 interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
@@ -747,7 +747,7 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   });
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
-  const place = { x, y, home, ...('target' in blow && { kind: member.unit.kind as UnitKind }) };
+  const place = { x, y, home, kind: member.unit.kind as UnitKind, owner: member.unit.owner };
   places[role] = place;
   return place;
 }

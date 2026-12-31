@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import sizes from './unitScale.json';
+import sizes from '../../../crates/render/unitScale.json';
 import { describe, expect, it } from 'vitest';
 import { hexAt, tileIndex } from '../hex';
 import type { Event, Hex, PlayerView } from '../types';

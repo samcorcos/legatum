@@ -1,3 +1,4 @@
+import sizes from '../../../crates/render/unitScale.json';
 import { expect, it, vi } from 'vitest';
 import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
@@ -19,6 +20,7 @@ const { drawTableFx } = await import('./combatFxTable');
 const { rnd, INTERCEPT_FALL_MS } = await import('./combatFx');
 const { MACHINES } = await import('./unitPoses');
 
+const hull = (high: number, pack: keyof typeof sizes) => high * sizes[pack] - 2.772 * (sizes[pack] - 1);
 const KINDS: ShotKind[] = ['arrows', 'bolts', 'shot', 'stone', 'ball', 'shell', 'rocket', 'drone', 'bombs'];
 const shot = (kind: ShotKind, at: Partial<FxShot> = {}): FxShot => ({ kind, from: { x: 100, y: 200 }, to: { x: 260, y: 200 }, launch: 1000, flight: 700, hit: true, city: false, atCity: false, target: 2, shooter: 1, seed: 7, ...at });
 const plan = (over: Partial<CombatPlan>): CombatPlan => ({ volley: 0, stepMs: 400, total: 9000, shots: [], clashes: [], deaths: [], captures: [], loots: [], intercepts: [], wallBars: new Map(), breaches: [], moves: new Map(), ghosts: [], cueDelay: new Map(), hp: new Map(), ...over } as unknown as CombatPlan);
@@ -462,8 +464,8 @@ it('moves the tank impact up to the hull of the machine it hit', () => {
     expect(chips).toHaveLength(10);
     return chips[0]!.args[2]!;
   };
-  expect(centre() - centre('Tank')).toBeCloseTo(13 * 1.4 * 0.64);
-  expect(centre() - centre('EarlyTank')).toBeCloseTo(9 * 1.4 * 0.64);
+  expect(centre() - centre('Tank')).toBeCloseTo(hull(13, 'unit-tank') * 0.64);
+  expect(centre() - centre('EarlyTank')).toBeCloseTo(hull(9, 'unit-landship') * 0.64);
 });
 
 it('puts a melee hit on the near wall of a town, clear of the houses', () => {
@@ -590,7 +592,7 @@ it('aims at the shield, rider, machine, ship or wall, leaving misses and unavail
     const a = calls(p(at), 1710, opts).find(c => keys.get(c.args[0]) === 'table-ball')!.args;
     return [a[1] + a[3] / 2, a[2] + a[4] / 2];
   };
-  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', 13 * 1.4], ['CombatDrone', 24 * 1.2]] as const) {
+  for (const [kind, high] of [['Spearman', 20], ['Cavalry', 23], ['Tank', hull(13, 'unit-tank')], ['CombatDrone', hull(24, 'unit-drones')]] as const) {
     for (const y of [170, 230]) {
       const defender = { x: 275, y, kind };
       expect(point({}, { defender })[1]).toBeCloseTo(y * 0.77 - high * 0.64);

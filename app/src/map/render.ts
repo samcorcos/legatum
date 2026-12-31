@@ -80,7 +80,7 @@ import { drawAirCandidates, drawAirLabels, drawAirOffscreen, drawAirRings, drawT
 import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
-import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceHeight, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
+import { bySeal, badgeRadius, badgeRect, clashStart, drawPieceBadge, leftMark, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, shotStart, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponSpot } from './tableMarks';
 import { contactPlace, type Poses } from './unitPoses';
 import { gunTurn, isArtilleryKind, isGunKind } from './gunKind';
 import { townLook, type TownLook } from './cityOrigin';
@@ -809,7 +809,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const tableSpot = (u: UnitView) => {
     const faction = factionOf.get(u.owner);
     const solid = inp.modeledUnits?.get(u.id);
-    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction, solid?.home));
+    const spot = pieceSpot(cam, w, h, solid ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceShape(view, u, faction, solid?.home));
     // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right, and the aircraft shown over it at the lower left.
     if (far && vc.cityHexes.has(`${u.pos.q},${u.pos.r}`)) spot.badge = bySeal(S2(u.pos), hexPx, u.id === plane?.id, planeAlarm);
     return { faction, spot };
@@ -945,7 +945,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const losses = new Map<number, { front: Point; rect: Rect; badge: Rect; alpha: number }>();
   const reserveLoss = (u: UnitView, at: Point, alpha: number) => {
     const faction = factionOf.get(u.owner);
-    const spot = pieceSpot(cam, w, h, at, pieceHeight(view, u, faction));
+    const spot = pieceSpot(cam, w, h, at, pieceShape(view, u, faction));
     if (spot.foot.x < -60 || spot.foot.x > w + 60 || spot.foot.y < -60 || spot.badge.y > h + 60) return;
     const badge = badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u));
     const rect = pieceRect(spot, badge, z);
@@ -1486,7 +1486,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     if (x < -60 || x > w + 60 || y < -60 || y > h + 60 || g.alpha <= 0) continue;
     if (table) {
       // Its body falls in 3D, and its badge fades with it.
-      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceHeight(view, g.unit, faction, solid?.home));
+      const faction = factionOf.get(g.unit.owner), solid = inp.modeledUnits?.get(g.unit.id), { badge } = pieceSpot(cam, w, h, solid ?? g, pieceShape(view, g.unit, faction, solid?.home));
       ctx.save();
       ctx.globalAlpha = g.alpha;
       drawPieceBadge(ctx, g.unit, badge, badgeRadius(hexPx), dpr, faction);
@@ -1740,6 +1740,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // The 3D map shows none of a fight of another seat or turn: its board casts nobody for it, and its marks could tell what this seat may not see.
   if (inp.fx && (!table || inp.fx.plan.seat === view.me && inp.fx.plan.turn === view.turn)) {
     const f0 = performance.now();
+    // A long barrel may reach onto a slope. Project the muzzle and the hull from the same stone.
+    const above = (foot: Pt, tip: Pt, rise: number, kind?: UnitKind) => {
+      if (!table || !kind || !isGunKind(kind)) return worldToScreen(cam, w, h, tip.x, tip.y, rise);
+      const radius = isArtilleryKind(kind) && kind !== 'RocketArtillery' ? 18 : kind === 'CombatDrone' ? 13 : 20;
+      return table.board.at(cam, w, h, tip.x, tip.y, table.board.under(foot.x, foot.y, radius) + rise);
+    };
     const fxView: FxView = { toScreen: (p) => worldToScreen(cam, w, h, p.x, p.y), hexPx, far, w, h, colorOf: mapPlayerColor, plates: bannerCovers, figures: figureBoxes,
       cityGround: (id) => {
         const c = view.cities.find((x) => x.id === id);
@@ -1768,15 +1774,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
         if (!u || !posed) return null;
         const origin = 'attacker' in s ? clashStart : shotStart;
         const at = table.board.stand(cam, w, h, posed), start = origin(view, u, factionOf.get(u.owner), posed.home), tip = weaponSpot(at, s, start, defender);
-        // A barrel can reach over the edge of a hill. Its height belongs to the stone under the gun.
         const groundGun = isGunKind(u.kind) && !isWaterTerrain(view.tiles[posed.home ?? tileIndex(u.pos, W, H)]?.terrain);
-        const position = groundGun
-          ? table.board.at(cam, w, h, tip.x, tip.y, table.board.under(at.x, at.y, isArtilleryKind(u.kind) && u.kind !== 'RocketArtillery' ? 18 : u.kind === 'CombatDrone' ? 13 : 20) + start.high)
-          : worldToScreen(cam, w, h, tip.x, tip.y, start.high);
-        return { ...position, tail: start.tail, strike: start.strike, turn: groundGun ? gunTurn(u.kind, factionOf.get(u.owner)) : 0 };
+        const position = above(at, tip, start.high, groundGun ? u.kind : undefined);
+        const turn = groundGun ? gunTurn(u.kind, factionOf.get(u.owner)) : 0;
+        return { ...position, tail: start.tail, strike: start.strike, ...(turn && { turn }) };
       },
     };
-    const { plan } = inp.fx, up = (p: Pt, rise: number) => worldToScreen(cam, w, h, p.x, p.y, rise);
+    const { plan } = inp.fx, up = (p: Pt, rise: number, kind?: UnitKind) => above(p, p, rise, kind);
     if (table) fxView.plane = (of, which, t) => {
       const { solid, share, spot } = seenIn(plan, view, inp.flyers, of, which, t);
       return { solid, share, at: solid && spot ? middleOf(cam, w, h, spot) : null };
@@ -1786,14 +1790,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
       const posed = defenderAtContact(inp, c, gone);
       if (!posed) return null;
       const stand = table.board.stand(cam, w, h, posed);
-      return posed.kind ? { ...stand, kind: posed.kind } : stand;
+      return { ...stand, kind: posed.kind, owner: posed.owner };
     };
     const fell = (d: FxDeath) => {
       // Landing dust starts on the same stand as the blow. Smoke can outlast the model.
       const blow = table && d.atContact && plan.clashes.find(c => c.defender === d.unit.id && c.t === d.t);
       return (blow && defender(blow, inp.fx!.t >= d.t + fallTimes(plan).gone)) || deathPos(plan, d);
     };
-    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, badges: unitHits, reducedMotion: inp.reducedMotion, defender, previousT: inp.fx.previousT,
+    if (table) drawTableFx(ctx, plan, inp.fx.t, { ...fxView, plates: bannerCovers, up, factionOf, badges: unitHits, reducedMotion: inp.reducedMotion, defender, previousT: inp.fx.previousT,
       ground: (p) => groundUnder(view.tiles[tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), view.width, view.height)]?.terrain) }, fell);
     else drawCombatFx(ctx, inp.fx.plan, inp.fx.t, fxView, fell);
     const fms = performance.now() - f0;

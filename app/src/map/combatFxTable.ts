@@ -5,24 +5,25 @@
 import { ARC, fallTimes, INTERCEPT_BURSTS, interceptImpacts, interceptPoses, rnd, type CombatPlan, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt, type ShotKind } from './combatFx';
 import { AIR_HEIGHT, GUNPOWDER, HEAVY, PER_SHOT, visibleAirAt, cachedSprite, drawAircraft, drawInterceptLabel, drawLootAmount, drawPlane, drawRazed, drawTrail, easeOut, playFx, washDab, type AirShade, type FxView } from './combatFxDraw';
 import { airPlanImage } from '../unitArt';
-import { groundScale } from './gunKind';
+import { groundScale, onStone } from './gunKind';
 import { MACHINES, type Poses } from './unitPoses';
 import type { Rect } from './compass';
 import { unitClass } from '../data';
-import type { Terrain, UnitKind } from '../types';
+import type { Faction, Terrain, UnitKind } from '../types';
 
 /** What goes up in flames where it lands. A stone, a ball and small shot only hit. */
 const BURSTS: ReadonlySet<ShotKind> = new Set(['shell', 'rocket', 'drone', 'bombs']);
 export type Ground = 'earth' | 'sand' | 'snow' | 'stone' | 'water';
 export interface TableView extends FxView {
   /** Where a point this high over the ground is on screen (world units). */
-  up(p: Pt, rise: number): Pt;
+  up(p: Pt, rise: number, kind?: UnitKind): Pt;
+  factionOf?: ReadonlyMap<number, Faction>;
   /** What a hit throws up here. */
   ground(p: Pt): Ground;
   /** The towns' plates: smoke thins out over them. */
   plates: readonly Rect[];
   /** The visible defender’s stand in world coordinates at the instant of the blow. */
-  defender?(c: FxClash | FxShot): (Pt & { kind?: UnitKind }) | null;
+  defender?(c: FxClash | FxShot): (Pt & { kind?: UnitKind; owner?: number }) | null;
   previousT?: number;
   badges?: readonly { rect: Rect }[];
   reducedMotion?: boolean;
@@ -180,7 +181,7 @@ const tongueSprite = () => cachedSprite('table-tongue', (g) => {
 });
 
 // The centre of the hull in the original pack. Drones fly above the stand.
-const hullHeight = (kind: UnitKind) => (kind === 'CombatDrone' ? 24 : kind === 'EarlyTank' || kind === 'MechanisedInfantry' ? 9 : 13) * groundScale(kind);
+const hullHeight = (kind: UnitKind, faction?: Faction) => onStone(kind === 'CombatDrone' ? 24 : kind === 'EarlyTank' || kind === 'MechanisedInfantry' ? 9 : 13, groundScale(kind, faction));
 
 /** How much of a machine there is to burn: a gun has only its powder, a rocket truck its whole load. Then the size of the flame that stays on
  *  the wreck, where that is smaller: a rocket truck's wreck is low, and would be lost behind its own fire. */
@@ -388,9 +389,9 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const release = plane && v.plane?.(s, 'striker', s.launch), dropped = solid && release?.at, unseen = !!release && release.share <= 0;
     const dist = Math.hypot(b.x - a.x, b.y - a.y) || 1, sx = (b.x - a.x) / dist, sy = (b.y - a.y) / dist;
     const target = s.fieldCannon && s.hit && !s.atCity ? v.defender?.(s) : null;
-    const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? hullHeight(target.kind)
+    const height = on === 'water' ? 9 : target?.kind && MACHINES.has(target.kind) ? hullHeight(target.kind, v.factionOf?.get(target.owner ?? -1))
       : target?.kind && unitClass(target.kind) === 'Mounted' ? 23 : 20;
-    const struck = target && v.up(target, height);
+    const struck = target && v.up(target, height, on === 'water' ? undefined : target.kind);
     const contact = struck ? { x: struck.x - sx * hp / 6, y: struck.y - sy * hp / 6 } : null;
     if (v.far) {
       // From the weapon, also where the piece stands beside the middle of its hex.
@@ -607,7 +608,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       report(c.seed + 4, c.t, mouth.x, mouth.y, ax, ay, c.armour ? 1.15 : 0.7);
     }
     // Tanks hit the facing wall or the hull. Lighter blows kick up dirt at the base.
-    const hull = c.armour && on !== 'water' && defender?.kind && MACHINES.has(defender.kind) ? v.up(defender, hullHeight(defender.kind)) : null;
+    const hull = c.armour && on !== 'water' && defender?.kind && MACHINES.has(defender.kind) ? v.up(defender, hullHeight(defender.kind, v.factionOf?.get(defender.owner ?? -1)), defender.kind) : null;
     const base = hull ?? (defender ? v.toScreen(defender) : b), edge = c.armour ? hp / 6 : hp / 3;
     const p = c.atCity ? { x: aim.x - ax * hp * 0.62, y: aim.y - ay * hp * 0.62 * 0.76 }
       : { x: base.x + (aim.x - b.x) - ax * edge, y: base.y + (aim.y - b.y) - ay * edge };
@@ -642,7 +643,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
       return;
     }
     const lands = d.t + (d.atContact ? MELEE_LANDS : LANDS)[machine ? 'machine' : 'body'];
-    if (machine) { blaze(d, p, on, lands, v.up(at, hullHeight(d.unit.kind))); return; }
+    if (machine) { blaze(d, p, on, lands, v.up(at, hullHeight(d.unit.kind, v.factionOf?.get(d.unit.owner)), d.unit.kind)); return; }
     air(on, d.seed + 2, lands, 480, p.x, p.y + hp * 0.06, 14, 0.09, 0.27, 0.8, 0.1, 1);
     thrown(on, d.seed, lands, p.x, p.y + hp * 0.05, 0.55, 5, true);
   }

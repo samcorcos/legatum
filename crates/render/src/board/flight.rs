@@ -165,7 +165,7 @@ fn bone_of_body(k: usize) -> usize {
 }
 
 /// Which part of a level each of its corners belongs to: those that touch are one, across a seam in the paint too.
-fn parts(places: &[Vec3], order: &[u16]) -> Vec<usize> {
+pub(super) fn parts(places: &[Vec3], order: &[u16]) -> Vec<usize> {
     fn root(up: &mut [usize], mut k: usize) -> usize {
         while up[k] != k {
             up[k] = up[up[k]];
@@ -918,21 +918,23 @@ mod tests {
             (flight.discs(1, s, 0.).map(|d| Vec3::from(d.hub))).collect()
         };
         let mut ground = level(Stand::new([100., 40., 0.], 0.7, true));
-        ground.scale = super::super::models::unit_scale("unit-bomber");
-        let mut leans = ground;
-        super::super::lean::give(&mut leans, [0.2, -0.1], super::super::lean::FLIES);
-        let (still, leant) = (hubs(&ground), hubs(&leans));
-        assert!(!still.is_empty() && still.len() == leant.len());
-        for (a, b) in still.iter().zip(&leant) {
-            let arm = *a - vec3(100., 40., super::super::lean::ROD * ground.scale);
-            // `leant` in models.wgsl.
-            let tip = leans.tip.map(|t| f32::from(t) / f32::from(i16::MAX));
-            let by = vec3(
-                -tip[0] * arm.z,
-                -tip[1] * arm.z,
-                tip[0] * arm.x + tip[1] * arm.y,
-            );
-            assert!(b.distance(*a + by) < 0.01, "{a} {b}");
+        for scale in [1., 1.4, super::super::models::unit_scale("unit-bomber")] {
+            ground.scale = scale;
+            let mut leans = ground;
+            super::super::lean::give(&mut leans, [0.2, -0.1], super::super::lean::FLIES);
+            let (still, leant) = (hubs(&ground), hubs(&leans));
+            assert!(!still.is_empty() && still.len() == leant.len());
+            for (a, b) in still.iter().zip(&leant) {
+                let arm = *a - vec3(100., 40., super::super::lean::ROD * ground.scale);
+                // `leant` in models.wgsl.
+                let tip = leans.tip.map(|t| f32::from(t) / f32::from(i16::MAX));
+                let by = vec3(
+                    -tip[0] * arm.z,
+                    -tip[1] * arm.z,
+                    tip[0] * arm.x + tip[1] * arm.y,
+                );
+                assert!(b.distance(*a + by) < 0.01, "{a} {b}");
+            }
         }
         let air = |roll| {
             let mut s = ground;

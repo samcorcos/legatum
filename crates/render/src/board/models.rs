@@ -120,7 +120,7 @@ pub struct Base {
 
 pub(super) fn unit_scale(name: &str) -> f32 {
     static SIZES: std::sync::LazyLock<BTreeMap<String, f32>> = std::sync::LazyLock::new(|| {
-        serde_json::from_str(include_str!("../../../../app/src/map/unitScale.json")).unwrap()
+        serde_json::from_str(include_str!("../../unitScale.json")).unwrap()
     });
     SIZES.get(name).copied().unwrap_or(1.)
 }
@@ -129,16 +129,29 @@ impl Base {
     /// Size the whole posed piece with Stand::scale, including any propellers. Narrow the
     /// stone first so its footprint stays the same. Bone zero also holds some aircraft
     /// rods and tank fittings above the stone.
-    fn size(&mut self, name: &str, pack: &mut Pack) {
-        self.scale = unit_scale(name);
-        if self.scale != 1.
-            && let Some(bend) = &pack.bend
-        {
-            for (corner, hold) in pack.corners.iter_mut().zip(&bend.holds) {
-                let [x, y, z] = &mut corner.position;
-                if hold.bones[0] == 0 && *z <= self.high {
-                    *x /= self.scale;
-                    *y /= self.scale;
+    fn size(&mut self, scale: f32, pack: &mut Pack) {
+        self.scale = scale;
+        if scale == 1. {
+            return;
+        }
+        // Only the stone touches zero. The foot of a rod can start below its top.
+        for level in pack.models.values().flat_map(|m| &m.levels) {
+            let corners =
+                &mut pack.corners[level.corners.start as usize..level.corners.end as usize];
+            let indices = &pack.indices[level.indices.start as usize..level.indices.end as usize];
+            let places: Vec<_> = corners
+                .iter()
+                .map(|c| glam::Vec3::from(c.position))
+                .collect();
+            let parts = flight::parts(&places, indices);
+            let mut stone = vec![false; corners.len()];
+            for (p, &part) in places.iter().zip(&parts) {
+                stone[part] |= p.z == 0.;
+            }
+            for (corner, part) in corners.iter_mut().zip(parts) {
+                if stone[part] {
+                    corner.position[0] /= scale;
+                    corner.position[1] /= scale;
                 }
             }
         }
@@ -249,7 +262,7 @@ impl Moves {
         };
         (moves.idle, moves.flight, moves.aloft) = (idle, flight, aloft);
         if let Some(base) = &mut moves.base {
-            base.size(name, pack);
+            base.size(unit_scale(name), pack);
         }
         Ok(moves)
     }
@@ -960,26 +973,101 @@ mod tests {
     #[test]
     fn each_scaled_piece_exists_and_keeps_its_stone_radius() {
         let sizes: BTreeMap<&str, f32> =
-            serde_json::from_str(include_str!("../../../../app/src/map/unitScale.json")).unwrap();
+            serde_json::from_str(include_str!("../../unitScale.json")).unwrap();
         for (name, scale) in sizes {
             assert!(
                 crate::board::cast::PIECES.contains(&name.strip_prefix("unit-").unwrap()),
                 "{name}"
             );
             let mut pack = Pack::read(&crate::board::pack::files(name)).unwrap();
-            let moves = Moves::read(name, &mut pack).unwrap();
-            let base = moves.base.unwrap();
+            let original = pack.corners.clone();
+            let base = Moves::read(name, &mut pack).unwrap().base.unwrap();
             assert_eq!(base.scale, scale, "{name}");
             assert!(scale > 1., "{name}");
-            let bend = pack.bend.as_ref().unwrap();
             let mut radius = 0_f32;
-            for (corner, hold) in pack.corners.iter().zip(&bend.holds) {
+            for (corner, before) in pack.corners.iter().zip(&original) {
                 let [x, y, z] = corner.position;
-                if hold.bones[0] == 0 && z <= base.high {
-                    radius = radius.max(x.hypot(y) * base.scale);
+                if z == 0. {
+                    radius = radius.max(x.hypot(y) * scale);
+                }
+                // Away from the rim the only corners of the stone are its centres.
+                let [a, b, h] = before.position;
+                if h > base.high || a.hypot(b) < base.radius - 2.51 {
+                    assert_eq!(corner, before, "{name}");
                 }
             }
             assert!((radius - base.radius).abs() < 0.001, "{name}: {radius}");
+        }
+    }
+
+    /// Measure the width of each contact patch along a radius. A trail or spade may reach
+    /// past the rim, but at least half a planted foot, wheel or track sits on the stone.
+    #[test]
+    fn machines_keep_their_footing() {
+        for piece in [
+            "landship",
+            "tank",
+            "panzer",
+            "main-battle-tank",
+            "autonomous-armour",
+            "carrier",
+            "rockets",
+            "walker",
+            "gun",
+            "artillery",
+            "howitzer",
+        ] {
+            let name = format!("unit-{piece}");
+            let pack = Pack::read(&crate::board::pack::files(&name)).unwrap();
+            let bend = pack.bend.as_ref().unwrap();
+            let level = &pack.models[piece].levels[0];
+            let base: Base = serde_json::from_value(pack.manifest["base"].clone()).unwrap();
+            let scale = unit_scale(&name);
+            for action in ["strike", "march"] {
+                let clip: Clip =
+                    serde_json::from_value(pack.manifest["clips"][action].clone()).unwrap();
+                for row in std::iter::once(0).chain(clip.first..clip.first + clip.count) {
+                    let mut contact = BTreeMap::new();
+                    for i in level.corners.clone().map(|k| k as usize) {
+                        let bone = bend.holds[i].bones[0];
+                        let [x, y, z] = pack.corners[i].position;
+                        let part = match piece {
+                            "walker" if matches!(bone, 6 | 9 | 12 | 15) => bone,
+                            "gun" if matches!(bone, 2 | 14 | 20 | 23) => bone,
+                            "artillery" | "howitzer" if matches!(bone, 4 | 5) => bone,
+                            "carrier" if bone >= 36 => bone,
+                            "rockets" if (13..=19).contains(&bone) => bone,
+                            // Group the links of each continuous track together.
+                            "landship" | "tank" | "panzer" | "main-battle-tank"
+                            | "autonomous-armour"
+                                if bone != 0 =>
+                            {
+                                1 + u8::from(x < 0.)
+                            }
+                            _ => continue,
+                        };
+                        let at = (u32::from(row) * bend.bones + u32::from(bone)) as usize * 12;
+                        let point = |axis: usize| {
+                            let m = &bend.poses[at + axis * 4..];
+                            x * m[0] + y * m[1] + z * m[2] + m[3]
+                        };
+                        if point(2) <= base.high + 0.14 {
+                            let d = point(0).hypot(point(1)) * scale;
+                            let (near, far) = contact.entry(part).or_insert((d, d));
+                            *near = near.min(d);
+                            *far = far.max(d);
+                        }
+                    }
+                    for (part, (near, far)) in contact {
+                        let fits = if action == "march" && row > 0 {
+                            far <= base.radius + 5.
+                        } else {
+                            (near + far) * 0.5 <= base.radius
+                        };
+                        assert!(fits, "{piece} {action} {row}, part {part}: {near} to {far}");
+                    }
+                }
+            }
         }
     }
 
