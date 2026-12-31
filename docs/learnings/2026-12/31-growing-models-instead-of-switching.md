@@ -10,6 +10,10 @@
   of the shield and the inside of the tunic came out in front as dark marks for a few frames.
 - A unit has to grow all at once. Some of its corners first began later than others, in a slow wave. The corners of one large triangle were
   then at different stages, and the two copies came apart at a bent elbow and at the hem.
+- A triangle whose corners start on parts that lie apart grows out of a point, and leaves a hole until it is there. It has to be done by
+  the middle, while the coarser copy still shows, and what shrinks into a point may begin only there (`growth_of_unit`). `grow.py` marks
+  such corners, so a pack written before that has to be written again.
+- The two copies must never lie at one depth: a unit that fades then shows both, and is twice as solid for a moment (`APART`).
 - Tests that only looked at the start of each level passed all of this. `nothing_strange_shows_while_a_unit_grows` looks at every frame,
   in bent poses too, for colours that none of the copies has near there.
 - A shadow from the lighter copy puts dark spots on the finer one wherever that lies a little lower: 10 to 15% of its sunlit surface has the

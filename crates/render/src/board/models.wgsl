@@ -247,11 +247,10 @@ fn hidden(coarser: bool, n: vec3f, p: vec3f, done: f32) -> f32 {
     return back+LINING*4.*done*(1.-done)*smoothstep(0.,.3,dot(n,normalize(p-board.eye)));
 }
 // What grows out of a point has done so by the middle, and what shrinks into one begins there: each while its copy hides. Else there
-// would be a hole in both. The look changes only from the middle on, on the finer copy: the coarser one keeps its own while it shows, since
-// what lies nearest to one of its corners may be the body below the cloth.
+// would be a hole in both. The look goes by the unit's own time, so that both copies look alike as they change places.
 fn growth_of_unit(coarser: bool, alone: bool, done: f32) -> vec2f {
     let own = select(done,select(min(2.*done,1.),max(2.*done-1.,0.),coarser),alone);
-    return vec2(smoothstep(0.,1.,own),smoothstep(.5,1.,done));
+    return vec2(growth(own).x,growth(done).y);
 }
 fn grown(c: Corner, f: From, s: Stand, share: vec2f) -> Grown {
     let n = unpack4x8snorm(f.look.x);

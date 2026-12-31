@@ -17,6 +17,7 @@ UNDER = 0.04        # Map units that a hidden surface lies under the one that sh
 DEEP = 0.8          # The most that a corner of the underlay goes in at the end, so that it stands out nowhere past the finer outline.
 THICK = 0.4         # And the most of the thickness there, or it would come out on the other side.
 BORDER = 0.3        # And that a border between two paints may start away from where the coarser copy has it.
+EDGE = 0.05         # Two faces this near to a place meet there.
 CELL = 1.5          # And the size of what grows out of one point.
 BLOCK = 64
 
@@ -232,6 +233,16 @@ def lay(pool, one, held, other, other_held):
         look = mixed(other, other_held, others, only[k], share)
         for key in ('normal', 'open', 'uv', 'extra'):
             there[key][here] = look[key]
+    # At a hard edge two faces meet in one place. Each side starts with the light on its own, but both go the same way in.
+    there['in'] = unit(there['normal'])
+    turned = np.nonzero(~alone & ((unit(there['normal']) * unit(out['normal'])).sum(1) < 0.8))[0]
+    if len(turned):
+        at, look = there['pos'][turned], unit(out['normal'][turned].astype(float))
+        near, share, far = nearest(pool, at, tri, look, facing, held[corner[turned]].argmax(1), limbs)
+        own = mixed(other, other_held, others, near, share)
+        better = (far < EDGE) & ((own['normal'] * look).sum(1) > (unit(there['normal'][turned]) * look).sum(1))
+        for key in ('normal', 'open'):
+            there[key][turned[better]] = own[key][better]
     return out, there, int(apart.sum()), (place, t, s, corner, alone)
 
 
@@ -299,7 +310,7 @@ def grow(fine, coarse, bones):
         under, goal, points2, there = lay(pool, coarse, ch, fine, fh)
         depth, over = hide(pool, fine, coarse, on, there)
     for hidden in (start, goal):
-        hidden['pos'] = hidden['pos'] - UNDER * hidden['normal']
+        hidden['pos'] = hidden['pos'] - UNDER * hidden['in']
     place, _, _, corner, alone = there
     goal['pos'] = goal['pos'] - np.where(alone, 0., depth[corner])[:, None] * place['normal'][corner]
     # Such corners take their own time (`growth_of_unit` in models.wgsl).
