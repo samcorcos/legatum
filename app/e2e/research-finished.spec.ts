@@ -1,12 +1,14 @@
-import { treeTechs } from '../src/data';
+import { RULES, treeTechs } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import { openGame } from './autosave';
 import { expect, test } from './fixtures';
 import { dismissInterstitials } from './turnActions';
 
+const PRICE = RULES.industry.recursiveAiMicrochips;
+
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  for (const [industry, chips] of [[false, 0], [true, 10], [true, 0]] as const) test(`${industry ? `Industry, ${chips} Microchips: ` : ''}finished Research fits all five rows with Science choices at ${size.width}x${size.height}`, async ({ page }) => {
+  for (const [industry, chips] of [[false, 0], [true, PRICE], [true, 0]] as const) test(`${industry ? `Industry, ${chips} Microchips: ` : ''}finished Research fits all five rows with Science choices at ${size.width}x${size.height}`, async ({ page }) => {
     await page.setViewportSize(size);
     const game = researchFixture('Switzerland');
     game.players[0].techs = treeTechs(industry);
@@ -31,7 +33,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     if (industry && !chips) {
       // Short of chips, the choice says where to get them, and all of it can be read.
       await expect(again).toBeDisabled();
-      await expect(again).toContainText('Needs 10 Microchips: you have 0.');
+      await expect(again).toContainText(`Needs ${PRICE} Microchips: you have 0.`);
       await expect(again).toContainText('Or buy Microchips at the world market.');
       expect(await again.evaluate((el) => [el.scrollWidth <= el.clientWidth, el.scrollHeight <= el.clientHeight])).toEqual([true, true]);
       if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/again-${size.width}.png` });

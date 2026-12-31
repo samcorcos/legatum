@@ -9,14 +9,14 @@ const RIVAL: Hex = Hex::new(18, 8);
 const OTHER: PlayerId = PlayerId(3);
 const FAR: Hex = Hex::new(10, 17);
 
-fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
+fn normal(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.decisions.rome_opening_finish = gene;
     p
 }
 
-/// Hard Rome at war beside an unwalled rival city: one Spearman per entry of `hp` on the
+/// Normal Rome at war beside an unwalled rival city: one Spearman per entry of `hp` on the
 /// city's ring, and a rival Spearman inside when `garrison`.
 fn siege(city_hp: i32, hp: &[i32], garrison: bool) -> PlayerView {
     let mut b = ViewBuilder::new(40, 24)
@@ -40,7 +40,7 @@ fn siege(city_hp: i32, hp: &[i32], garrison: bool) -> PlayerView {
 }
 
 fn assault<'a>(v: &'a PlayerView, gene: i32) -> Planner<'a> {
-    let mut p = hard(v, gene);
+    let mut p = normal(v, gene);
     p.choose_rome_opening();
     let army: Vec<_> = v.units.iter().filter(|u| u.owner == ME).collect();
     p.rome_finish_assault(&army);
@@ -94,7 +94,7 @@ fn two_rivals(people: Faction, turn: u32) -> PlayerView {
 }
 
 fn chosen(v: &PlayerView, gene: i32) -> Option<CityId> {
-    let mut p = hard(v, gene);
+    let mut p = normal(v, gene);
     p.choose_rome_opening();
     p.campaigns.rome_opening_target
 }
@@ -171,12 +171,12 @@ fn a_lone_hit_on_a_fallen_citys_garrison_waits_and_two_go_in() {
 #[test]
 fn the_war_names_the_victim_and_the_opening_runs_until_it_is_gone() {
     let mut v = siege(200, &[100, 100, 100], true);
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.choose_rome_opening();
     assert_eq!(p.campaigns.rome_victim, None, "named on the next review");
     let memory = p.campaigns.clone();
     v.turn = 45;
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.campaigns = memory.clone();
     p.choose_rome_opening();
     assert_eq!(p.campaigns.rome_victim, Some(ENEMY));
@@ -189,7 +189,7 @@ fn the_war_names_the_victim_and_the_opening_runs_until_it_is_gone() {
     assert_eq!(p.rome_opening_melee_goal(), 5);
     let memory = p.campaigns.clone();
     // The gene off keeps the turn-40 end and makes no such promises.
-    let mut off = hard(&v, 0);
+    let mut off = normal(&v, 0);
     off.campaigns = memory.clone();
     assert!(!off.rome_opening_active() && !off.rome_finish_refuses_peace(v.team_of(ENEMY)));
     // The victim eliminated: the opening is over and Peace logic is the ordinary one.
@@ -197,7 +197,7 @@ fn the_war_names_the_victim_and_the_opening_runs_until_it_is_gone() {
     players.iter_mut().find(|p| p.id == ENEMY).unwrap().alive = false;
     v.players = players.into();
     v.turn = 38;
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.campaigns = memory;
     p.choose_rome_opening();
     assert_eq!(p.campaigns.rome_opening_target, None);
@@ -228,7 +228,7 @@ fn walled_victim_after_capture() -> PlayerView {
 #[test]
 fn walled_peace_requires_a_capture_and_observed_walls() {
     let mut v = walled_victim_after_capture();
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.campaigns.rome_victim = Some(ENEMY);
     let enemy_team = v.team_of(ENEMY);
     assert!(p.rome_walled_peace(enemy_team));
@@ -242,7 +242,7 @@ fn walled_peace_requires_a_capture_and_observed_walls() {
         .find(|city| city.owner == ENEMY)
         .unwrap()
         .walls = false;
-    let mut open = hard(&v, 1);
+    let mut open = normal(&v, 1);
     open.campaigns.rome_victim = Some(ENEMY);
     assert!(!open.rome_walled_peace(enemy_team));
     v.cities
@@ -255,7 +255,7 @@ fn walled_peace_requires_a_capture_and_observed_walls() {
         .find(|city| city.owner == ENEMY)
         .unwrap()
         .walls = true;
-    let mut no_capture = hard(&v, 1);
+    let mut no_capture = normal(&v, 1);
     no_capture.campaigns.rome_victim = Some(ENEMY);
     assert!(!no_capture.rome_walled_peace(enemy_team));
 }
@@ -263,7 +263,7 @@ fn walled_peace_requires_a_capture_and_observed_walls() {
 #[test]
 fn only_walled_peace_opens_the_second_war_early() {
     let v = walled_victim_after_capture();
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.campaigns.rome_victim = Some(ENEMY);
     assert!(!p.rome_second_on());
     p.choose_rome_second_war();
@@ -272,7 +272,7 @@ fn only_walled_peace_opens_the_second_war_early() {
 }
 
 #[test]
-fn hard_rome_walled_no_siege_peace_escapes_zero_capture_walled_war() {
+fn normal_rome_walled_no_siege_peace_escapes_zero_capture_walled_war() {
     let mut v = walled_victim_after_capture();
     v.cities
         .iter_mut()
@@ -280,7 +280,7 @@ fn hard_rome_walled_no_siege_peace_escapes_zero_capture_walled_war() {
         .unwrap()
         .occupation_lock = None;
     let enemy_team = v.team_of(ENEMY);
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.campaigns.rome_victim = Some(ENEMY);
     assert!(p.rome_walled_no_siege_peace(enemy_team));
     assert!(!p.rome_finish_refuses_peace(enemy_team));
@@ -290,13 +290,13 @@ fn hard_rome_walled_no_siege_peace_escapes_zero_capture_walled_war() {
         .find(|city| city.owner == ENEMY)
         .unwrap()
         .hp = 50;
-    let mut near_fall = hard(&v, 1);
+    let mut near_fall = normal(&v, 1);
     near_fall.campaigns.rome_victim = Some(ENEMY);
     assert!(!near_fall.rome_walled_no_siege_peace(enemy_team));
 }
 
 #[test]
-fn hard_rome_releases_wounded_veteran_from_opening_hold() {
+fn normal_rome_releases_wounded_veteran_from_opening_hold() {
     use crate::fixture::off;
     use legatum_core::diplomacy::{Relation, RelationState};
     let mut v = ViewBuilder::new(20, 14)
@@ -327,7 +327,7 @@ fn hard_rome_releases_wounded_veteran_from_opening_hold() {
         .level = 1;
     v.units.iter_mut().find(|u| u.id == UnitId(1)).unwrap().hp = 45;
     v.units.iter_mut().find(|u| u.id == UnitId(2)).unwrap().hp = 45;
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.campaigns.rome_opening_target = Some(CityId(5));
     p.campaigns.rome_victim = Some(ENEMY);
     let vet = v.units.iter().find(|u| u.id == UnitId(1)).unwrap();
@@ -343,7 +343,7 @@ fn hard_rome_releases_wounded_veteran_from_opening_hold() {
 }
 
 #[test]
-fn hard_rome_chains_opening_after_eliminating_first_victim() {
+fn normal_rome_chains_opening_after_eliminating_first_victim() {
     use crate::fixture::off;
     use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
     let mut v = ViewBuilder::new(20, 14)
@@ -388,7 +388,7 @@ fn hard_rome_chains_opening_after_eliminating_first_victim() {
         calls: Vec::new(),
         blocked_reason: None,
     });
-    let mut p = hard(&v, 1);
+    let mut p = normal(&v, 1);
     p.decisions.rome_opening_finish = 1;
     p.campaigns.rome_victim = Some(PlayerId(99));
     assert_eq!(p.rome_opening_last_turn(), 50);
@@ -396,7 +396,7 @@ fn hard_rome_chains_opening_after_eliminating_first_victim() {
     assert_eq!(
         p.campaigns.rome_opening_target,
         Some(CityId(5)),
-        "Hard Rome must select a reachable unwalled second capital after eliminating its first victim"
+        "Normal Rome must select a reachable unwalled second capital after eliminating its first victim"
     );
 }
 
@@ -409,7 +409,7 @@ fn a_ranged_guard_hardens_a_city_whoever_owns_it() {
             (u.owner, u.kind, u.ranged) = (owner, UnitKind::Archer, 16);
         }
         let city = v.cities.iter().find(|c| c.pos == RIVAL).unwrap();
-        hard(&v, 1).rome_finish_score(city, 5)
+        normal(&v, 1).rome_finish_score(city, 5)
     };
     assert_eq!(score(Some(ENEMY)), score(None) + 8);
     assert_eq!(score(Some(OTHER)), score(Some(ENEMY)));

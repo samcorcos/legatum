@@ -1,4 +1,4 @@
-// Online: each seat's status as the seat list shows it (ui/SeatBar.tsx::OnlineSeats). A human who is not connected reads "Away", or "Away · AI plays" while a Hard AI plays
+// Online: each seat's status as the seat list shows it (ui/SeatBar.tsx::OnlineSeats). A human who is not connected reads "Away", or "Away · AI plays" while an AI plays
 // the seat, never "Planning" (legatum-ui, online lobby and dropped players).
 import { connectionOver, connectionWord } from './connectionWords';
 import { unmetPlayer } from './empires';

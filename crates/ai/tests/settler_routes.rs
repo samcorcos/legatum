@@ -45,7 +45,7 @@ fn cases() -> Vec<Case> {
 }
 
 fn brain(state: &GameState, player: PlayerId) -> ScriptedBrain {
-    common::brain(state, player, AiDifficulty::Normal)
+    common::brain(state, player, AiDifficulty::Easy)
 }
 
 /// `brain` with `border_explained` off: the archived state is about the repeated route circuit,

@@ -70,13 +70,13 @@ fn sparta_wall_force(count: usize) -> PlayerView {
 }
 
 #[test]
-fn hard_sparta_forecasts_a_concentrated_melee_wall_assault() {
+fn normal_sparta_forecasts_a_concentrated_melee_wall_assault() {
     let small = sparta_wall_force(2);
     let massed = sparta_wall_force(7);
     let mut few = planner(&small);
-    few.difficulty = AiDifficulty::Hard;
+    few.difficulty = AiDifficulty::Normal;
     let mut many = planner(&massed);
-    many.difficulty = AiDifficulty::Hard;
+    many.difficulty = AiDifficulty::Normal;
     many.decisions.sparta_capture_heal_forecast = 0;
     let city = &massed.cities[1];
     assert!(many.sparta_walled_prize(city));
@@ -100,7 +100,7 @@ fn hard_sparta_forecasts_a_concentrated_melee_wall_assault() {
 }
 
 #[test]
-fn hard_sparta_counts_a_two_turn_reinforcement_before_declaring_on_walls() {
+fn normal_sparta_counts_a_two_turn_reinforcement_before_declaring_on_walls() {
     let far = Hex::new(19, 8);
     let mut view = ViewBuilder::new(30, 16)
         .faction(Faction::Sparta)
@@ -126,7 +126,7 @@ fn hard_sparta_counts_a_two_turn_reinforcement_before_declaring_on_walls() {
             declarers: Vec::new(),
         });
     let mut p = planner(&view);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     assert!(
         p.campaign_force(&view.cities[1]).contains(&UnitId(2)),
         "a peace-time wall forecast includes the reachable reserve outside four hexes"
@@ -134,7 +134,7 @@ fn hard_sparta_counts_a_two_turn_reinforcement_before_declaring_on_walls() {
 }
 
 #[test]
-fn hard_sparta_prices_the_committed_march_instead_of_rejecting_a_distant_wall() {
+fn normal_sparta_prices_the_committed_march_instead_of_rejecting_a_distant_wall() {
     let mut b = ViewBuilder::new(30, 16)
         .faction(Faction::Sparta)
         .city(1, ME, Hex::new(6, 8), 3)
@@ -145,7 +145,7 @@ fn hard_sparta_prices_the_committed_march_instead_of_rejecting_a_distant_wall() 
     }
     let view = b.build();
     let mut p = planner(&view);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     let city = &view.cities[1];
     let ids = p.campaign_force(city);
     assert!(ids.len() >= 6, "the march can concentrate the field army");
@@ -156,7 +156,7 @@ fn hard_sparta_prices_the_committed_march_instead_of_rejecting_a_distant_wall() 
 }
 
 #[test]
-fn hard_sparta_aborts_when_early_walls_break_the_siege_forecast() {
+fn normal_sparta_aborts_when_early_walls_break_the_siege_forecast() {
     let city = Hex::new(14, 8);
     let mut view = sparta_wall_force(2);
     for (u, pos) in view
@@ -168,7 +168,7 @@ fn hard_sparta_aborts_when_early_walls_break_the_siege_forecast() {
         u.pos = pos;
     }
     let mut p = planner(&view);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.campaigns.active = Some(Campaign {
         target: CityId(9),
         start_turn: view.turn - 1,
@@ -927,12 +927,12 @@ fn tactical_orders_respects_a_peace_army_at_turn_120() {
             declarers: Vec::new(),
         });
     let brain =
-        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Hard);
+        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Normal);
     let tactical = brain.tactical_orders(&view, None);
 
     // Build reference orders using the full `Planner::new` (`Ctx::new`) directly.
     let mut ref_p = crate::scripted::Planner::new(&view, brain.knobs, view.faction_of(ME), 7);
-    ref_p.difficulty = AiDifficulty::Hard;
+    ref_p.difficulty = AiDifficulty::Normal;
     ref_p.decisions = brain.planner_decisions();
     assert!(
         ref_p.ctx.peace_armies.len() >= 3,

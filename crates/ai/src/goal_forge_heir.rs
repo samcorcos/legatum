@@ -79,11 +79,11 @@ impl Planner<'_> {
             return 0;
         }
         let d = c.detail.as_ref().expect("own city detail");
-        let hard = self.difficulty == AiDifficulty::Hard;
+        let normal = self.difficulty == AiDifficulty::Normal;
         let has = data::has_building(&d.buildings, building);
         let percent = match building {
-            BuildingKind::Granary if hard && c.population < 4 && !has => 50,
-            BuildingKind::Workshop if !has => i32::from(hard) * 30 + 35,
+            BuildingKind::Granary if normal && c.population < 4 && !has => 50,
+            BuildingKind::Workshop if !has => i32::from(normal) * 30 + 35,
             BuildingKind::Forge => 100,
             _ => 0,
         };
@@ -147,11 +147,11 @@ impl Planner<'_> {
             return 0;
         }
         let base = GREAT_DEED_WEIGHT as i32 * WALLS_BUILD_VALUE_PER_VP;
-        // Hard Byzantium: defer the 600-Production Walls of Constantinople until Constantinople
+        // Normal Byzantium: defer the 600-Production Walls of Constantinople until Constantinople
         // can finish it in <= 12 turns (or turn >= 150) so a 24-turn build at T95-T118 does not
         // freeze midgame expansion, Science, Gold, and army infrastructure; once ready or started,
         // scale by build duration so short Farms/routine builds do not interrupt it.
-        if self.difficulty == AiDifficulty::Hard {
+        if self.difficulty == AiDifficulty::Normal {
             let already_started = c.detail.as_ref().is_some_and(|d| {
                 d.producing
                     == Some(ProductionItem::Building {

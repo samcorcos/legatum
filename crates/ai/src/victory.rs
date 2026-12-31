@@ -268,7 +268,7 @@ impl Planner<'_> {
         let goal = legatum_core::goals::SWISS_HOARD_GOLD;
         let horizon =
             (legatum_core::data::EXPECTED_GAME_TURNS.saturating_sub(self.view().turn) as i32).min(
-                if self.difficulty == legatum_core::AiDifficulty::Hard
+                if self.difficulty == legatum_core::AiDifficulty::Normal
                     && self.decisions.swiss_hoard_any_war > 0
                 {
                     40
@@ -286,7 +286,7 @@ impl Planner<'_> {
     pub(crate) fn pursuing_victory(&self) -> bool {
         let v = self.view();
         self.campaigns.plan.posture == Some(crate::plan::Posture::Victory)
-            || (self.difficulty == legatum_core::AiDifficulty::Hard
+            || (self.difficulty == legatum_core::AiDifficulty::Normal
                 && v.turn >= self.decisions.victory_close_turn as u32
                 && v.standings
                     .iter()
@@ -335,7 +335,7 @@ impl Planner<'_> {
                 .count();
         let minimum = self.ctx.own_cities.len()
             + usize::from(
-                self.difficulty == legatum_core::AiDifficulty::Hard
+                self.difficulty == legatum_core::AiDifficulty::Normal
                     && self.ctx.own_cities.len() >= 3,
             );
         let score = |points: u32, turns: i32| {
@@ -620,7 +620,7 @@ mod celts_capital_tests {
 
         let p = Planner::new(
             &v,
-            Knobs::for_faction_difficulty(Faction::Celts, AiDifficulty::Hard),
+            Knobs::for_faction_difficulty(Faction::Celts, AiDifficulty::Normal),
             Faction::Celts,
             1,
         );

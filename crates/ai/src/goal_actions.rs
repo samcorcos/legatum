@@ -87,7 +87,7 @@ fn cities_under_threat(view: &PlayerView, shrinks: impl Fn(legatum_core::CityId)
 }
 
 /// Whether Athens broadcasts now.
-fn broadcast_now(view: &PlayerView, hard: bool) -> bool {
+fn broadcast_now(view: &PlayerView, normal: bool) -> bool {
     let Some(b) = &view.actions.broadcast else {
         return false;
     };
@@ -100,7 +100,7 @@ fn broadcast_now(view: &PlayerView, hard: bool) -> bool {
     if vp >= target {
         return is_late(view, BROADCAST_LATE_PERCENT);
     }
-    if hard {
+    if normal {
         let crosses = vp + GREAT_DEED_WEIGHT >= target;
         return (crosses && hold_fits_limit(view))
             || is_late(view, BROADCAST_LATE_PERCENT)
@@ -110,15 +110,15 @@ fn broadcast_now(view: &PlayerView, hard: bool) -> bool {
 }
 
 /// Sparta's retirement window: the deed reaches target with time to hold, or late game
-/// (Hard Sparta gathers/retires once within 1 VP of target or from turn 165).
-pub(crate) fn retire_window(view: &PlayerView, hard: bool) -> bool {
+/// (Normal Sparta gathers/retires once within 1 VP of target or from turn 165).
+pub(crate) fn retire_window(view: &PlayerView, normal: bool) -> bool {
     let Some((vp, target)) = view.actions.retire.as_ref().and_then(|_| standing(view)) else {
         return false;
     };
     let net = vp + GREAT_DEED_WEIGHT;
     // A mission under way asks for the deed, and it scores as soon as the rest of the mission is done.
     crate::missions::wants_great_deed(view)
-        || (hard && (net + 1 >= target || view.turn >= 165))
+        || (normal && (net + 1 >= target || view.turn >= 165))
         || rite_pays(view, net, RETIRE_LATE_PERCENT)
 }
 
@@ -140,9 +140,13 @@ pub(crate) fn enough_to_retire(
 }
 
 /// Veterans to retire this turn (weakest first, never emptying a threatened city before 95%
-/// unless Hard Sparta's retirement finishes a mission that reaches the victory target). Units in
+/// unless Normal Sparta's retirement finishes a mission that reaches the victory target). Units in
 /// `protected_units` are never retired.
-fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId>) -> Vec<UnitId> {
+fn retire_units(
+    view: &PlayerView,
+    normal: bool,
+    protected_units: &BTreeSet<UnitId>,
+) -> Vec<UnitId> {
     let Some(r) = &view.actions.retire else {
         return Vec::new();
     };
@@ -171,7 +175,7 @@ fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId
     ready.sort();
     let chosen: Vec<UnitId> = ready.iter().take(need).map(|(_, _, id)| *id).collect();
     let net = vp + GREAT_DEED_WEIGHT;
-    if net <= vp || !retire_window(view, hard) {
+    if net <= vp || !retire_window(view, normal) {
         return Vec::new();
     }
     // A retired veteran leaves his city; one it can't spare stays while an army is at the gate.
@@ -187,7 +191,7 @@ fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId
             })
         })
     });
-    let wins = hard
+    let wins = normal
         && chosen.len() == need
         && crate::missions::great_deed_finishes(view)
         && vp + crate::missions::great_deed_points(view) >= target;
@@ -201,7 +205,7 @@ fn retire_units(view: &PlayerView, hard: bool, protected_units: &BTreeSet<UnitId
 pub(crate) fn wild_window(
     view: &PlayerView,
     decisions: &crate::DecisionParams,
-    hard: bool,
+    normal: bool,
 ) -> bool {
     if view.actions.wild.is_none() {
         return false;
@@ -218,14 +222,14 @@ pub(crate) fn wild_window(
     if base >= target {
         return false;
     }
-    let time_to_hold = if hard {
+    let time_to_hold = if normal {
         hold_fits_limit(view)
     } else {
         view.turn + hold_turns(view) <= last_turn(view)
     };
     if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
     {
-        let slack = if hard { 0 } else { WILD_PLAYBOOK_SLACK };
+        let slack = if normal { 0 } else { WILD_PLAYBOOK_SLACK };
         return (base + gain + slack >= target && time_to_hold)
             || is_late(view, decisions.celts_wild_late as u32);
     }
@@ -233,14 +237,14 @@ pub(crate) fn wild_window(
 }
 
 /// Celts call Wild once expansion is done (founding later breaks the goal until next call).
-fn wild_now(view: &PlayerView, decisions: &crate::DecisionParams, hard: bool) -> bool {
+fn wild_now(view: &PlayerView, decisions: &crate::DecisionParams, normal: bool) -> bool {
     let Some(w) = &view.actions.wild else {
         return false;
     };
     if view.faction_of(view.me) != Faction::Celts
         || w.blocker.is_some()
         || w.with_camp >= w.cities
-        || !wild_window(view, decisions, hard)
+        || !wild_window(view, decisions, normal)
     {
         return false;
     }
@@ -329,29 +333,29 @@ pub fn with_goal_actions(
     with_goal_actions_for_difficulty(view, orders, decisions, false, &BTreeSet::new());
 }
 
-/// Like `with_goal_actions`, applying Hard-only goal guardrails (such as Hard Egypt's Royal
-/// Tomb readiness checks) when `hard` is true while leaving Easy/Normal unchanged, and skipping
+/// Like `with_goal_actions`, applying Normal-only goal guardrails (such as Normal Egypt's Royal
+/// Tomb readiness checks) when `normal` is true while leaving Very Easy/Easy unchanged, and skipping
 /// any unit in `protected_units` (e.g. Sparta's `RetireVeteran`).
 pub fn with_goal_actions_for_difficulty(
     view: &PlayerView,
     orders: &mut Vec<Order>,
     decisions: &crate::DecisionParams,
-    hard: bool,
+    normal: bool,
     protected_units: &BTreeSet<UnitId>,
 ) {
-    orders.extend(goal_actions_inner(view, decisions, hard, protected_units));
+    orders.extend(goal_actions_inner(view, decisions, normal, protected_units));
 }
 
-/// The goal actions this brain orders this turn, from the view alone (non-Hard defaults).
+/// The goal actions this brain orders this turn, from the view alone (non-Normal defaults).
 #[cfg(test)]
 pub fn goal_actions(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
     goal_actions_inner(view, &d, false, &BTreeSet::new())
 }
 
-/// The goal actions a Hard brain orders this turn, from the view alone.
+/// The goal actions a Normal brain orders this turn, from the view alone.
 #[cfg(test)]
-pub fn goal_actions_hard(view: &PlayerView) -> Vec<Order> {
+pub fn goal_actions_normal(view: &PlayerView) -> Vec<Order> {
     let d = crate::DecisionParams::default();
     goal_actions_inner(view, &d, true, &BTreeSet::new())
 }
@@ -359,7 +363,7 @@ pub fn goal_actions_hard(view: &PlayerView) -> Vec<Order> {
 fn goal_actions_inner(
     view: &PlayerView,
     decisions: &crate::DecisionParams,
-    hard: bool,
+    normal: bool,
     protected_units: &BTreeSet<UnitId>,
 ) -> Vec<Order> {
     let mut out = Vec::new();
@@ -380,17 +384,17 @@ fn goal_actions_inner(
     if !legatum_core::missions::great_deed_allowed(view, view.faction_of(view.me)) {
         return out;
     }
-    if broadcast_now(view, hard) {
+    if broadcast_now(view, normal) {
         push(Action::Broadcast);
     }
-    for unit in retire_units(view, hard, protected_units) {
+    for unit in retire_units(view, normal, protected_units) {
         push(Action::RetireVeteran { unit });
     }
-    if wild_now(view, decisions, hard) {
+    if wild_now(view, decisions, normal) {
         push(Action::CallTheWild);
     }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).
-    if let Some(action) = crate::goal_tomb::tomb_action(view, hard) {
+    if let Some(action) = crate::goal_tomb::tomb_action(view, normal) {
         push(action);
     }
     out
@@ -407,7 +411,7 @@ mod tests {
     use legatum_core::{CityId, PlayerId, TeamId};
 
     #[test]
-    fn shipped_search_brain_applies_hard_celts_wild_recall_and_closer_timing() {
+    fn shipped_search_brain_applies_normal_celts_wild_recall_and_closer_timing() {
         use crate::Brain;
         use legatum_core::rules::actions::{WildSiteView, WildView};
         let celts_view = |turn: u32, vp: u32, target: u32, with_camp: i32| {
@@ -456,7 +460,7 @@ mod tests {
                     Faction::Celts,
                     42,
                     ME,
-                    legatum_core::AiDifficulty::Hard,
+                    legatum_core::AiDifficulty::Normal,
                 ),
                 crate::search::SearchConfig::experimental_full(),
             );

@@ -80,7 +80,7 @@ fn reaim_view() -> PlayerView {
 /// The plan was a Campaign on the first city, which ended this turn for want of an army.
 fn campaign_ended(v: &PlayerView, reaim: i32) -> Planner<'_> {
     let mut p = crate::fixture::planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.plan_routing = true;
     p.decisions.war_reaim = reaim;
     // The gene itself, against any enemy (`persist_hollow` 0; `hollow_tests` covers the gate).
@@ -244,7 +244,7 @@ fn peace_view(enemy_near: bool) -> PlayerView {
 
 fn fights_enemy(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = crate::fixture::planner(v, 7);
-    p.difficulty = AiDifficulty::Hard;
+    p.difficulty = AiDifficulty::Normal;
     p.plan_routing = true;
     p.decisions.peace_own_danger = gene;
     p.decisions.persist_hollow = 0;

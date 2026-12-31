@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evaluate a LegatumPolicyValueNet checkpoint (1 neural seat vs 5 Hard AI seats).
+"""Evaluate a LegatumPolicyValueNet checkpoint (1 neural seat vs 5 Normal AI seats).
 
 Runs N 6-player Standard (48x32, turn_limit=300) games in parallel via `LegatumVecEnv`,
 rotating the neural agent across seats 0..5 to eliminate seat-order bias, and reports
@@ -23,8 +23,8 @@ if str(_THIS_DIR) not in sys.path:
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 from legatum_env import (  # noqa: E402
-    SEAT_MODE_HARD_FULL,
-    SEAT_MODE_HARD_SCRIPTED,
+    SEAT_MODE_NORMAL_FULL,
+    SEAT_MODE_NORMAL_SCRIPTED,
     SEAT_MODE_NEURAL,
     LegatumVecEnv,
     unpack_flat_masks,
@@ -62,8 +62,8 @@ def evaluate_model_vs_hard(
     use_bf16: bool = True,
     lib_path: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Evaluate `model` (1 seat) vs 5 Hard AI seats across `games` completed 6p games."""
-    opp_mode = SEAT_MODE_HARD_FULL if opponent == "hard_full" else SEAT_MODE_HARD_SCRIPTED
+    """Evaluate `model` (1 seat) vs 5 Normal AI seats across `games` completed 6p games."""
+    opp_mode = SEAT_MODE_NORMAL_FULL if opponent == "hard_full" else SEAT_MODE_NORMAL_SCRIPTED
     n_envs = max(1, min(num_envs, games))
     # Rotate neural seat across 0..5 across parallel envs
     neural_seats = np.array([i % 6 for i in range(n_envs)], dtype=np.int64)
@@ -220,7 +220,7 @@ def _sample_random_np(m_res: np.ndarray, m_eco: np.ndarray, m_dip: np.ndarray, m
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Evaluate Legatum neural net vs 5 Hard AI seats.")
+    p = argparse.ArgumentParser(description="Evaluate Legatum neural net vs 5 Normal AI seats.")
     p.add_argument("--checkpoint", type=str, default=None, help="Path to .pt checkpoint (omit for random baseline).")
     p.add_argument("--games", type=int, default=102, help="Number of 6-player games (multiple of 6 recommended).")
     p.add_argument("--num-envs", type=int, default=12, help="Parallel environments.")

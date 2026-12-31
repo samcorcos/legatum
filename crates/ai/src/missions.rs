@@ -15,7 +15,7 @@ use legatum_core::{
 use std::collections::{BTreeMap, BTreeSet};
 
 /// City quotes predate mission orders. Check them last so a refused build cannot
-/// change another city's budget or which orders Easy forgets.
+/// change another city's budget or which orders Very Easy forgets.
 pub(crate) fn drop_closed_mission_builds(view: &PlayerView, orders: &mut Vec<Order>) {
     let mut projected = None;
     orders.retain(|order| {

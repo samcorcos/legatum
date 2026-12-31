@@ -1,5 +1,7 @@
 # Determinism fixtures
 
+**Old level names.** Entries before 2026-12-31 use the old names of the AI levels: Hard is now Normal, Normal is now Easy, Easy is now Very Easy. To rerun an old command, change `--difficulty normal` to `easy` and `--difficulty easy` to `very-easy`; `hard` still works.
+
 ## Re-pin after an intentional change
 
 From the repository root, run `tools/sim/repin.sh`. It regenerates the three

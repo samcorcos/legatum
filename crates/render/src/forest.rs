@@ -1,7 +1,7 @@
 //! Woods drawn as stands of painted trees (`terrain/library/trees`), scattered over forest land as one
 //! continuous wood rather than a sprite per hex. A port of the web map's `app/src/map/forest.ts`: same jittered
 //! world grid, glades, ragged fringes, stragglers and climate-chosen forest types, so the same save shows the same
-//! trees on both maps. Keep it in step with forest.ts until the web map draws with this code.
+//! trees on both maps. The shared fixture checks both implementations.
 
 use crate::geom::HEX_SIZE;
 use crate::noise::{center_x, center_y, nearest_tile, neighbor_index, rnd};
@@ -290,6 +290,18 @@ mod tests {
     #[test]
     fn plants_exactly_the_web_maps_trees() {
         let list = include_str!("../tests/fixtures/forest-web.txt");
+        use crate::terrain::features::{banner_shift, ground_feature, mill_tree};
+
+        let mut accents = String::new();
+        for kind in [Terrain::Grassland, Terrain::Plains, Terrain::Desert] {
+            for i in 0..64 {
+                if let Some((x, y, size, dune)) = ground_feature(kind, i % 8, i / 8) {
+                    let image = if dune { "dune" } else { "tree" };
+                    accents.push_str(&format!("{kind:?} {i} {x:.3} {y:.3} {size} {image}\n"));
+                }
+            }
+        }
+        assert_eq!(accents, list.split_once("map ").unwrap().0);
         let mut maps = 0;
         for map in list.split("map ").skip(1) {
             let (head, rows) = map.split_once('\n').unwrap();
@@ -326,7 +338,13 @@ mod tests {
                 ]
                 .into_iter()
                 .chain([f64::from(u8::from(t.flip)), t.rank]);
-                assert_eq!(web.len(), 8);
+                if w == 4 && t.tile <= 2 {
+                    let shift = banner_shift(t.tile, w, h, &|i| cities.contains(&i));
+                    let (role, log) = mill_tree(t, w, shift);
+                    assert_eq!(&web[8..], &[shift, f64::from(role), log as f64]);
+                } else {
+                    assert_eq!(web.len(), 8);
+                }
                 assert!(
                     own.zip(&web).all(|(a, b)| (a - b).abs() < 6e-4),
                     "{t:?}: {row}"

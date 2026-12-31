@@ -54,7 +54,7 @@ fn archived_mongols_settler_and_escort_decisions_match_for_three_real_episodes()
                 p.id,
                 state.setup.players[p.id.0 as usize].difficulty,
             );
-            // The archive predates Hard weighing a site's whole ring-one terrain (2026-11-22).
+            // The archive predates Normal weighing a site's whole ring-one terrain (2026-11-22).
             base.decisions.site_terrain_weight = 0;
             let brain: Box<dyn Brain> = if state.setup.players[p.id.0 as usize].search {
                 Box::new(SearchBrain::new(

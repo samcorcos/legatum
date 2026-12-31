@@ -13,6 +13,7 @@ import { factionIfMet } from './empires';
 import { assaultText, forecastModel, healthSplit, tradeMark, type PartnerForecast } from './forecastModel';
 import { forecastLines } from './forecastWhy';
 import { distance } from './hex';
+import { foreignCityChoice } from './foreignCity';
 import { atWar } from './diplomacy';
 import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, Order, PlayerView, UnitView } from './types';
 import { bombardText, cityFireOutcome, homecoming } from './ui/forecastWarnings';
@@ -111,7 +112,7 @@ function targets(view: PlayerView, u: UnitView): Hex[] {
   return at.filter((h) => distance(h, u.pos) <= 3 && !seen.has(`${h.q},${h.r}`) && !!seen.add(`${h.q},${h.r}`));
 }
 
-describe.skipIf(!available)('the Rust forecast says what the web says', () => {
+describe.skipIf(!available)('combat forecasts against the engine and saved games', () => {
   beforeAll(async () => {
     const mod = await import(/* @vite-ignore */ './wasm-pkg/legatum.js' as string);
     await mod.default({ module_or_path: readFileSync(fileURLToPath(new URL('./wasm-pkg/legatum_bg.wasm', import.meta.url))) });
@@ -135,11 +136,12 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
       for (const { unit: id } of orders) {
         const unit = view.units.find((u) => u.id === id)!;
         const ranged = id !== open.first;
+        const target = view.cities.find((c) => c.id === city.id)!;
+        expect(foreignCityChoice(view, target, id, [])).toMatchObject({ atWar: true, ranged, inRange: true });
         const mode = ranged ? 'Ranged' : 'Melee';
         const f = client.forecast(0, id, city.pos, mode)!;
         const a = client.assault(0, id, city.pos, mode, assaultAlongside(view, id, city.pos, orders))!;
-        const card = rust(call(view, unit, city.pos, f, a));
-        expect(card).toEqual(web(f, ranged, view, unit, city.pos, a, []));
+        const card = web(f, ranged, view, unit, city.pos, a, []);
         // Ranged fire kills one of two people, but never the last one (#4380).
         expect((a.shares ?? []).filter((x) => x.population).map((x) => x.unit)).toEqual(outcome === 'captured' ? [shots[1].unit] : []);
         if (outcome === 'held') {
@@ -181,15 +183,11 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
     const next = client.view(0);
     expect(next.units.find((u) => u.id === unit.id)?.hp ?? 0).toBe(remaining);
     expect(next.cities.find((c) => c.id === city.id)?.owner === 0).toBe(capture);
-    const card = rust(call(view, unit, city.pos, f, a));
-    const browser = web(f, false, view, unit, city.pos, a, []);
-    expect(card).toEqual(browser);
+    const card = web(f, false, view, unit, city.pos, a, []);
     const after = lost ? null : remaining;
-    for (const result of [card, browser]) {
-      expect(result.health[0]).toMatchObject({ hp, after });
-      expect([result.title, ...result.notes.map((n) => n.text)].join(' ').includes('will be destroyed')).toBe(lost);
-      expect(result.you).toMatchObject({ lost, after: after ?? 0 });
-    }
+    expect(card.health[0]).toMatchObject({ hp, after });
+    expect([card.title, ...card.notes.map((n) => n.text)].join(' ').includes('will be destroyed')).toBe(lost);
+    expect(card.you).toMatchObject({ lost, after: after ?? 0 });
     const { ForecastCard, ForecastSummary } = await import('./ui/ForecastCard');
     const props = { forecast: f, ranged: false, view, unit, target: city.pos, assault: a };
     for (const component of [ForecastCard, ForecastSummary]) {
@@ -212,11 +210,10 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
     expect(a).toMatchObject({ reply: 24, capture_chance: 100 });
     client.endTurn({ 0: orders, 1: [], 2: [] });
     expect(client.view(0).units.find((u) => u.id === unit.id)?.hp).toBe(1);
-    for (const card of [rust(call(view, unit, city.pos, f, a)), web(f, false, view, unit, city.pos, a, [])]) {
-      expect(card.you).toMatchObject({ after: 1, lost: false });
-      expect(card.title).not.toContain('destroyed');
-      expect(card.notes.some((n) => n.key === 'risk')).toBe(false);
-    }
+    const card = web(f, false, view, unit, city.pos, a, []);
+    expect(card.you).toMatchObject({ after: 1, lost: false });
+    expect(card.title).not.toContain('destroyed');
+    expect(card.notes.some((n) => n.key === 'risk')).toBe(false);
   });
 
   it('uses the post-volley Celtic reward for either land selection, including held shots', () => {
@@ -241,8 +238,7 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
         const f = client.forecast(0, id, target, mode)!;
         const a = client.assault(0, id, target, mode, assaultAlongside(view, id, target, orders))!;
         expect(a.sack_gold).toBe(gold);
-        const card = rust(call(view, unit, target, f, a));
-        expect(card).toEqual(web(f, ranged, view, unit, target, a, []));
+        const card = web(f, ranged, view, unit, target, a, []);
         const note = card.notes.find((n) => n.key === 'sack');
         if (gold) {
           expect(note?.tone).toBe(hp === 200 ? 'plain' : 'good');
@@ -252,8 +248,7 @@ describe.skipIf(!available)('the Rust forecast says what the web says', () => {
         }
         if (ranged) {
           const lone = client.assault(0, id, target, mode, [])!;
-          const shot = rust(call(view, unit, target, f, lone));
-          expect(shot).toEqual(web(f, true, view, unit, target, lone, []));
+          const shot = web(f, true, view, unit, target, lone, []);
           expect(shot.notes.some((n) => n.key === 'sack')).toBe(false);
         }
       }

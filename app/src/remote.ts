@@ -35,7 +35,7 @@ export interface SeatStatus {
   reserved?: boolean;
   ready: boolean;
   orders: number;
-  /** A Hard AI plays this absent seat's turn. */
+  /** An AI plays this absent seat's turn. */
   stand_in?: boolean;
 }
 
