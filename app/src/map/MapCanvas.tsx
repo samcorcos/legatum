@@ -328,8 +328,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const anim = useGame((s) => s.anim);
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
   useEffect(() => {
-    // A held playback is waiting for its sprite sheets: the sounds start with its first frame.
-    if (!anim?.plan || still || anim.hold) return;
+    if (!anim?.plan || still) return;
     playBattleSounds(
       battleSoundCues(anim.plan, views?.[seat]),
       observerAnimElapsedMs(anim, performance.now()),
@@ -1522,7 +1521,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A founded city's or a finished building's celebration waits for its moment on the map too.
       const at = f.celebration.active?.at;
       const capT = at && f.anim ? (plan ? captureTime(plan, at) : null) ?? (mplan ? momentTime(mplan, at) : null) : null;
-      // On the playback clock (speed-scaled, and waiting while the playback is held for its sprite sheets).
+      // On the playback clock (speed-scaled).
       const celebStarted = capT != null && f.anim
         ? Math.max(f.celebration.started, t + (capT - animT) / Math.max(0.25, f.anim.rate ?? 1))
         : f.celebration.started;

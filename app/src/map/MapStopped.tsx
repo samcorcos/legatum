@@ -21,7 +21,7 @@ const TEXT = {
 function playing(): boolean {
   const { anim, busy } = useGame.getState();
   if (!anim || busy) return !!busy;
-  return !!anim.hold || observerAnimElapsedMs(anim, performance.now()) < Math.max(anim.duration, anim.plan?.total ?? 0, anim.moments?.total ?? 0, anim.board?.total ?? 0);
+  return observerAnimElapsedMs(anim, performance.now()) < Math.max(anim.duration, anim.plan?.total ?? 0, anim.moments?.total ?? 0, anim.board?.total ?? 0);
 }
 
 /** Whether something hides the note's place: a dialog, a full screen, a rival's banner, or another tab. */

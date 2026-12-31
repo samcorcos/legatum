@@ -246,9 +246,9 @@ it('in a narrow window a choice made while a celebration holds the report back c
 });
 
 it('while your fights play, Esc only skips them; the next Esc closes the report (#2428)', () => {
-  // The fights are held for their pictures: no strip on the page yet.
+  // The fights have just begun: no strip on the page yet.
   const queue = { beats: [], start: 0, end: 1000 };
-  const anim = { start: 0, duration: 0, hold: true, paths: new Map(), plan: { queue }, moments: null } as unknown as NonNullable<ReturnType<typeof useGame.getState>['anim']>;
+  const anim = { start: performance.now(), duration: 0, paths: new Map(), plan: { queue }, moments: null } as unknown as NonNullable<ReturnType<typeof useGame.getState>['anim']>;
   useGame.setState({ reportOpen: true, anim });
   render();
   window.addEventListener('keydown', handleOverlayKey, true);

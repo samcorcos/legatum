@@ -14,10 +14,10 @@ export function useBeforeFight(unit: UnitView): Pick<UnitView, 'hp' | 'record'> 
   const still = motionStill(useReducedMotion(), useCombatFx().enabled);
   const [, again] = useReducer((n: number) => n + 1, 0);
   const end = !still && anim?.plan && anim.before ? fightsOver(anim.plan, unit.id) : null;
-  const left = !anim || end === null ? 0 : anim.hold ? Infinity : (end - observerAnimElapsedMs(anim, performance.now())) / Math.max(0.25, anim.rate ?? 1);
+  const left = !anim || end === null ? 0 : (end - observerAnimElapsedMs(anim, performance.now())) / Math.max(0.25, anim.rate ?? 1);
   const waits = left > 0;
   useEffect(() => {
-    if (!waits || left === Infinity) return;
+    if (!waits) return;
     // A timer may fire a little early.
     const timer = setTimeout(again, left + 20);
     return () => clearTimeout(timer);

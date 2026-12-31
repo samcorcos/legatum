@@ -215,7 +215,6 @@ test.describe('locked garrison lesson 1000x600', () => {
     await expect.poll(() => page.evaluate(() => {
       const anim = (window as unknown as GameWindow).legatum.getState().anim;
       if (!anim) return true;
-      if (anim.hold) return false;
       const total = Math.max(anim.duration, anim.plan?.total ?? 0);
       return (anim.offset ?? 0) + (performance.now() - anim.start) * Math.max(0.25, anim.rate ?? 1) >= total;
     }), { timeout: 20000 }).toBe(true);

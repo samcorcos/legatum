@@ -1094,14 +1094,6 @@ export function fxUnits(plan: CombatPlan, t: number): FxUnits {
   return { pos, shift, ghosts };
 }
 
-/** The units that play an attack in the plan: every shooter fires, every charger clashes. */
-export function planAttackers(plan: CombatPlan): { unit: number; attackKind: 'melee' | 'ranged' }[] {
-  return [
-    ...plan.shots.flatMap((s) => s.shooter != null ? [{ unit: s.shooter, attackKind: 'ranged' as const }] : []),
-    ...plan.clashes.flatMap((c) => c.attacker != null ? [{ unit: c.attacker, attackKind: 'melee' as const }] : []),
-  ];
-}
-
 /** Is anything of the plan still on screen at `t`? */
 export const fxLive = (plan: CombatPlan, t: number) => t >= 0 && t < plan.total;
 
