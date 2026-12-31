@@ -579,6 +579,20 @@ describe('world wonder moments', () => {
     expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
   });
 
+  it('a rival copy of the same wonder never stands in for yours', () => {
+    const c = city(), r = rival(), after = withWonder(c.id, 0);
+    // The rival's own Marib Dam comes first on the map, in a city of its own.
+    const theirs = after.cities.find((x) => x.owner === r.id && x.id !== c.id)?.id ?? 999;
+    const free = after.tiles.findIndex((t) => !t.landmark);
+    after.tiles = after.tiles.map((t, i) => (i === free ? { ...t, landmark: { building: 'MaribDam' as const, city: theirs, of: r.id } } : t));
+    expect(after.tiles.findIndex((t) => t.landmark?.of === 0)).toBeGreaterThan(free);
+    const moments = momentsForTurn([
+      { type: 'CityCaptured', city: c.id, from: r.id, to: 0 },
+      { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', again: true },
+    ], 0, view, after);
+    expect(moments.map((m) => [m.title, m.place])).toEqual([['Marib Dam', c.name]]);
+  });
+
   it('losing your own wonder city is one loss card', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([

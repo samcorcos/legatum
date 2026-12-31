@@ -64,7 +64,7 @@ export function topics(s: State): Destination[] {
   }
 
   for (const id of treeTechs(industry)) {
-    const unlocks = techCardUnlocks(research, id, faction, industry).filter((u) => !u.locked);
+    const unlocks = techCardUnlocks(research, id, faction, industry);
     const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
     const needs = research.catalog.find((t) => t.tech === id)?.prerequisites ?? [];
     rows.push(topic(techName(id, industry), 'Technology · ' + eraWords(eraName(TECH_ERA[id])), 'tech research', [

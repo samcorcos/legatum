@@ -321,9 +321,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.getByTestId('open-missions').click();
     await page.getByTestId(`mission-${at}`).click();
     const row = page.getByTestId('mission-demand'), who = row.locator('b');
-    await expect(who).toHaveText(/^(The )?\w+: (100 Gold|[1-4] \w+ a turn)$/);
+    const gold = faction === 'Germany' ? '100 Gold, or 5 Gold a turn' : '5 Gold a turn for 30 turns';
+    await expect(who).toHaveText(stock ? new RegExp(`^(The )?\\w+: ${gold}$`) : /^(The )?\w+: [1-4] (?!Gold)\w+ a turn$/);
     const asked = await who.textContent();
-    expect(asked).toMatch(stock ? /100 Gold$/ : /[1-4] \w+ a turn$/);
     await expect(page.getByTestId('mission-provisional')).toBeVisible();
     await page.getByTestId('mission-provisional').scrollIntoViewIfNeeded();
     expect(await row.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);

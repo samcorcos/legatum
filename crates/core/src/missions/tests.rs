@@ -1591,8 +1591,6 @@ fn a_wonder_belongs_to_its_mission_and_nobody_races_for_it() {
     );
     begin(&mut s, x, town);
     assert_eq!(wonder_blocker(&s, P0, town, b), None);
-    s.player_mut(P1).great_work_completed = Some(b);
-    assert!(crate::economy::great_work_closed::<String>(&s, P0).is_none());
 }
 
 /// Through real turns, with no production order after the first: the building, the project for

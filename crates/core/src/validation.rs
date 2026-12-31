@@ -341,12 +341,8 @@ fn check_references(state: &GameState) -> Result<(), String> {
         return fail("a landmark names an unknown empire");
     }
     for p in &state.players {
-        if [p.great_work_holder, p.free_techs_from]
-            .into_iter()
-            .flatten()
-            .any(|id| !player(id))
-        {
-            return fail("a player's Great Work or free technology names an unknown empire");
+        if p.free_techs_from.is_some_and(|id| !player(id)) {
+            return fail("a player's free technology names an unknown empire");
         }
         if p.missions
             .keys()
@@ -450,7 +446,9 @@ fn check_references(state: &GameState) -> Result<(), String> {
                 || !player(c.recipient)
                 || c.payer == c.recipient
                 || !(0..=crate::diplomacy::MAX_DEAL_GOLD).contains(&c.gold)
-                || (c.resource.is_none() && (c.gold == 0 || c.at_once))
+                || !(0..=crate::diplomacy::MAX_DEAL_GPT).contains(&c.gold_per_turn)
+                || (c.gold > 0 && c.gold_per_turn > 0)
+                || (c.resource.is_none() && (c.all_gold() == 0 || c.at_once))
                 || c.resource.is_some_and(|t| {
                     !crate::resources::is_strategic(t.resource)
                         || !(1..=crate::diplomacy::MAX_DEAL_RESOURCE).contains(&t.amount)
@@ -470,6 +468,8 @@ fn check_references(state: &GameState) -> Result<(), String> {
                     || r.paid.len() > crate::concessions::TURNS as usize
                     || (r.paid.iter())
                         .any(|n| !(0..=r.terms.resource.map_or(0, |t| t.amount)).contains(n))
+                    || r.gold_each.len() > crate::concessions::TURNS as usize
+                    || (r.gold_each.iter()).any(|n| !(0..=r.terms.gold_per_turn).contains(n))
                     || (r.ended.is_none() && r.left() == 0)
             })
         {
@@ -610,12 +610,6 @@ mod tests {
                 city("production_banked"),
             ),
             (true, "city auto_queued", wonder_off, city("auto_queued")),
-            (
-                true,
-                "player great_work_holder",
-                json!(200),
-                "players/0/great_work_holder".to_string(),
-            ),
             (
                 true,
                 "player free_techs_from",

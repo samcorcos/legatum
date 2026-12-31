@@ -360,8 +360,9 @@ it('counts a payment for cities handed back, less than a city and never for the 
   const after = (terms: Partial<Concession>) => backlash(v, front(v), [], 'at_answer', pay(terms)).map((b) => [b.team, b.after]);
   const iron = (amount: number) => ({ resource: { resource: 'Iron' as const, amount } });
   expect(after({})).toEqual([]);
-  for (const small of [{ gold: 200 }, iron(2), { ...iron(20), at_once: true }]) expect(after(small)).toEqual([[0, 100]]);
-  for (const harsh of [{ gold: 201 }, iron(3), { ...iron(21), at_once: true }, { gold: 1, ...iron(1) }]) expect(after(harsh)).toEqual([[0, 200]]);
+  // Gold each turn counts as all 30 payments.
+  for (const small of [{ gold: 200 }, { gold_per_turn: 5 }, { gold_per_turn: 6 }, iron(2), { ...iron(20), at_once: true }]) expect(after(small)).toEqual([[0, 100]]);
+  for (const harsh of [{ gold: 201 }, { gold_per_turn: 7 }, { gold_per_turn: 1, ...iron(1) }, iron(3), { ...iron(21), at_once: true }, { gold: 1, ...iron(1) }]) expect(after(harsh)).toEqual([[0, 200]]);
 });
 
 it('says why your own conquests count more, and never how another team compares', () => {
@@ -378,6 +379,9 @@ it('lists what is paid with the cities, as a gain or a cost', () => {
   const goods = { gold: 200, resource: { resource: 'Iron' as const, amount: 3 } };
   expect(offer({ payer: 1, recipient: 0, ...goods })).toContainEqual(['gain', 'They pay you 200 Gold and 3 Iron a turn for 30 turns. War between the two sides ends it.']);
   expect(offer({ payer: 0, recipient: 1, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 40 Iron at once.']);
+  expect(offer({ payer: 1, recipient: 0, gold_per_turn: 5 })).toContainEqual(['gain', 'They pay you 5 Gold a turn for 30 turns. War between the two sides ends it.']);
+  expect(offer({ payer: 1, recipient: 0, gold_per_turn: 5, resource: goods.resource })).toContainEqual(['gain', 'They pay you 5 Gold and 3 Iron a turn for 30 turns. War between the two sides ends it.']);
+  expect(offer({ payer: 0, recipient: 1, gold_per_turn: 5, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 5 Gold a turn for 30 turns and 40 Iron at once. War between the two sides ends it.']);
 });
 
 it('names a demand by what it asks for: cities, a payment or both', () => {

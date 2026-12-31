@@ -28,8 +28,6 @@ export interface UnlockTile {
   inCity: string | null;
   /** One plain sentence on what it does, from the rules data. Null for an effect, whose name already says it. */
   sentence: string | null;
-  /** Why this faction cannot build it yet (core `locked_note`): the sentence says this instead, and the tile shows no price. */
-  locked: string | null;
   upgradeFrom: string | null;
   /** What the technology's rule lines say about this unit (reach, guard, intercept, the supply it uses): shown under the sentence. */
   notes: string[];
@@ -175,11 +173,10 @@ export function unlockCardFor(view: PlayerView, tech: TechId): UnlockCard {
   const items = view.research.unlocks.filter((u) => u.tech === tech);
   const tiles = unlocks.map((entry): UnlockTile => {
     const unlock = entry.unlock;
-    if (!unlock) return { key: null, name: entry.label, item: null, tech, faction, icon: entry.icon, kind: 'Effect', cost: null, materials: null, turns: null, inCity: null, sentence: null, locked: null, upgradeFrom: null, notes: [], upgrades: entry.upgrades };
+    if (!unlock) return { key: null, name: entry.label, item: null, tech, faction, icon: entry.icon, kind: 'Effect', cost: null, materials: null, turns: null, inCity: null, sentence: null, upgradeFrom: null, notes: [], upgrades: entry.upgrades };
     const best = bestCity(view, unlock.item);
-    const locked = unlock.locked_note ?? null;
-    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: locked ? null : best?.cost ?? unlock.cost, materials: locked ? null : costText(itemCosts(view, unlock.item)),
-      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: locked ?? unlockSentence(unlock.item, faction, isIndustryMode(view)), locked, upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
+    return { key: itemKey(unlock.item), name: unlock.name, item: unlock.item, tech, faction, icon: itemIcon(unlock.item, faction), kind: unlock.item.kind, cost: best?.cost ?? unlock.cost, materials: costText(itemCosts(view, unlock.item)),
+      turns: best?.turns ?? null, inCity: best?.city.name ?? null, sentence: unlockSentence(unlock.item, faction, isIndustryMode(view)), upgradeFrom: entry.upgradeFrom, notes: entry.notes, upgrades: [] };
   });
   const target = items.map((u) => ({ u, best: bestCity(view, u.item) })).find((x) => x.best);
   const current = view.research.current;

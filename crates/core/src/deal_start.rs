@@ -31,9 +31,9 @@ pub(crate) struct DealStart {
     /// The viewer's own Food sales, when any goes differently from what the known roads say: they
     /// share one harvest, so then every open one is recorded.
     food_sent: BTreeMap<PlayerId, i32>,
-    /// What each of `gpt_deals` pays, when a payer's project may lose Production to another city:
+    /// The Gold signed terms pay, when a payer's project may lose Production to another city:
     /// the other side can't work that out, nor the payer if a road of its own is cut out of sight.
-    gold: Option<Vec<i32>>,
+    gold: Option<crate::economy::GoldPaid>,
     /// What the viewer's team sees at the start. A plan (a bought tile, a promoted unit) can see
     /// farther, and must not find a hidden unit on a road before the turn is played.
     seen: BitSet,
@@ -91,7 +91,7 @@ impl DealStart {
         let gold = (d.gpt_deals.iter())
             .filter(|g| g.turns_left > 0 && (g.from == viewer || g.to == viewer))
             .any(|g| crate::economy::may_export_a_project(state, g.from))
-            .then(|| crate::economy::settled_gpt_transfers(state));
+            .then(|| crate::economy::settled_gold_transfers(state));
         let actual = Self {
             viewer,
             gold,
@@ -182,8 +182,8 @@ impl DealStart {
         self.food_sent.keys().copied().collect()
     }
 
-    pub(crate) fn gold(&self) -> Option<&[i32]> {
-        self.gold.as_deref()
+    pub(crate) fn gold(&self) -> Option<&crate::economy::GoldPaid> {
+        self.gold.as_ref()
     }
 
     /// Food arriving from `from` at the start; `None` if its road was not open then.

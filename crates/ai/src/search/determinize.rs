@@ -213,8 +213,10 @@ pub(crate) fn determinize_with(
     let mut map = prior.map.clone();
     // Unknown landmarks must not create speculative discovery payouts in rollouts.
     // Reapply only the wonders this seat has actually charted below.
+    // Nor may a wonder somebody built be known before it is seen.
     for tile in &mut map.tiles {
         tile.wonder = None;
+        tile.landmark = None;
     }
     let my_techs: KindSet<TechId> = view.research.known.iter().copied().collect();
     let mut any_road = false;
@@ -229,6 +231,8 @@ pub(crate) fn determinize_with(
             }
             tile.ruin = t.ruin;
             tile.wonder = t.wonder;
+            // Who built it decides whose missions and prizes it counts for, whoever holds it now.
+            tile.landmark = t.landmark;
             tile.owner = t.owner;
             if t.resource.is_some()
                 || legatum_core::resources::visible_resource(
@@ -309,11 +313,6 @@ pub(crate) fn determinize_with(
         let player = state.player_mut(p.id);
         player.alive = p.alive;
         player.faction_goal_done = p.faction_goal_done;
-    }
-    for g in &view.great_works {
-        if let Some(b) = g.completed {
-            state.player_mut(g.player).great_work_completed = Some(b);
-        }
     }
     let history = legatum_core::data::SCIENCE_HISTORY_TURNS;
     for p in &view.players {
@@ -1699,6 +1698,51 @@ mod tests {
             real.map.step_cost(a, b),
             "sampled crossing cost across an observed bridge must match the real map"
         );
+    }
+
+    /// A wonder stays its builder's in a sampled state, whoever holds the city, so the search knows
+    /// it can't be built twice and what retaking it is worth.
+    #[test]
+    fn determinize_keeps_the_wonders_seen_and_who_built_them() {
+        use legatum_core::landmarks::{self, Landmark};
+        let (me, rival) = (PlayerId(0), PlayerId(1));
+        let mut real = game::new_game(&GameSetup::all_ai(42));
+        let [mine, theirs] = [me, rival].map(|p| real.cities_of(p).next().unwrap().id);
+        let site = |s: &GameState, c: CityId, i: usize| s.cities[&c].pos.neighbors()[i];
+        // Mine, one I built that the rival holds now, and one of the rival's that I never saw.
+        let (home, lost, unseen) = (
+            site(&real, mine, 0),
+            site(&real, theirs, 0),
+            site(&real, theirs, 3),
+        );
+        for (tile, owner, city, of, building) in [
+            (home, me, mine, me, BuildingKind::GreatLibrary),
+            (lost, rival, theirs, me, BuildingKind::MaribDam),
+            (unseen, rival, theirs, rival, BuildingKind::GrandCanal),
+        ] {
+            let t = real.map.get_mut(tile).unwrap();
+            (t.owner, t.city) = (Some(owner), Some(city));
+            t.landmark = Some(Landmark { building, city, of });
+        }
+        let i = real.map.index(lost).unwrap();
+        real.player_mut(me).explored.set(i);
+        let pv = view::player_view(&real, me);
+        assert!(!pv.tiles[pv.index(unseen).unwrap()].explored);
+        // The sampled land starts from a map that has the hidden wonder: it must not leak.
+        let prior = Prior {
+            map: real.map.clone(),
+            starts: Vec::new(),
+        };
+        let sampled = determinize(&pv, &prior, 7);
+        for (tile, owner) in [(home, me), (lost, rival)] {
+            let (t, was) = (sampled.map.get(tile).unwrap(), real.map.get(tile).unwrap());
+            assert_eq!((t.landmark, t.owner), (was.landmark, Some(owner)));
+        }
+        assert!(landmarks::built(&sampled, me, BuildingKind::GreatLibrary));
+        assert!(landmarks::built(&sampled, me, BuildingKind::MaribDam));
+        assert_eq!(sampled.map.get(unseen).unwrap().landmark, None);
+        assert!(!landmarks::built(&sampled, rival, BuildingKind::GrandCanal));
+        assert_eq!(legatum_core::validation::check_state(&sampled), Ok(()));
     }
 
     /// A state sampled from a view that shows one of the rival's two cities, and a finished mission
