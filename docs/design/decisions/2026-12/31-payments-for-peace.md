@@ -24,7 +24,17 @@
 - The AI plays by the same rules, as winner and loser. There is no war score to see: it is how the AI weighs terms.
 - A player can lock some of the terms and ask what else the other side would give.
 
+**The peace table.** Sam asked for several layouts, improved until the reviewers agreed on one. Three were drawn and judged by three reviewers from different model families, and all three chose this one ([specification](https://github.com/samcorcos/legatum/issues/4506#issuecomment-8243457960)).
+
+- It opens with every city you hold given back. Before, it opened with all of them kept. Keeping a city is now a choice, so nobody crosses the coalition line by opening the table. Opened from one city, it starts with that city kept.
+- There is one list of cities with a two-part switch on each row (Keep or Give back). It replaces the "You give" and "You get" lists on this table only: trades and treaties keep them.
+- The ready-made treaties are now text buttons beside the list's heading: "Keep all", "Give all back" and, when they hold cities of yours, "Get yours back".
+- Below the list, always in view: the payment with a lock on each part, the coalition risk as a sum and a bar, and their answer with the buttons.
+- "What else can I get in payment?" never changes a city or a locked amount, and stops below the coalition line.
+
 **What this changes in older decisions.** [Limited wars](29-limited-wars.md) left out "Gold in a settlement". That is reversed for a Peace that hands cities back. It left out a war score as "hidden arithmetic"; there is still none in the rules. In the War's last turns an offer that returns cities normally lets go of them even if nobody signs. An offer that asks for a payment does not, because nobody agreed to pay ([imposed Peace](29-imposed-peace.md) is unchanged).
+
+The table for trades and treaties in [the negotiating table](29-negotiating-table.md) is unchanged.
 
 **Considered and left out.** Weighing the loser's position too (Sam: "probably not"). Repricing old conquests as a team grows. Making up missed payments, interest, or a War for not paying. Payments without a city handed back, and between more than two empires: ordinary deals cover the first.
 

@@ -359,7 +359,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       const why = !roadTo(v, dealRival) && !peaceOnly
         ? 'You can offer a treaty without a road. Trade needs a road that avoids enemy territory.'
         : peaceOnly && canImpose(v, dealRival) ? `Choose which cities to keep, then select ${imposeButtons(v, dealRival)}.`
-        : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city.'
+        : peaceOnly && settlementFront(v, dealRival) ? 'Offer Peace and choose who keeps each city. You can ask for payment for one you give back.'
         : noGold
         ? (peaceOnly ? 'Offer Peace in Diplomacy.' : 'Offer a treaty or trade strategic resources in Diplomacy.')
         : canQuote

@@ -903,7 +903,7 @@ describe('feature discovery', () => {
     const tired = { total: 0, turns: 0, units: 0, cities: 0 };
     const settling = (holder: number) => discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,
       limited: { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: tired, theirs: tired, cities: [{ city: 9, name: 'Bern', legal: rival.id, holder, points: 1 }] }] } } } }, afterDiplomacy, [], {})!;
-    expect(settling(view.me).why).toContain('Offer Peace and choose who keeps each city.');
+    expect(settling(view.me).why).toBe('Offer Peace and choose who keeps each city. You can ask for payment for one you give back.');
     expect(settling(rival.id).why).not.toContain('who keeps each city');
     // Only Impose Peace is on that table, and no closed offer slot stops it.
     const imposing = discoverySuggestion({ ...ctx, canSuggestDeal: true, view: { ...peaceOnlyView, diplomacy: { ...peaceOnlyView.diplomacy,

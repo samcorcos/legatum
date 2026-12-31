@@ -640,6 +640,10 @@
     },
     {
      "k": "p",
+     "t": "**The Peace table.** Every city you hold starts as given back. Switch the ones you want to Keep, then set a payment. Lock the parts you won’t change and select “What else can I get in payment?”. The game adds as much as they would agree to now, changes no city, and stops before 12 conquest points. You can still ask for more yourself."
+    },
+    {
+     "k": "p",
      "t": "**War weariness.** Each side of a War tires: 3 for each turn, 4 for each unit it loses, and 15 for each city the enemy occupies or destroys. At 100 it is at its limit, or at once if all its cities are occupied. Weariness takes up to half of your cities’ Gold. The Inca use no Gold, so they pay nothing. When either side reaches 100, Peace comes two turns later, signed or not. Each side keeps the cities it held when Peace was announced and still holds. If a side has an open offer that keeps fewer, it keeps only those. Decline that offer and it keeps them all. Nobody can offer Peace on the last turn. This waits while either side is holding its victory target."
     },
     {
