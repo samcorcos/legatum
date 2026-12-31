@@ -599,6 +599,36 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         forced: bool,
     },
+    /// A resource promised in a Peace (`concessions`): `paid` of the `due` amount arrived, `at_once`
+    /// or this turn. A payment each turn says so only when it first falls short and when it is full
+    /// again. Seen by the two teams.
+    ConcessionDelivered {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        resource: crate::resources::Resource,
+        due: i32,
+        paid: i32,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        at_once: bool,
+    },
+    /// The conquest points a team got as this turn's cities and payments changed hands. Only that
+    /// team is told: `position` compares it with the teams it has met.
+    ConquestsCounted {
+        team: TeamId,
+        conquest: crate::limited_wars::Conquest,
+        position: crate::position::Position,
+        /// Its remembered points with these.
+        total: i32,
+    },
+    /// War or the fall of an empire ended such payments with `left` turns to go.
+    ConcessionCancelled {
+        proposal: crate::diplomacy::ProposalId,
+        from: PlayerId,
+        to: PlayerId,
+        resource: crate::resources::Resource,
+        left: u32,
+    },
     /// `tired` can fight no longer, so Peace comes at the end of `ends_turn`.
     WarWearied {
         a: TeamId,

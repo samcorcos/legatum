@@ -974,12 +974,45 @@ export interface PeaceProposal {
 /** One city a settlement covers (core `limited_wars::Claim`). */
 export interface SettlementClaim { city: CityId; legal: PlayerId; holder: PlayerId }
 /** The city terms of a Peace offer: `cities` change owner, every other claimed city goes home (core `limited_wars::Settlement`). */
-export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean }
+export interface Settlement { cities: CityId[]; claims: SettlementClaim[]; /** The proposer imposed it: nobody signed for the other side. */ imposed?: boolean; /** What the empire that gets cities back pays for them. */ concession?: Concession | null }
+/** The payment in a Peace that returns cities (core `concessions::Concession`): Gold at once, and one strategic resource at once
+ *  or each turn for 30 turns. In an imposed Peace, what is paid at once is the most that can be taken. */
+export interface Concession { payer: PlayerId; recipient: PlayerId; gold?: number; resource?: ResourceTerm | null; at_once?: boolean }
+/** The resource part of a payment, as "What else can I get?" reads and fills it (AI `payment::Goods`). */
+export interface Goods { resource: Resource; amount: number; at_once?: boolean }
+/** The parts of a payment the player settled; the rest may be filled in (AI `payment::Locks`). */
+export interface PaymentLocks { gold?: number | null; resource?: 'none' | { term: Goods } | null }
+export interface SettlementFillRequest { cities: readonly CityId[]; payer: PlayerId; recipient: PlayerId; impose?: boolean; locks?: PaymentLocks }
+/** `cities_refused`: no payment makes the payer sign these cities. `too_much`: what is locked is more than it can or will pay. */
+export type SettlementFill = { kind: 'filled'; concession: Concession | null } | { kind: 'cities_refused' } | { kind: 'too_much' };
+/** One such payment as it is carried out (core `concessions::Record`). */
+export interface ConcessionRecord extends Concession {
+  proposal: number; war?: number | null; signed_turn: number;
+  /** The payer's cities the recipient handed back. */
+  returned: CityId[]; imposed?: boolean;
+  gold_paid?: number;
+  /** What arrived at each collection so far. */
+  paid?: number[];
+  /** The turn it was paid out or cancelled. */
+  ended?: number | null;
+}
+/** What limits a payment each turn, city by city (core `concessions::PaymentView`): the output both can see. */
+export interface PaymentView {
+  payer: PlayerId; recipient: PlayerId;
+  cities?: [CityId, Partial<Record<Resource, number>>][];
+  elsewhere?: Partial<Record<Resource, number>>;
+  owed?: Partial<Record<Resource, number>>;
+}
+/** What one living empire shows of its strength, and each measure beside the average team (core `position`). */
+export interface Standing { player: PlayerId; team: TeamId; power: number; army: number; cities: number }
+export interface Position { power: number; army: number; cities: number; average: number; weight: number }
+/** What one turn's cities and payments brought a team, in hundredths of a point (core `limited_wars::Conquest`). */
+export interface Conquest { team: TeamId; turn: number; points: number; cities: number; payments?: number; weight: number }
 /** One side's weariness of a War, by cause; `total` is capped at 100 (core `limited_wars::Weariness`). */
 export interface Weariness { total: number; turns: number; units: number; cities: number; /** Every city it owns is occupied. */ overrun?: boolean }
 export interface ClaimView extends SettlementClaim {
   name: string;
-  /** Conquest points for the empire that gets it. */
+  /** The usual conquest points, in hundredths, for the empire that gets it, before its position weighs them. */
   points: number;
   /** Its holder keeps it if nobody signs. */
   kept?: boolean;
@@ -1005,11 +1038,15 @@ export interface WarFront {
   impose?: boolean; imposed_on?: boolean;
   /** Enemy empires whose every city is in `cities`: taking them all puts that empire out of the game. */
   last_cities?: PlayerId[];
+  /** What limits a payment for a city handed back, for each pair of empires that could agree one. Empty with deals off. */
+  payments?: PaymentView[];
 }
 /** Occupations, conquests and weariness: core `limited_wars::LimitedWarsView`. */
 export interface LimitedWarsView {
-  /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect. */
-  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; fades?: [turn: number, points: number][] }[];
+  /** The living empires you have met and your own: what your conquests are weighed against. */
+  standings?: Standing[];
+  /** Conquest points now, and those still remembered when a Peace signed, or offered, this turn takes effect, in hundredths. */
+  conquests?: { team: TeamId; points: number; at_signing: number; at_answer: number; /** Yours only. */ earned?: Conquest[] }[];
   /** Points at which the neighbours may unite, and the turns a conquest is remembered. */
   target: number; memory: number;
   /** The team near victory: its neighbours turn on it before any conqueror. */
@@ -1133,6 +1170,8 @@ export interface DiplomacyView {
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
   gpt_deals?: ActiveGptDeal[];
+  /** What was agreed for cities handed back, by or for your team (core `DiplomacyView::concessions`). Omitted when none. */
+  concessions?: ConcessionRecord[];
   food_deals?: { from: PlayerId; to: PlayerId; food_per_turn: number; turns_left: number }[];
   commercial_partners?: PlayerId[];
   /** Partners in a running deal of yours whom no open road reaches now (core `DiplomacyView::blocked_partners`). Omitted when none. */
@@ -1554,7 +1593,7 @@ export type Order =
   /** `gold` / `gold_per_turn` / `resources` (deals only): positive, the proposer pays/supplies; negative, the other team is asked to pay/supply. Omitted when 0/empty. */
   | { type: 'ProposeTreaty'; to: TeamId; kind: TreatyKind; gold?: number; gold_per_turn?: number; food_per_turn?: number; resources?: ResourceTerm[] }
   /** Peace naming the cities that change owner. */
-  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean }
+  | { type: 'ProposeSettlement'; to: TeamId; cities: CityId[]; impose?: boolean; concession?: Concession | null }
   | { type: 'RespondToProposal'; proposal: number; accept: boolean; explanation?: DecisionExplanation }
   | { type: 'WithdrawProposal'; proposal: number }
   | { type: 'SetAutomation'; unit: UnitId; automation: Automation | null; path?: Hex[]; stop_reason?: ExploreStopReason | null }
@@ -1662,6 +1701,11 @@ export type Event =
   /** Cities annexed and sent home by a Peace; `forced` when a weary War ran out. */
   | { type: 'WarSettled'; ceded: SettledCity[]; returned: SettledCity[]; forced: boolean }
   | { type: 'WarWearied'; a: TeamId; b: TeamId; tired: TeamId; ends_turn: number }
+  /** A resource promised in a Peace: at once, or a payment each turn that first falls short or is full again. */
+  | { type: 'ConcessionDelivered'; proposal: number; from: PlayerId; to: PlayerId; resource: Resource; due: number; paid: number; at_once?: boolean }
+  | { type: 'ConcessionCancelled'; proposal: number; from: PlayerId; to: PlayerId; resource: Resource; left: number }
+  /** The conquest points your team got this turn. */
+  | { type: 'ConquestsCounted'; team: TeamId; conquest: Conquest; position: Position; total: number }
   /** An Alliance carried `team` into `ally`'s war: `relation` is `team`'s war with the enemy. */
   | { type: 'WarJoined'; relation: Relation; team: TeamId; ally: TeamId }
   | { type: 'CallToArms'; call: WarCall }

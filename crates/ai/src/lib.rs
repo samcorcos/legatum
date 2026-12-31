@@ -71,6 +71,7 @@ pub mod op_ranker;
 pub mod operation;
 mod opportunity;
 mod params;
+pub mod payment;
 pub mod plan;
 mod production;
 mod provinces;
@@ -145,6 +146,8 @@ mod hard_defense_tests;
 mod hollow_tests;
 #[cfg(test)]
 mod intel_tests;
+#[cfg(test)]
+mod payment_tests;
 #[cfg(test)]
 mod plan_tests;
 #[cfg(test)]
@@ -282,6 +285,19 @@ pub trait Brain: Send {
         _view: &PlayerView,
         _offer: &legatum_core::diplomacy::PeaceProposal,
     ) -> Option<bool> {
+        None
+    }
+
+    /// What this AI would pay `recipient` for the cities `offer`, without a payment yet, hands back to
+    /// it: each choice in `terms` it could sign, with the most Gold on top. Empty if it refuses the
+    /// cities themselves, `None` when it can't say.
+    fn payment_limits(
+        &self,
+        _view: &PlayerView,
+        _offer: &legatum_core::diplomacy::PeaceProposal,
+        _recipient: legatum_core::PlayerId,
+        _terms: &[Option<payment::Goods>],
+    ) -> Option<Vec<payment::GoldLimit>> {
         None
     }
 

@@ -320,6 +320,8 @@ fn save_load(state: &GameState, after_turn: u32) -> Result<GameState, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use legatum_core::concessions::Concession;
+    use legatum_core::diplomacy::ResourceTerm;
     use legatum_core::{CityId, Hex, Order, PlayerId, ProductionItem, UnitId, UnitKind};
 
     /// Replays use the recorded rules even when the new-game defaults change.
@@ -691,6 +693,16 @@ mod tests {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
                 impose: false,
+                concession: Some(Concession {
+                    payer: PlayerId(1),
+                    recipient: PlayerId(0),
+                    gold: 200,
+                    resource: Some(ResourceTerm {
+                        resource: legatum_core::resources::Resource::Iron,
+                        amount: 40,
+                    }),
+                    at_once: true,
+                }),
             },
         ]
     }

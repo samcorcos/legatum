@@ -436,6 +436,37 @@ fn check_references(state: &GameState) -> Result<(), String> {
         }) {
             return fail("a Gold-per-turn deal has invalid empires, amount or duration");
         }
+        // A payment names both its empires (`concessions::check` judges the rest at each step).
+        let bad_terms = |c: &crate::concessions::Concession| {
+            !player(c.payer)
+                || !player(c.recipient)
+                || c.payer == c.recipient
+                || !(0..=crate::diplomacy::MAX_DEAL_GOLD).contains(&c.gold)
+                || (c.resource.is_none() && (c.gold == 0 || c.at_once))
+                || c.resource.is_some_and(|t| {
+                    !crate::resources::is_strategic(t.resource)
+                        || !(1..=crate::diplomacy::MAX_DEAL_RESOURCE).contains(&t.amount)
+                })
+        };
+        let offered =
+            |p: &crate::diplomacy::PeaceProposal| p.settlement.as_ref().and_then(|s| s.concession);
+        if (d
+            .proposals
+            .iter()
+            .chain(d.replies.iter().map(|r| &r.proposal)))
+        .filter_map(offered)
+        .any(|c| bad_terms(&c))
+            || d.concessions.iter().any(|r| {
+                bad_terms(&r.terms)
+                    || !(0..=r.terms.gold).contains(&r.gold_paid)
+                    || r.paid.len() > crate::concessions::TURNS as usize
+                    || (r.paid.iter())
+                        .any(|n| !(0..=r.terms.resource.map_or(0, |t| t.amount)).contains(n))
+                    || (r.ended.is_none() && r.left() == 0)
+            })
+        {
+            return fail("a payment agreed in a Peace has invalid empires or amounts");
+        }
         let bad_food = |p: &crate::diplomacy::PeaceProposal| {
             !(-crate::diplomacy::MAX_DEAL_FOOD..=crate::diplomacy::MAX_DEAL_FOOD)
                 .contains(&p.food_per_turn)

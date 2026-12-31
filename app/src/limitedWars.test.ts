@@ -2,37 +2,39 @@ import { expect, it } from 'vitest';
 import { treatyMoment } from './celebrate/moments';
 import { formatEvent } from './format';
 import { actButton, actHeadline, actTitle, answerWindow, askFront, backlash, backlashText, fallenLines, imposeButtons, imposeText, lastCitiesOccupied, lastCityWarning, limitedWarLines, noDealText, occupiedLine, ourAct, razeBacklash, razeCutShort, settleButton, settlementFront, settlementSpeaker, settlementTerms } from './limitedWars';
-import type { ClaimView, PlayerView, WarFront } from './types';
+import cases from '../../crates/core/tests/fixtures/position-cases.json';
+import { pointsText, positionOf, standingsAfter, weighed } from './position';
+import type { ClaimView, Concession, PlayerView, WarFront } from './types';
 
-const claim = (city: number, legal: number, holder: number, points = 1): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
+const claim = (city: number, legal: number, holder: number, points = 400): ClaimView => ({ city, name: `City ${city}`, legal, holder, points, kept: legal !== holder }) as ClaimView;
 const tired = (turns: number, units = 0, cities = 0) => ({ turns, units, cities, total: Math.min(100, turns + units + cities), overrun: false });
 function world(front: Partial<WarFront> = {}, conquests: { team: number; points: number; at_signing?: number; at_answer?: number }[] = []): PlayerView {
   const war = {
     enemy: 1, mine: tired(24, 16), theirs: tired(24, 4, 30), ends_turn: null, joiners: [2], enemy_joiners: [],
-    cities: [claim(10, 1, 0), claim(11, 1, 0, 2), claim(12, 0, 1), claim(13, 1, 1, 2)], ...front,
+    cities: [claim(10, 1, 0), claim(11, 1, 0, 800), claim(12, 0, 1), claim(13, 1, 1, 800)], ...front,
   };
   return {
     me: 0, team: 0, turn: 40,
     players: [{ id: 0, team: 0, faction: 'Rome', name: 'You', alive: true }, { id: 1, team: 1, faction: 'Celts', name: 'AI 1', alive: true }, { id: 2, team: 2, faction: 'Egypt', name: 'AI 2', alive: true }],
     cities: war.cities.map((c) => ({ id: c.city, name: c.name, owner: c.holder })), standings: [], tiles: [],
-    diplomacy: { relations: [], actions: [], proposals: [], limited: { target: 3, memory: 20, gold_percent: 20, conquests: conquests.map((c) => ({ at_signing: c.points, at_answer: c.points, ...c })), wars: [war] } },
+    diplomacy: { relations: [], actions: [], proposals: [], limited: { target: 1200, memory: 20, gold_percent: 20, conquests: conquests.map((c) => ({ at_signing: c.points, at_answer: c.points, ...c })), wars: [war] } },
   } as unknown as PlayerView;
 }
 const front = (v: PlayerView) => v.diplomacy.limited!.wars![0]!;
 
 it('counts only the cities each side would gain as its conquests', () => {
-  const v = world({}, [{ team: 0, points: 1 }]);
+  const v = world({}, [{ team: 0, points: 400 }]);
   expect(backlash(v, front(v), [])).toEqual([]);
-  expect(backlash(v, front(v), [10, 11])).toEqual([{ team: 0, before: 1, after: 4, target: 3, joiners: [2] }]);
-  expect(backlash(v, front(v), [12]).map((b) => [b.team, b.after])).toEqual([[1, 1]]);
+  expect(backlash(v, front(v), [10, 11])).toMatchObject([{ team: 0, before: 400, after: 1600, target: 1200, joiners: [2], cities: 1200, payment: 0 }]);
+  expect(backlash(v, front(v), [12]).map((b) => [b.team, b.after])).toEqual([[1, 400]]);
 });
 
 it('says when greed would unite the neighbours', () => {
   const v = world();
-  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquests: 0 → 1. Neighbours may unite against you at 3.');
-  expect(backlashText(v, backlash(v, front(v), [10, 11])[0]!)).toMatch(/^Your conquests: 0 → 3\. Neighbours in reach may unite against you: .+\.$/);
+  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquest points: 0 → 4. Neighbours may unite against you at 12.');
+  expect(backlashText(v, backlash(v, front(v), [10, 11])[0]!)).toMatch(/^Your conquest points: 0 → 12\. Neighbours in reach may unite against you: .+\.$/);
   const alone = world({ joiners: [] });
-  expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toBe('Your conquests: 0 → 3. No known neighbour can join against you now.');
+  expect(backlashText(alone, backlash(alone, front(alone), [10, 11])[0]!)).toBe('Your conquest points: 0 → 12. No known neighbour can join against you now.');
 });
 
 it('reads an offer as what you keep, give back and lose', () => {
@@ -56,7 +58,7 @@ it('counts a city they only ask for, even when no city is occupied', () => {
   const v = world();
   const lines = settlementTerms(v, { from: 1, to: 0, proposer: 1, settlement: { cities: [20], claims: [{ city: 20, legal: 0, holder: 0 }] } } as never).map((l) => l.text);
   expect(lines[0]).toBe('You also give up A city.');
-  expect(lines[1]).toMatch(/conquests: 0 → 2\./);
+  expect(lines[1]).toMatch(/conquest points: 0 → 8\./);
 });
 
 it('says who keeps what when the clock runs out, and when it waits', () => {
@@ -68,12 +70,12 @@ it('says who keeps what when the clock runs out, and when it waits', () => {
 });
 
 it('settles cities only while one is occupied, so Gold and Food can still buy an ordinary Peace', () => {
-  const v = world(), free = world({ cities: [claim(13, 1, 1, 2)] });
+  const v = world(), free = world({ cities: [claim(13, 1, 1, 800)] });
   const deals = (x: PlayerView) => ({ ...x, diplomacy: { ...x.diplomacy, deals: true } }) as PlayerView;
   expect(settlementFront(deals(v), 1)).toBeDefined();
   expect(settlementFront(deals(free), 1)).toBeUndefined();
   expect(settlementFront(free, 1)).toBeDefined();
-  expect(settlementFront(deals(free), 1, { settlement: { cities: [13], claims: [claim(13, 1, 1, 2)] } })).toBeDefined();
+  expect(settlementFront(deals(free), 1, { settlement: { cities: [13], claims: [claim(13, 1, 1, 800)] } })).toBeDefined();
 });
 
 // The JSON core sends (`Event::WarSettled`): both lists always, `forced` only when true.
@@ -85,9 +87,9 @@ it('reports what a Peace settled, whichever list is empty', () => {
 });
 
 it('counts only the conquests still remembered when the Peace takes effect', () => {
-  const v = world({}, [{ team: 0, points: 1, at_signing: 1, at_answer: 0 }]);
-  expect(backlash(v, front(v), [11])[0]).toMatchObject({ before: 1, after: 2 });
-  expect(backlash(v, front(v), [11], 'at_signing')[0]).toMatchObject({ before: 1, after: 3 });
+  const v = world({}, [{ team: 0, points: 400, at_signing: 400, at_answer: 0 }]);
+  expect(backlash(v, front(v), [11])[0]).toMatchObject({ before: 400, after: 800 });
+  expect(backlash(v, front(v), [11], 'at_signing')[0]).toMatchObject({ before: 400, after: 1200 });
 });
 
 it('says what declining an open offer, or sending one, does in the last turns', () => {
@@ -126,20 +128,20 @@ it('asks a living AI for its team’s answer, never one that has fallen', () => 
 });
 
 it('counts razing an occupied city as a conquest, with the others already burning', () => {
-  const v = world({}, [{ team: 0, points: 1 }]);
-  expect(razeBacklash(v, { occupied_from: 1 }, 2)).toEqual({ team: 0, before: 1, after: 2, target: 3, joiners: [2] });
+  const v = world({}, [{ team: 0, points: 400 }]);
+  expect(razeBacklash(v, { occupied_from: 1 }, 2)).toMatchObject({ team: 0, before: 400, after: 800, target: 1200, joiners: [2] });
   // One gone before it, or after it: both count.
   for (const other of [1, 4]) {
-    expect(backlashText(v, razeBacklash(v, { occupied_from: 1 }, 2, [other])!)).toMatch(/^Your conquests: 1 → 3\. Neighbours in reach may unite against you: .+\.$/);
+    expect(backlashText(v, razeBacklash(v, { occupied_from: 1 }, 2, [other])!)).toMatch(/^Your conquest points: 4 → 12\. Neighbours in reach may unite against you: .+\.$/);
   }
   expect(razeBacklash(v, { occupied_from: null }, 2)).toBeNull();
 });
 
 it('leaves out the conquests forgotten before a razed city is gone', () => {
-  const v = world({}, [{ team: 0, points: 2 }]);
-  v.diplomacy.limited!.conquests![0]!.fades = [[v.turn + 2, 2]];
-  expect(razeBacklash(v, { occupied_from: 1 }, 1)?.after).toBe(3);
-  expect(razeBacklash(v, { occupied_from: 1 }, 2)?.after).toBe(1);
+  const v = world({}, [{ team: 0, points: 800 }]);
+  v.diplomacy.limited!.conquests![0]!.earned = [{ team: 0, turn: v.turn + 2 - 20, points: 800, cities: 800, weight: 100 }];
+  expect(razeBacklash(v, { occupied_from: 1 }, 1)?.after).toBe(1200);
+  expect(razeBacklash(v, { occupied_from: 1 }, 2)?.after).toBe(400);
 });
 
 it('says how much still burns when the War ends before a raze is done', () => {
@@ -161,7 +163,7 @@ it('says why a neighbour may not join yet, and whom they turn on first', () => {
   const near = { ...v, diplomacy: { ...v.diplomacy, limited: { ...v.diplomacy.limited!, first_target: 1 } } } as PlayerView;
   expect(text(near)).toMatch(/\. The Celts are near victory and take priority as a coalition target\.$/);
   const us = { ...near, diplomacy: { ...near.diplomacy, limited: { ...near.diplomacy.limited!, first_target: 0 } } } as PlayerView;
-  expect(backlashText(us, { team: 1, before: 0, after: 3, target: 3, joiners: [2] })).toMatch(/\. You are near victory and take priority as a coalition target\.$/);
+  expect(backlashText(us, { ...backlash(us, front(us), [10, 11])[0]!, team: 1 })).toMatch(/\. You are near victory and take priority as a coalition target\.$/);
 });
 
 it('tells both sides of a War that can be imposed, and where to break out', () => {
@@ -187,7 +189,7 @@ it('reports an imposed Peace from each side', () => {
 });
 
 it('offers to ask for a city only in a War with one to ask for', () => {
-  const v = world({ cities: [claim(13, 1, 1, 2)] });
+  const v = world({ cities: [claim(13, 1, 1, 800)] });
   expect(askFront(v, 1)).toBeDefined();
   expect(askFront(world({ cities: [] }), 1)).toBeUndefined();
   expect(askFront(v, 2)).toBeUndefined();
@@ -308,4 +310,40 @@ it('warns when armies occupy every city you own, and says what can save you (#44
   expect(lastCitiesOccupied(all([held, { id: 14, name: 'Delhi', owner: 0 }]))).toEqual([]);
   expect(lastCitiesOccupied(all([held, { id: 15, name: 'Rome', owner: 0, occupied_from: 2 }])).map((c) => c.id)).toEqual([12]);
   expect(lastCitiesOccupied({ ...last, players: last.players.map((p) => ({ ...p, alive: false })) } as PlayerView)).toEqual([]);
+});
+
+// Core checks the same cases (`position::tests`).
+it.each(cases)('weighs conquests as the engine does: $name', ({ rows, moves, team, points, weight, counts }) => {
+  const p = positionOf(standingsAfter(rows, moves), team);
+  expect([p.weight, weighed(points, p.weight)]).toEqual([weight, counts]);
+});
+
+it('writes hundredths of a point as a player reads them', () => {
+  expect([1200, 560, 25, 1205].map(pointsText)).toEqual(['12', '5.6', '0.25', '12.05']);
+});
+
+it('counts a payment for cities handed back, less than a city and never for the payer', () => {
+  const v = world();
+  const pay = (terms: Partial<Concession>): Concession => ({ payer: 1, recipient: 0, ...terms });
+  const after = (terms: Partial<Concession>) => backlash(v, front(v), [], 'at_answer', pay(terms)).map((b) => [b.team, b.after]);
+  const iron = (amount: number) => ({ resource: { resource: 'Iron' as const, amount } });
+  expect(after({})).toEqual([]);
+  for (const small of [{ gold: 200 }, iron(2), { ...iron(20), at_once: true }]) expect(after(small)).toEqual([[0, 100]]);
+  for (const harsh of [{ gold: 201 }, iron(3), { ...iron(21), at_once: true }, { gold: 1, ...iron(1) }]) expect(after(harsh)).toEqual([[0, 200]]);
+});
+
+it('says why your own conquests count more, and never how another team compares', () => {
+  const v = world();
+  const row = (player: number, cities: number) => ({ player, team: player, power: 50, army: 80, cities });
+  v.diplomacy.limited!.standings = [row(0, 10), row(1, 4), row(2, 4), row(3, 2)];
+  expect(backlashText(v, backlash(v, front(v), [10])[0]!)).toBe('Your conquest points: 0 → 5.6. You are ahead of the average, so this counts 40% more. Neighbours may unite against you at 12.');
+  expect(backlashText(v, backlash(v, front(v), [12])[0]!)).not.toContain('average');
+});
+
+it('lists what is paid with the cities, as a gain or a cost', () => {
+  const v = world(), claims = [{ city: 10, legal: 1, holder: 0 }];
+  const offer = (concession: Concession, proposer = 0) => settlementTerms(v, { from: proposer, to: 1 - proposer, proposer, settlement: { cities: [], claims, concession } } as never).map((t) => [t.tone, t.text]);
+  const goods = { gold: 200, resource: { resource: 'Iron' as const, amount: 3 } };
+  expect(offer({ payer: 1, recipient: 0, ...goods })).toContainEqual(['gain', 'They pay you 200 Gold and 3 Iron a turn for 30 turns. War between the two sides ends it.']);
+  expect(offer({ payer: 0, recipient: 1, resource: { resource: 'Iron', amount: 40 }, at_once: true })).toContainEqual(['cost', 'You pay 40 Iron at once.']);
 });

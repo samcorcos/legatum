@@ -385,7 +385,7 @@ impl Planner<'_> {
 
     /// Gold we have free for deals this turn (`gold_left` already holds back what our open
     /// offers may still have to pay). On Hard, never dips into a live held Swiss VP hoard.
-    fn deal_gold(&self) -> i32 {
+    pub(crate) fn deal_gold(&self) -> i32 {
         let free = self.gold_left.max(0);
         if self.difficulty == legatum_core::AiDifficulty::Hard && self.hoard_held() {
             let floor = legatum_core::goals::SWISS_HOARD_GOLD + (-self.planned_net_gold(0)).max(0);
@@ -894,6 +894,22 @@ impl Planner<'_> {
         }
     }
 
+    /// What `amount` of `resource` is worth to us as the price of a Peace: what we would lose by it,
+    /// and never less than `floor` Gold for each `COST`. Nobody can trade it back and forth, so it
+    /// needs no seller's margin.
+    pub(crate) fn resource_give_gold(&self, resource: Resource, amount: i32, floor: i32) -> i32 {
+        let up = |n: i32, by: i32| (n + by - 1) / by;
+        let worth = self.lump_worth(resource, -amount) * RESOURCE_SELL_GOLD_PER_PPT;
+        up(floor * amount, COST).max(up(worth, 1000))
+    }
+
+    /// The Gold we would want for `per_turn` of our income of `resource`, over the 30 turns
+    /// `supply_value` counts, by the uses it pays for.
+    pub(crate) fn resource_income_gold(&self, resource: Resource, per_turn: i32) -> i32 {
+        supply_value::own_loss_cached(self.view(), &self.supply_demand, resource, per_turn)
+            * RESOURCE_SELL_GOLD_PER_PPT
+    }
+
     /// Maximum lump-sum Gold this AI will pay out in a standalone `TreatyKind::Trade`.
     pub(crate) fn trade_lump_cap(&self) -> i32 {
         (self.deal_gold() * TRADE_PAY_PERCENT / 100).min(TRADE_PAY_MAX)
@@ -1012,7 +1028,7 @@ impl Planner<'_> {
     }
 
     /// Whether a living member of `other` knows `resource` and has too little for one use to sell.
-    fn runs_short_of(&self, other: TeamId, resource: Resource) -> bool {
+    pub(crate) fn runs_short_of(&self, other: TeamId, resource: Resource) -> bool {
         let v = self.view();
         v.players.iter().any(|p| {
             p.team == other
@@ -2118,8 +2134,11 @@ impl Planner<'_> {
             .diplomacy
             .proposals
             .iter()
-            .filter(|p| p.proposer == v.me && p.gold > 0)
-            .map(|p| p.gold)
+            .filter(|p| p.proposer == v.me)
+            .map(|p| {
+                let pay = p.settlement.as_ref().and_then(|s| s.concession);
+                p.gold.max(0) + pay.filter(|c| c.payer == v.me).map_or(0, |c| c.gold)
+            })
             .sum();
         self.gold_left -= owed;
     }

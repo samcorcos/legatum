@@ -624,7 +624,19 @@
     },
     {
      "k": "p",
-     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War counts as 1 conquest for 20 turns. An original capital counts as 2. A city your army never took counts as 2. At 3 conquests, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first."
+     "t": "**Conquests.** Each foreign city you keep at Peace or destroy in War usually brings 4 conquest points. An original capital brings 8, and so does a city your army never took. At 12 points, the neighbours may unite against you in a coalition. They attack once those in reach are together as strong as you. An empire near victory comes first. Points are forgotten after 20 turns."
+    },
+    {
+     "k": "p",
+     "t": "**Your position counts.** Each time you gain points, your team is compared with the average team you know: Power, army and number of cities, counted after the cities have changed hands. The three count the same. Ahead of the average, your conquests bring more points, up to half as many again. Behind it they bring fewer, down to a quarter. Points you already have never change."
+    },
+    {
+     "k": "p",
+     "t": "**Payments for Peace.** When you hand a city back, you can ask its owner for Gold, for one strategic resource, or both. Both of you must know the resource. Gold is paid at once. The resource is paid either at once from their stock, or every turn for 30 turns. Each turn it can be at most 4 for each city handed back, and no more than their other land gives, less what they already owe. You can’t ask for Coal each turn from a city you keep. A payment usually brings 1 conquest point. It brings 2 if you take more than 200 Gold, 3 or more of a resource a turn, more than 20 at once, or both Gold and a resource."
+    },
+    {
+     "k": "p",
+     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. If the payer runs short, you get what there is, both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
     },
     {
      "k": "p",

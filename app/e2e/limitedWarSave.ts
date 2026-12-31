@@ -13,7 +13,7 @@ export interface Front {
   /** Cities each side's army holds of the other's. */
   held?: number[]; lost?: number[];
   since?: number; unitsLost?: { mine: number; theirs: number };
-  /** Conquest points you already carry. */
+  /** Cities' worth of conquest points you already carry: 4 each. */
   conquests?: number;
   /** Turn the War's announced end falls on. */
   ends?: number;
@@ -39,7 +39,7 @@ export function withFront(game: string, { me, enemy, held = [], lost = [], since
   s.diplomacy.limited = {
     tolls: [{ a, b, since: begun, units_lost: pair(unitsLost.mine, unitsLost.theirs), cities_destroyed: [0, 0], ...(ends ? { countdown: { ends_turn: ends, tired: enemy,
       held: [...held.map((city) => ({ city, legal: enemy, holder: me })), ...lost.map((city) => ({ city, legal: me, holder: enemy }))].sort((x, y) => x.city - y.city) } } : {}) }],
-    ...(conquests ? { conquests: [{ team: me, turn: s.turn - 6, points: conquests }] } : {}),
+    ...(conquests ? { conquests: [{ team: me, turn: s.turn - 6, points: 400 * conquests, cities: 400 * conquests, weight: 100 }] } : {}),
   };
   for (const [ids, holder, legal] of [[held, me, enemy], [lost, enemy, me]] as const) for (const id of ids) {
     const c = s.cities[id]!;

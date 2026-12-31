@@ -12,7 +12,7 @@ export function RazeForecast({ turns, reward, occupied = false, burns }: { turns
   return <>
     {burns === undefined ? `Gone in ${turns} ${turns === 1 ? 'turn' : 'turns'}` : `Loses ${burns} population before Peace`}
     {reward && <> · <span className="raze-income">+{RULES.razeGoldPerPopulation} {reward} a turn</span></>}
-    {occupied && burns === undefined && ' · counts as 1 conquest'}
+    {occupied && burns === undefined && ' · counts as a conquest'}
   </>;
 }
 

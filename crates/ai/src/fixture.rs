@@ -244,6 +244,7 @@ impl ViewBuilder {
                     deals: false,
                     open_borders: Default::default(),
                     gpt_deals: Vec::new(),
+                    concessions: Vec::new(),
                     food_deals: Vec::new(),
                     commercial_partners: Vec::new(),
                     blocked_partners: Vec::new(),

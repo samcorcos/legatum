@@ -16,6 +16,7 @@ pub mod scenario;
 pub mod session;
 pub mod tape;
 
+use legatum_core::concessions::Concession;
 use legatum_core::{
     AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
     PendingPromotion, PlayerId, PlayerView, TeamId, UnitId, forecast_attack_mode,
@@ -1099,20 +1100,38 @@ impl Game {
         self.suggest_trade_gold_json(from, to, kind_str, gold_per_turn, "[]", 0)
     }
 
-    /// `settlement_answer` as JSON: `true`, `false` or `null`.
+    /// `settlement_answer` as JSON: `true`, `false` or `null`. `concession_json` is the payment, or
+    /// `null`.
     pub fn settlement_answer_json(
         &self,
         from: u8,
         to: u8,
         cities_json: &str,
+        concession_json: &str,
     ) -> Result<String, String> {
         let cities: Vec<legatum_core::CityId> =
             serde_json::from_str(cities_json).map_err(|e| format!("invalid cities JSON: {e}"))?;
+        let concession: Option<Concession> = serde_json::from_str(concession_json)
+            .map_err(|e| format!("invalid payment JSON: {e}"))?;
         to_json(&settlement_answer(
             &self.session,
             self.check_player(from)?,
             self.check_player(to)?,
             &cities,
+            concession,
+        ))
+    }
+
+    /// `settlement_fill` as JSON, for the `FillRequest` in `request_json`.
+    pub fn settlement_fill_json(&self, from: u8, request_json: &str) -> Result<String, String> {
+        let request: FillRequest = serde_json::from_str(request_json)
+            .map_err(|e| format!("invalid payment request JSON: {e}"))?;
+        self.check_player(request.payer.0)?;
+        self.check_player(request.recipient.0)?;
+        to_json(&settlement_fill(
+            &self.session,
+            self.check_player(from)?,
+            &request,
         ))
     }
 
@@ -1156,13 +1175,88 @@ fn settlement_answer(
     from: PlayerId,
     to: PlayerId,
     cities: &[legatum_core::CityId],
+    concession: Option<Concession>,
 ) -> Option<bool> {
     let brain = session.brain(to)?;
     let to_team = session.state.team_of(to);
-    legatum_core::limited_wars::check_settlement(&session.state, from, to_team, cities).ok()?;
+    legatum_core::limited_wars::check_settlement(&session.state, from, to_team, cities, concession)
+        .ok()?;
     let (state, offer) =
-        legatum_core::limited_wars::draft_offer(&session.state, from, to_team, cities)?;
+        legatum_core::limited_wars::draft_offer(&session.state, from, to_team, cities, concession)?;
     brain.would_settle(&legatum_core::ai_view(&state, to), &offer)
+}
+
+/// "What else can I get in payment?": the terms on the table, and what the player locked.
+#[derive(serde::Deserialize)]
+struct FillRequest {
+    cities: Vec<legatum_core::CityId>,
+    payer: PlayerId,
+    recipient: PlayerId,
+    /// Nobody has to agree: only the limits of an imposed Peace count.
+    #[serde(default)]
+    impose: bool,
+    #[serde(default)]
+    locks: legatum_ai::payment::Locks,
+}
+
+#[derive(serde::Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum Fill {
+    /// The payment to put on the table; none is the best there is.
+    Filled { concession: Option<Concession> },
+    /// The payer refuses these cities whatever it pays.
+    CitiesRefused,
+    /// What is locked is too much on its own.
+    TooMuch,
+}
+
+/// The payment worth most to `from`'s side that keeps what is locked and that the AI paying would
+/// sign, by the judgement that answers a real offer (`settlement_answer`). It moves no city. `None`
+/// for a human payer, or cities that can't be offered.
+fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option<Fill> {
+    let state = &session.state;
+    let enemy = state.team_of(r.payer);
+    if state.team_of(r.recipient) != state.team_of(from) {
+        return None;
+    }
+    let (after, offer) =
+        legatum_core::limited_wars::draft_offer(state, from, enemy, &r.cities, None)?;
+    let view = player_view(state, from);
+    let limited = view.diplomacy.limited.as_ref()?;
+    let front = limited.wars.iter().find(|w| w.enemy == enemy)?;
+    let pair = [r.payer, r.recipient];
+    let cities = r.cities.iter().copied().collect();
+    let row = (front.payments.iter()).find(|p| [p.payer, p.recipient] == pair)?;
+    let stock = view.diplomacy.spare_supply.get(&r.payer);
+    let terms = legatum_ai::payment::choices(
+        row,
+        &front.cities,
+        &cities,
+        from,
+        &stock.cloned().unwrap_or_default(),
+        r.impose,
+        &r.locks,
+    );
+    let limits = if r.impose {
+        None
+    } else {
+        let ai_view = legatum_core::ai_view(&after, r.payer);
+        let brain = session.brain(r.payer)?;
+        let limits = brain.payment_limits(&ai_view, &offer, r.recipient, &terms)?;
+        if limits.is_empty() && settlement_answer(session, from, r.payer, &r.cities, None)? {
+            return Some(Fill::TooMuch);
+        }
+        if limits.is_empty() {
+            return Some(Fill::CitiesRefused);
+        }
+        Some(limits)
+    };
+    let own = session::advising_brain(state, from);
+    let best = own.suggest_payment(&view, &cities, pair, terms, limits, &r.locks);
+    Some(match best {
+        Some(concession) => Fill::Filled { concession },
+        None => Fill::TooMuch,
+    })
 }
 
 /// Ask AI player `to` what Gold term makes a treaty offer of `kind` from `from` acceptable,
@@ -1875,8 +1969,18 @@ impl Game {
         from: u8,
         to: u8,
         cities_json: &str,
+        concession_json: Option<String>,
     ) -> Result<String, BindErr> {
-        js(guard(|| self.settlement_answer_json(from, to, cities_json)))
+        let concession = concession_json.unwrap_or_else(|| "null".into());
+        js(guard(|| {
+            self.settlement_answer_json(from, to, cities_json, &concession)
+        }))
+    }
+
+    /// What else the payer in `request_json` would give for the cities it gets back: `{ kind:
+    /// "filled", concession }`, `cities_refused`, `too_much` or `null` as JSON.
+    pub fn settlement_fill(&self, from: u8, request_json: &str) -> Result<String, BindErr> {
+        js(guard(|| self.settlement_fill_json(from, request_json)))
     }
 
     /// Read-only valuation query with optional Food and strategic resource terms (JSON array of
@@ -2059,6 +2163,99 @@ mod tests {
         state.player_mut(PlayerId(0)).provinces.hand_run = (900..905).map(CityId).collect();
         let joins = province_joins_json(&json(&state), q, r).unwrap();
         assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
+    }
+
+    /// The human (Rome) holds a town of an AI's in a War it has won.
+    fn won_war(difficulty: legatum_core::AiDifficulty) -> (Game, u64) {
+        use legatum_core::diplomacy::{RelationState, pair};
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::limited_wars::WarToll;
+        use legatum_core::rules::{battle::capture_city, cities::found_city};
+        use legatum_core::{Terrain, UnitKind, state::Map};
+        let mut setup = GameSetup::standard(7, [Faction::Rome, Faction::Athens]);
+        (setup.width, setup.height, setup.barbarians) = (40, 24, false);
+        setup.deals = true;
+        setup.rule_experiments.start_met = true;
+        setup.players.truncate(2);
+        setup.players[1].team = TeamId(1);
+        setup.players[1].is_human = false;
+        setup.players[1].difficulty = difficulty;
+        let mut state = blank_game(&setup, Map::new(40, 24, Terrain::Grassland));
+        state.turn = 60;
+        let (me, foe) = (PlayerId(0), PlayerId(1));
+        let mut town = CityId(0);
+        for (owner, x, y) in [(me, 6, 6), (foe, 24, 6), (foe, 12, 6)] {
+            let at = Hex::from_offset(x, y);
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, at);
+            town = found_city(&mut state, settler, &mut Vec::new()).unwrap();
+            state.cities.get_mut(&town).unwrap().population = 6;
+        }
+        for p in &mut state.players {
+            (0..state.map.tiles.len()).for_each(|i| p.explored.set(i));
+            p.gold = 400;
+        }
+        for y in 0..10 {
+            spawn_unit(&mut state, me, UnitKind::Horseman, Hex::from_offset(2, y));
+        }
+        let teams = pair(TeamId(0), TeamId(1));
+        let d = state.diplomacy.as_mut().unwrap();
+        d.relations[0].state = RelationState::War;
+        d.limited.tolls.push(WarToll {
+            a: teams.0,
+            b: teams.1,
+            since: 50,
+            units_lost: [0; 2],
+            cities_destroyed: [0; 2],
+            countdown: None,
+        });
+        capture_city(&mut state, town, me, &mut Vec::new());
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session.state = state;
+        (game, town.0.into())
+    }
+
+    /// The answer to "What else can I get in payment?" is one the AI then says yes to.
+    #[test]
+    fn the_payment_filled_in_is_one_the_ai_signs() {
+        use legatum_core::AiDifficulty;
+        for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+            let (game, town) = won_war(level);
+            let ask = |cities: Value, locks: Value, impose: bool| -> Value {
+                let request = serde_json::json!({
+                    "cities": cities, "payer": 1, "recipient": 0, "locks": locks, "impose": impose,
+                });
+                let said = game.settlement_fill_json(0, &request.to_string()).unwrap();
+                serde_json::from_str(&said).unwrap()
+            };
+            let any = ask(serde_json::json!([]), serde_json::json!({}), false);
+            assert_eq!(any["kind"], "filled", "{level:?}: {any}");
+            let pay = &any["concession"];
+            assert!(pay["gold"].as_i64().unwrap() > 0, "{any}");
+            let answer = |pay: &Value| game.settlement_answer_json(0, 1, "[]", &pay.to_string());
+            assert_eq!(answer(pay).unwrap(), "true");
+            let mut more = pay.clone();
+            more["gold"] = 400.into();
+            assert_eq!(answer(&more).unwrap(), "false");
+            // Locks hold, or it says that they can't.
+            let ten = ask(
+                serde_json::json!([]),
+                serde_json::json!({ "gold": 10, "resource": "none" }),
+                false,
+            );
+            assert_eq!(ten["concession"]["gold"], 10);
+            let lots = ask(
+                serde_json::json!([]),
+                serde_json::json!({ "gold": 400 }),
+                false,
+            );
+            assert_eq!(lots["kind"], "too_much");
+            // Nothing goes home, so nothing can be asked for.
+            let kept = ask(serde_json::json!([town]), serde_json::json!({}), false);
+            assert_eq!(
+                kept,
+                serde_json::json!({ "kind": "filled", "concession": null })
+            );
+        }
     }
 
     #[test]

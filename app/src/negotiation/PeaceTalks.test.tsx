@@ -120,7 +120,7 @@ it('Peace with no city occupied still offers a way to ask for one (Limited wars)
   const plain = client.view(0);
   const tired = { turns: 0, units: 0, cities: 0, total: 0, overrun: false };
   const warring = (cities: ClaimView[]): PlayerView => ({ ...plain, diplomacy: { ...plain.diplomacy, limited: {
-    target: 3, memory: 20, gold_percent: 0, conquests: [],
+    target: 1200, memory: 20, gold_percent: 0, conquests: [],
     wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities }],
   } } } as unknown as PlayerView);
   const open = (view: PlayerView) => act(() => useGame.setState({ views: [view], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
@@ -149,7 +149,7 @@ it('a plain Peace offer can be answered with a demand for a city, and never wipe
   const offered = client.view(0);
   const tired = { turns: 0, units: 0, cities: 0, total: 0, overrun: false };
   const warring = (proposals: PlayerView['diplomacy']['proposals']) => ({ ...offered, diplomacy: { ...offered.diplomacy, proposals, limited: {
-    target: 3, memory: 20, gold_percent: 0, conquests: [],
+    target: 1200, memory: 20, gold_percent: 0, conquests: [],
     wars: [{ enemy: 1, mine: tired, theirs: tired, ends_turn: null, joiners: [], enemy_joiners: [], cities: [{ city: 41, name: 'Nicaea', legal: 2, holder: 2, points: 2, kept: false }] }],
   } } } as unknown as PlayerView);
   const theirs = offered.diplomacy.proposals;

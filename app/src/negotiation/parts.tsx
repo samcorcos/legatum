@@ -1,8 +1,8 @@
 // Small pieces every negotiating table shares: a city's row, the leaders' figures and the other side's answer.
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
-import { conquestPoints, limitedWars, ours, wearinessParts, backlashText, type Backlash } from '../limitedWars';
+import { CITY_POINTS, conquestPoints, limitedWars, ours, wearinessParts, backlashText, type Backlash } from '../limitedWars';
 import { mapPlayerColor } from '../map/style';
-import { counted } from '../plural';
+import { pointsText } from '../position';
 import { cityStem, cityTier, cityUrl } from '../map/cityArt';
 import type { DealVerdict } from '../dealDraft';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
@@ -25,7 +25,7 @@ function CityArt({ view, city }: { view: PlayerView; city: CityId }) {
 /** A city as one row, in the deal or waiting under it: its picture on its holder's colour, striped in its owner's while an
  *  army occupies it as on the map, with its population and holder; its name; and what these terms do with it. */
 export function CityRow({ view, c, fate, does, mark, onClick }: { view: PlayerView; c: ClaimView; /** Two or three words. */ fate: string; /** What a click does, for a screen reader. */ does?: string; /** What a click does, as a sign. */ mark: '+' | '×'; onClick?(): void }) {
-  const occupied = c.holder !== c.legal, capital = occupied && c.points > 1;
+  const occupied = c.holder !== c.legal, capital = occupied && c.points > CITY_POINTS;
   const people = view.cities.find((x) => x.id === c.city)?.population, holder = view.players.find((p) => p.id === c.holder);
   const inside = <><span className={`nt-pic nt-land${occupied ? ' occupied' : ''}`}><CityArt view={view} city={c.city} />
       {people !== undefined && <span className="nt-pop">{people}</span>}{capital && <span className="nt-cap"><Icon name="capital" size={12} /></span>}
@@ -33,7 +33,7 @@ export function CityRow({ view, c, fate, does, mark, onClick }: { view: PlayerVi
     <span className="nt-what"><b>{c.name}</b>{fate && <small>{fate}</small>}</span>{onClick && <i className="nt-mark" aria-hidden="true">{mark}</i>}</>;
   const props = { className: 'nt-row', 'data-testid': `settle-${c.city}`, style: { ['--holds' as string]: mapPlayerColor(c.holder), ['--owns' as string]: mapPlayerColor(c.legal) } };
   const tip = <><b>{c.name}</b>{people !== undefined && <p>{people} population</p>}{occupied && <p>{holder && ours(view, holder.id) ? 'Your army holds it' : 'Their army holds it'}</p>}
-    <p>{capital ? `Original capital: counts as ${c.points} conquests` : `Counts as ${counted(c.points, 'conquest')} for the empire that gains it`}</p></>;
+    <p>{capital ? 'Original capital: ' : 'Usually '}{pointsText(c.points)} conquest points for the empire that gains it</p></>;
   return <Tip as="div" className="nt-city" content={tip}>{onClick
     ? <button type="button" {...props} aria-label={[c.name, fate, does].filter(Boolean).join('. ')} onClick={onClick}>{inside}</button> : <div {...props}>{inside}</div>}</Tip>;
 }
@@ -63,8 +63,8 @@ export function GoldStat({ who, from, to = from, plus = false, unit, tip, childr
 export function ConquestStat({ view, team, b }: { view: PlayerView; team: TeamId; b?: Backlash }) {
   const now = conquestPoints(view, team), then = b?.after ?? now, target = limitedWars(view)?.target;
   if (!now && !then) return null;
-  return <Tip as="div" className="nt-stat" content={b ? backlashText(view, b) : `At ${target}, neighbours may unite against them.`}><Icon name="ui-tally-city" size={15} />
-    <span>{b && then !== now ? <>{now} → <b className={target !== undefined && then >= target ? 'cost' : ''}>{then}</b></> : then} {then === 1 ? 'conquest' : 'conquests'}</span></Tip>;
+  return <Tip as="div" className="nt-stat" content={b ? backlashText(view, b) : `At ${pointsText(target ?? 0)}, neighbours may unite against them.`}><Icon name="ui-tally-city" size={15} />
+    <span>{b && then !== now ? <>{pointsText(now)} → <b className={target !== undefined && then >= target ? 'cost' : ''}>{pointsText(then)}</b></> : pointsText(then)} conquest points</span></Tip>;
 }
 
 /** What they say to the terms on the table. */
