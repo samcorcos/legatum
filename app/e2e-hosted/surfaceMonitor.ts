@@ -151,7 +151,13 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
       note(audit.stale, where, found);
     }
     const known = new Set([...v.cities, ...old?.cities ?? []].map((c) => c.id));
-    note(audit.stale, 'banners', (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city)).map((b) => `city ${b.city}`));
+    const gone = (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city));
+    // A city that fell this turn keeps its banner until the next draw, as the ground under it does.
+    const waits = gone.every((b) => previous?.cities.some((c) => c.id === b.city)) && [...drawnFor].some(([canvas, who]) => canvas.isConnected && who === viewer());
+    const turns = held.get('banners') ?? 0;
+    if (gone.length && waits && turns < HOLD) { held.set('banners', turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); return; }
+    held.delete('banners');
+    note(audit.stale, 'banners', gone.map((b) => `city ${b.city}`));
   }).observe(probe);
   document.body.append(probe);
   tick();
