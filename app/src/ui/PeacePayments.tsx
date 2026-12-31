@@ -12,7 +12,7 @@ import './peacePayments.css';
 export function PaymentAlerts({ view }: { view: PlayerView }) {
   const short = shortPayments(view);
   if (!short.length) return null;
-  return <div className="trade-alerts" role="region" aria-label="Peace payment short" data-testid="payment-alerts">
+  return <div className="trade-alerts payment-alerts" role="region" aria-label="Peace payment short" data-testid="payment-alerts">
     {short.map((p) => {
       const button = <button type="button" className="btn" onClick={() => openShortPayment(p)}>{p.paying ? `Show ${p.resource}` : 'See peace terms'}</button>;
       return <section key={p.id} className="trade-alert" aria-label={p.title}>

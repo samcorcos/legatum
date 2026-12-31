@@ -11,3 +11,5 @@
 .rline-goods { display: flex; flex: none; }
 .rline-goods .trade-icon { border-radius: 50%; }
 .rline-goods .trade-icon + .trade-icon { margin-left: 7px; }
+/* A plain-case button leaves the title its room beside it. */
+.payment-alerts .btn { letter-spacing: 0; text-transform: none; }
