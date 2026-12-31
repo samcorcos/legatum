@@ -13,9 +13,12 @@ actually see any of the houses or buildings". Little dots look "like dirt on the
 **What it means.**
 
 - **Every age gets the new unit,** Ancient towns first, at every size. The rest follow age by age.
-- **Scaled together (lead):** houses, halls, landmarks, Walls, gates and towers keep their proportions to the small house. Land works share the
-  towns' scale (`31-3d-works-share-the-towns-scale.md`), so they are judged beside the new houses too. "In an intelligent way" leaves room
+- **Scaled together (lead):** houses, halls, landmarks, Walls, gates and towers keep their proportions to the small house. Land works and
+  fish share the towns' scale (`31-3d-works-share-the-towns-scale.md`), so they go up as well. "In an intelligent way" leaves room
   where a plain 1.5 would do harm, such as very high towers in front of units.
+- **Caravans stay as they are.** They were already drawn larger than true to scale, because at true scale they were specks at normal zoom
+  (`31-3d-caravans-through-gateways.md`). The user took that as a sign that 1.5 is "really the default size for things that are in the game".
+  The new houses fit the caravans.
 - **Fewer buildings, chosen to show their age.** You can make them out at normal zoom (1.25x), not only close up.
 - **Growth:** a town gets more buildings, and some larger ones. Houses never shrink and a town never turns back into dots. The player should
   feel "wow, these cities are growing".
