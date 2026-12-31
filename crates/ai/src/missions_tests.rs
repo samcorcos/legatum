@@ -3,6 +3,7 @@ use crate::fixture::{ENEMY, ME, ViewBuilder, off, planner};
 use crate::plan::PlanKind;
 use legatum_core::missions::MissionCity;
 use legatum_core::{AiDifficulty, CityId, Faction, TeamId, TechId, UnitClass, UnitId};
+use std::collections::BTreeMap;
 
 // Select real tree entries by deed, so reordering or renaming a chapter does not break the test.
 fn fixture(test: fn(Deed) -> bool) -> PlayerView {
@@ -1157,7 +1158,6 @@ fn crowded_city_muster_mission_reads_no_room_in_decision_view() {
         GameSetup, Hex, PlayerId, Terrain, ViewDetail, game, missions::MissionRecord,
         player_view_detail, public_view, rules::cities::found_city, state::Map, visibility,
     };
-    use std::collections::BTreeMap;
 
     // Pick a faction and mission slot with a Melee Muster deed so era-0 Spearman qualifies
     // without strategic resources, techs, or buildings.
