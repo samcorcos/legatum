@@ -127,9 +127,10 @@ export function PaymentRows({ view, d, theirs, They, fixed: locked, sync, onInva
   const goldChanged = !!theirs && (theirGold !== p.gold || (p.gold > 0 && theirEach !== p.goldEach));
   const goodsChanged = !!theirs && (theirs.resource?.resource !== (p.resource ?? undefined) || (theirs.resource?.amount ?? 0) !== p.amount || !!theirs.at_once !== (p.atOnce && !!p.resource));
   const most = goldCap(l, p.goldEach), goldUp = p.goldEach ? `up to ${most} a turn` : `up to ${thousands(most)}`;
-  const youHave = p.goldEach ? `You have ${most} a turn free` : `You have ${thousands(l.gold)}`;
+  const youHave = p.goldEach ? `You have ${thousands(l.goldFree)} a turn free` : `You have ${thousands(l.gold)}`;
+  const theyAsked = theirGold ? `${They} asked for ${thousands(theirGold)}${theirEach ? ' a turn' : ''}` : `${They} asked for no Gold`;
   const goldNote = l.noGold ? `${l.noGold === 'you' ? 'You use' : `${They} ${/^The /.test(They) ? 'use' : 'uses'}`} no Gold`
-    : locked ? `${p.goldEach ? `a turn for ${PAYMENT_TURNS} turns` : 'at once'}${pays && !p.goldEach ? `. ${youHave}` : ''}` : none ? 'at once or each turn' : pays ? `${goldChanged ? `${They} asked for ${thousands(theirGold)}${theirEach ? ' a turn' : ''}. ` : ''}${youHave}`
+    : locked ? `${p.goldEach ? `a turn for ${PAYMENT_TURNS} turns` : 'at once'}${pays ? `. ${youHave}` : ''}` : none ? 'at once or each turn' : pays ? `${goldChanged ? `${theyAsked}. ` : ''}${p.goldEach && l.goldFree > most ? `Up to ${most} a turn` : youHave}`
       : p.goldLock && !p.gold ? 'You won’t ask for Gold' : goldUp;
   const cap = capOf(l, p.resource, p.atOnce), makes = p.resource ? l.goods[p.resource] : undefined;
   const have = makes && (p.atOnce ? `You have ${thousands(makes.once)}` : `You make ${thousands(makes.makes)} a turn`);

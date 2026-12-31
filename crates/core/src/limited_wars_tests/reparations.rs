@@ -436,6 +436,13 @@ fn a_forecast_shows_the_recipient_what_came_last() {
         assert_eq!(row(&s, A), Some((short.into(), 2)), "B has {has}");
     }
     assert_eq!(row(&s, B), Some(("Peace terms with Germany".into(), -5)));
+    // Nothing at all is a row too, on both sides.
+    let mut s = owing(&[each(5)]).s;
+    leave(&mut s, B, 0);
+    let ours = "Peace terms with Germany (5 agreed)";
+    assert_eq!(row(&s, B), Some((ours.into(), 0)));
+    let s = turn(&s, &[]).0;
+    assert_eq!(row(&s, A), Some((short.into(), 0)));
 }
 
 #[test]

@@ -1381,8 +1381,7 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                     return Err(reason);
                 }
                 // The Gold each turn that others ask is collected as far as it goes.
-                let ours = p.proposer == player;
-                afford_concession(state, player, p.from, &c, ours)?;
+                afford_concession(state, player, p.from, &c, false)?;
             }
             if accept && p.gold < 0 {
                 afford(state, player, -p.gold, "Accepting this offer")?;

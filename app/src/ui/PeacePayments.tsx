@@ -17,7 +17,7 @@ export function PaymentAlerts({ view }: { view: PlayerView }) {
       const button = <button type="button" className="btn" onClick={() => openShortPayment(p)}>{p.paying && p.good !== 'Gold' ? `Show ${p.good}` : 'See peace terms'}</button>;
       return <section key={p.id} className="trade-alert" aria-label={p.title}>
         <h4><Icon name="ui-alert" size={16} className="ui-mark" />{p.title}</h4>
-        {p.paying ? <Tip hoverOnly content="Peace payments come before construction.">{button}</Tip> : button}
+        {p.paying ? <Tip hoverOnly content={p.good === 'Gold' ? 'Gold for Peace is paid after upkeep, before Gold deals.' : 'Peace payments come before construction.'}>{button}</Tip> : button}
         <p>{p.text}</p>
       </section>;
     })}

@@ -1,7 +1,7 @@
 // The payment on the peace table (core `concessions`): Gold and one strategic resource, each a turn at a time or at once. Who
 // can pay whom, the legal limits of each amount, and the draft's payment as the order carries it.
 import { isNoGoldPlayer } from './data';
-import { freeExportableResource, freeGold, MAX_DEAL_GOLD, MAX_DEAL_RESOURCE, promisedGpt, spareSupplyOf } from './deals';
+import { freeExportableResource, freeGold, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, promisedGpt, spareSupplyOf } from './deals';
 import { CONCESSION_TURNS, ours } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
 import { peacePaidBy, streamOf } from './stockpile';
@@ -20,7 +20,7 @@ export const NO_PAYMENT: Payment = { gold: 0, goldEach: false, resource: null, a
 export type PaySide = 'get' | 'pay';
 export interface PayPair { payer: PlayerId; recipient: PlayerId }
 export interface GoodLimit { /** Each turn, and at once. */ rate: number; once: number; /** What the payer makes a turn that both know of, less what it owes others and, for you, what this turn's other orders promise. */ makes: number; /** Both know this resource. */ known: boolean }
-export interface PayLimits { returned: number; /** At once, and each turn. */ gold: number; goldRate: number; /** Why no Gold can change hands. */ noGold: 'you' | 'they' | null; goods: Record<string, GoodLimit> }
+export interface PayLimits { returned: number; /** At once, and each turn. */ gold: number; goldRate: number; /** Your own Gold a turn free, before the limit for each city. */ goldFree: number; /** Why no Gold can change hands. */ noGold: 'you' | 'they' | null; goods: Record<string, GoodLimit> }
 
 export const paymentOf = (c: Concession | null | undefined, locked = false): Payment => (!c ? NO_PAYMENT : {
   ...NO_PAYMENT, gold: c.gold_per_turn || c.gold || 0, goldEach: !!c.gold_per_turn, resource: c.resource?.resource ?? null, amount: c.resource?.amount ?? 0, atOnce: !!c.at_once,
@@ -60,7 +60,7 @@ export function payPairs(view: PlayerView, front: WarFront, side: PaySide | null
 /** The legal limits of each amount (core `concessions::check` and `imposed`). `orders` are yours without this one. */
 export function payLimits(view: PlayerView, front: WarFront, pair: PayPair | null, cities: readonly CityId[], orders: Order[]): PayLimits {
   const row = pair && front.payments?.find((r) => r.payer === pair.payer && r.recipient === pair.recipient);
-  if (!pair || !row) return { returned: 0, gold: 0, goldRate: 0, noGold: null, goods: {} };
+  if (!pair || !row) return { returned: 0, gold: 0, goldRate: 0, goldFree: 0, noGold: null, goods: {} };
   const returned = returnedBy(front, pair, cities), impose = !!front.impose, mine = pair.payer === view.me;
   const has = mine ? freeGold(view, orders) : view.players.find((p) => p.id === pair.payer)?.gold ?? 0;
   const bare = [pair.payer, pair.recipient].find((p) => isNoGoldPlayer(view, p));
@@ -75,7 +75,7 @@ export function payLimits(view: PlayerView, front: WarFront, pair: PayPair | nul
   }));
   // What another empire earns is its own business: only your own income limits what you offer.
   const income = mine ? Math.max(0, (row.gold_free ?? 0) - promisedGpt(view, orders)) : Infinity;
-  return { returned, goods, goldRate: bare !== undefined ? 0 : Math.min(GOLD_RATE_PER_CITY * returned, income), noGold: bare === undefined ? null : ours(view, bare) ? 'you' : 'they',
+  return { returned, goods, goldFree: mine ? income : 0, goldRate: bare !== undefined ? 0 : Math.min(MAX_DEAL_GPT, GOLD_RATE_PER_CITY * returned, income), noGold: bare === undefined ? null : ours(view, bare) ? 'you' : 'they',
     gold: bare !== undefined || !returned ? 0 : Math.max(0, Math.min(MAX_DEAL_GOLD, impose ? Math.min(IMPOSED_GOLD_PER_CITY * returned, Math.floor(has / IMPOSED_GOLD_DIVISOR)) : has)) };
 }
 export const capOf = (l: PayLimits, resource: Resource | null, atOnce: boolean): number => (resource ? l.goods[resource]?.[atOnce ? 'once' : 'rate'] ?? 0 : 0);

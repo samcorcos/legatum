@@ -219,6 +219,25 @@ it('the loser reads the payment asked of them, and can offer less', async () => 
   expect(orders()).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [], concession: { payer: 0, recipient: THEM, ...coal(3) } }]);
 });
 
+it('the loser reads what its own income leaves free, and the limit for each city apart', async () => {
+  const mine = (gold_free: number) => ({ cities: [city(12, 0, THEM)], payments: payments(0, THEM)!.map((r) => ({ ...r, gold_free })) });
+  const note = () => $('pay-gold')!.querySelector('small')!.textContent;
+  await open(mine(40), demand({ payer: 0, recipient: THEM, gold_per_turn: 5 }));
+  expect(note()).toBe('a turn for 30 turns. You have 40 a turn free');
+  click('answer-change');
+  expect(note()).toBe('Up to 5 a turn');
+  act(() => $('pay-gold')!.querySelector<HTMLButtonElement>('button[aria-label="1 Gold less"]')!.click());
+  expect(note()).toMatch(/ asked for 5 a turn\. Up to 5 a turn$/);
+});
+
+it('the loser with less income than the limit reads what it has', async () => {
+  await open({ cities: [city(12, 0, THEM)], payments: payments(0, THEM)!.map((r) => ({ ...r, gold_free: 3 })) }, demand({ payer: 0, recipient: THEM, ...coal(4) }));
+  click('answer-change');
+  click('gold-turn');
+  more('pay-gold', '1 Gold');
+  expect($('pay-gold')!.querySelector('small')!.textContent).toMatch(/ asked for no Gold\. You have 3 a turn free$/);
+});
+
 /** Their offer to hand your city back, asking for nothing. */
 const gift = (cities: CityId[] = [], more: object[] = []) => ({ ...demand(pay({})), settlement: { cities, claims: [{ city: 12, legal: 0, holder: THEM }, ...more] } }) as PeaceProposal;
 const more = (row: string, what: string) => act(() => $(row)!.querySelector<HTMLButtonElement>(`button[aria-label="${what} more"]`)!.click());

@@ -1042,7 +1042,10 @@ describe('feature discovery', () => {
     expect(lesson(at({}, null, [], rival.id), known.filter((id) => id !== 'deals'))?.why).toBe('Offer Peace and choose who keeps each city. You can pay to get one back.');
     const terms = { type: 'ProposeSettlement' as const, to: rival.team, cities: [] };
     expect(lesson({ ...at(), orders: [terms] })).toBeNull();
+    // With an empty treasury and no resource to give, it can still promise Gold each turn. The Inca use no Gold.
     rival.gold = 0;
+    expect(lesson(at())?.id).toBe('peacePayment');
+    rival.faction = 'Inca';
     expect(lesson(at())).toBeNull();
     expect(discoveriesUsed([terms])).not.toContain('peacePayment');
     expect(discoveriesUsed([{ ...terms, concession: { payer: rival.id, recipient: view.me, gold: 10 } }])).toContain('peacePayment');

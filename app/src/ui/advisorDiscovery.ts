@@ -80,7 +80,7 @@ export function paymentFrom(v: PlayerView, orders: readonly Order[]): TeamId | u
     if (!front || (!front.impose && (!peace || !!peace.blocked_reason)) || !unqueuedTeams(v, [...orders], [team]).length || orders.some(answered)) return false;
     return payPairs(v, front, 'get', []).some((pair) => {
       const limits = payLimits(v, front, pair, [], []);
-      return limits.gold > 0 || Object.values(limits.goods).some((g) => g.rate > 0 || g.once > 0);
+      return limits.gold > 0 || limits.goldRate > 0 || Object.values(limits.goods).some((g) => g.rate > 0 || g.once > 0);
     });
   });
 }

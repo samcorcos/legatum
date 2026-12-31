@@ -668,7 +668,7 @@
     },
     {
      "k": "p",
-     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. Gold a turn is paid after upkeep and before Gold deals, starting the turn after the Peace. You can’t see what a rival earns, so it may not have enough every turn. If the payer has too little or the recipient’s store is full, less is paid. Both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
+     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. Gold a turn is paid after upkeep and before Gold deals, starting the turn after the Peace. You can’t see what a rival earns, so it may not have enough every turn. If the payer has too little or the recipient’s store is full, less is paid. Both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold at once for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
     },
     {
      "k": "p",

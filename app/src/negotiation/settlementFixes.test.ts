@@ -7,7 +7,7 @@ import { quickTreaties, settlementFix } from './settlementFixes';
 
 const city = (id: CityId, legal: number, holder: number, points = 1): ClaimView => ({ city: id, name: `City ${id}`, legal, holder, points });
 const held = [city(1, 2, 1, 2), city(2, 2, 1)], lost = [city(3, 1, 2)], others = [city(4, 2, 2)];
-const limits = { returned: 3, gold: 340, goldRate: 15, noGold: null, goods: { Coal: { rate: 6, once: 55, makes: 6, known: true } } };
+const limits = { returned: 3, gold: 340, goldRate: 15, goldFree: 0, noGold: null, goods: { Coal: { rate: 6, once: 55, makes: 6, known: true } } };
 const draft = (cities: CityId[], payment: Payment = NO_PAYMENT, side: 'get' | 'pay' = 'get') => ({ held, lost, others, cities, payment, side, limits, pair: { payer: 2, recipient: 1 } });
 /** They sign whatever `yes` accepts. */
 const they = (yes: (c: readonly CityId[], pay: Concession | null) => boolean) => (c: readonly CityId[], pay: Concession | null = null): SettlementAnswer => (yes(c, pay) ? 'yes' : 'no');

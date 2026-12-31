@@ -1887,7 +1887,8 @@ fn apply_gold_paid(
         if amount.abs() < due {
             label += &format!(" ({due} agreed)");
         }
-        income.gold.add(label, amount);
+        // A payment that comes to nothing still says so.
+        income.gold.add_shown(label, amount);
     }
     for (deal, &paid) in d.gpt_deals.iter().zip(&transfers.deals) {
         if paid <= 0 {
