@@ -111,20 +111,16 @@ function canSaveLastCity(view: PlayerView, held: readonly CityView[]): boolean {
   // Killing the garrison is enough, so aircraft based with an ally count. A Scout can't fight, and a unit
   // holding a captured city can neither move nor shoot.
   if (own.some((u) => u.military && u.kind !== 'Scout' && u.occupation_lock == null) || view.aircraft?.some((a) => a.owner === view.me)) return true;
-  const wars = held.flatMap((c) => {
+  const fronts = held.flatMap((c) => {
     const team = view.players.find((p) => p.id === c.owner)?.team, front = team === undefined ? undefined : warFront(view, team);
-    if (!front) return [];
-    const last = !front.waits && front.ends_turn != null && front.ends_turn <= view.turn;
-    // A city taken after Peace was announced goes home when it comes (core `kept_at_expiry`).
-    return [{ front, last, lost: !!front.imposed_on || (last && !!front.cities?.find((x) => x.city === c.id)?.kept) }];
+    return front ? [front] : [];
   });
   // With no turn to spare, only a Settler that can found a city where it stands helps.
-  const now = wars.length === held.length && wars.every((w) => w.lost);
+  const now = fronts.length === held.length && fronts.every((f) => f.imposed_on);
   if (own.some((u) => u.kind === 'Settler' && (!now || foundCityUnitBlocker(view, u) === null))) return true;
-  // Nobody can sign an offer made on the War's last turn, and an AI that can impose its own terms refuses every one
-  // (`settlement.rs::settlement_answer`).
-  return wars.some(({ front, last }) => !last && !view.diplomacy.proposals.some((p) => p.from === view.team && p.to === front.enemy)
-    && (!front.imposed_on || empireMembers(view, front.enemy).some((p) => p.alive && p.is_human)));
+  // An AI that can impose its own terms refuses every offer (`settlement.rs::settlement_answer`).
+  return fronts.some((f) => !view.diplomacy.proposals.some((p) => p.from === view.team && p.to === f.enemy)
+    && (!f.imposed_on || empireMembers(view, f.enemy).some((p) => p.alive && p.is_human)));
 }
 
 /**

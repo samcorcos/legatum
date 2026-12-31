@@ -21,3 +21,5 @@ board set down on a table, and the 2D map's fog was liked.
   stays whole at the edge: units, cities, works with their fences and boats, camps, ruins and wonders.
 - On land and round a work at sea the fog stops short, so the tile can be read under its medallion. Over bare sea it lies
   deeper, where its line would otherwise follow the hexes.
+
+**Replaced in part (2026-12-31)** by `31-3d-rings-of-light.md`: the units' stone bases went, and a ring of light took over.

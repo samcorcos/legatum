@@ -116,9 +116,9 @@ export function useAlarmPrimary(view: PlayerView | null, alarms: readonly Alarm[
     closeAlarm(pendingCount);
   };
   const label = canDeclare && allies.length ? joinButtonLabel(view, top.team, allies, orders) : canDeclare ? `Declare War on ${headNameIfMet(view, top.team)}`
-    : race ? 'See the race' : mapTarget ? (top.kind === 'cityLost' ? `Show ${top.city!.name}` : 'Show on map') : 'Continue';
+    : race ? 'See the race' : top.kind === 'peaceImposed' ? 'Accept the terms' : mapTarget ? (top.kind === 'cityLost' ? `Show ${top.city!.name}` : 'Show on map') : 'Continue';
   return { label, hostile: canDeclare, act };
 }
 
-/** The empire whose diplomacy an alarm's quiet link opens (none for a lost city or a race alarm). */
-export const alarmDiplomacyTeam = (a: Alarm): TeamId | null => (a.kind === 'cityLost' || a.kind === 'victoryHold' || a.kind === 'victoryNear' ? null : a.team);
+/** The empire whose diplomacy an alarm's quiet link opens (none for a lost city, imposed terms or a race alarm). */
+export const alarmDiplomacyTeam = (a: Alarm): TeamId | null => (a.kind === 'cityLost' || a.kind === 'peaceImposed' || a.kind === 'victoryHold' || a.kind === 'victoryNear' ? null : a.team);

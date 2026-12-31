@@ -131,7 +131,7 @@ export interface ReportLine {
 }
 
 /** The kinds of news This Turn names, most urgent first. Rare news leads, so frequent failed orders never hide it. */
-export const URGENT_ORDER = ['peace', 'settler', 'raid', 'scout', 'disbanded', 'failed', 'stopped'] as const;
+export const URGENT_ORDER = ['settler', 'raid', 'scout', 'disbanded', 'failed', 'stopped'] as const;
 /** What This Turn calls a line of `ReportLine.urgent`: "Settler captured", "Hymnal stopped building Settler". */
 export interface Urgent { kind: (typeof URGENT_ORDER)[number]; label: string }
 
@@ -177,8 +177,6 @@ export interface ReportContext {
   /** A tile by the nearest known city ("2 tiles NE of Brasslock"), or null when none is near. */
   place?(hex: Hex): string | null;
   treatyKind?(id: number): 'Alliance' | null;
-  /** Limited wars: whether the viewer may impose Peace on this team now, or this team on the viewer. */
-  imposing?(team: number): 'ours' | 'theirs' | null;
   /** What a Peace does (`limitedWars.peaceAct`): read on the board it is answered on, or `signed`, on the one it was signed on. */
   peaceAct?(p: PeaceProposal, signed: boolean): PeaceAct;
   /** What demands ask for: cities, a payment or both. */
@@ -261,10 +259,6 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     treatyKind: (id) => treaties.get(id) ?? null,
     peaceAct: (p, signed) => { const v = signed ? before : after; return v ? offerAct(v, p) : 'offer'; },
     demanded: (p) => (p.settlement ? demanded(after, p.to, p.settlement) : ''),
-    imposing: (t) => {
-      const front = after.diplomacy?.limited?.wars?.find((w) => w.enemy === t);
-      return front?.impose ? 'ours' : front?.imposed_on ? 'theirs' : null;
-    },
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
       r.state === 'Alliance' && ((r.a === after.team && r.b === t) || (r.b === after.team && r.a === t)))),
@@ -1293,15 +1287,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 2, tone: won === lost ? 'neutral' : won ? 'good' : 'bad',
       });
     }
-    case 'WarWearied': {
-      const enemy = e.a === ctx.teamId ? e.b : e.a, by = [e.a, e.b].includes(ctx.teamId ?? -1) ? ctx.imposing?.(enemy) : null;
-      const who = e.tired === ctx.teamId ? 'Your people are' : `${empire(e.tired)} ${pluralName(label(e.tired)) ? 'are' : 'is'}`;
-      return diplomacyLine(`${who} tired of War: Peace ${between(e.a, e.b)} comes at the end of turn ${e.ends_turn}${
-        by ? ` · ${by === 'ours' ? 'you' : 'they'} may impose it now` : ''}`, { weight: 2,
-        // The countdown has no card: it is the last chance to agree terms, or to win back a city before Peace is imposed.
-        ...([e.a, e.b].includes(ctx.teamId ?? -1) ? urgent(ctx.me, 'peace', by === 'theirs' ? `${cap(empire(enemy))} may impose Peace`
-          : by === 'ours' ? `You may impose Peace on ${empire(enemy)}` : `War with ${empire(enemy)} ends on turn ${e.ends_turn}`) : {}), ...(by ? { openInboxTeam: enemy } : {}) });
-    }
+    case 'WarWearied':
+      // Only the tired team and an observer are told; an observer reads whose it is.
+      return diplomacyLine(cap(`${e.team === ctx.teamId ? 'War weariness reached' : `${empire(e.team)} reached war weariness`} ${e.total} in the war with ${empire(e.enemy)}`), {
+        weight: 2, tone: e.team === ctx.teamId ? 'bad' : 'neutral', details: ['Weariness never ends a War. Only Peace stops it.'],
+      });
     case 'ProposalCreated': return diplomacyLine(`${demanded(e.proposal) ?? offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });
     case 'ProposalAccepted': case 'ProposalRejected': case 'ProposalWithdrawn': case 'ProposalExpired':
       if (e.type === 'ProposalAccepted' && e.proposal.settlement?.imposed) {

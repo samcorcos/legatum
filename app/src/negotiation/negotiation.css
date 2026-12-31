@@ -35,9 +35,6 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt-stat { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
 .nt-stat.unknown { text-wrap: balance; } .nt-lead.them .nt-stat.unknown { text-align: right; }
 .nt-stat .cost { color: #ff9d83; } .nt-stat .gain { color: #a9d98c; }
-.nt-soldiers { display: inline-flex; gap: 1px; }
-.nt-soldiers .down { color: #f08a70; }
-.nt-n { font-size: 17px; }
 
 /* Gold and Food stand free, like the painted towns. */
 .nt .trade-yield { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; object-fit: contain; }
@@ -255,7 +252,6 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-plate h2 { font-size: 26px; gap: 8px; }
   .nt-plate h2 .medallion { zoom: .84; }
   .nt-stat { font-size: 13.5px; gap: 6px; }
-  .nt-soldiers { gap: 0; zoom: .9; }
   .nt-pacts { gap: 6px; margin: 0 14px 8px; }
   .nt .nt-pact { min-height: 38px; padding: 3px 9px; gap: 7px; }
   .nt-pact b { font-size: 16px; }
