@@ -20,8 +20,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / 'rests')]
 import footman as F  # noqa: E402
+import throwers  # noqa: E402
 from walk import walked  # noqa: E402
 from footman import (B, CHEST_AT, CLOAK, HEAD_AT, HEM, HIPS, MOST, ROOT, SHIELD, WEAPON, across, around, bent, bump, closed, facing, grid, hanging,  # noqa: E402
                     mix, noise, ring, share, skull, smooth, tone, trunk, tube, unit)
@@ -1564,7 +1565,11 @@ def build(name, folder):
     if bones > F.CLOAK:
         man.wear(levels[0])
     levels = [[s, *m] for s, m in zip(stones, levels)]
-    return F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones, gait=STEPS if name == 'foot' else None)
+    files = F.write(name, folder, man, sheet, levels, base, clips(man), turn, bones, gait=STEPS if name == 'foot' else None)
+    if name in throwers.MEN:  # He stands at ease.
+        throwers.written(folder, name)
+        files = {k: (folder / k).read_bytes() for k in files}
+    return files
 
 
 def main():

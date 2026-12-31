@@ -4,11 +4,16 @@ Six men at ease, read from their packs (rests/throwers.py): they stand on the st
 back to it, and the blow itself is the one it was."""
 import hashlib
 import json
+import sys
 import unittest
+from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 
 from idle import BONES, PACKS, at, corners
+
+sys.path.insert(0, str(PACKS.parents[1] / 'tools/art/tabletop/units'))
+import shafts  # noqa: E402
 
 B = {b: i for i, b in enumerate(BONES)}
 STONE = 2.772
@@ -79,6 +84,20 @@ class Rests(unittest.TestCase):
                 held = corners(folder, 19)
                 top = at_all(rest[19], held)[:, 2].max()
                 self.assertLess(max(at_all(row[19], held)[:, 2].max() for row in clip['fall']), top + 2, name)
+
+    def test_no_arm_snaps_round_between_two_rows(self):
+        for name, _, _, clip in self.packs():
+            for told in ('march', 'strike', 'fall'):
+                arms = clip[told][:, [B[f'{b}_{s}'] for b in ('upperarm', 'lowerarm', 'hand') for s in 'lr'], :, :3].astype(float)
+                trace = np.einsum('nbij,nbij->nb', arms[1:], arms[:-1])
+                turn = np.degrees(np.arccos(np.clip((trace - 1) / 2, -1, 1)))
+                self.assertLess(turn.max(), 45, f'{name}, {told}, row {turn.max(1).argmax()}')  # The old blows turn a hand up to 43.
+
+    def test_no_weapon_goes_through_a_man(self):
+        shafted = [PACKS / f'unit-{name}' for name in BLOWS if name != 'warakaq']  # A sling is no shaft.
+        with ProcessPoolExecutor(4) as workers:
+            for folder, found in zip(shafted, workers.map(shafts.look, shafted)):
+                self.assertEqual(sorted({f[:3] for f in found}), [], folder.name)
 
     def test_no_joint_opens(self):
         import idle

@@ -11,7 +11,8 @@ the ways into and out of the blow are mixed from the rows as they stood at SOURC
   strike   from rest to the drawn-back weapon before 28 % and home again after 45 %. The rows between stay as they are, bit for bit
   fall     the first rows, which now leave from rest
 A pose is taken apart into where hips, chest, head, hands and feet are. Two poses are mixed in those numbers and the limbs follow, so
-that no limb gets shorter on its way. Units are map units: x to his left, y ahead, z up."""
+that no limb gets shorter on its way. Units are map units: x to his left, y ahead, z up.
+spears.py and peoples.py run this as their last step. After pikes.py and roll.py run it by hand."""
 import hashlib, json, subprocess, sys
 from pathlib import Path
 import numpy as np
@@ -28,6 +29,7 @@ WEAPON, SHIELD = 19, 20
 UP = np.array([0, 0, 1.])
 KEPT = .28, .45  # These rows of the blow are never touched: the hit is at .35.
 STONE = 2.772
+CLEAR = .08  # A shaft that stands on the stone is so far above it that no rounding puts it inside.
 ARM, LEG = ('upperarm', 'lowerarm', 'hand'), ('thigh', 'calf', 'foot')
 
 
@@ -41,6 +43,16 @@ def lean(a, b, t):
     """From one place to another, seen from the shoulder: round it, not through it."""
     m, n = np.linalg.norm(a), np.linalg.norm(b)
     return turned(vector(onto(a / m, b / n)) * t) @ (a / m) * (m + (n - m) * t)
+
+
+def elbow(a, b, end, t, way=0):
+    """The way an elbow points between two poses, each the hand's place from the shoulder and the elbow's way. Both ways are carried to where
+    the hand now is and the angle between them is shared, so that the elbow goes round the arm and never through it. That is the short way
+    round, or, where neither is short, the one nearest to `way` degrees, the same in every row."""
+    along = unit(end)
+    p, q = (onto(unit(hand), along) @ unit(pole) for hand, pole in (a[:2], b[:2]))
+    turn, way = np.arctan2(along @ np.cross(p, q), p @ q), np.radians(way)
+    return turned(along * (way + (turn - way + np.pi) % (2 * np.pi) - np.pi) * t) @ p
 
 
 class Man:
@@ -139,8 +151,9 @@ class Man:
             m[b] = np.c_[m[4, :, :3] @ turn, at(m[4], place)]
         return m
 
-    def mixed(self, a, b, body, feet, arms, lift=(0, 0), via=None):
-        """Between two poses. Each share is 0 for the first: of the trunk, of the left and the right foot, and of both arms."""
+    def mixed(self, a, b, body, feet, arms, lift=(0, 0), via=None, clear=(0, 0, 0), way=0):
+        """Between two poses. Each share is 0 for the first: of the trunk, of the left and the right foot, and of both arms.
+        `clear` turns the weapon out of the straight way, in degrees about x, y and z and most in the middle, so that it passes his forearm."""
         out = {'pelvis': a['pelvis'] + (b['pelvis'] - a['pelvis']) * body,
                'turns': np.array([part_way(p, q, body) for p, q in zip(a['turns'], b['turns'])])}
         for k, shares in (('a', arms), ('l', feet)):
@@ -148,20 +161,22 @@ class Man:
                 p, q, t = a[f'{k}_{s}'], b[f'{k}_{s}'], shares[i]
                 mid = {n: p[n] + ((q[n] - p[n] + np.pi) % (2 * np.pi) - np.pi) * t for n in ('one', 'two')}  # Twists about the bone itself.
                 mid['turn'] = part_way(p['turn'], q['turn'], t)
-                mid['pole'] = lean(p['pole'], q['pole'], t)
                 if k == 'l':
+                    mid['pole'] = lean(p['pole'], q['pole'], t)
                     mid['end'] = p['end'] + (q['end'] - p['end']) * t + UP * lift[i] * np.sin(np.pi * t) ** 2
                 else:
                     mid['end'] = lean(p['end'], q['end'], t)
                     if via is not None and s == 'r':  # Out of the straight way by so much, most in the middle.
                         mid['end'] = mid['end'] + np.asarray(via) * 4 * t * (1 - t)
+                    mid['pole'] = elbow((p['end'], p['pole']), (q['end'], q['pole']), mid['end'], t, way if s == 'r' else 0)
                 out[f'{k}_{s}'] = mid
         for b_, s in self.things():
             t = arms['lr'.index(s)]
             if t in (0, 1):
                 out[b_] = (a, b)[int(t)][b_]
                 continue
-            out[b_] = part_way(a[b_][0], b[b_][0], t), a[b_][1] + (b[b_][1] - a[b_][1]) * t, None
+            aside = turned(np.radians(clear) * 4 * t * (1 - t)) if b_ == WEAPON else np.eye(3)
+            out[b_] = aside @ part_way(a[b_][0], b[b_][0], t), a[b_][1] + (b[b_][1] - a[b_][1]) * t, None
         for b_ in self.worn():
             out[b_] = part_way(a[b_][0], b[b_][0], body), a[b_][1] + (b[b_][1] - a[b_][1]) * body
         return out
@@ -212,7 +227,7 @@ class Man:
             return
         bar, slide = self.bar(), h.get('slide', 0)
         if 'butt' in h:  # It stands on the stone there, and the hand is as far up the shaft as that takes.
-            d = grip - [*h['butt'], STONE]
+            d = grip - [*h['butt'], STONE + CLEAR]
             slide = np.linalg.norm(d) + ((idle.corners(self.folder, WEAPON) - self.grips['r']) @ bar).min()
             d = unit(d)
             self.carried = {'d': d, 'slide': slide}
@@ -253,7 +268,7 @@ class Man:
             if out:
                 share = {n: 1 - v for n, v in share.items()}
             rows[i] = self.write(self.mixed(ease, self.read(was[i]), share['body'], (share['foot_l'], share['foot_r']),
-                                            (share['hand_l'], share['hand_r']), part['lift'], part.get('via')))
+                                            (share['hand_l'], share['hand_r']), part['lift'], part.get('via'), part.get('clear', (0, 0, 0)), part.get('way', 0)))
         rows[0] = rows[last] = rest
         return rows
 
@@ -269,6 +284,8 @@ class Man:
                 rows[i] = self.write(self.mixed(ease, self.read(was[i]), body, (feet, feet), (arms, arms), (.6, .6)))
             return rows
         go, land = part['go'], part['land']
+        shaft = idle.corners(self.folder, WEAPON)
+        low = lambda m: (shaft @ m[2, :3] + m[2, 3]).min()  # noqa: E731
         # The arm as the chest sees it, at rest and at the end.
         seen = lambda m: (m[4, :, :3].T @ self.read(m)['a_r']['end'], m[4, :, :3].T @ self.read(m)['a_r']['pole'], m[4, :, :3].T @ m[B['hand_r'], :, :3])  # noqa: E731
         a, z = seen(rest), seen(was[land])
@@ -277,14 +294,15 @@ class Man:
             body, feet, left = (float(step(0, part[n], i)) for n in ('body', 'feet', 'arms'))
             q = self.mixed(ease, self.read(was[i]), body, (feet, feet), (left, 0), (.6, .6))
             t, chest = float(step(0, land, i)), q['turns'][3]
-            q['a_r'] = {'end': chest @ lean(a[0], z[0], t), 'pole': chest @ lean(a[1], z[1], t), 'turn': chest @ part_way(a[2], z[2], t),
+            end = lean(a[0], z[0], t)
+            q['a_r'] = {'end': chest @ end, 'pole': chest @ elbow(a, z, end, t), 'turn': chest @ part_way(a[2], z[2], t),
                         **{n: twist[0][n] + ((twist[1][n] - twist[0][n] + np.pi) % (2 * np.pi) - np.pi) * t for n in ('one', 'two')}}
             rows[i] = self.write(q)
+            if 0 < i <= go:  # He sinks: what stood on the stone slides up through his hand.
+                rows[i, WEAPON, 2, 3] += max(min(low(rest[WEAPON]), STONE + CLEAR) - low(rows[i, WEAPON]), 0)
         grip = ease[WEAPON][1]
         start, end = rows[go, WEAPON].astype(float), was[land, WEAPON]
         here, there = at(start, grip), at(end, grip)
-        shaft = idle.corners(self.folder, WEAPON)
-        low = lambda m: (shaft @ m[2, :3] + m[2, 3]).min()  # noqa: E731
         for i in range(go + 1, land):
             t = (i - go) / (land - go)
             place = here + (there - here) * [t, t, t ** 2] + [part['aside'] * np.sin(np.pi * t), 0, 0]
@@ -344,33 +362,38 @@ MEN = {
         'foot_l': (4.0, 2.2, 26), 'foot_r': (-3.4, -1.6, -22), 'over': (-.6, -.3), 'straight': .985,
         'hips': (-6, 0, -3), 'chest': (-4, 6, 2), 'head': (-10, -4, 0),
         'hand_r': {'at': (-2.6, 6.6, -2.6), 'pole': (-.7, -.2, -1), 'd': (.06, -.74, .67), 'slide': -8},
+        'march_r': {'at': (-3.4, 6.6, -2.6)},
         'hand_l': {'at': (4.8, 2.6, -8.8), 'pole': (.8, -1, 0), 'turn': (12, 0, 0)}},
     'gaesatae': {
-        'fall': {'go': 9, 'land': 27, 'aside': -4},
+        'fall': {'go': 9, 'land': 27, 'aside': -10},
+        'go': {'clear': (0, 25, 0)}, 'home': {'clear': (0, 25, 0)},
         'foot_l': (4.6, 2.4, 24), 'foot_r': (-3.2, -1.2, -20), 'over': (-1.0, -.4), 'straight': .985,
         'hips': (8, 0, -5), 'chest': (8, 0, 3), 'head': (0, 0, 0),
         'hand_r': {'at': (-6.6, 4.6, -4.6), 'pole': (-.8, -.5, -.8), 'butt': (-6.4, 5.8), 'flip': 1},
         'march_r': {'at': (-6.0, 4.8, -2.4)},
         'hand_l': {'at': (4.2, 3.0, -8.8), 'pole': (.8, -1, 0), 'turn': (16, 0, -6)}},
     'peltast': {
-        'fall': {'go': 9, 'land': 27, 'aside': -1},
+        'fall': {'go': 9, 'land': 27, 'aside': -4},
+        'go': {'way': -180},  # His hand goes from before him to behind him: the elbow stays behind the arm.
         'home': {'hand_l': (.78, .99), 'hand_r': (.81, .995)},  # First he takes his next javelin out of his shield hand.
         'foot_l': (3.6, 1.8, 22), 'foot_r': (-3.0, -1.8, -20), 'over': (0, -.4), 'straight': .985,
         'hips': (0, 0, 2), 'chest': (-4, 0, 0), 'head': (4, 0, 0),
         'hand_r': {'at': (-4.4, 5.0, -8.4), 'pole': (-.7, -1, 0), 'd': (.30, .62, -.72)},
         'hand_l': {'at': (4.2, 4.0, -7.6), 'pole': (.6, -1, -.2), 'turn': (-10, 0, 0)}},
     'tagmatic-soldier': {
-        'fall': {'go': 9, 'land': 27, 'aside': -5},
+        'fall': {'go': 9, 'land': 27, 'aside': -11},
+        'go': {'clear': (0, 30, -60)}, 'home': {'clear': (0, 30, -60)},
         'foot_l': (3.4, .8, 18), 'foot_r': (-2.6, -.6, -18), 'over': (.2, -.3), 'straight': .985,
         'hips': (0, 0, 0), 'chest': (0, -2, 0), 'head': (0, 0, 0),
         'hand_r': {'at': (-5.0, 5.6, -1.6), 'pole': (-1, 0, -.3), 'butt': (-7.0, 6.2), 'flip': 1},
         'march_r': {'at': (-5.0, 5.4, .6)},
         'hand_l': {'at': (1.4, 5.2, -7.2), 'pole': (1, -.6, -.2), 'turn': (0, 0, 0)}},
     'eagle-warrior': {
-        'fall': {'go': 9, 'land': 27, 'aside': 0},
+        'fall': {'go': 9, 'land': 31, 'aside': -10},
+        'go': {'clear': (-25, 0, 0)},
         'foot_l': (3.8, 1.6, 24), 'foot_r': (-3.4, -1.4, -26), 'over': (.6, -.4), 'straight': .985,
         'hips': (0, 0, 3), 'chest': (0, -2, -2), 'head': (0, 0, 0),
-        'hand_r': {'at': (-6, -1.5, -9.8), 'pole': (-.2, -1, -.2), 'd': (-.2, .72, -.64), 'roll': 45},
+        'hand_r': {'at': (-6, -1.5, -9.8), 'pole': (-.2, -1, -.2), 'd': (-.1, .72, -.68), 'roll': 45},
         'hand_l': {'at': (3.0, 5.4, -7.0), 'pole': (1, -.6, -.2), 'turn': (0, 0, 0)},
         'march_l': {'at': (4.0, 5.8, -6.6)}},
     'warakaq': {

@@ -15,3 +15,6 @@
   it overhead and then dropped it. The hand now opens early and the weapon goes straight from rest to where it ends up.
 - **Test the 3D board with `--features landscape`.** Without it `cargo test -p legatum-render --lib board::` passes with no test run.
   `tools/ci/render_3d_tests.sh` has the right command.
+- **Mix an elbow as an angle round the arm.** Mixing the direction it points in lets the arm pass through that direction, and the elbow flips
+  97° in one row. Where the two poses are half a turn apart, fix the side for the whole clip: choosing it row by row flips it elsewhere.
+- **Run `shafts.look` on every pack with a shaft or club, half rows too.** Pictures at every 5 % missed a spear through a chest and through forearms.
