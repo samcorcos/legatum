@@ -99,6 +99,10 @@ function isValidOccupant(o: unknown): boolean {
   );
 }
 
+/** A room's `human_factions`: absent, or real factions only. */
+const isFactionList = (list: unknown): boolean =>
+  list === undefined || (Array.isArray(list) && list.every((f) => (FACTIONS as readonly unknown[]).includes(f)));
+
 /** Validate staging snapshot arrays and seat fields before exposing it to readiness checks or consumers. */
 export function isValidStagingSnapshot(st: unknown): st is StagingState {
   if (!st || typeof st !== 'object') return false;
@@ -110,7 +114,7 @@ export function isValidStagingSnapshot(st: unknown): st is StagingState {
   if (typeof cfg.width !== 'number' || !Number.isFinite(cfg.width) || cfg.width <= 0) return false;
   if (typeof cfg.height !== 'number' || !Number.isFinite(cfg.height) || cfg.height <= 0) return false;
   if (cfg.turn_timer_seconds !== undefined && (typeof cfg.turn_timer_seconds !== 'number' || !Number.isFinite(cfg.turn_timer_seconds))) return false;
-  if (cfg.human_factions !== undefined && !(Array.isArray(cfg.human_factions) && cfg.human_factions.every((f) => (FACTIONS as readonly unknown[]).includes(f)))) return false;
+  if (!isFactionList(cfg.human_factions)) return false;
   if (!Array.isArray(cfg.seats) || cfg.seats.length < 2 || (cfg.seats[0] as Record<string, unknown> | undefined)?.kind !== 'host') return false;
   if (!cfg.seats.every(isValidSeat)) return false;
   if (!Array.isArray(snap.occupants) || !snap.occupants.every(isValidOccupant)) return false;
@@ -598,6 +602,8 @@ export class StagingClient {
     }
     switch (msg.type) {
       case 'staging': {
+        // The faction picker draws a sheet for each of these. Other faults go on to the host's room recovery.
+        if (!isFactionList(msg.state?.config?.human_factions)) break;
         const phase = this._seatPhase;
         const missingOccupant = phase.kind === 'seated'
           && isValidStagingSnapshot(msg.state)
