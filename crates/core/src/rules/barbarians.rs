@@ -89,9 +89,10 @@ pub const SCOUT_RANGE: i32 = 7;
 pub const ROAM_RADIUS: i32 = 3;
 /// Gold a barbarian strips from an empire's unit it kills, in percent of the unit's Production cost.
 pub const KILL_GOLD_PERCENT: i32 = 50;
-/// How much of its own replacement cost a raider counts as lost when it dies, in percent: higher
-/// is more cautious. Set by paired games (docs/learnings/2026-12/31-barbarians-weigh-gold.md).
-const LIFE_PERCENT: i32 = 100;
+/// What wounds cost a raider, in percent of its replacement cost, by how near to death they bring
+/// it. Healing is free, so this is well below the full price of dying. Chosen by paired games
+/// (docs/learnings/2026-12/31-barbarians-weigh-gold.md).
+const WOUND_PERCENT: i32 = 40;
 /// Raiders this close together share the enemy's attention (`Raider::danger`).
 const BAND_RADIUS: i32 = 2;
 /// Raiders prowl this far from the raided city.
@@ -116,6 +117,9 @@ pub const ROME_FRONTIER_OPENING_CAMPS: usize = 2;
 /// A barbarian below this HP stops raiding and falls back to its camp to heal (or pillages a
 /// Farm or Pasture it stands on, which heals it).
 pub const RETREAT_HP: i32 = 40;
+/// A barbarian resting beside its camp stays until it has this much HP back, unless a prize worth
+/// the risk comes into reach.
+pub const RESTED_HP: i32 = 80;
 /// A walled city fires this far (`battle::resolve_ranged`); raiders keep out of it unless
 /// they have a reason to come closer.
 pub const CITY_FIRE_RANGE: i32 = 2;
@@ -654,6 +658,13 @@ fn scout_goto(
             Some(_) => return beside(state, camp.pos, u.pos, 1),
         }
     }
+    if needs_rest(u, Some(camp.pos)) {
+        return if u.pos.distance(camp.pos) <= 1 {
+            None
+        } else {
+            beside(state, camp.pos, u.pos, 1)
+        };
+    }
     if camp.raid.is_none() && state.turn >= camp.next_raid_turn {
         let sight = data::UNIT_SIGHT;
         if let Some(c) = state
@@ -777,6 +788,11 @@ fn progress(gold: i32, part: i32, whole: i32) -> i32 {
     gold * part * part / (whole * whole)
 }
 
+/// Whether barbarian `u` should be at its camp healing: badly hurt, or already there and not rested.
+fn needs_rest(u: &crate::state::Unit, home: Option<Hex>) -> bool {
+    u.hp < RETREAT_HP || (u.hp < RESTED_HP && home.is_some_and(|h| h.distance(u.pos) <= 1))
+}
+
 /// What one barbarian military unit plans with: the barbarians' sight, its home camp (None
 /// once the camp is gone) and the city its camp is raiding.
 struct Raider<'a> {
@@ -827,12 +843,17 @@ impl Raider<'_> {
         total / (1 + friends)
     }
 
-    /// Gold this raider expects to lose: its own replacement cost, by how near `taken` now and
-    /// the danger at `at` bring it to death.
+    /// Gold this raider expects to lose from `taken` now and the danger at `at`: its full
+    /// replacement cost if they would kill it, less for wounds (`WOUND_PERCENT`).
     fn risk(&self, state: &GameState, taken: i32, at: Hex, slain: Option<UnitId>) -> i32 {
         let u = &state.units[&self.id];
-        let life = data::unit_stats(u.kind).cost * LIFE_PERCENT / 100;
-        progress(life, taken + self.danger(state, at, slain), u.hp)
+        let cost = data::unit_stats(u.kind).cost;
+        let hurt = taken + self.danger(state, at, slain);
+        if hurt >= u.hp {
+            cost
+        } else {
+            progress(cost * WOUND_PERCENT / 100, hurt, u.hp)
+        }
     }
 
     /// The net Gold of attacking a target at `at` with `hp` left worth `prize`: `dealt` and
@@ -982,9 +1003,9 @@ fn raider_plan(
         .raid
         .and_then(|c| state.cities.get(&c))
         .filter(|c| !spares(state, c.owner));
-    // A raider that must run compares a prize with safety. A healthy one is in the danger where it
+    // A raider that must run or rest compares a prize with safety. A healthy one is in the danger where it
     // stands whether it acts or waits, so only extra danger counts against a prize.
-    let run = u.hp < RETREAT_HP || r.danger(state, u.pos, None) >= u.hp;
+    let run = needs_rest(u, r.home) || r.danger(state, u.pos, None) >= u.hp;
     let wait = if run {
         0
     } else {

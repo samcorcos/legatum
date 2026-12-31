@@ -2078,3 +2078,24 @@ fn a_raider_leaves_a_settler_that_an_army_stands_beside() {
     }
     assert_ne!(choice(&s, raider), Act::Goto(hex(5, 5)));
 }
+
+#[test]
+fn hurt_barbarians_rest_at_camp_until_they_have_recovered() {
+    let mut s = peaceful();
+    let camp_id = add_camp(&mut s, hex(10, 2));
+    let scout = camp(&s, camp_id).unwrap().scout.unwrap();
+    s.units.get_mut(&scout).unwrap().pos = hex(6, 4);
+    s.units.get_mut(&scout).unwrap().hp = 20;
+    let raider = spawn(&mut s, UnitKind::Spearman, hex(9, 2));
+    s.units.get_mut(&raider).unwrap().hp = RESTED_HP - 10;
+    s.barbarians.as_mut().unwrap().camps[0].raiders.push(raider);
+    assert_eq!(choice(&s, raider), Act::Hold, "it stays to heal");
+    for _ in 0..4 {
+        s = run(&s, &no_orders()).0;
+    }
+    assert!(
+        s.units[&scout].pos.distance(hex(10, 2)) <= 1,
+        "it went home"
+    );
+    assert!(s.units[&scout].hp > 20, "and is healing");
+}
