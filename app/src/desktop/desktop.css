@@ -72,6 +72,12 @@
 .d-more:hover { border-color: var(--ink); color: var(--ink); }
 .d-quiet { margin: 0; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 .d-tools { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+/* In a small window, more news and every alert fill the row. A link whose place a chip already opens gives its room up:
+   "1 more in report" opens the turn report, and "3 more" the This Turn list. */
+@media (max-width: 1200px) {
+  :root .d-mid:has(.d-news .d-more) .d-tools .btn.last-turn { display: none; }
+  .d-mid:has(.d-news .d-more):has(.d-chips > .d-more) .d-tools { display: none; }
+}
 .d-turnbox { --focus-ring: var(--primary-ink); width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }
 .d-shell .d-turnbox button:focus-visible { outline-offset: -3px; }
 .d-turnbox.waiting { background: var(--ink-2); }

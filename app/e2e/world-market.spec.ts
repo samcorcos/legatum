@@ -3,11 +3,19 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { shownReport } from './turnActions';
+import { dismissInterstitials, shownReport } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { marketState } from '../src/test/marketState';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
+/** Every other advisor lesson (`DISCOVERY_IDS`, whose module needs the app's bundler), so selling is the one left. */
+const LESSONS_BEFORE_MARKET = [
+  'campaigns', 'cityAutomation', 'provinceFocus', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal',
+  'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView',
+  'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion',
+  'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles',
+  'worksReserve', 'recursiveAiAgain',
+];
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
@@ -123,4 +131,57 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) test(`a purch
   await page.evaluate(() => { const s = (window as unknown as Store).legatum.getState(); s.set({ notice: null, endTurnConfirmation: { seat: 0, view: s.views[0], orders: s.orders[0] } }); });
   await expect(page.getByTestId('end-turn-market')).toContainText('of the 100 Machines');
   await shot('end-turn-check');
+});
+
+/** What is drawn over the advisor's ring at its left edge: null when nothing is. */
+const overRing = (page: Page) => page.getByTestId('advisor-ring').evaluate((ring) => {
+  const r = ring.getBoundingClientRect();
+  ring.style.pointerEvents = 'auto';
+  const top = document.elementFromPoint(r.left + 2, r.top + r.height / 2);
+  ring.style.pointerEvents = '';
+  return top === ring ? null : top?.className ?? 'nothing';
+});
+
+test('the lesson on selling rings the chip, then the button in its open tip', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  const seenHints = ['welcome', 'report', 'howToWin', 'researchQueue', ...LESSONS_BEFORE_MARKET];
+  await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, hints: true, seenHints });
+  const card = page.getByTestId('advisor');
+  await expect(async () => {
+    await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: null): void } } }).legatum.getState().select(null));
+    if (await card.getAttribute('data-advisor-id', { timeout: 1_000 }) !== 'market') await card.getByRole('button', { name: /^(Got it|Not now)/ }).first().click({ timeout: 1_000 });
+    await expect(card).toHaveAttribute('data-advisor-id', 'market', { timeout: 500 });
+  }).toPass({ timeout: 30_000 });
+  await expect(card).toContainText('Step 1 of 2');
+  await expect.poll(() => overRing(page)).toBeNull();
+  await page.locator('.supply-iron').click();
+  await expect(card).toContainText('Click Buy or sell Iron.');
+  await expect.poll(() => overRing(page)).toBeNull();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/lesson-ring-1000x600.png` });
+});
+
+test('the console keeps its words apart with every alert at once', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false, url: '/?client=wasm&desk=1' });
+  const buy = (kind: string, amount: number, max_gold: number) => ({ type: 'MarketBuy', kind, amount, max_gold });
+  await page.evaluate((orders) => {
+    const s = (window as unknown as { legatum: { getState(): { editOrders(f: (o: object[]) => object[]): void; toggleReady(): Promise<void> } } }).legatum.getState();
+    s.editOrders((os) => [...os, ...orders]);
+    void s.toggleReady();
+  }, [buy('Machines', 100, 1_500), buy('Steel', 90, 50)]);
+  await expect(page.getByTestId('desk-urgent-more')).toBeVisible({ timeout: 60_000 });
+  await dismissInterstitials(page);
+  // Render only: a running deal whose road is blocked.
+  await page.evaluate((order) => {
+    const s = (window as unknown as { legatum: { getState(): { views: { diplomacy: object }[]; set(s: object): void; editOrders(f: (o: object[]) => object[]): void } } }).legatum.getState();
+    const views = structuredClone(s.views);
+    Object.assign(views[0]!.diplomacy, { blocked_partners: [1], gpt_deals: [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 9 }] });
+    s.set({ views });
+    s.editOrders((os) => [...os, order]);
+  }, buy('Machines', 100, 1_500));
+  for (const id of ['desk-trade-alert', 'desk-market-alert', 'desk-urgent-news', 'desk-urgent-more']) await expect(page.getByTestId(id)).toBeVisible();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/desk-every-alert-1000x600.png`, animations: 'disabled' });
+  const boxes = await page.locator('.d-chip, .d-more, .d-tools button, .d-turnbox').evaluateAll((els) => els.map((el) => ({ name: el.textContent, ...el.getBoundingClientRect().toJSON() as DOMRect })).filter((r) => r.width));
+  const over = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a.left < b.right - 1.5 && a.right > b.left + 1.5 && a.top < b.bottom - 1.5 && a.bottom > b.top + 1.5).map((b) => `${a.name} / ${b.name}`));
+  expect(over).toEqual([]);
 });

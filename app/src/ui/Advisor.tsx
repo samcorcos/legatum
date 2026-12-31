@@ -222,7 +222,7 @@ function tileInWindow(hex: Hex): boolean {
   return !!at && !!map && at.x >= map.left && at.x <= map.right && at.y >= map.top && at.y <= map.bottom;
 }
 
-function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean } | null {
+function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean; inTip?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
@@ -248,7 +248,7 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   const pad = 6, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
   const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
-  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false };
+  return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false, inTip: !!el?.closest('.tip-bubble') };
 }
 
 /** Controls in the city or unit panel. */
@@ -402,7 +402,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const el = target.kind === 'control' && target.name === 'queueTech' ? targetElement(target) : null;
       if (el !== marked) { marked?.removeAttribute('data-advisor-target'); el?.setAttribute('data-advisor-target', ''); marked = el; }
       const next = targetRect(target);
-      const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.points}` : '';
+      const key = next ? `${next.x},${next.y},${next.width},${next.height},${next.inset},${next.inTip},${next.points}` : '';
       if (key !== last) { last = key; setRect(next); }
       // A side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
       const waited = performance.now() - askedAt;
@@ -440,7 +440,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
     };
   }, [panelSelection, onDockOverflow, target?.kind, target?.kind === 'tile' ? `${target.hex.q},${target.hex.r}` : target?.kind === 'control' ? `${target.name}:${target.value}` : '']);
   if (!rect) return null;
-  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
+  return <div className={`advisor-ring${rect.tile ? ' map-target' : ''}${rect.inset ? ' advisor-ring--inset' : ''}${rect.inTip ? ' advisor-ring--tip' : ''}${placed ? ' advisor-ring--place' : ''}${still ? ' still' : ''}`} data-testid="advisor-ring" aria-hidden="true"
     style={{ left: rect.x, top: rect.y, width: rect.width, height: rect.height }}>
       {/* On the 3D table the ring lies along the tile's own edges, in px. */}
       {rect.points && <svg width="100%" height="100%" overflow="visible">
