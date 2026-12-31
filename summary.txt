@@ -1,0 +1,47 @@
+normal         {'n': 34, 'taken': 17, 'uniq': 0, 'heldnamed': 0, 'net': 5, 'lost': 16, 'units': 159, 'dec': 0, 'asks': 0, 'met': 6, 'nearidle': 143, 'field': 2945, 'back': 112, 'nosafe': 0}
+front          {'n': 34, 'taken': 10, 'uniq': 8, 'heldnamed': 4, 'net': -9, 'lost': 20, 'units': 175, 'dec': 433, 'asks': 0, 'met': 5, 'nearidle': 409, 'field': 2473, 'back': 23, 'nosafe': 203}
+frontfix       {'n': 34, 'taken': 13, 'uniq': 10, 'heldnamed': 5, 'net': -5, 'lost': 21, 'units': 180, 'dec': 308, 'asks': 0, 'met': 6, 'nearidle': 379, 'field': 2295, 'back': 32, 'nosafe': 132}
+fronthome      {'n': 34, 'taken': 13, 'uniq': 11, 'heldnamed': 6, 'net': -6, 'lost': 18, 'units': 213, 'dec': 523, 'asks': 0, 'met': 5, 'nearidle': 531, 'field': 3141, 'back': 52, 'nosafe': 242}
+frontfixhome   {'n': 34, 'taken': 16, 'uniq': 14, 'heldnamed': 9, 'net': -1, 'lost': 20, 'units': 224, 'dec': 376, 'asks': 0, 'met': 6, 'nearidle': 471, 'field': 3116, 'back': 69, 'nosafe': 141}
+namedwar       {'n': 34, 'taken': 12, 'uniq': 8, 'heldnamed': 4, 'net': -6, 'lost': 20, 'units': 145, 'dec': 50, 'asks': 75, 'met': 6, 'nearidle': 175, 'field': 2830, 'back': 110, 'nosafe': 0}
+namedai        {'n': 34, 'taken': 13, 'uniq': 9, 'heldnamed': 7, 'net': 5, 'lost': 16, 'units': 176, 'dec': 46, 'asks': 77, 'met': 8, 'nearidle': 184, 'field': 2802, 'back': 110, 'nosafe': 0}
+pinai          {'n': 34, 'taken': 14, 'uniq': 13, 'heldnamed': 9, 'net': 4, 'lost': 18, 'units': 154, 'dec': 52, 'asks': 72, 'met': 5, 'nearidle': 324, 'field': 3237, 'back': 128, 'nosafe': 0}
+safepinai      {'n': 34, 'taken': 19, 'uniq': 16, 'heldnamed': 12, 'net': 9, 'lost': 20, 'units': 155, 'dec': 57, 'asks': 71, 'met': 6, 'nearidle': 302, 'field': 3129, 'back': 105, 'nosafe': 0}
+pinnolookai    {'n': 34, 'taken': 12, 'uniq': 9, 'heldnamed': 7, 'net': 0, 'lost': 18, 'units': 168, 'dec': 50, 'asks': 74, 'met': 6, 'nearidle': 297, 'field': 3078, 'back': 96, 'nosafe': 0}
+safepinnolookai {'n': 34, 'taken': 11, 'uniq': 10, 'heldnamed': 8, 'net': 2, 'lost': 15, 'units': 162, 'dec': 51, 'asks': 73, 'met': 6, 'nearidle': 291, 'field': 3071, 'back': 112, 'nosafe': 0}
+{'front': Counter({'third_party_near': 173, 'search': 143, 'cannot_march': 12, 'budget_spent': 6}), 'frontfix': Counter({'search': 153, 'cannot_march': 14, 'budget_spent': 3}), 'fronthome': Counter({'third_party_near': 225, 'search': 155, 'budget_spent': 18, 'cannot_march': 9}), 'frontfixhome': Counter({'search': 144, 'budget_spent': 15, 'cannot_march': 14})}
+unique named / net cities / units lost
+air-germany-surge              0/-3/19      2/-2/15      2/+0/16      2/-1/14      4/+2/19      2/-1/14      0/-1/19      3/+0/18      3/+2/14      1/-2/17      1/-2/17     
+air-byz-surge                  0/+1/1       2/+2/1       2/+2/1       3/+3/2       3/+3/2       2/+2/0       1/+1/1       3/+3/1       5/+5/1       3/+3/4       4/+4/1      
+air-inca-surge                 0/+2/5       2/+1/3       1/+0/2       3/+1/5       3/+2/5       1/+2/1       2/+3/2       2/+2/3       2/+2/3       1/+2/2       1/+1/2      
+war-athens-two-pikemen-t112    0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0      
+war-break-the-hold-t168        0/+0/5       0/+0/7       0/+1/11      0/+0/9       0/+0/10      0/+0/10      0/+1/6       0/+1/6       0/+1/4       0/+1/5       0/+1/4      
+war-german-air-early           0/-1/7       0/-1/6       0/-1/6       0/+0/9       0/+0/13      0/-2/8       0/-1/8       0/-1/8       0/-1/8       0/-1/7       0/+0/7      
+war-german-air-t219            0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0      
+war-golden-horde-thin          0/+0/9       0/-1/8       0/-1/8       0/-2/7       0/-2/7       0/+0/2       1/+0/6       1/+0/9       1/+0/9       1/+0/6       1/+0/6      
+war-hollow-swiss-t76           0/+0/1       0/-3/3       0/-2/3       0/-1/6       0/-2/4       0/-1/2       0/+0/1       0/+0/1       0/+0/2       0/-1/5       0/+0/3      
+war-india-chur-ring            0/-2/19      0/-2/16      0/-2/15      0/-2/17      0/-2/17      0/-2/11      0/-2/20      0/-3/21      0/-3/18      0/-2/17      0/-3/21     
+war-india-sparta-t142          0/+0/18      0/+0/12      0/-1/12      0/-1/13      0/-1/14      0/-1/5       0/-1/19      0/+0/13      0/+0/20      0/+0/19      0/+1/13     
+war-mongol-bombers-t150        0/+1/13      0/-1/9       0/+0/11      0/-1/14      0/-1/11      0/+0/11      0/+1/12      0/-1/8       0/-1/7       0/-2/11      0/-1/10     
+war-mongols-chur-t137          0/+1/3       0/-1/8       1/-1/6       0/-1/11      0/+0/12      0/+0/8       0/+1/2       0/+1/6       0/+1/5       0/+1/5       0/+1/5      
+war-sparta-next-door-t101      0/+0/0       0/+0/1       0/+0/3       0/+0/1       0/+0/5       0/+0/4       0/+0/1       0/+0/1       0/+0/1       0/+0/5       0/+0/5      
+war-swiss-hold-biel            0/+0/1       0/-1/6       0/+0/4       0/-1/6       0/+0/4       0/+0/2       0/+0/3       0/+0/1       0/+0/2       0/+0/1       0/+0/3      
+war-swiss-tepid-t180           0/+0/14      0/+0/14      0/+0/13      0/+0/11      0/+0/11      0/+0/10      0/+0/14      0/-1/16      0/-1/17      0/+0/12      0/+0/12     
+war-swiss-tepid-t220           0/+2/0       1/+1/0       1/+1/0       1/+1/0       1/+1/0       1/+1/0       1/+1/0       1/+1/0       1/+1/0       1/+1/0       1/+1/0      
+athens-after-the-riflemen      0/+1/8       1/+1/9       1/+1/9       1/+0/10      1/+0/10      1/+1/9       0/+1/8       0/+1/9       1/+2/8       0/+1/9       0/+1/9      
+athens-take-german-city        0/-1/2       0/-1/1       0/-1/1       0/-1/1       0/-1/2       0/-1/2       0/-1/2       0/-1/2       0/-1/3       0/-1/2       0/-2/3      
+aztecs-take-cologne            0/+0/1       0/+0/4       0/+0/4       0/+0/5       0/+0/6       0/+0/6       0/+0/2       0/+0/1       0/+0/2       0/+0/3       0/+0/3      
+byzantium-break-the-fire       0/+1/1       0/+1/1       1/+1/1       0/+0/2       1/+1/1       1/+1/1       1/+2/2       1/+1/1       1/+1/1       1/+1/1       1/+1/1      
+celts-break-the-reserve        0/+1/0       0/+0/1       0/+0/2       0/+0/1       0/+0/2       0/+0/0       1/+1/1       1/+1/0       1/+1/0       1/+1/0       1/+1/0      
+celts-strike-the-leader        0/+0/2       0/+0/3       0/+0/3       0/+0/6       0/+0/6       0/+0/2       0/+0/1       0/+0/3       0/+0/3       0/+0/3       0/+0/3      
+germany-take-gergovia          0/+0/2       0/+0/5       0/+0/5       0/+0/7       0/+0/5       0/+0/4       0/+0/1       0/+0/2       0/+0/2       0/+0/2       0/+0/2      
+germany-two-cities-one-turn    0/+0/0       0/+0/0       0/+0/0       0/+0/1       0/+0/1       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0      
+india-no-niter                 0/+0/9       0/+0/13      0/+0/14      0/+0/12      0/+0/18      0/-1/12      0/-1/11      0/+0/8       0/+0/8       0/+0/11      0/+0/12     
+india-strike-the-leader        0/+0/1       0/+0/0       0/+0/0       0/+0/1       0/+0/1       0/+0/0       0/+0/3       0/+0/1       0/+0/0       0/+0/0       0/+0/0      
+mongols-turn-on-the-banker     0/-2/4       0/-3/4       0/-3/3       1/-1/5       1/-1/5       0/-3/0       0/-2/5       0/-2/1       0/-2/1       0/-3/2       0/-3/2      
+mongols-wide-india             0/+1/5       0/+0/8       0/+0/10      0/+0/14      0/-1/14      0/+0/6       1/+0/9       0/+0/5       0/+0/7       0/+0/8       0/+0/7      
+sparta-next-door               0/+1/3       0/+1/7       0/+1/6       0/+1/11      0/+1/8       0/+0/8       0/+1/9       1/+2/3       1/+2/3       0/+1/6       0/+1/6      
+sparta-walled-nicomedia        0/+2/2       0/+0/1       0/+0/1       0/+0/1       0/+0/1       0/+0/0       1/+1/3       0/+0/1       0/+0/1       0/+0/2       0/+0/2      
+supported-defence-take         0/+0/0       0/+0/3       0/+0/3       0/+0/3       0/+0/3       0/+0/1       0/+0/0       0/+0/0       0/+0/0       0/+0/1       0/+0/1      
+swiss-strike-the-busy-horde    0/+0/0       0/+0/0       0/+0/0       0/+0/1       0/+0/0       0/-1/3       0/+0/0       0/+0/0       0/+0/0       0/+0/0       0/+0/0      
+swiss-walls-athens             0/+0/4       0/+0/6       1/+0/7       0/+0/7       0/+0/7       0/+0/3       0/+0/5       0/+0/5       0/+0/5       0/+0/2       0/+0/2      

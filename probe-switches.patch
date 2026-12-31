@@ -1,0 +1,141 @@
+diff --git a/crates/ai/src/conquest.rs b/crates/ai/src/conquest.rs
+index 2cdf3d4dc9..b10de98c16 100644
+--- a/crates/ai/src/conquest.rs
++++ b/crates/ai/src/conquest.rs
+@@ -3,11 +3,22 @@
+ use crate::{analysis::threat_power, scripted::Planner};
+ use legatum_core::{Faction, Order, TeamId, UnitKind, path::find_path_by_index, view::CityView};
+ 
++pub static PIN: std::sync::Mutex<Option<(legatum_core::PlayerId, legatum_core::CityId)>> = std::sync::Mutex::new(None);
++
+ impl Planner<'_> {
+     pub(crate) fn conquest_city(&self) -> Option<&CityView> {
+         let id = *self
+             .conquest_city
+-            .get_or_init(|| self.choose_conquest_city(true));
++            .get_or_init(|| {
++                // Probe only: the goal city for one seat.
++                if let Some((me, id)) = *PIN.lock().unwrap()
++                    && me == self.view().me
++                    && self.view().cities.iter().any(|c| c.id == id && self.view().at_war(me, c.owner))
++                {
++                    return Some(id);
++                }
++                self.choose_conquest_city(true)
++            });
+         self.view().cities.iter().find(|c| Some(c.id) == id)
+     }
+ 
+diff --git a/crates/ai/src/lib.rs b/crates/ai/src/lib.rs
+index 20ab5ad7cc..ffdb7b00db 100644
+--- a/crates/ai/src/lib.rs
++++ b/crates/ai/src/lib.rs
+@@ -50,7 +50,7 @@ pub use diplomacy::{
+     treaty_cost, treaty_reach,
+ };
+ pub use exploration::{EXPLORE_MIN_HP, explore_step};
+-mod conquest;
++pub mod conquest;
+ pub mod deals;
+ pub use deals::{DealRefusalReason, DealSuggestion};
+ mod decision_trace;
+diff --git a/crates/ai/src/search/joint_tactics/objective.rs b/crates/ai/src/search/joint_tactics/objective.rs
+index 4d0a03fe39..a567d8aaa9 100644
+--- a/crates/ai/src/search/joint_tactics/objective.rs
++++ b/crates/ai/src/search/joint_tactics/objective.rs
+@@ -1,6 +1,9 @@
+ //! Fixed-force city objectives for the combat lab. No strategic or economic orders.
+ use super::*;
+ 
++/// Probe only: 1 lets it plan near third parties and allows small groups one loss.
++pub static RELAXED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ #[derive(Debug)]
+ pub struct Plan {
+     pub orders: Vec<Order>,
+@@ -35,8 +38,10 @@ pub fn plan_with_orders(
+     let me = view.me;
+     // The limit is for the original force. Recalculating it on survivors
+     // alone lets a siege lose a third of the army repeatedly.
+-    let budget = (committed + casualties) / 3;
++    let relaxed = RELAXED.load(std::sync::atomic::Ordering::Relaxed);
++    let budget = ((committed + casualties) / 3).max(usize::from(relaxed));
+     if casualties > budget {
++        eprintln!("NOPLAN members={} why=budget_spent", members.len());
+         return None;
+     }
+     let city = view.cities.iter().find(|c| c.id == target)?;
+@@ -57,13 +62,14 @@ pub fn plan_with_orders(
+         city.owner
+     };
+     if !view.at_war(me, enemy)
+-        || view.units.iter().any(|u| {
++        || !relaxed && view.units.iter().any(|u| {
+             u.pos.distance(city.pos) <= 6
+                 && u.owner != me
+                 && u.owner != enemy
+                 && (u.owner.is_barbarian() || view.at_war(me, u.owner))
+         })
+     {
++        eprintln!("NOPLAN members={} why=third_party_near", members.len());
+         return None;
+     }
+     let profile = TacticsProfile {
+@@ -83,6 +89,7 @@ pub fn plan_with_orders(
+         .collect();
+     units.sort();
+     if units.is_empty() || units.len() > profile.max_theater_units || units.len() != members.len() {
++        eprintln!("NOPLAN members={} why=roster", members.len());
+         return None;
+     }
+     // Keep distant units out of the arena until they can participate. Route only
+@@ -175,6 +182,7 @@ pub fn plan_with_orders(
+             .iter()
+             .any(|o| matches!(o, Order::MoveUnit { .. } | Order::MoveUnitPath { .. }))
+         {
++            eprintln!("NOPLAN members={} why=cannot_march", members.len());
+             return None;
+         }
+         return Some(Plan {
+@@ -210,6 +218,7 @@ pub fn plan_with_orders(
+         .iter()
+         .any(|id| !arena.state.units.contains_key(id))
+     {
++        eprintln!("NOPLAN members={} why=arena", members.len());
+         return None;
+     }
+     // A non-member's real route is private to the player. Keep its blocking
+@@ -385,6 +394,7 @@ pub fn plan_with_orders(
+         options.push(("approach", approach))
+     }
+     let mut best = None;
++    let mut why: Vec<String> = Vec::new();
+     let mut alternatives = 0;
+     let mut tried = Vec::new();
+     for (name, mut orders) in options {
+@@ -498,6 +508,7 @@ pub fn plan_with_orders(
+                             .any(|u| u.owner == me && is_military(u.kind))
+                 });
+             if !defend && decided.is_some() && (!held || exposed) {
++                why.push(format!("{name}:m{mode}:exposed"));
+                 safe = false;
+                 break;
+             }
+@@ -518,6 +529,7 @@ pub fn plan_with_orders(
+                     && !incoming_captor
+                     && !alive.clone().any(|u| data::attacks_in_melee(u.kind)))
+             {
++                why.push(format!("{name}:m{mode}:lost{lost}+{casualties}/budget{budget}:held{held}"));
+                 safe = false;
+                 break;
+             }
+@@ -559,6 +571,9 @@ pub fn plan_with_orders(
+             ));
+         }
+     }
++    if best.is_none() {
++        eprintln!("NOPLAN members={} why=search alternatives={alternatives} budget={budget} casualties={casualties} defend={defend} {why:?}", members.len());
++    }
+     let (_, mut chosen) = best?;
+     if !city.visible || !view.tile(city.pos).is_some_and(|tile| tile.visible) {
+         chosen.turns = None;
