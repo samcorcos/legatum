@@ -124,7 +124,7 @@ fn fog(p: vec3f) -> vec3f {
 // nearer the more. That share is a third where three hexes meet round a corner of known land and more along its sides, so
 // all the fog lies there and past them. Further in its lines run smooth, and do not follow the hexes. On land it stops
 // short, to leave clear what stands there and what the page marks. Bare sea has little to hide, and shows every bay in
-// the line: there it looks further round, and lies deeper.
+// the line: there it looks further round, and lies deeper and smoother.
 fn fog_on(p: vec2f, n: Near) -> f32 { return fogs_on(p,n).x; }
 // The same now, while land just found still comes out of it, and then how deep it rests once that is done.
 fn fogs_on(p: vec2f, n: Near) -> vec2f {
@@ -152,18 +152,14 @@ fn fogs_on(p: vec2f, n: Near) -> vec2f {
             if (hex.x&BARE_SEA) != 0u { water += vec2(1.-dark,1.)*share.y; }
         }
     }
-    // It is whole along the line of the unknown and thins from there all the way in, unevenly, like the edge of a cloud. At the
-    // middle of a known hex of bare sea there is next to none of it, even with the unknown all round.
-    // On land it stops short of where the page draws a resource.
-    let thin = vec2(.06,.05);
-    let full = vec2(.33,.2);
-    let now = pow(clamp((hidden/all-thin)/(full-thin),vec2(0.),vec2(1.)),vec2(1.,.7));
-    let rest = pow(clamp((unknown/all-thin)/(full-thin),vec2(0.),vec2(1.)),vec2(1.,.7));
-    let puffs = vec2(.3,.5)*(1.3*raw_swell(p*.019).x+.75*raw_swell(p*.045+9.).x+.35*raw_swell(p.yx*.11+3.).x);
-    let deep = smoothstep(vec4(0.),vec4(1.),vec4(now*(1.+puffs*(1.-now)),rest*(1.+puffs*(1.-rest))));
+    let ragged = clamp(.5+2.*raw_swell(p*.027).x+1.3*raw_swell(p*.075+9.).x,0.,1.);
+    let thin = mix(vec2(.1,.13),vec2(.05,.035),ragged);
+    let full = mix(vec2(.325),vec2(.26,.15),ragged);
+    let now = smoothstep(thin,full,hidden/all);
+    let rest = smoothstep(thin,full,unknown/all);
     // On the first frame of a find nothing round a place may be clear yet.
     let sea = smoothstep(vec2(.3),vec2(.8),water/max(all.y-vec2(hidden.y,unknown.y),vec2(.0001)));
-    return mix(deep.xz,deep.yw,sea);
+    return mix(vec2(now.x,rest.x),vec2(now.y,rest.y),sea);
 }
 // The same on the plain plot of a wonder on unknown land, `at` from its middle. It ends in fog all round.
 fn fog_on_plot(at: vec3f, p: vec2f) -> f32 {

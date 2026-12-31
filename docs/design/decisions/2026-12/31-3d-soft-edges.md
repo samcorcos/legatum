@@ -1,19 +1,20 @@
-# On the 3D map, the edges of what you know and what you see are soft (2026-12-31)
+# On the 3D map, land in sight goes over softly into remembered land (2026-12-31)
 
-**Decision (lead, #4766, under the user's fog rules of 2026-12-27).** Two hard edges go.
+**Decision (lead, #4766, under the user's fog rules of 2026-12-27).** Land in sight goes over into remembered land across part
+of a hex, on an uneven line. Before, the wash and its stripes stopped at the hexes' sides, which on open sea looked like a row
+of teeth. A road changes with the land round it.
 
-- Land in sight goes over into remembered land across part of a hex, on an uneven line. Before, the wash and its stripes
-  stopped at the hexes' sides, which on open sea looked like a row of teeth.
-- Known land and sea thin into the fog further and more unevenly, like the edge of a cloud.
-
-**Why.** Both lines were drawn by the grid, not by anything in the world, and at the normal zoom they were the hardest lines
+**Why.** The line was drawn by the grid, not by anything in the world, and at the normal zoom it was one of the hardest lines
 in the picture.
 
 **What stays.**
-- Nothing unseen is shown: the fog is whole at the line of the unknown, and thins only inward from there.
-- The middle of a known hex is clear on land and nearly clear on bare sea, even with the unknown all round.
-- Land can still be told under its resource medallion beside the fog.
+- The stripes stand at their full strength as soon as the wash is half in, and are stronger on pale sand and snow and on the
+  sea beside the fog, so remembered land is told at once.
 - A single remembered hex is as washed and striped in its middle as a whole country of them.
 - Trees, works and towns still change at the hex line. Beside the soft wash that step did not show in the pictures.
+- The fog and its edge are as they were.
 
-**Not chosen.** A wider fade: it covered single known hexes and made remembered land hard to tell from land in sight.
+**Tried and dropped: a wider, smoother fade into the fog.** Two blind judges saw it together with the rest, nine views each.
+They preferred the new version in 16 of 18, and one judge scored it lower in 2. It missed the pass mark, also because
+remembered land was harder to recognise in one view for each judge: small patches of remembered sea sank into the fog. The
+version without that fade was checked by measurement, not by a new panel.

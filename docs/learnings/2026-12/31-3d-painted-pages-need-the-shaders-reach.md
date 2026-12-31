@@ -6,6 +6,7 @@ hex, and only after a turn, so a fresh picture looks right. `SIGHT_REACH` in `bo
 `ground.wgsl`. `a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it` compares an updated board with a new
 one.
 
-A wider fade into the fog also has two limits that a picture does not show: the land under a resource medallion on an edge hex
-(`a_known_edge_hex_shows_its_land_under_its_medallion`), and the middle of a sea hex with the unknown all round
-(`the_middle_of_a_known_hex_is_clear_of_fog`).
+A wider fade into the fog looked better in the pictures and still failed: it takes the most from what is smallest. Known hexes
+alone in the fog shrank and grew paler, land under a resource medallion on an edge hex sank below its limit
+(`a_known_edge_hex_shows_its_land_under_its_medallion`), and remembered sea was taken for fog. Before changing how the fog
+fades, measure how much of the lone hexes can still be seen, at the normal zoom and from far off.
