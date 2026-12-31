@@ -1141,6 +1141,15 @@ impl Brain for SearchBrain {
         self.inner.add_air_orders(view, orders);
     }
 
+    fn finish_orders(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<legatum_core::Order>,
+    ) {
+        self.inner.finish_orders(view, affordable, orders);
+    }
+
     fn opponent_memory(&self) -> Option<crate::OpponentMemory> {
         self.inner.opponent_memory()
     }

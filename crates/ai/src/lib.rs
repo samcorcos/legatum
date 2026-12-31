@@ -280,6 +280,17 @@ pub trait Brain: Send {
     /// this hook to their underlying scripted brain; calling `plan` alone omits aircraft.
     fn add_air_orders(&self, _view: &PlayerView, _orders: &mut Vec<Order>) {}
 
+    /// The last pass, on orders already cut to the budget: `ScriptedBrain` drops builds its own
+    /// mission orders closed and trades at the world market. `affordable` is `view` with only
+    /// the production it has materials for. Policy wrappers forward this hook too.
+    fn finish_orders(
+        &mut self,
+        _view: &PlayerView,
+        _affordable: &PlayerView,
+        _orders: &mut Vec<Order>,
+    ) {
+    }
+
     /// Whether this AI would sign `offer`, a Peace naming cities, now.
     /// `None` when it can't say.
     fn would_settle(
@@ -378,6 +389,7 @@ pub trait Brain: Send {
     /// Every brain sees only production it has the materials for and never spends more of one
     /// than is free, so its orders stay valid.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
+        let full_view = view;
         let view = supply::affordable(view);
         let mut orders = self.plan(&view);
         let (decisions, hard) = self.goal_action_context();
@@ -395,6 +407,7 @@ pub trait Brain: Send {
         drop_stays_in_allied_cities(&view, &mut orders);
         drop_leaving_orders_of_locked_units(&view, &mut orders);
         drop_purchases_in_frozen_cities(&view, &mut orders);
+        self.finish_orders(full_view, &view, &mut orders);
         orders
     }
 

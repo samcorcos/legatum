@@ -1298,6 +1298,15 @@ fn sarai_cannot_start_or_buy_the_station_after_stopping_its_mission() {
         drop_closed_mission_builds(&v, &mut orders);
         assert_eq!(orders, [stop.clone(), other.clone()]);
     }
+    // The live AI, the scripted brain inside its search, drops it too.
+    let mut brain = crate::search::SearchBrain::new(
+        crate::ScriptedBrain::with_difficulty(Faction::Mongols, 1, ME, AiDifficulty::Hard),
+        crate::search::SearchConfig::default(),
+    );
+    let mut orders = vec![stop.clone(), build.clone(), other.clone()];
+    crate::Brain::finish_orders(&mut brain, &v, &v, &mut orders);
+    assert_eq!(orders, [stop.clone(), other.clone()]);
+
     let mut before = vec![build.clone(), stop.clone()];
     drop_closed_mission_builds(&v, &mut before);
     assert_eq!(before, [build.clone(), stop]);
