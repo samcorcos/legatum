@@ -40,12 +40,21 @@ python3 tools/games/analyse_games.py workload game.legatum.json record.json.gz
 
 In a JSON save, parse the `game` string and inspect `archive.turn_times[].workload`. In a game record start at `turn_times`.
 Each row belongs to the turn the player just finished. It shares the existing turn number, era and active seconds.
-Only solo human planning turns on the local engine qualify. Online games, observers, multiple human seats and
+Solo turns count, and in an online game the host's own turns. Observers, several people at one browser and
 continued play after victory are excluded. Continue and loading a save restart the counters for the current turn.
 That row carries `workload.partial: true` because inputs before the load are unknown. The report omits partial and
 missing measurements from all totals, turn counts and percentiles. Fully measured turns with zero inputs still count.
 A game stopped before End Turn has no row for the unfinished turn. Older builds with strict archive readers may
-reject a save containing the new field.
+reject a save containing a field they do not know.
+
+In an online game:
+
+- **Guests are not counted.** The host's browser writes the record, and no message carries a guest's counts to it.
+  Counting them would need a new message of totals from guest to host, checked by the host, and a row per seat
+  instead of one per turn.
+- The first turn after hosting starts, or after the host reloads the page, is partial. A reload also loses the row of
+  the turn before it.
+- Inputs and active seconds run until the turn resolves, so they include what the host does while waiting for others.
 
 | Measure | What it counts |
 | --- | --- |
@@ -54,10 +63,26 @@ reject a save containing the new field.
 | `city_opens`, `end_turn_prompts` | Transitions to a different owned city selection or into End Turn confirmation. The game can select a city automatically. |
 | `order_edits` | Changes to the pending list through the order editor, including changes later undone. One edit can affect multiple orders. |
 | `production_edits`, `purchase_edits`, `unit_edits`, `skips`, `invalid_edits`, `cancellations` | Overlapping edit counts. Purchases include items, tiles and cities. A skip is also a unit edit. Invalid means a new order failed validation. A cancellation removes orders without adding replacements. |
+| `decisions` | Changes to the pending list by kind (below), including changes later undone. One edit counts once for each kind it touches, so ordering a group is one decision. Removing an order is a cancellation, not a decision. Absent before 2026-12-31. |
+| `empire_seconds` | Seconds in the Empire view. Reserved: nothing records it until that view ships (#4798). |
 | `automated_orders` | Submitted orders added by the unit or city planners at Ready. The tape holds all submitted orders. |
 
-The report groups measured turns by empire size and repeats the split within each era. It gives the median and
-90th percentile of inputs per turn (nearest rank). Other counts are totals. Divide by `turns` for per-turn rates,
+| Kind of decision | Orders |
+| --- | --- |
+| `builds` | City builds, build automation, razing |
+| `purchases` | Items, tiles and cities bought |
+| `units` | Moves and every other unit or aircraft order that is not an attack, such as skip, sleep, settle, upgrade and promote |
+| `attacks` | Ranged attacks, air strikes, pillaging, and a military unit's move onto a rival's unit or city |
+| `research` | Technologies, goals and what Science turns into |
+| `diplomacy` | War, treaties, offers, gifts and the world market |
+| `missions` | Missions and great deeds |
+| `strategy` | Campaigns and provinces |
+
+The kinds are set in `DECISION_KIND` in `app/src/turnWorkload.ts`.
+
+The report covers all measured turns (`all_cities`), groups them by empire size, and repeats both within each era. It
+gives the median and 90th percentile per turn (nearest rank) of inputs, of clicks and taps, and of decisions, in total
+and by kind. `decisions.turns` is how many of the turns had decisions counted. Other counts are totals. Divide by `turns` for per-turn rates,
 or divide `city_inputs` by `cities` for interactions per owned city per turn. `cities` and `units` sum the player's
 pre-resolution counts across turns. Use one checkpoint per campaign to avoid counting earlier turns twice.
 

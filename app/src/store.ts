@@ -74,8 +74,8 @@ import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepA
 import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
-import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
-import { workloadFor } from './turnWorkload';
+import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn, takeOnlineTurnSeconds } from './activePlayTime';
+import { continueWorkload, workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
@@ -1876,6 +1876,16 @@ export const useGame = create<State>((set, get) => {
     refused: (r: RelayRefusal) => {
       set({ error: r.message, hostRefusal: r });
     },
+    /** The view on screen is still the turn that just resolved: the new one reaches the host's own UI after this. */
+    turnTime: (turn: number) => {
+      const activeSeconds = takeOnlineTurnSeconds();
+      const s = get();
+      const view = s.views?.[0];
+      const workload = workloadFor(s);
+      if (s.client?.kind !== 'remote' || view?.turn !== turn || !workload) return null;
+      return { turn, endedAt: new Date().toISOString(), activeSeconds, era: view.players.find((p) => p.id === view.me)?.era ?? 1,
+        sessionId: currentPlaySessionId(), workloadJson: JSON.stringify(workload.summary(view, s.orders[0] ?? [])) };
+    },
     error: (message: string) => set({ error: message }),
   });
 
@@ -2105,6 +2115,8 @@ export const useGame = create<State>((set, get) => {
             focus: hex ? { hex, seq: ++focusSeq } : null,
           });
           onlineUnitIntros(rc.gameId, seatPlayer, get().unitIntros);
+          // A reload rejoins in the middle of a turn, and cannot be told from joining a new game.
+          workloadFor(get())?.markPartial();
           if (!isSeatEliminated(view, nextSpectator)) {
             const first = nextUnitNeedingOrders(view, orders[0] ?? [], null, get().airHeld[view.me]);
             if (first) get().select({ kind: first.kind, id: first.id }, true);
@@ -2134,7 +2146,10 @@ export const useGame = create<State>((set, get) => {
             busy: null,
             ...(ended ? { reportOpen: false, outcomeStage: 'report' as const } : {}),
           });
+          workloadFor(get())?.markPartial();
         } else {
+          // Before the new view shows, so what listens to the store finds the counts with it.
+          if (prev[0]) continueWorkload(prev[0], view);
           // Same game and turn (a teammate's diplomacy or an observer perspective switch): keep
           // the host's last verdict on these orders, and leave Ready to the seats snapshot.
           const switchedEmpire = nextSpectator.unlocked
@@ -3113,6 +3128,7 @@ export const useGame = create<State>((set, get) => {
         asleep: oldHold.asleep?.filter((id) => !changedPlanes.includes(id)),
         healing: oldHold.healing?.filter((id) => !changedPlanes.includes(id)) } } : held;
       workloadFor(s)?.edit(
+        view,
         changed.map((i) => next[i]!),
         seatErrors.some((err) => changed.includes(err.index)),
         next.length < curOrders.length,
