@@ -1267,8 +1267,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A look change swaps the map palette: redraw.
     const unregister = registerMapCamera({
       viewport: () => ({ ...visibleCamera(), w: size.current.w, h: size.current.h }),
-      center: (x, y, smooth) => {
-        movedByHand();
+      center: (x, y, smooth, byGame) => {
+        if (byGame) manuallyFramed.current = true;
+        else movedByHand();
         const from = startCamera();
         if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled) || Math.hypot(x - from.x, y - from.y) < 1) {
           jumpTo({ x, y });
