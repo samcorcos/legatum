@@ -364,9 +364,11 @@
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
     & .cta-forecast { display: none; }
     & .turn-details > .ph { padding-block: 2px; min-height: 0; }
-    /* A Byzantine capital's warning has the Go button beside it, so the facts below keep to one line. */
+    /* A Byzantine capital's warning shares its row with the Go button, and the facts below have the full width. */
     & .siege-card:has(.siege-stake) {
-      & .siege-foot { bottom: 22px; }
+      grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+      & > :is(.siege-head, .siege-compact-tip) { grid-column: 1 / -1; }
+      & .siege-foot { position: static; }
       & .siege-compact-facts { padding-right: 0; }
       & .siege-compact-lost { display: none; }
     }

@@ -62,8 +62,8 @@ function defenses(a: CityAlarm) {
 
 const fullStory = (a: CityAlarm) => <>{a.forecast.text}. {whoLine(a)}<br />{a.stake && <>{a.stake}<br /></>}{a.forecast.detail}</>;
 
-/** A row's hover opens with the numbers the card shows. */
-function RowStory({ a }: { a: CityAlarm }) {
+/** A one-line alarm's hover opens with the numbers the full card shows, last turn's loss included. */
+function AlarmStory({ a }: { a: CityAlarm }) {
   const { now, max, unit } = defenses(a), lost = lostText(a);
   return <>{a.kind === 'attack' && <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>}<br /></>}{fullStory(a)}</>;
 }
@@ -73,7 +73,7 @@ function SiegeRow({ a }: { a: CityAlarm }) {
   const go = useGoToCity(a);
   const fact = a.kind === 'attack' ? compactForecast(a) : `Army ${approachTime(a)}`;
   return (
-    <Tip content={<RowStory a={a} />} className="siege-row-tip" placement="top">
+    <Tip content={<AlarmStory a={a} />} className="siege-row-tip" placement="top">
       <button className={`siege-row ${a.kind}`} data-city={a.cityId} data-kind={a.kind} onClick={go} aria-label={`${alarmTitle(a)}. ${fact}. Go to ${a.name}`}>
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={14} /></span>
         <span className="siege-row-text"><b>{a.name}</b><span className="siege-row-fact"> · {fact}</span></span>
@@ -117,7 +117,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
         <button className="btn siege-go" onClick={go} aria-label={`Go to ${a.name}`}><span className="siege-go-full">Go to city</span><span className="siege-go-short">Go</span></button>
       </div>
       {/* The short window's card: the deciding facts on one line, with who is attacking and the full forecast on hover. */}
-      <Tip content={fullStory(a)} className="siege-compact-tip" placement="top">
+      <Tip content={<AlarmStory a={a} />} className="siege-compact-tip" placement="top">
         <span className="siege-compact-facts">{approachingWhen
           ? <><b>{approachingWhen}</b> · {whoLine(a)}</>
           : <><b>{now}/{max} {unit}</b>{lost && <span className="siege-compact-lost"> · {lost}</span>} · {compactForecast(a)}</>}</span>

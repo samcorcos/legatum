@@ -86,3 +86,12 @@ it('opens a joined online game there, and a new turn shows the warning without m
   join(fallen(base));
   expect(useGame.getState().focus?.hex).toEqual(at);
 });
+
+it('says what the city lost last turn in the short card\'s breakdown', () => {
+  const base = client.view(0), [mine] = fallen(base, true).cities;
+  const city = { ...mine!, hp: 120, max_hp: 200 } as CityView;
+  const report = { turn: base.turn - 1, hits: { 0: [{ city: 90, before: 180, after: 120, lost: 60 }] } };
+  act(() => { useGame.setState({ views: [{ ...base, units: [], cities: [city] }], seat: 0, report: report as never }); root.render(<SiegeAlerts />); });
+  act(() => host.querySelector<HTMLElement>('.siege-compact-facts')!.click());
+  expect(document.querySelector('.tip-bubble:not([hidden])')?.textContent).toContain('120/200 health · −60 last turn');
+});

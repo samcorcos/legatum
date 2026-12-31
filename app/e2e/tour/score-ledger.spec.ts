@@ -347,32 +347,51 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await shot(page, size, `80k-race-${name}-orders-given`);
   });
 
-  // A Byzantine capital under attack adds a line to the alert (#4129). The second hold is staged: none holds beside Byzantium that early.
-  test('a Byzantine capital under attack: its warning, two countdowns and the missions are whole', async ({ page }) => {
+  // A Byzantine capital in danger adds a line to the alert (#4129). The second hold is staged: none holds beside Byzantium that early.
+  for (const danger of ['under attack', 'with an army closing on it'] as const) test(`a Byzantine capital ${danger}: its warning, two countdowns and the missions are whole`, async ({ page }) => {
     const missions = { [key(2, 1)]: { ...active(...ATHENS, 2, [0, 0, 0]), started: 270 }, [key(2, 2)]: { ...active(...ELEUSIS, 2, [0, 0, 0]), started: 270 },
       [key(1, 1)]: { city: ATHENS[0], city_name: ATHENS[1], started: 40, base_population: 2, done: 65, scoring: true as const, counts: [] } };
     await openRace(page, 283, SEAT.athens, { faction: 'Byzantium', missions });
-    await page.evaluate((team) => {
+    const closing = danger !== 'under attack';
+    await page.evaluate(({ team, closing, capital }) => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
       v.standings = v.standings.map((r) => r.team === team ? { ...r, vp: r.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : r);
+      if (closing) {
+        // Three kinds of unit three tiles away, so the facts take more than one line.
+        const { pos } = v.cities.find((c) => c.id === capital)!, war = v.diplomacy!.relations.find((r) => r.state === 'War' && (r.a === v.team || r.b === v.team) && v.units.some((u) => v.players.find((p) => p.id === u.owner)?.team === (r.a === v.team ? r.b : r.a)))!;
+        const foe = war.a === v.team ? war.b : war.a, enemy = v.units.find((u) => v.players.find((p) => p.id === u.owner)?.team === foe)!;
+        const army = (['Musketman', 'Cavalry', 'Pikeman'] as const).map((kind, i) => ({ ...enemy, id: 90_000 + i, kind, pos: { q: pos.q + 3, r: pos.r - i } }));
+        v.units = [...v.units.filter((u) => u.owner === v.me), ...army];
+        v.cities = v.cities.map((c) => c.detail ? { ...c, detail: { ...c.detail, attacked_last_turn: false } } : c);
+      }
       store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
-    }, SEAT.mongols);
+    }, { team: SEAT.mongols, closing, capital: ATHENS[0] });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator('.race-headline .vhc-hold')).toHaveCount(2);
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
+    await expect(page.locator('.siege-title')).toHaveText(closing ? 'Army closing on Athens' : /Athens (is under|was) attack/);
     await expect(page.getByTestId('siege-stake')).toHaveText('Lose this city and your empire falls.');
+    const facts = page.locator('.siege-compact-facts');
     if (size.height === 600) {
-      const [stake, go, facts] = [(await page.getByTestId('siege-stake').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().toJSON(); })) as DOMRect, (await page.locator('.siege-go').boundingBox())!, (await page.locator('.siege-compact-facts').boundingBox())!];
+      const words = (sel: string) => page.locator(sel).evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().toJSON() as DOMRect; });
+      const [stake, go, line] = [await words('.siege-stake'), (await page.locator('.siege-go').boundingBox())!, await words('.siege-compact-facts')];
       expect(stake.x + stake.width, 'the warning ends before the Go button').toBeLessThanOrEqual(go.x);
-      expect(go.y + go.height, 'the Go button ends above the facts').toBeLessThanOrEqual(facts.y + 1);
-      expect(facts.height, 'one line of facts').toBeLessThan(20);
+      expect(line.y, 'the facts start below the Go button').toBeGreaterThanOrEqual(go.y + go.height - 1);
+      if (closing) expect(line.height, 'the facts wrap').toBeGreaterThan(20);
+      else expect(line.height, 'one line of facts').toBeLessThan(20);
     }
-    await wholeBesideAlert(page, 'two, a Byzantine capital in danger,');
+    if (!closing) {
+      // The short card leaves out last turn's loss, so its hover has it.
+      await facts.hover();
+      await expect(page.locator('.tip-bubble:visible')).toContainText((await page.locator('.siege-compact-lost').textContent())!.replace(' · ', ''));
+      await page.mouse.move(4, 300);
+    }
+    await wholeBesideAlert(page, `two, a Byzantine capital ${danger},`);
     const given = await actOnCoalition(page);
     expect(given).toBeGreaterThan(1);
     await setWarnings(page, true);
-    await wholeBesideAlert(page, `two, a Byzantine capital in danger, with ${given} orders given,`);
-    await shot(page, size, '80n-race-byzantine-capital');
+    await wholeBesideAlert(page, `two, a Byzantine capital ${danger}, with ${given} orders given,`);
+    await shot(page, size, closing ? '80o-race-byzantine-capital-army-closing' : '80n-race-byzantine-capital');
   });
 
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {
