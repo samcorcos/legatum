@@ -990,7 +990,7 @@ fn a_guest_is_not_told_the_conquest_points_of_an_unmet_empire() {
     for declared in [&[][..], &[TeamId(2)]] {
         let v = sent(&few, declared);
         assert_eq!(v, sent(&more, declared));
-        assert!(v.diplomacy.limited.unwrap().conquests.is_empty());
+        assert!(v.diplomacy.limited.as_ref().unwrap().conquests.is_empty());
     }
 }
 
@@ -1052,7 +1052,7 @@ fn a_guest_gets_no_news_of_payments_between_others() {
         counted(TeamId(1)),
         counted(TeamId(2)),
     ];
-    assert_eq!(report(&s, &others), []);
+    assert!(report(&s, &others).is_empty());
     let ours = [paid(MET, ME), ended(ME, MET), counted(TeamId(0))];
     assert_eq!(report(&s, &ours).len(), 3);
 }
