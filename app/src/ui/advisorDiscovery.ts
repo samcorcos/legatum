@@ -213,7 +213,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
           ? `Something that needs ${chip.kind} costs ${COST} ${chip.kind}, once. Save up, ${howToGet(v, chip.kind) ? `or ${howToGet(v, chip.kind)}` : 'then build'}.`
           : `${upperFirst(withArticle(itemName(builds[0]!.item, faction)))} uses ${chip.kind} every turn. Earn more first${howToGet(v, chip.kind) ? `, or ${howToGet(v, chip.kind, 'it')}` : ''}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) },
-          ...(trade ? [{ instruction: `${click} Buy or sell ${chip.kind}.`, target: control('marketOpen', chip.kind) }] : [])],
+          ...(trade ? [{ instruction: `${click} Buy ${chip.kind}.`, target: control('marketBuy', chip.kind) }] : [])],
         trade && ctx.openChip === chip.kind ? 1 : 0);
     }
   }
@@ -241,7 +241,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (spare) return lesson('market', `Sell extra ${spare.kind}`,
       `You have ${spare.n} ${spare.kind} you may not need. You can sell it for Gold at the world market.`,
       [{ instruction: `${click} ${spare.kind}.`, target: control('stockpile', spare.kind) },
-        { instruction: `${click} Buy or sell ${spare.kind}.`, target: control('marketOpen', spare.kind) }],
+        { instruction: `${click} Sell ${spare.kind}.`, target: control('marketSell', spare.kind) }],
       ctx.openChip === spare.kind ? 1 : 0);
   }
   // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.

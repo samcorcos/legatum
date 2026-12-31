@@ -65,6 +65,13 @@ it('on touch, more than five chips also come as one button, which says when one 
   } finally { vi.unstubAllGlobals(); }
 });
 
+it('the tooltip buys the material, and sells it only while some is free', () => {
+  const market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 }] as PlayerView['market'];
+  const links = (held: number) => [...dom(renderToStaticMarkup(stockpileChips({ ...view(2, [stockRow('Iron', held)]), market })[0]!.tip)).querySelectorAll('.market-links button')].map((b) => b.textContent);
+  expect(links(26)).toEqual(['Buy Iron', 'Sell Iron']);
+  expect(links(0)).toEqual(['Buy Iron']);
+});
+
 it('the tooltip says what you have, what is set aside and one line per source', () => {
   const s = stockRow('Iron', 26, { aside: 10, income: [['Iron near Lugano, with a Mine', 3], ['Made into Steel', -1]], hint: 'Bring an Iron deposit inside your borders.' });
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-title, .bd-row, .bd-note')].map((e) => e.textContent);

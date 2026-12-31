@@ -326,7 +326,7 @@ describe('feature discovery', () => {
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', false)).toBe(saves('Steel'));
     view.market = [{ kind: 'Steel', q: 0, buy_price: 720, sell_price: 480, can_sell: 0 }];
     expect(why('Steel', 'Needs 10 Steel: you have 4. How to earn Steel.', true)).toBe('Something that needs Steel costs 10 Steel, once. Save up, or buy Steel at the world market.');
-    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ current: 0, steps: [{ instruction: 'Click Steel to see where it comes from, and to buy more.' }, { instruction: 'Click Buy or sell Steel.', target: { name: 'marketOpen', value: 'Steel' } }] });
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ current: 0, steps: [{ instruction: 'Click Steel to see where it comes from, and to buy more.' }, { instruction: 'Click Buy Steel.', target: { name: 'marketBuy', value: 'Steel' } }] });
     expect(discoverySuggestion({ ...ctx, openChip: 'Steel' }, others, [], {})?.current).toBe(1);
     // The Inca use no Gold: no market, and a deal is a trade.
     const me = view.players.find((p) => p.id === view.me)!, faction = me.faction;
@@ -388,7 +388,7 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Iron', 50)];
     view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 50 }];
     expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'market', why: 'You have 40 Iron you may not need. You can sell it for Gold at the world market.', current: 0,
-      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Buy or sell Iron.', target: { name: 'marketOpen', value: 'Iron' } }] });
+      steps: [{ instruction: 'Click Iron.', target: { name: 'stockpile', value: 'Iron' } }, { instruction: 'Click Sell Iron.', target: { name: 'marketSell', value: 'Iron' } }] });
     expect(discoverySuggestion({ ...ctx, openChip: 'Iron' }, others, [], {})?.current).toBe(1);
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, others, [], {})?.id).not.toBe('market');
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();

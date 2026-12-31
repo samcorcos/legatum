@@ -70,10 +70,11 @@ function ReserveStepper({ row }: { row: StockpileView }) {
   </div>;
 }
 
-/** One click from a material's chip to its prices. */
-function MarketLink({ kind }: { kind: SupplyKind }) {
-  return <button type="button" className="btn market-open" data-testid={`stockpile-market-${kind}`}
-    onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind } })}>Buy or sell {kind}</button>;
+/** One click from a material's chip to the form that buys it, or sells it while some is free. */
+function MarketLinks({ kind, free }: { kind: SupplyKind; free: number }) {
+  const link = (side: 'buy' | 'sell') => <button type="button" className="btn" data-testid={`stockpile-${side}-${kind}`}
+    onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind, side } })}>{side === 'buy' ? 'Buy' : 'Sell'} {kind}</button>;
+  return <div className="market-links">{link('buy')}{free > 0 && link('sell')}</div>;
 }
 
 /** What you hold, and how much of it is free to spend when builds have set some aside (Rust `supply::stockpile_tips`). The last figure is always the chip's own. */
@@ -114,7 +115,7 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
       || view.cities.some((c) => c.owner === view.me && c.detail?.options.some((o) =>
         o.resource_blocker?.startsWith('Needs more ') && shortKind(o.resource_blocker) === s.kind));
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{adjustable && <ReserveStepper row={s} />}{canTrade(view, s.kind) && <MarketLink kind={s.kind} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view}>{adjustable && <ReserveStepper row={s} />}{canTrade(view, s.kind) && <MarketLinks kind={s.kind} free={free} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };

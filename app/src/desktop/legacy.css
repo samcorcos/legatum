@@ -32,6 +32,14 @@
 /* The good and bad counts stay in the report itself: the chips need the width. */
 .d-tools .last-turn-counts { display: none; }
 :root .d-tools .btn.last-turn { display: inline-flex; align-items: center; gap: 4px; min-height: 0; height: auto; padding: 0; border: 0; background: none; font: 600 11px/1.2 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; }
+/* Ping and a teammate's ping, small enough for the console's height. While you choose the tile, the hint takes the links' place. */
+.d-tools .ping-row { flex-direction: column; flex-wrap: nowrap; align-items: stretch; width: 116px; gap: 4px; padding: 0; border: 0; background: none; }
+:root .d-tools .ping-row .btn { flex: none; min-height: 28px; padding: 3px 6px; font: 600 11px/1.2 var(--sans); letter-spacing: 0; text-transform: none; }
+.d-tools .ping-hint { flex: none; font-size: 11px; line-height: 1.2; }
+/* With their ping to go to, the two links share one line over it. */
+.d-tools:has(.ping-go) { flex-flow: row wrap; justify-content: space-between; width: 184px; gap: 4px 8px; }
+.d-tools:has(.ping-go) .ping-row { order: 1; width: 100%; }
+.d-tools:has(.ping-hint ~ .ping-go) > :not(.ping-row) { display: none; }
 
 /* The strip's borrowed parts: the supply chips at the strip's size, a faction's readout and the menu button. The
    chips give up their names, then stack the income under the figure; the readout goes last

@@ -57,8 +57,8 @@ function productionCard(value?: string): HTMLElement | null {
 const folded = (e: Element) => !e.matches('summary') && !!e.closest('details:not([open])');
 
 /** The material whose tip is open, with its way to the world market on screen. */
-export const openMarketChip = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid^="stockpile-market-"]')]
-  .find((e) => !folded(e))?.dataset.testid?.slice('stockpile-market-'.length) ?? null;
+export const openMarketChip = (): string | null => [...document.querySelectorAll<HTMLElement>('[data-testid^="stockpile-buy-"]')]
+  .find((e) => !folded(e))?.dataset.testid?.slice('stockpile-buy-'.length) ?? null;
 
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
@@ -108,7 +108,8 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     // The + stands in the chip's tip: the chip until that opens.
     case 'stockpileKeep': return first(`[data-testid="stockpile-keep-${target.value}"] .gold-step:last-child`) ?? stockpileChip(target.value!);
     // The way to the world market, in the chip's tip too.
-    case 'marketOpen': return first(`[data-testid="stockpile-market-${target.value}"]`) ?? stockpileChip(target.value!);
+    case 'marketBuy': return first(`[data-testid="stockpile-buy-${target.value}"]`) ?? stockpileChip(target.value!);
+    case 'marketSell': return first(`[data-testid="stockpile-sell-${target.value}"]`) ?? stockpileChip(target.value!);
     case 'cities': return first('[data-testid="cities-button"]');
     case 'mapYields': return first('.map-lenses [data-overlay="yields"]', '.map-lenses .lens-toggle');
     // Reset view shows only once the player has leaned or turned the 3D map.

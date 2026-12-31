@@ -51,7 +51,7 @@
 /* ── Console ── */
 .d-console { position: absolute; left: 0; right: 0; bottom: 0; height: var(--d-console); z-index: 5; display: flex; background: var(--panel); border-top: 2px solid var(--ink); color: var(--ink); }
 .d-mini { width: var(--d-mini); flex: none; }
-.d-mid { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
+.d-mid { container-type: inline-size; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 0 10px; }
 .d-chips { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
 /* Never narrower than its longest word: a line clamp slices a single word that is too wide, with no ellipsis. */
 .d-chip { display: flex; align-items: center; gap: 6px; min-width: min-content; height: 56px; padding: 0 6px 0 2px; border: 1px solid var(--rule-2); background: var(--tip-bg); text-align: left; }
@@ -72,11 +72,16 @@
 .d-more:hover { border-color: var(--ink); color: var(--ink); }
 .d-quiet { margin: 0; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 .d-tools { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
-/* In a small window, more news and every alert fill the row. A link whose place a chip already opens gives its room up:
-   "1 more in report" opens the turn report, and "3 more" the This Turn list. */
-@media (max-width: 1200px) {
-  :root .d-mid:has(.d-news .d-more) .d-tools .btn.last-turn { display: none; }
-  .d-mid:has(.d-news .d-more):has(.d-chips > .d-more) .d-tools { display: none; }
+/* Short of room, a full row (Console.tsx) needs the links' place. A chip already opens what they do: the news opens
+   the turn report, and "3 more" the This Turn list. Ping is nowhere else, so it stays. */
+@container (max-width: 840px) {
+  :root .d-mid.full .d-tools .btn.last-turn { display: none; }
+  .d-mid.full:has(.d-chips > .d-more) .d-tools .d-link { display: none; }
+  .d-mid.full:has(.d-chips > .d-more) .d-tools:not(:has(.ping-row)) { display: none; }
+  /* With a human teammate, the chips give up their pictures, never their words. */
+  .d-mid.full:has(.ping-row) :is(.d-chip-art, .d-chip > img) { display: none; }
+  .d-mid.full:has(.ping-row) .d-chip { padding-left: 6px; }
+  .d-mid.full .d-tools:has(.ping-go) { width: 116px; }
 }
 .d-turnbox { --focus-ring: var(--primary-ink); width: var(--d-turn); flex: none; display: flex; flex-direction: column; background: var(--primary-bg); }
 .d-shell .d-turnbox button:focus-visible { outline-offset: -3px; }
