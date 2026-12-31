@@ -25,7 +25,7 @@ fn beaten_in(mut w: World) -> World {
     }
     w.s.player_mut(B).gold = 400;
     stock(&mut w.s, B, &[(IRON, 200)]);
-    for c in w.b[1..].to_vec() {
+    for c in w.b[1..].iter().copied() {
         take(&mut w.s, c, A);
     }
     w
@@ -174,7 +174,7 @@ fn a_payment_costs_far_fewer_points_than_a_city() {
         let got = points(gold, rate, lump);
         assert_eq!(got, want * limited_wars::POINT, "{gold}, {rate}, {lump}");
     }
-    assert!(6 * concessions::POINTS < 2 * limited_wars::CITY_POINTS);
+    const { assert!(6 * concessions::POINTS < 2 * limited_wars::CITY_POINTS) };
     assert_eq!(6 * concessions::HARSH_POINTS, limited_wars::CONQUEST_TARGET);
 }
 

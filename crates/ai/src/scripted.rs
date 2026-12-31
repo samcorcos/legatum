@@ -1261,12 +1261,11 @@ impl ScriptedBrain {
     }
 
     /// The payment from `payer` worth most to `recipient`, on this brain's team, as it would choose
-    /// it for its own offer to `enemy`. `limits` are what the payer agrees to, `None` for a Peace that
+    /// it for its own offer. `pair` is the payer and the recipient. `limits` are what the payer agrees to, `None` for a Peace that
     /// is imposed. The outer `None`: nothing fits `locks`.
     pub fn suggest_payment(
         &self,
         view: &PlayerView,
-        enemy: legatum_core::TeamId,
         cities: &BTreeSet<legatum_core::CityId>,
         pair: [PlayerId; 2],
         terms: Vec<Option<crate::payment::Goods>>,
@@ -1274,7 +1273,7 @@ impl ScriptedBrain {
         locks: &crate::payment::Locks,
     ) -> Option<Option<legatum_core::concessions::Concession>> {
         self.settling(view, None, |p| {
-            let front = p.war_front(enemy)?;
+            let front = p.war_front(view.team_of(pair[0]))?;
             let at = view.turn + u32::from(limits.is_some());
             let o = p.outlook(front, view.team, at, view.me);
             let limits = limits.unwrap_or_else(|| {

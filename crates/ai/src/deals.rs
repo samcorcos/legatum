@@ -894,6 +894,22 @@ impl Planner<'_> {
         }
     }
 
+    /// What `amount` of `resource` is worth to us as the price of a Peace: what we would lose by it,
+    /// and never less than `floor` Gold for each `COST`. Nobody can trade it back and forth, so it
+    /// needs no seller's margin.
+    pub(crate) fn resource_give_gold(&self, resource: Resource, amount: i32, floor: i32) -> i32 {
+        let up = |n: i32, by: i32| (n + by - 1) / by;
+        let worth = self.lump_worth(resource, -amount) * RESOURCE_SELL_GOLD_PER_PPT;
+        up(floor * amount, COST).max(up(worth, 1000))
+    }
+
+    /// The Gold we would want for `per_turn` of our income of `resource`, over the 30 turns
+    /// `supply_value` counts, by the uses it pays for.
+    pub(crate) fn resource_income_gold(&self, resource: Resource, per_turn: i32) -> i32 {
+        supply_value::own_loss_cached(self.view(), &self.supply_demand, resource, per_turn)
+            * RESOURCE_SELL_GOLD_PER_PPT
+    }
+
     /// Maximum lump-sum Gold this AI will pay out in a standalone `TreatyKind::Trade`.
     pub(crate) fn trade_lump_cap(&self) -> i32 {
         (self.deal_gold() * TRADE_PAY_PERCENT / 100).min(TRADE_PAY_MAX)

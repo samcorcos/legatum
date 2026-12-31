@@ -1647,11 +1647,19 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .tone(if is_me(*to) { Tone::Bad } else { Tone::Neutral })
         }
         Event::ConquestsCounted {
-            conquest, total, ..
+            team,
+            conquest,
+            total,
+            ..
         } => line(
             Category::Diplomacy,
             format!(
-                "Your conquests: +{} points, now {} of {}",
+                "{}: +{} points, now {} of {}",
+                if ctx.is_own_team(*team) {
+                    "Your conquests".into()
+                } else {
+                    format!("Conquests of {}", ctx.empire(*team))
+                },
                 points_text(conquest.points),
                 points_text(*total),
                 points_text(legatum_core::limited_wars::CONQUEST_TARGET),

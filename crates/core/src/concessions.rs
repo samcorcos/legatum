@@ -397,9 +397,7 @@ pub(crate) fn check(
             return Err(if c.at_once {
                 format!("A Peace can ask for 1 to {cap} {name} at once")
             } else if cap == 0 {
-                format!(
-                    "No {name} can be paid each turn: the cities left have no spare deposit that both empires know of"
-                )
+                format!("No deposit you both know is left to pay {name} each turn")
             } else {
                 format!("This Peace can ask for 1 to {cap} {name} a turn")
             });

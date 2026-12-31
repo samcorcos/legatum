@@ -8,7 +8,8 @@
 //!
 //! A resource paid each turn lasts as long as the Peace. Both sides count the turns under the truce
 //! in full, and those after it by how likely the payer is to go on ([`Planner::turns_paid`]): one
-//! that has the stronger side can end them with a War. A lump is certain.
+//! that has the stronger side can end them with a War. A lump is certain, but
+//! costs its payer twice as much: goods of later turns are not in its hands yet ([`LATER_PERCENT`]).
 use crate::scripted::Planner;
 use crate::settlement::Outlook;
 use legatum_core::concessions::{
@@ -30,6 +31,8 @@ pub(crate) const GOLD_PER_VALUE: i32 = 20;
 const BUDGET_PERCENT: i32 = 75;
 /// What a payment each turn is worth to its recipient beside a sure one: it may fall short.
 const RECEIPT_PERCENT: i32 = 90;
+/// What goods of later turns cost their payer beside goods in hand: it can plan around them.
+const LATER_PERCENT: i32 = 50;
 /// How likely the turns after the truce are to be paid, by the recipient's side's army as a percent
 /// of the payer's: `(at least, percent)`.
 const KEPT_AFTER_TRUCE: [(i32, i32); 3] = [(150, 90), (100, 60), (60, 30)];
@@ -44,6 +47,8 @@ const THEIR_ASK_GOLD: i32 = 75;
 /// The steps between larger lumps that are worth comparing.
 const LUMP_STEP: i32 = 80;
 const THEIR_BID_GOLD: i32 = 40;
+/// What each `COST` of a resource we have to spare is worth to us at the peace table.
+const SPARE_GOLD: i32 = 40;
 
 /// The parts of a payment that are already settled; the rest may be filled in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -215,7 +220,7 @@ impl Planner<'_> {
         let cost: i32 = owed
             .filter_map(|r| {
                 let t = r.terms.resource?;
-                Some(self.resource_ask_gold(other, t.resource, t.amount * r.left() as i32))
+                Some(self.stream_cost(t.resource, t.amount, 100 * r.left() as i32))
             })
             .sum();
         if cost == 0 || self.war_balance(other) < 100 {
@@ -254,13 +259,28 @@ impl Planner<'_> {
 
     /// The Gold `t` from `payer` costs it.
     fn giving_cost(&self, payer: PlayerId, recipient: PlayerId, t: Goods) -> i32 {
-        let v = self.view();
-        let all = self.amount_paid(payer, recipient, t);
-        if payer == v.me {
-            self.resource_ask_gold(v.team_of(recipient), t.resource, all)
-        } else {
-            (all * THEIR_ASK_GOLD + COST - 1) / COST
+        let ours = payer == self.view().me;
+        if t.at_once {
+            return if ours {
+                self.resource_give_gold(t.resource, t.amount, SPARE_GOLD)
+            } else {
+                (t.amount * THEIR_ASK_GOLD + COST - 1) / COST
+            };
         }
+        let turns = self.turns_paid(payer, recipient);
+        if ours {
+            self.stream_cost(t.resource, t.amount, turns)
+        } else {
+            t.amount * turns * THEIR_ASK_GOLD * LATER_PERCENT / (100 * 100 * COST)
+        }
+    }
+
+    /// The Gold `rate` of our own output costs us for `turns` (in hundredths): the uses that income
+    /// would have paid for, and never less than goods to spare.
+    fn stream_cost(&self, resource: Resource, rate: i32, turns: i32) -> i32 {
+        let spare = rate * turns * SPARE_GOLD * LATER_PERCENT / (100 * 100 * COST);
+        let used = self.resource_income_gold(resource, rate) * turns / (100 * TURNS as i32);
+        spare.max(used)
     }
 
     /// What `c` is worth in Gold to `team`: less than nothing if it pays.

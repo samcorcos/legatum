@@ -1252,7 +1252,7 @@ fn settlement_fill(session: &Session, from: PlayerId, r: &FillRequest) -> Option
         Some(limits)
     };
     let own = session::advising_brain(state, from);
-    let best = own.suggest_payment(&view, enemy, &cities, pair, terms, limits, &r.locks);
+    let best = own.suggest_payment(&view, &cities, pair, terms, limits, &r.locks);
     Some(match best {
         Some(concession) => Fill::Filled { concession },
         None => Fill::TooMuch,
@@ -2163,6 +2163,99 @@ mod tests {
         state.player_mut(PlayerId(0)).provinces.hand_run = (900..905).map(CityId).collect();
         let joins = province_joins_json(&json(&state), q, r).unwrap();
         assert!(joins.starts_with(r#"{"NewProvince":{"name":""#), "{joins}");
+    }
+
+    /// The human (Rome) holds a town of an AI's in a War it has won.
+    fn won_war(difficulty: legatum_core::AiDifficulty) -> (Game, u64) {
+        use legatum_core::diplomacy::{RelationState, pair};
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::limited_wars::WarToll;
+        use legatum_core::rules::{battle::capture_city, cities::found_city};
+        use legatum_core::{Terrain, UnitKind, state::Map};
+        let mut setup = GameSetup::standard(7, [Faction::Rome, Faction::Athens]);
+        (setup.width, setup.height, setup.barbarians) = (40, 24, false);
+        setup.deals = true;
+        setup.rule_experiments.start_met = true;
+        setup.players.truncate(2);
+        setup.players[1].team = TeamId(1);
+        setup.players[1].is_human = false;
+        setup.players[1].difficulty = difficulty;
+        let mut state = blank_game(&setup, Map::new(40, 24, Terrain::Grassland));
+        state.turn = 60;
+        let (me, foe) = (PlayerId(0), PlayerId(1));
+        let mut town = CityId(0);
+        for (owner, x, y) in [(me, 6, 6), (foe, 24, 6), (foe, 12, 6)] {
+            let at = Hex::from_offset(x, y);
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, at);
+            town = found_city(&mut state, settler, &mut Vec::new()).unwrap();
+            state.cities.get_mut(&town).unwrap().population = 6;
+        }
+        for p in &mut state.players {
+            (0..state.map.tiles.len()).for_each(|i| p.explored.set(i));
+            p.gold = 400;
+        }
+        for y in 0..10 {
+            spawn_unit(&mut state, me, UnitKind::Horseman, Hex::from_offset(2, y));
+        }
+        let teams = pair(TeamId(0), TeamId(1));
+        let d = state.diplomacy.as_mut().unwrap();
+        d.relations[0].state = RelationState::War;
+        d.limited.tolls.push(WarToll {
+            a: teams.0,
+            b: teams.1,
+            since: 50,
+            units_lost: [0; 2],
+            cities_destroyed: [0; 2],
+            countdown: None,
+        });
+        capture_city(&mut state, town, me, &mut Vec::new());
+        let mut game = Game::from_setup_json(&json::setup_to_value(&setup).to_string()).unwrap();
+        game.session.state = state;
+        (game, town.0.into())
+    }
+
+    /// The answer to "What else can I get in payment?" is one the AI then says yes to.
+    #[test]
+    fn the_payment_filled_in_is_one_the_ai_signs() {
+        use legatum_core::AiDifficulty;
+        for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+            let (game, town) = won_war(level);
+            let ask = |cities: Value, locks: Value, impose: bool| -> Value {
+                let request = serde_json::json!({
+                    "cities": cities, "payer": 1, "recipient": 0, "locks": locks, "impose": impose,
+                });
+                let said = game.settlement_fill_json(0, &request.to_string()).unwrap();
+                serde_json::from_str(&said).unwrap()
+            };
+            let any = ask(serde_json::json!([]), serde_json::json!({}), false);
+            assert_eq!(any["kind"], "filled", "{level:?}: {any}");
+            let pay = &any["concession"];
+            assert!(pay["gold"].as_i64().unwrap() > 0, "{any}");
+            let answer = |pay: &Value| game.settlement_answer_json(0, 1, "[]", &pay.to_string());
+            assert_eq!(answer(pay).unwrap(), "true");
+            let mut more = pay.clone();
+            more["gold"] = 400.into();
+            assert_eq!(answer(&more).unwrap(), "false");
+            // Locks hold, or it says that they can't.
+            let ten = ask(
+                serde_json::json!([]),
+                serde_json::json!({ "gold": 10, "resource": "none" }),
+                false,
+            );
+            assert_eq!(ten["concession"]["gold"], 10);
+            let lots = ask(
+                serde_json::json!([]),
+                serde_json::json!({ "gold": 400 }),
+                false,
+            );
+            assert_eq!(lots["kind"], "too_much");
+            // Nothing goes home, so nothing can be asked for.
+            let kept = ask(serde_json::json!([town]), serde_json::json!({}), false);
+            assert_eq!(
+                kept,
+                serde_json::json!({ "kind": "filled", "concession": null })
+            );
+        }
     }
 
     #[test]

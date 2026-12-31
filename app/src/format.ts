@@ -1737,12 +1737,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('economy', text, { players: [e.from, e.to], weight: 2, tone: e.to !== ctx.me ? 'neutral' : e.paid < e.due ? 'bad' : 'good' });
     }
     case 'ConcessionCancelled':
-      return line('economy', `${e.from === ctx.me ? 'Your' : cap(possessiveOf(who(ctx, e.from)))} ${RESOURCE_INFO[e.resource].name} payments to ${whom(ctx, e.to)} have ended with ${e.left} ${e.left === 1 ? 'turn' : 'turns'} left`, {
+      return line('economy', `${cap(possessive(ctx, e.from))} ${RESOURCE_INFO[e.resource].name} payments to ${whom(ctx, e.to)} have ended with ${e.left} ${e.left === 1 ? 'turn' : 'turns'} left`, {
         players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'bad' : 'neutral',
       });
     case 'ConquestsCounted':
-      return line('diplomacy', `Your conquests: +${pointsText(e.conquest.points)} points, now ${pointsText(e.total)} of 12`, {
-        weight: 1, details: [weightReason(e.position), positionParts(e.position)].filter(Boolean),
+      return line('diplomacy', `${e.team === ctx.teamId ? 'Your conquests' : `Conquests of ${empire(e.team)}`}: +${pointsText(e.conquest.points)} points, now ${pointsText(e.total)} of 12`, {
+        weight: 1, details: e.team === ctx.teamId ? [weightReason(e.position), positionParts(e.position)].filter(Boolean) : [],
       });
     case 'CapitalLost':
       return line('victory', `${who(ctx, e.player)} no longer ${e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} the original capital ${e.name}: −1 VP`, {

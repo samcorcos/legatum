@@ -1139,14 +1139,14 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                     let most = crate::concessions::imposed_lump_request(returned);
                     if c.lump() > most {
                         return Err(format!(
-                            "An imposed Peace can take at most {most} at once here: {} for each city you give back",
+                            "At most {most} at once: {} for each city you give back",
                             crate::concessions::IMPOSED_LUMP_PER_CITY
                         ));
                     }
                     let most = crate::concessions::imposed_gold_request(returned);
                     if c.gold > most {
                         return Err(format!(
-                            "An imposed Peace can take at most {most} Gold here: {} for each city you give back",
+                            "At most {most} Gold: {} for each city you give back",
                             crate::concessions::IMPOSED_GOLD_PER_CITY
                         ));
                     }

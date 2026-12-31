@@ -385,7 +385,7 @@ fn filled(w: &World, locks: &Locks, impose: bool) -> Option<Option<Concession>> 
     let view = player_view(&w.s, A);
     let own = brain(&w.s, A, AiDifficulty::Hard);
     let none = BTreeSet::new();
-    own.suggest_payment(&view, TeamId(1), &none, [B, A], terms, limits, locks)
+    own.suggest_payment(&view, &none, [B, A], terms, limits, locks)
 }
 
 #[test]
@@ -402,6 +402,13 @@ fn what_is_locked_stays_and_the_rest_is_filled_in() {
     let with_iron = filled(&w, &lock(None, four), false).unwrap().unwrap();
     assert_eq!(Goods::of(&with_iron), iron(4, false));
     assert!(signs(&w.s, B, &[], Some(with_iron)));
+    // One town kept and one handed back for four a turn: B gets them out of the ground at home.
+    let mut two = stage(&War { lost: 2, ..WON });
+    iron_at_home(&mut two);
+    stock(&mut two.s, B, 100);
+    let pay = pays(0, iron(4, false));
+    assert!(signs(&two.s, B, &two.b[..1], pay));
+    assert!(!signs(&two.s, B, &two.b[..1], pays(0, iron(100, true))));
     // A locked zero stays zero, for either part.
     let no_gold = filled(&w, &lock(Some(0), None), false).unwrap();
     assert!(no_gold.is_none_or(|c| c.gold == 0));
@@ -441,4 +448,41 @@ fn a_brain_neither_spends_nor_promises_what_it_pays() {
     assert_eq!(p.resource_committed[&Resource::Iron], 30);
     p.commit_payment(pays(200, None).map(|c| Concession { payer: A, ..c }));
     assert_eq!(p.gold_left, before - 200, "what another pays is not ours");
+}
+
+#[test]
+fn zz_debug() {
+    for (lost, keep) in [(1, 0), (2, 1), (2, 0), (3, 1), (3, 0)] {
+        for b in [2, 6] {
+            let mut w = stage(&War { lost, b, ..WON });
+            iron_at_home(&mut w);
+            stock(&mut w.s, B, 100);
+            let (s, offer) = draft(&w.s, &w.b[..keep], None);
+            let view = player_view(&s, B);
+            let mut p = planner(&view, 7);
+            p.answer_incoming_before(&offer);
+            let front = p.war_front(TeamId(0)).unwrap();
+            let o = p.outlook(front, view.team, offer.created_turn, A);
+            let keeps: BTreeSet<CityId> = w.b[..keep].iter().copied().collect();
+            let package = p.package_value(&o, &keeps, None);
+            let waiting = p.waiting(&o, &keeps);
+            let budget = p.payment_budget(&o, &keeps, B, A);
+            let costs: Vec<i32> = [
+                iron(1, false),
+                iron(2, false),
+                iron(4, false),
+                iron(10, true),
+                iron(40, true),
+            ]
+            .into_iter()
+            .map(|g| -p.payment_worth(view.team, &pays(0, g).unwrap()))
+            .collect();
+            println!(
+                "DBG lost {lost} keep {keep} b {b}: package {package} waiting {waiting} budget {budget} turns {} costs {costs:?} default {:?} accepts {}",
+                p.turns_paid(B, A),
+                o.default_cities,
+                p.accepts(&o, &keeps, None)
+            );
+        }
+    }
 }
