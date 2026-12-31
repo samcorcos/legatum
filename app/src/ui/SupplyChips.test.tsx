@@ -94,6 +94,13 @@ it('a sale ordered this turn comes off what is free, and one the engine refuses 
   expect(rows([{ index: 0, message: 'You have 30 Iron free to sell.' }])[0]).toBe(150);
 });
 
+it('what the market rule will sell has its own line, outside what is free to spend', () => {
+  const s = stockRow('Iron', 160, { aside: 10 });
+  const lines = (ruleSells: number) => [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} ruleSells={ruleSells} />)).querySelectorAll('.bd-row')].map((e) => e.textContent);
+  expect(lines(1100)).toEqual(['You have160', 'Set aside for builds−10', 'Free to spend150', 'Your market rule will sellabout 1,100']);
+  expect(lines(0)).toEqual(['You have160', 'Set aside for builds−10', 'Free to spend150']);
+});
+
 it('the tooltip lists the builds that hold the material', () => {
   const s = { ...stockRow('Iron', 26, { aside: 10 }), set_aside_by: [{ city: 1, item: pikeman }] };
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-row')].map((e) => e.textContent);
