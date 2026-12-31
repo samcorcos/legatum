@@ -2,9 +2,9 @@
 // packed in, from legatum://app/, and every request to the internet fails as it would with the network cable out
 // (a dead proxy refuses them; each one is also recorded). The app must open, play its opening film from its own
 // files, run turns, keep the game when it is closed and continue it on the next launch.
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test';
 
 const ROOT = resolve(__dirname, '../..');
@@ -60,6 +60,27 @@ async function launch(userData: string): Promise<{ app: ElectronApplication; pag
 }
 
 const opened = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened);
+/** Every file of the 3D map's models, as scripts/build-map-web.sh copies them into the build. */
+const models = readdirSync(join(ROOT, 'assets/tabletop'), { recursive: true, withFileTypes: true })
+  .filter((entry) => entry.isFile())
+  .map((entry) => relative(join(ROOT, 'assets/tabletop'), join(entry.parentPath, entry.name)).replaceAll('\\', '/'));
+
+/** The map the game is on once 3D has started or given up. A computer with a graphics chip must get 3D; one without (a test
+ * machine) must get 2D, and play on. `LEGATUM_EXPECT_3D=1` fails the test on a machine that should have a chip and shows none. */
+async function settledMap(page: Page): Promise<string> {
+  const chip = await page.evaluate(async () => {
+    type Gpu = { requestAdapter(): Promise<{ info: { vendor: string; architecture: string; description: string; isFallbackAdapter?: boolean } } | null> };
+    const info = (await (navigator as unknown as { gpu?: Gpu }).gpu?.requestAdapter())?.info;
+    return info && { name: [info.vendor, info.architecture, info.description].join(' ').trim(), real: !info.isFallbackAdapter };
+  });
+  const map = page.locator('canvas.map-canvas');
+  await expect(map).toHaveAttribute('data-map-status', chip?.real ? 'active' : /^(active|failed|off)$/, { timeout: 90_000 });
+  const mode = (await map.getAttribute('data-map-mode'))!;
+  if (process.env.LEGATUM_EXPECT_3D === '1') expect(mode).toBe('3d');
+  stage(`${mode} map on ${chip ? `${chip.name}${chip.real ? '' : ' (software)'}` : 'no graphics chip'}`);
+  return mode;
+}
+
 const turn = (page: Page) => page.evaluate(() => (window as unknown as { legatum: Game }).legatum.getState().views?.[0]?.turn ?? 0);
 
 test('the desktop app plays offline: opening film, sounds and turns from its own files, and the game survives a restart', async () => {
@@ -106,6 +127,16 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   }, audio.map((entry) => entry.file));
   expect(missing).toEqual([]);
 
+  // Every model of the 3D map is in the app too, and a new player's game opens in 3D.
+  const absent = await page.evaluate(async (files) => {
+    const bad: string[] = [];
+    for (const file of files) { const r = await fetch(`./map-gpu/board/${file}`, { method: 'HEAD' }); if (!r.ok || r.headers.get('content-length') === '0') bad.push(file); }
+    return bad;
+  }, models);
+  expect(models.length).toBeGreaterThan(0);
+  expect(absent).toEqual([]);
+  const mode = await settledMap(page);
+
   // Three turns, the AI empires playing theirs.
   type Ready = { getState(): { toggleReady(): Promise<void> } };
   for (let i = 1; i <= 3; i++) {
@@ -113,6 +144,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
     await expect.poll(() => turn(page), { timeout: 60_000 }).toBe(1 + i);
     stage(`turn ${1 + i}`);
   }
+  await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', mode);
   expect(first.outside, 'requests that would need a connection').toEqual([]);
   expect(first.problems).toEqual([]);
   // The autosave is written to the app's database a moment after the turn resolves; close once it holds turn 4.
@@ -134,6 +166,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   await expect(second.page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
   await second.page.getByRole('button', { name: /^Continue/ }).click();
   await expect.poll(() => turn(second.page), { timeout: 60_000 }).toBe(4);
+  expect(await settledMap(second.page)).toBe(mode);
   expect(second.outside).toEqual([]);
   expect(second.problems).toEqual([]);
   // Last, because Playwright then waits on the navigation the app refused: a web link never replaces the game.
