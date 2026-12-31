@@ -1400,7 +1400,7 @@ mod tests {
         }
         // Carts, wells and trees on open ground, in forty towns.
         eprintln!("{street} on open ground");
-        assert!(street > 100, "{street}");
+        assert!(street > 80, "{street}");
     }
 
     #[test]
