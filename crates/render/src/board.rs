@@ -2633,9 +2633,15 @@ impl Board {
                     geom::center(p.home as i32 % land.width(), p.home as i32 / land.width());
                 up * (1. - relief::smooth(4., 12., (a + e - x).hypot(b + s - y)))
             });
-            // It stands on the land itself, so the stone its figure was made on would lie under the ground (`rings::STONE`).
+            // It stands on the land itself, so the stone its figure was made on would lie under the ground. An aircraft hangs in
+            // the air as high as on its rod, where its flights begin and end.
+            let stone = if flight::flies(&name) {
+                0.
+            } else {
+                rings::STONE
+            };
             let feet = land.under(x, y, rings::FEET * base).max(over) + on;
-            let at = [x, y, feet - rings::STONE];
+            let at = [x, y, feet - stone];
             let march = loaded.clips.get("march");
             // pose_units already rejects tiles that are only remembered.
             // Whatever has no march, such as an aircraft, stands as it glides along.
@@ -2712,7 +2718,11 @@ impl Board {
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
                 let sinks = piece == "ship";
-                let down = if sinks { p.sunk(model.high, base) } else { 0. };
+                let down = if sinks {
+                    p.sunk(model.high, base) + afloat::DRAFT
+                } else {
+                    0.
+                };
                 let at = [x, y, at[2] - down];
                 room.push(scatter::Stand {
                     at: [x, y],
@@ -2770,7 +2780,7 @@ impl Board {
                     lean::heel(&mut body, p.lean);
                     lap = (shown > 0.).then_some(afloat::Lap {
                         at: [x, y],
-                        base,
+                        turn: body.turn,
                         shown,
                         tip: body.tip,
                     });
@@ -2790,9 +2800,9 @@ impl Board {
                         color: [r, g, b, (255. * much).round() as u8],
                     });
                 }
-                // No foam yet: it was drawn to fit the edge of the stone, not a hull.
-                if lap.is_some() && visible {
-                    let (middle, radius) = afloat::bound(body.at, base, model.radius, model.high);
+                if let Some(lap) = lap.filter(|_| visible) {
+                    self.afloat.laps.push(lap);
+                    let (middle, radius) = afloat::bound(body.at, model.radius, model.high);
                     if self.drawn > 0. && sees(middle, radius) {
                         self.ambient = self.ambient.max(afloat::RATE);
                     }

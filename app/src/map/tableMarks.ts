@@ -44,7 +44,9 @@ export function pieceHeight(view: PlayerView, u: UnitView, faction: Faction | un
   return unitClass(kind) === 'Air' || kind === 'CombatDrone' ? AIRCRAFT : isRigid(kind, faction) ? 27 : 46;
 }
 export type HandStrike = 'cut' | 'thrust' | 'throw';
-/** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the ground. The point of the shot
+/** The stone that every pack was made on (`rings::STONE` in crates/render/src/board). It isn't drawn, and the figure stands that much lower. */
+export const STONE = 2.772;
+/** Where a unit strikes or fires, in world units: ahead of the piece's middle, to the right of it, and over the foot of that stone. The point of the shot
  *  starts there, or its feathers where `tail` says so. */
 interface ShotStart { reach: number; side: number; high: number; tail: boolean; strike?: HandStrike }
 const from = (reach: number, side: number, high: number, tail = false): ShotStart => ({ reach, side, high, tail });

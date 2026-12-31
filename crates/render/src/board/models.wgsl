@@ -250,7 +250,7 @@ fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
-    // A lost machine is black (`lean::char`): in patches, and its stone and its ring only a little.
+    // A lost machine is black (`lean::char`): in patches, and only a little where it touches the ground.
     let way = u32(s.tint.z*255.+.5);
     var burnt = 0.;
     if way < 128u {
@@ -267,8 +267,7 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     if shown >= 0. && shown < 1. && s.tint.z < .5 {
         // Contact shade goes by depth alone (finish.wgsl), and would keep the print of one who is gone. So as he fades he goes back
         // from the eye, each place along its own line of sight, till he is all but flat on the ground, half gone. The ground is
-        // at the height of his soles, 2.77 over his foot (`rings::STONE`). Nothing moves
-        // on the screen. He may not go slower: the shade under a leg is as dark over a small gap as over a wide one. He keeps a
+        // at the height of his soles, 2.77 over his foot (`rings::STONE`). Nothing moves on the screen. He may not go slower: the shade under a leg is as dark over a small gap as over a wide one. He keeps a
         // little of it, or no part of him would hide the parts behind it, and they would be laid over one another.
         let ground = board.eye+(v.p-board.eye)*max((s.at.z+3.27-board.eye.z)/(v.p.z-board.eye.z),1.);
         let up = max(2.*shown-1.,0.);

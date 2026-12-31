@@ -2169,9 +2169,9 @@ fn a_horse_goes_a_whole_round_to_a_hex() {
     assert!(half > 3000 && next * 20 < half, "{half} {next}");
 }
 
-/// People, a vehicle and an aircraft go the way they are pushed, and the stone under them stays where it is.
+/// People, a vehicle and an aircraft go the way they are pushed, and the ring under them stays where it is.
 #[test]
-fn a_struck_piece_leans_off_its_stone() {
+fn a_struck_piece_leans_and_its_ring_does_not() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -2200,7 +2200,7 @@ fn a_struck_piece_leans_off_its_stone() {
         };
         let [e, w] = [&east, &west].map(across);
         assert!(w.0 + w.1 + 4 < e.0 + e.1, "{kind}: {e:?} {w:?}");
-        // Its owner's colour is on the rim of the stone. Nothing of the piece covers that on its left.
+        // Its owner's colour is in the ring. Nothing of the piece covers that on its left.
         let rim = |a: &image::RgbaImage| {
             let blue = |x: u32, y: u32| {
                 let p = a.get_pixel(x, y);
@@ -2297,8 +2297,8 @@ fn going<'a>(
     }
 }
 
-/// Whatever goes fades whole over the land behind it: an aircraft in the air without its stone, and one who fell with it. Half
-/// gone every part of it shows by half, so that no leg, shield or stone outlasts the rest, and gone it leaves nothing.
+/// Whatever goes fades whole over the land behind it: an aircraft in the air, and one who fell. Half
+/// gone every part of it shows by half, so that no leg or shield outlasts the rest, and gone it leaves nothing.
 #[test]
 fn an_aircraft_and_the_fallen_fade_over_the_land() {
     let Some(gpu) = gpu() else {
@@ -2362,44 +2362,25 @@ fn an_aircraft_and_the_fallen_fade_over_the_land() {
     assert!(wrong.is_empty(), "{wrong:?}");
 }
 
-/// Only the land shows through what fades, never a part of it that the nearer parts hide. Drawn for two owners, a piece looks the
-/// same wherever its solid self hides the owner's colour. An aircraft in the air has none of that colour: it is on its stone.
+/// Whose a unit is shows on the ground round it, and only there. The ring has gone by the time a lost unit lies on the ground.
 #[test]
-fn what_fades_still_hides_its_own_parts() {
+fn a_unit_stands_in_a_ring_of_its_owners_colour() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    let mut wrong = vec![];
-    for kind in ["Spearman", "Horseman", "Tank", "MechanisedInfantry"] {
-        let [one, two] = [TEAL, [230, 60, 30, 255]]
-            .map(|color| [1., 0., 0.5, 0.7, 0.9].map(going(&gpu, kind, color, 4., true)));
-        let apart = |k: usize, x, y| {
-            let [a, b] = [&one, &two].map(|shots| shots[k].get_pixel(x, y).0);
-            (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
+    for kind in ["Spearman", "Horseman", "Tank", "JetBomber"] {
+        let owned = |clip: f32| {
+            let [one, two] =
+                [TEAL, [230, 60, 30, 255]].map(|color| going(&gpu, kind, color, clip, true)(0.));
+            let apart = |(a, b): &(&image::Rgba<u8>, &image::Rgba<u8>)| {
+                (0..3).any(|k| a[k].abs_diff(b[k]) > 60)
+            };
+            one.pixels().zip(two.pixels()).filter(apart).count()
         };
-        let (mut owned, mut leaks) = (0, [0; 3]);
-        for (x, y, land) in one[0].enumerate_pixels() {
-            if land == one[1].get_pixel(x, y) || apart(0, x, y) > 0 {
-                continue;
-            }
-            match apart(1, x, y) {
-                0 => {
-                    for (k, leak) in leaks.iter_mut().enumerate() {
-                        *leak += usize::from(apart(k + 2, x, y) > 4);
-                    }
-                }
-                61.. => owned += 1,
-                _ => {}
-            }
-        }
-        eprintln!(
-            "drew a {kind}: the owner's colour in {owned} places, and through it in {leaks:?} at half, 0.7 and 0.9 gone"
-        );
-        if owned < 200 || leaks.iter().any(|&n| n > 20) {
-            wrong.push(kind);
-        }
+        let [stands, lies] = [0., 4.].map(owned);
+        eprintln!("drew a {kind}: the owner's colour in {stands} places, and in {lies} once lost");
+        assert!(stands > 1000 && lies == 0, "{kind}: {stands} {lies}");
     }
-    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 /// A lost machine is black by the time it lies there. A horse and its rider keep their colours.
@@ -4997,7 +4978,7 @@ fn mineral_deposit_beside_unknown_land_fades_into_fog() {
 }
 
 /// On flat land with a widest-base unit (`Tank`, base radius 20) standing on every mineral tile,
-/// outcrops stay visible beside the base and never pierce the stone base disc.
+/// outcrops stay visible beside it and never come up under it.
 #[test]
 fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
     let Some(gpu) = gpu() else {

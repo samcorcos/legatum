@@ -4,7 +4,7 @@ use super::models::Stand;
 use glam::{Vec3, vec3};
 use legatum_core::types::UnitKind;
 
-/// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, with its stone, as a boat does. The bits between
+/// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, as a boat does. The bits between
 /// say how burnt a machine is ([`char`]).
 pub const STANDS: u8 = 1;
 pub const ROLLS: u8 = 2;
@@ -44,7 +44,7 @@ pub fn explodes(kind: UnitKind) -> bool {
     drives(kind) || matches!(kind, UnitKind::CombatDrone | UnitKind::HunterKiller)
 }
 
-/// A machine blackens in the first 0.28 s of its fall of 0.7 s, and stays so. Its stone and its ring hardly do (`ridden` in models.wgsl).
+/// A machine blackens in the first 0.28 s of its fall of 0.7 s, and stays so (`ridden` in models.wgsl).
 pub fn char(stand: &mut Stand, fallen: f32) {
     let burnt = super::relief::smooth(0.05, 0.4, fallen);
     stand.tint[2] = (stand.tint[2] & 3) | ((burnt * 31.).round() as u8) << 2;

@@ -1,4 +1,4 @@
-//! How a boat rides the swell, and the foam where its stone meets the water (afloat.wgsl).
+//! How a boat rides the swell, and the foam where its hull meets the water (afloat.wgsl).
 //!
 //! Its beat and its way are those of the surf that the player sees come in (water.wgsl). All of it follows from the boat's
 //! hex, its number and the clock, so it never jumps and the camera changes nothing. The page knows nothing of it: a boat's
@@ -18,14 +18,15 @@ const OFTEN: f32 = 0.105;
 const WIND: [f32; 2] = [0.966, -0.259];
 /// From one swell to the next, in map units: a little over two hexes, so that neighbours are never in step.
 const LONG: f32 = 150.;
-/// What all this is made for: how far out a boat's stone reaches and how thick it is, in map units (the pack's `base`).
+/// How deep the hull lies in the water, in map units. Its keel was made level with the ground.
+pub const DRAFT: f32 = 1.3;
+/// The hull where the water meets it, for the tests: half its length, half its width, and where its middle lies along the
+/// pack's y. As in afloat.wgsl.
 #[cfg(test)]
-const STONE: [f32; 2] = [20., 2.772];
-/// How steeply the swell tips a boat, how far it lifts one, and how deep one lies in it, so that no side comes clear of
-/// the water.
+const HULL: [f32; 3] = [17., 3.5, -1.5];
+/// How steeply the swell tips a boat, and how far it lifts one.
 const TIP: f32 = 0.034;
 const LIFT: f32 = 0.35;
-const DEEP: f32 = 0.45;
 /// How far a boat rolls from side to side of its own accord, and how often each second.
 const ROLL: f32 = 0.034;
 const ROLLS: f32 = 0.21;
@@ -34,7 +35,7 @@ const HARBOUR: f32 = 0.45;
 /// From nothing to all of it between these device pixels to a map unit. Farther off no one could see it move, and it asks
 /// for no frames either.
 const NEAR: [f32; 2] = [0.5, 0.9];
-/// How far past its stone the foam may lie: as in afloat.wgsl.
+/// How far past the ends of its hull the foam may lie: as in afloat.wgsl.
 const FOAM: f32 = 4.;
 /// Frames a second it asks of the page's slow clock: the water's own.
 pub const RATE: u8 = 8;
@@ -55,10 +56,10 @@ pub fn takes(rests: f32, harbour: bool, pixels: f32) -> f32 {
     rests * calm * smooth(NEAR[0], NEAR[1], pixels)
 }
 
-/// A ball round a boat and its foam and no more, by how far out its stone and its hull reach and how high it is. Only what
-/// lies in view asks for frames, and the bound for drawing is wider than that.
-pub fn bound([x, y, z]: [f32; 3], base: f32, hull: f32, high: f32) -> ([f32; 3], f32) {
-    let wide = hull.max(base + FOAM);
+/// A ball round a boat and its foam and no more, by how far out its hull reaches and how high it is. Only what lies in view
+/// asks for frames, and the bound for drawing is wider than that.
+pub fn bound([x, y, z]: [f32; 3], hull: f32, high: f32) -> ([f32; 3], f32) {
+    let wide = hull + FOAM;
     ([x, y, z + high / 2.], wide.hypot(high / 2.))
 }
 
@@ -73,7 +74,7 @@ pub fn ride(stand: &mut Stand, id: u32, home: [f32; 2], seconds: f32, much: f32)
     let often = ROLLS * (0.9 + 0.2 * luck(1));
     let roll = ROLL * (TAU * (seconds * often + luck(2))).sin();
     let (s, c) = stand.turn.sin_cos();
-    stand.at[2] += much * (LIFT * high - DEEP);
+    stand.at[2] += much * LIFT * high;
     stand.tip = [0, 1].map(|k| {
         let tip = much * (TIP * slope * WIND[k] + roll * [c, s][k]);
         (tip * f32::from(i16::MAX)).round() as i16
@@ -85,11 +86,11 @@ pub fn ride(stand: &mut Stand, id: u32, home: [f32; 2], seconds: f32, much: f32)
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
 pub struct Lap {
     pub at: [f32; 2],
-    /// How far out its stone reaches.
-    pub base: f32,
+    /// Which way the boat is turned (`Stand::turn`).
+    pub turn: f32,
     /// From 0 to 1, how much of it shows.
     pub shown: f32,
-    /// How its stone tips.
+    /// How the boat tips.
     pub tip: [i16; 2],
 }
 
@@ -176,8 +177,9 @@ mod tests {
         assert!(water.contains("const OFTEN = .105;"));
         assert!(water.contains("let wind = vec2(.966,-.259);"));
         assert_eq!((OFTEN, WIND), (0.105, [0.966, -0.259]));
-        assert!(include_str!("afloat.wgsl").contains("(foot.z+4.)"));
-        assert_eq!(FOAM, 4.);
+        let foam = include_str!("afloat.wgsl");
+        assert!(foam.contains("const HULL = vec3(17.,3.5,-1.5);") && foam.contains("(HULL.x+4.)"));
+        assert_eq!((HULL, FOAM), ([17., 3.5, -1.5], 4.));
     }
 
     #[test]
@@ -188,10 +190,9 @@ mod tests {
             let now = boat(1, HOME, tick as f32 / 8., 1.);
             let tip = now[1].hypot(now[2]);
             most = most.max(tip);
-            // The side that comes up most stays within a hair of the water, and the one that goes down keeps its edge dry.
-            let [out, thick] = STONE;
-            assert!(now[0] + out * tip < 0.5 * thick, "{now:?}");
-            assert!(now[0] - out * tip + thick > 0.2, "{now:?}");
+            // Neither end of the keel comes clear of the water, and the gunwale, over 3 higher, never goes under.
+            assert!(now[0] + HULL[0] * tip < DRAFT + 0.2, "{now:?}");
+            assert!(DRAFT - now[0] + HULL[0] * tip < 3., "{now:?}");
             for k in 0..3 {
                 let far = (now[k] - last[k]).abs() * [1., 20., 20.][k];
                 assert!(far < 0.2, "{far} in one frame");
@@ -203,33 +204,31 @@ mod tests {
     }
 
     #[test]
-    fn the_boats_own_stone_is_the_one_this_is_made_for() {
+    fn the_foam_fits_the_hull_at_the_water() {
         let pack = pack::Pack::read(&pack::files("unit-ship")).unwrap();
-        let base = &pack.manifest["base"];
-        let told = ["radius", "high"].map(|k| base[k].as_f64().unwrap() as f32);
-        assert_eq!(told, STONE);
-        // In each copy it stands on the water, reaches so far out, and bears the whole hull.
         let holds = &pack.bend.as_ref().unwrap().holds;
-        for level in &pack.models["ship"].levels {
-            let own = level.corners.start as usize..level.corners.end as usize;
-            let of = |stone: bool, what: fn([f32; 3]) -> f32| {
-                let corners = pack.corners[own.clone()].iter().zip(&holds[own.clone()]);
-                let mine = corners.filter(move |(_, h)| (h.bones[0] == 0) == stone);
-                mine.map(|(c, _)| what(c.position)).collect::<Vec<_>>()
-            };
-            let most = |of: Vec<f32>| of.into_iter().fold(f32::MIN, f32::max);
-            let measured = [
-                most(of(true, |p| p[0].hypot(p[1]))),
-                -most(of(true, |p| -p[2])),
-                most(of(true, |p| p[2])),
-            ];
-            let [out, thick] = STONE;
-            for (is, made) in measured.into_iter().zip([out, 0., thick]) {
-                assert!((is - made).abs() < 0.05, "{measured:?}");
-            }
-            // The keel may be let into the stone a little, but never hangs over it.
-            let keel = -most(of(false, |p| -p[2]));
-            assert!((thick - 0.3..thick + 0.05).contains(&keel), "{keel}");
+        let level = &pack.models["ship"].levels[0];
+        let own = level.corners.start as usize..level.corners.end as usize;
+        // The hull is the boat's second bone. What lies under the water of it, and a little over.
+        let water = crate::board::rings::STONE + DRAFT;
+        let wet: Vec<_> = pack.corners[own.clone()]
+            .iter()
+            .zip(&holds[own])
+            .filter(|(c, h)| h.bones[0] == 1 && c.position[2] < water + 0.3)
+            .map(|(c, _)| c.position)
+            .collect();
+        let [long, wide, aft] = HULL;
+        let most = |of: &dyn Fn(&[f32; 3]) -> f32| wet.iter().map(of).fold(f32::MIN, f32::max);
+        let measured = [
+            most(&|p| (p[1] - aft).abs()),
+            most(&|p| p[0].abs()),
+            -most(&|p| -p[2]),
+        ];
+        for (is, made) in measured
+            .into_iter()
+            .zip([long, wide, crate::board::rings::STONE])
+        {
+            assert!((is - made).abs() < 0.1 * made, "{measured:?}");
         }
     }
 
