@@ -14,6 +14,11 @@
   the middle, while the coarser copy still shows, and what shrinks into a point may begin only there (`growth_of_unit`). `grow.py` marks
   such corners, so a pack written before that has to be written again.
 - The two copies must never lie at one depth: a unit that fades then shows both, and is twice as solid for a moment (`APART`).
+- The contact shade reads the depth picture. While bits of both copies show side by side, it takes the steps between them for hollows and
+  makes grey dots. Turning that shade off in a test showed it was the cause. What works: the hidden copy goes back four times as steeply,
+  so that bits of both show for fewer frames.
+- At a hard edge two faces meet in one place, and a corner there may start with the light of the wrong one. The whole edge then went dark
+  half way. `grow.py` now takes the direction from the face that looks the same way.
 - Tests that only looked at the start of each level passed all of this. `nothing_strange_shows_while_a_unit_grows` looks at every frame,
   in bent poses too, for colours that none of the copies has near there.
 - A shadow from the lighter copy puts dark spots on the finer one wherever that lies a little lower: 10 to 15% of its sunlit surface has the

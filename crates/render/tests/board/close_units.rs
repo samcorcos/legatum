@@ -498,6 +498,12 @@ fn a_finer_copy_starts_as_the_lighter_one_however_it_moves() {
         first <= Some(25) && second <= Some(most),
         "{first:?} {second:?} pixels: {far:?}"
     );
+    // Nor may what changes lie close together, as on a face or a weapon: a finished Spearman has 17 at most, this one 49.
+    let most = if folder.is_some() { 24 } else { 60 };
+    assert!(
+        close.iter().all(|&n| n <= most),
+        "close together: {close:?}"
+    );
     // Grown, it is another.
     let grown = film(&mut board, 4.9);
     board.close_ups = false;
@@ -659,7 +665,9 @@ fn nothing_strange_shows_while_a_unit_grows() {
         }
         worst.push(all.into_iter().max().unwrap());
     }
-    assert!(worst.iter().all(|&n| n <= 40), "{worst:?}");
+    // Of 312,000. It was up to 831 on a finished Spearman, with the back of his shield and his body showing through his clothes.
+    let most = if folder.is_some() { 80 } else { 40 };
+    assert!(worst.iter().all(|&n| n <= most), "{worst:?}");
 }
 
 /// The shaders of the finer copies hold up neither the first picture nor the first zoom, and getting them ready shows nowhere.

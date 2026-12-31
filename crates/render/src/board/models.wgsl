@@ -235,7 +235,8 @@ struct Grown { c: Corner, uv: vec2f, p: vec3f, n: vec3f, share: vec2f }
 // thin parts, its dips and its bent limbs, so the one that hides goes back from the eye, each place along its own line of sight. That
 // moves nothing on the screen. At every moment one of the two stays where it is: with both of them behind their places, the back
 // of a shield or the inside of a body would come out in front.
-const HIDES: f32 = 1.5;
+// It goes far soon: while bits of both show side by side, the contact shade takes the steps between them for hollows, and makes grey dots.
+const HIDES: f32 = 4.;
 // They never lie at one depth, or both would show on somebody who fades.
 const APART: f32 = .05;
 // What faces away from the eye goes back too while the two change places, or the inner side of thin cloth would come through the outer one.
