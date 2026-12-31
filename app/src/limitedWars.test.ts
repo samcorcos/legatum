@@ -179,7 +179,11 @@ it('says why a neighbour may not join yet, and whom they turn on first', () => {
   expect(text(near)).toMatch(/\. The Celts are near victory and take priority as a coalition target\.$/);
   const us = { ...near, diplomacy: { ...near.diplomacy, limited: { ...near.diplomacy.limited!, first_target: 0 } } } as PlayerView;
   expect(backlashText(us, { team: 1, before: 0, after: 3, target: 3, joiners: [2] })).toMatch(/\. You are near victory and take priority as a coalition target\.$/);
-  expect(backlashText(us, { team: 1, before: 0, after: 3, target: 3, joiners: [2] }, true)).not.toMatch(/near victory|already at War/);
+  // On a card with little room the names stand alone, and truces are said once.
+  const brief = (w: PlayerView, others = false) => backlashText(w, { ...backlash(w, front(w), [10, 11])[0]!, others }, true);
+  expect(brief(relations('War'))).toMatch(/^Conquests: 0 → 3\. Possible coalition: [^(,]+\.$/);
+  expect(brief(relations('Peace', 57), true)).toMatch(/ and maybe others\. Truces may delay it\.$/);
+  expect(brief(near)).not.toContain('near victory');
 });
 
 it('tells both sides of a War that can be imposed, and where to break out', () => {

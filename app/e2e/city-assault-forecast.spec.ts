@@ -274,17 +274,32 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
       await expect(page.getByTestId('forecast-outcome')).toContainText('from the Alpine Redoubt');
       await expectNothingCut(card, ' with long names');
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-long.png`) });
-      // Berea is Byzantium's capital: its fall names every neighbour who may unite, as many as a six-player game has (#4123).
-      await page.evaluate(() => {
-        const s = (window as unknown as GameWindow).legatum.getState();
-        s.set({ views: s.views!.map((v) => {
-          const rival = v.players.find((p) => p.team !== v.team)!.team;
-          return { ...v, byzantine_capitals: v.byzantine_capitals?.map((f) => ({ ...f, towns: 4, unseen: 2, conquests: 4, joiners: [rival, rival, rival, rival], others: true })) };
-        }) });
-      });
-      await expect(page.getByTestId('forecast-conquests')).toContainText('Others may be in reach too.');
-      await expectNothingCut(card, ' with every neighbour named');
-      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-fall.png`) });
+      // Berea is Byzantium's capital, so its fall is on this card too (#4123). The most it can say: armies in two other Byzantine
+      // cities, camps seen and unseen, and four neighbours, some of them in a truce.
+      for (const [truces, others] of [[0, false], [1, false], [2, false], [4, false], [0, true], [4, true]] as const) {
+        await page.evaluate(({ pos, truces, others }) => {
+          const s = (window as unknown as GameWindow).legatum.getState();
+          s.set({ views: s.views!.map((v, i) => {
+            const city = v.cities.find((x) => x.pos.q === pos.q && x.pos.r === pos.r);
+            if (i !== s.seat || !city) return v;
+            const rival = v.players.find((p) => p.team !== v.team && p.id !== city.owner)!;
+            const joiners = (['Mongols', 'Switzerland', 'Athens', 'Rome'] as const).map((faction, n) => ({ ...rival, id: 20 + n, team: 20 + n, faction }));
+            const held = (id: number, owner: number) => ({ ...city, id, owner, occupied_from: city.owner, original_capital: false, is_capital: false, pos: { q: -90 - id, r: 0 } });
+            return { ...v,
+              players: [...v.players.filter((p) => p.id < 20).map((p) => (p.id === city.owner ? { ...p, faction: 'Byzantium' as const } : p.id === rival.id ? { ...p, faction: 'Egypt' as const } : p)), ...joiners],
+              cities: [...v.cities.filter((x) => x.id < 900).map((x) => (x === city ? { ...x, name: 'Constantinople' } : x)), held(900, v.me), held(901, 20)],
+              diplomacy: { ...v.diplomacy, met: [...(v.diplomacy.met ?? []).filter((t) => t < 20), ...joiners.map((p) => p.team)],
+                relations: [...v.diplomacy.relations.filter((r) => r.b < 20), ...joiners.map((p, n) => ({ ...v.diplomacy.relations[0]!, a: v.team, b: p.team, state: 'Peace' as const, guarantee_until: n < truces ? 15 : 0 }))] },
+              byzantine_capitals: [{ player: city.owner, capital: city.id, towns: 4, unseen: 2, camps: true, conquests: 3, joiners: joiners.map((p) => p.team), others }],
+            };
+          }) });
+        }, { pos: c.pos, truces, others });
+        const fall = page.getByTestId('forecast-last-city'), anger = page.getByTestId('forecast-conquests');
+        await expect(fall).toHaveText('Hold Constantinople this turn and Byzantium falls. Each army keeps its cities. 4 others raid you as camps, maybe 2 more.');
+        await expect(anger).toHaveText(`Conquests: 0 → 3. Possible coalition: the Mongols, the Swiss, ${others ? 'the Athenians, the Romans and maybe others' : 'the Athenians and the Romans'}.${truces ? ' Truces may delay it.' : ''}`);
+        await expectNothingCut(card, ` with four neighbours, ${truces} in a truce${others ? ', and maybe others' : ''}`);
+        await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-fall-${truces}${others ? '-others' : ''}.png`) });
+      }
     });
   }
 }

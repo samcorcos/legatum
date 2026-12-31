@@ -91,7 +91,9 @@ it('says what taking Constantinople gives and costs, whatever is left', () => {
   expect(fall(3)).toBe(`${hold} You keep it, but 3 other cities become barbarian camps and raid you. ${rich}`);
   expect(fall(1)).toBe(`${hold} You keep it, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
   // Under a list of attacks the general rule is left to the Guide.
-  expect(lastCityWarning(view, target, true)).toBe(`${hold.replace('to the end of this turn', 'this turn')} 1 other city becomes a barbarian camp and raids you.`);
+  expect(lastCityWarning(view, target, true)).toBe(`${hold.replace('to the end of this turn', 'this turn')} 1 other city raids you as a camp.`);
+  expect(fall(4, { camps: true, unseen: 2 })).toContain('4 other cities become barbarian camps and raid you, and 2 you have not seen may too.');
+  expect(lastCityWarning(view, target, true)).toContain('4 other cities raid you as camps, maybe 2 more.');
   // With nothing left to lose it is still the end of the empire.
   expect(fall(0)).toBe(`${hold} You keep it.`);
   expect(fall(1, {})).toBe(`${hold} You keep it, but 1 other city is destroyed.`);
@@ -101,9 +103,12 @@ it('says what taking Constantinople gives and costs, whatever is left', () => {
   expect(fall(1)).toBe(`${hold} You keep it and the city you occupy, but 1 other city becomes a barbarian camp and raids you. ${rich}`);
   view.cities.push({ ...target, id: 902, owner: third.id, occupied_from: foe.id });
   expect(fall(0)).toBe(`${hold} You keep it and the city you occupy. Other armies keep the cities they hold.`);
+  fall(3);
+  expect(lastCityWarning(view, target, true)).toBe(`${hold.replace('to the end of this turn', 'this turn')} Each army keeps its cities. 3 others raid you as camps.`);
   view.players.find((p) => p.id === view.me)!.faction = 'Celts';
   expect(fall(3)).toContain('3 other cities become barbarian camps.');
   expect(fall(3)).not.toContain(rich);
+  expect(lastCityWarning(view, target, true)).toContain('3 others become barbarian camps.');
 });
 
 describe('bankruptcy warnings', () => {

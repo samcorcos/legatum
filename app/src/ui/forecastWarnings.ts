@@ -1,12 +1,12 @@
 import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
-import { upperFirst, verbFor } from '../plural';
+import { verbFor } from '../plural';
 import { isAircraft } from '../airText';
 import { damage } from '../combat';
 import { attacksInMelee, costYield, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { Game } from '../wasm-pkg/legatum.js';
 import { effectiveProduction } from '../orders';
 import { allyCityAt, atWar, barbariansSpareMe, isThreat } from '../diplomacy';
-import { capitalFallOf, townsTurn } from '../buyCity';
+import { capitalFallOf, townsTurn, townsTurnBrief } from '../buyCity';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
@@ -64,12 +64,17 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined, po
     const held = view.cities.filter((c) => c.occupied_from === city.owner && c.owner !== city.owner);
     const mine = held.filter((c) => c.owner === view.me).length;
     // The city goes back if its new garrison falls this turn, and then nothing else happens.
-    const falls = `Hold ${city.name} ${pooled ? 'this turn' : 'to the end of this turn'} and ${empire} ${verbFor(empire, 'fall')}`;
-    const keep = celticSack(view, city, view.me) || (pooled && !mine) ? '' : `You keep it${mine ? ` and the ${mine === 1 ? 'city' : `${mine} cities`} you occupy` : ''}`;
-    const others = held.length > mine ? ' Other armies keep the cities they hold.' : '';
-    const rest = townsTurn(fall, barbariansSpareMe(view));
-    const rich = !pooled && rest && fall.camps && !barbariansSpareMe(view) ? ' Bigger cities become richer camps that hire more raiders.' : '';
-    return `${falls}. ${upperFirst([keep, rest].filter(Boolean).join(', but '))}${keep || rest ? '.' : ''}${rich}${others}`.trim();
+    const falls = `Hold ${city.name} ${pooled ? 'this turn' : 'to the end of this turn'} and ${empire} ${verbFor(empire, 'fall')}.`;
+    const sack = celticSack(view, city, view.me), spared = barbariansSpareMe(view);
+    const others = held.length > mine ? 'Other armies keep the cities they hold.' : '';
+    if (pooled) {
+      const kept = mine && !sack ? 'Each army keeps its cities.' : others, lost = townsTurnBrief(fall, spared, !!kept);
+      return [falls, kept, lost && `${lost}.`].filter(Boolean).join(' ');
+    }
+    const rest = townsTurn(fall, spared);
+    const keep = sack ? '' : `You keep it${mine ? ` and the ${mine === 1 ? 'city' : `${mine} cities`} you occupy` : ''}`;
+    const rich = rest && fall.camps && !spared ? 'Bigger cities become richer camps that hire more raiders.' : '';
+    return [falls, keep || rest ? `${[keep, rest].filter(Boolean).join(', but ')}.` : '', rich, others].filter(Boolean).join(' ');
   }
   if (!city.last_city || !celticSack(view, city, view.me)) return null;
   const fallen = city.occupied_from ?? city.owner;

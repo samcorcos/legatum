@@ -181,28 +181,35 @@ export function razeBacklash(view: PlayerView, city: Pick<CityView, 'occupied_fr
   return { team: view.team, before, after, target: limited.target, joiners: warFront(view, enemy)?.joiners ?? [] };
 }
 
+const inTruce = (view: PlayerView, r: ReturnType<typeof relationWith>): boolean => r?.state === 'Peace' && r.guarantee_until > view.turn + 1;
+
 /** A neighbour who could join, and what stands in its way: "Rome (truce until turn 57)". */
-function joinerText(view: PlayerView, joiner: TeamId, target: TeamId, brief: boolean): string {
+function joinerText(view: PlayerView, joiner: TeamId, target: TeamId): string {
   const name = joiner === view.team ? 'you' : headNameIfMet(view, joiner);
   const r = relationWith(view, target, joiner);
-  if (r?.state === 'War') return brief ? name : `${name} (already at War)`;
-  return r?.state === 'Peace' && r.guarantee_until > view.turn + 1 ? `${name} (truce until turn ${r.guarantee_until})` : name;
+  if (r?.state === 'War') return `${name} (already at War)`;
+  return inTruce(view, r) ? `${name} (truce until turn ${r!.guarantee_until})` : name;
 }
 
 /** "Your conquests: 1 → 3. Neighbours in reach may unite against you: the Celts and Rome (already at War)."
- *  `brief`, on a card with little room: leaves out who is at War already or near victory. */
+ *  `brief`, on a card with little room: "Conquests: 1 → 3. Possible coalition: the Celts, Rome and maybe others. Truces may delay it." */
 export function backlashText(view: PlayerView, b: Backlash, brief = false): string {
   const mine = b.team === view.team;
   const whose = mine ? 'Your conquests' : `${possessiveName(upperFirst(headNameIfMet(view, b.team)))} conquests`;
   const them = mine ? 'you' : 'them';
+  const total = `${whose}: ${b.before} → ${b.after}.`;
+  if (brief && b.after >= b.target && b.joiners.length) {
+    const truce = b.joiners.some((t) => inTruce(view, relationWith(view, b.team, t)));
+    return `${mine ? 'Conquests' : whose}: ${b.before} → ${b.after}. Possible coalition: ${list([...headNamesIfMet(view, b.joiners, 'you'), ...(b.others ? ['maybe others'] : [])])}.${truce ? ' Truces may delay it.' : ''}`;
+  }
   const met = b.joiners.filter((t) => !unmetTeam(view, t));
-  const names = [...met.map((t) => joinerText(view, t, b.team, brief)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
+  const names = [...met.map((t) => joinerText(view, t, b.team)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
   const first = limitedWars(view)?.first_target;
-  const sooner = !brief && first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
+  const sooner = first != null && first !== b.team ? ` ${first === view.team ? 'You are near victory and take' : `${upperFirst(headNameIfMet(view, first))} ${pluralName(headNameIfMet(view, first)) ? 'are near victory and take' : 'is near victory and takes'}`} priority as a coalition target.` : '';
   const risk = b.after < b.target ? `Neighbours may unite against ${them} at ${b.target}.`
     : names.length ? `Neighbours in reach may unite against ${them}: ${list(names)}.${b.others ? ' Others may be in reach too.' : ''}${sooner}`
     : b.others ? `Neighbours in reach may unite against ${them}, but you can’t see who is.${sooner}` : `No known neighbour can join against ${them} now.`;
-  return `${whose}: ${b.before} → ${b.after}. ${risk}`;
+  return `${total} ${risk}`;
 }
 
 /** Every city an offer names, as the table lists it. Core lists in `front` only the cities the viewer may ask for, so a free

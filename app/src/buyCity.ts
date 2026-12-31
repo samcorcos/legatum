@@ -77,6 +77,17 @@ export function townsTurn({ towns = 0, unseen = 0, camps }: Pick<CapitalFallView
   return `${unseen} ${unseen === 1 ? 'city' : 'cities'} you have not seen may ${!camps ? 'be destroyed' : `become ${unseen === 1 ? 'a barbarian camp' : 'barbarian camps'}${raid(false)}`}`;
 }
 
+/** `townsTurn` for a card with little room: "4 other cities raid you as camps, maybe 2 more". After a line on the cities armies keep (`kept`), "4 others". */
+export function townsTurnBrief(fall: Pick<CapitalFallView, 'towns' | 'unseen' | 'camps'>, spared: boolean, kept: boolean): string {
+  const { towns = 0, unseen = 0, camps } = fall, one = towns === 1;
+  if (!towns) return townsTurn(fall, spared);
+  const lost = kept ? (one ? 'other' : 'others') : one ? 'other city' : 'other cities';
+  const fate = !camps ? (one ? 'is destroyed' : 'are destroyed')
+    : spared ? (one ? 'becomes a barbarian camp' : 'become barbarian camps')
+    : one ? 'raids you as a camp' : 'raid you as camps';
+  return `${towns} ${lost} ${fate}${unseen ? `, maybe ${unseen} more` : ''}`;
+}
+
 /** "3 other cities became barbarian camps": what a fall did besides the capital, for the report and the big moments. */
 export const othersLost = (n: number, camps?: boolean): string => n === 1
   ? `1 other city ${camps ? 'became a barbarian camp' : 'was destroyed'}`
