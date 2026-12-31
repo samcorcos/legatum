@@ -425,7 +425,7 @@ decision_params! {
     sack_commit: 1, 0, 1, "Hard, Celts: a new Contain war is declared only with a funded siege route to a city the siege forecast can take, as Sparta's contain_commit does (0: any Contain war the plan prices well; coach review of the 8.9.7 Celts win: Celtic seats that declared wars and never sacked won 2% against 6% without the wars)";
     sack_loss_percent: 60, 0, 200, "Hard, Celts, strike value: percent of a city's keep value a sack counts as the victim's lost output, in place of the keep value itself (a kept city is worth that to its captor; a razed one is worth the harm to its owner)";
     buy_hold: 3, 0, 3, "Hard (decision audit 2026-10-31: in the designer's seat Hard made 80 to 396 purchases a game, he made 0 to 7): a purchase competes with keeping the Gold. Routine purchases (buildings, improvements, Settlers, surplus army) spend only the Gold above its later uses, the upgrade bill for units whose next form is researched or due within 10 turns and, at war or under threat, a defender for each threatened city (two at most), capped at 25 turns of income; upgrades, rescues, door defense, threat, victory, goal and hoard purchases don't see it (2: readiness and frontline defenders also leave it unless an attack can reach the city this turn; 3: it also banks the army spike, the dearest unit we can buy now for each of up to four cities); default 3 since 2026-10-31: 2,048-game gate (batch w29-1031-013833, control 358/2,048) with raze_value 1: seat-only +5.03 pp [+2.98, +7.08], opponents-only +3.47 [+1.48, +5.46]; alone, opponents-only +2.54 [+0.53, +4.55]";
-    raze_pressure_percent: 130, 0, 400, "Hard: enemy counterattack pressure relative to the local garrison above which a captured city may be razed after loot, denial and keep value are compared (0 permits consideration under any pressure)";
+    raze_pressure_percent: 130, 0, 400, "Unused. Kept for compatibility with existing parameter files that specify values from 0 to 400.";
     supply_value_percent: 100, 0, 300, "Strategic supply (user, 2026-10-19: resources are a reason for war): a known strategic deposit (each era's resource) is worth this percent of the Production per turn its income would pay for over 30 turns, the best uses the stock leaves unpaid first; counted in campaign targets (and the owner's loss), city sites and Mines (0: deposits are only tiles)";
     industry_priority: 300, 0, 1000, "Strategic supply: a Forge or Factory whose materials the empire holds is worth this many production points per Production per turn it yields, on top of its payback value, so a city that can pay for one builds it ahead of lesser buildings (0: payback value only)";
     supply_war_percent: 800, 0, 2000, "Strategic supply: where Forge-ready cities want all the Iron the empire has or soon will, a Pikeman (or an upgrade into one) takes it only if its strength premium over a Phalangite, counted this percent at war (100 = no extra), beats the Production of the Forge that would wait (0: a Pikeman always takes the Iron)";
@@ -473,7 +473,6 @@ decision_params! {
     india_diwan_commit: 0, 0, 1, "Hard India: once every city has an Office, start the Imperial Diwan in a safe productive city, keeping emergency defense and the army minimum first (0: routine production scoring only)";
     india_diwan_defer_turn: 0, 0, 200, "Hard India: defer Imperial Diwan goal routing and slow (>14t) Diwan builds until this turn so economy and Science mature first (0: legacy Turn 55/60)";
     india_early_office_min_gold: 3, 1, 6, "Minimum estimated Gold per turn (half the city's Gold with the Office's +3) for an early provincial Revenue Office";
-    india_office_savings: 0, 0, 1, "Hard India: add visible city upkeep savings when scoring Revenue Offices and picking low-gold fallbacks (0: legacy +3 Gold only)";
     war_siege: 100, 0, 300, "Hard: every war our plan fights (Contain or Campaign) has an active objective: when the force near one of the enemy's cities is at least this percent of its local defence (two thirds of it while another coalition member's army stands at the enemy's cities), shooters take firing positions in range of the city, accepting its strike, and melee screens them; with no city in reach, the army goes for the enemy's field units near it on the same test. A failed campaign's army stays to siege instead of walking home. Per-faction siege_exempt 1 restores a faction's old exclusion (0: off; user 2026-10-18, EU4-style wars: \"they pretty much always attack with whatever they have\")";
     siege_parts: 15, 0, 15, "Hard, with war_siege: which parts run, as a sum: 1 the early pass on the running campaign's city, 2 the late pass for every plan war, 4 the raid on field units when no city qualifies, 8 keeping a failed campaign's army at the front";
     siege_home_radius: 2, 0, 8, "Hard, with war_siege: units within this many hexes of a home under real threat (more than half its strength) stay to defend it instead of besieging";
@@ -1012,7 +1011,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "india_diwan_commit", 1),
     (Faction::India, "india_diwan_defer_turn", 120),
     (Faction::India, "india_last_office_value", 1600),
-    (Faction::India, "india_office_savings", 1),
     (Faction::India, "industry_tech_bonus", 140),
     (Faction::India, "law_tech_bonus", 0),
     (Faction::India, "open_followup", 1),
@@ -2873,7 +2871,6 @@ mod tests {
             assert_eq!(d.currency_bias, 0);
             assert_eq!(d.india_diwan_commit, 0);
             assert_eq!(d.india_last_office_value, 0);
-            assert_eq!(d.india_office_savings, 0);
             assert_eq!(d.walls_near_enemy_bonus, 0);
             assert_eq!(d.settler_max_site_distance, 10);
             assert_eq!(d.campaign_contain_only, 1);
@@ -2887,7 +2884,6 @@ mod tests {
         assert_eq!(hd.currency_bias, 100);
         assert_eq!(hd.india_diwan_commit, 1);
         assert_eq!(hd.india_last_office_value, 1600);
-        assert_eq!(hd.india_office_savings, 1);
         assert_eq!(hd.army_hard_extra, 2);
         assert_eq!(hd.army_war_extra, 2);
         assert_eq!(hd.scribe_bias, 120);
