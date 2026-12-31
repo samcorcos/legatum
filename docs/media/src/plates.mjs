@@ -18,9 +18,9 @@ export async function drawPlates({ captions, end, size, dir }) {
   const [x, y] = [end.words[0] * page.width, end.words[1] * page.height];
   const css = `${face("Cormorant", `${fontDir("cormorant")}/cormorant-latin-600-normal.woff2`, 600)}${face("Cormorant", `${fontDir("cormorant")}/cormorant-latin-600-italic.woff2`, 600, "italic")}${face("Franklin", `${fontDir("libre-franklin")}/libre-franklin-latin-600-normal.woff2`, 600)}
 html,body{margin:0;background:transparent;width:100%;height:100%;overflow:hidden;color:#f6efdf}
-.cap{position:absolute;left:0;right:0;bottom:0;height:${tall ? 50 : 48}%;display:flex;justify-content:center;align-items:flex-end;padding-bottom:${tall ? 400 : 92}px;box-sizing:border-box;background:linear-gradient(0deg,rgba(14,11,7,.72),rgba(14,11,7,.5) 34%,rgba(14,11,7,0))}
+.cap{position:absolute;left:0;right:0;bottom:0;height:${tall ? 50 : 48}%;display:flex;justify-content:center;align-items:flex-end;padding-bottom:${tall ? 400 : 92}px;box-sizing:border-box;background:linear-gradient(0deg,rgba(14,11,7,.6),rgba(14,11,7,.38) 38%,rgba(14,11,7,0))}
 .cap span{font:600 ${tall ? 132 : 148}px/1 Cormorant;letter-spacing:-.005em;text-align:center;max-width:${tall ? 940 : 1640}px;text-wrap:balance;text-shadow:0 2px 6px rgba(14,11,7,.55),0 6px 44px rgba(14,11,7,.75)}
-.scrim{position:absolute;inset:0;background:radial-gradient(ellipse ${tall ? "90% 34%" : "46% 78%"} at ${x}px ${y}px,rgba(18,14,9,.8),rgba(18,14,9,.6) 50%,rgba(18,14,9,.12)),linear-gradient(0deg,rgba(18,14,9,.4),rgba(18,14,9,0) 30%)}
+.scrim{position:absolute;inset:0;background:radial-gradient(ellipse ${tall ? "90% 34%" : "46% 78%"} at ${x}px ${y}px,rgba(18,14,9,.62),rgba(18,14,9,.42) 50%,rgba(18,14,9,0)),linear-gradient(0deg,rgba(18,14,9,.25),rgba(18,14,9,0) 25%)}
 .mid{position:absolute;left:${x - 480}px;width:960px;text-align:center}
 .logo{top:${y - 225}px}.logo svg{width:${tall ? 820 : 860}px;display:block;margin:0 auto;filter:drop-shadow(0 3px 26px rgba(14,11,7,.7))}
 .tag{top:${y + 15}px;font:italic 600 76px/1.16 Cormorant;text-shadow:0 3px 26px rgba(14,11,7,.8)}
