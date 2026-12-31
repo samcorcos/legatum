@@ -1,9 +1,11 @@
 // Byzantium's Buy a city and the fall of Constantinople: the shared words (city panel, tile card, report).
 import { describe, expect, it } from 'vitest';
 import { decodeOrders } from './orderDecoding';
+import { unseated } from './capitalMark';
 import { buyChoice, capitalFallLine, cityBuyTileLines, priceLines, renameSeats, withBuy, withoutBuy } from './buyCity';
 import { contextFromViews, formatEvents } from './format';
 import { promisedGold } from './deals';
+import { eventIcon } from './reportIcons';
 import type { CityView, Event, PlayerView } from './types';
 
 const players = [
@@ -65,16 +67,40 @@ describe('the price on the tile card', () => {
 
 describe('the fall of Constantinople', () => {
   it('is public on the capital only', () => {
-    const fall = { byzantine_capitals: [{ player: 0, capital: 1 }] };
-    expect(capitalFallLine(view(1, fall), 1)).toBe('Take it and you take every Byzantine city.');
-    expect(capitalFallLine(view(0, fall), 1)).toBe('Lose this city and you lose every city.');
-    expect(capitalFallLine(view(-1, fall), 1)).toBe('Whoever takes it takes every Byzantine city.');
+    const fall = { byzantine_capitals: [{ player: 0, capital: 1, towns: 3, camps: true }] };
+    expect(capitalFallLine(view(1, fall), 1)).toBe('Take it and Byzantium falls: 3 other cities become barbarian camps and raid you.');
+    const one = { byzantine_capitals: [{ player: 0, capital: 1, towns: 1, camps: true }] };
+    expect(capitalFallLine(view(1, one), 1)).toBe('Take it and Byzantium falls: 1 other city becomes a barbarian camp and raids you.');
+    expect(capitalFallLine(view(1, { byzantine_capitals: [{ player: 0, capital: 1 }] }), 1)).toBe('Take it and Byzantium falls.');
+    // Cities you have not seen are only a bound: Byzantium may merely occupy them.
+    const say = (more: object, spared = false) => { const v = view(1, { byzantine_capitals: [{ player: 0, capital: 1, ...more }] }); if (spared) v.players = v.players.map((p) => (p.id === 1 ? { ...p, faction: 'Celts' } : p)); return capitalFallLine(v, 1); };
+    expect(say({ towns: 3, unseen: 2, camps: true })).toBe('Take it and Byzantium falls: 3 other cities become barbarian camps and raid you, and 2 you have not seen may too.');
+    expect(say({ unseen: 1, camps: true })).toBe('Take it and Byzantium falls: 1 city you have not seen may become a barbarian camp and raid you.');
+    expect(say({ unseen: 2, camps: true }, true)).toBe('Take it and Byzantium falls: 2 cities you have not seen may become barbarian camps.');
+    // With barbarians off nothing rises on the ruins.
+    expect(say({ towns: 2 })).toBe('Take it and Byzantium falls: 2 other cities are destroyed.');
+    expect(say({ towns: 1, unseen: 1 })).toBe('Take it and Byzantium falls: 1 other city is destroyed, and 1 you have not seen may be too.');
+    expect(say({ unseen: 1 })).toBe('Take it and Byzantium falls: 1 city you have not seen may be destroyed.');
+    // Barbarians never raid the Celts.
+    const celts = view(1, fall);
+    celts.players = celts.players.map((p) => (p.id === 1 ? { ...p, faction: 'Celts' } : p));
+    expect(capitalFallLine(celts, 1)).toBe('Take it and Byzantium falls: 3 other cities become barbarian camps.');
+    // A teammate's capital is yours to defend.
+    const ally = view(1, fall);
+    ally.players = ally.players.map((p) => (p.id === 0 ? { ...p, team: ally.team } : p));
+    expect(capitalFallLine(ally, 1)).toBe('Lose this city and Byzantium falls.');
+    expect(capitalFallLine(view(0, fall), 1)).toBe('Lose this city and your empire falls.');
+    expect(capitalFallLine(view(-1, fall), 1)).toBe('Whoever takes it ends Byzantium. Armies keep the cities they hold. The rest become barbarian camps.');
     expect(capitalFallLine(view(1, fall), 2)).toBeNull();
+    // Watching through one empire's eyes, it waits for that empire's contact; the whole map counts everyone as met (#4553).
+    const watched = (met: number[]) => unseated(view(1, { ...fall, diplomacy: { met, relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'] }));
+    expect(capitalFallLine(watched([]), 1)).toBeNull();
+    expect(capitalFallLine(watched([0]), 1)).toMatch(/^Whoever takes it ends Byzantium\./);
     // Not before you have met Byzantium: the line names it. Someone who only watches still reads it.
     const diplomacy = { met: [], relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'];
     expect(capitalFallLine(view(1, { ...fall, diplomacy }), 1)).toBeNull();
-    expect(capitalFallLine(view(0, { ...fall, diplomacy }), 1)).toBe('Lose this city and you lose every city.');
-    expect(capitalFallLine(view(-1, { ...fall, diplomacy }), 1)).toBe('Whoever takes it takes every Byzantine city.');
+    expect(capitalFallLine(view(0, { ...fall, diplomacy }), 1)).toBe('Lose this city and your empire falls.');
+    expect(capitalFallLine(view(-1, { ...fall, diplomacy }), 1)).toBe('Whoever takes it ends Byzantium. Armies keep the cities they hold. The rest become barbarian camps.');
   });
 });
 
@@ -89,14 +115,28 @@ describe('report lines', () => {
       .toEqual(['Byzantium bought Pylos from Sparta for 600 Gold']);
   });
   it('the fall', () => {
+    expect(lines(1, [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2], camps: true }]))
+      .toEqual(['You took Constantinople and Byzantium fell: 1 other city became a barbarian camp']);
+    // The towns' own ruin is on that line.
+    expect(lines(1, [
+      { type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2], camps: true },
+      { type: 'CityRazed', city: 2, from: 0, by: 255, at: { q: 1, r: 1 } },
+    ])).toEqual(['You took Constantinople and Byzantium fell: 1 other city became a barbarian camp']);
+  });
+  it('the fall with barbarians off, and the cities it settles', () => {
     expect(lines(1, [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }]))
-      .toEqual(['You took Constantinople and with it every city of Byzantium: 1 more city']);
+      .toEqual(['You took Constantinople and Byzantium fell: 1 other city was destroyed']);
+    const row = { city: 2, name: 'Nicaea', legal: 0, holder: 1, to: 1 };
+    const settled = { type: 'WarSettled' as const, ceded: [row], returned: [], forced: false, fallen: 0 };
+    expect(lines(1, [settled])).toEqual(['After Byzantium fell: Nicaea now belongs to you']);
+    expect(lines(0, [settled])).toEqual(['After your empire fell: Nicaea now belongs to Sparta']);
+    expect(eventIcon(settled)).toBe('emblem-captured');
   });
   it('the fall, read by someone who has not met Byzantium, never names it', () => {
-    const fall: Event[] = [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2] }];
+    const fall: Event[] = [{ type: 'CapitalFell', player: 0, captor: 1, capital: 1, cities: [2], camps: true }];
     const read = (met: number[]) => formatEvents(fall, contextFromViews(null, view(2, { diplomacy: { met, relations: [], proposals: [], actions: [] } as unknown as PlayerView['diplomacy'] })))[0];
-    expect(read([1]).text).toBe('Sparta took Constantinople and with it every city of an unknown empire: 1 more city');
-    expect(read([1]).details).toEqual(['Also taken: Nicaea.']);
-    expect(read([0, 1]).details).toEqual(['Also taken: Nicaea.', 'Taking a Byzantine capital takes every Byzantine city.']);
+    expect(read([1]).text).toBe('Sparta took Constantinople and an unknown empire fell: 1 other city became a barbarian camp');
+    expect(read([1]).details).toEqual(['Now barbarian camps: Nicaea.']);
+    expect(read([0, 1]).details).toEqual(['Now barbarian camps: Nicaea.', 'When Byzantium’s capital falls, armies keep the Byzantine cities they hold. The rest become barbarian camps.']);
   });
 });

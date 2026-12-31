@@ -584,6 +584,13 @@ describe('the turn report line', () => {
   });
 });
 
+it('an alarm on Byzantium’s capital says the empire falls with it', () => {
+  const { view, own } = setup();
+  expect(citiesUnderAttack(view, null)[0].stake).toBeUndefined();
+  const capital = { ...view, byzantine_capitals: [{ player: view.me, capital: own, towns: 2 }] };
+  expect(citiesUnderAttack(capital, null)[0].stake).toBe('Lose this city and your empire falls.');
+});
+
 describe('a threat before any hit lands (#1665)', () => {
   it('keeps the alarm on a full-health city an enemy can strike, and says what could happen, not what is happening', () => {
     const { view, own } = setup();

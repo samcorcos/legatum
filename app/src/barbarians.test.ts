@@ -78,7 +78,7 @@ it('reports camps, scouts, raids and clearing in the turn report', () => {
     tone: 'bad', weight: 2, text: expect.stringContaining('Kill it before it reaches its camp'),
   });
   expect(formatEvent({ type: 'BarbarianRaidLaunched', camp: 0, city: 1, owner: 0, direction: 'north-east' }, ctx)).toMatchObject({
-    at: { q: 2, r: 2 }, text: 'Barbarian raiders are gathering to raid Tithe Station from a camp to the north-east',
+    at: { q: 2, r: 2 }, text: 'Barbarians from a camp to the north-east are set to raid Tithe Station',
   });
   expect(formatEvent({ type: 'BarbarianCampCleared', camp: 0, at: { q: 6, r: 0 }, by: 0, unit: 7, gold: 50 }, ctx).text)
     .toBe('Your Spearman cleared a barbarian camp at this tile: +50 Gold');

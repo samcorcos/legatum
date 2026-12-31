@@ -71,9 +71,9 @@ test('ranged attack on a city at Peace asks to declare War; Esc and Return keep 
   await aimAtCity(page);
   const dialog = page.getByRole('dialog', { name: 'Declare War on Switzerland?' });
   await expect(dialog).toBeVisible();
-  await expect(dialog).toContainText('their Harmonia');
+  await expect(dialog).toContainText('Harmonia');
   await expect(dialog).toContainText('War starts now.');
-  await expect(dialog).toContainText('fires on their Harmonia this turn');
+  await expect(dialog).toContainText('fires on Harmonia this turn');
   await expect(dialog.getByRole('button', { name: 'Keep the Peace' })).toBeFocused();
   await expect(dialog.locator('.btn.primary')).toHaveAccessibleName('Declare War and attack');
   // Nothing looks accepted while the decision is open.

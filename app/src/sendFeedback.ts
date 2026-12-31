@@ -29,7 +29,7 @@ function browserName(nav: Pick<Navigator, 'userAgent' | 'maxTouchPoints'>): stri
 }
 
 /** The game's id in the uploaded games. An online game's own id is another one, which finds no record, so it is left out. */
-function gameId(client: State['client']): string | null {
+export function gameId(client: State['client']): string | null {
   if (client?.kind === 'remote' || !client?.archive) return null;
   try { return (JSON.parse(client.archive()) as { metadata: { game_id: string } }).metadata.game_id; } catch { return null; }
 }

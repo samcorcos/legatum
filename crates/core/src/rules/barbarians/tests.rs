@@ -606,6 +606,7 @@ fn raid_on(
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: 100,
+        foe: None,
         paused: 0,
     });
     s.barbarians = Some(barb);
@@ -687,6 +688,7 @@ fn raiders_loot_a_fallen_capital_and_leave_it_standing() {
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: 100,
+        foe: None,
         paused: 0,
     });
     let (after, _) = run(&t, &no_orders());
@@ -925,6 +927,7 @@ fn a_raider_does_not_choose_its_own_guard_as_a_prowl_destination() {
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: 100,
+        foe: None,
         paused: 0,
     });
     let sight = BitSet::new(s.map.tiles.len());
@@ -1189,13 +1192,14 @@ fn modern_camps_and_raids_spawn_the_selected_kinds() {
         to_spawn: 2,
         next_spawn_turn: s.turn,
         until_turn: s.turn + RAID_TURNS,
+        foe: None,
         paused: 0,
     });
-    muster(&mut s, &mut barb);
+    muster(&mut s, &mut barb, &mut Vec::new());
     let ranged = barb.camps[0].raiders[0];
     assert_eq!(s.units[&ranged].kind, UnitKind::RocketArtillery);
     s.turn += RAID_SPAWN_INTERVAL;
-    muster(&mut s, &mut barb);
+    muster(&mut s, &mut barb, &mut Vec::new());
     let melee = barb.camps[0].raiders[1];
     assert_eq!(s.units[&melee].kind, UnitKind::MechanisedInfantry);
 }
@@ -2013,6 +2017,219 @@ fn rome_frontier_spawns_two_on_opening_wave_and_refreshes_when_cap_full() {
     assert_eq!(near_after, 1);
 }
 
+/// A town of `population` at (5,5) scatters to `P0`, whose only city stands in the far corner.
+fn scattered(tech: Option<UnitKind>, population: i32) -> GameState {
+    let mut s = peaceful();
+    if let Some(kind) = tech {
+        let tech = data::design_stats(kind).requires.expect("unit unlock");
+        s.players[0].techs.insert(tech);
+    }
+    let town = city(&mut s, 1, hex(5, 5), population);
+    scatter_town(&mut s, town, PlayerId(0), &mut Vec::new());
+    s
+}
+
+/// One turn end for the camps, with nobody moving.
+fn camps_turn(s: &mut GameState) -> Vec<Event> {
+    let mut events = Vec::new();
+    let mut barb = s.barbarians.take().unwrap();
+    prune(s, &mut barb);
+    muster(s, &mut barb, &mut events);
+    s.barbarians = Some(barb);
+    s.turn += 1;
+    events
+}
+
+#[test]
+fn a_scattered_town_pays_for_raiders_of_the_day_by_its_population() {
+    for tech in [
+        None,
+        Some(UnitKind::Pikeman),
+        Some(UnitKind::Rifleman),
+        Some(UnitKind::TrenchInfantry),
+    ] {
+        for population in [1, 3, 6, 10] {
+            let mut s = scattered(tech, population);
+            let kind = tech.unwrap_or(UnitKind::Spearman);
+            let price = data::unit_stats(kind).cost;
+            let camp = &s.barbarians.as_ref().unwrap().camps[0];
+            assert_eq!(camp.plunder, population * price);
+            // The first of the raid's own three, and all that the plunder pays for up to the cap, with
+            // one ranged unit among them. The camp keeps the rest.
+            let paid = (population as usize).min(MAX_ARMY - 1);
+            camps_turn(&mut s);
+            let camp = &s.barbarians.as_ref().unwrap().camps[0];
+            assert_eq!(camp.raiders.len(), 1 + paid, "{kind:?} {population}");
+            assert_eq!(camp.plunder, (population - paid as i32) * price);
+            let melee = |id: &&UnitId| s.units[id].kind == kind;
+            assert_eq!(camp.raiders.iter().filter(melee).count(), paid);
+        }
+    }
+}
+
+/// The camp of a town of `population` that raids player 0, and the city it starts on.
+fn conquest(population: i32) -> (GameState, CityId) {
+    let s = scattered(None, population);
+    let home = s.cities_of(PlayerId(0)).next().unwrap().id;
+    (s, home)
+}
+
+fn first_camp(s: &mut GameState) -> &mut Camp {
+    &mut s.barbarians.as_mut().unwrap().camps[0]
+}
+
+fn launched(events: &[Event]) -> Vec<CityId> {
+    let city = |e: &Event| match e {
+        Event::BarbarianRaidLaunched { city, .. } => Some(*city),
+        _ => None,
+    };
+    events.iter().filter_map(city).collect()
+}
+
+#[test]
+fn a_scattered_camp_replaces_its_dead_and_its_raid_ends_with_its_army() {
+    let (mut s, home) = conquest(3);
+    let price = data::unit_stats(UnitKind::Spearman).cost;
+    first_camp(&mut s).plunder = 6 * price;
+    camps_turn(&mut s);
+    let camp = first_camp(&mut s);
+    assert_eq!((camp.raiders.len(), camp.plunder), (MAX_ARMY, price));
+    // A dead raider is replaced at the turn's end.
+    let dead = camp.raiders[0];
+    s.units.remove(&dead);
+    camps_turn(&mut s);
+    let camp = first_camp(&mut s);
+    assert_eq!((camp.raiders.len(), camp.plunder), (MAX_ARMY, 0));
+    assert_eq!(camp.raid.as_ref().unwrap().city, home);
+    // Nobody left, nobody still to come and nothing to pay with: the raid is over early.
+    camp.raid.as_mut().unwrap().to_spawn = 0;
+    let army = std::mem::take(&mut camp.raiders);
+    s.units.retain(|id, _| !army.contains(id));
+    let now = s.turn;
+    camps_turn(&mut s);
+    let camp = first_camp(&mut s);
+    assert!(camp.raid.is_none());
+    assert_eq!(camp.next_raid_turn, now + RAID_COOLDOWN);
+}
+
+/// A full army that never dies, one that pillages every turn, and one that always has a raider
+/// healing at the camp: none prolongs the raid, announces it again or starts another.
+#[test]
+fn plunder_never_prolongs_or_restarts_the_raid_on_the_conqueror() {
+    let price = data::unit_stats(UnitKind::Spearman).cost;
+    for (population, loot, hurt) in [(10, 0, false), (1, price, false), (3, price, true)] {
+        let (mut s, home) = conquest(population);
+        let founded = s.turn;
+        for _ in 0..600 {
+            let raider = first_camp(&mut s).raiders.first().copied();
+            if let Some(raider) = raider {
+                add_plunder(&mut s, raider, hex(5, 5), loot);
+                if hurt {
+                    s.units.get_mut(&raider).unwrap().hp = RETREAT_HP;
+                }
+            }
+            let now = s.turn;
+            assert!(launched(&camps_turn(&mut s)).is_empty(), "turn {now}");
+            let raid = first_camp(&mut s).raid.as_ref().map(|r| (r.city, r.foe));
+            let on = now < founded + SCATTER_RAID_TURNS;
+            assert_eq!(raid, on.then_some((home, Some(PlayerId(0)))), "turn {now}");
+        }
+        assert!(first_camp(&mut s).plunder >= price, "it still had money");
+    }
+}
+
+#[test]
+fn the_raid_on_the_conqueror_moves_to_its_next_city_and_never_to_the_new_owner() {
+    let (mut s, home) = conquest(3);
+    let second = city(&mut s, 0, hex(1, 1), 3);
+    let last = first_camp(&mut s).raid.as_ref().unwrap().until_turn;
+    camps_turn(&mut s);
+    s.cities.get_mut(&home).unwrap().owner = PlayerId(1);
+    // The raiders have no orders against the new owner's city, even before the camp looks again.
+    assert_eq!(first_camp(&mut s).raid.as_ref().unwrap().city, home);
+    let orders = |s: &GameState, raids: bool| {
+        let mut s = s.clone();
+        if !raids {
+            first_camp(&mut s).raid = None;
+        }
+        let plan = plan_turn(&mut s, &mut Vec::new());
+        let goto: Vec<Option<Hex>> = s.units.values().map(|u| u.goto).collect();
+        (plan.shots, plan.pillage, goto)
+    };
+    assert_eq!(orders(&s, true), orders(&s, false));
+    s.cities.get_mut(&home).unwrap().owner = PlayerId(0);
+    assert_ne!(orders(&s, true), orders(&s, false));
+    s.cities.get_mut(&home).unwrap().owner = PlayerId(1);
+    assert_eq!(launched(&camps_turn(&mut s)), [second]);
+    let raid = first_camp(&mut s).raid.clone().unwrap();
+    assert_eq!((raid.city, raid.until_turn), (second, last));
+    // A looted city is left alone, and with nowhere else to go the raid is over for good.
+    let until = s.turn + LOOT_RESPITE;
+    let barb = s.barbarians.as_mut().unwrap();
+    barb.looted.insert(second, until);
+    assert!(launched(&camps_turn(&mut s)).is_empty());
+    assert!(first_camp(&mut s).raid.is_none());
+    s.barbarians.as_mut().unwrap().looted.clear();
+    s.cities.get_mut(&home).unwrap().owner = PlayerId(0);
+    assert!(launched(&camps_turn(&mut s)).is_empty());
+    assert!(first_camp(&mut s).raid.is_none());
+}
+
+/// The last raider dies as the raided city changes hands, with nobody to come and no plunder: the
+/// raid is over, and no other city is told of one.
+#[test]
+fn a_spent_raid_ends_without_announcing_a_new_target() {
+    let (mut s, home) = conquest(1);
+    city(&mut s, 0, hex(1, 1), 3);
+    for _ in 0..6 {
+        camps_turn(&mut s);
+    }
+    let camp = first_camp(&mut s);
+    assert_eq!((camp.raid.as_ref().unwrap().to_spawn, camp.plunder), (0, 0));
+    let army = std::mem::take(&mut camp.raiders);
+    s.units.retain(|id, _| !army.contains(id));
+    s.cities.get_mut(&home).unwrap().owner = PlayerId(1);
+    assert!(launched(&camps_turn(&mut s)).is_empty());
+    assert!(first_camp(&mut s).raid.is_none());
+}
+
+/// Burning the conqueror's city or looting its capital doesn't end the raid on its empire.
+#[test]
+fn a_burnt_city_sends_the_raid_to_the_conquerors_next_one() {
+    let (mut s, home) = conquest(3);
+    let second = city(&mut s, 0, hex(1, 1), 3);
+    camps_turn(&mut s);
+    let raider = first_camp(&mut s).raiders[0];
+    burn_city(&mut s, home, raider, &mut Vec::new());
+    assert_eq!(launched(&camps_turn(&mut s)), [second]);
+}
+
+#[test]
+fn a_scattered_camp_never_raids_the_celts_and_its_plunder_dies_with_it() {
+    let mut s = peaceful();
+    s.players[0].faction = Faction::Celts;
+    let town = city(&mut s, 1, hex(5, 5), 9);
+    scatter_town(&mut s, town, PlayerId(0), &mut Vec::new());
+    assert!(camps_turn(&mut s).is_empty());
+    let camp = &s.barbarians.as_ref().unwrap().camps[0];
+    assert!(camp.raid.is_none());
+    // The usual reward for clearing it, whatever it still had to spend.
+    let mut s = scattered(None, 10);
+    s.units.clear();
+    unit(&mut s, 0, UnitKind::Spearman, hex(5, 5));
+    let gold = s.players[0].gold;
+    clear_camps(&mut s, &mut Vec::new());
+    assert!(s.barbarians.as_ref().unwrap().camps.is_empty());
+    assert_eq!(s.players[0].gold, gold + CAMP_CLEAR_GOLD);
+    // Barbarians off: no camp, so nothing to spend.
+    let mut s = peaceful();
+    s.setup.barbarians = false;
+    s.barbarians = None;
+    let town = city(&mut s, 1, hex(5, 5), 9);
+    scatter_town(&mut s, town, PlayerId(0), &mut Vec::new());
+    assert!(s.barbarians.is_none() && !s.cities.contains_key(&town));
+}
+
 /// What barbarian `id` chooses with a camp at (10, 2), seeing the whole map.
 fn choice(s: &GameState, id: UnitId) -> Act {
     choice_on(s, id, None, &all_seen(s))
@@ -2361,6 +2578,7 @@ fn a_killed_garrison_pays_and_so_does_an_attacker_who_dies_to_the_reply() {
         to_spawn: 0,
         next_spawn_turn: 0,
         until_turn: s.turn + 9,
+        foe: None,
         paused: 0,
     });
     let (next, _) = run(&s, &no_orders());

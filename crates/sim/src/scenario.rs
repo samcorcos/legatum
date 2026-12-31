@@ -357,30 +357,21 @@ pub fn play(
     if session.brain_kind(seat) == Some(BrainKind::Scripted) {
         let faction = session.state.player(seat).faction;
         let seed = legatum_wasm::session::brain_seed(session.state.setup.seed, seat);
-        let build_inner = || {
-            let mut b = match opts.params {
-                Some(params) => legatum_ai::ScriptedBrain::with_params(
-                    faction,
-                    seed,
-                    seat,
-                    AiDifficulty::Hard,
-                    params,
-                ),
-                None => legatum_ai::ScriptedBrain::with_difficulty(
-                    faction,
-                    seed,
-                    seat,
-                    AiDifficulty::Hard,
-                ),
-            };
-            if let Some(cfg) = opts.seat_search {
-                b = b.with_search(cfg);
+        let mut inner = match opts.params {
+            Some(params) => legatum_ai::ScriptedBrain::with_params(
+                faction,
+                seed,
+                seat,
+                AiDifficulty::Hard,
+                params,
+            ),
+            None => {
+                legatum_ai::ScriptedBrain::with_difficulty(faction, seed, seat, AiDifficulty::Hard)
             }
-            b
         };
-        let inner = build_inner();
-        let search_parity = opts.seat_search.is_some();
-        let trace_shadow = (search_parity && trace_slot.is_some()).then(|| Box::new(build_inner()));
+        if let Some(cfg) = opts.seat_search {
+            inner = inner.with_search(cfg);
+        }
         let told = opts.tell_objective.then(|| {
             crate::scenario_told::Told::from_card(
                 &file.objective.win,
@@ -397,8 +388,6 @@ pub fn play(
                 log: told_log.clone(),
                 seen: 0,
                 trace: trace_slot.clone(),
-                search_parity,
-                trace_shadow,
             }),
         );
     }
