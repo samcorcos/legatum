@@ -1925,21 +1925,25 @@ fn a_gust_leaves_a_road_alone_through_a_farm_just_found() {
         a[1].abs_diff(b[1])
     };
     for (known, (still, moves)) in [true, false].into_iter().zip(&films) {
-        let (mut road, mut crops, mut on) = (0, 0, 0);
+        let (mut road, mut edge, mut crops, mut on) = (0, 0, 0, 0);
         for (x, y, _) in still.enumerate_pixels() {
             let most = moves.iter().map(|m| apart(m, still, x, y)).max().unwrap();
-            // The road is where the same farm without one looks quite another.
-            if apart(still, &plain, x, y) > 24 {
+            // The bed brightens the field. The banks and dust darken it. In roaded()
+            // dust reaches 4.7 units past the bed, beyond clear_of()'s 2.5 still units.
+            // A little crop light there can round to one green step on Mesa.
+            let change = i16::from(still.get_pixel(x, y)[1]) - i16::from(plain.get_pixel(x, y)[1]);
+            if change > 24 {
                 (road, on) = (road.max(most), on + 1);
+            } else if change < -24 {
+                edge = edge.max(most);
             } else {
                 crops = crops.max(most);
             }
         }
-        println!("always known {known}: road {road} on {on} pixels, crops {crops}");
-        assert!(
-            on > 2000 && road == 0 && crops >= 8,
-            "{known}: {road} {on} {crops}"
-        );
+        let what =
+            format!("always known {known}: road {road} on {on} pixels, edge {edge}, crops {crops}");
+        println!("{what}");
+        assert!(on > 2000 && road == 0 && edge <= 1 && crops >= 8, "{what}");
     }
 }
 
