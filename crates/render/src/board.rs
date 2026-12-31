@@ -2617,26 +2617,8 @@ impl Board {
                 if visible {
                     eye[0].add(pack, &model.levels[level.min(last)], stand);
                 }
-                // The sun's picture knows nothing half there. An aircraft's shadow comes when half of it has. That of one who fell goes
-                // down into the ground, most of it as he begins to fade. A shadow shrinks but never pales: left whole, or lowered as he
-                // fades, what remains of a turret's lies as a hard dark patch on the hull that the land shows through.
-                let falls = stand.fades() && stand.tint[2] < 128;
-                let casts = !stand.fades() || falls || stand.tint[3] > 191;
-                if casts && sunlit(middle, radius) {
-                    let mut stand = stand;
-                    if falls {
-                        let gone = f32::from(254 - stand.tint[3]) / 127.;
-                        // A horse casts a long one, which goes a little slower.
-                        let pace = if stand.tint[2] & 3 == lean::RIDES {
-                            2
-                        } else {
-                            3
-                        };
-                        stand.at[2] -= (1. - (1. - gone).powi(pace)) * model.high * stand.scale;
-                    }
-                    if stand.fades() {
-                        stand.tint[3] = 255;
-                    }
+                // The shadow of what is half there pales with it (`half_there` in models.wgsl).
+                if sunlit(middle, radius) {
                     sun[0].add(pack, &model.levels[(level + 1).min(last)], stand);
                 }
                 visible
@@ -2839,7 +2821,8 @@ impl Board {
                 if visible && much > 0. {
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
-                        radius: base,
+                        // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
+                        radius: base * (1. + scale) / 2.,
                         up: (feet - land.under(x, y, rings::FEET * base)).max(0.),
                         color: [r, g, b, (255. * much).round() as u8],
                     });

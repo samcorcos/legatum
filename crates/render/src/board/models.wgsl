@@ -294,6 +294,16 @@ fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
 @vertex fn bending_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent(h,s),s),1.);
 }
+// The sun's picture knows nothing half there, so what fades leaves out more and more of its texels, in a fixed grain. A place reads
+// sixteen of them (`sun_on`), and finds a shadow that is as much paler.
+struct Paling {
+    @builtin(position) clip: vec4f,
+    @location(0) @interpolate(flat) shown: f32,
+}
+@vertex fn paling_sun(c: Corner, h: Hold, s: Stand) -> Paling {
+    return Paling(bending_sun(c,h,s),(s.tint.w*255.-128.)/127.);
+}
+@fragment fn half_there(v: Paling) { if v.shown <= dither(v.clip.xy) { discard; } }
 @vertex fn bending_simply_sun(c: Corner, h: Hold, s: Stand) -> @builtin(position) vec4f {
     return board.sun_view*vec4(rides(vec4(c.p,1.)*bent_simply(h,s),s),1.);
 }

@@ -36,5 +36,5 @@ for its wings beside a garrison.
 The renderer and the combat effects share the factors in
 `crates/render/unitScale.json`. The 2D map stays as it was.
 
-**Since 2026-12-31** a ring of light marks where the stone was, at the same radius (`31-3d-rings-of-light.md`). "Stone" above now means
-the inside of that ring.
+**Since 2026-12-31** no stone is drawn (`31-3d-rings-of-light.md`). "Stone" above still means the round place of that radius that a
+unit takes up.

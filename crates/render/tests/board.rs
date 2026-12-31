@@ -5128,8 +5128,13 @@ fn mineral_deposits_clear_wide_unit_bases_and_stay_visible() {
                     *img_deposits.get_pixel(u, v),
                     14,
                 ) {
+                    // Its shadow may fall there, which only darkens the ground.
+                    let [a, b] =
+                        [&img_plain, &img_deposits].map(|a| a.get_pixel(u, v).0.map(f32::from));
+                    let light = (b[0] + b[1] + b[2]) / (a[0] + a[1] + a[2]).max(1.);
+                    let shadow = light < 1. && (0..3).all(|k| (b[k] - light * a[k]).abs() < 14.);
                     if d < base_px - 2.0 {
-                        inside_base_diff += 1;
+                        inside_base_diff += usize::from(!shadow);
                     } else {
                         outside_diff += 1;
                     }

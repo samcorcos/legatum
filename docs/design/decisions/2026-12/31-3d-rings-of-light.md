@@ -9,11 +9,13 @@ pictures before and after, and approved the second version (issue #4521).
 
 - **The figure stands on the land itself**, or on the deck of a bridge. A boat lies in the water, and the foam follows its hull.
 - **A ring on the ground says whose it is.** One line in the owner's colour, a thin pale line inside it, a dark outer edge and a soft
-  glow. It is as wide as the stone was, so units take up the same room. The pale line and the dark edge keep it readable on sand,
-  snow, farmland and water. Brown on sand is the quietest.
+  glow. It is as wide as the stone was, or a little wider round the machines that were made larger (`31-3d-machine-sizes.md`), so
+  that a hull never hides the colour. The pale line and the dark edge keep it readable on sand, snow, farmland and water. Brown on
+  sand is the quietest.
 - **It is light, not a thing.** It follows the slopes, casts no shadow and takes none. It fades as its unit falls. It is never thinner
   than the screen can show, so it holds when zoomed out.
 - **A resting aircraft hovers over its ring** at the height its rod held it, where its flights begin and end. The rod is gone.
+- **The shadow of a unit that falls pales with it.** It used to sink into the ground, which only looked right while a stone hid it.
 - **The packs keep their stones.** The renderer leaves the stone and the rod out as it loads a pack (`rings.rs`), so every height in a
   pack and in the art scripts still counts from the foot of the stone.
 

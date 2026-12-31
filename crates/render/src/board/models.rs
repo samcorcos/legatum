@@ -300,6 +300,7 @@ pub struct Models {
     town: Option<RenderPipeline>,
     /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
     fading: Option<[RenderPipeline; 2]>,
+    paling: Option<RenderPipeline>,
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -439,6 +440,7 @@ impl Models {
             pipes: Default::default(),
             town: None,
             fading: None,
+            paling: None,
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -497,7 +499,7 @@ impl Models {
                 &self.layout,
             ],
             vertex,
-            fragment: (!sun).then_some(fragment),
+            fragment: Some(fragment).filter(|f| !f.is_empty()),
             buffers,
             strip: false,
         };
@@ -527,6 +529,10 @@ impl Models {
             let sun = sun_idx == 1;
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
+                    if sun && self.paling.is_none() {
+                        let built = self.build_pipe(d, "paling_sun", "half_there", Into::Sun, true);
+                        self.paling = Some(built);
+                    }
                     if !sun && self.fading.is_none() {
                         self.fading =
                             Some([Into::Depth, Into::Fading].map(|into| {
@@ -818,6 +824,11 @@ impl Models {
                     .expect("Models::prepare before draw")
             }
         });
+        if sun {
+            self.draw_those(pass, crowd, ground, true, |_, _| {
+                self.paling.as_ref().expect("Models::prepare before draw")
+            });
+        }
     }
 
     /// Those half there, once everything they may cover is drawn. Their depth goes first, so that only what is nearest shows:
