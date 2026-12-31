@@ -117,8 +117,8 @@ fn after_tour(mut v: PlayerView) -> PlayerView {
         .zip(&mut m.deeds)
     {
         if let Deed::Tour(n) = *deed {
-            progress.have = n;
-            progress.need = n;
+            progress.have = n + 1; // Three visits and the return home.
+            progress.need = n + 1;
             progress.done = true;
         }
     }
