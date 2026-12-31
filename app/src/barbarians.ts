@@ -29,7 +29,7 @@ export function campAt(view: PlayerView, hex: Hex) {
 
 /**
  * Core `rules::barbarians::knows_tech`: camps field a unit, and their guns fire over terrain (Steel), once at least half
- * the living empires know the technology. Counted from the public diffusion number (`TechOption::known_by`) plus your own.
+ * the living empires know the technology. Counted from the public technology count (`TechOption::known_by`) plus your own.
  */
 export function campsKnow(view: PlayerView, tech: TechId): boolean {
   const alive = view.players.filter((p) => p.alive);

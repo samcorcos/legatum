@@ -46,7 +46,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).toContainText('Library');
     await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).not.toContainText(/salvage/i);
     // Others know it, but no road joins them: no discount, and only how many know it.
-    await expect(research.getByTestId('tree-discount')).toHaveText('2 other empires know it. An open trade road to one would make this cheaper.');
+    await expect(research.getByTestId('tree-discount')).toHaveText('2 other empires know it. Meet one of them and open a trade road to make this cheaper.');
     await shot(page, size, '60-research-byzantium');
 
     // The Mongols never raise Walls (rules 57): Masonry's card lists only its Quarry bonus for them.
@@ -153,7 +153,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(research.locator('.tree-node')).toHaveCount(TECHS.length);
     await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
     await research.locator('.tree-node[data-tech="Writing"]').click();
-    await expect(research.getByTestId('tree-discount')).toHaveText('The Mongols know it: 10% cheaper. 1 more empire knows it. An open trade road to it would make this cheaper still.');
+    await expect(research.getByTestId('tree-discount')).toHaveText('The Mongols make this 10% cheaper. 1 more empire knows it: meet that empire and open a trade road to save more.');
     await shot(page, size, '89-research-trade-road-discount');
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
     // gate-allow: data.ts still says it

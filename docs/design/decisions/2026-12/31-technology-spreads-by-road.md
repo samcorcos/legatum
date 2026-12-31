@@ -16,7 +16,7 @@
 | Teammates and allies | Nothing without a road | "Connected by a trade network" |
 | Empires you have not met | Nothing, even if a road happens to join you | The price would tell you about an empire you don't know |
 | When a road opens or closes | Prices change from the next turn | The price you are shown is the price you pay |
-| What Research says | It names the empires that make the technology cheaper. For the others it gives only their number | The number was already public. Names would tell you which empire knows what |
+| What Research says | It names the empires that make the technology cheaper. For the others it gives only their number | The number was already public. Names would tell you which empire knows what. A technology you already have or skip shows no names and no discount, online too |
 | Size of the discount | Unchanged: 10% each, up to 50%, plus Education's 5% | He asked only for who counts |
 
 **What it does to prices.** Counted on 66 saved positions already in the repository, 19 of them from recorded human games. No new games were played, so this doesn't show how empires would play differently.
@@ -37,4 +37,4 @@
 
 **Open for the maintainer:** 20% for each joined empire instead of 10%, with the same 50% limit. That would give back part of the help and still need a road. It is not built.
 
-**Not changed:** the discount's size, and how AI empires build roads or make Peace. They read the new prices but don't yet value a road or a Peace for the technologies it would bring.
+**Not changed:** the discount's size, and how AI empires build roads or make Peace. They choose research by the new prices but don't yet value a road or a Peace for the technologies it would bring. The positions they imagine while looking ahead don't have the real prices: an older shortcut gives every rival the AI's own technologies there.

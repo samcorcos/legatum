@@ -736,7 +736,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each empire that knows it and is joined to you by an open trade road takes 10% off its cost, up to 50%. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 10% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
     },
     {
      "k": "dt",
@@ -1146,7 +1146,7 @@
     },
     {
      "k": "p",
-     "t": "Technologies spread along open trade roads too: one that an empire at the other end knows costs you less. Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
+     "t": "Technologies spread along open trade roads too: one costs you less if an empire you have met at the other end knows it. Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
     },
     {
      "k": "p",

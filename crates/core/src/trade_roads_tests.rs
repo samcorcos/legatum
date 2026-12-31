@@ -186,6 +186,45 @@ fn the_price_shown_is_the_price_charged() {
     assert_eq!(option(&after, P0).cost.total, listed() * 90 / 100);
 }
 
+/// The view an online guest is sent says nothing about roads or rivals through a technology the
+/// guest already has or skips: only the public count moves.
+#[test]
+fn a_known_or_skipped_technology_tells_a_guest_nothing_about_roads() {
+    let sent = |s: &GameState| serde_json::to_value(player_view(s, P0).research).unwrap();
+    let skipped = TechId::BronzeWorking;
+    let mut open = world();
+    relate(&mut open, P1, P2, RelationState::War);
+    open.player_mut(P0).faction = Faction::Egypt;
+    assert!(data::tech_skipped(
+        RuleExperiments::default(),
+        Faction::Egypt,
+        skipped
+    ));
+    open.player_mut(P1).techs.insert(skipped);
+    open.player_mut(P0).techs.remove(&skipped);
+    let block = |s: &GameState| {
+        let mut shut = s.clone();
+        let blocker = unit(&mut shut, 2, UnitKind::Spearman, hex(11, 5));
+        assert!(player_view(&shut, P0).units.iter().all(|u| u.id != blocker));
+        shut
+    };
+    // Still to research: the price tells that the road is shut.
+    assert_ne!(sent(&open), sent(&block(&open)));
+
+    open.player_mut(P0).techs.insert(TECH);
+    let before = sent(&open);
+    assert_eq!(before, sent(&block(&open)));
+    assert!(!before.to_string().contains("cheaper_from"));
+    for tech in [TECH, skipped] {
+        let view = player_view(&open, P0);
+        let option = view.research.catalog.iter().find(|o| o.tech == tech);
+        let option = option.unwrap();
+        let price = data::tech_stats(RuleExperiments::default(), tech).cost;
+        assert_eq!(option.cost.total, price);
+        assert!(option.known_by > 0);
+    }
+}
+
 /// A road shut by something out of sight changes the price, as it does a deal's deliveries, and
 /// nothing else the player sees says why.
 #[test]

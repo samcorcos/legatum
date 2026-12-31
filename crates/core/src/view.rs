@@ -1625,7 +1625,8 @@ pub struct TechOption {
     #[serde(default)]
     pub known_by: i32,
     /// The empires whose knowledge makes it cheaper: they know it, and an open trade road joins
-    /// them to this one (`economy::tech_teachers`). All of them are met.
+    /// them to this one (`economy::tech_teachers`). All of them are met. Empty for a technology this
+    /// player knows or skips, whose `cost` then takes no discount either.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cheaper_from: Vec<PlayerId>,
 }
@@ -3860,9 +3861,20 @@ fn build_player_view(
     } else {
         (public.trade_roads).get_or_init(|| crate::roads::TradeRoads::of(given))
     };
+    let skipped: Vec<TechId> =
+        crate::data::skipped_techs(state.setup.rule_experiments, player.faction).collect();
+    // A technology this player has or skips has no price to pay: naming who would make it cheaper
+    // would only tell what others learn and when a road closes. It keeps its undiscounted price.
+    let teachers_of = |tech: TechId| {
+        if player.techs.contains(&tech) || skipped.contains(&tech) {
+            Vec::new()
+        } else {
+            economy::tech_teachers(state, trade_roads, me, tech)
+        }
+    };
     let current_cost = again.or_else(|| {
         let t = player.researching?;
-        let teachers = economy::tech_teachers(state, trade_roads, me, t).len() as i32;
+        let teachers = teachers_of(t).len() as i32;
         Some(economy::tech_cost_total(
             state,
             me,
@@ -3873,7 +3885,7 @@ fn build_player_view(
         ))
     });
     let option = |tech: TechId| {
-        let cheaper_from = economy::tech_teachers(state, trade_roads, me, tech);
+        let cheaper_from = teachers_of(tech);
         let teachers = cheaper_from.len() as i32;
         let cost = if full {
             economy::tech_cost_from(state, me, tech, teachers)
@@ -3950,8 +3962,6 @@ fn build_player_view(
         }
     }
     let era = crate::eras::current_era(&player.techs);
-    let skipped: Vec<TechId> =
-        crate::data::skipped_techs(state.setup.rule_experiments, player.faction).collect();
     let era_techs = || crate::eras::era_techs(era).filter(|t| !skipped.contains(t));
     let available: Vec<TechOption> = catalog.iter().filter(|t| t.researchable).cloned().collect();
     let research = ResearchView {

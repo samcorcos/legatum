@@ -239,7 +239,7 @@ const EFFECT_WHY: [RegExp, string][] = [
   [/^Factories no longer need Coal$/, 'Fusion replaces Coal: a new Factory costs no Coal.'],
   [/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Fusion replaces fossil fuels: new Factories cost no Coal, and new Stock Exchanges and Research Labs cost no Oil.'],
   [/^Pastures \+1 Production$/, 'Every Pasture and Ranch you work adds 1 Production: no orders.'],
-  [/^Technologies from trade roads cost/, 'Takes another 5% off a technology known by an empire that an open trade road joins to you.'],
+  [/^Technologies from trade roads cost/, 'Takes another 5% off any technology a trade road already makes cheaper.'],
   [/^\+10% Science in cities with a University$/, 'A city with a {University} makes a tenth more Science, so your most learned cities gain the most.'],
   [/^Production Gold purchases cost/, 'Units, buildings and Walls upgrades cost a tenth less Gold to buy; tiles and buying a city are unchanged.'],
   [/^Ranged land units earn 1 more experience/, 'Each shot at a unit gives 1 more experience, so ranged land units reach their next level sooner (excludes aircraft).'],
