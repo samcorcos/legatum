@@ -32,9 +32,11 @@ const args=mac?['--enable-gpu','--use-angle=metal','--enable-unsafe-webgpu']:['-
 // Without this the chip's times are rounded to 0.1 ms.
 args.push('--enable-dawn-features=allow_unsafe_apis','--disable-dawn-features=timestamp_quantization');
 const browser=await chromium.launch({headless:!mac,args});
-const open_=arg('open','').split('/'), unwalled=text=>{
-  const own=JSON.parse(text), game=JSON.parse(own.game);
-  for(const c of Object.values(game.cities)) if(open_.includes(c.name)) c.buildings=c.buildings.filter(b=>!/^(Walls|Castle|StarFort)$/.test(b));
+// The game holds whole numbers too large for JavaScript (currentSave.mjs): they are passed on as they are written.
+const unwalled=text=>{
+  if(!arg('open')) return text;
+  const own=JSON.parse(text), game=JSON.parse(own.game,(_,v,c)=>typeof v==='number'&&!Number.isSafeInteger(v)?JSON.rawJSON(c.source):v);
+  for(const c of Object.values(game.cities)) if(arg('open').split('/').includes(c.name)) c.buildings=c.buildings.filter(b=>!/^(Walls|Castle|StarFort)$/.test(b));
   return JSON.stringify({...own,game:JSON.stringify(game)});
 };
 const rows=[], game=unwalled(currentSave(gunzipSync(read(`${app}/e2e/saves/${save}.current.legatum.gz`)).toString())), turn=JSON.parse(game).turn;
