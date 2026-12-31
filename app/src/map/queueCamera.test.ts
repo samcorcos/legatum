@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { buildCombatPlan, world } from './combatFx';
 import { createCameraDriver } from './camera';
+import { useWholeMap, wholeMapShown } from './wholeMap';
 import { followQueue, type QueueCameraHost } from './queueCamera';
 import * as tip from '../ui/Tip';
 import { visibleTilePoint } from '../celebrate/visibleTile';
@@ -63,6 +64,16 @@ it('glides to an off-screen loss when its beat starts, despite a jump the game m
   expect(cam.y).toBeCloseTo(fight.y, 0);
   // No tile card may open over the fight the camera went to show.
   expect(clearHover).toHaveBeenCalledTimes(1);
+  stop();
+});
+
+it('from the whole map, shows the fight at the zoom the player was playing at', () => {
+  const { plan, cam, stop } = resolve();
+  Object.assign(cam, plan.queue!.beats[0].center, { zoom: 0.2 });
+  wholeMapShown({ x: 0, y: 0, zoom: 1.2 }, 0.2);
+  vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
+  expect(cam.zoom).toBe(1.2);
+  expect(useWholeMap.getState()).toMatchObject({ on: false, home: null, zoom: null });
   stop();
 });
 
