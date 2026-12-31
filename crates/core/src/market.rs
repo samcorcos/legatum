@@ -586,15 +586,17 @@ fn settle_one(
         if filled > 0 {
             arriving.push((p, kind, filled as i32));
         }
-        let short = (filled < bid.want).then_some(if caps[i] > filled {
+        // Alone, it would have got more: other empires' buying is what cut this purchase.
+        let crowded = filled < bid.want && largest_purchase(kind, q, &[bid], supply) > filled;
+        // `caps` uses the average price of what was bought, and one more unit raises that. So a cap
+        // above `filled` means a lost draw only when others bought.
+        let short = (filled < bid.want).then_some(if crowded && caps[i] > filled {
             BuyShort::Shared
         } else if bid.gold < i64::from(max_gold) {
             BuyShort::Treasury
         } else {
             BuyShort::Limit
         });
-        // Named only when their buying is what cut this purchase.
-        let crowded = short.is_some() && largest_purchase(kind, q, &[bid], supply) > filled;
         events.push(Event::MarketBought {
             player: p,
             kind,
