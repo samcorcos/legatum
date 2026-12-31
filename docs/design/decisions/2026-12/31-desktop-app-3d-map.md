@@ -2,6 +2,7 @@
 
 **Decision.** The desktop app opens in the 3D map, as the website does, with the same Map view and Graphics quality settings. The
 renderer and all its models are packed in the app, so 3D needs no connection. When 3D can't start or stops, the app shows 2D and says so.
+On Linux that includes X11 desktops for now, and probably the Steam Deck's gaming mode (#4876).
 
 **Why.** The maintainer decided on 2026-12-31 that the 2D map becomes plain and fast, with far less detail. The app would then have had
 no detailed view. Issue #4844, part of #4798.

@@ -33,7 +33,8 @@ npx electron-builder --dir           # an unpacked app in release/; LEGATUM_DESK
 ```
 
 The play test checks that every model of the 3D map is in the app, and that the game opens in 3D on a computer with a graphics chip
-and in 2D on one without. `LEGATUM_EXPECT_3D=1` makes it fail unless 3D starts.
+and in 2D on one without. `LEGATUM_EXPECT_3D=1` makes it fail unless 3D starts. On Linux, 3D needs a Wayland desktop for now;
+on X11 the app shows the 2D map (issue 4876), and so it does under `xvfb-run`.
 
 `LEGATUM_WEB_ROOT` points the app at another build, and `LEGATUM_USER_DATA` keeps its saves in another folder.
 
