@@ -1447,9 +1447,16 @@ mod tests {
         let me = PlayerId(0);
         let mut unseen_turns = 0;
         let mut seen_moves = 0;
-        for kinds in [
-            [UnitKind::Spearman, UnitKind::Horseman, UnitKind::Spearman],
-            [UnitKind::Archer, UnitKind::Spearman, UnitKind::Horseman],
+        use UnitKind::{Archer, Horseman, Spearman};
+        // Two enemies of one empire and one of another, by column, and the last one's health.
+        // Sight ends at column 9.
+        for (kinds, cols, hp) in [
+            ([Spearman, Horseman, Spearman], [10, 12, 13], 100),
+            ([Archer, Spearman, Horseman], [10, 12, 13], 100),
+            // The nearest starts in sight.
+            ([Horseman, Spearman, Horseman], [9, 12, 13], 100),
+            // It can be blocked by its friend out of sight, who can kill the other unseen.
+            ([Spearman, Spearman, Spearman], [9, 10, 11], 5),
         ] {
             let mut s = war_game(
                 7,
@@ -1465,13 +1472,15 @@ mod tests {
             s.cities.get_mut(&fallen).unwrap().hp = 0;
             let own = unit(&mut s, 0, UnitKind::Spearman, hex(7, 8));
             let others = [
-                unit(&mut s, 1, kinds[0], hex(10, 8)),
-                unit(&mut s, 1, kinds[1], hex(12, 8)),
-                unit(&mut s, 2, kinds[2], hex(13, 8)),
+                unit(&mut s, 1, kinds[0], hex(cols[0], 8)),
+                unit(&mut s, 1, kinds[1], hex(cols[1], 8)),
+                unit(&mut s, 2, kinds[2], hex(cols[2], 8)),
             ];
+            s.units.get_mut(&others[2]).unwrap().hp = hp;
             update_explored(&mut s);
             let before = player_view(&s, me);
-            assert!(before.units.iter().all(|u| !others.contains(&u.id)));
+            let in_view = |id| before.units.iter().any(|u| u.id == id);
+            assert_eq!(others.map(in_view), cols.map(|c| c <= 9));
             let units = [own, others[0], others[1], others[2]];
             let mut quiet: HashMap<usize, (usize, String)> = HashMap::new();
             for code in 0..7usize.pow(4) {

@@ -1080,9 +1080,11 @@ pub(crate) mod test_support {
         id
     }
 
-    /// The shots and the movement of one turn, stopping before anyone heals: what a forecast of
-    /// the turn's fights is about.
-    pub fn resolve_fights(state: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> GameState {
+    /// The shots and the movement of one turn, before anyone heals.
+    fn fights(
+        state: &GameState,
+        orders: &BTreeMap<PlayerId, Vec<Order>>,
+    ) -> (GameState, Vec<Event>, units::UnitPlan) {
         let mut s = state.clone();
         let mut events = Vec::new();
         let turn_start: BTreeMap<UnitId, Hex> =
@@ -1100,7 +1102,12 @@ pub(crate) mod test_support {
             held,
             &mut events,
         );
-        s
+        (s, events, plan)
+    }
+
+    /// The turn's fights without its healing: what a forecast of them is about.
+    pub fn resolve_fights(state: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> GameState {
+        fights(state, orders).0
     }
 
     /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
@@ -1110,23 +1117,7 @@ pub(crate) mod test_support {
         state: &GameState,
         orders: &BTreeMap<PlayerId, Vec<Order>>,
     ) -> (GameState, Vec<Event>) {
-        let mut s = state.clone();
-        let mut events = Vec::new();
-        let turn_start: BTreeMap<UnitId, Hex> =
-            state.units.values().map(|u| (u.id, u.pos)).collect();
-        let orders = live_orders(&s, orders);
-        let plan = unit_phases_before_cities(&mut s, &orders, &mut events);
-        let mut sleeping_threats = units::sleeping_threats(&s);
-        let held = air::resolve_ranged_phase(&mut s, &orders, plan.ranged.clone(), &mut events);
-        movement::resolve_movement_with_paths(
-            &mut s,
-            &plan.automation_paths,
-            &plan.awaiting_war,
-            &mut sleeping_threats,
-            Some(&turn_start),
-            held,
-            &mut events,
-        );
+        let (mut s, mut events, plan) = fights(state, orders);
         occupation::return_unrelieved(&mut s, &mut events);
         let _ = units::found_city_candidates(&s, &plan.found, &mut events);
         units::leave_disbanded(&mut s, &plan.disband, &mut events);
