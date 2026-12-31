@@ -6,7 +6,7 @@ import { dealsOn, freeGold, promisedGold, promisedResources } from './deals';
 import { acceptedOrders, effectiveProduction, pendingRecursiveAi } from './orders';
 import { thousands } from './score';
 import { freeStock } from './stockpile';
-import type { Breakdown, MarketView, Order, OrderError, PlayerView, ProductionItem, Resource, SupplyKind } from './types';
+import type { Breakdown, MarketView, Order, OrderError, PlayerView, Resource, SupplyKind, UnitKind } from './types';
 import { allResearched } from './ui/eraResearch';
 import { pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
@@ -62,22 +62,21 @@ export interface BuyForecast {
 }
 export const isShort = (f: BuyForecast): boolean => f.filled < f.order.amount;
 
-/** Military units an empire keeps for nothing (core `data::FREE_MILITARY_UNITS`). */
-const FREE_UNITS = 2;
-
-/** What units bought, finished or disbanded this turn add to its upkeep (core `economy::upkeep_breakdown_with_military`). */
+/** What units bought, finished or disbanded this turn add to its upkeep. The engine prices both armies. */
 function newUpkeep(view: PlayerView, orders: readonly Order[]): number {
-  const cities = view.cities.filter((c) => c.owner === view.me && c.detail);
-  const rate = cities.flatMap((c) => c.detail!.options).find((o) => o.upkeep)?.upkeep?.rate ?? 1;
-  const pays = view.units.filter((u) => u.owner === view.me && u.military && u.kind !== 'Scout');
-  const joining = cities.reduce((n, c) => {
-    const option = (item: ProductionItem | null) => (item ? c.detail!.options.find((o) => sameItem(o.item, item)) : undefined);
-    const built = c.detail!.production_stall ? undefined : option(effectiveProduction(orders, c.id, c.detail!.producing));
-    return n + (built?.upkeep && built.turns === 1 ? 1 : 0) + orders.filter((o) => o.type === 'BuyItem' && o.city === c.id && option(o.item)?.upkeep).length;
-  }, 0);
-  const leaving = pays.filter((u) => orders.some((o) => o.type === 'DisbandUnit' && o.unit === u.id)).length;
-  const upkeep = (units: number) => rate * Math.max(0, units - FREE_UNITS);
-  return upkeep(pays.length + joining - leaving) - upkeep(pays.length);
+  const army = view.units.filter((u) => u.owner === view.me);
+  const joining = view.cities.filter((c) => c.owner === view.me && c.detail).flatMap((c) => {
+    const { options, producing, production_stall } = c.detail!;
+    const next = production_stall ? null : effectiveProduction(orders, c.id, producing);
+    const finishes = !!next && options.find((o) => sameItem(o.item, next))?.turns === 1;
+    return [...(finishes ? [next] : []), ...orders.flatMap((o) => (o.type === 'BuyItem' && o.city === c.id ? [o.item] : []))];
+  }).flatMap((item) => (item.kind === 'Unit' ? [item.unit] : []));
+  const staying = army.filter((u) => !orders.some((o) => o.type === 'DisbandUnit' && o.unit === u.id));
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const upkeep = (units: readonly UnitKind[]) => clientCall<{ gold_per_turn: number }>({}, {
+    m: 'market', ask: 'upkeep', faction, faction_rules_off: view.rule_experiments?.faction_rules_off ?? [], units,
+  })?.gold_per_turn ?? 0;
+  return upkeep([...staying.map((u) => u.kind), ...joining]) - upkeep(army.map((u) => u.kind));
 }
 
 /**
