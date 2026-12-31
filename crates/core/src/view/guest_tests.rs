@@ -6,6 +6,7 @@ use super::unmet_tests::{
 };
 use super::{PlayerPublic, PlayerView, player_view};
 use crate::diplomacy::RelationState;
+use crate::diplomacy::pact::PactView;
 use crate::event_visibility::{VisibleEvent, visible_events};
 use crate::limited_wars::Conquest;
 use crate::missions::{HELD_FROM, fixture};
@@ -55,12 +56,22 @@ fn positions() -> Vec<GameState> {
         at_war,
         coalition(28, &[1, 3], None),
         coalition(28, &[1, 3], Some(1)),
+        half_met_coalition(),
         in_sight_of(UNMET),
         taken_from(3),
         feared(3),
         quoted(true),
         hidden_station().1,
     ]
+}
+
+/// Seats 3 and 4 are in a coalition against seat 2. We have met seats 2 and 3, not seat 4.
+fn half_met_coalition() -> GameState {
+    let mut s = coalition(46, &[3, 4], None);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(2));
+    d.meet(TeamId(0), TeamId(3));
+    s
 }
 
 #[test]
@@ -197,6 +208,16 @@ fn a_brain_reads_the_same_from_what_a_guest_is_sent() {
             hide_unmet(&mut guest);
             // What only a guest is told about colours; no planner reads it.
             guest.players.iter_mut().for_each(|p| p.wears = None);
+            // Only a member's planner reads the coalition's strength, and nobody joins against a leader it has not met
+            // (`pact::check_pledge`). A guest is not sent it, since it tells how far away that leader is.
+            for v in [&mut full, &mut guest] {
+                let unmet = v.diplomacy.pact.as_ref().map(|p| v.unmet_team(p.target));
+                if unmet == Some(true) {
+                    let pact = v.diplomacy.pact.as_mut().unwrap();
+                    assert!(!pact.members.contains(&v.team));
+                    pact.strength = 0;
+                }
+            }
             assert_eq!(full, guest, "position {i}, declared {declared:?}");
         }
     }
@@ -403,6 +424,62 @@ fn only_the_race_leaders_wars_are_sent() {
     };
     assert_eq!(declare(2).blocked_reason, None);
     assert!(declare(4).blocked_reason.is_some());
+}
+
+/// The coalition strip adds up only the members we have met, and its tooltip counts the others (#4644, #4682).
+#[test]
+fn a_forming_coalition_sends_only_the_armies_of_empires_we_have_met() {
+    let s = half_met_coalition();
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    let pact = sent(&s, &[]).diplomacy.pact.clone().unwrap();
+    let part = |p: &PactView, t: u8| {
+        p.parts
+            .iter()
+            .find(|q| q.team == TeamId(t))
+            .unwrap()
+            .clone()
+    };
+    assert!(part(&full, 3).points > 0 && part(&full, 4).points > 0);
+    assert_eq!(part(&pact, 3), part(&full, 3));
+    assert_eq!(pact.strength, part(&full, 3).points);
+    assert_eq!(pact.target_strength, full.target_strength);
+    assert_eq!(pact.members, full.members);
+    let unknown = part(&pact, 4);
+    assert_eq!((unknown.army, unknown.points, unknown.reach), (0, 0, 0));
+    assert!(unknown.distance.is_none() && unknown.no_city.is_none() && !unknown.counted);
+
+    // A bigger hidden army changes nothing we are sent.
+    let mut grown = s.clone();
+    let home = grown
+        .units
+        .values()
+        .find(|u| u.owner == PlayerId(4))
+        .unwrap()
+        .pos;
+    crate::game::spawn_unit(&mut grown, PlayerId(4), crate::UnitKind::Spearman, home);
+    let real = player_view(&grown, ME).diplomacy.pact.clone().unwrap();
+    assert_ne!(real.strength, full.strength, "the leak it guards");
+    assert_eq!(sent(&grown, &[]).diplomacy.pact, Some(pact));
+}
+
+#[test]
+fn a_forming_coalition_does_not_say_how_strong_or_far_away_an_unmet_leader_is() {
+    let (near, mut far) = (coalition(28, &[1], None), coalition(33, &[1], None));
+    let home = far.units.values().find(|u| u.owner == UNMET).unwrap().pos;
+    crate::game::spawn_unit(&mut far, UNMET, crate::UnitKind::Spearman, home);
+    let full = |s: &GameState| player_view(s, ME).diplomacy.pact.clone().unwrap();
+    assert_ne!(
+        full(&near).strength,
+        full(&far).strength,
+        "the leak it guards"
+    );
+    assert_ne!(full(&near).target_strength, full(&far).target_strength);
+    let pact = sent(&near, &[]).diplomacy.pact.clone().unwrap();
+    assert_eq!(sent(&far, &[]).diplomacy.pact, Some(pact.clone()));
+    assert_eq!((pact.strength, pact.target_strength), (0, 0));
+    // The tooltip gives the whole army of a member we have met.
+    assert_eq!(pact.parts[0].army, full(&near).parts[0].army);
+    assert_eq!((pact.parts[0].reach, pact.parts[0].points), (0, 0));
 }
 
 /// Empires of one people wear different colours, also when one of them is not met.

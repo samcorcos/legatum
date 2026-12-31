@@ -17,6 +17,7 @@
 
 use super::unmet::{UNMET_PEOPLE, Unnamed, hide_handicap};
 use super::{PlayerPublic, PlayerView, TileView, UnitView};
+use crate::diplomacy::pact::PactPart;
 use crate::diplomacy::{Relation, RelationState};
 use crate::event_visibility::{SpatialEvent, VisibleEvent};
 use crate::experiments::FactionRule;
@@ -275,13 +276,37 @@ pub fn hide_unmet_for_guest(view: &mut PlayerView, declared: &[TeamId]) {
     };
     d.units_inside.retain(|u| !refused(&u.order));
     if let Some(p) = &mut d.pact {
-        // The screens show the coalition's army figures only between its first member and its launch
-        // (`app/src/rivalWin.ts::pactLine`), and they tell how far away the target is.
+        // The screens show the coalition's army figures only between its first member and its launch, and then only of
+        // the empires this seat has met (`app/src/rivalWin.ts::pactUnknownArmies`, `pactBreakdown`).
         let shown = !p.members.is_empty() && p.launched.is_none();
-        if !shown && (is_hidden(p.target) || p.members.iter().any(|m| is_hidden(*m))) {
+        let no_leader = is_hidden(p.target);
+        if !shown && (no_leader || p.members.iter().any(|m| is_hidden(*m))) {
+            p.parts.clear();
             p.strength = 0;
             p.target_strength = 0;
-            p.parts.clear();
+        }
+        for part in &mut p.parts {
+            let stranger = is_hidden(part.team);
+            if stranger {
+                p.strength -= part.points;
+            }
+            // The tooltip still counts the members not met. How much of an army reaches a leader not met tells how far
+            // away it is, so only the army itself is left.
+            if stranger || no_leader {
+                *part = PactPart {
+                    team: part.team,
+                    army: if stranger { 0 } else { part.army },
+                    distance: None,
+                    reach: 0,
+                    no_city: None,
+                    counted: false,
+                    points: 0,
+                };
+            }
+        }
+        if no_leader {
+            p.strength = 0;
+            p.target_strength = 0;
         }
     }
     // An offer or a War says how many unknown empires it brings in, not which. Only the target of a call to arms keeps its

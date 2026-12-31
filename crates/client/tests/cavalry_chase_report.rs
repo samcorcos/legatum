@@ -366,3 +366,66 @@ fn a_blocked_pursuer_does_not_reveal_a_hidden_death() {
         assert_eq!(alive.report, dead.report);
     }
 }
+
+fn escaping_horse(hp: i32, witnessed: bool) -> (Seen, UnitId, UnitId) {
+    let mut s = field();
+    let spear = spawn_unit(&mut s, 0, UnitKind::Spearman, hex(4, 5));
+    let horse = spawn_unit(&mut s, 1, UnitKind::Horseman, hex(6, 5));
+    s.units.get_mut(&horse).unwrap().hp = hp;
+    let killer = spawn_unit(&mut s, 2, UnitKind::Horseman, hex(11, 5));
+    if witnessed {
+        spawn_unit(&mut s, 0, UnitKind::Scout, hex(8, 3));
+    }
+    let orders = BTreeMap::from([
+        (
+            ME,
+            vec![Order::MoveUnit {
+                unit: spear,
+                to: hex(6, 5),
+            }],
+        ),
+        (PlayerId(1), vec![walk(horse, &[hex(7, 5), hex(8, 5)])]),
+        (
+            PlayerId(2),
+            vec![walk(killer, &[hex(10, 5), hex(9, 5), hex(8, 5)])],
+        ),
+    ]);
+    (play(s, &orders), spear, horse)
+}
+
+#[test]
+fn an_escaping_horse_can_die_unseen() {
+    let (alive, spear, horse) = escaping_horse(100, false);
+    let (dead, ..) = escaping_horse(1, false);
+    assert_eq!(alive.after.units[&horse].pos, hex(8, 5));
+    assert!(alive.after.units[&horse].hp < 100);
+    assert!(!dead.after.units.contains_key(&horse));
+    let (a, d) = (&alive.after.units[&spear], &dead.after.units[&spear]);
+    assert_eq!(a.pos, hex(5, 5));
+    assert!(!a.needs_orders);
+    assert_eq!((a.pos, a.needs_orders), (d.pos, d.needs_orders));
+    assert_eq!(alive.events, dead.events);
+    assert_eq!(alive.report, dead.report);
+    assert!(
+        alive
+            .report
+            .iter()
+            .any(|line| line.contains("your Spearman lost sight of it")),
+        "{:?}",
+        alive.report
+    );
+}
+
+#[test]
+fn a_witnessed_horse_death_is_not_an_escape() {
+    let (dead, _, horse) = escaping_horse(1, true);
+    assert!(!dead.after.units.contains_key(&horse));
+    assert!(dead.events.contains("UnitDestroyed"));
+    assert!(!dead.events.contains("AttackPursuit"));
+    assert!(
+        !dead
+            .report
+            .iter()
+            .any(|line| line.contains("rode away") || line.contains("lost sight"))
+    );
+}
