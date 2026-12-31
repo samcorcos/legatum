@@ -1979,16 +1979,11 @@ impl PlayerView {
             s.team != self.team
                 && s.team != partner
                 && (self.teams_at_war(self.team, s.team) || self.teams_at_war(partner, s.team))
-                && self.near_victory(s)
+                && (self.players.iter()).any(|p| p.alive && s.members.contains(&p.id))
+                && (s.victory_hold.is_some()
+                    || s.vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= s.target)
         });
         known || self.diplomacy.upkeep_waivers.contains(&(partner, None))
-    }
-
-    /// Whether the team of `s` is close to winning: `scoring::near_victory` from public information.
-    pub fn near_victory(&self, s: &TeamStanding) -> bool {
-        (self.players.iter()).any(|p| p.alive && s.members.contains(&p.id))
-            && (s.victory_hold.is_some()
-                || s.vp.saturating_add(crate::scoring::NEAR_VICTORY_VP) >= s.target)
     }
 
     #[inline(always)]

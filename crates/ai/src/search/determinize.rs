@@ -43,9 +43,6 @@ const STREAM: u64 = 0x5EA4_C401;
 /// RNG stream for the peoples of empires we have not met.
 const PEOPLES_STREAM: u64 = 0x5EA4_C402;
 
-/// RNG stream for the wars with empires we have not met.
-const WARS_STREAM: u64 = 0x5EA4_C403;
-
 /// Stands for the city of a lost mission when the view does not say which it was. No city has it.
 const UNKNOWN_CITY: CityId = CityId(u32::MAX);
 
@@ -53,36 +50,6 @@ const UNKNOWN_CITY: CityId = CityId(u32::MAX);
 pub struct Prior {
     pub map: Map,
     pub starts: Vec<Hex>,
-}
-
-/// `view` with a War for each empire that fights one close to winning that we have not met
-/// (`DiplomacyView::upkeep_waivers`): we know there is one, not which, so each sample draws it. Without the War the
-/// sampled game would charge for an Alliance that is free. `None` when there is nothing to draw.
-fn with_drawn_wars(view: &PlayerView, seed: u64) -> Option<PlayerView> {
-    let waivers = view.diplomacy.upkeep_waivers.iter();
-    let fighting: Vec<TeamId> = (waivers.filter(|(_, enemy)| enemy.is_none()))
-        .map(|(team, _)| *team)
-        .collect();
-    let leaders: Vec<TeamId> = (view.standings.iter())
-        .filter(|s| view.unmet_team(s.team) && view.near_victory(s))
-        .map(|s| s.team)
-        .collect();
-    if fighting.is_empty() || leaders.is_empty() {
-        return None;
-    }
-    let mut rng = Rng::derive(seed, &[WARS_STREAM, view.turn as u64, view.me.0 as u64]);
-    let mut view = view.clone();
-    for team in fighting {
-        let enemy = leaders[rng.range(0, leaders.len() as i64 - 1) as usize];
-        let relations = &mut view.diplomacy.relations;
-        if let Some(r) = relations.iter_mut().find(|r| r.between(team, enemy)) {
-            r.state = RelationState::War;
-            // When it began and who declared it are unknown: now, and both.
-            r.effective_turn = view.turn;
-            r.declarers = vec![r.a, r.b];
-        }
-    }
-    Some(view)
 }
 
 /// What the Wars have cost, rebuilt from what the seat is told.
@@ -236,8 +203,6 @@ pub(crate) fn determinize_with(
     forward_percent: i32,
     top_threat: Option<PlayerId>,
 ) -> GameState {
-    let drawn = with_drawn_wars(view, seed);
-    let view = drawn.as_ref().unwrap_or(view);
     let setup = setup_for(view, seed);
     let mut rng = Rng::derive(seed, &[STREAM, view.turn as u64, view.me.0 as u64]);
     let me = view.me;

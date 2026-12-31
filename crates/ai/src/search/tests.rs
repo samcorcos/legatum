@@ -1467,52 +1467,109 @@ fn an_unmet_empire_is_drawn_not_known() {
     assert!(drawn.len() > 10, "each sample draws its own peoples");
 }
 
-/// Our friend fights an empire close to winning that we have not met, so an Alliance is free (#4775). The AI prices it
-/// at nothing, and so does every game it samples: each draws which of the two leaders the friend fights.
+/// Our friend fights an empire close to winning that we have not met, so its Alliance is free (#4775). Search takes
+/// one it could not pay for, though the games it samples have no such War and charge for the Alliance.
 #[test]
-fn an_alliance_an_unmet_leader_makes_free_costs_nothing_in_the_view_and_the_samples() {
-    use legatum_core::diplomacy::{RelationState, TreatyKind, upkeep_waived_by};
-    use legatum_core::{Faction, TeamId};
-    let mut setup = GameSetup::standard(7, [Faction::Athens, Faction::Rome]);
-    setup.players.truncate(4);
-    for (i, p) in setup.players.iter_mut().enumerate() {
-        p.team = TeamId(i as u8);
-    }
-    let mut state = legatum_core::new_game(&setup);
+fn search_takes_an_alliance_that_an_unmet_leader_makes_free() {
+    use legatum_core::diplomacy::{
+        PeaceProposal, ProposalId, RelationState, TreatyKind, upkeep_waived_by,
+    };
+    use legatum_core::{Hex, Order, TeamId, UnitKind};
     let (me, us, friend) = (PlayerId(0), TeamId(0), TeamId(1));
+    let mut setup = GameSetup::all_ai(44);
+    (setup.width, setup.height) = (28, 20);
+    setup.players.truncate(4);
+    let map = legatum_core::state::Map::new(28, 20, legatum_core::Terrain::Grassland);
+    let mut state = legatum_core::game::blank_game(&setup, map);
+    for (p, x, y) in [(0, 4, 6), (1, 10, 6), (2, 4, 15), (3, 24, 15)] {
+        let at = Hex::from_offset(x, y);
+        let settler =
+            legatum_core::game::spawn_unit(&mut state, PlayerId(p), UnitKind::Settler, at);
+        legatum_core::rules::cities::found_city(&mut state, settler, &mut vec![]).unwrap();
+    }
+    state.turn = 50;
+    // Each Spearman beyond two costs 1 Gold a turn: we earn nothing, and cannot pay for 20 turns of an Alliance.
+    while legatum_core::economy::player_income(&state, me).gold.total > 0 {
+        let at = Hex::from_offset(4, 6);
+        legatum_core::game::spawn_unit(&mut state, me, UnitKind::Spearman, at);
+    }
+    state.player_mut(me).gold = 5;
+    legatum_core::visibility::update_explored(&mut state);
     let d = state.diplomacy.as_mut().unwrap();
     d.contacts = Some(Default::default());
     d.meet(us, friend);
+    d.meet(us, TeamId(2));
+    d.meet(friend, TeamId(2));
+    d.meet(friend, TeamId(3));
     for r in &mut d.relations {
-        r.state = if r.between(friend, TeamId(3)) {
+        // The shared enemy makes the Alliance worth having.
+        r.state = if r.between(us, TeamId(2)) || !r.between(us, r.b) && r.a == friend {
             RelationState::War
         } else {
             RelationState::Peace
         };
+        r.effective_turn = 10;
     }
-    for leader in [2, 3] {
-        state.vp_holds.insert(TeamId(leader), 1);
-    }
-    let price = |s: &GameState| {
-        let v = legatum_core::ai_view(s, me);
-        crate::diplomacy::treaty_cost(&v, TreatyKind::Alliance, friend)
-    };
-    assert_eq!((price(&state).penalty, price(&state).affordable), (0, true));
-    let view = legatum_core::ai_view(&state, me);
-    let prior = prior_map(&view, 1);
-    let drawn: std::collections::BTreeSet<_> = (0..20)
-        .map(|seed| upkeep_waived_by(&determinize(&view, &prior, seed), us, friend))
-        .collect();
-    assert_eq!(drawn, [Some(TeamId(2)), Some(TeamId(3))].into());
+    let version = (d.relations.iter()).find(|r| r.between(us, friend));
+    let relation_version = version.unwrap().version;
+    d.proposals.push(PeaceProposal {
+        settlement: None,
+        explanation: None,
+        id: ProposalId(700),
+        kind: TreatyKind::Alliance,
+        from: friend,
+        to: us,
+        proposer: PlayerId(1),
+        created_turn: 49,
+        respond_by: 52,
+        relation_version,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![],
+        consents: vec![friend],
+        needs: vec![],
+        required_teams: vec![],
+    });
+    let mut ordinary = state.clone();
+    state.vp_holds.insert(TeamId(3), 1);
+    ordinary.vp_holds.clear();
 
-    let d = state.diplomacy.as_mut().unwrap();
-    for r in &mut d.relations {
-        r.state = RelationState::Peace;
-    }
-    assert!(price(&state).penalty > 0, "the War is over");
+    let answer = |s: &GameState, config: Option<SearchConfig>| {
+        let view = legatum_core::ai_view(s, me);
+        let faction = s.player(me).faction;
+        let mut brain = ScriptedBrain::with_difficulty(faction, 1, me, AiDifficulty::Normal);
+        let orders = match config {
+            Some(config) => SearchBrain::new(brain, config).orders(&view),
+            None => brain.orders(&view),
+        };
+        orders.iter().find_map(|o| match *o {
+            Order::RespondToProposal { accept, .. } => Some(accept),
+            _ => None,
+        })
+    };
     let view = legatum_core::ai_view(&state, me);
-    let sampled = determinize(&view, &prior, 1);
-    assert_eq!(upkeep_waived_by(&sampled, us, friend), None);
+    let cost = crate::diplomacy::treaty_cost(&view, TreatyKind::Alliance, friend);
+    assert_eq!((cost.penalty, cost.affordable), (0, true));
+    let paid = legatum_core::ai_view(&ordinary, me);
+    assert!(!crate::diplomacy::treaty_cost(&paid, TreatyKind::Alliance, friend).affordable);
+    let sampled = determinize(&view, &prior_map(&view, 1), 1);
+    assert_eq!(
+        upkeep_waived_by(&sampled, us, friend),
+        None,
+        "no invented War"
+    );
+
+    let configs = [
+        None,
+        Some(SearchConfig::fast_normal()),
+        Some(SearchConfig::live_normal()),
+        Some(SearchConfig::in_app(4)),
+    ];
+    for config in configs {
+        assert_eq!(answer(&state, config), Some(true), "free: {config:?}");
+        assert_ne!(answer(&ordinary, config), Some(true), "{config:?}");
+    }
 }
 
 #[test]

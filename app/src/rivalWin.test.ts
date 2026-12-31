@@ -132,6 +132,12 @@ describe('rivalWin', () => {
     const unnamed: PlayerView = { ...view, diplomacy: { ...view.diplomacy, upkeep_waivers: [[2, null], [3, null]] } };
     expect(allianceCost(offer, unnamed)).toBe('60 Gold now and 3 Gold a turn (none for now: one of you is at War with an unknown empire)');
     expect(waiverNote(unnamed, [{ team: 2, action: free }])).toBe('No upkeep for now: one of you is at War with an unknown empire. Later, the Alliance costs 3 Gold a turn.');
+    // Two unnamed enemies may be two empires: no line for both, and each offer says its own.
+    const apart = [2, 3].map((team) => ({ team, action: { ...free, order: { type: 'ProposeTreaty' as const, to: team, kind: 'Alliance' as const } } }));
+    expect(waiverNote(unnamed, apart)).toBeNull();
+    const each = allianceOfferLines({ ...unnamed, diplomacy: { ...unnamed.diplomacy, actions: apart.map((o) => o.action) } }, [2, 3]);
+    expect(each.waiver).toBeNull();
+    expect(each.offers.map((o) => o.cost)).toEqual([2, 3].map(() => '3 Gold a turn (none for now: one of you is at War with an unknown empire)'));
     // No waiver, or only some offers waived: no note, and each offer keeps its own price.
     expect(waiverNote(view, [{ team: 2, action: free }])).toBeNull();
     expect(waiverNote(waived(2), [{ team: 2, action: free }, { team: 3, action: free }])).toBeNull();

@@ -1828,6 +1828,7 @@ pub struct DiplomacyView {
     pub betrayals: Vec<Betrayal>,
     /// The known teams an Alliance with this one would cost no upkeep this turn, each with the team close
     /// to winning that waives it (`upkeep_waived_by`), or `None` when this team has not met that one (#4775).
+    /// `None` is listed only where the screens show this empire the price: it says that the partner is at War.
     /// `DiplomaticAction::upkeep` stays the ordinary price.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub upkeep_waivers: Vec<(TeamId, Option<TeamId>)>,
@@ -2259,7 +2260,21 @@ pub(crate) fn view_detail_with_public(
                 blocked_reason,
             }
         })
-        .collect();
+        .collect::<Vec<DiplomaticAction>>();
+    // Where the screens state what an Alliance with `t` costs: it is signed, an offer of one is on the table, or
+    // one can be offered now. An empire without Gold is shown no price.
+    let shows_price = |t: TeamId| {
+        !crate::data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            state.player(me).faction,
+        ) && (d.relation(team, t).is_some_and(|r| r.security.is_some())
+            || (proposals.iter())
+                .any(|p| p.kind == TreatyKind::Alliance && (p.from == t || p.to == t))
+            || actions.iter().any(|a| {
+                a.blocked_reason.is_none()
+                    && signed_treaty(d, team, &a.order) == Some((TreatyKind::Alliance, t))
+            }))
+    };
     let close_to_winning = match public {
         Some(facts) => facts.near_victory_teams.clone(),
         None => near_victory_teams(state),
@@ -2274,7 +2289,9 @@ pub(crate) fn view_detail_with_public(
             });
             // Name one the team knows if there is one, so the order of the seats says nothing of the others.
             let named = enemies.clone().find(|&n| d.knows(team, n));
-            enemies.next().map(|_| (t, named))
+            enemies.next()?;
+            // A War with an empire not met is known only from the price it waives.
+            (named.is_some() || shows_price(t)).then_some((t, named))
         })
         .collect();
     let spare_supply = state
