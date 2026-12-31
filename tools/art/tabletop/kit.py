@@ -141,14 +141,41 @@ def unit(v):
 class Work:
     """The faces of one model: (outline, normals, paint, grain, tint, fine)."""
 
-    def __init__(self, seed):
+    def __init__(self, seed, close=False):
         self.faces, self.luck = [], np.random.default_rng(seed)
+        # Built for a narrow place: what is `loose` is left out.
+        self.close = close
         # The share of the land's own colour at the corners of a face, by its number.
         self.turf = {}
         # Living things made from a source model. They are gone once the work is pillaged.
         self.herd = []
         # How each part moves, and which part the corners of a face go with, by its number. 0 stands still.
         self.moves, self.part, self.over = [], {}, set()
+
+    @contextmanager
+    def loose(self):
+        """What is built in here a work can do without, where roads and rivers leave it little room."""
+        faces, herd, moves = len(self.faces), len(self.herd), len(self.moves)
+        yield
+        if self.close:
+            del self.faces[faces:], self.herd[herd:], self.moves[moves:]
+            for kept in (self.part, self.turf):
+                for k in [k for k in kept if k >= faces]:
+                    del kept[k]
+            self.over = {k for k in self.over if k < faces}
+
+    def resize(self, size, to):
+        """All of it at another size about the hex's middle, then set down farther on."""
+        to = np.array([*to, 0.])
+        self.faces = [(on * size + to, *rest) for on, *rest in self.faces]
+        self.herd = [(coat, [(p * size + to, *rest) for p, *rest in levels]) for coat, levels in self.herd]
+
+        def resized(move):
+            def there(t):
+                m = move(t)
+                return np.c_[m[:, :3], size * m[:, 3] + to - m[:, :3] @ to]
+            return there
+        self.moves = [resized(m) for m in self.moves]
 
     @contextmanager
     def moving(self, move, where=lambda p: True, over=False):
@@ -517,6 +544,7 @@ def bake(works, width, height):
             levels.append(dict(pos=pos, normal=normal, open=np.concatenate(opens), uv=np.concatenate(uvs).clip(0, 1), tris=np.array(tris)))
             if np.any(extra):
                 levels[-1]['extra'] = np.array(extra)
-        # A light level is worth its room only where it leaves out a tenth of the triangles.
-        out[name] = levels if len(levels[1]['tris']) < .9 * len(levels[0]['tris']) else levels[:1]
+        # A light level is worth its room only where it leaves out a quarter of the triangles. A close layout is light as it is.
+        light = len(levels[1]['tris']) < .75 * len(levels[0]['tris']) and not works[name].close
+        out[name] = levels if light else levels[:1]
     return out, Image.fromarray((sheet.clip(0, 1) ** (1 / 2.2) * 255).round().astype(np.uint8))

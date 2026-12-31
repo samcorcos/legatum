@@ -85,12 +85,28 @@ fn industry_tree() -> Value {
                 .map(|value| (format!("{resource:?}"), value))
         })
         .collect::<BTreeMap<_, _>>();
+    let no_techs = Default::default();
+    let building_costs = BuildingKind::ALL
+        .into_iter()
+        .map(|building| {
+            let item = legatum_core::ProductionItem::Building { building };
+            let costs = legatum_core::industry::item_costs(industry, &no_techs, item);
+            (format!("{building:?}"), costs)
+        })
+        .filter(|(_, costs)| !costs.is_empty())
+        .collect::<BTreeMap<_, _>>();
     json!({
-        "unitNeeds": ui_units()
-            .map(|unit| (format!("{unit:?}"), legatum_core::industry::unit_supply_kinds(industry, unit)))
+        "unitCosts": ui_units()
+            .map(|unit| (format!("{unit:?}"), legatum_core::industry::unit_costs(industry, unit)))
             .collect::<BTreeMap<_, _>>(),
+        "buildingCosts": building_costs,
+        "siegeCost": legatum_core::industry::siege_cost(industry),
+        "steelPerForge": legatum_core::industry::STEEL_PER_FORGE,
+        "machinesPerFactory": legatum_core::industry::MACHINES_PER_FACTORY,
         "munitionsPerWorks": legatum_core::industry::MUNITIONS_PER_WORKS,
         "microchipsPerFab": legatum_core::industry::MICROCHIPS_PER_FAB,
+        "nuclearFissionMicrochips": legatum_core::industry::NUCLEAR_FISSION_MICROCHIPS,
+        "recursiveAiMicrochips": legatum_core::recursive_ai::COST.amount,
         "techsLeftOut": left_out(industry),
         "techs": techs,
         "requires": requires,
@@ -600,9 +616,8 @@ fn ui_rules_match_core() {
         "techBenefit": tech_benefit,
         "factionNames": faction_names,
         "supply": {
-            "cost": legatum_core::stockpile::COST,
-            "kept": legatum_core::stockpile::KEPT,
-            "perDeposit": resources::SUPPLY_PER_DEPOSIT,
+            "cost": legatum_core::industry::SMALL_COST,
+            "marketMost": legatum_core::market::MOST_A_TURN,
             "perMine": resources::SUPPLY_PER_MINE,
             "strategicSiteValue": resources::STRATEGIC_SITE_VALUE,
             "unitNeeds": unit_needs,

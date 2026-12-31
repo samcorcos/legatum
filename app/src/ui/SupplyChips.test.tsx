@@ -97,7 +97,7 @@ it('a sale ordered this turn comes off what is free, and one the engine refuses 
 it('what the market rule will sell has its own line, outside what is free to spend', () => {
   const s = stockRow('Iron', 160, { aside: 10 });
   const lines = (ruleSells: number) => [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} ruleSells={ruleSells} />)).querySelectorAll('.bd-row')].map((e) => e.textContent);
-  expect(lines(1100)).toEqual(['You have160', 'Set aside for builds−10', 'Free to spend150', 'Your market rule will sellabout 1,100']);
+  expect(lines(50)).toEqual(['You have160', 'Set aside for builds−10', 'Free to spend150', 'Your market rule will sell50']);
   expect(lines(0)).toEqual(['You have160', 'Set aside for builds−10', 'Free to spend150']);
 });
 
@@ -105,20 +105,6 @@ it('the tooltip lists the builds that hold the material', () => {
   const s = { ...stockRow('Iron', 26, { aside: 10 }), set_aside_by: [{ city: 1, item: pikeman }] };
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-row')].map((e) => e.textContent);
   expect(lines).toEqual(['You have26', 'Set aside for builds−10', 'Astra: Pikeman', 'Free to spend16']);
-});
-
-it('a tip offers to save a material only for materials the working works use', () => {
-  const rows = [stockRow('Iron', 30, { income: 2 }), stockRow('Niter', 30), stockRow('Steel', 30)];
-  const keeps = (industry: PlayerView['industry']) => stockpileChips(view(4, rows, {}, { industry }))
-    .filter((c) => renderToStaticMarkup(c.tip).includes('Your buildings only use')).map((c) => c.kind);
-  expect(keeps({})).toEqual([]);
-  expect(keeps({ forge_cities: [1] })).toEqual(['Iron']);
-  expect(keeps({ forge_cities: [1], factory_cities: [1], munitions_cities: [1] })).toEqual(['Iron', 'Niter', 'Steel']);
-});
-
-it('keeps the setting accessible after losing the last Factory', () => {
-  const v = view(4, [stockRow('Steel', 50, { keep: 100 })], {}, { industry: {} });
-  expect(renderToStaticMarkup(stockpileChips(v)[0]!.tip)).toContain('stockpile-keep-Steel');
 });
 
 it('the tooltip gives the hint only when nothing comes in', () => {

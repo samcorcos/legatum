@@ -3,6 +3,7 @@
 
 use legatum_core::diplomacy::RelationState;
 use legatum_core::game;
+use legatum_core::industry::SMALL_COST;
 use legatum_core::industry::SupplyKind;
 use legatum_core::landmarks::Landmark;
 use legatum_core::orders::Order;
@@ -972,7 +973,7 @@ fn setup_iron_stock_state(
     let city_a = state.capital_of(p0).expect("p0 capital").id;
     let city_a_pos = state.cities[&city_a].pos;
     state.cities.get_mut(&city_a).expect("city_a").producing = None;
-    set_iron(&mut state, p0, stockpile::COST);
+    set_iron(&mut state, p0, SMALL_COST);
 
     let city_b = if add_second_city {
         let pos_b = (0..state.map.tiles.len())
@@ -1059,7 +1060,7 @@ fn set_aside_iron_reuse_and_exhaustion_match_core_validation() {
     let (mut state, p0, city_a, _) = setup_iron_stock_state(1001, false);
     let city_a_pos = state.cities[&city_a].pos;
 
-    assert_eq!(free_iron(&state, p0), stockpile::COST);
+    assert_eq!(free_iron(&state, p0), SMALL_COST);
 
     let pikeman = ProductionItem::Unit {
         unit: UnitKind::Pikeman,
@@ -1083,7 +1084,7 @@ fn set_aside_iron_reuse_and_exhaustion_match_core_validation() {
     };
     let mut act = PlayerAction::default();
     act.cities[0] = 7;
-    for (held, buys) in [(stockpile::COST, false), (2 * stockpile::COST, true)] {
+    for (held, buys) in [(SMALL_COST, false), (2 * SMALL_COST, true)] {
         set_iron(&mut state, p0, held);
         let orders = decode_orders(&state, p0, &act);
         assert_eq!(
@@ -1098,7 +1099,7 @@ fn set_aside_iron_reuse_and_exhaustion_match_core_validation() {
             buys
         );
     }
-    set_iron(&mut state, p0, stockpile::COST);
+    set_iron(&mut state, p0, SMALL_COST);
 
     // 1b. Single-city SetProduction switching from one Iron build (Phalangite) to another Iron
     // build (Pikeman / CompositeArcher) with no Iron left over.
@@ -1189,7 +1190,7 @@ fn two_city_iron_contention_and_release_match_core_validation() {
         building: BuildingKind::Forge,
     };
 
-    assert_eq!(free_iron(&state, p0), stockpile::COST);
+    assert_eq!(free_iron(&state, p0), SMALL_COST);
 
     // 2a. Two-city simultaneous BuyItem contention with Iron for one use.
     {
@@ -1300,7 +1301,7 @@ fn two_city_iron_contention_and_release_match_core_validation() {
     // build, and nothing is left for city_b to buy with.
     {
         let mut both_unit_state = state.clone();
-        set_iron(&mut both_unit_state, p0, 3 * stockpile::COST);
+        set_iron(&mut both_unit_state, p0, 3 * SMALL_COST);
         both_unit_state
             .cities
             .get_mut(&city_a)
@@ -1311,7 +1312,7 @@ fn two_city_iron_contention_and_release_match_core_validation() {
             .get_mut(&city_b)
             .expect("city_b")
             .producing = Some(pikeman);
-        assert_eq!(free_iron(&both_unit_state, p0), stockpile::COST);
+        assert_eq!(free_iron(&both_unit_state, p0), SMALL_COST);
 
         let mut act = PlayerAction::default();
         act.cities[0] = 7;
@@ -1339,7 +1340,7 @@ fn two_city_iron_contention_and_release_match_core_validation() {
     // aside, so both can buy with none left over.
     {
         let mut both_bldg_state = state.clone();
-        set_iron(&mut both_bldg_state, p0, 2 * stockpile::COST);
+        set_iron(&mut both_bldg_state, p0, 2 * SMALL_COST);
         for cid in [city_a, city_b] {
             make_forge_only_buyable_building(&mut both_bldg_state, cid);
             both_bldg_state

@@ -28,6 +28,18 @@ export function withMissions(game: string, seat: number, missions: Record<number
 /** The text of one `{...}` that opens at `from`, by its braces (strings hold none in a save). */
 export const objectAt = (text: string, from: number) => { let depth = 0, i = from; do { if (text[i] === '{') depth++; else if (text[i] === '}') depth--; i++; } while (depth); return text.slice(from, i); };
 
+/** The text of `"name":[...]` in `text`, with its items changed. They hold no u64 word. */
+const editList = (text: string, name: string, edit: (items: (Record<string, unknown> | null)[]) => void): string => {
+  const from = text.indexOf(`"${name}":[`) + name.length + 3;
+  let depth = 0, i = from;
+  do { if (text[i] === '[') depth++; else if (text[i] === ']') depth--; i++; } while (depth);
+  const items = JSON.parse(text.slice(from, i)) as (Record<string, unknown> | null)[];
+  edit(items);
+  return text.slice(0, from) + JSON.stringify(items) + text.slice(i);
+};
+/** The Mongols' deposits: a Coal and an Iron tile. */
+const MONGOL_DEPOSITS = [830, 1116];
+
 export function missionSave({ faction = 'Russia', deals = false, missions = LATE, rival = RIVAL, stock = true }: { stock?: boolean; faction?: string; deals?: boolean; missions?: Record<number, MissionRecord>; rival?: Record<number, MissionRecord> } = {}): string {
   const file = JSON.parse(readSaveFile('p892-race-panel-t203.current.legatum.gz')) as { game: string };
   let game = file.game;
@@ -40,10 +52,13 @@ export function missionSave({ faction = 'Russia', deals = false, missions = LATE
     const relation = objectAt(game, start);
     game = game.replace(relation, JSON.stringify({ ...JSON.parse(relation), state: 'Peace', declarers: [], war_id: null }));
   }
+  if (!stock) game = editList(game, 'tiles', (tiles) => { for (const n of MONGOL_DEPOSITS) tiles[n]!.improved = true; });
   // The empires, in seat order: yours is the first, India the third.
   let at = game.indexOf('"players":[{') + '"players":['.length;
   for (let seat = 0; seat < 3; seat++) {
-    const text = objectAt(game, at), player = seat === 0 && !stock ? text.replace(/"stock":\{[^}]*\}/, '"stock":{}') : text;
+    const text = objectAt(game, at);
+    // Without stock you lack a resource, and have seen a rival's Mines that could pay it.
+    const player = seat === 0 && !stock ? editList(text.replace(/"stock":\{[^}]*\}/, '"stock":{}'), 'tile_memory', (tiles) => { for (const n of MONGOL_DEPOSITS) tiles[n] = { ...tiles[n], improved: true }; }) : text;
     const mine = seat === 0 ? missions : seat === 2 ? rival : null;
     const next = mine ? `{"missions":${JSON.stringify(mine)},${(seat === 0 ? player.replace('"faction":"Switzerland"', `"faction":"${faction}"`) : player).slice(1)}` : player;
     game = game.slice(0, at) + next + game.slice(at + text.length);

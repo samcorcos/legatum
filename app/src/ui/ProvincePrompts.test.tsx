@@ -25,12 +25,12 @@ async function show(change: (view: PlayerView, a: CityView, b: CityView) => void
   await client.newGame(await client.standardSetup('42', 'Rome', 'India', 'Ada', 'Bo'));
   const view = structuredClone(client.view(0));
   const base = view.cities.find((c) => c.owner === view.me)!;
-  const option = { ...structuredClone(base.detail!.options[0]!), item: FORGE, turns: 12, supply_need: 'Iron' as const, supply_needs: ['Iron' as const], resource_blocker: null };
+  const option = { ...structuredClone(base.detail!.options[0]!), item: FORGE, turns: 12, supply_need: 'Iron' as const, supply_needs: [{ kind: 'Iron' as const, amount: 50 }], resource_blocker: null };
   const make = (id: number, name: string): CityView => ({ ...structuredClone(base), id, name, is_capital: false,
     detail: { ...structuredClone(base.detail!), producing: LIBRARY, production_queue: [], governed: true, province: 1, asks_forge: true, options: [option] } });
   const a = make(501, 'Lugdunum'), b = make(502, 'Vienna');
   view.cities.push(a, b);
-  view.stockpiles = [stockRow('Iron', 10)];
+  view.stockpiles = [stockRow('Iron', 50)];
   view.rule_experiments = { ...view.rule_experiments, provinces: true };
   view.provinces = { hand_run: [base.id], provinces: [{ id: 1, name: 'Gallia Narbonensis', focus: 'Balanced', cities: [501, 502] }], next_name: null, replacements: [], offer: false };
   change(view, a, b);

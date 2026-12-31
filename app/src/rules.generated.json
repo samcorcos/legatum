@@ -12061,8 +12061,51 @@
     "RocketArtillery"
   ],
   "industry": {
+    "buildingCosts": {
+      "ChipFab": [
+        {
+          "amount": 50,
+          "kind": "Silicon"
+        },
+        {
+          "amount": 30,
+          "kind": "Machines"
+        }
+      ],
+      "Factory": [
+        {
+          "amount": 50,
+          "kind": "Steel"
+        },
+        {
+          "amount": 50,
+          "kind": "Coal"
+        }
+      ],
+      "FertilizerWorks": [
+        {
+          "amount": 30,
+          "kind": "Niter"
+        }
+      ],
+      "Forge": [
+        {
+          "amount": 50,
+          "kind": "Iron"
+        }
+      ],
+      "MunitionsWorks": [
+        {
+          "amount": 50,
+          "kind": "Niter"
+        }
+      ]
+    },
+    "machinesPerFactory": 1,
     "microchipsPerFab": 2,
     "munitionsPerWorks": 2,
+    "nuclearFissionMicrochips": 1,
+    "recursiveAiMicrochips": 30,
     "requires": {
       "Arquebusier": "PikeAndShot",
       "Artillery": "MassMobilisation",
@@ -12075,6 +12118,11 @@
       "Coal": "Machinery",
       "Silicon": "Semiconductors"
     },
+    "siegeCost": {
+      "amount": 10,
+      "kind": "Steel"
+    },
+    "steelPerForge": 1,
     "techBenefit": {
       "Athens": {
         "Automobile": true,
@@ -12250,7 +12298,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12263,7 +12311,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12279,7 +12327,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Aztecs": {
@@ -12303,7 +12351,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12316,7 +12364,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12332,7 +12380,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Byzantium": {
@@ -12362,7 +12410,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12375,7 +12423,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12391,7 +12439,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Celts": {
@@ -12421,7 +12469,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12434,7 +12482,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12450,7 +12498,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Egypt": {
@@ -12478,7 +12526,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12491,7 +12539,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "Food that builds makes 10% more progress in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12506,7 +12554,7 @@
           "Hangars hold 3 aircraft"
         ],
         "SteamPower": [
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Germany": {
@@ -12536,7 +12584,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12549,7 +12597,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12565,7 +12613,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 4 more Iron a turn"
+          "Each improved Iron deposit gives 2 more Iron a turn"
         ]
       },
       "Inca": {
@@ -12588,7 +12636,7 @@
           "Tanks can upgrade to Main Battle Tanks"
         ],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12601,7 +12649,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12617,7 +12665,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "India": {
@@ -12647,7 +12695,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12660,7 +12708,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12676,7 +12724,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Mongols": {
@@ -12706,7 +12754,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12719,7 +12767,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12735,7 +12783,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Rome": {
@@ -12765,7 +12813,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12778,7 +12826,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12794,7 +12842,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Russia": {
@@ -12824,7 +12872,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12837,7 +12885,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12853,7 +12901,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Sparta": {
@@ -12883,7 +12931,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12896,7 +12944,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12912,7 +12960,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       },
       "Switzerland": {
@@ -12942,7 +12990,7 @@
         ],
         "MilitaryEngineering": [],
         "NuclearFission": [
-          "Chip Fabs no longer need extra Oil. Machines still need Oil."
+          "+1 Microchips a turn from each Chip Fab"
         ],
         "Penicillin": [
           "Resting land units heal 10 more in your territory",
@@ -12955,7 +13003,7 @@
         "RecursiveAi": [
           "Reveal the whole map to your team; units still need sight",
           "+10% Production in every city",
-          "After the last technology, research it again: 10% more each time for 10 Microchips"
+          "After the last technology, research it again: 10% more each time for 30 Microchips"
         ],
         "ReplaceableParts": [
           "Riflemen can upgrade to Trench Infantry"
@@ -12971,7 +13019,7 @@
         ],
         "SteamPower": [
           "Mines on a resource +1 Production",
-          "Each improved Iron deposit gives 2 more Iron a turn"
+          "Each improved Iron deposit gives 1 more Iron a turn"
         ]
       }
     },
@@ -13142,100 +13190,241 @@
       "Rocketry",
       "CompositeArmour"
     ],
-    "unitNeeds": {
+    "unitCosts": {
       "Archer": [],
       "Arquebusier": [
-        "Munitions"
+        {
+          "amount": 10,
+          "kind": "Munitions"
+        }
       ],
       "Artillery": [
-        "Munitions"
+        {
+          "amount": 30,
+          "kind": "Munitions"
+        }
       ],
       "AutonomousArmour": [
-        "Microchips"
+        {
+          "amount": 30,
+          "kind": "Microchips"
+        }
       ],
       "Biplane": [
-        "Machines"
+        {
+          "amount": 20,
+          "kind": "Machines"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "Bomber": [
-        "Machines",
-        "Munitions"
+        {
+          "amount": 30,
+          "kind": "Machines"
+        },
+        {
+          "amount": 30,
+          "kind": "Munitions"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "Cataphract": [],
       "Cavalry": [
-        "Steel"
+        {
+          "amount": 20,
+          "kind": "Steel"
+        }
       ],
       "CombatDrone": [
-        "Microchips"
+        {
+          "amount": 30,
+          "kind": "Microchips"
+        }
       ],
       "CompositeArcher": [],
       "Crossbowman": [
-        "Steel"
+        {
+          "amount": 10,
+          "kind": "Steel"
+        }
       ],
       "Cuirassier": [
-        "Steel"
+        {
+          "amount": 10,
+          "kind": "Steel"
+        }
       ],
       "EarlyTank": [
-        "Machines"
+        {
+          "amount": 20,
+          "kind": "Machines"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "FieldCannon": [
-        "Munitions"
+        {
+          "amount": 20,
+          "kind": "Munitions"
+        }
       ],
       "Fighter": [
-        "Machines"
+        {
+          "amount": 30,
+          "kind": "Machines"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "Horseman": [],
       "Howitzer": [
-        "Munitions"
+        {
+          "amount": 20,
+          "kind": "Munitions"
+        }
       ],
       "HunterKiller": [
-        "Machines"
+        {
+          "amount": 30,
+          "kind": "Machines"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "Infantry": [
-        "Munitions"
+        {
+          "amount": 30,
+          "kind": "Munitions"
+        }
       ],
       "JetBomber": [
-        "Microchips",
-        "Munitions"
+        {
+          "amount": 30,
+          "kind": "Microchips"
+        },
+        {
+          "amount": 30,
+          "kind": "Munitions"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "JetFighter": [
-        "Microchips"
+        {
+          "amount": 30,
+          "kind": "Microchips"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "Knight": [
-        "Steel"
+        {
+          "amount": 10,
+          "kind": "Steel"
+        }
       ],
       "MainBattleTank": [
-        "Machines"
+        {
+          "amount": 30,
+          "kind": "Machines"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "MechanisedInfantry": [
-        "Machines"
+        {
+          "amount": 30,
+          "kind": "Machines"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "Musketman": [
-        "Munitions"
+        {
+          "amount": 10,
+          "kind": "Munitions"
+        }
       ],
       "Phalangite": [],
       "Pikeman": [],
       "Rifleman": [
-        "Munitions"
+        {
+          "amount": 20,
+          "kind": "Munitions"
+        }
       ],
       "RocketArtillery": [
-        "Microchips",
-        "Munitions"
+        {
+          "amount": 30,
+          "kind": "Microchips"
+        },
+        {
+          "amount": 30,
+          "kind": "Munitions"
+        }
       ],
       "Scout": [],
       "Settler": [],
       "Spearman": [],
       "StealthBomber": [
-        "Microchips",
-        "Munitions"
+        {
+          "amount": 30,
+          "kind": "Microchips"
+        },
+        {
+          "amount": 30,
+          "kind": "Munitions"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "StealthFighter": [
-        "Microchips"
+        {
+          "amount": 30,
+          "kind": "Microchips"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "Tank": [
-        "Machines"
+        {
+          "amount": 30,
+          "kind": "Machines"
+        },
+        {
+          "amount": 10,
+          "kind": "Oil"
+        }
       ],
       "TrenchInfantry": [
-        "Munitions"
+        {
+          "amount": 20,
+          "kind": "Munitions"
+        }
       ]
     }
   },
@@ -24160,8 +24349,7 @@
       "Oil",
       "Silicon"
     ],
-    "kept": 10,
-    "perDeposit": 2,
+    "marketMost": 50,
     "perMine": 1,
     "strategic": [
       "Iron",

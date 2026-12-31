@@ -16,7 +16,7 @@ import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, O
 import { airRings, type AirOverlay } from './map/airOverlay';
 import { upperFirst } from './plural';
 import { isIndustryMode } from './industry';
-import { upgradeSupplyKinds, withThe } from './resources';
+import { upgradeCosts, withThe } from './resources';
 import { materialShortage } from './stockpile';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
@@ -487,7 +487,7 @@ export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirSta
   const spend = pendingSpend(view, orders, errors as Parameters<typeof pendingSpend>[2]);
   const before = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
   const options = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
-    const needs = upgradeSupplyKinds(plane.kind, option.to, isIndustryMode(view));
+    const needs = upgradeCosts(plane.kind, option.to, isIndustryMode(view));
     const blocker = before.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(before.gold, view)}.`
       : materialShortage(before.stock, needs);
     return { ...option, needs, blocker, name: UNIT_NAME[option.to] };

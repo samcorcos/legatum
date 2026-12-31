@@ -21,6 +21,7 @@ import type {
 import { sentOfferGold } from './deals';
 import { isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
 import { isIndustryMode } from './industry';
+import { purchaseCost } from './market';
 import { hexEq, tileIndex, toOffset } from './hex';
 import { atWar, diplomaticCost, joinLapse, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
 import { defenderAt } from './combat';
@@ -558,8 +559,10 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
       return o.techs.length ? `Research ${o.techs.map((t) => techName(t, isIndustryMode(view))).join(' → ')}` : 'Clear research queue';
     case 'SetResearchGoal': return o.tech ? `Research goal: ${techName(o.tech, isIndustryMode(view))}` : 'Clear the research goal';
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
-    case 'SetReserve': return `Your buildings only use ${o.kind} above ${o.keep}`;
-    case 'MarketBuy': return `Buy ${o.amount > 1 ? 'up to ' : ''}${thousands(o.amount)} ${o.kind} for at most ${thousands(o.max_gold)} Gold · arrives next turn`;
+    case 'MarketBuy': {
+      const gold = purchaseCost(view, o.kind, o.amount);
+      return `Buy ${o.amount} ${o.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`} · arrives next turn`;
+    }
     case 'MarketSell': return `Sell ${thousands(o.amount)} ${o.kind} at the world market`;
     case 'SetSellAbove': return o.above === null ? `Stop selling ${o.kind} every turn` : `Sell all ${o.kind} above ${thousands(o.above)} every turn`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;

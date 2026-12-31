@@ -79,7 +79,7 @@ const FORGE: BuildingKind = BuildingKind::Forge;
 const FACTORY: BuildingKind = BuildingKind::Factory;
 
 #[test]
-fn income_needs_the_tech_and_the_border_and_a_mine_adds_one() {
+fn income_needs_the_tech_the_border_and_a_mine() {
     let (mut s, _, iron) = iron_game();
     s.player_mut(P0).techs.clear();
     let row = iron_view(&s);
@@ -92,12 +92,12 @@ fn income_needs_the_tech_and_the_border_and_a_mine_adds_one() {
     assert!(row.revealed);
     assert_eq!(
         row.income.parts,
-        [("Iron near City 1".to_string(), SUPPLY_PER_DEPOSIT)]
+        [("Iron near City 1 (needs a Mine)".to_string(), 0)]
     );
-    assert_eq!((row.held, row.affordable()), (0, 0));
+    assert_eq!((row.held, row.income.total), (0, 0));
 
     s.map.get_mut(iron).unwrap().improved = true;
-    let mined = SUPPLY_PER_DEPOSIT + SUPPLY_PER_MINE;
+    let mined = SUPPLY_PER_MINE;
     let row = iron_view(&s);
     assert_eq!(
         row.income.parts,
@@ -116,11 +116,12 @@ fn income_needs_the_tech_and_the_border_and_a_mine_adds_one() {
 #[test]
 fn a_pikeman_starts_only_with_ten_iron_and_says_why_not() {
     let (mut s, id, _) = swiss_iron_game();
+    s.map.get_mut(at(6, 5)).unwrap().improved = true;
     stock(&mut s, P0, &[(SupplyKind::Iron, 4)]);
     let reason = start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap();
     assert_eq!(
         reason,
-        "Needs 10 Iron: you have 4. +2\u{a0}a\u{a0}turn, ready in 3 turns."
+        "Needs 10 Iron: you have 4. +1\u{a0}a\u{a0}turn, ready in 6 turns."
     );
     let v = player_view(&s, P0);
     let option = v.cities[0]
@@ -143,11 +144,11 @@ fn a_pikeman_starts_only_with_ten_iron_and_says_why_not() {
     );
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].message.contains("Needs 10 Iron"), "{errors:?}");
-    // "Ready in 3 turns" is true.
-    for turn in 1..=3 {
+    // "Ready in 6 turns" is true.
+    for turn in 1..=6 {
         s = resolve_turn(&s, &BTreeMap::new()).0;
         let ready = start_blocker(&s, &s.cities[&id], PIKEMAN).is_none();
-        assert_eq!(ready, turn == 3, "turn {turn}");
+        assert_eq!(ready, turn == 6, "turn {turn}");
     }
 
     // No deposit at all: say how to get one.
@@ -155,7 +156,7 @@ fn a_pikeman_starts_only_with_ten_iron_and_says_why_not() {
     s.map.get_mut(at(6, 5)).unwrap().resource = None;
     assert_eq!(
         start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap(),
-        "Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders."
+        "Needs 10 Iron: you have 0. Bring an Iron deposit inside your borders and build a Mine on it."
     );
     // Not yet revealed.
     s.player_mut(P0).techs.remove(&TechId::IronWorking);
@@ -168,6 +169,7 @@ fn a_pikeman_starts_only_with_ten_iron_and_says_why_not() {
 #[test]
 fn a_build_in_progress_holds_its_iron_and_gives_it_back_when_replaced() {
     let (mut s, a, _) = swiss_iron_game();
+    s.map.get_mut(at(6, 5)).unwrap().improved = true;
     let b = crate::rules::test_support::city(&mut s, 0, at(12, 12), 3);
     let c = crate::rules::test_support::city(&mut s, 0, at(12, 6), 3);
     let start = |city| Order::SetProduction {
@@ -184,7 +186,7 @@ fn a_build_in_progress_holds_its_iron_and_gives_it_back_when_replaced() {
     );
     let (mut next, _) = resolve_turn(&s, &orders(P0, vec![start(a), start(b)]));
     let row = iron_view(&next);
-    assert_eq!((row.held, row.set_aside, row.free()), (22, 20, 2));
+    assert_eq!((row.held, row.set_aside, row.free()), (21, 20, 1));
     // The city's own build doesn't block itself, and replacing it frees its Iron.
     assert_eq!(start_blocker(&next, &next.cities[&a], PIKEMAN), None);
     let swap = vec![
@@ -198,13 +200,13 @@ fn a_build_in_progress_holds_its_iron_and_gives_it_back_when_replaced() {
     let (swapped, _) = resolve_turn(&next, &orders(P0, swap));
     assert_eq!(swapped.cities[&c].producing, Some(PIKEMAN));
     let row = iron_view(&swapped);
-    assert_eq!((row.held, row.set_aside), (24, 20), "nothing is lost");
+    assert_eq!((row.held, row.set_aside), (22, 20), "nothing is lost");
     // The finished Pikeman is paid for, once.
     next.cities.get_mut(&a).unwrap().production_stored = 10_000;
     let (done, _) = resolve_turn(&next, &BTreeMap::new());
     assert_eq!(done.units_of(P0).count(), 1);
     let row = iron_view(&done);
-    assert_eq!((row.held, row.set_aside), (14, 10));
+    assert_eq!((row.held, row.set_aside), (12, 10));
 }
 
 #[test]
@@ -250,7 +252,8 @@ fn the_forge_costs_iron_and_the_factory_coal() {
 #[test]
 fn a_queued_pikeman_waits_for_iron_and_starts_when_there_is_enough() {
     let (mut s, id, _) = swiss_iron_game();
-    stock(&mut s, P0, &[(SupplyKind::Iron, 5)]);
+    s.map.get_mut(at(6, 5)).unwrap().improved = true;
+    stock(&mut s, P0, &[(SupplyKind::Iron, 7)]);
     // Queuing behind other work is allowed before there is Iron for it.
     let os = orders(
         P0,
@@ -262,7 +265,7 @@ fn a_queued_pikeman_waits_for_iron_and_starts_when_there_is_enough() {
     assert!(validate_orders(&s, P0, &os[&P0]).is_empty());
     let (mut next, _) = resolve_turn(&s, &os);
     assert_eq!(next.cities[&id].producing, Some(SPEARMAN));
-    assert_eq!(iron(&next), 7);
+    assert_eq!(iron(&next), 8);
     next.cities.get_mut(&id).unwrap().production_stored = 100;
     let (after, events) = resolve_turn(&next, &BTreeMap::new());
     assert_eq!(after.cities[&id].producing, None);
@@ -275,9 +278,9 @@ fn a_queued_pikeman_waits_for_iron_and_starts_when_there_is_enough() {
         )),
         "{events:?}"
     );
-    // 9, then 11: the queue starts it on the turn after there are 10.
+    // 9, then 10: the queue starts it on the turn after there are 10.
     let (waiting, _) = resolve_turn(&after, &BTreeMap::new());
-    assert_eq!((iron(&waiting), waiting.cities[&id].producing), (11, None));
+    assert_eq!((iron(&waiting), waiting.cities[&id].producing), (10, None));
     let (started, _) = resolve_turn(&waiting, &BTreeMap::new());
     assert_eq!(started.cities[&id].producing, Some(PIKEMAN));
 }
@@ -299,7 +302,7 @@ fn buying_a_pikeman_pays_ten_iron_at_once() {
     assert!(validate_orders(&s, P0, &buy[&P0]).is_empty());
     let (next, _) = resolve_turn(&s, &buy);
     assert_eq!(next.units_of(P0).count(), 1);
-    assert_eq!(iron(&next), 15 - 10 + 2);
+    assert_eq!(iron(&next), 15 - 10);
 }
 
 #[test]
@@ -340,10 +343,10 @@ fn upgrades_into_classical_units_take_iron_in_list_order() {
     let (next, _) = resolve_turn(&s, &orders(P0, os[..2].to_vec()));
     assert_eq!(next.units[&a].kind, UnitKind::Phalangite);
     assert_eq!(next.units[&b].kind, UnitKind::Phalangite);
-    assert_eq!(iron(&next), 2, "20 paid, 2 mined");
+    assert_eq!(iron(&next), 0);
     let err = crate::rules::units::check_upgrade(&next, P0, c, 1000).unwrap_err();
     assert!(
-        err.starts_with("upgrading to Phalangite: needs 10 Iron: you have 2."),
+        err.starts_with("upgrading to Phalangite: needs 10 Iron: you have 0."),
         "{err}"
     );
 }
@@ -439,7 +442,7 @@ fn a_new_source_is_announced_to_its_team_only() {
             resource: Resource::Iron,
             city: Some(id),
             sources: 1,
-            supply: 2,
+            supply: 0,
         }]
     );
     let before = player_view(&s, P1);
@@ -683,9 +686,9 @@ fn an_upgrade_pays_the_new_resource_and_returns_none_of_the_old() {
     );
     let (s, _) = resolve_turn(&s, &orders(P0, vec![Order::UpgradeUnit { unit: a }]));
     assert_eq!(s.units[&a].kind, UnitKind::Musketman);
-    // 10 Niter paid and 2 mined; the Iron is untouched, and none comes back.
-    assert_eq!(held(s.player(P0), SupplyKind::Niter), 2);
-    assert_eq!(iron(&s), 32);
+    // 10 Niter paid; the Iron is untouched, and none comes back.
+    assert_eq!(held(s.player(P0), SupplyKind::Niter), 0);
+    assert_eq!(iron(&s), 30);
 }
 
 #[test]
@@ -714,7 +717,7 @@ fn later_resources_have_their_own_improvements() {
 
 // ---- Siege (user decision 2026-10-22): an upgrade paid in Iron ----
 
-/// `iron_game` (2 Iron a turn) with 20 Iron, Mathematics and two Spearmen in own land.
+/// `iron_game` with 20 Iron, Mathematics and two Spearmen in own land.
 fn siege_game() -> (GameState, UnitId, UnitId) {
     let (mut s, _, _) = iron_game();
     s.player_mut(P0).techs.insert(TechId::Mathematics);
@@ -745,9 +748,9 @@ fn siege_costs_zero_gold_and_ten_iron_and_the_unit_acts_next_turn() {
         e,
         Event::SiegeBought { unit, owner, gold } if *unit == a && *owner == P0 && *gold == 0
     )));
-    assert_eq!(iron(&next), 20 - 10 + 2);
+    assert_eq!(iron(&next), 20 - 10);
     let (later, _) = resolve_turn(&next, &BTreeMap::new());
-    assert_eq!(iron(&later), 14, "no upkeep");
+    assert_eq!(iron(&later), 10, "no upkeep");
     // It keeps Siege through an upgrade.
     let mut upgraded = next.clone();
     upgraded.units.get_mut(&a).unwrap().kind = UnitKind::Phalangite;
@@ -767,7 +770,7 @@ fn removing_siege_returns_its_iron_and_takes_the_units_turn() {
     let (next, events) = resolve_turn(&s, &orders(P0, vec![remove]));
     assert!(!next.units[&a].siege);
     assert_eq!(next.units[&a].moves_left, 0);
-    assert_eq!(iron(&next), 5 + 10 + 2);
+    assert_eq!(iron(&next), 5 + 10);
     assert!(
         events.iter().any(
             |e| matches!(e, Event::SiegeRemoved { unit, owner } if *unit == a && *owner == P0)
@@ -886,8 +889,8 @@ fn siege_is_built_in_from_the_industrial_era_never_bought_and_dropped_on_upgrade
     let (next, _) = resolve_turn(&s, &os);
     assert_eq!(next.units[&a].kind, UnitKind::Rifleman);
     assert!(!next.units[&a].siege, "built in now");
-    assert_eq!(iron(&next), 2);
-    assert_eq!(held(next.player(P0), SupplyKind::Coal), 2);
+    assert_eq!(iron(&next), 0);
+    assert_eq!(held(next.player(P0), SupplyKind::Coal), 0);
 }
 
 #[test]

@@ -14,14 +14,15 @@
 //! Every number is read from the AI's own view: public armies and treasuries, visible units.
 use crate::diplomacy::{TreatyBudget, nearest_known, strength};
 use crate::market;
+use crate::market::LOT;
 use crate::scripted::Planner;
 use crate::supply::PLAN_TURNS;
 use crate::supply_value;
 use legatum_core::diplomacy::{
     MAX_DEAL_GOLD, MAX_DEAL_GPT, PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind,
 };
+use legatum_core::industry::SMALL_COST;
 use legatum_core::resources::Resource;
-use legatum_core::stockpile::COST;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
     CityId, Hex, Order, PlayerId, PlayerView, SupplyKind, TeamId, UnitId, UnitKind,
@@ -250,7 +251,7 @@ pub const TRADE_OUTGOING_GPT_PERCENT: i32 = 100;
 /// The least income a turn the AI measures its treasury by.
 const SMALL_INCOME: i32 = 20;
 /// The most uses of a material the AI offers to buy or sell in one deal.
-const MAX_LOTS: i32 = market::MOST / COST;
+const MAX_LOTS: i32 = market::MOST / LOT;
 /// Friendly ask discount for an Ally (still above what the AI itself bids, `market::Purse`).
 const ALLY_ASK_DISCOUNT_PERCENT: i32 = 85;
 /// The most the AI pays a threat for a material, in percent of its price at the market: below
@@ -346,7 +347,7 @@ pub(crate) enum Threat {
 }
 
 /// Gold for a use worth one Production per turn, as the price of a Peace: to the side that gives it
-/// up, and to the side that gets it, which counts at most [`MOST_WANT_GOLD`] for each `COST`. The rates of
+/// up, and to the side that gets it, which counts at most [`MOST_WANT_GOLD`] for each 10. The rates of
 /// ordinary deals (`market.rs`) before the treasury and the market's price change them.
 const GIVE_GOLD_PER_PPT: i32 = 50;
 const WANT_GOLD_PER_PPT: i32 = 40;
@@ -968,13 +969,13 @@ impl Planner<'_> {
     }
 
     /// What `amount` of `resource` is worth to us as the price of a Peace: what we would lose by it,
-    /// and never less than `floor` Gold for each `COST`. Nobody can trade it back and forth, so it
+    /// and never less than `floor` Gold for each 10. Nobody can trade it back and forth, so it
     /// needs no seller's margin.
     pub(crate) fn resource_give_gold(&self, resource: Resource, amount: i32, floor: i32) -> i32 {
         let up = |n: i32, by: i32| (n + by - 1) / by;
         let worth = SupplyKind::from_resource(resource)
             .map_or(0, |kind| self.lump_worth(kind, -amount) * GIVE_GOLD_PER_PPT);
-        up(floor * amount, COST).max(up(worth, 1000))
+        up(floor * amount, SMALL_COST).max(up(worth, 1000))
     }
 
     /// What `amount` of `resource` is worth to us as the price of a Peace, by the uses it pays for.
@@ -985,7 +986,7 @@ impl Planner<'_> {
             return 0;
         };
         (self.lump_worth(kind, amount) * WANT_GOLD_PER_PPT / 1000)
-            .min(MOST_WANT_GOLD * amount / COST)
+            .min(MOST_WANT_GOLD * amount / SMALL_COST)
     }
 
     /// The Gold we would want for `per_turn` of our income of `resource`, over the 30 turns
@@ -1089,7 +1090,7 @@ impl Planner<'_> {
     ) -> bool {
         unpaid > 0
             && sold
-                .map(|resource| self.resource_ask_gold(other, resource, COST))
+                .map(|resource| self.resource_ask_gold(other, resource, LOT))
                 .max()
                 .is_some_and(|one_use| unpaid + self.owed_by(other) > one_use)
     }
@@ -1123,7 +1124,7 @@ impl Planner<'_> {
                     .spare_supply
                     .get(&p.id)
                     .and_then(|m| m.get(&resource))
-                    .is_some_and(|&n| n < COST)
+                    .is_some_and(|&n| n < LOT)
         })
     }
 
@@ -1608,8 +1609,8 @@ impl Planner<'_> {
             let covers = |&n: &i32| {
                 market::row(v, resource).is_none_or(|row| market::most_to_pay(row, 0, n) >= price)
             };
-            let given = (COST..=self.surplus(resource).min(market::MOST))
-                .step_by(COST as usize)
+            let given = (LOT..=self.surplus(resource).min(market::MOST))
+                .step_by(LOT as usize)
                 .find(covers);
             if let Some(amount) = given
                 && self.resource_ask_gold(other, resource, amount) <= bid
@@ -1682,9 +1683,9 @@ impl Planner<'_> {
 
     /// How much of `resource` this AI can sell, in whole uses, without giving up anything it plans.
     fn surplus(&self, resource: SupplyKind) -> i32 {
-        (1..=self.available_resource(resource) / COST)
+        (1..=self.available_resource(resource) / LOT)
             .rev()
-            .map(|lots| lots * COST)
+            .map(|lots| lots * LOT)
             .find(|&amount| self.lump_worth(resource, -amount) == 0)
             .unwrap_or(0)
     }
@@ -1788,28 +1789,28 @@ impl Planner<'_> {
                 ));
             }
             for resource in self.known_resources() {
-                if self.resource_buy_gold(resource, COST) < MIN_DEAL_GOLD {
+                if self.resource_buy_gold(resource, LOT) < MIN_DEAL_GOLD {
                     continue;
                 }
                 let mut sent_for_resource = false;
                 for &other in &sellers {
-                    let lots = (self.for_sale_of(other, None, resource) / COST).min(MAX_LOTS);
+                    let lots = (self.for_sale_of(other, None, resource) / LOT).min(MAX_LOTS);
                     if lots < 1 {
                         continue;
                     }
                     if self.no_gold_between(other) {
                         // Non-Gold barter with a moneyless empire (e.g. buying Oil from Inca):
                         // offer a spare strategic resource they lack, or surplus connected Food.
-                        if let Some(order) = self.plan_barter_buy_order(other, resource, COST) {
+                        if let Some(order) = self.plan_barter_buy_order(other, resource, LOT) {
                             out.push((std::cmp::Reverse(20), other, TreatyKind::Trade, order));
                             break;
                         }
                         continue;
                     }
-                    for qty in (1..=lots).rev().map(|lots| lots * COST) {
+                    for qty in (1..=lots).rev().map(|lots| lots * LOT) {
                         // Every use in the lot must be worth paying for.
                         if self.bid_to(other, resource, qty)
-                            - self.bid_to(other, resource, qty - COST)
+                            - self.bid_to(other, resource, qty - LOT)
                             < MIN_DEAL_GOLD
                         {
                             continue;
@@ -1820,7 +1821,7 @@ impl Planner<'_> {
                         let lump = bid.min(self.trade_lump_cap()).min(self.deal_gold());
                         let (pay_gold, pay_gpt) = if lump >= self.likely_ask(resource, qty) {
                             (lump, 0)
-                        } else if qty > COST {
+                        } else if qty > LOT {
                             // Sellers give credit for one use at a time.
                             continue;
                         } else {
@@ -1860,10 +1861,10 @@ impl Planner<'_> {
             // Food surplus for needed strategic resources (especially Oil in Industry mode).
             for resource in self.known_resources() {
                 for &other in &sellers {
-                    if self.for_sale_of(other, None, resource) < COST {
+                    if self.for_sale_of(other, None, resource) < LOT {
                         continue;
                     }
-                    if let Some(order) = self.plan_barter_buy_order(other, resource, COST) {
+                    if let Some(order) = self.plan_barter_buy_order(other, resource, LOT) {
                         out.push((std::cmp::Reverse(20), other, TreatyKind::Trade, order));
                         break;
                     }
@@ -1895,7 +1896,7 @@ impl Planner<'_> {
             for resource in self.known_resources() {
                 let mut spare = self.surplus(resource);
                 for &other in &ranked_buyers {
-                    if spare < COST {
+                    if spare < LOT {
                         break;
                     }
                     if offered_teams.contains(&other) || !self.runs_short_of(other, resource) {
@@ -1909,14 +1910,14 @@ impl Planner<'_> {
                         .min()
                         .unwrap_or(0);
                     // The largest lot the buyer can pay for, else one use on credit.
-                    let affordable = (1..=(spare / COST).min(MAX_LOTS))
+                    let affordable = (1..=(spare / LOT).min(MAX_LOTS))
                         .rev()
-                        .map(|lots| lots * COST)
+                        .map(|lots| lots * LOT)
                         .find(|&n| {
                             self.resource_ask_gold(other, resource, n)
                                 <= other_treasury.min(MAX_DEAL_GOLD)
                         });
-                    let amount = affordable.unwrap_or(COST);
+                    let amount = affordable.unwrap_or(LOT);
                     let ask = self.resource_ask_gold(other, resource, amount);
                     let (gold, gold_per_turn) = if affordable.is_some() {
                         (-ask, 0)
@@ -3931,7 +3932,7 @@ mod tests {
     fn iron_wanted(s: &GameState, p: PlayerId) -> i32 {
         let v = player_view(s, p);
         let planner = planner(&v);
-        supply_value::unmet_cached(&v, &planner.supply_demand, Resource::Iron) * COST
+        supply_value::unmet_cached(&v, &planner.supply_demand, Resource::Iron) * LOT
     }
 
     #[test]
@@ -4099,11 +4100,11 @@ mod tests {
         let v = player_view(&s, p0);
         let mut p = planner(&v);
         // Unwanted surplus: bid is 0, and the ask is no less than the market pays.
-        assert_eq!(p.resource_buy_gold(SupplyKind::Iron, COST), 0);
-        let ask = p.resource_ask_gold(TeamId(1), SupplyKind::Iron, COST);
-        assert_eq!(ask, p.likely_ask(SupplyKind::Iron, COST));
-        assert!(ask > sell_total(SupplyKind::Iron, 0, COST), "ask={ask}");
-        assert!(p.resource_buy_gold(SupplyKind::Iron, COST) < ask);
+        assert_eq!(p.resource_buy_gold(SupplyKind::Iron, LOT), 0);
+        let ask = p.resource_ask_gold(TeamId(1), SupplyKind::Iron, LOT);
+        assert_eq!(ask, p.likely_ask(SupplyKind::Iron, LOT));
+        assert!(ask > sell_total(SupplyKind::Iron, 0, LOT), "ask={ask}");
+        assert!(p.resource_buy_gold(SupplyKind::Iron, LOT) < ask);
 
         // Quoting offering 10 Iron from P1 (who actually has Iron) to P0: P0 refuses to pay even 1 Gold.
         let sell_to_ai = p.suggest_deal_gold_with_resources(
@@ -4112,7 +4113,7 @@ mod tests {
             0,
             &[ResourceTerm {
                 resource: SupplyKind::Iron,
-                amount: COST,
+                amount: LOT,
             }],
             500,
             500,
@@ -4133,7 +4134,7 @@ mod tests {
                 0,
                 &[ResourceTerm {
                     resource: SupplyKind::Iron,
-                    amount: COST,
+                    amount: LOT,
                 }],
                 500,
                 500,
@@ -4150,11 +4151,11 @@ mod tests {
                 &[
                     ResourceTerm {
                         resource: SupplyKind::Iron,
-                        amount: COST,
+                        amount: LOT,
                     },
                     ResourceTerm {
                         resource: SupplyKind::Iron,
-                        amount: COST,
+                        amount: LOT,
                     },
                 ],
                 500,
@@ -4177,7 +4178,7 @@ mod tests {
             0,
             &[ResourceTerm {
                 resource: SupplyKind::Iron,
-                amount: -COST,
+                amount: -LOT,
             }],
             500,
             500,
@@ -4204,21 +4205,18 @@ mod tests {
         let v = player_view(&s, p0);
         let mut p = planner(&v);
         let mut sold = 0;
-        while p.resource_buy_gold(SupplyKind::Iron, COST) > 0 {
+        while p.resource_buy_gold(SupplyKind::Iron, LOT) > 0 {
             *p.resource_bought_committed
                 .entry(SupplyKind::Iron)
-                .or_default() += COST;
-            sold += COST;
-            assert!(
-                sold < wanted + COST,
-                "still paying after {sold} of {wanted}"
-            );
+                .or_default() += LOT;
+            sold += LOT;
+            assert!(sold < wanted + LOT, "still paying after {sold} of {wanted}");
         }
         assert!(sold > 0);
         // On a later turn, with what it bought in stock.
         hold(&mut s, p0, SupplyKind::Iron, sold);
         let v = player_view(&s, p0);
-        assert_eq!(planner(&v).resource_buy_gold(SupplyKind::Iron, COST), 0);
+        assert_eq!(planner(&v).resource_buy_gold(SupplyKind::Iron, LOT), 0);
     }
 
     /// Buying from an AI and selling back to it never leaves the player with free Gold, whatever
@@ -4234,10 +4232,10 @@ mod tests {
         }
         visibility::update_explored(&mut s);
         let wanted = iron_wanted(&s, p0);
-        assert!(wanted >= 2 * COST);
+        assert!(wanted >= 2 * LOT);
         // Splits of the same 24 Iron: one deal, uneven deals, and single units.
         let splits: [&[i32]; 4] = [&[24], &[10, 14], &[1, 3, 20], &[1; 24]];
-        for held in [0, 7, COST, wanted - 5, wanted, wanted + 13, PLENTY] {
+        for held in [0, 7, LOT, wanted - 5, wanted, wanted + 13, PLENTY] {
             hold(&mut s, p0, SupplyKind::Iron, held);
             let v = player_view(&s, p0);
             for (buyer, buy_first) in [(1, true), (1, false), (2, true), (2, false)] {
@@ -4366,11 +4364,11 @@ mod tests {
         s.turn = 5; // not divisible by TRADE_SELL_EVERY_TURNS -> no proactive 0-Gold gift either
         let v = player_view(&s, p0);
         let p = planner(&v);
-        let ask = |p: &Planner<'_>, to| p.resource_ask_gold(TeamId(to), SupplyKind::Iron, COST);
-        assert_eq!(ask(&p, 1), p.likely_ask(SupplyKind::Iron, COST));
+        let ask = |p: &Planner<'_>, to| p.resource_ask_gold(TeamId(to), SupplyKind::Iron, LOT);
+        assert_eq!(ask(&p, 1), p.likely_ask(SupplyKind::Iron, LOT));
         // Iron it has a use for costs more, and an ally pays 85% of that.
         let mut short = v.clone();
-        short.stockpiles[0].held = COST;
+        short.stockpiles[0].held = LOT;
         let p_short = planner(&short);
         assert!(ask(&p_short, 1) > ask(&p, 1));
         assert_eq!(ask(&p_short, 1), (ask(&p_short, 2) * 85 + 99) / 100);
@@ -4398,12 +4396,12 @@ mod tests {
             &Order::ProposeTreaty {
                 to: TeamId(1),
                 kind: TreatyKind::Trade,
-                gold: -p_sell.resource_ask_gold(TeamId(1), SupplyKind::Iron, MAX_LOTS * COST),
+                gold: -p_sell.resource_ask_gold(TeamId(1), SupplyKind::Iron, MAX_LOTS * LOT),
                 gold_per_turn: 0,
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
                     resource: SupplyKind::Iron,
-                    amount: MAX_LOTS * COST,
+                    amount: MAX_LOTS * LOT,
                 }],
             }
         );
@@ -4426,7 +4424,7 @@ mod tests {
                 0,
                 &[ResourceTerm {
                     resource: SupplyKind::Iron,
-                    amount: -COST,
+                    amount: -LOT,
                 }],
                 500,
                 500,
@@ -4461,7 +4459,7 @@ mod tests {
                 0,
                 &[ResourceTerm {
                     resource: SupplyKind::Iron,
-                    amount: -COST,
+                    amount: -LOT,
                 }],
                 500,
                 500,
@@ -4503,7 +4501,7 @@ mod tests {
         let sale = |s: &GameState, to: TeamId, resource: SupplyKind| {
             let v = player_view(s, p0);
             let p = planner(&v);
-            let amount = MAX_LOTS * COST;
+            let amount = MAX_LOTS * LOT;
             p.plan_trade_offers(&BTreeSet::new())
                 .iter()
                 .any(|(_, _, _, order)| {
@@ -4524,7 +4522,7 @@ mod tests {
         );
 
         // The ally can build something with what it holds now; P3 still has none.
-        hold(&mut s, p1, SupplyKind::Iron, COST);
+        hold(&mut s, p1, SupplyKind::Iron, LOT);
         assert!(!sale(&s, TeamId(1), SupplyKind::Iron));
         assert!(sale(&s, TeamId(3), SupplyKind::Iron));
 
@@ -4576,8 +4574,8 @@ mod tests {
         let v1 = player_view(&s, p1);
         let p1_planner = planner(&v1);
         assert!(
-            p1_planner.resource_buy_gold(SupplyKind::Iron, COST)
-                >= p1_planner.likely_ask(SupplyKind::Iron, COST)
+            p1_planner.resource_buy_gold(SupplyKind::Iron, LOT)
+                >= p1_planner.likely_ask(SupplyKind::Iron, LOT)
         );
         let buy_offers = p1_planner.plan_trade_offers(&BTreeSet::new());
         let buy = buy_offers
@@ -4601,14 +4599,14 @@ mod tests {
             0,
             &[ResourceTerm {
                 resource: SupplyKind::Iron,
-                amount: -COST,
+                amount: -LOT,
             }],
             500,
             500,
         ) else {
             panic!("expected P0 to quote a price for selling Iron");
         };
-        assert!(quoted >= p0_q.likely_ask(SupplyKind::Iron, COST));
+        assert!(quoted >= p0_q.likely_ask(SupplyKind::Iron, LOT));
         let mut orders_at = std::collections::BTreeMap::new();
         orders_at.insert(
             p1,
@@ -4620,7 +4618,7 @@ mod tests {
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
                     resource: SupplyKind::Iron,
-                    amount: -COST,
+                    amount: -LOT,
                 }],
             }],
         );
@@ -4647,7 +4645,7 @@ mod tests {
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
                     resource: SupplyKind::Iron,
-                    amount: -COST,
+                    amount: -LOT,
                 }],
             }],
         );
@@ -4698,7 +4696,7 @@ mod tests {
                 10,
                 &[ResourceTerm {
                     resource: SupplyKind::Iron,
-                    amount: COST,
+                    amount: LOT,
                 }],
                 500,
                 500,
@@ -4736,27 +4734,27 @@ mod tests {
         let per_turn = |amount| ask(amount) / trade_gpt_value(1) + 1;
 
         assert!(
-            accepts(&view, 3 * COST, ask(3 * COST), 0),
+            accepts(&view, 3 * LOT, ask(3 * LOT), 0),
             "no limit for Gold now"
         );
-        assert!(!accepts(&view, 3 * COST, 0, per_turn(3 * COST)));
-        assert!(!accepts(&view, 2 * COST, 0, per_turn(2 * COST)));
+        assert!(!accepts(&view, 3 * LOT, 0, per_turn(3 * LOT)));
+        assert!(!accepts(&view, 2 * LOT, 0, per_turn(2 * LOT)));
         assert!(
-            accepts(&view, 2 * COST, ask(2 * COST) - ask(COST), per_turn(COST)),
+            accepts(&view, 2 * LOT, ask(2 * LOT) - ask(LOT), per_turn(LOT)),
             "half now"
         );
-        assert!(accepts(&view, COST, 0, per_turn(COST)), "one use on credit");
+        assert!(accepts(&view, LOT, 0, per_turn(LOT)), "one use on credit");
         let mut owed = view.clone();
         owed.diplomacy
             .gpt_deals
             .push(legatum_core::diplomacy::ActiveGptDeal {
                 from: human,
                 to: seller,
-                gold_per_turn: per_turn(COST),
+                gold_per_turn: per_turn(LOT),
                 turns_left: 20,
             });
-        assert!(!accepts(&owed, COST, 0, per_turn(COST)), "it still owes");
-        assert!(accepts(&owed, COST, ask(COST), 0), "it can still pay now");
+        assert!(!accepts(&owed, LOT, 0, per_turn(LOT)), "it still owes");
+        assert!(accepts(&owed, LOT, ask(LOT), 0), "it can still pay now");
     }
 
     /// Goods are priced like raw resources: by the units they arm.
@@ -4779,12 +4777,12 @@ mod tests {
             }];
             planner(&v).resource_terms_value_gold(&offer, TeamId(1), Some(PlayerId(1)))
         };
-        assert_eq!(worth(&s, COST), Some(0));
-        let market = sell_total(SupplyKind::Munitions, 0, COST);
-        assert!(worth(&s, -COST).is_some_and(|gold| gold < -market));
+        assert_eq!(worth(&s, LOT), Some(0));
+        let market = sell_total(SupplyKind::Munitions, 0, LOT);
+        assert!(worth(&s, -LOT).is_some_and(|gold| gold < -market));
         hold(&mut s, PlayerId(0), SupplyKind::Munitions, 0);
-        assert!(worth(&s, COST).is_some_and(|gold| gold > 0));
-        assert_eq!(worth(&s, -COST), None);
+        assert!(worth(&s, LOT).is_some_and(|gold| gold > 0));
+        assert_eq!(worth(&s, -LOT), None);
     }
 
     #[test]
@@ -4792,14 +4790,14 @@ mod tests {
         let mut s = peaceful_deals_game(2);
         // Iron for everything it wants but one use.
         let wanted = iron_wanted(&s, PlayerId(0));
-        hold(&mut s, PlayerId(0), SupplyKind::Iron, wanted - COST);
+        hold(&mut s, PlayerId(0), SupplyKind::Iron, wanted - LOT);
         visibility::update_explored(&mut s);
         let mut v = player_view(&s, PlayerId(0));
-        assert!(planner(&v).resource_buy_gold(SupplyKind::Iron, COST) > 0);
+        assert!(planner(&v).resource_buy_gold(SupplyKind::Iron, LOT) > 0);
 
         let term = |resource| ResourceTerm {
             resource,
-            amount: -COST,
+            amount: -LOT,
         };
         let mut request = peace_from_enemy(0);
         request.proposer = PlayerId(0);
@@ -4812,7 +4810,7 @@ mod tests {
         }
         for terms in requests {
             v.diplomacy.proposals[0].resources = terms.clone();
-            let bid = planner(&v).resource_buy_gold(SupplyKind::Iron, COST);
+            let bid = planner(&v).resource_buy_gold(SupplyKind::Iron, LOT);
             assert_eq!(bid, 0, "the Iron is already requested: {terms:?}");
         }
     }
@@ -4825,7 +4823,7 @@ mod tests {
         let p2 = PlayerId(2);
         // P0 has Iron for everything it wants but one use. P1 and P2 have plenty to sell.
         let wanted = iron_wanted(&s, p0);
-        hold(&mut s, p0, SupplyKind::Iron, wanted - COST);
+        hold(&mut s, p0, SupplyKind::Iron, wanted - LOT);
         for p in [p1, p2] {
             hold(&mut s, p, SupplyKind::Iron, PLENTY);
         }
@@ -4833,10 +4831,10 @@ mod tests {
 
         let v0 = player_view(&s, p0);
         let buyer = planner(&v0);
-        let bid = buyer.resource_buy_gold(SupplyKind::Iron, COST);
+        let bid = buyer.resource_buy_gold(SupplyKind::Iron, LOT);
         assert!(bid > 0);
         assert_eq!(
-            buyer.resource_buy_gold(SupplyKind::Iron, 2 * COST),
+            buyer.resource_buy_gold(SupplyKind::Iron, 2 * LOT),
             bid,
             "a second lot adds nothing"
         );
@@ -4854,7 +4852,7 @@ mod tests {
                     food_per_turn: 0,
                     resources: vec![ResourceTerm {
                         resource: SupplyKind::Iron,
-                        amount: COST,
+                        amount: LOT,
                     }],
                 }],
             );
@@ -5173,7 +5171,7 @@ mod tests {
         s.map.tiles[idx].owner = Some(p0);
         spawn_unit(&mut s, p0, UnitKind::Spearman, Hex::from_offset(3, 11));
         spawn_unit(&mut s, p1, UnitKind::Spearman, Hex::from_offset(10, 11));
-        hold(&mut s, p0, SupplyKind::Iron, COST);
+        hold(&mut s, p0, SupplyKind::Iron, LOT);
         visibility::update_explored(&mut s);
 
         // Turn N: P1 sends an underpaid Trade asking P0 for 1 Iron; P0 declines it, recording a
@@ -6064,14 +6062,14 @@ mod tests {
         assert_eq!(gold, 0);
         assert!(gpt < 0, "seller should ask positive GPT from buyer: {gpt}");
         assert!(
-            trade_gpt_value(-gpt) > sell_total(SupplyKind::Iron, 0, COST),
+            trade_gpt_value(-gpt) > sell_total(SupplyKind::Iron, 0, LOT),
             "GPT ask must cover the lump-sum ask floor without arbitrage"
         );
         assert_eq!(
             resources,
             vec![ResourceTerm {
                 resource: SupplyKind::Iron,
-                amount: COST
+                amount: LOT
             }]
         );
         assert!(
@@ -6086,11 +6084,11 @@ mod tests {
         let p0 = PlayerId(0);
         // P0 can spare one lot: P1 is closer/higher-VP, P2 is trailing and farther.
         let wanted = iron_wanted(&s, p0);
-        hold(&mut s, p0, SupplyKind::Iron, wanted + COST);
+        hold(&mut s, p0, SupplyKind::Iron, wanted + LOT);
         s.turn = 6;
         // Each buyer can pay for one lot.
-        s.players[1].gold = sell_total(SupplyKind::Iron, 0, COST) + 1;
-        s.players[2].gold = sell_total(SupplyKind::Iron, 0, COST) + 1;
+        s.players[1].gold = sell_total(SupplyKind::Iron, 0, LOT) + 1;
+        s.players[2].gold = sell_total(SupplyKind::Iron, 0, LOT) + 1;
         visibility::update_explored(&mut s);
 
         // Make Team 0 the leader (3 VP), Team 1 middle (2 VP, eligible), and Team 2 trailing (0 VP).
@@ -6102,7 +6100,7 @@ mod tests {
                 st.vp = 2;
             }
         }
-        assert_eq!(planner(&v0).surplus(SupplyKind::Iron), COST);
+        assert_eq!(planner(&v0).surplus(SupplyKind::Iron), LOT);
         let single_offers = planner(&v0).plan_trade_offers(&BTreeSet::new());
         let targets: Vec<TeamId> = single_offers
             .iter()
@@ -6116,7 +6114,7 @@ mod tests {
         );
 
         // With two lots to spare, both Team 2 and Team 1 should receive offers.
-        hold(&mut s, p0, SupplyKind::Iron, wanted + 2 * COST);
+        hold(&mut s, p0, SupplyKind::Iron, wanted + 2 * LOT);
         let mut v0_multi = player_view(&s, p0);
         for st in &mut v0_multi.standings {
             if st.team == TeamId(0) {
@@ -6125,7 +6123,7 @@ mod tests {
                 st.vp = 2;
             }
         }
-        assert_eq!(planner(&v0_multi).surplus(SupplyKind::Iron), 2 * COST);
+        assert_eq!(planner(&v0_multi).surplus(SupplyKind::Iron), 2 * LOT);
         let multi_offers = planner(&v0_multi).plan_trade_offers(&BTreeSet::new());
         let multi_targets: Vec<TeamId> = multi_offers
             .iter()
@@ -6821,7 +6819,7 @@ mod tests {
                 && *food_per_turn > 0
                 && resources
                     .iter()
-                    .any(|r| r.resource == SupplyKind::Oil && r.amount == -COST) =>
+                    .any(|r| r.resource == SupplyKind::Oil && r.amount == -LOT) =>
             {
                 Some((*food_per_turn, ord.clone()))
             }
@@ -6844,7 +6842,7 @@ mod tests {
                 food_per_turn: food_offered,
                 resources: vec![ResourceTerm {
                     resource: SupplyKind::Oil,
-                    amount: -COST,
+                    amount: -LOT,
                 }],
             }],
         );
@@ -6907,13 +6905,13 @@ mod tests {
             !p_eligible.resource_sell_refused(TeamId(1)),
             "eligible control must pass resource_sell_refused"
         );
-        let control_new = p_eligible.plan_barter_buy_order(TeamId(1), SupplyKind::Oil, COST);
+        let control_new = p_eligible.plan_barter_buy_order(TeamId(1), SupplyKind::Oil, LOT);
         assert!(
             matches!(
                 control_new,
                 Some(Order::ProposeTreaty { ref resources, .. })
-                    if resources.iter().any(|r| r.resource == SupplyKind::Iron && r.amount == 2 * COST)
-                        && resources.iter().any(|r| r.resource == SupplyKind::Oil && r.amount == -COST)
+                    if resources.iter().any(|r| r.resource == SupplyKind::Iron && r.amount == 2 * LOT)
+                        && resources.iter().any(|r| r.resource == SupplyKind::Oil && r.amount == -LOT)
             ),
             "eligible control must allow Iron-for-Oil barter: {control_new:?}"
         );
@@ -6946,7 +6944,7 @@ mod tests {
         );
         assert!(
             p_pact_only
-                .plan_barter_buy_order(TeamId(1), SupplyKind::Oil, COST)
+                .plan_barter_buy_order(TeamId(1), SupplyKind::Oil, LOT)
                 .is_none(),
             "barter must refuse to send Iron to a pact-only target"
         );
@@ -11518,7 +11516,7 @@ mod tests {
         );
         // Cash sale of Iron still works (`resource_sell_refused` untouched), while credit sale is refused.
         assert!(!p_betray.resource_sell_refused(TeamId(1)));
-        let ask = p_betray.resource_ask_gold(TeamId(1), SupplyKind::Iron, COST);
+        let ask = p_betray.resource_ask_gold(TeamId(1), SupplyKind::Iron, LOT);
         let cash_buy = PeaceProposal {
             id: ProposalId(10),
             kind: TreatyKind::Trade,
@@ -11533,7 +11531,7 @@ mod tests {
             food_per_turn: 0,
             resources: vec![ResourceTerm {
                 resource: SupplyKind::Iron,
-                amount: -COST,
+                amount: -LOT,
             }],
             settlement: None,
             consents: Vec::new(),

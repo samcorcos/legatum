@@ -19,7 +19,7 @@
 //! a player could not.
 
 use legatum_core::experiments::RuleExperiments;
-use legatum_core::industry::{self, SupplyKind};
+use legatum_core::industry::{self, Cost, SupplyKind};
 use legatum_core::kind_set::KindSet;
 use legatum_core::rules::units::check_upgrade;
 use legatum_core::{
@@ -282,8 +282,8 @@ impl AirGuard {
         // 2. Upgrades. The engine takes an aircraft to its newest researched form, which may cost
         // a material the old one did not.
         let rules = state.setup.rule_experiments;
-        let mut left = Uses::of(state, d);
-        let upgrade_kinds = |from, to| industry::upgrade_supply_needs(rules, from, to);
+        let mut left = Free::of(state, d);
+        let upgrade_costs = |from, to| industry::upgrade_costs(rules, from, to);
         let mut gold = player.gold;
         let mut ordered: BTreeSet<UnitId> = BTreeSet::new();
         if knows_air_power && self.parts.upgrade {
@@ -291,7 +291,7 @@ impl AirGuard {
                 if let Ok((to, price)) =
                     legatum_core::rules::air::upgrade_price(state, d, a.id, Some(UnitKind::Fighter))
                     && price <= gold
-                    && left.take(&upgrade_kinds(a.kind, to))
+                    && left.take(&upgrade_costs(a.kind, to))
                 {
                     gold -= price;
                     ordered.insert(a.id);
@@ -311,7 +311,7 @@ impl AirGuard {
         {
             if let Ok((to, price)) = legatum_core::rules::air::upgrade_price(state, d, a.id, None)
                 && price <= gold
-                && left.take(&upgrade_kinds(a.kind, to))
+                && left.take(&upgrade_costs(a.kind, to))
             {
                 gold -= price;
                 ordered.insert(a.id);
@@ -328,10 +328,10 @@ impl AirGuard {
             data::unit_requires(state.setup.rule_experiments, kind)
                 .is_none_or(|t| player.techs.contains(&t))
         };
-        let item_kinds = |item| industry::item_supply_kinds(rules, &player.techs, item);
-        let unit_kinds = |unit| item_kinds(ProductionItem::Unit { unit });
+        let item_costs = |item| industry::item_costs(rules, &player.techs, item);
+        let unit_costs = |unit| item_costs(ProductionItem::Unit { unit });
         let new_kind = if knows(UnitKind::StealthFighter)
-            && left.count(&unit_kinds(UnitKind::StealthFighter)) > 0
+            && left.count(&unit_costs(UnitKind::StealthFighter)) > 0
         {
             Some(UnitKind::StealthFighter)
         } else if knows(UnitKind::JetFighter) {
@@ -344,7 +344,7 @@ impl AirGuard {
             None
         };
         // What a new Fighter costs: the materials the overlay keeps back.
-        let needs = new_kind.map_or_else(Vec::new, unit_kinds);
+        let needs = new_kind.map_or_else(Vec::new, unit_costs);
         let mut my_cities: BTreeSet<CityId> = BTreeSet::new();
         let hangar_count = |city: CityId| own.iter().filter(|a| a.city == city).count();
         if let Some(kind) = new_kind
@@ -384,9 +384,11 @@ impl AirGuard {
                 })
                 .filter(|c| economy::can_produce(state, c, item))
                 .map(|c| {
-                    let set_aside = c.producing.map_or_else(Vec::new, item_kinds);
+                    let set_aside = c.producing.map_or_else(Vec::new, item_costs);
                     (
-                        !needs.iter().all(|kind| set_aside.contains(kind)),
+                        !needs.iter().all(|cost| {
+                            stockpile::amount_of(&set_aside, cost.kind) >= cost.amount
+                        }),
                         -economy::city_totals(state, c).production,
                         c.id,
                     )
@@ -443,12 +445,18 @@ impl AirGuard {
         // An AI order that takes what a Fighter needs goes through only while there is more of it
         // than the missing Fighters will use.
         let keep_back = self.parts.materials;
-        let mut take_from_fighters = |kinds: Vec<SupplyKind>, stats: &mut Stats| {
-            let shared: Vec<SupplyKind> = kinds.into_iter().filter(|k| needs.contains(k)).collect();
+        let mut take_from_fighters = |costs: Vec<Cost>, stats: &mut Stats| {
+            let shared: Vec<Cost> = (costs.into_iter())
+                .filter(|cost| stockpile::amount_of(&needs, cost.kind) > 0)
+                .collect();
             if !keep_back || shared.is_empty() {
                 return false;
             }
-            if left.count(&shared) > short && left.take(&shared) {
+            let spare = shared.iter().all(|cost| {
+                let fighters = short * stockpile::amount_of(&needs, cost.kind);
+                left.0.get(&cost.kind).copied().unwrap_or(0) - fighters >= cost.amount
+            });
+            if spare && left.take(&shared) {
                 return false;
             }
             stats.materials_held += 1;
@@ -479,15 +487,15 @@ impl AirGuard {
                 Order::SetProduction { item, .. } | Order::BuyItem { item, .. }
                     if !is_aircraft(item) =>
                 {
-                    take_from_fighters(item_kinds(*item), &mut self.stats)
+                    take_from_fighters(item_costs(*item), &mut self.stats)
                 }
                 Order::SetProductionQueue { queue, .. } => queue
                     .first()
                     .filter(|item| !is_aircraft(item))
-                    .is_some_and(|item| take_from_fighters(item_kinds(*item), &mut self.stats)),
+                    .is_some_and(|item| take_from_fighters(item_costs(*item), &mut self.stats)),
                 Order::UpgradeUnit { unit } => state.units.get(unit).is_some_and(|u| {
                     check_upgrade(state, d, *unit, i32::MAX).is_ok_and(|(to, _)| {
-                        take_from_fighters(upgrade_kinds(u.kind, to), &mut self.stats)
+                        take_from_fighters(upgrade_costs(u.kind, to), &mut self.stats)
                     })
                 }),
                 _ => false,
@@ -550,28 +558,29 @@ fn is_aircraft(item: &ProductionItem) -> bool {
     matches!(item, ProductionItem::Unit { unit } if data::is_aircraft(*unit))
 }
 
-/// How many more uses of each material the defender's stock covers this turn.
-struct Uses(BTreeMap<SupplyKind, i32>);
+/// What the defender's stock has free this turn.
+struct Free(BTreeMap<SupplyKind, i32>);
 
-impl Uses {
+impl Free {
     fn of(state: &GameState, p: PlayerId) -> Self {
-        let uses = |&kind: &SupplyKind| (kind, stockpile::affordable(state, p, kind, None));
-        Uses(state.player(p).stock.keys().map(uses).collect())
+        let free = |&kind: &SupplyKind| (kind, stockpile::free(state, p, kind, None));
+        Free(state.player(p).stock.keys().map(free).collect())
     }
 
-    /// How many things that need all of `kinds` it covers.
-    fn count(&self, kinds: &[SupplyKind]) -> i32 {
-        (kinds.iter().map(|k| self.0.get(k).copied().unwrap_or(0)))
+    /// How many times it covers `costs`.
+    fn count(&self, costs: &[Cost]) -> i32 {
+        (costs.iter())
+            .map(|c| self.0.get(&c.kind).copied().unwrap_or(0) / c.amount)
             .min()
             .unwrap_or(i32::MAX)
     }
 
-    /// Pay for one, if the stock covers it.
-    fn take(&mut self, kinds: &[SupplyKind]) -> bool {
-        let covered = self.count(kinds) > 0;
+    /// Pay `costs` once, if the stock covers them.
+    fn take(&mut self, costs: &[Cost]) -> bool {
+        let covered = self.count(costs) > 0;
         if covered {
-            for kind in kinds {
-                *self.0.get_mut(kind).expect("a covered material") -= 1;
+            for cost in costs {
+                *self.0.get_mut(&cost.kind).expect("a covered material") -= cost.amount;
             }
         }
         covered
