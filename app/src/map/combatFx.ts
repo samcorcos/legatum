@@ -20,6 +20,7 @@
 //     sunburst), `flash`, `ring`, `debris`. Reuse them so every effect shares one line language (legatum-art).
 //     The 3D table plays the same plan with solid marks of its own (combatFxTable.ts).
 import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
+import { crossingsOf, edgeDelays, type Crossings } from './edgeOfSight';
 import { isDogfight, isFighter } from '../airText';
 import { attackerUnit } from '../types';
 import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
@@ -160,6 +161,8 @@ export interface CombatPlan {
   breaches: { city: number; at: Pt; t: number }[];
   /** Every moving unit's steps, round by round (a unit destroyed this turn too). */
   moves: Map<number, FxStep[]>;
+  /** Rival units that came into sight or went out of it this turn (`edgeOfSight.ts`). */
+  crossings?: Crossings;
   /** Units destroyed this turn, drawn from the view before the turn until they fall. */
   ghosts: Map<number, UnitView>;
   /** Per hex ("q,r"): when its first blow lands, so its damage cue appears then. */
@@ -296,7 +299,9 @@ export function cityShotKind(era: number): ShotKind {
 export function buildCombatPlan(events: Event[], before: PlayerView | null, after: PlayerView, opts: { queue?: boolean; pace?: Pace } = {}): CombatPlan | null {
   if (!events.some((e) => FOUGHT.has(e.type))) return null;
   const pace = opts.pace ?? FLAT_PACE;
-  return (opts.queue ? queuedPlan(events, before, after, pace) : null) ?? fightPlan(events, before, after, pace, 0).plan;
+  const plan = (opts.queue ? queuedPlan(events, before, after, pace) : null) ?? fightPlan(events, before, after, pace, 0).plan;
+  const crossings = crossingsOf(events, before, after);
+  return crossings.size ? { ...plan, crossings } : plan;
 }
 
 /** The events a fight is made of; everything else (moves aside) is only looked up. */
@@ -429,8 +434,11 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   const stepMs = hexMs(rounds, pace), marches = volley - rush;
 
   const moves = new Map<number, FxStep[]>();
+  // One that comes into sight fades in before it walks. Whoever is in a fight, or takes a town, keeps to the rounds.
+  const delays = edgeDelays(crossingsOf(events, before, after), (id) => events.some((e) => e.type === 'Battle' && (attackerUnit(e.attacker) === id || e.defender.kind === 'Unit' && e.defender.unit === id))
+    || steps.some((s) => s.unit === id && (after.cities.some((c) => hexEq(c.pos, s.to)) || before?.cities.some((c) => hexEq(c.pos, s.to)))));
   for (const s of steps) {
-    const t0 = marches + s.round * stepMs;
+    const t0 = marches + s.round * stepMs + (delays.get(s.unit)?.shift() ?? 0);
     const list = moves.get(s.unit) ?? [];
     const last = list[list.length - 1];
     const to = world(s.to);
@@ -589,7 +597,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView, 
   });
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
-  const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
+  const ends = [volley + 100, endMoves, ...[...moves.values()].map((list) => list.at(-1)!.t1), ...clashes.map((c) => c.t + 900), ...deaths.map((d) => lossLabelAt(d) + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
   return { seat: after.me, turn: after.turn, volley, stepMs, ...(pace.solid ? { solid: true } : {}), total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
@@ -866,7 +874,7 @@ export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
   if (!q || q.skipped || q.replay) return plan;
   // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone (`cueLeave`).
   const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: Math.min(b.start, t), lead: Math.max(0, t - b.start) } : b));
-  return withQueue(q.background, beats, { start: q.start, end: t, skipped: true });
+  return { ...withQueue(q.background, beats, { start: q.start, end: t, skipped: true }), crossings: plan.crossings };
 }
 
 /** One engagement on its own, from its start (a tap on a loss in the Losses card or the turn report). */

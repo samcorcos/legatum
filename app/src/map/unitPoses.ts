@@ -4,6 +4,7 @@ import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
+import { edgeOfPlan, type EdgeTimes } from './edgeOfSight';
 import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
 import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
@@ -57,7 +58,7 @@ const WATCH_MS = 160;
 const SLIP_MS = 90;
 
 interface Beat { clip: Clip.Strike | Clip.Hit; from: number; at: number; to: number; heading: number; shove: number }
-interface Member { unit: UnitView; death?: number; atContact?: boolean }
+interface Member { unit: UnitView; death?: number; atContact?: boolean; /** One that went out of sight: when the last of it was gone, and the last tile of its way that is still in sight. */ until?: number; ground?: number }
 /** Whether two players are one side: the same one, or on one permanent team, whose units share hexes too. */
 type Allied = (a: number, b: number) => boolean;
 /** Dust a machine left on a tile, how long ago, and how fast it went (1 is its usual pace). */
@@ -336,7 +337,7 @@ function cutShort(beats: readonly Beat[], i: number, death: number | undefined, 
 }
 
 /** Everyone this view, or the fight on screen, may show, and the selected aircraft over its city. */
-function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView | null): Member[] {
+function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView | null, edge?: EdgeTimes): Member[] {
   const out: Member[] = [];
   const add = (unit: UnitView, loss?: FxDeath) => {
     if (footing(view, unit.pos) >= 0) out.push({ unit, death: loss?.t, atContact: loss?.atContact });
@@ -346,6 +347,11 @@ function members(view: PlayerView, plan: CombatPlan | undefined, plane: UnitView
   const living = new Set(view.units.map(u => u.id));
   // Only a fight built from this seat's own events of this turn can add someone the view no longer lists.
   if (plan?.seat === view.me && plan.turn === view.turn) for (const d of plan.deaths) if (!living.has(d.unit.id)) add(d.unit, d);
+  for (const [id, { gone, ramps, tiles }] of edge?.units ?? []) if (gone && !living.has(id)) {
+    // The board draws nobody on a tile that is out of sight now.
+    const ground = tiles.map(h => footing(view, h)).find(i => i >= 0);
+    if (ground !== undefined) out.push({ unit: gone, until: ramps.at(-1)!.to, ground });
+  }
   return out;
 }
 
@@ -371,7 +377,7 @@ function slotsAt(everyone: readonly Member[], plan: CombatPlan | undefined, t: n
   const put = <T>(to: Map<string, T[]>, key: string, one: T) => { const list = to.get(key); if (list) list.push(one); else to.set(key, [one]); };
   for (const m of everyone) {
     const steps = plan?.moves.get(m.unit.id);
-    if (m.death !== undefined && plan && t >= m.death + fallTimes(plan).gone) continue;
+    if (m.death !== undefined && plan && t >= m.death + fallTimes(plan).gone || t >= m.until!) continue;
     const at = Math.min(t, m.death ?? t), key = hexKey(plan ? whereabouts(m, plan, t) : m.unit.pos), end = (s: FxStep) => waits?.get(s)?.end ?? s.t1;
     if (steps?.some(s => at >= s.t0 && at <= end(s))) { if (within(stepPos(steps, at))) put(passing, key, m.unit); }
     else put(staying, key, { unit: m.unit, came: Math.max(-Infinity, ...(steps ?? []).filter(s => end(s) < at).map(end)) });
@@ -651,9 +657,9 @@ function fightContext(view: PlayerView, plan: CombatPlan, plane: UnitView | null
   const key = plane?.id ?? null;
   let ctx = byPlane.get(key);
   if (!ctx) {
-    const all = members(view, plan, plane), allied = alliedOf(view), towns = new Set(view.cities.map(c => hexKey(c.pos)));
+    const all = members(view, plan, plane, edgeOfPlan(plan)), allied = alliedOf(view), towns = new Set(view.cities.map(c => hexKey(c.pos)));
     const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
-    byPlane.set(key, ctx = { all, allied, towns, small, giving: givingWay(all, plan, allied, towns), rooms: new Map(), places: new Map() });
+    byPlane.set(key, ctx = { all, allied, towns, small, giving: givingWay(all.filter(m => m.until === undefined), plan, allied, towns), rooms: new Map(), places: new Map() });
   }
   return ctx;
 }
@@ -674,7 +680,7 @@ function locateMember(member: Member, view: PlayerView, plan: CombatPlan | undef
   if (stacked) { const o = (town ? townStack : pieceOffset)(slot); at.x += o.x; at.y += o.y; }
   // The tile it stands on, by its own road rather than by a lunge or a place in a stack.
   const under = footing(view, leg ? pixelToHex(leg.share < 0.5 ? leg.a.x : leg.b.x, leg.share < 0.5 ? leg.a.y : leg.b.y, HEX_SIZE)
-    : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : footing(view, u.pos);
+    : moved ? pixelToHex(at.x, at.y, HEX_SIZE) : u.pos), home = under >= 0 ? under : member.ground ?? footing(view, u.pos);
   const elephant = !stacked && elephantWithGear(view, piece, home);
   if (elephant) { at.x += ELEPHANT_ASIDE.x; at.y += ELEPHANT_ASIDE.y; }
   const still = { ...at }, shift = ghost ? undefined : opts.unitShift;
@@ -769,7 +775,7 @@ export interface Poses {
 
 /** One map's units, with what each body was doing on the last frame. */
 export function unitPoser() {
-  let shown: { view: PlayerView; plan?: CombatPlan; plane?: number; members: Member[]; flyers: Flyer[]; pieces: UnitPiece[] } | undefined;
+  let shown: { view: PlayerView; edge?: EdgeTimes; plan?: CombatPlan; plane?: number; members: Member[]; flyers: Flyer[]; pieces: UnitPiece[] } | undefined;
   let looks = new Map<number, AirLook>();
   let memory = new Map<number, Memory>();
   let rooms = new Map<Beat, number>();
@@ -781,13 +787,13 @@ export function unitPoser() {
     /** The units to name, when they differ from the last call's. */
     cast(input: RenderInput): UnitPiece[] | undefined {
       const { view } = input, plan = input.fx?.plan, plane = shownPlane(input, true);
-      if (shown?.view === view && shown.plan === plan && shown.plane === plane?.id) return;
+      if (shown?.view === view && shown.plan === plan && shown.edge === input.edge && shown.plane === plane?.id) return;
       if (shown?.view.me !== view.me) memory.clear();
       const ctx = plan && fightContext(view, plan, plane);
-      const all = ctx ? ctx.all : members(view, undefined, plane);
+      const all = ctx ? ctx.all : members(view, undefined, plane, input.edge);
       // As with the fallen, only a fight of this seat's own events of this turn.
       const flyers = plan?.seat === view.me && plan.turn === view.turn ? flyersOf(plan) : [];
-      shown = { view, plan, plane: plane?.id, members: all, flyers, pieces: [...all.map(m => m.unit), ...flyers.map(asPiece)].map(u => unitPiece(view, u)) };
+      shown = { view, edge: input.edge, plan, plane: plane?.id, members: all, flyers, pieces: [...all.map(m => m.unit), ...flyers.map(asPiece)].map(u => unitPiece(view, u)) };
       rooms = ctx ? ctx.rooms : new Map();
       allied = ctx ? ctx.allied : alliedOf(view);
       giving = ctx?.giving;
@@ -804,7 +810,7 @@ export function unitPoser() {
         memory = next;
         return { rows: new Float32Array(), places, air, dust, settling };
       }
-      const slots = slotsAt(shown.members, fx?.plan, fx?.t ?? 0, allied);
+      const slots = slotsAt(shown.members.filter(m => m.until === undefined || (input.veils?.get(m.unit.id) ?? 1) < 1), fx?.plan, fx?.t ?? 0, allied);
       const towns = new Set(view.cities.map(c => `${c.pos.q},${c.pos.r}`));
       const small = new Set(view.cities.filter(c => c.visible && c.population < WIDE_FROM).map(c => hexKey(c.pos)));
       // How far the fight went on since the last frame, on its own clock, which may run faster than the frames.
@@ -817,7 +823,8 @@ export function unitPoser() {
       shown.members.forEach((member, index) => {
         const { unit: u, death } = member;
         const ghost = death === undefined ? undefined : input.ghosts?.find(g => g.unit.id === u.id);
-        if (death !== undefined && !ghost) return;
+        const veil = input.veils?.get(u.id) ?? Number(member.until !== undefined);
+        if (death !== undefined && !ghost || veil >= 1) return;
         const t = fx?.t ?? 0, steps = fx?.plan.moves.get(u.id), walk = input.walks?.get(u.id);
         const base = locateMember(member, view, fx?.plan, t, slots, towns, shown!.pieces[index]!, waits, {
           walk, ghost, unitPos: input.unitPos.get(u.id), unitShift: input.unitShift?.get(u.id),
@@ -1008,6 +1015,9 @@ export function unitPoser() {
           m.left ??= Math.sin((fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180) > 0;
           total = Number(m.left);
         }
+
+        // The board fades nobody on a march, and nobody here fades on one.
+        if (veil > 0 && clip !== Clip.Walk) fade = Math.max(fade, veil);
 
         const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
         // His turn runs by the clock of the fight, also over what a fast replay left out at its end.

@@ -1,3 +1,4 @@
+import type { EdgeTimes } from './edgeOfSight';
 import { MISSION_ICON, TARGET_ICON } from '../missions/model';
 import { missionSeal, targetSeal } from '../missions/model';
 import { drawTombs, tombPieces } from './tombLandmark';
@@ -336,6 +337,9 @@ export interface RenderInput {
   /** Whether opt-in looping idle animation is enabled. */
   spriteIdle?: boolean;
   ghosts?: FxGhost[];
+  /** Units at the edge of sight: how much of each is not there, and their whole turn (`edgeOfSight.ts`). */
+  veils?: ReadonlyMap<number, number>;
+  edge?: EdgeTimes;
   /** Marching units (momentFx.ts `marchOf`): a stride lift (world px) and the dust off their heels. */
   march?: Map<number, March>;
   fx?: { plan: CombatPlan; t: number; previousT?: number } | null;
@@ -1300,6 +1304,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     order = [...displayUnits].sort((a, b) => a.pos.r - b.pos.r || Number(a.id === inp.selectedUnit || a.id === selAir) - Number(b.id === inp.selectedUnit || b.id === selAir));
     if (!airUnit) vc.unitOrder = { selectedUnit: inp.selectedUnit, selectedAir: selAir, airUnit: null, order };
   }
+  // Until all of it is there, one that comes into sight is among the ghosts.
+  if (inp.veils?.size) order = order.filter((u) => !inp.veils!.get(u.id));
   const strengthCue: StrengthCue | null = ownSel && ownSel.military && !inp.unitPos.size
     ? { sel: ownSel, selFaction: factionOf.get(ownSel.owner), targets: new Set(attackableEnemies(view, ownSel, () => reachOf(view, ownSel)).map((t) => t.id)), neutralBarbarians: neutralBarbarianCue(view, BARBARIAN) }
     : null;

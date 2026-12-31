@@ -36,6 +36,7 @@ import { topDecision, nextDecision, pendingDecisions, type PendingDecision } fro
 import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
+import { crossingsOf, edgeWalks, type EdgeTimes } from './map/edgeOfSight';
 import { buildCombatPlan, captureTime, FLAT_PACE, plainMoves, planAttackers, replayPlan, skipQueue, SOLID_PACE, type CombatPlan, type FxBeat } from './map/combatFx';
 import { fightLabel } from './celebrate/losses';
 import { useMapDisplay } from './platform/mapDisplay';
@@ -158,6 +159,9 @@ interface MoveAnim {
   /** Playback speed multiplier (1 in normal play; scaled in AI-vs-AI observer mode). */
   rate?: number;
   paths: Map<number, Hex[]>;
+  /** Without a fight: the units at the edge of sight, and how long the `paths` take where the whole lasts longer for them. */
+  edge?: EdgeTimes;
+  pathsMs?: number;
   /** The turn's fighting, played back on the map when combat animations are on (`map/combatFx.ts`). */
   plan?: CombatPlan | null;
   /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
@@ -1660,13 +1664,18 @@ export const useGame = create<State>((set, get) => {
     });
     const seatEvents = events[seat] ?? [];
     const paths = movementPaths(seatEvents);
-    const steps = Math.max(0, ...[...paths.values()].map((p) => p.length - 1));
+    // Who comes into sight or goes out of it walks the part that was seen.
+    const crossings = crossingsOf(seatEvents, prev[seat] ?? null, seatView);
+    for (const id of crossings.keys()) paths.delete(id);
+    const steps = Math.max(0, ...[...paths.values(), ...[...crossings.values()].flatMap((c) => c.runs.map((r) => r.path))].map((p) => p.length - 1));
     // The pace of the map on the screen as the turn resolves. A player who changes maps meanwhile sees this turn out at it.
     const pace = useMapDisplay.getState().solid ? SOLID_PACE : FLAT_PACE;
     // Your team's fights play one engagement at a time (#2097); an observer's playback keeps one clock.
     const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView, { queue: !readOnly, pace });
     for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, seatView.me, prev[seat] ?? null, seatView);
-    const { duration: glide, stepMs } = paths.size ? plainMoves(steps, pace) : { duration: 0 };
+    const { duration, stepMs } = steps ? plainMoves(steps, pace) : { duration: 0 };
+    const edge = !plan && crossings.size ? edgeWalks(crossings, (n) => stepMs ? n * stepMs : plainMoves(n, pace).duration) : undefined;
+    const glide = Math.max(paths.size ? duration : 0, edge?.end ?? 0);
     const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
     const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
     const eliminationTurns = { ...turnsOut };
@@ -1697,7 +1706,7 @@ export const useGame = create<State>((set, get) => {
       return p === prev && n === next && s.seat === seat && s.observer === obs && s.spectator === spec
         && s.eliminationTurns === turnsOut && s.eliminationRanks === ranksOut && s.unitIntros === introsBefore;
     };
-    return { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
+    return { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, edge, plan, glide, duration, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report, current };
   };
 
   /** New views after a resolution: report, slide animation, fresh orders. */
@@ -1706,7 +1715,7 @@ export const useGame = create<State>((set, get) => {
     const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result);
     if (!turn) return;
     trainedThisTurn = null;
-    const { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
+    const { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, edge, plan, glide, duration, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
@@ -1736,8 +1745,8 @@ export const useGame = create<State>((set, get) => {
       reportOpen: readOnly
         ? get().reportOpen
         : hasTeamNews(lines[seat] ?? [], seatView),
-      anim: !isTimelapseSpeed(obs) && (paths.size || plan || moments)
-        ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
+      anim: !isTimelapseSpeed(obs) && (paths.size || edge || plan || moments)
+        ? { start: performance.now(), duration: glide, ...(stepMs ? { stepMs } : {}), ...(edge ? { edge, pathsMs: duration } : {}), rate: obs.active ? observerAnimRate(obs.speed) : 1, paths, plan, moments, board, ...(prepSheets.length ? { hold: true } : {}) }
         : null,
       busy: null,
       // Order feedback describes the turn that just resolved; a new turn starts without it.
