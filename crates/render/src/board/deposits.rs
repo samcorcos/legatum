@@ -697,6 +697,8 @@ impl MeshBuilder {
         let level = Level {
             corners: self.base_corner..self.base_corner + self.corners.len() as u32,
             indices: idx_start..idx_start + self.indices.len() as u32,
+            under: 0,
+            out: true,
         };
         all_corners.extend(self.corners);
         all_indices.extend(self.indices);
@@ -741,6 +743,9 @@ fn meshes() -> Pack {
         corners,
         indices,
         bend: None,
+        from: vec![],
+        from_holds: vec![],
+        grows_from: None,
         round: None,
         size: [TEX_W, TEX_H],
         manifest: serde_json::json!({ "format": 1 }),

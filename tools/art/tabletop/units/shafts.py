@@ -36,12 +36,6 @@ KNOWN = {
     ],
     'scout': [
         (20, 'hit', 'base', '8-13', STANDS),
-        (20, 'strike', 'cloak', '17-18.5 21.5-40.5', FAULT),
-        (20, 'strike', 'forearm r', '14-16.5 43-44', 'beside the grip'),
-        (20, 'strike', 'pack', '16.5-17.5 19-19.5 31 32-46.5', FAULT),
-        (20, 'strike', 'spine_01', '33.5-35.5', FAULT),
-        (20, 'strike', 'spine_03', '19.5-22 30.5-35.5', FAULT),
-        (20, 'strike', 'upper arm r', '15-17.5 21.5 22.5-26', 'under the hat and the cloak'),
     ],
     'warakaq': [
         (19, 'fall', 'base', '26.5-39.5', 'a thin cord in the grass'),

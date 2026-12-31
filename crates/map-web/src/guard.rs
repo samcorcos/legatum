@@ -343,8 +343,10 @@ pub fn validate_pack_picture_size(
 /// before uploading to WebGPU (`crates/render/src/board/models.rs`):
 /// - `paint.webp` sheet: `[w, h]` within `1..=cap` and `MAX_SURFACE_PIXELS`
 /// - `poses.f32` pose texture: `[bones * 3, poses]` (or `[3, 1]` when still) within `1..=cap` and
-///   `MAX_SURFACE_PIXELS`, matching `poses.f32` byte length.
+///   `MAX_SURFACE_PIXELS`, matching `poses.f32` byte length. The finer copy of a unit bends by its lighter pack's poses
+///   and has none of its own: only `unit-*-close` may, and only if `poses_of` names that pack.
 pub fn validate_pack_manifest(
+    name: &str,
     manifest_bytes: &[u8],
     poses_bytes_len: Option<usize>,
     device_max_dim: u32,
@@ -385,11 +387,25 @@ pub fn validate_pack_manifest(
     if bones > MAX_PACK_BONES {
         return Err("Pack bones exceed limit");
     }
+    let across = u64::from(bones) * u64::from(POSE_TEXELS_PER_BONE);
+    let poses_of = manifest.get("poses_of").and_then(|v| v.as_str());
+    let lighter = name
+        .strip_suffix("-close")
+        .filter(|own| own.starts_with("unit-"));
+    if lighter.is_some()
+        && poses_of == lighter
+        && manifest.get("poses").is_none()
+        && poses_bytes_len.is_none()
+    {
+        if across > u64::from(cap) {
+            return Err("Pack pose texture exceeds device limit");
+        }
+        return Ok(());
+    }
     let poses = manifest
         .get("poses")
         .and_then(|v| v.as_u64())
         .ok_or("Invalid pack poses")?;
-    let across = u64::from(bones) * u64::from(POSE_TEXELS_PER_BONE);
     if poses == 0
         || across > u64::from(cap)
         || poses > u64::from(cap)

@@ -364,6 +364,16 @@ mod wasm {
             self.board.packs_wanted()
         }
 
+        /// Whether units may show their finer models from close by. Off, those are neither fetched nor drawn.
+        pub fn show_close_ups(&mut self, on: bool) {
+            self.board.close_ups = on;
+        }
+
+        /// The finer packs that the view asks for as it comes near a unit. Nothing waits for them.
+        pub fn packs_close(&self) -> Vec<String> {
+            self.board.packs_close()
+        }
+
         /// The packs this board will probably need next, read off what the seat knows. Fetch them while nothing else loads,
         /// so that they are in the browser's cache by then, and install them only once `packs_wanted` names them.
         pub fn packs_ahead(&self) -> Vec<String> {
@@ -417,7 +427,7 @@ mod wasm {
                 .get("manifest.json")
                 .ok_or_else(|| JsValue::from_str("No manifest.json"))?;
             let poses_len = data.get("poses.f32").map(Vec::len);
-            validate_pack_manifest(manifest, poses_len, device_max_dim)
+            validate_pack_manifest(name, manifest, poses_len, device_max_dim)
                 .map_err(JsValue::from_str)?;
             let copy = |file: &str, size: [u32; 2], to: wgpu::TexelCopyTextureInfo| {
                 let picture = pictures.0.get(file).ok_or_else(|| format!("No {file}"))?;

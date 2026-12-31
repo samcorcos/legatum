@@ -6,6 +6,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat, TextureUsages};
 
+#[path = "board/close_units.rs"]
+mod close_units;
 #[path = "board/settling.rs"]
 mod settling;
 #[path = "board/skyline.rs"]
