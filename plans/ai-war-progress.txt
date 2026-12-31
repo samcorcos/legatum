@@ -543,7 +543,7 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-30 (Claude, #4202): Every level trades at the world market (`crates/ai/src/market.rs`): one value for a material, buy below it, sell above it, remember unused purchases, keep direct deals inside the market's two prices. Raw resources and goods share the value curve. Direct purchases refuse only empires at War with us or on our attack list; missing guard Fighters count as a use (#4278). Checked with tests and smoke games; no win rates measured.
 
-2026-12-31 (ChatGPT, #3162) Both tactical planners share the same advance step. Only melee advances exclude enemy cities. The parameter audit remains separate.
+2026-12-31 (ChatGPT, #3162) Both tactical planners share the same advance step. Deeper searches exclude enemy cities from melee advances. The parameter audit remains separate.
 
 2026-12-31 (ChatGPT, #4443): Live Hard counts the change in aircraft army points during tactical search. In a turn 140 position with a visible defending Fighter it held a Bomber and sent Infantry. Strength unmeasured.
 

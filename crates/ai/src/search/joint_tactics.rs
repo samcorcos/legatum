@@ -1185,7 +1185,7 @@ fn fast_tactical_orders_inner(
     tactical_orders_for_roster(state, me, target_city, deep, focus_threats, None)
 }
 
-/// Reserve one free step toward the goal. Only melee advances exclude enemy cities.
+/// Reserve one free step toward the goal, skipping tiles the caller excludes.
 fn advance_order(
     state: &GameState,
     u: &legatum_core::state::Unit,
