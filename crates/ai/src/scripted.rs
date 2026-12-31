@@ -1610,7 +1610,7 @@ impl ScriptedBrain {
         trace: &mut OrderTrace,
     ) -> (Vec<Order>, crate::OperationAllocation) {
         let open = crate::leave_first::as_if_outside(std::borrow::Cow::Borrowed(view));
-        let (mut orders, allocation) = self.plan_wars_open(&open, trace);
+        let (mut orders, allocation, displaced_call_replies) = self.plan_wars_open(&open, trace);
         let before = trace.before(&orders);
         let plan = self.campaigns.plan.active.as_ref().map(|p| &p.kind);
         crate::leave_first::leave_first(view, plan, &mut orders);
@@ -1620,6 +1620,19 @@ impl ScriptedBrain {
             before,
             &orders,
         );
+        let before_calls = trace.before(&orders);
+        crate::diplomacy::reconcile_final_call_replies(
+            view,
+            self.difficulty,
+            &displaced_call_replies,
+            &mut orders,
+        );
+        trace.stage(
+            "reconcile-calls",
+            "reconcile call replies with final surviving declarations",
+            before_calls,
+            &orders,
+        );
         (orders, allocation)
     }
 
@@ -1627,9 +1640,13 @@ impl ScriptedBrain {
         &mut self,
         view: &PlayerView,
         trace: &mut OrderTrace,
-    ) -> (Vec<Order>, crate::OperationAllocation) {
+    ) -> (
+        Vec<Order>,
+        crate::OperationAllocation,
+        Vec<(legatum_core::TeamId, Order)>,
+    ) {
         if view.finished {
-            return (Vec::new(), self.allocation.clone());
+            return (Vec::new(), self.allocation.clone(), Vec::new());
         }
         self.allocation.prune_stale(view);
         self.assess_opponents(view);
@@ -1702,6 +1719,7 @@ impl ScriptedBrain {
         let market_plan = Some((p.purse(), p.supply_demand.arms));
         let campaigns = p.campaigns.clone();
         let rome_founders_now = p.rome_founders_now.clone();
+        let displaced_call_replies = std::mem::take(&mut p.displaced_call_replies);
         self.market_plan = market_plan;
         self.campaigns = campaigns;
         self.rome_founders_now = rome_founders_now;
@@ -1806,7 +1824,7 @@ impl ScriptedBrain {
             }
             None => orders,
         };
-        (orders, allocation)
+        (orders, allocation, displaced_call_replies)
     }
 }
 
@@ -2117,6 +2135,10 @@ pub(crate) type WalkTurnMemo = RefCell<
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
+    /// Incoming Call-to-Arms replies displaced by a same-turn `DeclareWar` or standing coalition
+    /// launch in `reconcile_call_orders`, restored if `win_plan::refine_turn` or `leave_first`
+    /// later removes that declaration.
+    pub(crate) displaced_call_replies: Vec<(legatum_core::TeamId, Order)>,
     /// Cached `(coalition_target, diversion_cost)` for below-Hold side-war pricing this pass.
     pub(crate) runaway_diversion: std::cell::OnceCell<Option<(legatum_core::TeamId, i32)>>,
     /// Per unit, tiles it can't reach this pass once a campaign approach search failed.
@@ -2472,6 +2494,7 @@ impl<'a> Planner<'a> {
     ) -> Self {
         Self {
             conquest_city: Default::default(),
+            displaced_call_replies: Vec::new(),
             runaway_diversion: Default::default(),
             diplomatic_campaigns: Default::default(),
             strike_forces: Default::default(),
