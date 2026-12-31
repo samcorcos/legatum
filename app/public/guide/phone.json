@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. An offer they made you shows only its own terms. Press **Change terms** to answer it with a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
@@ -584,7 +584,7 @@
     },
     {
      "k": "p",
-     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
+     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your Gold per turn counts what the rule should sell this turn. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
     },
     {
      "k": "p",
