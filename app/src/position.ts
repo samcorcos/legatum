@@ -1,5 +1,5 @@
 // How a team's strength weighs its conquest points: core `position.rs`, which decides. The table needs the forecast while
-// the player picks cities, so the same sums are here; `position.fixture.json` holds both to the same answers.
+// the player picks cities, so the same sums are here; `crates/core/tests/fixtures/position-cases.json` holds both to the same answers.
 import type { PlayerId, Position, Standing, TeamId } from './types';
 
 const LEAST = 25, MOST = 150;

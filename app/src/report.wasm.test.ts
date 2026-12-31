@@ -202,6 +202,9 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
     const row = (home: boolean) => { const legal = p.player(), holder = p.player(); return { city: p.city(), name: p.of(['Bern', 'Lyon', 'Nantes']), legal, holder, to: home ? legal : holder }; };
     return { ceded: [row(false), ...(p.chance() ? [row(false)] : [])], returned: p.chance() ? [row(true)] : [], forced: p.chance() };
   },
+  ConcessionDelivered: (p) => { const due = p.int(6) + 1; return { proposal: p.int(4), from: p.player(), to: p.player(), resource: p.of(['Iron', 'Niter', 'Coal'] as const), due, paid: p.chance() ? due : p.int(due), at_once: p.chance() }; },
+  ConcessionCancelled: (p) => ({ proposal: p.int(4), from: p.player(), to: p.player(), resource: p.of(['Iron', 'Coal'] as const), left: p.of([1, 2, 19]) }),
+  ConquestsCounted: (p) => { const weight = p.of([25, 81, 100, 140]); return { team: p.view.team, conquest: { team: p.view.team, turn: p.turn(), points: 5 * weight, cities: 400, payments: 100, weight }, position: { power: 90, army: 120, cities: 100, average: 103, weight }, total: p.of([500, 1205, 560]) }; },
   WarWearied: (p) => { const [a, b] = p.pair(); return { a, b, tired: p.of([a, b]), ends_turn: 42 }; },
   TreatyActivated: (p) => ({ relation: p.relation('Alliance') }),
   TreatyEnded: (p) => {

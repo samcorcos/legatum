@@ -4,6 +4,7 @@
 import { isNoGoldPlayer } from './data';
 import { headNameIfMet, headNamesIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { incomingOffers, otherTeam, relationWith, warDeclaration } from './diplomacy';
+import { pointsText } from './position';
 import { thousands } from './score';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 

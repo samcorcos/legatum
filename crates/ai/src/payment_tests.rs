@@ -1,0 +1,442 @@
+//! What the AI asks and pays for cities handed back (`payment.rs`, issue 4506).
+use crate::fixture::planner;
+use crate::payment::{Goods, LockedResource, Locks, choices};
+use crate::{Brain, ScriptedBrain};
+use legatum_core::concessions::Concession;
+use legatum_core::diplomacy::{PeaceProposal, RelationState, ResourceTerm, pair};
+use legatum_core::game::{blank_game, found_city, spawn_unit};
+use legatum_core::industry::SupplyKind;
+use legatum_core::limited_wars::{Conquest, WarToll, draft_offer};
+use legatum_core::resources::Resource;
+use legatum_core::rules::battle::capture_city;
+use legatum_core::state::{GameSetup, GameState, Map};
+use legatum_core::*;
+use std::collections::{BTreeMap, BTreeSet};
+
+const A: PlayerId = PlayerId(0);
+const B: PlayerId = PlayerId(1);
+const C: PlayerId = PlayerId(2);
+const LEVELS: [AiDifficulty; 3] = [AiDifficulty::Easy, AiDifficulty::Normal, AiDifficulty::Hard];
+
+/// A holds the first `lost` of B's three towns. Armies are counted in Horsemen.
+struct War {
+    lost: usize,
+    turns: u32,
+    b: usize,
+    /// C's, next door to both.
+    c: usize,
+    /// A's conquest points from other Wars.
+    points: i32,
+}
+
+/// A fresh War that B has all but lost, and nobody else to fear.
+const WON: War = War {
+    lost: 3,
+    turns: 4,
+    b: 2,
+    c: 2,
+    points: 0,
+};
+
+struct World {
+    s: GameState,
+    /// B's towns, then its capital.
+    b: Vec<CityId>,
+}
+
+fn stage(w: &War) -> World {
+    let mut setup = GameSetup::all_ai(11);
+    (setup.width, setup.height, setup.barbarians) = (40, 24, false);
+    setup.rule_experiments.start_met = true;
+    setup.deals = true;
+    setup.players.truncate(3);
+    let factions = [Faction::Rome, Faction::Athens, Faction::Switzerland];
+    for (p, f) in setup.players.iter_mut().zip(factions) {
+        p.faction = f;
+    }
+    let mut s = blank_game(&setup, Map::new(40, 24, Terrain::Grassland));
+    s.turn = 60;
+    let at = Hex::from_offset;
+    let mut city = |owner, x, y| {
+        let settler = spawn_unit(&mut s, owner, UnitKind::Settler, at(x, y));
+        let id = found_city(&mut s, settler, &mut Vec::new()).unwrap();
+        s.cities.get_mut(&id).unwrap().population = 6;
+        id
+    };
+    city(A, 6, 6);
+    city(A, 6, 12);
+    let capital = city(B, 20, 6);
+    let mut b = [(14, 6), (14, 11), (14, 16)]
+        .map(|(x, y)| city(B, x, y))
+        .to_vec();
+    b.push(capital);
+    city(C, 12, 21);
+    city(C, 22, 20);
+    for p in &mut s.players {
+        for i in 0..s.map.tiles.len() {
+            p.explored.set(i);
+        }
+        p.techs.insert(TechId::IronWorking);
+        p.gold = 100;
+    }
+    s.player_mut(B).gold = 600;
+    let d = s.diplomacy.as_mut().unwrap();
+    let teams = pair(TeamId(0), TeamId(1));
+    let war = d.relations.iter_mut().find(|r| (r.a, r.b) == teams);
+    war.unwrap().state = RelationState::War;
+    d.limited.tolls.push(WarToll {
+        a: teams.0,
+        b: teams.1,
+        since: 60 - w.turns,
+        units_lost: [0; 2],
+        cities_destroyed: [0; 2],
+        countdown: None,
+    });
+    if w.points > 0 {
+        let old = Conquest::plain(teams.0, 58, w.points);
+        d.limited.conquests.push(old);
+    }
+    for c in &b[..w.lost] {
+        capture_city(&mut s, *c, A, &mut Vec::new());
+    }
+    for (owner, n, x) in [(A, 10, 1), (B, w.b, 26), (C, w.c, 34)] {
+        for i in 0..n {
+            let (x, y) = (x + (i / 20) as i32, 2 + (i % 20) as i32);
+            spawn_unit(&mut s, owner, UnitKind::Horseman, at(x, y));
+        }
+    }
+    World { s, b }
+}
+
+/// Two Iron deposits by B's capital, which A never took: four a turn.
+fn iron_at_home(w: &mut World) {
+    let at = w.s.cities[&w.b[3]].pos;
+    let ring = at.within(1).into_iter().filter(|h| *h != at).take(2);
+    for h in ring.collect::<Vec<_>>() {
+        w.s.map.get_mut(h).unwrap().resource = Some(Resource::Iron);
+    }
+}
+
+fn stock(s: &mut GameState, p: PlayerId, n: i32) {
+    s.player_mut(p).stock = [(SupplyKind::Iron, n)].into_iter().collect();
+}
+
+fn brain(s: &GameState, p: PlayerId, level: AiDifficulty) -> ScriptedBrain {
+    ScriptedBrain::with_difficulty(s.player(p).faction, 7, p, level)
+}
+
+fn iron(amount: i32, at_once: bool) -> Option<Goods> {
+    Some(Goods {
+        resource: Resource::Iron,
+        amount,
+        at_once,
+    })
+}
+
+fn pays(gold: i32, goods: Option<Goods>) -> Option<Concession> {
+    Some(Concession {
+        payer: B,
+        recipient: A,
+        gold,
+        resource: goods.map(|g| ResourceTerm {
+            resource: g.resource,
+            amount: g.amount,
+        }),
+        at_once: goods.is_some_and(|g| g.at_once),
+    })
+}
+
+/// Whether `who` signs what `from` asks, the same at every level.
+fn signs(s: &GameState, who: PlayerId, keeps: &[CityId], pay: Option<Concession>) -> bool {
+    let from = if who == A { B } else { A };
+    let (s, offer) = draft_offer(s, from, s.team_of(who), keeps, pay).expect("legal terms");
+    let said = LEVELS.map(|level| {
+        let view = player_view(&s, who);
+        brain(&s, who, level).would_settle(&view, &offer).unwrap()
+    });
+    assert_eq!(said, [said[2]; 3], "every level answers alike");
+    said[2]
+}
+
+type Sent = (Vec<CityId>, bool, Option<Concession>);
+
+fn sent(s: &GameState, who: PlayerId, level: AiDifficulty) -> Option<Sent> {
+    let orders = brain(s, who, level).orders(&player_view(s, who));
+    assert!(validate_orders(s, who, &orders).is_empty(), "{orders:?}");
+    orders.into_iter().find_map(|o| match o {
+        Order::ProposeSettlement {
+            cities,
+            impose,
+            concession,
+            ..
+        } => Some((cities, impose, concession)),
+        _ => None,
+    })
+}
+
+fn draft(s: &GameState, keeps: &[CityId], pay: Option<Concession>) -> (GameState, PeaceProposal) {
+    draft_offer(s, A, TeamId(1), keeps, pay).unwrap()
+}
+
+#[test]
+fn a_winner_takes_goods_for_cities_its_neighbours_would_unite_over() {
+    // One city short of the line, beside a strong neighbour: it hands the towns back, for a price.
+    let w = stage(&War {
+        c: 16,
+        points: 1100,
+        ..WON
+    });
+    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        let (cities, impose, pay) = sent(&w.s, A, level).expect("an offer");
+        let pay = pay.unwrap_or_else(|| panic!("{level:?} asks nothing for {cities:?}"));
+        assert!(cities.is_empty() && !impose, "{level:?} keeps {cities:?}");
+        assert_eq!((pay.payer, pay.recipient), (B, A));
+        // What it asks is what the other side signs.
+        assert!(signs(&w.s, B, &cities, Some(pay)), "{level:?}: {pay:?}");
+        let ask = Order::ProposeSettlement {
+            to: TeamId(1),
+            cities,
+            impose,
+            concession: Some(pay),
+        };
+        let (s, _) = resolve_turn(&w.s, &[(A, vec![ask])].into());
+        let orders = brain(&s, B, level).orders(&player_view(&s, B));
+        let had = s.player(B).gold;
+        let (s, _) = resolve_turn(&s, &[(B, orders)].into());
+        assert!(!s.at_war(A, B), "{level:?}");
+        let r = &s.diplomacy.as_ref().unwrap().concessions[0];
+        assert_eq!((r.terms, r.returned.len()), (pay, 3));
+        assert!(s.player(B).gold <= had + 60 - pay.gold);
+    }
+    // With nobody to fear it keeps every town.
+    let w = stage(&WON);
+    let (cities, ..) = sent(&w.s, A, AiDifficulty::Hard).unwrap();
+    assert_eq!(cities.len(), 3);
+}
+
+#[test]
+fn a_loser_pays_a_fair_price_and_never_for_what_it_can_win_back() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    stock(&mut w.s, B, 200);
+    assert!(signs(&w.s, B, &[], pays(50, None)));
+    assert!(signs(&w.s, B, &[], pays(0, iron(5, true))));
+    // A town of six is worth 320 Gold: not all of that, and not its whole army's Iron besides.
+    assert!(!signs(&w.s, B, &[], pays(600, None)));
+    assert!(!signs(&w.s, B, &[], pays(200, iron(200, true))));
+    // Three times as strong as A, it takes the town back itself.
+    let strong = stage(&War {
+        lost: 1,
+        b: 36,
+        ..WON
+    });
+    assert!(!signs(&strong.s, B, &[], pays(200, None)));
+}
+
+#[test]
+fn a_loser_never_pays_a_rival_about_to_win() {
+    let mut w = stage(&War { lost: 1, ..WON });
+    assert!(signs(&w.s, B, &[], pays(50, None)));
+    missions::fixture::score(&mut w.s, A, 9);
+    let view = player_view(&w.s, B);
+    let near = |s: &legatum_core::view::TeamStanding| s.team == TeamId(0) && s.vp + 2 >= s.target;
+    assert!(view.standings.iter().any(near));
+    assert!(!signs(&w.s, B, &[], pays(50, None)));
+}
+
+#[test]
+fn a_loser_asked_too_much_answers_with_what_it_can_pay() {
+    let w = stage(&War { lost: 1, ..WON });
+    let ask = Order::ProposeSettlement {
+        to: TeamId(1),
+        cities: Vec::new(),
+        impose: false,
+        concession: pays(600, None),
+    };
+    let (s, _) = resolve_turn(&w.s, &[(A, vec![ask])].into());
+    for level in [AiDifficulty::Normal, AiDifficulty::Hard] {
+        let (cities, impose, pay) = sent(&s, B, level).expect("a counter-offer");
+        let gold = pay.expect("a payment").gold;
+        assert!(cities.is_empty() && !impose);
+        assert!((1..600).contains(&gold), "{level:?} offers {gold}");
+        assert!(signs(&s, B, &[], pays(gold, None)));
+    }
+}
+
+/// How many Gold B adds to `goods` for its three towns back.
+fn gold_with(w: &World, goods: Option<Goods>) -> Option<i32> {
+    let (s, offer) = draft(&w.s, &[], None);
+    let view = player_view(&s, B);
+    let brain = brain(&s, B, AiDifficulty::Hard);
+    let limits = brain.payment_limits(&view, &offer, A, &[goods]).unwrap();
+    limits.first().map(|(_, gold)| *gold)
+}
+
+#[test]
+fn payments_after_the_truce_count_by_who_could_end_them() {
+    let turns = |b: usize| {
+        let mut w = stage(&War { b, ..WON });
+        iron_at_home(&mut w);
+        let v = player_view(&w.s, A);
+        let p = planner(&v, 7);
+        let ours = p.turns_paid(B, A);
+        let v = player_view(&w.s, B);
+        assert_eq!(planner(&v, 7).turns_paid(B, A), ours, "both sides agree");
+        ours
+    };
+    // Ten under the truce, and 90, 60, 30 or 10 percent of the other twenty.
+    let of = |percent: i32| 100 * 10 + percent * 20;
+    assert_eq!([2, 9, 14, 30].map(turns), [of(90), of(60), of(30), of(10)]);
+    // At once there is nothing to end.
+    let w = stage(&WON);
+    let v = player_view(&w.s, A);
+    let p = planner(&v, 7);
+    let lump = iron(20, true).unwrap();
+    assert_eq!(p.amount_paid(B, A, lump), 20);
+}
+
+#[test]
+fn a_payer_as_strong_as_its_creditor_has_a_reason_to_end_the_payments() {
+    let relief = |b: usize, rate: i32| {
+        let mut w = stage(&War { b, ..WON });
+        iron_at_home(&mut w);
+        let pay = pays(0, iron(rate, false)).filter(|_| rate > 0);
+        let ask = Order::ProposeSettlement {
+            to: TeamId(1),
+            cities: Vec::new(),
+            impose: false,
+            concession: pay,
+        };
+        let (s, _) = resolve_turn(&w.s, &[(A, vec![ask])].into());
+        let yes = Order::RespondToProposal {
+            proposal: s.diplomacy.as_ref().unwrap().proposals[0].id,
+            accept: true,
+            explanation: None,
+        };
+        let (s, _) = resolve_turn(&s, &[(B, vec![yes])].into());
+        assert!(!s.at_war(A, B));
+        let v = player_view(&s, B);
+        planner(&v, 7).relief(TeamId(0))
+    };
+    assert_eq!(relief(2, 4), 0, "it could not win that War");
+    assert_eq!(relief(20, 0), 0);
+    let (one, four) = (relief(20, 1), relief(20, 4));
+    assert!(0 < one && one < four && four <= 40, "{one}, {four}");
+}
+
+/// Everything A could ask for its three towns, within `locks`.
+fn offered(w: &World, locks: &Locks, impose: bool) -> Vec<Option<Goods>> {
+    let view = player_view(&w.s, A);
+    let front = &view.diplomacy.limited.as_ref().unwrap().wars[0];
+    let row = front.payments.iter().find(|p| p.payer == B).unwrap();
+    let none = BTreeMap::new();
+    let stock = view.diplomacy.spare_supply.get(&B).unwrap_or(&none);
+    choices(
+        row,
+        &front.cities,
+        &BTreeSet::new(),
+        A,
+        stock,
+        impose,
+        locks,
+    )
+}
+
+#[test]
+fn choices_stay_within_the_deposits_and_the_stock() {
+    let mut w = stage(&WON);
+    assert_eq!(offered(&w, &Locks::default(), false), [None]);
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 150);
+    let most = |impose: bool, at_once: bool| {
+        let all = offered(&w, &Locks::default(), impose);
+        let form = all.into_iter().flatten().filter(|g| g.at_once == at_once);
+        form.map(|g| g.amount).max()
+    };
+    assert_eq!(
+        (most(false, false), most(false, true)),
+        (Some(4), Some(150))
+    );
+    // Imposed, forty at once for each of the three towns.
+    assert_eq!((most(true, false), most(true, true)), (Some(4), Some(120)));
+    // An amount the steps leave out can be locked; one beyond reach cannot.
+    let lock = |g: Option<Goods>| Locks {
+        gold: None,
+        resource: Some(g.map_or(LockedResource::None, LockedResource::Term)),
+    };
+    for fine in [None, iron(4, false), iron(37, true)] {
+        assert_eq!(offered(&w, &lock(fine), false), [fine]);
+    }
+    for beyond in [iron(5, false), iron(151, true)] {
+        assert_eq!(offered(&w, &lock(beyond), false), []);
+    }
+}
+
+/// The payment A would fill in for its three towns, as the peace table asks for it.
+fn filled(w: &World, locks: &Locks, impose: bool) -> Option<Option<Concession>> {
+    let terms = offered(w, locks, impose);
+    let limits = (!impose).then(|| {
+        let (s, offer) = draft(&w.s, &[], None);
+        let view = player_view(&s, B);
+        let payer = brain(&s, B, AiDifficulty::Hard);
+        payer.payment_limits(&view, &offer, A, &terms).unwrap()
+    });
+    let view = player_view(&w.s, A);
+    let own = brain(&w.s, A, AiDifficulty::Hard);
+    let none = BTreeSet::new();
+    own.suggest_payment(&view, TeamId(1), &none, [B, A], terms, limits, locks)
+}
+
+#[test]
+fn what_is_locked_stays_and_the_rest_is_filled_in() {
+    let mut w = stage(&WON);
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 100);
+    let lock = |gold, resource| Locks { gold, resource };
+    let four = Some(LockedResource::Term(iron(4, false).unwrap()));
+    let free = filled(&w, &Locks::default(), false).unwrap().unwrap();
+    assert!(free.gold > 0);
+    assert!(signs(&w.s, B, &[], Some(free)));
+    // Four Iron a turn, and whatever Gold B adds.
+    let with_iron = filled(&w, &lock(None, four), false).unwrap().unwrap();
+    assert_eq!(Goods::of(&with_iron), iron(4, false));
+    assert!(signs(&w.s, B, &[], Some(with_iron)));
+    // A locked zero stays zero, for either part.
+    let no_gold = filled(&w, &lock(Some(0), None), false).unwrap();
+    assert!(no_gold.is_none_or(|c| c.gold == 0));
+    let no_goods = filled(&w, &lock(None, Some(LockedResource::None)), false);
+    assert_eq!(no_goods.unwrap().unwrap().resource, None);
+    let nothing = lock(Some(0), Some(LockedResource::None));
+    assert_eq!(filled(&w, &nothing, false), Some(None));
+    // More than it has or would pay: nothing fits, and nothing is changed.
+    assert_eq!(filled(&w, &lock(Some(999), None), false), None);
+    // Imposed, only the caps count: 100 for each town, and half of what B has.
+    let forced = filled(&w, &lock(None, Some(LockedResource::None)), true);
+    assert_eq!(forced.unwrap().unwrap().gold, 300);
+    assert_eq!(filled(&w, &lock(Some(301), None), true), None);
+}
+
+#[test]
+fn a_town_back_costs_a_payer_less_gold_the_more_iron_it_gives() {
+    let mut w = stage(&WON);
+    iron_at_home(&mut w);
+    stock(&mut w.s, B, 100);
+    let gold = |goods| gold_with(&w, goods).expect("it would sign");
+    let (none, one, two) = (gold(None), gold(iron(1, false)), gold(iron(2, false)));
+    assert!(
+        none >= one && one >= two && none > two,
+        "{none} {one} {two}"
+    );
+}
+
+#[test]
+fn a_brain_neither_spends_nor_promises_what_it_pays() {
+    let w = stage(&War { lost: 1, ..WON });
+    let v = player_view(&w.s, B);
+    let mut p = planner(&v, 7);
+    let before = p.gold_left;
+    p.commit_payment(pays(200, iron(30, true)));
+    assert_eq!(p.gold_left, before - 200);
+    assert_eq!(p.resource_committed[&Resource::Iron], 30);
+    p.commit_payment(pays(200, None).map(|c| Concession { payer: A, ..c }));
+    assert_eq!(p.gold_left, before - 200, "what another pays is not ours");
+}

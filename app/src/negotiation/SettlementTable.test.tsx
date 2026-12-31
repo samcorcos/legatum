@@ -22,7 +22,7 @@ const war = (front: Partial<WarFront>) => {
   view.diplomacy.relations = [{ a: 0, b: 1, state: 'War', effective_turn: 1, guarantee_until: 0, version: 0, war_id: 1, declarers: [0] }];
   view.diplomacy.actions = [{ order: { type: 'ProposeTreaty', to: 1, kind: 'Peace' }, effective_turn: 3, blocked_reason: null } as never];
   view.diplomacy.proposals = [];
-  view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...front }] };
+  view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...front }] };
 };
 beforeEach(async () => {
   deliberateClicks();

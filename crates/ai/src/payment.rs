@@ -180,7 +180,7 @@ impl Planner<'_> {
 
     /// How many of the `TURNS` payments both sides count on, in hundredths: those under the truce, and
     /// a share of the rest. A payer whose side is the stronger, allies included, can end them.
-    fn turns_paid(&self, payer: PlayerId, recipient: PlayerId) -> i32 {
+    pub(crate) fn turns_paid(&self, payer: PlayerId, recipient: PlayerId) -> i32 {
         let v = self.view();
         let ours = v.team_of(recipient) == v.team;
         let rival = v.team_of(if ours { payer } else { recipient });
@@ -197,7 +197,7 @@ impl Planner<'_> {
     }
 
     /// How much of the resource `g` brings in the end, as far as both sides count on it.
-    fn amount_paid(&self, payer: PlayerId, recipient: PlayerId, g: Goods) -> i32 {
+    pub(crate) fn amount_paid(&self, payer: PlayerId, recipient: PlayerId, g: Goods) -> i32 {
         if g.at_once {
             g.amount
         } else {

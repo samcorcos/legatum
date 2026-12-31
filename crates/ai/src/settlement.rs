@@ -974,3 +974,25 @@ impl Planner<'_> {
 pub(crate) fn occupied(c: &ClaimView) -> bool {
     c.legal != c.holder
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first step over the line costs as much as a whole city past it, however small.
+    #[test]
+    fn crossing_the_line_costs_a_whole_city() {
+        let danger = LAUNCH_PERCENT - 1;
+        let one = point_cost(danger) / 100;
+        let cost = |before: i32, after: i32| backlash(danger, 100 * before, 100 * after);
+        assert_eq!(cost(8, 10), 0);
+        assert_eq!(cost(11, 12), one);
+        assert_eq!(cost(8, 12), one);
+        assert_eq!(cost(12, 16), one);
+        assert_eq!(cost(8, 16), 2 * one);
+        assert_eq!(cost(16, 8), -2 * one, "forgotten in time");
+        // Six modest payments stay under the line, and six harsh ones reach it.
+        assert_eq!((cost(0, 6), cost(0, 12)), (0, one));
+        assert_eq!(backlash(0, 0, 9999), 0, "nobody to fear");
+    }
+}

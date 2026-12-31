@@ -47,7 +47,7 @@ const pointsThen = (view: PlayerView, team: TeamId, when: 'at_signing' | 'at_ans
 /** A side's conquest points in hundredths. `cities` and `payment` are the usual points of what it gets, and `position` says how
  *  much they count: for the other side, as far as you can tell. */
 /** The usual points of an ordinary city. */
-const CITY_POINTS = 400;
+export const CITY_POINTS = 400;
 export interface Backlash { team: TeamId; before: number; after: number; target: number; joiners: TeamId[]; cities: number; payment: number; position: Position }
 /** The terms on a table or in an offer: which cities change owner, and the player who proposes them (they get a city nobody occupies). */
 export interface Terms { cities: readonly CityId[]; claims: readonly Pick<ClaimView, 'city' | 'legal' | 'holder'>[]; proposer: PlayerId; imposed?: boolean }
@@ -152,7 +152,7 @@ export function paymentPoints(c: Concession | null | undefined): number {
 }
 
 /** What terms from `proposer` do to each side's conquest points (core `LimitedWarsView::forecast`): only a side that gets any. */
-function forecast(view: PlayerView, front: WarFront, t: Terms & { claims: readonly ClaimView[] }, when: 'at_signing' | 'at_answer', pay?: Concession | null): Backlash[] {
+function forecast(view: PlayerView, front: WarFront, t: { claims: readonly ClaimView[]; cities: readonly CityId[]; proposer: PlayerId }, when: 'at_signing' | 'at_answer', pay?: Concession | null): Backlash[] {
   const limited = limitedWars(view);
   const moves = t.claims.filter((c) => t.cities.includes(c.city)).map((c) => ({ from: c.legal, to: c.holder === c.legal ? t.proposer : c.holder, points: c.points }));
   const rows = standingsAfter(limited?.standings ?? [], moves);
@@ -211,7 +211,8 @@ function joinerText(view: PlayerView, joiner: TeamId, target: TeamId): string {
 export function backlashText(view: PlayerView, b: Backlash): string {
   const mine = b.team === view.team;
   const whose = mine ? 'Your conquest points' : `${possessiveName(upperFirst(headNameIfMet(view, b.team)))} conquest points`;
-  const why = weightReason(b.position, mine ? 'You are' : `${upperFirst(headNameIfMet(view, b.team))} ${pluralName(headNameIfMet(view, b.team)) ? 'are' : 'is'}`);
+  // How a team compares with those it knows is for its own eyes: the other side reads the points alone.
+  const why = mine ? weightReason(b.position) : '';
   const them = mine ? 'you' : 'them';
   const met = b.joiners.filter((t) => !unmetTeam(view, t));
   const names = [...met.map((t) => joinerText(view, t, b.team)), ...headNamesIfMet(view, b.joiners.filter((t) => !met.includes(t)))];
@@ -377,4 +378,7 @@ export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { 
 }
 
 /** A queued settlement in a line: what it does to the occupied cities. */
+/** The payment in a queued Peace: "200 Gold and 3 Iron a turn for 30 turns from Germany". */
+export const paidText = (view: PlayerView, c: Concession, imposed = false) =>
+  `${imposed && (c.gold || c.at_once) ? 'up to ' : ''}${concessionText(c)} from ${c.payer === view.me ? 'you' : withThe(empireOfPlayer(view, c.payer))}`;
 export const settledCount = (n: number) => (n === 0 ? 'no city changes hands' : `${n === 1 ? '1 city changes' : `${n} cities change`} hands`);

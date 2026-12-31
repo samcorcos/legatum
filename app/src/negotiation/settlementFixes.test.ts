@@ -41,7 +41,7 @@ it('offers nothing when no change would do, or when a player decides', () => {
 });
 
 const front = { enemy: 2, cities: [], joiners: [], enemy_joiners: [] } as unknown as WarFront;
-const view = { team: 1, players: [], diplomacy: { limited: { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [front] } } } as unknown as PlayerView;
+const view = { team: 1, players: [], diplomacy: { limited: { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [front] } } } as unknown as PlayerView;
 const starts = (over: Partial<Parameters<typeof quickTreaties>[1]>, ask = vi.fn(they((c) => c.length > 1))) => quickTreaties(view, { held, lost, front, cities: [1, 2, 3], impose: false, ...over }, ask);
 
 it('starts from at most three whole treaties, each with their answer', () => {

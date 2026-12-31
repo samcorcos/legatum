@@ -319,7 +319,12 @@ fn an_offer_counts_the_conquests_still_remembered_when_it_takes_effect() {
         for c in &w.b[..2] {
             assert_eq!((s.cities[c].owner, s.cities[c].occupied_from), (A, None));
         }
-        assert_eq!(limited_wars::conquest_points(&s, TeamId(0)), left);
+        // The two towns count for what its position now makes of them.
+        let conquests = &s.diplomacy.as_ref().unwrap().limited.conquests;
+        let kept = conquests.last().unwrap();
+        assert_eq!((kept.cities, kept.points), (800, 8 * kept.weight));
+        let points = limited_wars::conquest_points(&s, TeamId(0));
+        assert_eq!(points, left - 800 + kept.points);
     }
     // The other side's too: B, with A's town in hand, takes a Peace that returns it only while its
     // own old conquests would still be remembered.

@@ -1,6 +1,7 @@
 // Limited wars: the peace table. At War the only deal is a Peace, and what it settles is cities: each one
 // waits on its rightful owner's tray until a click puts it in the deal, where it changes hands (settlementDraft.ts).
 // With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
+import { pointsText } from '../position';
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { answerWindow, backlashText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, noDealText, offerBacklash, offerClaims, ours, type Backlash } from '../limitedWars';
 import { settlementVerdict, useSettlementDraft } from '../settlementDraft';
@@ -122,7 +123,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     us={<><WearinessStat who="You" w={front.mine} /><ArmyStat view={view} team={view.team} /><ConquestStat view={view} team={view.team} b={mine} /></>}
     them={<><WearinessStat who={They} w={front.theirs} /><ArmyStat view={view} team={team} /><ConquestStat view={view} team={team} b={theirs} /></>}>
     <div className="nt-deal" data-testid={offer ? 'answer-table' : 'settlement-table'} data-editing={(offer && !reading) || undefined}>
-      {starts.length > 1 && <div className="nt-pacts nt-starts" role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquests would count ${t.conquests}.`}><button type="button" className={`nt-pact${same(t.cities, d.cities) ? ' on' : ''}`} aria-pressed={same(t.cities, d.cities)} onClick={() => change(t.cities)}>
+      {starts.length > 1 && <div className="nt-pacts nt-starts" role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquest points would be ${pointsText(t.conquests)}.`}><button type="button" className={`nt-pact${same(t.cities, d.cities) ? ' on' : ''}`} aria-pressed={same(t.cities, d.cities)} onClick={() => change(t.cities)}>
         <span><b>{t.label}</b>{(t.answer === 'yes' || t.answer === 'no') && <small className={t.answer}>{t.answer === 'yes' ? 'They would sign' : 'They refuse'}</small>}</span></button></Tip>)}</div>}
       <div className="nt-halves">{half(false)}{half(true)}</div>
       {imposing && !d.impose && <p className="nt-strip hot long"><Icon name="ui-alert" size={14} /><span><span data-testid="settle-impose">{imposing}</span>{garrisons && <small data-testid="settle-garrisons">{garrisons}</small>}</span></p>}

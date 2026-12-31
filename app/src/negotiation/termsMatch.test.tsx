@@ -40,7 +40,7 @@ async function start({ offer, war, edit, answer = () => true }: { offer?: Partia
   // They have Iron to sell, and their offer can be accepted.
   view.diplomacy.spare_supply = Object.fromEntries(view.players.map((p) => [p.id, { Iron: 2 }]));
   for (const a of view.diplomacy.actions) if (a.order.type === 'RespondToProposal') a.blocked_reason = null;
-  if (war) view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };
+  if (war) view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, conquests: [], wars: [{ enemy: 1, mine: tired, theirs: tired, joiners: [], enemy_joiners: [], cities: [], ...war }] };
   edit?.(view);
   const suggest = (_me: number, _to: number, kind: TreatyKind) => quote(kind);
   const priced = Object.assign(Object.create(Object.getPrototypeOf(client)), client, { suggestDealGold: suggest, suggestTradeGold: suggest, settlementAnswer: (_me: number, _to: number, cities: number[]) => answer(cities) });

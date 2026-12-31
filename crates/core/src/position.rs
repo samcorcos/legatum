@@ -190,6 +190,34 @@ mod tests {
         assert_eq!(weighed(3 * 400 + 100, risen.weight), 1300);
     }
 
+    /// The app checks the same cases (`app/src/position.ts`).
+    #[test]
+    fn the_app_weighs_the_same() {
+        #[derive(Deserialize)]
+        struct Move {
+            from: PlayerId,
+            to: Option<PlayerId>,
+        }
+        #[derive(Deserialize)]
+        struct Case {
+            name: String,
+            rows: Vec<Standing>,
+            moves: Vec<Move>,
+            team: TeamId,
+            points: i32,
+            weight: i32,
+            counts: i32,
+        }
+        let cases = include_str!("../tests/fixtures/position-cases.json");
+        let cases: Vec<Case> = serde_json::from_str(cases).unwrap();
+        for c in cases {
+            let rows = after(&c.rows, c.moves.iter().map(|m| (m.from, m.to)));
+            let p = position(&rows, c.team);
+            let got = (p.weight, weighed(c.points, p.weight));
+            assert_eq!(got, (c.weight, c.counts), "{}", c.name);
+        }
+    }
+
     #[test]
     fn a_little_ahead_or_behind_changes_little_and_both_ends_are_held() {
         let at = |average: i32| {

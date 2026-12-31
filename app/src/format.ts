@@ -2,6 +2,7 @@ import { victorySuffix } from './victoryReason';
 import { continuingWars } from './peaceScope';
 import { treatyNoun } from './deals';
 import { RESOURCE_INFO, withThe } from './resources';
+import { concessionText } from './limitedWars';
 import { pointsText, positionParts, weightReason } from './position';
 import { WONDER_INFO, wonderBonusSentence } from './wonders';
 import { diplomaticTeams, offerLabel } from './diplomacy';
@@ -990,8 +991,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
     ? `your war with ${empire(ctx.teamId === p.from ? p.to : p.from)}`
     : `the war between ${both(empire(p.from), empire(p.to))}`;
-  const peaceDetails = (p: { kind?: string; from: number; to: number; required_teams?: number[] }, accepted = false) => {
-    if ((p.kind ?? 'Peace') !== 'Peace' || !p.required_teams?.length) return [];
+  const peaceDetails = (p: Pick<PeaceProposal, 'kind' | 'from' | 'to' | 'required_teams' | 'settlement'>, accepted = false) => {
+    if ((p.kind ?? 'Peace') !== 'Peace') return [];
+    const pay = p.settlement?.concession;
+    const paid = pay ? [`${pay.payer === ctx.me ? 'You' : cap(who(ctx, pay.payer))} ${accepted ? pay.payer === ctx.me ? 'pay' : verbFor(who(ctx, pay.payer), 'pay') : 'would pay'} ${whom(ctx, pay.recipient)} ${p.settlement?.imposed && (pay.gold || pay.at_once) ? 'up to ' : ''}${concessionText(pay)}.`] : [];
+    if (!p.required_teams?.length) return paid;
     const continued = (ctx.peaceContinuing?.(p.from, p.to) ?? []).map(([a, b]) => {
       const owner = a === ctx.teamId || b === ctx.teamId ? ctx.teamId : [a, b].includes(p.from) ? p.from : p.to;
       const enemy = a === owner ? b : a;
@@ -999,7 +1003,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         : `The war between ${both(empire(owner!), empire(enemy))} continues.`;
     });
     return [[`Peace ${accepted ? 'ended' : 'would end'} only ${peaceWar(p)}.`,
-      ...continued, accepted ? 'Both teams agreed.' : 'Both teams must agree.'].join(' ')];
+      ...continued, accepted ? 'Both teams agreed.' : 'Both teams must agree.'].join(' '), ...paid];
   };
   const rename = (text: string) => {
     const subject = ctx.renameSubject?.(text) ?? text;

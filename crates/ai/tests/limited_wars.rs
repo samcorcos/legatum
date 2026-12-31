@@ -350,7 +350,7 @@ fn reinforce(s: &mut GameState, who: PlayerId) {
 fn volunteers(s: &GameState, city: CityId) -> bool {
     let mut s = s.clone();
     let turn = s.turn;
-    let (team, points) = (TeamId(0), 400);
+    let (team, points) = (TeamId(0), 1100);
     let d = s.diplomacy.as_mut().unwrap();
     d.limited
         .conquests
