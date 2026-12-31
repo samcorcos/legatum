@@ -1955,7 +1955,16 @@ impl Board {
             };
             self.unbuilt.extend(self.towns.keys().filter(on));
         }
-        // Their gateways take ground in the towns.
+        if let Some(sight) = (self.land.sight.as_ref()).filter(|_| self.bridges_changed) {
+            let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
+            let square = |i| town(i).then(|| plan::square(i));
+            self.bridges =
+                bridges::bridges(sight, &self.land, &self.roads, square, |i| self.strays(i));
+        }
+        // The gateways of the caravans go by the bridges, and take ground in the towns.
+        if std::mem::take(&mut self.bridges_changed) || self.hexes_changed {
+            self.caravans.stir();
+        }
         self.send_out();
         self.make_way();
         // A whole new map takes many steps, and a town needs only the last.
@@ -1989,7 +1998,6 @@ impl Board {
             return;
         };
         if std::mem::take(&mut self.hexes_changed) {
-            self.caravans.stir();
             // `TOWN` and `WALLED` in ground.wgsl with the place of its yard among the towns', from 1.
             let bits = |c: &City| if c.walls > 0 { 192 } else { 64 };
             let yard = |c: &City| {
@@ -2041,14 +2049,6 @@ impl Board {
             };
             self.hexes = (0..sight.tiles.len()).map(hex).collect();
             self.ground.write_hexes(q, &self.hexes);
-        }
-        if std::mem::take(&mut self.bridges_changed) {
-            self.caravans.stir();
-            self.bridges = {
-                let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
-                let square = |i| town(i).then(|| plan::square(i));
-                bridges::bridges(sight, &self.land, &self.roads, square, |i| self.strays(i))
-            };
         }
         let next = self.bare.iter().nth(most).copied();
         let rest = next.map(|t| self.bare.split_off(&t)).unwrap_or_default();
