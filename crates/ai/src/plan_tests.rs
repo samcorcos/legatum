@@ -1911,3 +1911,489 @@ fn arrival_deterrence_keeps_direct_retaliation_permille_unchanged() {
         "peace_would_be_broken must stay unaffected by defensive-ally arrival deterrence"
     );
 }
+
+#[test]
+fn d1_active_rival_hold_penalizes_discretionary_side_war_and_preserves_holders_wars_defense_and_decisive_captures()
+ {
+    use legatum_core::diplomacy::{DiplomaticAction, Relation, RelationState};
+    use legatum_core::view::{TeamStanding, VictoryHold};
+
+    let rival_a = ENEMY; // PlayerId(2), Team 2 (non-holder side-war target)
+    let holder_1 = legatum_core::PlayerId(3); // PlayerId(3), Team 3 (Hold holder #1)
+    let holder_2 = legatum_core::PlayerId(4); // PlayerId(4), Team 4 (Hold holder #2)
+
+    let build_view = || {
+        let mut v = ViewBuilder::new(30, 20)
+            .faction(legatum_core::Faction::Rome)
+            .city(1, ME, off(4, 8), 4)
+            .city(2, rival_a, off(10, 8), 3)
+            .city(3, holder_1, off(24, 4), 4)
+            .unit(10, ME, UnitKind::Spearman, off(7, 8))
+            .unit(11, ME, UnitKind::Spearman, off(8, 8))
+            .unit(12, ME, UnitKind::Spearman, off(8, 9))
+            .unit(13, ME, UnitKind::Archer, off(7, 9))
+            .build();
+        let mut p4 = v.players[3].clone();
+        p4.id = holder_2;
+        p4.team = legatum_core::TeamId(4);
+        p4.name = "P4".into();
+        p4.cities = 1;
+        v.players.push(p4);
+        let mut c4 = v.cities[2].clone();
+        c4.id = CityId(4);
+        c4.owner = holder_2;
+        c4.pos = off(24, 15);
+        v.cities.push(c4);
+        v.turn = 140;
+        v.diplomacy.legacy = false;
+        let (me_t, a_t, h1_t, h2_t) = (
+            v.team,
+            v.team_of(rival_a),
+            v.team_of(holder_1),
+            v.team_of(holder_2),
+        );
+        v.diplomacy.met = vec![a_t, h1_t, h2_t];
+        v.diplomacy.relations = vec![
+            Relation {
+                a: me_t,
+                b: a_t,
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: me_t,
+                b: h1_t,
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: me_t,
+                b: h2_t,
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+        ];
+        v.diplomacy.actions = vec![a_t, h1_t, h2_t]
+            .into_iter()
+            .map(|against| DiplomaticAction {
+                order: Order::DeclareWar {
+                    against,
+                    breach: false,
+                },
+                effective_turn: v.turn,
+                cost: 0,
+                upkeep: 0,
+                betrayal: false,
+                betrayed_teams: Vec::new(),
+                blocked_reason: None,
+                new_wars: Vec::new(),
+                calls: Vec::new(),
+                also_agree: Vec::new(),
+            })
+            .collect();
+        v.standings = vec![
+            TeamStanding {
+                team: me_t,
+                members: vec![ME],
+                vp: 4,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            TeamStanding {
+                team: a_t,
+                members: vec![rival_a],
+                vp: 4,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            TeamStanding {
+                team: h1_t,
+                members: vec![holder_1],
+                vp: 10,
+                target: 10,
+                victory_hold: Some(VictoryHold {
+                    turns_held: 2,
+                    turns_needed: 10,
+                }),
+                fought: true,
+            },
+            TeamStanding {
+                team: h2_t,
+                members: vec![holder_2],
+                vp: 10,
+                target: 10,
+                victory_hold: Some(VictoryHold {
+                    turns_held: 2,
+                    turns_needed: 10,
+                }),
+                fought: true,
+            },
+        ]
+        .into();
+        v
+    };
+
+    fn make_planner<'a>(
+        v: &'a legatum_core::PlayerView,
+        diff: AiDifficulty,
+    ) -> crate::scripted::Planner<'a> {
+        let mut p = crate::scripted::Planner::new(
+            v,
+            Knobs::for_faction(legatum_core::Faction::Rome),
+            legatum_core::Faction::Rome,
+            7,
+        );
+        p.difficulty = diff;
+        p
+    }
+
+    let v = build_view();
+    let (a_t, h1_t, h2_t) = (v.team_of(rival_a), v.team_of(holder_1), v.team_of(holder_2));
+    let p_hard = make_planner(&v, AiDifficulty::Hard);
+
+    // 1. Discretionary side war against non-holder gets bounded -500 in new_war_terms.
+    assert_eq!(
+        p_hard.imminent_victory_side_war_penalty(a_t),
+        Some((
+            "rival hold side war",
+            -crate::plan::RIVAL_HOLD_SIDE_WAR_PENALTY
+        ))
+    );
+    let mut terms = Vec::new();
+    p_hard.new_war_terms(a_t, 500, &mut terms);
+    assert!(
+        terms.iter().any(|(k, val)| k == "rival hold side war"
+            && *val == -crate::plan::RIVAL_HOLD_SIDE_WAR_PENALTY),
+        "new_war_terms must include bounded rival-hold side-war penalty: {terms:?}"
+    );
+
+    // 2. Hard-only: Normal and Easy get zero penalty.
+    assert_eq!(
+        make_planner(&v, AiDifficulty::Normal).imminent_victory_side_war_penalty(a_t),
+        None
+    );
+    assert_eq!(
+        make_planner(&v, AiDifficulty::Easy).imminent_victory_side_war_penalty(a_t),
+        None
+    );
+
+    // 3. Attacks against EVERY rival Hold holder are preserved (zero penalty for both holders).
+    assert_eq!(p_hard.imminent_victory_side_war_penalty(h1_t), None);
+    assert_eq!(p_hard.imminent_victory_side_war_penalty(h2_t), None);
+
+    // 4. Existing war is preserved (zero penalty).
+    let mut v_war = build_view();
+    v_war.diplomacy.relations[0].state = RelationState::War;
+    assert_eq!(
+        make_planner(&v_war, AiDifficulty::Hard).imminent_victory_side_war_penalty(a_t),
+        None
+    );
+
+    // 5. Credible defensive necessity (2 non-Scout units staging inside our borders <= 3 hexes
+    //    of our city) is preserved (zero penalty).
+    let mut v_def = build_view();
+    for pos in [off(5, 8), off(5, 9)] {
+        if let Some(idx) = v_def.index(pos) {
+            v_def.tiles[idx].owner = Some(ME);
+        }
+    }
+    let v_def = ViewBuilder { view: v_def }
+        .unit(30, rival_a, UnitKind::Spearman, off(5, 8))
+        .unit(31, rival_a, UnitKind::Spearman, off(5, 9))
+        .build();
+    let p_def = make_planner(&v_def, AiDifficulty::Hard);
+    assert!(p_def.defensive_war_necessity(a_t));
+    assert_eq!(p_def.imminent_victory_side_war_penalty(a_t), None);
+
+    // 6. Bounded penalty (not hard veto): a routine side-war campaign on non-capital city is
+    //    pushed below 0, while a decisive own-Hold closeout capital capture still clears > 0.
+    let mut v_routine = build_view();
+    // Make rival_a's city a non-capital pop-2 town; our VP is 4/10 (far from own Hold).
+    v_routine.cities[1].is_capital = false;
+    v_routine.cities[1].population = 2;
+    let p_routine = make_planner(&v_routine, AiDifficulty::Hard);
+    let routine_cand = p_routine
+        .plan_candidates()
+        .into_iter()
+        .find(|c| matches!(c.kind, PlanKind::Campaign { against, .. } if against == a_t));
+    assert!(
+        routine_cand.as_ref().is_none_or(|c| c.value < 0),
+        "routine side war during active rival Hold must be discouraged below 0: {routine_cand:?}"
+    );
+
+    let mut v_decisive = build_view();
+    // Our team is at 9/10 VP and rival_a's city is an unwalled capital whose capture puts us at
+    // 10/10 (own-Hold closeout): bounded -500 must NOT block a winning closeout!
+    v_decisive.standings[0].vp = 9;
+    v_decisive.cities[1].is_capital = true;
+    v_decisive.cities[1].hp = 40;
+    let p_decisive = make_planner(&v_decisive, AiDifficulty::Hard);
+    let decisive_cand = p_decisive
+        .plan_candidates()
+        .into_iter()
+        .find(|c| matches!(c.kind, PlanKind::Campaign { against, .. } if against == a_t))
+        .expect("decisive own-Hold closeout campaign candidate should exist");
+    assert!(
+        decisive_cand
+            .terms
+            .iter()
+            .any(|(k, val)| k == "rival hold side war"
+                && *val == -crate::plan::RIVAL_HOLD_SIDE_WAR_PENALTY),
+        "bounded penalty term should still be accounted for: {:?}",
+        decisive_cand.terms
+    );
+    assert!(
+        decisive_cand.value > 0,
+        "decisive own-Hold closeout capture must still clear the bounded -500 penalty: {decisive_cand:?}"
+    );
+}
+
+#[test]
+fn d1_below_hold_paper_war_earns_zero_immunity_while_observable_leader_fighter_gets_bounded_penalty()
+ {
+    use legatum_core::diplomacy::pact::PactView;
+    use legatum_core::diplomacy::{Relation, RelationState};
+    use legatum_core::view::TeamStanding;
+
+    let fighter = ENEMY; // PlayerId(2), Team 2
+    let leader = legatum_core::PlayerId(3); // PlayerId(3), Team 3 (9/10 VP, pre-Hold)
+
+    let build_base = || {
+        let mut v = ViewBuilder::new(32, 20)
+            .faction(legatum_core::Faction::Rome)
+            .city(1, ME, off(3, 8), 4)
+            .city(2, fighter, off(10, 8), 4)
+            .city(3, leader, off(24, 8), 4)
+            .unit(10, ME, UnitKind::Spearman, off(6, 8))
+            .build();
+        v.turn = 160;
+        v.diplomacy.legacy = false;
+        let (me_t, f_t, l_t) = (v.team, v.team_of(fighter), v.team_of(leader));
+        v.diplomacy.met = vec![f_t, l_t];
+        v.diplomacy.relations = vec![
+            Relation {
+                a: me_t,
+                b: f_t,
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: me_t,
+                b: l_t,
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: f_t,
+                b: l_t,
+                state: RelationState::War,
+                effective_turn: 150,
+                guarantee_until: 0,
+                version: 2,
+                security: None,
+                war_id: Some(7),
+                declarers: vec![f_t],
+            },
+        ];
+        // Even with coalition pact membership, paper war alone must grant ZERO immunity!
+        v.diplomacy.pact = Some(PactView {
+            betrayal_through: None,
+            target: l_t,
+            members: vec![f_t],
+            launched: Some(150),
+            strength: 100,
+            target_strength: 200,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: true,
+            join_blocked: None,
+            parts: Vec::new(),
+        });
+        v.standings = vec![
+            TeamStanding {
+                team: me_t,
+                members: vec![ME],
+                vp: 4,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            TeamStanding {
+                team: f_t,
+                members: vec![fighter],
+                vp: 4,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            TeamStanding {
+                team: l_t,
+                members: vec![leader],
+                vp: 9,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+        ]
+        .into();
+        v
+    };
+
+    fn make_hard<'a>(v: &'a legatum_core::PlayerView) -> crate::scripted::Planner<'a> {
+        let mut p = crate::scripted::Planner::new(
+            v,
+            Knobs::for_faction(legatum_core::Faction::Rome),
+            legatum_core::Faction::Rome,
+            7,
+        );
+        p.difficulty = AiDifficulty::Hard;
+        p
+    }
+
+    // 1. Paper-war negative control: formal War + pact against 9-VP leader with zero fighting or
+    //    combat deployment near leader -> ZERO immunity / penalty!
+    let v_paper = build_base();
+    let (f_t, l_t) = (v_paper.team_of(fighter), v_paper.team_of(leader));
+    assert!(!make_hard(&v_paper).observably_fighting_leader(f_t, l_t));
+    assert_eq!(
+        make_hard(&v_paper).imminent_victory_side_war_penalty(f_t),
+        None,
+        "paper war + pact membership alone must earn ZERO immunity below Hold"
+    );
+
+    // 2. Scout-only negative control: a Scout next to the leader's city earns ZERO immunity.
+    let v_scout = ViewBuilder { view: build_base() }
+        .unit(20, fighter, UnitKind::Scout, off(23, 8))
+        .unit(21, fighter, UnitKind::Scout, off(23, 9))
+        .build();
+    assert_eq!(
+        make_hard(&v_scout).imminent_victory_side_war_penalty(f_t),
+        None,
+        "Scouts alone must earn ZERO immunity below Hold"
+    );
+
+    // 3. Single undamaged Spearman sitting 5 hexes away with no battle damage earns ZERO immunity.
+    let v_one_clean = ViewBuilder { view: build_base() }
+        .unit(20, fighter, UnitKind::Spearman, off(20, 8))
+        .build();
+    assert_eq!(
+        make_hard(&v_one_clean).imminent_victory_side_war_penalty(f_t),
+        None,
+        "single undamaged token unit with no battle damage must earn ZERO immunity"
+    );
+
+    // 4. Positive control (meaningful combat deployment: >= 2 non-Scout combat units pressing
+    //    leader's city) -> smaller bounded penalty (-200).
+    let v_deploy = ViewBuilder { view: build_base() }
+        .unit(20, fighter, UnitKind::Spearman, off(21, 8))
+        .unit(21, fighter, UnitKind::Archer, off(21, 9))
+        .build();
+    assert!(make_hard(&v_deploy).observably_fighting_leader(f_t, l_t));
+    assert_eq!(
+        make_hard(&v_deploy).imminent_victory_side_war_penalty(f_t),
+        Some((
+            "side war on leader fighter",
+            -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
+        ))
+    );
+    let mut terms = Vec::new();
+    make_hard(&v_deploy).new_war_terms(f_t, 1000, &mut terms);
+    assert!(
+        terms
+            .iter()
+            .any(|(k, val)| k == "side war on leader fighter"
+                && *val == -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY),
+        "new_war_terms must apply bounded -200 against observable leader fighter: {terms:?}"
+    );
+
+    // 5. Positive control (observable battle damage: 1 wounded combat unit near leader city, or
+    //    1 combat unit beside a visibly damaged leader city) -> bounded -200.
+    let mut v_wounded = ViewBuilder { view: build_base() }
+        .unit(20, fighter, UnitKind::Spearman, off(22, 8))
+        .build();
+    v_wounded
+        .units
+        .iter_mut()
+        .find(|u| u.id == legatum_core::UnitId(20))
+        .unwrap()
+        .hp = 65;
+    assert_eq!(
+        make_hard(&v_wounded).imminent_victory_side_war_penalty(f_t),
+        Some((
+            "side war on leader fighter",
+            -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
+        ))
+    );
+
+    let mut v_damaged_city = ViewBuilder { view: build_base() }
+        .unit(20, fighter, UnitKind::Spearman, off(22, 8))
+        .build();
+    let lc = v_damaged_city
+        .cities
+        .iter_mut()
+        .find(|c| c.owner == leader)
+        .unwrap();
+    lc.visible = true;
+    lc.hp = lc.max_hp - 40;
+    assert_eq!(
+        make_hard(&v_damaged_city).imminent_victory_side_war_penalty(f_t),
+        Some((
+            "side war on leader fighter",
+            -crate::plan::IMMINENT_LEADER_FIGHTER_SIDE_WAR_PENALTY
+        ))
+    );
+
+    // 6. #4157 contact-safety negative control: unmet leader must yield ZERO penalty.
+    let mut v_unmet = v_deploy.clone();
+    v_unmet.diplomacy.met.retain(|&t| t != l_t);
+    assert_eq!(
+        make_hard(&v_unmet).imminent_victory_side_war_penalty(f_t),
+        None,
+        "unmet 9-VP leader must not trigger side-war penalty (#4157)"
+    );
+
+    // 7. Never shield a 9-VP leader itself (even if fighting another 9-VP rival).
+    assert_eq!(
+        make_hard(&v_deploy).imminent_victory_side_war_penalty(l_t),
+        None
+    );
+    let mut v_both_9 = v_deploy.clone();
+    v_both_9
+        .standings
+        .iter_mut()
+        .find(|s| s.team == f_t)
+        .unwrap()
+        .vp = 9;
+    assert_eq!(
+        make_hard(&v_both_9).imminent_victory_side_war_penalty(f_t),
+        None,
+        "a rival that is itself 1 VP short of victory must never be shielded"
+    );
+}

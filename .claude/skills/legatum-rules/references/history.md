@@ -5,6 +5,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 ## Save compatibility
 
+After rules 205, see `crates/core/rules-changes/` for each change, including `2026-12-30-kept-stock.md` for the input check on new buildings (#4277).
+
 **Rules 205 (2026-12-30).** New mission trees, edition 3 (#4022, see `missions.md`). At least 7 of 16 missions in each tree need a fight with a rival empire. `Take` replaces `Conquer` and names real rival cities (`MissionRecord::targets`, `Player::mission_cities`). New deeds: `Ring`, `Rout`, `Encamp`, `Tribute`, `Subsidy`, `Buy`, `Voyage` and `Tour`. A pair opens to everyone an Age later. Only missions that need a fight give units. Earlier saves and tapes require their matching engine.
 
 **Rules 204 (2026-12-30).** Campaigns (Beta) saves private city objectives and unit rosters and applies host-planned recovery (#4171). The option defaults to off. Empty rosters are omitted.
