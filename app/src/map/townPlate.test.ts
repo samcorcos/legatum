@@ -3,17 +3,17 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { hexToPixel, tileIndex } from '../hex';
 import type { PlayerView } from '../types';
 import { AIR_BEHIND, AIR_BESIDE, HEX_SIZE, townStack } from './grid';
-import { drawBanner, drawBannerMeters } from './sprites';
+import { bannerMetersSize, drawBanner, drawBannerMeters } from './sprites';
 import { BANNER_FOCUS_ALPHA, BANNER_HEALTH_MIN_ALPHA, BANNER_OVERLAP_ALPHA, bannerReach, cityBanners, draw, offWorks, type RenderInput } from './render';
 import type { CombatPlan } from './combatFx';
 import { drawSiegeBadge, drawSiegeBar, drawSiegeRing, siegeRingBox } from './siegeMark';
 import { BANNER_FIGHT_ALPHA } from './signFade';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
-import { drawWonderBadges } from './wonderArt';
+import { drawBehindTowns, drawWonderBadges } from './wonderArt';
 
 vi.mock('./sprites', async (original) => { const real = await original<typeof import('./sprites')>(); return { ...real, drawBanner: vi.fn(real.drawBanner), drawBannerMeters: vi.fn(real.drawBannerMeters) }; });
-vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
+vi.mock('./wonderArt', async (original) => { const real = await original<typeof import('./wonderArt')>(); return { ...real, drawBehindTowns: vi.fn(real.drawBehindTowns), drawWonderBadges: vi.fn(real.drawWonderBadges) }; });
 vi.mock('./siegeMark', async (original) => ({ ...await original<object>(), drawSiegeBadge: vi.fn(), drawSiegeBar: vi.fn(), drawSiegeRing: vi.fn() }));
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -121,6 +121,20 @@ it('a sign faded for the unit behind it still says Occupied (#4607)', () => {
   shot({ ...o, ctx, view: { ...o.view, units } as unknown as PlayerView }, { modeledUnits: new Map([[8, hexToPixel({ q: 2, r: 2 }, HEX_SIZE)]]) });
   expect(vi.mocked(drawBanner).mock.lastCall![7]).toBe(BANNER_OVERLAP_ALPHA);
   expect(seen).toEqual([['Occupied', BANNER_HEALTH_MIN_ALPHA]]);
+});
+
+it('the Occupied sign has no progress bar (#4663)', () => {
+  shot(rome({ occupied_from: 1 }));
+  const [, look, meters, , , dpr] = vi.mocked(drawBannerMeters).mock.lastCall!;
+  expect(meters[0]).toMatchObject({ text: 'Occupied', fraction: null });
+  expect(bannerMetersSize(look, meters, dpr).w).toBeLessThan(bannerMetersSize(look, [{ ...meters[0]!, fraction: 0 }], dpr).w);
+});
+
+it('the 2D map draws the stripes only while occupied land is in view (#4663)', () => {
+  const o = rome({ occupied_from: 1 }), striped = (cam: Camera) => { vi.mocked(drawBehindTowns).mockClear(); shot({ ...o, cam }); return vi.mocked(drawBehindTowns).mock.calls.length; };
+  const { x, y } = o.cam;
+  expect(striped({ x, y, zoom: 1.2 })).toBe(1);
+  expect(striped({ x: x + 5000, y, zoom: 1.2 })).toBe(0);
 });
 
 it('fades the alarm badge over a unit under it, and only there', () => {

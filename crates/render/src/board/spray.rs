@@ -1,7 +1,9 @@
-//! The spray that hangs over a waterfall in sight (spray.wgsl). The renderer draws it itself: there is no pack.
+//! The spray that hangs over a waterfall in sight, and the dust round what was just built (dust.rs), both drawn by spray.wgsl.
+//! The renderer draws them itself: there is no pack.
 //!
 //! Each puff rises from the foot of the falls, spreads, goes off with the wind and is gone. Where every one is follows from
 //! the clock alone, so on a stopped clock the spray hangs still.
+use super::dust::Cloud;
 use super::gpu;
 use super::relief::smooth;
 use crate::noise::rnd;
@@ -14,13 +16,13 @@ use wgpu::{
 /// One soft puff that faces the eye.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
-struct Puff {
-    at: [f32; 3],
+pub struct Puff {
+    pub at: [f32; 3],
     /// How far out it goes.
-    wide: f32,
+    pub wide: f32,
     /// How much of it shows, from 0 to 1, and what tells its shape from the others'.
-    shown: f32,
-    own: f32,
+    pub shown: f32,
+    pub own: f32,
 }
 
 /// A stretch of the foot of a waterfall, from its hex's middle and over open ground.
@@ -125,8 +127,11 @@ fn puffs(&(wonder, middle, pixels): &Falls, seconds: f32) -> impl Iterator<Item 
 
 pub struct Spray {
     layout: wgpu::PipelineLayout,
-    pipe: Option<RenderPipeline>,
+    /// For the spray, and for the dust.
+    pipes: [Option<RenderPipeline>; 2],
     rows: gpu::Rows,
+    /// How many of the rows are spray. The dust comes after it.
+    wet: u32,
 }
 
 impl Spray {
@@ -138,12 +143,13 @@ impl Spray {
         });
         Self {
             layout,
-            pipe: None,
+            pipes: [None, None],
             rows: Default::default(),
+            wet: 0,
         }
     }
 
-    fn build_pipe(d: &Device, layout: &wgpu::PipelineLayout) -> RenderPipeline {
+    fn build_pipe(d: &Device, layout: &wgpu::PipelineLayout, dust: bool) -> RenderPipeline {
         let parts = [include_str!("light.wgsl"), include_str!("spray.wgsl")];
         let module = gpu::module(d, "spray", &parts);
         let rows = VertexBufferLayout {
@@ -151,9 +157,15 @@ impl Spray {
             step_mode: VertexStepMode::Instance,
             attributes: &vertex_attr_array![0 => Float32x4, 1 => Float32x2],
         };
+        let mut blend = BlendState::ALPHA_BLENDING;
+        if dust {
+            // Things in the dust have no contact shade, which goes by the picture's alpha (finish.wgsl) and would draw their edges
+            // on top of it.
+            blend.alpha.src_factor = wgpu::BlendFactor::Zero;
+        }
         let color = wgpu::ColorTargetState {
             format: gpu::PICTURE,
-            blend: Some(BlendState::ALPHA_BLENDING),
+            blend: Some(blend),
             write_mask: wgpu::ColorWrites::ALL,
         };
         d.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -183,7 +195,7 @@ impl Spray {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &module,
-                entry_point: Some("spray_color"),
+                entry_point: Some(if dust { "dust_color" } else { "spray_color" }),
                 compilation_options: Default::default(),
                 targets: &[Some(color)],
             }),
@@ -192,26 +204,36 @@ impl Spray {
         })
     }
 
-    /// Set out the spray of every waterfall in view.
-    pub fn rise(&mut self, d: &Device, q: &Queue, falls: &[Falls], seconds: f32) {
-        let rows: Vec<_> = (falls.iter())
+    /// Set out the spray of every waterfall in view, and all the dust.
+    pub fn rise(&mut self, d: &Device, q: &Queue, falls: &[Falls], dust: &[Cloud], seconds: f32) {
+        let shown = |p: &Puff| p.shown > 0.01;
+        let mut rows: Vec<_> = (falls.iter())
             .flat_map(|f| puffs(f, seconds))
-            .filter(|p| p.shown > 0.01)
+            .filter(shown)
             .collect();
+        self.wet = rows.len() as u32;
+        rows.extend(dust.iter().flat_map(Cloud::puffs).filter(shown));
         self.rows.set(d, q, &rows);
-        if !rows.is_empty() && self.pipe.is_none() {
-            self.pipe = Some(Self::build_pipe(d, &self.layout));
+        let any = [self.wet > 0, rows.len() as u32 > self.wet];
+        for (dust, pipe) in self.pipes.iter_mut().enumerate() {
+            if any[dust] && pipe.is_none() {
+                *pipe = Some(Self::build_pipe(d, &self.layout, dust == 1));
+            }
         }
     }
 
     /// Over everything solid.
     pub fn draw(&self, pass: &mut RenderPass) {
-        let (Some(rows), Some(pipe)) = (self.rows.get(), self.pipe.as_ref()) else {
+        let Some(rows) = self.rows.get() else {
             return;
         };
-        pass.set_pipeline(pipe);
-        pass.set_vertex_buffer(0, rows.slice(..));
-        pass.draw(0..4, 0..self.rows.count);
+        for (pipe, own) in (self.pipes.iter()).zip([0..self.wet, self.wet..self.rows.count]) {
+            if let Some(pipe) = pipe.as_ref().filter(|_| !own.is_empty()) {
+                pass.set_pipeline(pipe);
+                pass.set_vertex_buffer(0, rows.slice(..));
+                pass.draw(0..4, own);
+            }
+        }
     }
 }
 

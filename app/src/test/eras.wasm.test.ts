@@ -169,10 +169,10 @@ describe.skipIf(!available)('eras: core behavior', () => {
     const c = city(s, 0, 5, 5, 8, ['Library', 'ResearchLab', 'Factory'], true);
     city(s, 1, 22, 22, 3, [], true);
     s.players[0].techs = treeTechs(true);
-    s.players[0].stock = { Microchips: 15 };
+    s.players[0].stock = { Microchips: 35 };
     const core = load(s);
     const v = core.view(0);
-    expect(v.research.again).toMatchObject({ percent: 10, cost: 1510, microchips: 10, under_way: false });
+    expect(v.research.again).toMatchObject({ percent: 10, cost: 1510, microchips: 30, under_way: false });
     expect(v.research.again!.gain).toBeGreaterThan(0);
     const again: Order = { type: 'SetResearch', tech: 'RecursiveAi' };
     const drone: Order = { type: 'SetProduction', city: c.id, item: { kind: 'Unit', unit: 'CombatDrone' } };

@@ -410,7 +410,7 @@ it('tells Claude what the player has, and the card of a thing the question names
   start({ views: [{ ...view, industry: {} as never }] });
   await type('why do I need munitions?{Enter}');
   const facts = sent(0).facts;
-  expect(facts.find((f) => f.question.startsWith('What is Munitions'))!.text).toMatch(/Riflemen.*each cost 10 Munitions/);
+  expect(facts.find((f) => f.question.startsWith('What is Munitions'))!.text).toMatch(/costs Munitions: .*20 for Riflemen/);
   expect(fact(0, 'empire')).toContain(view.cities.find((c) => c.owner === view.me)!.name);
   expect(fact(0, 'game')).toContain('Industry is on');
 });
@@ -783,19 +783,19 @@ const industry = () => ({ views: [{ ...viewFromFixture(citiesFixture(), 0), indu
 it('answers “what units need munitions” directly even with online answers enabled', async () => {
   start(industry());
   await type('what units need munitions{Enter}');
-  expect(status()).toMatch(/Musketmen, Arquebusiers, Riflemen, Field Cannons, Trench Infantry, Howitzers, Infantry, Artillery, Bombers, Rocket Artillery, Jet Bombers and Stealth Bombers each cost 10 Munitions/);
+  expect(status()).toMatch(/costs Munitions: 10 for Musketmen and Arquebusiers; 20 for Riflemen/);
   expect(fetched).not.toHaveBeenCalled();
 });
 
 it('answers “what are munitions for?” in the bar, and Claude can go on from it', async () => {
   start(industry());
   await type('what are munitions for?{Enter}');
-  expect(status()).toMatch(/what are munitions for\?.*Riflemen.*each cost 10 Munitions/);
+  expect(status()).toMatch(/what are munitions for\?.*20 for Riflemen/);
   expect(fetched).not.toHaveBeenCalled();
   expect(screen.getByPlaceholderText('Ask a follow-up')).toBeTruthy();
   await type('how do I get them?{Enter}');
   await waitFor(() => expect(status()).toContain('Units with Siege.'));
-  expect(fact(0, 'chat')).toMatch(/^Player: what are munitions for\?\nYou: Your .*Riflemen/);
+  expect(fact(0, 'chat')).toMatch(/^Player: what are munitions for\?\nYou: Each of these .*Riflemen/);
   expect(sent(0).facts.some((f) => f.question.startsWith('What is Munitions'))).toBe(true);
 });
 
@@ -804,7 +804,7 @@ it.each([['off', false], ['on', true]])('explains it with Claude %s', async (_, 
   useGame.setState({ ...useGame.getInitialState(), ...industry(), seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   render(<CommandBar close={vi.fn()} places={{ menu: openMenu, sidebar: vi.fn() }} />);
   await type('what are munitions for?{Enter}');
-  expect(status()).toMatch(/Riflemen.*each cost 10 Munitions/);
+  expect(status()).toMatch(/costs Munitions: .*20 for Riflemen/);
   expect(status()).not.toContain('don’t know');
   expect(fetched).not.toHaveBeenCalled();
 });

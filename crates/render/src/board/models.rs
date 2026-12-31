@@ -30,8 +30,10 @@ pub struct Stand {
     /// Multiplies its paint, 128 for no change. Then 255 in sight, 0 for what is only remembered.
     /// What bends is always in sight and in its own colours. It has the ground it has covered in the first two
     /// (`march::rolled`), for its wheels, and in the third the way it leans (`lean::give`) and
-    /// how burnt it is (`lean::char`). The last says from 128 up to
-    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`) or of one who fell ([`shows`]).
+    /// how burnt it is (`lean::char`). From 128 up the third names what does not lean: 128 an aircraft in the air, 129
+    /// (`lean::WHOLE`) a boat, or siege gear while it fades, and 254 a caravan. The last says from 128 up to
+    /// 254 how much shows of an aircraft that comes or goes (`flight::Air`), of one who fell or goes out of sight, and of a
+    /// unit, its gear and its boat as it goes aboard or ashore ([`shows`]).
     pub tint: [u8; 4],
     /// The weight of its standing under a clip, how far through that it is, 0, and which rows hold it: 0 pose zero, 1 the
     /// breath in the last two, more an `idle` clip of so many (`idle::Idle::under`). On the field gun the last three bytes
@@ -302,10 +304,8 @@ impl Moves {
 /// What of a piece of size 1 lies this low is its foot.
 const FOOT: f32 = 0.12;
 
-/// A town put together ([`Models::build`]): the whole of it, and while it settles what stood before and what is new.
+/// A town put together ([`Models::build`]).
 pub const TOWN: &str = "town";
-pub const KEPT: &str = "kept";
-pub const FRESH: &str = "fresh";
 
 pub struct Models {
     light: BindGroupLayout,
@@ -319,9 +319,10 @@ pub struct Models {
     pipes: [[Option<RenderPipeline>; 2]; 3],
     /// Still, for the eye, with windows.
     town: Option<RenderPipeline>,
-    /// Bending and half there, for the eye: the depth of what is nearest, then its colour.
-    fading: Option<[RenderPipeline; 2]>,
-    paling: Option<RenderPipeline>,
+    /// Half there, for the eye: still, then bending. Each draws the depth of what is nearest, then its colour.
+    fading: [Option<[RenderPipeline; 2]>; 2],
+    /// The same for the sun.
+    paling: [Option<RenderPipeline>; 2],
     packs: Vec<Loaded>,
     names: BTreeMap<String, usize>,
 }
@@ -460,8 +461,8 @@ impl Models {
             module: None,
             pipes: Default::default(),
             town: None,
-            fading: None,
-            paling: None,
+            fading: Default::default(),
+            paling: Default::default(),
             packs: Vec::new(),
             names: BTreeMap::new(),
         }
@@ -544,21 +545,35 @@ impl Models {
         self.pipes[way][slot] = Some(built);
     }
 
+    /// Whether a pack is the first whose pieces bend the way its own do, so that no frame has used their shaders yet.
+    pub fn first_of_its_way(&self, pack: usize) -> bool {
+        self.pipes[self.packs[pack].way()]
+            .iter()
+            .any(Option::is_none)
+    }
+
     /// Build only the pipelines actually needed by the current frame's crowds.
     pub fn prepare(&mut self, d: &Device, crowds: &[Crowd; 2]) {
         for (sun_idx, crowd) in crowds.iter().enumerate() {
             let sun = sun_idx == 1;
             for &(fading, pack, _, _, windows) in &crowd.draws {
                 if fading {
-                    if sun && self.paling.is_none() {
-                        let built = self.build_pipe(d, "paling_sun", "half_there", Into::Sun, true);
-                        self.paling = Some(built);
+                    let bends = self.packs[pack].holds.is_some();
+                    let way = usize::from(bends);
+                    if sun && self.paling[way].is_none() {
+                        let vertex = if bends {
+                            "paling_sun"
+                        } else {
+                            "still_paling_sun"
+                        };
+                        let built = self.build_pipe(d, vertex, "half_there", Into::Sun, bends);
+                        self.paling[way] = Some(built);
                     }
-                    if !sun && self.fading.is_none() {
-                        self.fading =
-                            Some([Into::Depth, Into::Fading].map(|into| {
-                                self.build_pipe(d, "bending", "solid_color", into, true)
-                            }));
+                    if !sun && self.fading[way].is_none() {
+                        let vertex = if bends { "bending" } else { "still_fading" };
+                        let pipes = [Into::Depth, Into::Fading]
+                            .map(|into| self.build_pipe(d, vertex, "solid_color", into, bends));
+                        self.fading[way] = Some(pipes);
                     }
                     continue;
                 }
@@ -585,6 +600,8 @@ impl Models {
     ) -> Result<(), String> {
         let moves = Moves::read(name, &mut pack)?;
         super::rings::without_stone(name, &mut pack);
+        let radius = moves.base.map_or(0., |b| b.radius);
+        super::rings::lay_on_the_land(name, &mut pack, &moves.clips, radius);
         let simple = moves.simple();
         let Moves {
             clips,
@@ -692,8 +709,7 @@ impl Models {
     /// Put a town together as one model named [`TOWN`] in a pack `name` of its own, so that it draws at one stroke however many
     /// houses it has. It keeps the sheet of `from`, the pack its lots and the pieces of its Walls come from. Its measures are
     /// the map's, and its houses stand `scale` times as large as their models. It gives back the corners and indices of the
-    /// nearest level. `ground` is how high the land lies at a place from the middle, against the middle itself. While a town
-    /// settles, `fresh` says which of its houses are new: they are then a second model, [`FRESH`], and the rest is [`KEPT`].
+    /// nearest level. `ground` is how high the land lies at a place from the middle, against the middle itself.
     #[allow(clippy::too_many_arguments)]
     pub fn build(
         &mut self,
@@ -704,7 +720,6 @@ impl Models {
         walls: Option<(&Walls, Vec<(&str, usize)>)>,
         scale: f32,
         ground: &dyn Fn([f32; 2]) -> f32,
-        fresh: Option<&dyn Fn(usize) -> bool>,
     ) -> (Vec<Corner>, Vec<u16>) {
         let Some((_, source)) = self.find(from) else {
             return Default::default();
@@ -712,16 +727,14 @@ impl Models {
         let pack = &source.pack;
         let (mut corners, mut indices): (Vec<Corner>, Vec<u16>) = Default::default();
         let mut levels = vec![];
-        let mut parts: [Vec<Level>; 2] = Default::default();
         for level in 0..2 {
             let first = [corners.len(), indices.len()];
             let mut put = |model: &str,
                            large: f32,
                            stand: &dyn Fn(&[Corner]) -> Vec<Corner>,
                            foot: &dyn Fn([f32; 2]) -> f32| {
-                let start = indices.len();
                 let Some(model) = pack.models.get(model) else {
-                    return start;
+                    return;
                 };
                 let own = &model.levels[level.min(model.levels.len() - 1)];
                 let part = |r: &std::ops::Range<u32>| r.start as usize..r.end as usize;
@@ -730,15 +743,11 @@ impl Models {
                 reach_down(&mut stood, large, ground, foot);
                 corners.extend(stood);
                 indices.extend(pack.indices[part(&own.indices)].iter().map(|&i| i + base));
-                start
             };
-            // Where the indices of each house begin, and at last those of the Walls.
-            let mut starts = vec![];
             for (model, place) in houses {
                 let foot = place.foot(ground);
-                starts.push(put(model, scale, &|own| place.stand(own, scale), &|_| foot));
+                put(model, scale, &|own| place.stand(own, scale), &|_| foot);
             }
-            starts.push(put("", scale, &|_| vec![], &|_| 0.));
             if let Some((walls, pieces)) = &walls {
                 for &(model, side) in pieces {
                     put(model, WALLS, &|own| walls.bend(side, own), &|at| {
@@ -750,24 +759,6 @@ impl Models {
                 corners: first[0] as u32..corners.len() as u32,
                 indices: first[1] as u32..indices.len() as u32,
             };
-            // The two parts are more indices to the same corners. The whole keeps its own order: of two walls in one
-            // place, the first drawn shows.
-            for (part, new) in parts.iter_mut().zip([false, true]) {
-                let Some(fresh) = fresh else { continue };
-                let from = indices.len();
-                for (k, w) in starts.windows(2).enumerate() {
-                    if fresh(k) == new {
-                        indices.extend_from_within(w[0]..w[1]);
-                    }
-                }
-                if !new {
-                    indices.extend_from_within(starts[houses.len()]..own.indices.end as usize);
-                }
-                part.push(Level {
-                    corners: own.corners.clone(),
-                    indices: from as u32..indices.len() as u32,
-                });
-            }
             levels.push(own);
         }
         let nearest: [u32; 2] = [levels[0].corners.end, levels[0].indices.end];
@@ -780,13 +771,9 @@ impl Models {
             high,
             levels,
         };
-        let [kept, new] = parts;
-        let own = [(TOWN, levels), (KEPT, kept), (FRESH, new)].into_iter();
-        // Nothing may be kept, or nothing new. Two parts that start at one index would draw as one.
-        let own = own.filter(|(_, levels)| levels.iter().any(|l| !l.indices.is_empty()));
         let loaded = Loaded {
             pack: Pack {
-                models: own.map(|(name, l)| (name.into(), model(l))).collect(),
+                models: [(TOWN.into(), model(levels))].into(),
                 corners: vec![],
                 indices: vec![],
                 bend: None,
@@ -819,6 +806,18 @@ impl Models {
         (corners, indices)
     }
 
+    /// Set a town aside under another name, as it stands, before it is built anew.
+    pub fn set_aside(&mut self, name: &str, aside: &str) {
+        let old = self.names.remove(aside);
+        if let Some(own) = self.names.remove(name) {
+            self.names.insert(aside.into(), own);
+        }
+        // The place of what was set aside before is free for the new one.
+        if let Some(old) = old {
+            self.names.insert(name.into(), old);
+        }
+    }
+
     /// Let go of what [`Self::build`] made. Its place among the packs stays, for a town built there again.
     pub fn raze(&mut self, d: &Device, name: &str) {
         if let Some(&k) = self.names.get(name) {
@@ -846,8 +845,10 @@ impl Models {
             }
         });
         if sun {
-            self.draw_those(pass, crowd, ground, true, |_, _| {
-                self.paling.as_ref().expect("Models::prepare before draw")
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                self.paling[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")
             });
         }
     }
@@ -856,8 +857,10 @@ impl Models {
     /// laid over one another, a figure, its shield and its stand would add up to nearly solid.
     pub fn draw_fading(&self, pass: &mut RenderPass, crowd: &Crowd, ground: &[BindGroup; 2]) {
         for step in 0..2 {
-            self.draw_those(pass, crowd, ground, true, |_, _| {
-                &self.fading.as_ref().expect("Models::prepare before draw")[step]
+            self.draw_those(pass, crowd, ground, true, |way, _| {
+                &self.fading[usize::from(way > 0)]
+                    .as_ref()
+                    .expect("Models::prepare before draw")[step]
             });
         }
     }

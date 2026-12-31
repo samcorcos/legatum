@@ -7,7 +7,7 @@
 It reads its input from Git at SOURCE, needs NumPy and Pillow (made with 1.26.4 and 10.2.0), then runs roll.py, walk.py and idle.py. Infantry and Scout also run steps.py and rests/guns.py.
 kit.py turns the old figure and paints it in space. figure.py takes its hands, arms, feet, clothes and weapons off and makes new ones, and poses the clips.
 Axes: x east, y south, z up. A figure faces +y, so his left is +x."""
-import sys, tempfile
+import hashlib, sys, tempfile
 from pathlib import Path
 import numpy as np
 
@@ -604,9 +604,37 @@ def remake_settler(pack, J):
             fig.tube(level, curve([[3.3, -6.3, 34.2], [3.3, -5., 36.3], [3.2, -3.2, 37.25], [3.2, -1.2, 37.15], [3.3, .7, 35.8], [3.2, 2.2, 34.3], g.grip + g.up * 1.1, g.grip, g.grip - g.up * 1.2,
                                           [2.3, 3.9, 28.6], [2.3, 3.2, 26.9]], n), np.full(n, .52), np.full(n, .13), X,
                      [6, 4][level], strap_, 4, caps=None)
+    # For tidy(): the loose belt ends in the two nearer copies, and where the gown starts (its lining follows it).
+    first = [0, sum(len(s.v) for s in fig.levels[0])]
+    pack.ends = [(first[k] + np.unique(fig.levels[k][0].f[fig.part[k] == end]), up) for end, up in ((51, .6), (66, .65)) for k in (0, 1)]
+    pack.gown = len(fig.levels[0][0].v)
     fig.finish()
     fig.light(['sleeve', 'gown', 'wrap', 'foot'], .16)
     print(pack.unit, fig.counts(), f'{fig.used.mean():.0%} of the sheet')
+
+
+def tidy(pack, folder):
+    """The last touches to the Settler. They move only these corners: made any earlier, tuck() would fit the coarser copies to them anew."""
+    v = np.frombuffer((folder / 'mesh.v').read_bytes(), pack.v.dtype).copy()
+    for corners, up in pack.ends:  # They hung in the air below the two straps.
+        v['p'][corners, 2] += up
+    # The dark lining followed each fold of the hem and came through as black patches. It hangs inside the nearest folds instead, clear of
+    # the cloth by a tenth or more in every pose.
+    n = 43
+    gown = v['p'][pack.gown:][:7 * n].reshape(7, n, 3).astype(float)
+    hem, above = gown[-1], gown[-2]
+    lining = pack.gown + 7 * n
+    middle = pack.J['pelvis'][:2]
+    for row, by, at in ((0, .35, hem), (1, .4, hem + (above - hem) * (2.2 / (above - hem)[:, 2:]))):
+        way = at[:-1, :2] - middle
+        far = np.hypot(*way.T)
+        least = np.min([np.roll(far, k) for k in range(-2, 3)], 0) - by
+        ring = np.c_[middle + way * (least / far)[:, None], at[:-1, 2]]
+        v['p'][lining + row * n:][:n] = np.r_[ring, ring[:1]]
+    (folder / 'mesh.v').write_bytes(v.tobytes())
+    listed = idle.json.loads((folder / 'manifest.json').read_text())
+    listed['sha256']['mesh.v'] = hashlib.sha256(v.tobytes()).hexdigest()
+    (folder / 'manifest.json').write_text(idle.json.dumps(listed, sort_keys=True) + '\n')
 
 
 def settler_clips(pack):
@@ -764,6 +792,53 @@ def scout_cloak(pack):
             bones[i, free], weights[free] = hem, share
             order = np.argsort(-weights.astype(int), kind='stable')
             pack.skin[i] = np.r_[bones[i, order], weights[order]]
+
+    # The free arm now hangs beside the body. Sweep the left edge and its
+    # lining behind the elbow, easing back to the pinned collar and the hem.
+    cloth = (np.isin(pack.skin[:, :4], [cloak, hem]) & (pack.skin[:, 4:] > 0)).any(1)
+
+    # Include the last row sewn to the collar. It follows the chest alone.
+    # On the far mesh one long face spans this row and the elbow.
+    for level in pack.levels:
+        offset, _ = level['corners']
+        first, count = level['indices']
+        faces = pack.i[first:first + count].reshape(-1, 3) + offset
+        cloth[faces[cloth[faces].any(1)]] = True
+
+    def drape(points):
+        x, y, z = points.T
+        # Gather the fold in towards the neck. At the pin the cloth still
+        # rests on the sleeve. Only below it does the free edge turn back.
+        tuck = 2.2 * step(x, 0, 6) * step(z, 26, 32) * step(z, 35, 33)
+        back = 6.8 * step(x, 1, 6) * step(y, -10, 4) * step(z, 16, 23) * step(z, 33.4, 28)
+        return np.stack((x - tuck, y - back, z), axis=1)
+
+    p = pack.v['p'][cloth].astype(float)
+    n = pack.v['n'][cloth].astype(float)
+    # Carry the normals through the bend, including the lining. Sample on
+    # either side of the fold to soften the turn over the shoulder.
+    jacobian = np.stack([drape(p + d) - drape(p - d) for d in np.eye(3) * .45], 1)
+    n = np.linalg.solve(jacobian, n[..., None])[..., 0]
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    # Leave a little more thickness where the outer fold crosses its lining.
+    x, y, z = p.T
+    loft = .14 * step(x, 5, 8) * step(y, -16, -7) * step(z, 29, 25) * step(z, 12, 17)
+    loft[np.flatnonzero(cloth) >= far.start] = 0  # The far copy has no lining.
+    pack.v['p'][cloth] = drape(p) + loft[:, None] * n
+    pack.v['n'][cloth] = np.rint(127 * n)
+
+    # The detailed tunic ends at the old cloak edge. Carry its cut edge
+    # round the left flank from collar to belt, keeping UV duplicates sewn.
+    tunic = pack.v['p'][16:339]
+    for corner, point in (
+        (34, (2.55, -3.35, 32.5)), (18, (4.15, -1.45, 32.4)),
+        (25, (3.15, -3.15, 28.4)), (206, (3.2, -3.12, 28.6)),
+        (200, (3.4, -2.3, 25.15)), (196, (2.83, -1.98, 24.3)),
+    ):
+        tunic[(tunic == pack.v['p'][corner]).all(1)] = point
+    # The skirt overlaps the shirt even when he bends at the waist.
+    x, y, z = pack.v['p'][651:974].T
+    z[(z > 24.5) & (x > -.5) & (y < 1.)] += 1.6
 
     collar, fold = np.array([.72, 1.13, 33.94]), np.array([2., -5.7, 26.])
     rows = pack.rows('fall')
@@ -1143,6 +1218,8 @@ def build(unit, folder):
     data, listed = idle.made(folder, unit)
     (folder / 'poses.f32').write_bytes(data.tobytes())
     (folder / 'manifest.json').write_text(idle.json.dumps(listed, sort_keys=True) + '\n')
+    if unit == 'settler':
+        tidy(pack, folder)
     if unit in ('infantry', 'scout'):
         from rests import guns
         guns.from_builder(folder, unit)

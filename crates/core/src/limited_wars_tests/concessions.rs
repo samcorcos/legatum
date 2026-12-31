@@ -31,14 +31,44 @@ fn beaten_in(mut w: World) -> World {
     w
 }
 
-/// `n` Iron deposits in `city`'s land, unworked.
-fn deposits(s: &mut GameState, city: CityId, n: usize) {
+/// Iron Mines in `city`'s land that everyone has seen, for `per_turn` Iron a turn.
+fn mines(s: &mut GameState, city: CityId, per_turn: usize) {
     let at = s.cities[&city].pos;
-    let mut ring: Vec<Hex> = at.within(1).into_iter().filter(|h| *h != at).collect();
-    ring.sort();
-    for h in ring.into_iter().take(n) {
-        s.map.get_mut(h).unwrap().resource = Some(Resource::Iron);
+    let mut land = at.within(2);
+    land.retain(|h| {
+        let tile = s.map.get(*h);
+        *h != at && tile.is_some_and(|t| t.city.is_none_or(|c| c == city))
+    });
+    land.sort_by_key(|h| (h.distance(at), *h));
+    assert!(land.len() >= per_turn);
+    let owner = s.cities[&city].owner;
+    for h in land.into_iter().take(per_turn) {
+        let tile = s.map.get_mut(h).unwrap();
+        tile.resource = Some(Resource::Iron);
+        tile.improved = true;
+        (tile.owner, tile.city) = (Some(owner), Some(city));
+        let i = s.map.index(h).unwrap();
+        for p in [A, B, C] {
+            s.player_mut(p).explored.set(i);
+            remember_mine(s, p, i, false);
+        }
     }
+}
+
+/// `p` has seen the Mine on tile `i`.
+fn remember_mine(s: &mut GameState, p: PlayerId, i: usize, pillaged: bool) {
+    let owner = s.map.tiles[i].owner;
+    let len = s.map.tiles.len();
+    let memory = &mut s.player_mut(p).tile_memory;
+    memory.resize(len, None);
+    memory[i] = Some(crate::state::TileMemory {
+        owner,
+        ruin: false,
+        improved: true,
+        terrain_improvement: None,
+        pillaged,
+        city: None,
+    });
 }
 
 fn iron(amount: i32) -> Option<Term> {
@@ -113,7 +143,7 @@ fn reload(s: &GameState) -> GameState {
 #[test]
 fn three_cities_go_home_for_gold_and_a_delivery_every_turn() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 3);
+    mines(&mut w.s, w.b[1], 6);
     let (before, _) = turn(&w.s, &[(A, offer(&w.s, B, &[], pays(250, iron(3))))]);
     let gold = [A, B].map(|p| before.player(p).gold);
     let (mut s, events) = turn(&before, &[(B, answer(&before, true))]);
@@ -193,13 +223,13 @@ fn one_city_kept_and_one_returned_for_four_a_turn() {
     take(&mut w.s, w.b[2], A);
     let keep = [w.b[1]];
     let ask = |s: &GameState, n| validate_orders(s, A, &[offer(s, B, &keep, pays(0, iron(n)))]);
-    // Two deposits in the city kept give nothing: B no longer owns them.
+    // The Mines of the city kept give nothing: B no longer owns them.
     let mut only_kept = w.s.clone();
-    deposits(&mut only_kept, w.b[1], 2);
+    mines(&mut only_kept, w.b[1], 4);
     assert_eq!(ask(&only_kept, 1).len(), 1);
     // The same two in a town never taken give four, whatever is in the one returned.
     let mut never_taken = w.s.clone();
-    deposits(&mut never_taken, w.b[3], 2);
+    mines(&mut never_taken, w.b[3], 4);
     assert!(ask(&never_taken, 4).is_empty());
     assert_eq!(ask(&never_taken, 5).len(), 1);
     let (s, _) = agree(&never_taken, &keep, pays(0, iron(4)));
@@ -208,9 +238,9 @@ fn one_city_kept_and_one_returned_for_four_a_turn() {
         points_of(&s, A),
         limited_wars::CITY_POINTS + concessions::HARSH_POINTS
     );
-    // More deposits don't lift the limit of four for each city returned.
+    // More Mines don't lift the limit of four for each city returned.
     let mut rich = never_taken.clone();
-    deposits(&mut rich, w.b[2], 6);
+    mines(&mut rich, w.b[2], 12);
     assert!(ask(&rich, 4).is_empty());
     assert_eq!(ask(&rich, 5).len(), 1);
 }
@@ -218,7 +248,7 @@ fn one_city_kept_and_one_returned_for_four_a_turn() {
 #[test]
 fn only_deposits_both_know_count_less_what_is_already_promised() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[0], 4);
+    mines(&mut w.s, w.b[0], 8);
     let ask = |s: &GameState, n| validate_orders(s, A, &[offer(s, B, &[], pays(0, iron(n)))]);
     assert!(ask(&w.s, 8).is_empty());
     assert_eq!(ask(&w.s, 9).len(), 1);
@@ -343,7 +373,7 @@ fn the_inca_pay_and_take_resources_but_no_gold() {
         [Faction::Rome, Faction::Inca, Faction::Athens],
     ] {
         let mut w = beaten_in(world_with(factions));
-        deposits(&mut w.s, w.b[1], 2);
+        mines(&mut w.s, w.b[1], 4);
         let said = refused(&w.s, A, offer(&w.s, B, &[], pays(50, None)));
         assert_eq!(said, crate::data::INCA_NO_GOLD_REASON);
         let (s, _) = agree(&w.s, &[], pays(0, iron(2)));
@@ -361,7 +391,7 @@ fn overrun() -> World {
 #[test]
 fn an_imposed_peace_takes_at_most_half_the_gold_and_a_hundred_a_city() {
     let mut w = overrun();
-    deposits(&mut w.s, w.b[1], 6);
+    mines(&mut w.s, w.b[1], 12);
     let said = refused(&w.s, A, impose(&w.s, &[], pays(401, None)));
     assert!(said.contains("400"), "{said}");
     let keep = &w.b[1..];
@@ -444,7 +474,7 @@ fn told(events: &[Event]) -> Vec<(i32, i32)> {
 #[test]
 fn a_short_turn_is_told_once_and_never_made_up() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     stock(&mut w.s, B, &[(IRON, 5)]);
     let (mut s, first) = agree(&w.s, &[], pays(0, iron(4)));
     exhaust(&mut s);
@@ -479,7 +509,7 @@ fn a_short_turn_is_told_once_and_never_made_up() {
 #[test]
 fn the_last_payment_says_what_came_in_all() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     let (mut s, first) = agree(&w.s, &[], pays(0, iron(4)));
     let ends = s.turn + TURNS - 2;
     assert!(delivered(&first).all(|e| matches!(e,
@@ -521,7 +551,7 @@ fn gold_alone_is_told_with_what_was_asked() {
 #[test]
 fn only_the_two_sides_are_told() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     let (before, _) = turn(&w.s, &[(A, offer(&w.s, B, &[], pays(10, iron(4))))]);
     let (after, events) = turn(&before, &[(B, answer(&before, true))]);
     for (p, told) in [(A, 1), (B, 1), (C, 0)] {
@@ -535,11 +565,14 @@ fn only_the_two_sides_are_told() {
     }
 }
 
-/// Something a city can build out of Iron.
+/// Something a city can build for 10 Iron.
 fn iron_build(s: &GameState) -> ProductionItem {
     let uses = |item: &ProductionItem| {
         let techs = &s.player(B).techs;
-        crate::industry::item_supply_kinds(s.setup.rule_experiments, techs, *item).contains(&IRON)
+        {
+            let costs = crate::industry::item_costs(s.setup.rule_experiments, techs, *item);
+            crate::stockpile::amount_of(&costs, IRON) == crate::industry::SMALL_COST
+        }
     };
     let units = UnitKind::ALL.into_iter();
     let units = units.map(|unit| ProductionItem::Unit { unit });
@@ -557,9 +590,9 @@ fn iron_build(s: &GameState) -> ProductionItem {
 
 #[test]
 fn a_payment_comes_before_new_builds_and_after_those_under_way() {
-    let cost = crate::stockpile::COST;
+    let cost = crate::industry::SMALL_COST;
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     let (mut s, _) = agree(&w.s, &[], pays(0, iron(4)));
     stock(&mut s, B, &[(IRON, 2 * cost)]);
     // B knows every technology of the age that uses Iron.
@@ -603,37 +636,6 @@ fn a_payment_comes_before_new_builds_and_after_those_under_way() {
     assert!(iron_of(&next, B) == cost || next.cities[&capital].producing != Some(item));
 }
 
-/// Four Iron a turn, two wanted by B's own Forges: the payment is taken first.
-#[test]
-fn the_works_get_what_a_payment_leaves() {
-    let mut w = beaten();
-    deposits(&mut w.s, w.b[0], 2);
-    w.s.setup.rule_experiments.industry = true;
-    let steel = SupplyKind::Steel;
-    let made = |owed: bool, held: i32| {
-        let mut s = w.s.clone();
-        for c in &w.b[..2] {
-            s.cities
-                .get_mut(c)
-                .unwrap()
-                .buildings
-                .insert(BuildingKind::Forge);
-        }
-        let (mut s, _) = agree(&s, &[], pays(1, iron(4).filter(|_| owed)));
-        let had = crate::stockpile::held(s.player(B), steel);
-        stock(&mut s, B, &[(IRON, held), (steel, had)]);
-        let got = iron_of(&s, A);
-        let (next, _) = turn(&s, &[]);
-        let paid = iron_of(&next, A) - got;
-        let steel = crate::stockpile::held(next.player(B), steel) - had;
-        (paid, steel, iron_of(&next, B))
-    };
-    // The works leave ten in stock.
-    assert_eq!(made(false, 10), (0, 2, 12));
-    assert_eq!(made(true, 10), (4, 0, 10), "nothing is left for them");
-    assert_eq!(made(true, 12), (4, 2, 10), "the stock is still theirs");
-}
-
 /// The world market sells before payments are collected, but only what they leave.
 #[test]
 fn a_sale_at_the_market_leaves_what_a_payment_needs() {
@@ -642,7 +644,7 @@ fn a_sale_at_the_market_leaves_what_a_payment_needs() {
     let sell = |amount| Order::MarketSell { kind: IRON, amount };
     let sold = |events: &[Event]| -> i32 {
         let sales = events.iter().filter_map(|e| match e {
-            Event::MarketSold { player, filled, .. } if *player == B => Some(*filled),
+            Event::MarketSold { player, amount, .. } if *player == B => Some(*amount),
             _ => None,
         });
         sales.sum()
@@ -659,7 +661,7 @@ fn a_sale_at_the_market_leaves_what_a_payment_needs() {
     assert_eq!((sold(&events), iron_of(&next, B)), (20, 0));
     assert_eq!(iron_of(&next, A), had + 30);
     // Paid each turn from stock, while a standing sale would sell it all.
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     let (mut s, _) = agree(&w.s, &[], pays(0, iron(4)));
     exhaust(&mut s);
     stock(&mut s, B, &[(IRON, 10)]);
@@ -681,7 +683,7 @@ fn no_peace_asks_for_goods() {
 fn a_resource_at_once_comes_from_stock_whatever_becomes_of_the_deposits() {
     let mut w = beaten();
     // The only deposits are in the city A keeps.
-    deposits(&mut w.s, w.b[1], 4);
+    mines(&mut w.s, w.b[1], 8);
     stock(&mut w.s, B, &[(IRON, 50)]);
     let keep = [w.b[1]];
     refused(&w.s, A, offer(&w.s, B, &keep, pays(0, iron(1))));
@@ -748,49 +750,38 @@ fn an_imposed_lump_takes_forty_a_city_or_what_there_is() {
 #[test]
 fn a_mine_both_have_seen_raises_the_limit_and_steam_power_does_not() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[0], 1);
+    let near = w.s.cities[&w.b[0]].pos.neighbors();
+    let near = near.into_iter().find(|h| w.s.map.get(*h).is_some());
+    w.s.map.get_mut(near.unwrap()).unwrap().resource = Some(Resource::Iron);
     let cap = |s: &GameState| {
         let front = player_view(s, A).diplomacy.limited.clone().unwrap().wars[0].clone();
         let row = &front.payments[0];
         let limit = row.allowance(&front.cities, &Default::default(), A, Resource::Iron);
         let most = limit.rate_cap();
         let ask = |n| validate_orders(s, A, &[offer(s, B, &[], pays(0, iron(n)))]).len();
-        assert_eq!((ask(most), ask(most + 1)), (0, 1), "the order agrees");
+        assert_eq!(ask(most + 1), 1, "the order agrees");
+        assert!(most == 0 || ask(most) == 0, "the order agrees");
         most
     };
-    assert_eq!(cap(&w.s), 2);
+    assert_eq!(cap(&w.s), 0, "nothing before it has its Mine");
     let i = (w.s.map.tiles.iter())
         .position(|t| t.resource == Some(Resource::Iron))
         .unwrap();
     w.s.map.tiles[i].improved = true;
-    let len = w.s.map.tiles.len();
-    let owner = w.s.map.tiles[i].owner;
-    let see = |s: &mut GameState, p: PlayerId, pillaged| {
-        let memory = &mut s.player_mut(p).tile_memory;
-        memory.resize(len, None);
-        memory[i] = Some(crate::state::TileMemory {
-            owner,
-            ruin: false,
-            improved: true,
-            terrain_improvement: None,
-            pillaged,
-            city: None,
-        });
-    };
-    see(&mut w.s, B, false);
-    assert_eq!(cap(&w.s), 2, "A has not seen it");
-    see(&mut w.s, A, false);
-    assert_eq!(cap(&w.s), 3);
+    remember_mine(&mut w.s, B, i, false);
+    assert_eq!(cap(&w.s), 0, "A has not seen it");
+    remember_mine(&mut w.s, A, i, false);
+    assert_eq!(cap(&w.s), 1);
     w.s.player_mut(B).techs.insert(TechId::SteamPower);
-    assert_eq!(cap(&w.s), 3, "A can't tell what B has learned");
-    see(&mut w.s, A, true);
-    assert_eq!(cap(&w.s), 2);
+    assert_eq!(cap(&w.s), 1, "A can't tell what B has learned");
+    remember_mine(&mut w.s, A, i, true);
+    assert_eq!(cap(&w.s), 0);
 }
 
 #[test]
 fn the_payer_may_break_it_once_the_truce_is_over() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     let (mut s, _) = agree(&w.s, &[], pays(0, iron(4)));
     let declare = |s: &GameState| Order::DeclareWar {
         against: s.team_of(A),
@@ -881,9 +872,9 @@ fn what_arrives_this_turn_pays_nobody_and_nothing_is_minted() {
     assert_eq!(iron_of(&s, B), 19);
 }
 
-/// Goods paid in and sold on in one turn leave what the empire had of its own, and that still pays.
+/// Goods paid in arrive after the turn's sales, and what the empire owes of its own is not for sale.
 #[test]
-fn goods_sold_on_at_once_leave_the_payers_own_stock_to_pay_with() {
+fn a_payment_received_is_neither_sold_nor_passed_on_that_turn() {
     let mut s = chain(4);
     let d = s.diplomacy.as_mut().unwrap();
     d.concessions.remove(0);
@@ -896,21 +887,12 @@ fn goods_sold_on_at_once_leave_the_payers_own_stock_to_pay_with() {
     let (mut s, _) = turn(&s, &[(A, offer(&s, B, &[], lump(0, 10)))]);
     let before = iron_of(&s, C);
     s.player_mut(A).sell_above.insert(IRON, 0);
-    // A has four, gets ten from B and sells ten: the four go to C.
+    // A has four and gets ten from B: the four go to C, and a sale of everything sells none of them.
     stock(&mut s, A, &[(IRON, 4)]);
     let (next, events) = turn(&s, &[(B, answer(&s, true))]);
-    let sold = |e: &Event| {
-        matches!(
-            e,
-            Event::MarketSold {
-                player: A,
-                filled: 10,
-                ..
-            }
-        )
-    };
-    assert!(events.iter().any(sold), "{events:?}");
-    assert_eq!((iron_of(&next, A), iron_of(&next, C)), (0, before + 4));
+    let sold = |e: &Event| matches!(e, Event::MarketSold { player: A, .. });
+    assert!(!events.iter().any(sold), "{events:?}");
+    assert_eq!((iron_of(&next, A), iron_of(&next, C)), (10, before + 4));
     // With none of its own, what came in is not C's, whether a Peace or a Trade brought it.
     stock(&mut s, A, &[]);
     let dealt = concessions::Dealt::before(&s);
@@ -932,7 +914,6 @@ fn a_purchase_is_stored_before_a_payment_takes_the_last_room() {
     let buy = Order::MarketBuy {
         kind: IRON,
         amount: 1,
-        max_gold: 1_000,
     };
     let (gold, bought) = (s.player(A).gold, turn(&s, &[(A, buy.clone())]));
     let filled = |e: &Event| {
@@ -940,7 +921,7 @@ fn a_purchase_is_stored_before_a_payment_takes_the_last_room() {
             e,
             Event::MarketBought {
                 player: A,
-                filled: 1,
+                amount: 1,
                 ..
             }
         )
@@ -1020,7 +1001,7 @@ fn a_deposit_a_teammate_has_not_revealed_is_not_shown() {
 #[test]
 fn war_between_the_two_ends_it_and_a_war_elsewhere_does_not() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     let (mut s, _) = agree(&w.s, &[], pays(0, iron(2)));
     war(&mut s, B, C);
     let (mut s, _) = turn(&s, &[]);
@@ -1084,7 +1065,7 @@ fn the_same_gold_or_deposits_cannot_be_promised_twice() {
     w.s.units.clear();
     let c = w.s.cities.get_mut(&w.b[3]).unwrap();
     c.owner = C;
-    deposits(&mut w.s, w.b[0], 3);
+    mines(&mut w.s, w.b[0], 6);
     let to = |s: &GameState, who: PlayerId, gold, rate| {
         let c = Concession {
             payer: B,
@@ -1125,7 +1106,7 @@ fn the_same_gold_or_deposits_cannot_be_promised_twice() {
 #[test]
 fn no_road_is_needed_though_an_ordinary_trade_needs_one() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 1);
+    mines(&mut w.s, w.b[1], 2);
     let partners = &player_view(&w.s, A).diplomacy.commercial_partners;
     assert!(!partners.contains(&B), "no road joins them");
     let (s, _) = agree(&w.s, &[], pays(20, iron(1)));
@@ -1135,7 +1116,7 @@ fn no_road_is_needed_though_an_ordinary_trade_needs_one() {
 #[test]
 fn the_same_orders_give_the_same_turns() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 3);
+    mines(&mut w.s, w.b[1], 6);
     let run = || {
         let (mut s, _) = agree(&w.s, &[], pays(100, iron(3)));
         for _ in 0..4 {
@@ -1149,7 +1130,7 @@ fn the_same_orders_give_the_same_turns() {
 #[test]
 fn a_strangers_payment_is_not_shown() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 1);
+    mines(&mut w.s, w.b[1], 2);
     let (s, _) = agree(&w.s, &[], pays(20, iron(1)));
     for (p, seen) in [(A, 1), (B, 1), (C, 0)] {
         assert_eq!(
@@ -1473,7 +1454,7 @@ fn a_payment_that_does_not_fit_is_refused_or_cut_to_the_room_there_is() {
 #[test]
 fn a_friends_army_on_a_deposit_keeps_nothing_back() {
     let mut w = beaten();
-    deposits(&mut w.s, w.b[0], 1);
+    mines(&mut w.s, w.b[0], 2);
     let at = w.s.map.tiles.iter().position(|t| t.resource.is_some());
     let at = w.s.map.hex_at(at.unwrap());
     let owed = Record {
@@ -1513,9 +1494,9 @@ fn a_friends_army_on_a_deposit_keeps_nothing_back() {
 /// The same Iron can't be bought with, sold and paid on one turn.
 #[test]
 fn spending_on_the_same_turn_never_pays_twice() {
-    let cost = crate::stockpile::COST;
+    let cost = crate::industry::SMALL_COST;
     let mut w = beaten();
-    deposits(&mut w.s, w.b[1], 2);
+    mines(&mut w.s, w.b[1], 4);
     let old = |t: &TechId| crate::eras::era_of_tech(*t) <= 2;
     for t in crate::eras::standard_techs().filter(old) {
         w.s.player_mut(B).techs.insert(t);

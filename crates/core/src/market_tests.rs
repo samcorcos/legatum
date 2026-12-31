@@ -1,9 +1,11 @@
-//! The world market (#4202): its price, how orders are cleared, and who may trade.
+//! The world market (#4202): its price, what orders cost and bring, and who may trade.
 
 use crate::diplomacy::{PeaceProposal, ProposalId, ResourceTerm, TreatyKind};
-use crate::events::{BuyShort, Event, SellShort};
+use crate::events::Event;
 use crate::industry::SupplyKind::{self, *};
-use crate::market::{self, DOUBLING, MAX_Q, buy_price, buy_total, sell_price, sell_total};
+use crate::market::{
+    self, DOUBLING, MAX_Q, MOST_A_TURN, buy_price, buy_total, sell_price, sell_total,
+};
 use crate::orders::Order;
 use crate::rng::Rng;
 use crate::rules::test_support::{city, hex, stock, war_game};
@@ -40,12 +42,8 @@ fn two() -> GameState {
     game(&[Faction::Athens, Faction::Russia])
 }
 
-fn buy(kind: SupplyKind, amount: i32, max_gold: i32) -> Order {
-    Order::MarketBuy {
-        kind,
-        amount,
-        max_gold,
-    }
+fn buy(kind: SupplyKind, amount: i32) -> Order {
+    Order::MarketBuy { kind, amount }
 }
 
 fn sell(kind: SupplyKind, amount: i32) -> Order {
@@ -97,32 +95,29 @@ fn iron_offer(s: &GameState, from: PlayerId, amount: i32) -> PeaceProposal {
     }
 }
 
-/// (filled, Gold, why it was short) of `p`'s purchase.
-fn bought(events: &[Event], p: PlayerId) -> (i32, i32, Option<BuyShort>) {
-    let found = events.iter().find_map(|e| match *e {
+/// (amount, Gold) of `p`'s purchase.
+fn bought(events: &[Event], p: PlayerId) -> Option<(i32, i32)> {
+    events.iter().find_map(|e| match *e {
         Event::MarketBought {
             player,
-            filled,
+            amount,
             gold,
-            short,
             ..
-        } if player == p => Some((filled, gold, short)),
+        } if player == p => Some((amount, gold)),
         _ => None,
-    });
-    found.expect("a purchase")
+    })
 }
 
-/// (filled, sold by the rule, Gold, why it was short) of `p`'s sale.
-fn sold(events: &[Event], p: PlayerId) -> Option<(i32, i32, i32, Option<SellShort>)> {
+/// (amount, sold by the rule, Gold) of `p`'s sale.
+fn sold(events: &[Event], p: PlayerId) -> Option<(i32, i32, i32)> {
     events.iter().find_map(|e| match *e {
         Event::MarketSold {
             player,
-            filled,
+            amount,
             standing,
             gold,
-            short,
             ..
-        } if player == p => Some((filled, standing, gold, short)),
+        } if player == p => Some((amount, standing, gold)),
         _ => None,
     })
 }
@@ -132,21 +127,19 @@ fn gold(s: &GameState, p: PlayerId) -> i32 {
 }
 
 #[test]
-fn the_price_doubles_every_60_units_and_starts_at_its_base() {
-    // The example in the approved design.
-    assert_eq!(buy_total(Machines, 0, 100), Some(3_615));
+fn the_price_doubles_every_doubling_and_starts_at_its_base() {
     for kind in SupplyKind::ALL {
         let base = i64::from(market::base_price(kind));
-        assert_eq!(buy_price(kind, 0), base * 120);
-        assert_eq!(sell_price(kind, 0), base * 80);
-        assert_eq!(buy_price(kind, DOUBLING), base * 240);
-        assert_eq!(sell_price(kind, -DOUBLING), base * 40);
-        for q in -300..300 {
+        assert_eq!(buy_price(kind, 0), base * 150);
+        assert_eq!(sell_price(kind, 0), base * 75);
+        assert_eq!(buy_price(kind, DOUBLING), base * 300);
+        assert_eq!(sell_price(kind, -2 * DOUBLING), base * 75 / 4);
+        for q in -1_000..1_000 {
             assert!(buy_price(kind, q) <= buy_price(kind, q + 1));
             assert!(sell_price(kind, q) < buy_price(kind, q));
         }
     }
-    // The stored curve really is 2^(r / 60): steps of r add up. Checked to 1 part in 10^12.
+    // The stored curve really is 2^(r / 360): steps of r add up. Checked to 1 part in 10^8.
     let at = |r: i64| i128::from(sell_price(Iron, 20 * DOUBLING + r));
     for r in 0..DOUBLING {
         let whole = at(0) * at(DOUBLING);
@@ -155,232 +148,188 @@ fn the_price_doubles_every_60_units_and_starts_at_its_base() {
     }
 }
 
+/// The largest single cost can be bought in one turn, and for 50 of it the price hardly moves.
 #[test]
-fn no_split_of_purchases_and_sales_makes_gold() {
-    let mut rng = Rng::new(4_202);
-    for _ in 0..3_000 {
+fn a_turns_limit_covers_the_largest_cost() {
+    let s = two();
+    let rules = s.setup.rule_experiments;
+    let techs = &s.player(P0).techs;
+    let units = UnitKind::ALL.map(|unit| ProductionItem::Unit { unit });
+    let buildings = BuildingKind::ALL.map(|building| ProductionItem::Building { building });
+    let costs = (units.into_iter().chain(buildings))
+        .flat_map(|item| crate::industry::item_costs(rules, techs, item));
+    assert_eq!(costs.map(|c| c.amount).max(), Some(MOST_A_TURN));
+    assert_eq!(buy_total(Iron, 0, MOST_A_TURN), Some(315));
+    assert_eq!(sell_total(Iron, 0, MOST_A_TURN), 143);
+}
+
+/// Up to eight empires, the most a game holds, share what they earn and trade as they like. They
+/// can move Gold around, but together they never end with more than they began with.
+#[test]
+fn empires_that_trade_together_never_gain_gold() {
+    let mut rng = Rng::new(4_641);
+    let most = i64::from(MOST_A_TURN);
+    for game in 0..6_000 {
         let kind = SupplyKind::ALL[rng.range(0, 8) as usize];
         let start = rng.range(-2_000, 500);
-        let (mut q, mut stock, mut balance) = (start, 0, 0_i64);
-        for _ in 0..rng.range(1, 30) {
-            let n = rng.range(1, 150) as i32;
-            if rng.chance(50)
-                && let Some(cost) = buy_total(kind, q, n)
-            {
-                balance -= i64::from(cost);
-                (q, stock) = (q + i64::from(n), stock + n);
-            } else if stock > 0 {
-                let n = rng.range(1, i64::from(stock)) as i32;
-                balance += i64::from(sell_total(kind, q, n));
-                (q, stock) = (q - i64::from(n), stock - n);
-            }
-        }
-        balance += i64::from(sell_total(kind, q, stock));
-        assert!(balance <= 0, "{kind:?} from {start} made {balance}");
-    }
-}
-
-/// The same through real turns: empires that trade only with each other never gain together.
-#[test]
-fn trading_empires_together_never_gain_gold() {
-    let seats = [Faction::Athens, Faction::Russia, Faction::Germany];
-    let mut rng = Rng::new(77);
-    for _ in 0..12 {
-        let mut s = game(&seats);
-        let mut spent = 0_i64;
-        let mut trade = |s: &GameState, orders: &[(PlayerId, Vec<Order>)]| {
-            let (next, events) = play(s, orders);
-            for e in &events {
-                match e {
-                    Event::MarketBought { gold, .. } => spent += i64::from(*gold),
-                    Event::MarketSold { gold, .. } => spent -= i64::from(*gold),
-                    _ => {}
+        let empires = rng.range(1, 8);
+        // Some buy everything first and sell it all at the top; others mix.
+        let plan = rng.range(0, 2);
+        let turns = rng.range(1, 24);
+        let (mut q, mut stock, mut balance) = (start, 0_i64, 0_i64);
+        let mut turn = 0;
+        while turn < turns || stock > 0 {
+            let (mut arriving, mut left) = (0, 0);
+            for _ in 0..empires {
+                let n = if plan == 2 { rng.range(1, most) } else { most };
+                let buys = match plan {
+                    0 => turn < turns / 2,
+                    _ => turn < turns && rng.chance(50),
+                };
+                if buys && let Some(cost) = buy_total(kind, q, n as i32) {
+                    balance -= i64::from(cost);
+                    arriving += n;
+                } else {
+                    // What was bought this turn is not there to sell yet.
+                    let n = n.min(stock);
+                    balance += i64::from(sell_total(kind, q, n as i32));
+                    stock -= n;
+                    left += n;
                 }
             }
-            next
-        };
-        for _ in 0..8 {
-            let mut orders = Vec::new();
-            for p in s.players.iter().map(|p| p.id) {
-                let have = market::can_sell(&s, p, Oil);
-                let order = if rng.chance(50) || have == 0 {
-                    buy(Oil, rng.range(1, 90) as i32, rng.range(1, 3_000) as i32)
-                } else {
-                    sell(Oil, rng.range(1, i64::from(have)) as i32)
-                };
-                orders.push((p, vec![order]));
-            }
-            s = trade(&s, &orders);
+            q += arriving - left;
+            stock += arriving;
+            turn += 1;
         }
-        let all = |s: &GameState| -> Vec<(PlayerId, Vec<Order>)> {
-            let have = |p| market::can_sell(s, p, Oil);
-            let holders = s.players.iter().filter(|p| have(p.id) > 0);
-            holders
-                .map(|p| (p.id, vec![sell(Oil, have(p.id))]))
-                .collect()
-        };
-        s = trade(&s, &all(&s));
-        assert_eq!(market::traded(&s, Oil), 0, "everything was sold back");
-        assert!(spent >= 0, "made {}", -spent);
+        assert!(
+            balance <= 0,
+            "game {game}: {kind:?} from {start} made {balance}"
+        );
     }
 }
 
 #[test]
-fn goods_arrive_next_turn_and_sales_pay_at_once() {
+fn a_purchase_is_paid_at_once_and_arrives_at_the_end_of_the_turn() {
     let mut s = two();
-    stock(&mut s, P1, &[(Iron, 50)]);
     let (idle, _) = play(&s, &[]);
-    let (next, events) = play(&s, &[(P0, vec![buy(Machines, 100, 4_500)])]);
-    assert_eq!(bought(&events, P0), (100, 3_615, None));
-    assert_eq!(held(next.player(P0), Machines), 100);
-    assert_eq!(gold(&next, P0), gold(&idle, P0) - 3_615);
-    assert_eq!(market::traded(&next, Machines), 100);
-
-    let (next, events) = play(&s, &[(P1, vec![sell(Iron, 50)])]);
-    let paid = sell_total(Iron, 0, 50);
-    assert_eq!(sold(&events, P1), Some((50, 0, paid, None)));
-    assert_eq!(gold(&next, P1), gold(&idle, P1) + paid);
-    assert_eq!(held(next.player(P1), Iron), 0);
-    assert_eq!(market::traded(&next, Iron), -50);
+    let (next, events) = play(&s, &[(P0, vec![buy(Machines, 50)])]);
+    let cost = buy_total(Machines, 0, 50).unwrap();
+    assert_eq!(bought(&events, P0), Some((50, cost)));
+    assert_eq!(held(next.player(P0), Machines), 50);
+    assert!(next.player(P0).arriving.is_empty());
+    assert_eq!(gold(&next, P0), gold(&idle, P0) - cost);
+    assert_eq!(market::traded(&next, Machines), 50);
+    // It is not there for this turn's builds.
+    let id = s.cities_of(P0).next().unwrap().id;
+    let c = s.cities.get_mut(&id).unwrap();
+    crate::economy::install_building(c, BuildingKind::Workshop);
+    let forge = Order::SetProduction {
+        city: id,
+        item: ProductionItem::Building {
+            building: BuildingKind::Forge,
+        },
+    };
+    let orders = [buy(Iron, 50), forge.clone()];
+    assert_eq!(refusals(&s, &orders).first().map(|e| e.0), Some(1));
+    let (next, _) = play(&s, &[(P0, vec![buy(Iron, 50)])]);
+    assert_eq!(refusals(&next, &[forge]), []);
 }
 
 #[test]
-fn orders_settle_on_their_net_amount_in_any_order() {
-    let mut s = game(&[Faction::Athens, Faction::Russia, Faction::Germany]);
-    stock(&mut s, P1, &[(Iron, 40), (Coal, 30)]);
-    let mine = vec![buy(Iron, 40, 1_000), buy(Coal, 30, 1_000), buy(Oil, 5, 90)];
-    let mut turned = mine.clone();
-    turned.reverse();
-    let theirs = vec![sell(Iron, 40), sell(Coal, 30)];
-    let (a, events) = play(&s, &[(P0, mine), (P1, theirs.clone())]);
-    let (b, _) = play(&s, &[(P1, theirs), (P0, turned)]);
-    assert_eq!(a.hash(), b.hash());
-    assert_eq!(market::traded(&a, Iron), 0);
-    assert!(
-        !a.market.contains_key(&Iron),
-        "a price at rest is not saved"
-    );
-    // 40 × 4 at 120%, and at 80%.
-    assert_eq!(bought(&events, P0), (40, 192, None));
-    assert_eq!(sold(&events, P1), Some((40, 0, 128, None)));
-}
-
-#[test]
-fn a_purchase_stops_at_the_largest_amount_its_limit_pays_for() {
-    let mut s = two();
-    for limit in [1, 4, 5, 57, 300, 1_999] {
-        let (_, events) = play(&s, &[(P0, vec![buy(Iron, 400, limit)])]);
-        let (filled, paid, short) = bought(&events, P0);
-        assert!(paid <= limit);
-        assert!(buy_total(Iron, 0, filled + 1).unwrap() > limit, "{limit}");
-        assert_eq!(short, Some(BuyShort::Limit));
-    }
-    // Any purchase costs at least 1 Gold, however cheap the material.
-    s.market = [(Iron, -3_000)].into();
-    let (_, events) = play(&s, &[(P0, vec![buy(Iron, 100, 1)])]);
-    assert_eq!(bought(&events, P0), (100, 1, None));
-}
-
-#[test]
-fn a_short_supply_is_shared_and_names_only_rivals_the_reader_has_met() {
+fn a_sale_brings_exactly_what_was_shown_whatever_others_trade() {
     let mut s = game(&[Faction::Athens, Faction::Russia, Faction::Germany]);
     let p2 = PlayerId(2);
-    let d = s.diplomacy.as_mut().unwrap();
-    d.contacts = Some([(TeamId(0), TeamId(1))].into());
-    let orders: Vec<_> = [P0, P1, p2]
-        .map(|p| (p, vec![buy(Machines, 100, 2_000)]))
-        .into();
-    let (next, events) = play(&s, &orders);
-    let filled = [P0, P1, p2].map(|p| bought(&events, p).0);
-    let (least, most) = (filled.iter().min().unwrap(), filled.iter().max().unwrap());
-    assert!(most - least <= 1, "{filled:?}");
-    assert_eq!(
-        market::traded(&next, Machines),
-        i64::from(filled.iter().sum::<i32>())
-    );
-    let alone = bought(&play(&s, &orders[..1]).1, P0).0;
-    assert!(alone > *most, "others' buying cut it");
-    let (before, after) = (player_view(&s, P0), player_view(&next, P0));
-    let seen = crate::event_visibility::visible_events(&events, &before, &after);
-    let mine: Vec<_> = seen
-        .iter()
-        .filter_map(|e| match e.as_event() {
-            Some(Event::MarketBought {
-                player,
-                rivals,
-                unmet_rivals,
-                ..
-            }) => Some((*player, rivals.clone(), *unmet_rivals)),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(mine, [(P0, vec![P1], true)]);
-}
-
-#[test]
-fn leftover_units_are_drawn_by_seed_not_by_seat() {
-    let mut winners = std::collections::BTreeSet::new();
-    for seed in 0..40 {
-        let mut s = two();
-        s.dice_seed = Some(seed);
-        for p in [P0, P1] {
-            stock(&mut s, p, &[(Iron, 30)]);
-        }
-        // 39 units fit at 1 Gold each: one empire sells 20 and the other 19.
-        s.market = [(Iron, -61)].into();
-        let orders = [P0, P1].map(|p| (p, vec![above(Iron, 0)]));
-        let (_, events) = play(&s, &orders);
-        let [a, b] = [P0, P1].map(|p| sold(&events, p).unwrap().0);
-        assert_eq!((a + b, (a - b).abs()), (39, 1));
-        winners.insert(a.cmp(&b));
-        assert_eq!(events, play(&s, &orders).1);
+    stock(&mut s, P1, &[(Iron, 50)]);
+    stock(&mut s, p2, &[(Iron, 50)]);
+    let paid = sell_total(Iron, 0, 50);
+    let (idle, _) = play(&s, &[]);
+    let others = [
+        vec![],
+        vec![(p2, vec![sell(Iron, 50)])],
+        vec![(P0, vec![buy(Iron, 50)]), (p2, vec![buy(Iron, 20)])],
+    ];
+    for others in others {
+        let mut orders = others.clone();
+        orders.push((P1, vec![sell(Iron, 50)]));
+        let (next, events) = play(&s, &orders);
+        assert_eq!(sold(&events, P1), Some((50, 0, paid)));
+        assert_eq!(gold(&next, P1), gold(&idle, P1) + paid);
+        assert_eq!(held(next.player(P1), Iron), 0);
+        let net: i64 = (orders.iter())
+            .map(|(_, list)| match list[0] {
+                Order::MarketBuy { amount, .. } => i64::from(amount),
+                Order::MarketSell { amount, .. } => -i64::from(amount),
+                _ => 0,
+            })
+            .sum();
+        assert_eq!(market::traded(&next, Iron), net);
+        assert_eq!(next.market.contains_key(&Iron), net != 0, "0 is not saved");
+        // The order of the empires changes nothing.
+        orders.reverse();
+        assert_eq!(play(&s, &orders).0.hash(), next.hash());
     }
-    assert_eq!(winners.len(), 2, "each empire wins the draw for some seeds");
 }
 
 #[test]
-fn a_standing_sale_keeps_its_amount_and_never_sells_under_a_gold() {
+fn a_standing_sale_keeps_its_amount_and_shares_the_turns_limit() {
     let mut s = two();
     stock(&mut s, P0, &[(Iron, 60)]);
     let (next, events) = play(&s, &[(P0, vec![above(Iron, 45)])]);
-    assert_eq!(
-        sold(&events, P0),
-        Some((15, 15, sell_total(Iron, 0, 15), None))
-    );
+    let paid = sell_total(Iron, 0, 15);
+    assert_eq!(sold(&events, P0), Some((15, 15, paid)));
     assert_eq!(next.player(P0).sell_above, [(Iron, 45)].into());
     let view = player_view(&s, P0);
     assert!(view.market.iter().all(|m| m.standing.is_none()));
 
-    // It stops where the next unit would pay under 1 Gold; by hand there is no such limit.
-    stock(&mut s, P0, &[(Iron, 5_000)]);
-    let (next, events) = play(&s, &[(P0, vec![above(Iron, 0)])]);
-    let (filled, standing, paid, short) = sold(&events, P0).unwrap();
-    assert_eq!((filled, short), (standing, Some(SellShort::Price)));
-    assert!(paid >= filled);
-    let q = market::traded(&next, Iron);
-    assert!(sell_price(Iron, q) >= 100 && sell_price(Iron, q - 1) < 100);
-    // The view forecasts it, and says when nothing more would sell.
-    let mut ruled = s.clone();
-    ruled.player_mut(P0).sell_above = [(Iron, 0)].into();
-    let row = |s: &GameState| player_view(s, P0).market[0].standing.unwrap();
-    assert_eq!((row(&ruled).sold, row(&ruled).gold), (filled, paid));
-    let (after, events) = play(&next, &[]);
-    assert_eq!(sold(&events, P0), None);
-    assert_eq!(after.market, next.market);
-    assert_eq!(row(&next).sold, 0);
-    assert!(row(&next).offered > 0);
+    // Fifty a turn, with what is sold by hand.
+    stock(&mut s, P0, &[(Iron, 500)]);
+    let whole = sell_total(Iron, 0, 50);
+    for (orders, standing) in [
+        (vec![above(Iron, 0)], 50),
+        (vec![above(Iron, 0), sell(Iron, 20)], 30),
+        (vec![above(Iron, 0), sell(Iron, 50)], 0),
+    ] {
+        let (_, events) = play(&s, &[(P0, orders)]);
+        assert_eq!(sold(&events, P0), Some((50, standing, whole)));
+    }
+}
 
-    let (_, events) = play(&s, &[(P0, vec![sell(Iron, 5_000)])]);
-    assert_eq!(sold(&events, P0).unwrap().0, 5_000);
+/// By hand there is no such limit.
+#[test]
+fn a_standing_sale_never_sells_under_a_gold() {
+    let mut s = two();
+    stock(&mut s, P0, &[(Iron, 5_000)]);
+    s.player_mut(P0).sell_above = [(Iron, 0)].into();
+    let row = |s: &GameState| player_view(s, P0).market[0].standing.unwrap();
+    let mut last = 50;
+    for turn in 0.. {
+        assert!(turn < 40, "it never stops");
+        let shown = row(&s);
+        let (next, events) = play(&s, &[]);
+        let Some((amount, standing, paid)) = sold(&events, P0) else {
+            assert_eq!((shown.sold, next.market == s.market), (0, true));
+            assert!(shown.offered > 0);
+            break;
+        };
+        assert_eq!((amount, paid), (shown.sold, shown.gold));
+        assert_eq!(amount, standing);
+        assert!(paid >= amount && amount <= last);
+        last = amount;
+        s = next;
+    }
+    let q = market::traded(&s, Iron);
+    assert!(sell_price(Iron, q) >= 100 && sell_price(Iron, q - 1) < 100);
+    let (_, events) = play(&s, &[(P0, vec![sell(Iron, 50)])]);
+    assert_eq!(sold(&events, P0).unwrap().0, 50);
 }
 
 #[test]
 fn a_purchase_pauses_only_that_materials_standing_sale() {
     let mut s = two();
-    stock(&mut s, P0, &[(Iron, 60), (Coal, 60)]);
+    stock(&mut s, P0, &[(Iron, 40), (Coal, 40)]);
     s.player_mut(P0).sell_above = [(Iron, 10), (Coal, 10)].into();
-    let (next, _) = play(&s, &[(P0, vec![buy(Iron, 5, 100)])]);
-    assert_eq!(held(next.player(P0), Iron), 65);
+    let (next, _) = play(&s, &[(P0, vec![buy(Iron, 5)])]);
+    assert_eq!(held(next.player(P0), Iron), 45);
     assert_eq!(held(next.player(P0), Coal), 10);
     let (after, _) = play(&next, &[]);
     assert_eq!(held(after.player(P0), Iron), 10, "it resumes");
@@ -389,21 +338,7 @@ fn a_purchase_pauses_only_that_materials_standing_sale() {
         above: None,
     };
     let (next, _) = play(&s, &[(P0, vec![clear])]);
-    assert_eq!(held(next.player(P0), Iron), 60);
-}
-
-#[test]
-fn what_the_works_leave_and_what_the_market_leaves_are_separate() {
-    let mut s = two();
-    stock(&mut s, P0, &[(Iron, 60)]);
-    let keep = Order::SetReserve {
-        kind: Iron,
-        keep: 30,
-    };
-    let (next, _) = play(&s, &[(P0, vec![keep, above(Iron, 50)])]);
-    assert_eq!(next.player(P0).reserve, [(Iron, 30)].into());
-    assert_eq!(next.player(P0).sell_above, [(Iron, 50)].into());
-    assert_eq!(held(next.player(P0), Iron), 50);
+    assert_eq!(held(next.player(P0), Iron), 40);
 }
 
 #[test]
@@ -418,11 +353,16 @@ fn a_sale_leaves_what_builds_and_open_offers_need() {
         refusals(&s, &[sell(Iron, 19)]),
         [(0, "You have 18 Iron free to sell.".into())]
     );
-    // An order that asks for more anyway (stock lost since) sells what is free and says why.
-    let (_, events) = play(&s, &[(P0, vec![sell(Iron, 25), above(Iron, 0)])]);
-    let (filled, _, _, short) = sold(&events, P0).unwrap();
-    assert_eq!((filled, short), (18, Some(SellShort::Stock)));
-    // A Forge in progress sets 10 Iron aside.
+    // Too much is refused whole, never sold in part.
+    let (_, events) = play(&s, &[(P0, vec![sell(Iron, 25)])]);
+    assert_eq!(sold(&events, P0), None);
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, Event::OrderFailed { player: P0, .. }))
+    );
+    // A Forge in progress sets 50 Iron aside.
+    stock(&mut s, P0, &[(Iron, 70)]);
     let p = s.cities_of(P0).next().unwrap().id;
     s.diplomacy.as_mut().unwrap().proposals.clear();
     s.cities.get_mut(&p).unwrap().producing = Some(ProductionItem::Building {
@@ -431,45 +371,78 @@ fn a_sale_leaves_what_builds_and_open_offers_need() {
     assert_eq!(market::can_sell(&s, P0, Iron), 20);
 }
 
+/// A Forge that is next in the queue would set 50 Iron aside the moment the Granary is done. What
+/// was sold is gone by then, by hand or by the rule: the sale brings what was shown, and the Forge
+/// waits when too little is left.
 #[test]
-fn spending_elsewhere_cuts_a_purchase_short_instead_of_cancelling_it() {
-    let mut s = two();
-    s.player_mut(P0).gold = 100;
-    let gift = Order::GiveGold { to: P1, amount: 40 };
-    s.setup.deals = true;
-    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(1));
-    // The limit was all 100 Gold. The gift, ordered before or after, leaves it less.
-    let purchase = buy(Iron, 15, 100);
-    let (_, events) = play(&s, &[(P0, vec![purchase.clone()])]);
-    assert_eq!(bought(&events, P0).2, None, "alone, it is filled");
-    for orders in [[purchase.clone(), gift.clone()], [gift, purchase]] {
-        assert_eq!(refusals(&s, &orders), []);
-        let (next, events) = play(&s, &[(P0, orders.into())]);
-        let (filled, paid, short) = bought(&events, P0);
-        assert!(filled > 0 && filled < 15, "{filled}");
-        assert!(paid < 100 && gold(&next, P0) >= 0);
-        assert_eq!(short, Some(BuyShort::Treasury));
+fn a_sale_comes_before_a_build_that_starts_later_in_the_turn() {
+    let forge = ProductionItem::Building {
+        building: BuildingKind::Forge,
+    };
+    for (iron, order, starts) in [
+        (50, sell(Iron, 50), false),
+        (70, sell(Iron, 50), false),
+        (100, sell(Iron, 50), true),
+        (50, above(Iron, 0), false),
+        (100, above(Iron, 50), true),
+    ] {
+        let mut s = two();
+        stock(&mut s, P0, &[(Iron, iron)]);
+        let id = s.cities_of(P0).next().unwrap().id;
+        let c = s.cities.get_mut(&id).unwrap();
+        crate::economy::install_building(c, BuildingKind::Workshop);
+        c.producing = Some(ProductionItem::Building {
+            building: BuildingKind::Granary,
+        });
+        c.production_stored = 1_000;
+        c.production_queue = vec![forge];
+        assert_eq!(refusals(&s, std::slice::from_ref(&order)), []);
+        let mut shown = s.clone();
+        if let Order::SetSellAbove { above, .. } = order {
+            shown.player_mut(P0).sell_above = [(Iron, above.unwrap())].into();
+            let forecast = player_view(&shown, P0).market[0].standing.unwrap();
+            assert_eq!((forecast.sold, forecast.gold), (50, 143));
+        }
+        let (next, events) = play(&s, &[(P0, vec![order.clone()])]);
+        let (amount, _, gold) = sold(&events, P0).unwrap();
+        assert_eq!((amount, gold), (50, 143), "{iron} {order:?}");
+        assert_eq!(held(next.player(P0), Iron), iron - 50);
+        let c = &next.cities[&id];
+        assert!(c.buildings.contains(&BuildingKind::Granary));
+        assert_eq!(c.producing == Some(forge), starts, "{iron} {order:?}");
+        if !starts {
+            assert_eq!(c.production_queue, vec![forge], "it waits in the queue");
+        }
     }
 }
 
-/// Two purchases that together cost more than the treasury holds: the first material in
-/// `SupplyKind` order is paid for first.
+/// Purchases take the Gold the orders before them leave, and no order is filled in part.
 #[test]
-fn purchases_are_paid_for_in_material_order() {
+fn a_purchase_the_treasury_cannot_cover_is_refused() {
     let mut s = two();
-    s.player_mut(P0).gold = 100;
-    let orders = vec![buy(Coal, 30, 5_000), buy(Iron, 10, 5_000)];
-    assert_eq!(refusals(&s, &orders), []);
-    let (next, _) = play(&s, &[(P0, orders)]);
-    assert_eq!(held(next.player(P0), Iron), 10);
-    assert!((1..30).contains(&held(next.player(P0), Coal)));
-    assert!(gold(&next, P0) >= 0);
+    let (iron, coal) = (
+        buy_total(Iron, 0, 10).unwrap(),
+        buy_total(Coal, 0, 10).unwrap(),
+    );
+    s.player_mut(P0).gold = iron + coal - 1;
+    let pair = [buy(Coal, 10), buy(Iron, 10)];
+    for order in &pair {
+        assert_eq!(refusals(&s, std::slice::from_ref(order)), []);
+    }
+    let have = iron - 1;
+    let told = format!("10 Iron costs {iron} Gold: you have {have}.");
+    assert_eq!(refusals(&s, &pair), [(1, told)]);
+    let (next, events) = play(&s, &[(P0, pair.into())]);
+    assert_eq!(bought(&events, P0), Some((10, coal)));
+    assert_eq!(held(next.player(P0), Iron), 0);
+    s.player_mut(P0).gold += 1;
+    assert_eq!(refusals(&s, &[buy(Coal, 10), buy(Iron, 10)]), []);
 }
 
 #[test]
 fn only_empires_with_the_technology_and_gold_may_trade() {
     let mut s = game(&[Faction::Athens, Faction::Inca]);
-    let trades = |kind| [buy(kind, 1, 50), sell(kind, 1), above(kind, 5)];
+    let trades = |kind| [buy(kind, 1), sell(kind, 1), above(kind, 5)];
     s.player_mut(P0).techs = Default::default();
     stock(&mut s, P0, &[(Oil, 5), (Machines, 5)]);
     for (kind, what) in [
@@ -514,7 +487,7 @@ fn a_technology_researched_this_turn_opens_its_material_next_turn() {
     p.researching = Some(combustion);
     p.research_queue = vec![combustion];
     p.science_stored = cost;
-    let order = buy(Oil, 5, 1_000);
+    let order = buy(Oil, 5);
     assert_eq!(refusals(&s, std::slice::from_ref(&order)).len(), 1);
     let (next, events) = play(&s, &[(P0, vec![order.clone()])]);
     assert!(next.player(P0).techs.contains(&combustion));
@@ -535,14 +508,14 @@ fn bad_amounts_and_a_second_order_for_a_material_are_refused() {
         refusals(&s, orders).into_iter().map(|(i, _)| i).collect()
     };
     for bad in [
-        buy(Iron, 0, 10),
-        buy(Iron, -5, 10),
-        buy(Iron, 5, 0),
-        buy(Iron, MAX_STORED, 10),
-        buy(Iron, i32::MAX, 10),
+        buy(Iron, 0),
+        buy(Iron, -5),
+        buy(Iron, MOST_A_TURN + 1),
+        buy(Iron, i32::MAX),
         sell(Iron, 0),
         sell(Iron, i32::MIN),
         sell(Iron, 21),
+        sell(Iron, MOST_A_TURN + 1),
         above(Iron, -1),
         above(Iron, i32::MAX),
     ] {
@@ -550,10 +523,10 @@ fn bad_amounts_and_a_second_order_for_a_material_are_refused() {
         let (next, _) = play(&s, &[(P0, vec![bad])]);
         check_state(&next).unwrap();
     }
-    assert_eq!(
-        refused(&[sell(Iron, 5), sell(Coal, 5), buy(Iron, 5, 50)]),
-        [2]
-    );
+    // The purchase is made first, wherever it is listed.
+    assert_eq!(refused(&[sell(Iron, 5), sell(Coal, 5), buy(Iron, 5)]), [0]);
+    assert_eq!(refused(&[buy(Iron, 5), buy(Iron, 5)]), [1]);
+    assert_eq!(refused(&[sell(Iron, 5), sell(Iron, 5)]), [1]);
 }
 
 #[test]
@@ -586,21 +559,29 @@ fn a_signed_deal_is_honoured_first_and_does_not_move_the_price() {
         let (next, _) = play(&s, &[(P1, vec![accept.clone()])]);
         assert_eq!(held(next.player(taker), Iron), 12);
         assert!(next.market.is_empty(), "a deal does not move the price");
-        // The giver also orders all 30 sold: the deal still gets its 12.
+        // The giver sells the other 18 as well: the deal still gets its 12.
         let mut orders = BTreeMap::from([(P0, vec![]), (P1, vec![accept.clone()])]);
-        orders.get_mut(&giver).unwrap().push(sell(Iron, 30));
+        orders.get_mut(&giver).unwrap().push(sell(Iron, 18));
         let (next, events) = resolve_turn(&s, &orders);
         assert_eq!(held(next.player(taker), Iron), 12);
         assert_eq!(held(next.player(giver), Iron), 0);
-        let (filled, _, _, short) = sold(&events, giver).unwrap();
-        assert_eq!((filled, short), (18, Some(SellShort::Stock)));
+        assert_eq!(sold(&events, giver).unwrap().0, 18);
     }
 }
 
 #[test]
 fn extreme_prices_and_amounts_never_overflow() {
     for kind in SupplyKind::ALL {
-        for q in [market::MIN_Q, -1 << 40, -7_801, -7_800, -1, 0, 1_799, MAX_Q] {
+        for q in [
+            market::MIN_Q,
+            -1 << 40,
+            -40 * DOUBLING - 1,
+            -40 * DOUBLING,
+            -1,
+            0,
+            MAX_Q - 1,
+            MAX_Q,
+        ] {
             assert!(buy_price(kind, q) >= sell_price(kind, q));
             for amount in [0, 1, MAX_STORED, i32::MAX] {
                 let paid = sell_total(kind, q, amount);
@@ -621,8 +602,8 @@ fn extreme_prices_and_amounts_never_overflow() {
         }
         stock(&mut s, P1, &[(Oil, MAX_STORED)]);
         check_state(&s).unwrap();
-        let buys = vec![buy(Oil, MAX_STORED, MAX_GOLD)];
-        for theirs in [vec![], vec![sell(Oil, MAX_STORED)], vec![above(Oil, 0)]] {
+        let buys = vec![buy(Oil, MOST_A_TURN)];
+        for theirs in [vec![], vec![sell(Oil, MOST_A_TURN)], vec![above(Oil, 0)]] {
             let (next, _) = play(&s, &[(P0, buys.clone()), (P1, theirs)]);
             check_state(&next).unwrap();
         }
@@ -640,7 +621,7 @@ fn the_market_survives_a_save_and_is_absent_until_used() {
     let json = serde_json::to_string(&s).unwrap();
     assert!(!json.contains("\"market\"") && !json.contains("sell_above"));
     stock(&mut s, P0, &[(Iron, 80)]);
-    let orders = [(P0, vec![sell(Iron, 20), above(Iron, 50), buy(Oil, 7, 200)])];
+    let orders = [(P0, vec![sell(Iron, 20), above(Iron, 50), buy(Oil, 7)])];
     let (next, _) = play(&s, &orders);
     assert_eq!(next.market.len(), 2);
     let json = serde_json::to_string(&next).unwrap();
@@ -650,39 +631,6 @@ fn the_market_survives_a_save_and_is_absent_until_used() {
         play(&loaded, &orders).0.hash(),
         play(&next, &orders).0.hash()
     );
-}
-
-/// Seven units for two buyers of four: whoever loses the draw could have paid for the last one.
-#[test]
-fn a_buyer_who_loses_the_draw_is_not_told_that_its_limit_was_too_low() {
-    let mut losers = std::collections::BTreeSet::new();
-    for turn in 1..=40 {
-        let mut s = two();
-        s.turn = turn;
-        let orders = [(P0, vec![buy(Iron, 4, 100)]), (P1, vec![buy(Iron, 4, 20)])];
-        let (_, events) = play(&s, &orders);
-        let (mine, theirs) = (bought(&events, P0), bought(&events, P1));
-        assert_eq!(mine.0 + theirs.0, 7);
-        let (loser, short) = if mine.0 < theirs.0 {
-            (P0, mine.2)
-        } else {
-            (P1, theirs.2)
-        };
-        assert_eq!(short, Some(BuyShort::Shared), "turn {turn}");
-        losers.insert(loser);
-    }
-    assert_eq!(losers.len(), 2, "both ways of the draw");
-}
-
-/// The average price of what a lone buyer got may pay for one unit more, which would then raise it.
-#[test]
-fn a_lone_buyer_is_never_told_that_others_took_the_last_ones() {
-    let s = two();
-    for limit in 1..=200 {
-        let (_, events) = play(&s, &[(P0, vec![buy(Iron, 40, limit)])]);
-        let (filled, _, short) = bought(&events, P0);
-        assert_eq!(short, (filled < 40).then_some(BuyShort::Limit), "{limit}");
-    }
 }
 
 /// An aircraft upgrade spends its materials before the market sells any.
@@ -705,9 +653,9 @@ fn an_aircraft_upgrade_and_a_sale_never_share_material() {
         record: Default::default(),
     });
     let rules = s.setup.rule_experiments;
-    let kinds = crate::industry::upgrade_supply_needs(rules, JetFighter, StealthFighter);
-    let &kind = kinds.first().expect("a material");
-    stock(&mut s, P0, &[(kind, crate::stockpile::COST + 4)]);
+    let costs = crate::industry::upgrade_costs(rules, JetFighter, StealthFighter);
+    let &crate::industry::Cost { kind, amount } = costs.first().expect("a material");
+    stock(&mut s, P0, &[(kind, amount + 4)]);
     let upgrade = Order::UpgradeAircraft {
         plane,
         to: Some(StealthFighter),

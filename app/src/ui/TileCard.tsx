@@ -8,8 +8,8 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { occupiedCityAt } from '../map/occupied';
 import { handicapLevel, unitStrength } from '../map/unitEra';
 import { isCalmRouteNote } from '../path';
-import { declaredWarTeams, empireIfMet, empireOfPlayer, factionIfMet, hideUnmetLandmarks, placeName, unmetPlayer, unmetSeats, withDeclaredWars } from '../empires';
-import { upperFirst, verbFor } from '../plural';
+import { declaredWarTeams, empireIfMet, empireOfPlayer, factionIfMet, hideUnmetLandmarks, placeName, unmetPlayer, withDeclaredWars } from '../empires';
+import { possessiveName, upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
@@ -52,12 +52,14 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
 const NO_ORDERS: Order[] = [];
 const NO_ERRORS: OrderError[] = [];
 
-export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
+export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason, reinforcement, note, refusal, givesUp }: { view: PlayerView; hex: Hex; anchor?: CardAnchor; routeWarning?: string; blockedReason?: string; reinforcement?: { text: string; late: boolean }; note?: string; refusal?: string; /** What a wonder placed here gives up, which `note` states. */ givesUp?: Yields | null }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const watching = useGame(isReadOnlyObserver);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
+  // The end of the game names everyone, as on the map: without a record of who was met, every empire counts as met (`unmetTeam`).
+  const seen = shown.finished && shown.diplomacy ? { ...shown, diplomacy: { ...shown.diplomacy, met: undefined } } : shown;
   const view = hideUnmetLandmarks(seen, watching ? seen : withDeclaredWars(seen, orders, errors));
   const declaredTeams = watching ? [] : declaredWarTeams(orders, errors);
   /** Relation badge for a tile or unit owner: a valid queued War displays "War declared" ("War queued" on an empire not met yet) while keeping engine treaty timing untouched. */
@@ -144,7 +146,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ` and no extra ${RESOURCE_INFO[resource].name}` : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : unmetOwner ? "In an unknown empire's territory" : `In ${ownerName} territory`)
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : `In ${possessiveName(withThe(ownerName))} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -180,7 +182,7 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {resource && !t.wonder && !t.landmark && (
         <div className={`resource-line ${isStrategic(resource) ? 'strategic' : 'bonus'}`}>
           <ul className="tilecard-benefits">
-            {resourceBenefitLines(resource, view.research.known, watching ? ownerFaction : faction, watching, owner ? empireIfMet(view, owner.id) : undefined, isIndustryMode(view)).map((line) => <li key={line}><Amounts text={line} /></li>)}
+            {resourceBenefitLines(resource, view.research.known, watching ? ownerFaction : faction, watching, isIndustryMode(view)).map((line) => <li key={line}><Amounts text={line} /></li>)}
           </ul>
           {resourceStatus && <div className={`tilecard-status ${(t.improvement?.pillaged || (isDormant(t, view.me, faction, view.research?.known) && !isStrategic(resource))) ? 'bad' : ''}`} data-testid="tile-improvement"><Amounts text={resourceStatus} /></div>}
         </div>
@@ -305,7 +307,8 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
         const next = isGrow(p.item) ? productionQueue(orders, city.id, d.producing, d.production_queue)[1] : undefined;
         const ongoing = p.item?.kind === 'Project' ? projectRate(p.item.project, d.yields, faction, city.population, d) : null;
         const rate = ongoing && next ? growThenText(ongoing, itemName(next, faction)) : ongoing;
-        const text = cityOccupiedLine(view, city) ?? chosenText ?? (p.state === 'idle' ? 'No production chosen'
+        const held = cityOccupiedLine(view, city);
+        const text = held ? upperFirst(held) : chosenText ?? (p.state === 'idle' ? 'No production chosen'
           : p.state === 'stalled' ? p.stallText
           : p.state === 'waiting' ? `Queued: ${name} · ${rate ?? `${p.stored}/${p.needed} kept`}`
           : rate ? `Producing ${name}: ${rate}`
@@ -318,8 +321,8 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {units.map((u) => (
         <div className="tilecard-row tilecard-unit" key={u.id}>
           {(() => {
-            // A teammate or an ally can show you a unit whose empire you have not met. The end of the game names everyone, as on the map.
-            const unmet = unmetSeats(view).has(u.owner);
+            // A teammate or an ally can show you a unit whose empire you have not met.
+            const unmet = unmetPlayer(view, u.owner);
             const player = unmet ? undefined : view.players.find((p) => p.id === u.owner);
             const unit = itemName({ kind: 'Unit', unit: u.kind }, player?.faction);
             const name = isBarbarian(u.owner) ? `Barbarian ${unit}` : u.owner === reader.me ? `Your ${unit}` : ownedName(player ? FACTION_ADJECTIVE[player.faction as Faction] : 'Rival', unit);

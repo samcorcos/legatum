@@ -18,7 +18,7 @@ export function RecursiveAiChoice({ view, again, orders, errors, forgone, onTogg
   const refusal = recursiveAiRefusal(orders, errors);
   const on = refusal === null || again.under_way;
   // The stockpile after this turn's other orders, in the core's words. A refused order stays removable.
-  const blocker = on || refusal ? null : materialShortage(pendingSpend(view, orders, errors).stock, ['Microchips']);
+  const blocker = on || refusal ? null : materialShortage(pendingSpend(view, orders, errors).stock, [{ kind: 'Microchips', amount: again.microchips }]);
   // The core's words end with how to make more, or when enough will be there. The market or a deal is the other way.
   const get = howToGet(view, 'Microchips'), other = get ? ` Or ${get}.` : '';
   const done = queueSchedule(view.research, ['RecursiveAi'], view.economy.science_per_turn.total, view.turn)[0]?.arrivalTurn;

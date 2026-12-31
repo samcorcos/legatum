@@ -10,6 +10,8 @@ use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat
 mod settling;
 #[path = "board/skyline.rs"]
 mod skyline;
+#[path = "board/warming.rs"]
+mod warming;
 
 struct Gpu {
     device: Device,
@@ -3439,10 +3441,16 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let pens = [3 * SIZE[0] + 3, 3 * SIZE[0] + 6, 5 * SIZE[0] + 4];
     let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
+    // A road runs from west to east through the second pen, and three meet in the third, which leaves only a close one room.
     let start = |ground: &str| {
         let tiles = vec![(ground, true, 0); count];
         let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
-        small_board(&gpu, &land.to_string(), (size, inland.clone()))
+        let mut board = small_board(&gpu, &land.to_string(), (size, inland.clone()));
+        let mut roads = vec![0; count];
+        roads[pens[1] as usize] = 0b001001;
+        roads[pens[2] as usize] = 0b010101;
+        board.update_roads(&roads).unwrap();
+        board
     };
     // Straight down, 8 pixels to a unit.
     let look = |board: &mut Board| {
@@ -3459,8 +3467,14 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
         look(board)
     };
     let darker = |a: &image::RgbaImage, b: &image::RgbaImage, [x, y]: [u32; 2]| {
-        let [a, b] = [a, b].map(|p| p.get_pixel(x, y).0);
-        (0..3).all(|i| a[i] > b[i].saturating_add(18))
+        // All three colours together: a brown roof has hardly any blue to lose.
+        let sum = |p: &image::RgbaImage| {
+            p.get_pixel(x, y).0[..3]
+                .iter()
+                .map(|&c| u32::from(c))
+                .sum::<u32>()
+        };
+        sum(a) > sum(b) + 54
     };
     // Squares two units across, by their middles, and the pixels of one.
     let squares: Vec<[f32; 2]> = (-18..18)
@@ -3489,8 +3503,9 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
             far.fold(f32::MAX, f32::min)
         };
         let clear: Vec<_> = within.filter(|&at| away(at) > 10.).collect();
+        // The pen where three roads meet is a close one.
         assert!(
-            work.len() > 100 && clear.len() > 60,
+            work.len() > [100, 100, 30][n] && clear.len() > 60,
             "{tile}: {} and {}",
             work.len(),
             clear.len()
@@ -4437,6 +4452,11 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
     let tile = |i| (i != hidden).then_some(("Coast", i != remembered, 0));
     let tiles: Vec<_> = (0..SIZE[0] * SIZE[1]).map(tile).collect();
     let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    small_board(gpu, &land.to_string(), coast(shore))
+}
+
+/// The shore of a map with land west of `shore` and water east of it.
+fn coast(shore: f32) -> ([u32; 2], Vec<u8>) {
     let size = [
         ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
         (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
@@ -4452,8 +4472,211 @@ fn sea(gpu: &Gpu, [remembered, hidden]: [i32; 2], shore: f32) -> Board {
             kept,
         ]
     });
-    let texels = texels.collect();
-    small_board(gpu, &land.to_string(), (size, texels))
+    (size, texels.collect())
+}
+
+/// Land with water east of one of its hexes, and these units with every pack but `without`. Seen from over the water's edge.
+fn shore(gpu: &Gpu, units: serde_json::Value, without: &str) -> Board {
+    let [x, y] = middle(ASHORE);
+    let edge = x + 62.353_83 / 2.;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| {
+            let wet = middle(t)[0] > edge;
+            (if wet { "Coast" } else { "Plains" }, true, 0)
+        })
+        .collect();
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+    let mut board = small_board(gpu, &land.to_string(), coast(edge));
+    board
+        .update_units(&serde_json::json!([0, units]).to_string())
+        .unwrap();
+    let mut wanted = board.packs_wanted();
+    wanted.retain(|name| name != without);
+    gpu.install_with(&mut board, &wanted, &|_| {});
+    board
+        .set_view([edge, y - 10.], 2.4, 50., 0., [180., 120.])
+        .unwrap();
+    board
+}
+const ASHORE: i32 = 5 * SIZE[0] + 5;
+type Row = [f32; legatum_render::board::POSE];
+/// Unit `n` on its way east, `past` the water's edge, `gone` of it no longer shows. Its gear stands `aside`.
+fn crossing(n: usize, home: i32, [past, down]: [f32; 2], gone: f32, aside: [f32; 2]) -> Row {
+    let [x, y] = middle(ASHORE);
+    let [x, y] = [x + 62.353_83 / 2. + past, y + down];
+    let gear = [x + aside[0], y + aside[1]];
+    let turned = -std::f32::consts::FRAC_PI_2;
+    let [n, home] = [n as f32, home as f32];
+    [
+        n, home, x, y, turned, 1., -1., 0.5, 1., 0., gone, gear[0], gear[1], x, y, 0., 0.,
+    ]
+}
+fn man(gone: f32) -> Row {
+    crossing(0, ASHORE, [6., 0.], gone, [0.; 2])
+}
+fn boat(gone: f32) -> Row {
+    crossing(0, ASHORE + 1, [17.5, 0.], gone, [0.; 2])
+}
+
+/// Going aboard, a unit has a row for itself and one for its boat (`Pose::read`). Each fades by its own amount, and once one
+/// is gone nothing of it is left.
+#[test]
+fn a_unit_going_aboard_shows_with_its_boat() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "");
+    let mut shot = |rows: &[Row]| {
+        // The page counts it once.
+        let had = board.pose_units(rows.as_flattened());
+        assert_eq!(had, if rows.is_empty() { vec![] } else { vec![7] });
+        gpu.picture_at(&mut board, [360, 240], 0.)
+    };
+    let differ = |a: &image::RgbaImage, b: &image::RgbaImage| {
+        a.pixels().zip(b.pixels()).filter(|(a, b)| a != b).count()
+    };
+    let bare = shot(&[]);
+    let [him, it] = [man(0.), boat(0.)].map(|r| shot(&[r]));
+    let both = shot(&[man(0.), boat(0.)]);
+    let halfway = shot(&[man(0.5), boat(0.)]);
+    for (name, a, b) in [
+        ("him", &him, &bare),
+        ("the boat", &it, &bare),
+        ("the boat beside him", &both, &him),
+        ("him beside the boat", &both, &it),
+        ("him as he goes", &halfway, &it),
+        ("what has gone of him", &halfway, &both),
+    ] {
+        assert!(differ(a, b) > 400, "{name}: {}", differ(a, b));
+    }
+    assert_eq!(differ(&shot(&[man(1.), boat(0.)]), &it), 0, "he is gone");
+    assert_eq!(differ(&shot(&[man(0.), boat(1.)]), &him), 0, "no boat yet");
+}
+
+/// The page paints a flat picture of whoever has no solid piece. It may not do so over a boat that is drawn.
+#[test]
+fn a_boat_stands_for_whoever_has_no_figure_yet() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "unit-foot");
+    assert!(
+        board.pose_units(&man(0.)).is_empty(),
+        "his pack is still to come"
+    );
+    assert_eq!(
+        board.pose_units([man(0.5), boat(0.)].as_flattened()),
+        [7],
+        "the boat"
+    );
+}
+
+/// How much brighter each place of `b` is than the same place of `a`, for each colour.
+fn change(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f32> {
+    (a.pixels().zip(b.pixels()))
+        .flat_map(|(a, b)| [0, 1, 2].map(|i| f32::from(b.0[i]) - f32::from(a.0[i])))
+        .collect()
+}
+
+/// A boat that comes or goes brings its shade and its shadow with it. Neither may stand there before the boat does, dark and grey
+/// on the water, nor go out at once when half of it is gone.
+#[test]
+fn a_boat_fades_with_its_shade_and_its_shadow() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": [40, 90, 160, 255]}]);
+    let mut board = shore(&gpu, units, "");
+    let mut shot = |gone: f32| {
+        board.pose_units(&boat(gone));
+        gpu.picture_at(&mut board, [360, 240], 0.)
+    };
+    let [bare, whole] = [1., 0.].map(&mut shot);
+    let full = change(&bare, &whole);
+    let mut wrong = vec![];
+    // Places that end up darker than the water and the boat both.
+    for gone in [0.95, 0.9, 0.8, 0.7] {
+        let now = change(&bare, &shot(gone));
+        let dark = (now.iter().zip(&full))
+            .filter(|(now, full)| **now < full.min(0.) - 12.)
+            .count();
+        let most = 0.35f32.max(1.5 * (1. - gone));
+        let early = (now.iter().zip(&full))
+            .filter(|(now, full)| **full < -40. && **now < **full * most - 8.)
+            .count();
+        eprintln!("drew {gone} gone: {dark} places too dark, {early} too early");
+        // A faint edge is left for the last frame. The print of a whole boat is ten times that.
+        if dark > 900 || early > 4000 {
+            wrong.push(gone);
+        }
+    }
+    let [before, after] = [0.49, 0.51].map(&mut shot);
+    let step = change(&before, &after);
+    let jumps = step.iter().filter(|v| v.abs() > 20.).count();
+    eprintln!("drew the middle: {jumps} places jump");
+    assert!(jumps < 400 && wrong.is_empty(), "{jumps}, {wrong:?}");
+}
+
+/// Siege gear has no bones, and fades beside whoever goes aboard, alone or among others who do.
+#[test]
+fn siege_gear_fades_with_whoever_goes_aboard() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut wrong = vec![];
+    for gear in ["ladders", "siege-tower", "catapult", "trebuchet", "bombard"] {
+        let color = [40, 90, 160, 255];
+        let units = serde_json::json!([{"id": 7, "kind": "Spearman", "color": color, "gear": gear},
+            {"id": 8, "kind": "Horseman", "color": color}]);
+        let mut board = shore(&gpu, units, "");
+        let him = |gone| crossing(0, ASHORE, [14., 0.], gone, [-28., 10.]);
+        let rider = |gone| crossing(1, ASHORE, [22., -46.], gone, [0.; 2]);
+        let shot = |board: &mut Board, rows: &[Row]| {
+            board.pose_units(rows.as_flattened());
+            gpu.picture_at(board, [360, 240], 0.)
+        };
+        // Only where the gear is: left of whoever it belongs to.
+        let left = |a: &image::RgbaImage, b: &image::RgbaImage| -> Vec<f32> {
+            (change(a, b).into_iter().enumerate())
+                .filter(|(k, _)| k / 3 % 360 < 170)
+                .map(|(_, v)| v)
+                .collect()
+        };
+        let shaded = [1., 0.95].map(|gone| shot(&mut board, &[him(gone)]));
+        board.without_contact_shade();
+        let [bare, last, late, half, whole] =
+            [1., 0.95, 0.8, 0.5, 0.].map(|gone| shot(&mut board, &[him(gone)]));
+        // The contact shade that the last of it leaves. The grass that made way for it is not back yet, so its own shade is missing: only darker counts.
+        let [none, some] = [(&bare, &shaded[0]), (&last, &shaded[1])].map(|(a, b)| left(a, b));
+        let print = (none.iter().zip(&some))
+            .filter(|(a, b)| **b - **a < -25.)
+            .count();
+        let [late, half, whole] = [&late, &half, &whole].map(|b| left(&bare, b));
+        // Its shadow goes sooner than it does, so only what still shows late counts.
+        let pairs = || {
+            (whole.iter().zip(&half).zip(&late))
+                .filter(|((w, _), l)| w.abs() > 40. && l.abs() > 5.)
+                .map(|((w, h), _)| h / w)
+        };
+        let seen = pairs().count();
+        let share = pairs().sum::<f32>() / seen.max(1) as f32;
+        // Beside another who fades too, whose bones it must not take for its own.
+        let [alone, beside] =
+            [vec![rider(0.5)], vec![him(0.5), rider(0.5)]].map(|rows| shot(&mut board, &rows));
+        let beside = left(&alone, &beside);
+        let off = (beside.iter().zip(&half))
+            .filter(|(a, b)| (**a - **b).abs() > 6.)
+            .count();
+        eprintln!(
+            "drew {gear}: {seen} values, half gone shows {share}, {print} left at the last, {off} differ beside another"
+        );
+        if seen < 500 || !(0.35..0.65).contains(&share) || print > 400 || off > 60 {
+            wrong.push(gear);
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:?}");
 }
 
 #[test]
@@ -4876,8 +5099,13 @@ fn fish_beside_a_coast_keep_to_the_water_of_their_hex_on_a_plain_screen() {
                 .filter(|&(x, y, p)| p != without.get_pixel(x, y))
             {
                 changed += 1;
-                let (at, on) = board.pick([px as f32 + 0.5, py as f32 + 0.5]).unwrap();
-                assert!(on == tile as u32 && at[0] > shore, "{at:?} at {seconds} s");
+                // Along the crest of a bank that hides the water behind it, one pixel shows some of both: the next one is water.
+                let water = |[i, j]: [f32; 2]| {
+                    let spot = board.pick([px as f32 + 0.5 + i, py as f32 + 0.5 + j]);
+                    spot.is_some_and(|(at, on)| on == tile as u32 && at[0] > shore)
+                };
+                let beside = [[0., 0.], [1., 0.], [-1., 0.], [0., 1.], [0., -1.]];
+                assert!(beside.into_iter().any(water), "{px}, {py} at {seconds} s");
             }
             assert!(changed > 40, "{changed} pixels at {zoom}x, lean {lean}");
         }
@@ -5669,4 +5897,27 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         full_img.as_raw(),
         "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
     );
+}
+
+#[test]
+fn switching_quality_keeps_the_view_and_restores_the_full_picture() {
+    let Some(gpu) = gpu() else {
+        eprintln!("skipped: no GPU");
+        return;
+    };
+    let (land, known) = land(|i| i % 4 != 0);
+    let mut board = small_board(&gpu, &land, shores(&known, 24., [0; 4]));
+    let size = [721, 451];
+    board
+        .set_view([380., 240.], 1.25, 50., 30., size.map(|n| n as f32))
+        .unwrap();
+    let high = gpu.picture(&mut board, size);
+    assert!(board.high_quality());
+    board.set_low_quality(&gpu.device, true);
+    assert!(!board.high_quality());
+    let low = gpu.picture(&mut board, size);
+    assert!(high != low);
+    board.set_low_quality(&gpu.device, false);
+    assert!(board.high_quality());
+    assert!(gpu.picture(&mut board, size) == high);
 }

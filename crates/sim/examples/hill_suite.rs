@@ -1696,8 +1696,10 @@ fn oil_trace_line(state: &GameState, seat: PlayerId, orders: &[Order]) -> Value 
     let oil = legatum_core::Resource::Oil;
     let player = state.player(seat);
     let rules = state.setup.rule_experiments;
-    let uses_oil =
-        |item| industry::item_supply_kinds(rules, &player.techs, item).contains(&SupplyKind::Oil);
+    let uses_oil = |item| {
+        let costs = industry::item_costs(rules, &player.techs, item);
+        stockpile::amount_of(&costs, SupplyKind::Oil) > 0
+    };
     let mut building: BTreeMap<String, u32> = BTreeMap::new();
     for (_, item) in stockpile::builds_holding(state, seat, SupplyKind::Oil, None) {
         let name = match item {

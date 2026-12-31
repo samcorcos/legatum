@@ -691,7 +691,7 @@ fn determinize_preserves_intact_and_pillaged_improvements_pillage_repair_and_inc
     // What the stockpiles gain matches the true state (only intact Iron counts).
     let income = |s| legatum_core::stockpile::income(s, me)[&legatum_core::SupplyKind::Iron].total;
     assert_eq!(income(&det), income(&state));
-    assert!(income(&det) >= 3);
+    assert!(income(&det) >= 1);
 
     // Determinized view exposes legal Pillage for our Horseman and half-cost Repair for our pillaged Mine.
     let det_view = player_view(&det, me);

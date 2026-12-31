@@ -4,7 +4,7 @@
 //! is follows from the hex and the clock alone.
 use super::gpu;
 use super::land::{Land, Rect, SEA};
-use super::works::Feet;
+use super::works::{Feet, Placed};
 use crate::{geom, noise::rnd};
 use std::collections::BTreeMap;
 use std::f32::consts::{FRAC_PI_3, TAU};
@@ -41,18 +41,22 @@ pub struct Haunt {
 }
 
 /// How far each fish swims behind the first, and to the side of its way.
-const PLACES: [[f32; 2]; 6] = [
+const PLACES: [[f32; 2]; 10] = [
     [0., 0.],
-    [6.5, 4.],
-    [8., -3.8],
-    [14.5, 0.8],
-    [17., 5.6],
-    [20.5, -3.4],
+    [4., 2.5],
+    [5., -2.4],
+    [9., 0.5],
+    [10.5, 3.5],
+    [12.7, -2.1],
+    [14.6, 1.6],
+    [16.4, 4.2],
+    [18.6, -0.9],
+    [21., 2.4],
 ];
 /// How far a fish strays from its place, along its way and to the side.
-const SWAY: [f32; 2] = [1.2, 0.8];
-/// The shortest fish, and how much longer the longest is.
-const LONG: [f32; 2] = [7.6, 2.];
+const SWAY: [f32; 2] = [0.8, 0.5];
+/// The shortest fish, and how much longer the longest is: a boat is about twice as long (`SIZE` in works.py).
+const LONG: [f32; 2] = [4.7, 1.2];
 /// The outline of a fish that beats its tail, along it and across it, in its own lengths.
 const OUTLINE: [[f32; 2]; 6] = [
     [0.5, 0.],
@@ -63,15 +67,15 @@ const OUTLINE: [[f32; 2]; 6] = [
     [-0.46, -0.25],
 ];
 /// Units a school swims in a second.
-const SPEED: f32 = 3.6;
+const SPEED: f32 = 2.4;
 /// How flat its way round is.
 const FLAT: f32 = 0.72;
 /// How far a hex's middle is from the line that everything of its school keeps within. The edge is at 31.2.
 const INSIDE: f32 = 30.4;
 /// How long a ripple lasts, in seconds, and how far out it goes on the widest way.
-const RIPPLE: [f32; 2] = [3., 7.];
+const RIPPLE: [f32; 2] = [3., 4.6];
 /// A fish fades away between these lengths, in the page's pixels. Then it asks for no frames either.
-const FADE: [f32; 2] = [3.8, 5.];
+const FADE: [f32; 2] = [2.4, 3.1];
 
 fn luck(tile: u32, what: i64) -> f32 {
     rnd(i64::from(tile), what, 3391) as f32
@@ -133,7 +137,7 @@ impl Haunt {
 
     /// A narrow way holds fewer, or the first would meet the last.
     fn many(&self) -> usize {
-        if self.wide > 13.5 { 6 } else { 4 }
+        if self.wide > 13.5 { 10 } else { 6 }
     }
 
     /// How close to its way a school keeps, 1 on the widest.
@@ -221,16 +225,13 @@ fn outline([x, y]: [f32; 2], turn: f32, long: f32) -> [[f32; 2]; 6] {
     OUTLINE.map(|[u, v]| [x + long * (c * u - s * v), y + long * (s * u + c * v)])
 }
 
-/// The model of a land work, and its turn.
-type Work = (&'static str, f32);
-
 pub struct Fish {
     layout: wgpu::PipelineLayout,
     pipe: Option<RenderPipeline>,
     rows: gpu::Rows,
     tiles: Vec<u32>,
     /// The hexes in sight, each with its work when the open water was looked for, and what was found.
-    pub homes: BTreeMap<u32, (Option<Work>, Option<Haunt>)>,
+    pub homes: BTreeMap<u32, (Option<Placed>, Option<Haunt>)>,
     /// The land, the seat's sight or a work may have changed since then.
     pub stale: bool,
 }
@@ -330,7 +331,12 @@ impl Fish {
 
     /// Find open water where it isn't known yet, after the land has been settled. `work` is the model on a hex and its turn. A
     /// hex out of sight shows no school, whatever the page says.
-    pub fn settle(&mut self, land: &Land, feet: Option<&Feet>, work: impl Fn(u32) -> Option<Work>) {
+    pub fn settle(
+        &mut self,
+        land: &Land,
+        feet: Option<&Feet>,
+        work: impl Fn(u32) -> Option<Placed>,
+    ) {
         if !std::mem::take(&mut self.stale) {
             return;
         }
@@ -506,7 +512,7 @@ mod tests {
     fn a_stopped_clock_shows_the_fish_and_no_ripple() {
         for tile in 0..200 {
             let school = Haunt { tile, ..HAUNT }.school(0., 1.);
-            assert_eq!(school.len(), 6);
+            assert_eq!(school.len(), PLACES.len());
             assert!(school.iter().all(|r| r.ripple == 0.));
         }
     }

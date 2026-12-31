@@ -3,7 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { techName, decadenceRules } from '../data';
 import { isIndustryMode } from '../industry';
-import { goldLedger, SALES_NOTE } from '../market';
+import { goldLedger } from '../market';
 import { feel } from '../feel';
 import { connectionTip, connectionWord } from '../connectionWords';
 import { acceptedOrders, effectiveResearchQueue, researchGoal } from '../orders';
@@ -50,7 +50,6 @@ function Treasury({ view }: { view: PlayerView }) {
       content={<>
         {warn && <><div><Amounts text={bankruptcy!} /></div><BreakdownTable b={e.bankruptcy!.gold} title="Next turn Gold before bankruptcy" /><div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}
         <BreakdownTable b={ledger} title="Gold per turn" />
-        {ledger.sales > 0 && <div className="bd-note" data-testid="sales-note">{SALES_NOTE}</div>}
         {queued > 0 && <div className="bd-note" data-testid="queued-gold-note">Treasury {thousands(e.gold)} · queued this turn −{thousands(queued)} · left to spend {thousands(gold)}</div>}
         <Decadence view={view} />
         <div className="bd-note" data-testid="desert-note">If your treasury cannot pay your upkeep, a unit deserts.</div>

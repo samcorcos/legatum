@@ -68,14 +68,16 @@ function player() {
     show(input: RenderInput, ms = 16) {
       ids = poser.cast(input)?.map(m => m.id) ?? ids;
       const { rows, places, settling } = poser.pose(input, clock += ms);
-      const out = new Map<number, Row>();
+      const out = new Map<number, Row>(), boats = new Map<number, Row>();
       for (let i = 0; i < rows.length; i += POSE_WIDTH) {
         const [index, home, x, y, facing, turned, clip, progress, total, rolled, fade, gearX, gearY, restX, restY, leanX, leanY] = rows.slice(i, i + POSE_WIDTH);
-        out.set(ids[index!]!, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY }, rest: { x: restX, y: restY }, lean: { x: leanX, y: leanY } } as Row);
+        // Whoever goes aboard or ashore has a second row for the boat.
+        const id = ids[index!]!;
+        (out.has(id) ? boats : out).set(id, { home, x, y, facing, turned, clip, progress, total, rolled, fade, gear: { x: gearX, y: gearY }, rest: { x: restX, y: restY }, lean: { x: leanX, y: leanY } } as Row);
       }
       // What flies has no marks.
       expect([...places.keys()]).toEqual([...out.keys()].filter(id => id < 0x80000000));
-      return Object.assign(out, { settling });
+      return Object.assign(out, { settling, boats, places });
     },
   };
 }
@@ -993,18 +995,19 @@ it('goes no further sideways in a replay that runs faster', () => {
 });
 
 it('keeps its way as it comes ashore or goes aboard, and slides no further sideways', () => {
-  for (const wet of [37, 0]) for (const to of AROUND) for (const total of [1000, 2000]) for (const ms of [10, 1000 / 60]) {
+  for (const [kind, rests] of [['Tank', RESTS], ['Artillery', -0.55], ['MechanisedInfantry', 2.6]] as const) for (const wet of [37, 0]) for (const to of AROUND) for (const total of [1000, 2000]) for (const ms of [10, 1000 / 60]) {
     const step = { t0: 0, t1: 470, path: [pt(37), pt(to)], from: pt(37), to: pt(to) };
     const f = frame({ ...plan(), shots: [], clashes: [], deaths: [], ghosts: new Map(), moves: new Map([[1, [step]]]), total }, 0, v => {
-      v.units = [unit(1, 'Tank', 0, to)];
+      v.units = [unit(1, kind, 0, to)];
       v.tiles[wet || to]!.terrain = 'Coast';
     }), run = player(), goes = Math.atan2(pt(37).x - pt(to).x, pt(to).y - pt(37).y);
     let was: Row | undefined, aside = 0;
     for (let t = 0; t <= 470 + ms; t += ms) {
       const row = run.show(f.at(t), ms).get(1)!;
       // From the first quarter on, by when it has turned, until it begins to turn back.
-      if (t > 200 && t < 280) expect(Math.abs(wrap(drawnWay(row) - goes)), `${wet ? 'from' : 'to'} the water, ${to} at ${t}`).toBeLessThan(0.15);
-      if (was && t > 200) aside += sideways(was, row);
+      if (t > 200 && t < 280) expect(Math.abs(wrap(drawnWay(row, row.home === (wet || to) ? RESTS : rests) - goes)), `${kind} ${wet ? 'from' : 'to'} the water, ${to} at ${t}`).toBeLessThan(0.15);
+      // Where the boat takes over, it is another piece in another place.
+      if (was?.home === row.home && t > 200) aside += sideways(was, row);
       was = row;
     }
     if (wet) expect(aside, `ashore to ${to}`).toBeLessThan(4.5);
@@ -1964,10 +1967,10 @@ it('leaves a winner on the water his own times, as the turn is planned', () => {
     const { p, now } = won(kind, wet), blow = p.clashes[0]!.t, f = frame(p, 0, now), run = player();
     for (let dt = 0; dt <= 1700; dt += 5) {
       const row = run.show(f.at(blow + dt), 5).get(1)!, name = `${kind} on ${wet} ${dt}`;
-      // He can disembark. It is the pack on the destination hex that takes these steps.
-      const advance = kind === 'Spearman' && !wet.includes(34) ? ADVANCE : WALK;
+      // Before he is aboard and once he is ashore, his own feet take these steps. He fades with his clip below zero.
+      const advance = kind === 'Spearman' && !wet.includes(row.home) ? ADVANCE : WALK;
       if (!wet.length) { expect(row.clip, name).toBe(dt < 982 ? STRIKE : dt < 1690 ? advance : REST); continue; }
-      expect(row.clip, name).toBe(dt < 938 ? STRIKE : dt < 1438 ? advance : REST);
+      expect(Math.abs(row.clip), name).toBe(dt < 938 ? STRIKE : dt < 1438 ? advance : REST);
       if (dt >= 250 && dt < 938) expect(row.progress, name).toBeCloseTo(0.48 + 0.52 * (dt - 250) / 688, 3);
       if (dt < 1438) expect(row.turned, name).toBe(1);
     }

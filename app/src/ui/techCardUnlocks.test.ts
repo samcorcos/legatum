@@ -30,9 +30,9 @@ describe('tech card effect icons', () => {
     expect(fusion.join()).not.toMatch(/Coal|Oil|Stock Exchanges|Research Labs/);
 
     const steamIndia = techCardUnlocks(research, 'SteamPower', 'India', true).map((e) => e.label);
-    expect(steamIndia).toContain('Each improved Iron deposit gives 2 more Iron a turn');
+    expect(steamIndia).toContain('Each improved Iron deposit gives 1 more Iron a turn');
     const steamGermany = techCardUnlocks(research, 'SteamPower', 'Germany', true).map((e) => e.label);
-    expect(steamGermany).toContain('Each improved Iron deposit gives 4 more Iron a turn');
+    expect(steamGermany).toContain('Each improved Iron deposit gives 2 more Iron a turn');
   });
 
   it('Fusion Power card shows and explains the Coal and Oil waiver for Stock Exchanges', () => {
@@ -155,8 +155,8 @@ describe('a tech card states a unit once', () => {
     const view = { unlocks: [unlockOf(tech, 'Tank', 'India')] } as ResearchView;
     for (const industry of [false, true]) {
       const row = techCardUnlocks(view, tech, 'India', industry).find((u) => u.label === 'Tank')!;
-      expect(row.supply).toBe(industry ? 'Costs 10 Machines' : 'Costs 10 Oil');
-      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? 'Costs 10 Machines. Build in a city with a working Factory.' : row.supply });
+      expect(row.supply).toBe(industry ? 'Costs 30 Machines · 10 Oil' : 'Costs 10 Oil');
+      expect(unlockHover(row, 'India', industry)).toMatchObject({ supply: industry ? 'Costs 30 Machines · 10 Oil. Build in a city with a working Factory.' : row.supply });
     }
   });
 
@@ -164,7 +164,7 @@ describe('a tech card states a unit once', () => {
     const tech = 'StealthTechnology';
     const view = { unlocks: [unlockOf(tech, 'StealthFighter', 'India')] } as ResearchView;
     const row = techCardUnlocks(view, tech, 'India', true).find((u) => u.label === 'Stealth Fighter')!;
-    expect(row.supply).toBe('Costs 10 Microchips');
+    expect(row.supply).toBe('Costs 30 Microchips · 10 Oil');
     expect(row.notes.join(' ')).not.toContain('Silicon');
     expect(unlockHover(row, 'India', true)).toMatchObject({
       supply: expect.stringContaining(row.supply!), rule: expect.any(String),

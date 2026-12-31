@@ -10,7 +10,7 @@ import { CityList } from './CityList';
 import { signed, TileFocusNote } from './bits';
 import { TileCard } from './TileCard';
 import { fromOffset } from '../hex';
-import { FixtureClient, beginGreatDeed, beginWonder, keepAliveCity } from '../test/fixtureEngine';
+import { FixtureClient, beginGreatDeed, beginWonder, idxOf, keepAliveCity } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import { neighbors, tileIndex } from '../hex';
 import { FIRST_GROWTH, TECHS, sameItem, upgradeWallsCost } from '../data';
@@ -542,6 +542,24 @@ it('Queue all on a terrain improvement adds every free tile, nearest first, and 
   expect(after && after.type === 'SetProductionQueue' ? after.queue.length : 0).toBe(50);
 });
 
+it('Queue all on the first Saltpetre Works adds one for every Niter deposit the city can improve', async () => {
+  const { client, city } = await renderCity();
+  const state = client.debugState();
+  state.resource = state.terrain.map(() => null);
+  const own = city.detail!.territory.filter((h) => h.q !== city.pos.q || h.r !== city.pos.r).slice(0, 3);
+  for (const h of own) { state.terrain[idxOf(state, h)] = 'Plains'; state.resource[idxOf(state, h)] = 'Niter'; }
+  state.players[0].techs = [...new Set([...state.players[0].techs, 'Gunpowder' as const])];
+  const view = client.view(0);
+  const c = view.cities.find((x) => x.id === city.id)!;
+  act(() => root.render(<CityPanel city={c} view={view} />));
+  const buttons = () => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="queue-all"]')].filter((b) => b.getAttribute('aria-label')!.includes('Saltpetre Works'));
+  expect(buttons().map((b) => b.textContent)).toEqual(['Queue all 3']);
+  act(() => buttons()[0]!.click());
+  const order = useGame.getState().orders[0].find((o) => o.type === 'SetProductionQueue');
+  const queued = order && order.type === 'SetProductionQueue' ? order.queue : [];
+  expect(queued.map((i) => i.kind === 'Improvement' && [i.improvement, i.tile.q, i.tile.r].join()).sort()).toEqual(own.map((h) => ['SaltpetreWorks', h.q, h.r].join()).sort());
+});
+
 /** The claim phrase's tooltip text ("Ring N. ... Claims the nearest ring first ..."): pinned open by a click. */
 function claimRuleText(): string {
   if (!document.querySelector('[data-testid="claim-rule"]')) {
@@ -816,7 +834,7 @@ it('a Buy names every material it takes, but not those the build in progress alr
     useGame.setState({ notice: null });
     const next = structuredClone(view), c = next.cities.find((x) => x.id === city.id)!;
     next.rule_experiments = { ...next.rule_experiments, industry: true };
-    next.stockpiles = [stockRow('Microchips', 20), stockRow('Munitions', 20), stockRow('Iron', 20)];
+    next.stockpiles = [stockRow('Microchips', 40), stockRow('Munitions', 40), stockRow('Oil', 40), stockRow('Iron', 60)];
     c.detail!.options = [{ ...spearman, item }];
     c.detail!.unavailable = [];
     if (producing) c.detail!.producing = item;
@@ -825,14 +843,14 @@ it('a Buy names every material it takes, but not those the build in progress alr
     act(() => container.querySelector<HTMLButtonElement>('.production-choice .btn-buy')!.click());
     return useGame.getState().notice?.text;
   };
-  expect(show({ kind: 'Unit', unit: 'JetBomber' })).toMatch(/ for \d+ Gold, 10 Microchips and 10 Munitions\.$/);
-  expect(container.querySelector('[data-testid="pending-purchase"]')!.textContent).toMatch(/ Gold, 10 Microchips and 10 Munitions\. It arrives when the turn ends\./);
+  expect(show({ kind: 'Unit', unit: 'JetBomber' })).toMatch(/ for \d+ Gold, 30 Microchips, 30 Munitions and 10 Oil\.$/);
+  expect(container.querySelector('[data-testid="pending-purchase"]')!.textContent).toMatch(/ Gold, 30 Microchips, 30 Munitions and 10 Oil\. It arrives when the turn ends\./);
   const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
-  expect(show(forge)).toMatch(/ for \d+ Gold and 10 Iron\.$/);
+  expect(show(forge)).toMatch(/ for \d+ Gold and 50 Iron\.$/);
   expect(show(forge, true)).toMatch(/ for \d+ Gold\.$/);
   show({ kind: 'Unit', unit: 'JetBomber' });
   // The materials stand side by side with no dot, which would end a line when they wrap.
-  expect(container.querySelector('.prod-supply-need')!.textContent).toBe('10 Microchips 10 Munitions');
+  expect(container.querySelector('.prod-supply-need')!.textContent).toBe('30 Microchips 30 Munitions 10 Oil');
 });
 
 it('a Buy names the city in a notice with Undo, and Undo takes the purchase back (misclick guard)', async () => {
@@ -2081,36 +2099,6 @@ describe('a province city', () => {
     expect(container.querySelector('[data-advisor-target="automate"]')).toBeNull();
   });
 
-  it('explains why the governor skips a Factory and drops the stale forecast after a change', async () => {
-    const { city, view } = await governed();
-    const factory = { kind: 'Building', building: 'Factory' } as const;
-    const updated: CityView = { ...city, detail: { ...city.detail!, governor_next: factory,
-      options: [{ ...city.detail!.options[0]!, item: factory, resource_blocker: null }] } };
-    const game: PlayerView = { ...view, rule_experiments: { provinces: true, industry: true },
-      cities: view.cities.map((c) => c.id === city.id ? updated : c), stockpiles: [stockRow('Steel', 50)] };
-    act(() => {
-      useGame.setState({ views: [game], orders: [[{ type: 'SetReserve', kind: 'Steel', keep: 100 }]] });
-      root.render(<CityPanel city={updated} view={game} />);
-    });
-    expect(container.querySelector('[data-testid="city-province"]')?.textContent).toContain('The governor skips the Factory. You keep 100 Steel and have 50 free.');
-    expect(container.querySelector('[data-testid="governor-next"]')).toBeNull();
-  });
-
-  it('does not say the governor skips a Factory already under construction', async () => {
-    const { city, view } = await governed();
-    const factory = { kind: 'Building', building: 'Factory' } as const;
-    const updated: CityView = { ...city, detail: { ...city.detail!, producing: factory,
-      options: [{ ...city.detail!.options[0]!, item: factory, resource_blocker: null }] } };
-    const game: PlayerView = { ...view, rule_experiments: { provinces: true, industry: true },
-      cities: view.cities.map((c) => c.id === city.id ? updated : c), stockpiles: [stockRow('Steel', 50)] };
-    act(() => {
-      useGame.setState({ views: [game], orders: [[{ type: 'SetReserve', kind: 'Steel', keep: 100 }]] });
-      root.render(<CityPanel city={updated} view={game} />);
-    });
-    expect(container.querySelector('[data-testid="city-province"]')?.textContent).not.toContain('skips the Factory');
-    expect(container.querySelector('[data-testid="city-production"]')?.textContent).toContain('Factory');
-  });
-
   it('orders a focus, and takes the order back when the old one is chosen again', async () => {
     await governed();
     const pick = (name: string) => act(() => [...container.querySelectorAll<HTMLButtonElement>('[data-testid="province-focus"] button')].find((b) => b.textContent === name)!.click());
@@ -2146,7 +2134,7 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
   view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
   act(() => root.render(<CityPanel city={city} view={{ ...view }} />));
   expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Impose Peace');
-  expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
+  expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', fraction: null })]);
   act(() => root.render(<CityList view={view} />));
   expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
 });

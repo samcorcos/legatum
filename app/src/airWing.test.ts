@@ -685,7 +685,7 @@ describe('airRestingHeal', () => {
 
 describe('an aircraft upgrade (issue 2142)', () => {
   const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
-  it('only the bomber branch costs Munitions, and two aircraft cannot spend the same 10', () => {
+  it('only the bomber branch costs Munitions, and two aircraft cannot spend the same 30', () => {
     const { v, bomber } = wing();
     const plane: AircraftView = { ...bomber, kind: 'Biplane', upgrade_options: [
       { via: 'Fighter', to: 'Fighter', cost: 80 }, { via: 'Bomber', to: 'Bomber', cost: 100 },
@@ -693,25 +693,25 @@ describe('an aircraft upgrade (issue 2142)', () => {
     v.aircraft = [plane, { ...plane, id: plane.id + 1 }];
     v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
-    v.stockpiles = [stockRow('Munitions', 10, { income: 2 }), stockRow('Machines', 0)];
+    v.stockpiles = [stockRow('Munitions', 30, { income: 2 }), stockRow('Machines', 20)];
     const quote = (orders: Order[]) => airUpgrades(v, v.aircraft![1]!, ready, orders, []).options.map((o) => o.blocker);
     expect(quote([])).toEqual([null, null]);
     expect(quote([{ type: 'UpgradeAircraft', plane: plane.id, to: 'Bomber' }]))
-      .toEqual([null, 'Needs 10 Munitions: you have 0. +2\u00a0a\u00a0turn, ready in 5 turns.']);
-    v.stockpiles = [stockRow('Munitions', 14, { aside: 10 })];
-    expect(quote([])).toEqual([null, 'Needs 10 Munitions: you have 4 free. How to earn Munitions.']);
+      .toEqual([null, 'Needs 30 Munitions: you have 0. +2\u00a0a\u00a0turn, ready in 15 turns.']);
+    v.stockpiles = [stockRow('Munitions', 14, { aside: 10 }), stockRow('Machines', 10)];
+    expect(quote([])).toEqual([null, 'Needs 30 Munitions: you have 4 free. How to earn Munitions.']);
   });
 
   it('a jet costs only the Microchips its old form did not, and stealth costs nothing more', () => {
     const { v, bomber } = wing();
     v.industry = { factory_cities: [], active_corridors: [] };
     v.economy.gold = 500;
-    v.stockpiles = [stockRow('Microchips', 10), stockRow('Munitions', 0)];
+    v.stockpiles = [stockRow('Microchips', 30), stockRow('Munitions', 0), stockRow('Oil', 10)];
     const plane: AircraftView = { ...bomber, upgrade_options: [{ via: 'JetBomber', to: 'JetBomber', cost: 100 }] };
     const quote = () => airUpgrades(v, plane, ready, [], []).options[0]!;
-    expect(quote()).toMatchObject({ needs: ['Microchips'], blocker: null });
-    v.stockpiles = [stockRow('Microchips', 4)];
-    expect(quote().blocker).toBe('Needs 10 Microchips: you have 4. How to earn Microchips.');
+    expect(quote()).toMatchObject({ needs: [{ kind: 'Microchips', amount: 30 }], blocker: null });
+    v.stockpiles = [stockRow('Microchips', 4), stockRow('Oil', 10)];
+    expect(quote().blocker).toBe('Needs 30 Microchips: you have 4. How to earn Microchips.');
     plane.kind = 'JetBomber';
     plane.upgrade_options![0]!.to = 'StealthBomber';
     expect(quote()).toMatchObject({ needs: [], blocker: null });
