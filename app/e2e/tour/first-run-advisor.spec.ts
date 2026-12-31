@@ -84,6 +84,8 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await expect(page.locator('.city-panel')).toBeVisible();
     await expect(card).toContainText('Step 2 of 2');
     await expect(ring).toBeVisible();
+    // The whole ringed row is in view, its Buy button included.
+    await expect.poll(() => page.evaluate(() => document.querySelector('[data-testid="advisor-ring"]')!.getBoundingClientRect().bottom <= document.querySelector('.city-panel')!.getBoundingClientRect().bottom)).toBe(true);
     if (!buildStepShown) await capture('03-build-button-ring');
     const buildInstruction = (await card.locator('.advisor-step strong').textContent())!;
     const buildName = /Build on (.+)\./.exec(buildInstruction)?.[1];

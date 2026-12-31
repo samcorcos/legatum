@@ -50,10 +50,12 @@ export function AdvisorTail({ of }: { of: RefObject<HTMLElement | null> }) {
       const bubble = of.current?.getBoundingClientRect(), man = document.querySelector(FIGURE)?.getBoundingClientRect();
       let d = '';
       if (bubble?.width && man?.width && man.left > bubble.right - 1 && man.left - bubble.right < 230) {
-        // Toward his mouth, but no longer than a tail should be.
-        const mouth = { x: man.left + man.width * 0.3, y: man.top + man.width * 0.42 }, above = bubble.top - mouth.y > Math.max(6, 0.8 * (mouth.x - bubble.right));
-        const from = above ? { x: bubble.right - 56, y: bubble.top + 1 } : { x: bubble.right - 1, y: Math.max(bubble.top + 24, Math.min(mouth.y, bubble.bottom - 24)) };
-        const dx = mouth.x - from.x, dy = mouth.y - from.y, k = Math.min(1, (above ? 84 : 46) / Math.hypot(dx, dy)), tip = `${Math.round(from.x + dx * k)} ${Math.round(from.y + dy * k)}`;
+        // Toward his mouth, but no longer than a tail should be; from the top, it ends over the card, clear of the panel beside it.
+        const mouth = { x: man.left + man.width * 0.3, y: man.top + man.width * 0.42 }, side = Math.max(bubble.top + 24, Math.min(mouth.y, bubble.bottom - 24));
+        // From the card's side only while he is beside it: standing higher, on a tall This Turn, it would cross that panel.
+        const above = mouth.y < bubble.top - 6 && (man.bottom < side + 11 || bubble.top - mouth.y > 0.8 * (mouth.x - bubble.right));
+        const from = above ? { x: bubble.right - 56, y: bubble.top + 1 } : { x: bubble.right - 1, y: side };
+        const dx = mouth.x - from.x, dy = mouth.y - from.y, k = Math.min(1, (above ? 84 : 46) / Math.hypot(dx, dy), above ? 60 / dx : 1), tip = `${Math.round(from.x + dx * k)} ${Math.round(from.y + dy * k)}`;
         d = above ? `M${from.x - 20} ${from.y} L${tip} L${from.x + 20} ${from.y}` : `M${from.x} ${from.y - 11} L${tip} L${from.x} ${from.y + 11}`;
       }
       if (d !== last) path.current?.setAttribute('d', last = d);

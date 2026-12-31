@@ -58,7 +58,7 @@
 .beside.talk h2 { font-size: 19px; }
 .beside header button { flex: none; margin-left: auto; padding: 5px; border: 0; background: none; color: var(--ink-2); font: 600 12px/1.2 var(--sans); cursor: pointer; }
 .beside header button:hover { color: var(--ink); }
-.command-bar.beside .command-answer:not(:empty) { flex: 0 1 auto; min-height: 64px; max-height: none; padding: 8px 17px; border: 0; mask-image: linear-gradient(transparent, #000 10px); scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
+.command-bar.beside .command-answer:not(:empty) { flex: 0 1 auto; min-height: 64px; max-height: none; padding: 8px 17px; border: 0; mask-image: linear-gradient(transparent, #000 10px, #000 calc(100% - 8px), transparent); scrollbar-width: thin; scrollbar-color: var(--rule-2) transparent; }
 .command-bar.beside .command-answer p { color: var(--ink-2); }
 .beside .command-past > div { margin: 0; padding: 0; border: 0; }
 /* The player's own words, on the right. */
