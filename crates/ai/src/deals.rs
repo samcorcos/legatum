@@ -298,9 +298,12 @@ const OPEN_BORDERS_SCORE: i32 = 5;
 /// our passage refuses a free offer. Gold travels only by road, so the rest are asked for free.
 const PASSAGE_GOLD: i32 = 40;
 /// Slow retry cadence (turns) for outgoing 0-Gold Open Borders offers when `other` is likely to
-/// refuse under public/visible `borders_threat_veto(Threat::Open)` rules. Prime (> max 7 AI
-/// senders) so it never collides permanently with `offer_slot_open`'s human-slot modulus.
+/// refuse under public/visible `borders_threat_veto(Threat::Open)` rules, and for purchase offers
+/// that `sale_likely_refused` holds back. Prime (> max 7 AI senders) so it never collides
+/// permanently with `offer_slot_open`'s human-slot modulus.
 pub(crate) const OPEN_BORDERS_SLOW_RETRY_TURNS: u32 = 29;
+/// Turns before we repeat an Alliance offer that was refused, if nothing public has changed.
+const ALLIANCE_RETRY_TURNS: u32 = 15;
 /// Hexes from our nearest city within which a stronger empire is a neighbour to fear.
 const NEIGHBOUR_HEXES: i32 = 10;
 /// A useful partner's city lies between ours and a target no further than this.
@@ -1845,6 +1848,9 @@ impl Planner<'_> {
                 }
                 let mut sent_for_resource = false;
                 for &other in &sellers {
+                    if self.sale_likely_refused(other) && !self.slow_retry_turn(other) {
+                        continue;
+                    }
                     let lots = (self.for_sale_of(other, None, resource) / LOT).min(MAX_LOTS);
                     if lots < 1 {
                         continue;
@@ -1876,8 +1882,16 @@ impl Planner<'_> {
                             // Sellers give credit for one use at a time.
                             continue;
                         } else {
+                            // A seller at War gives no credit, and none takes less than its price.
+                            let at_war = v
+                                .standings
+                                .iter()
+                                .any(|s| s.team != other && v.teams_at_war(other, s.team));
                             let gpt = (bid / 30).clamp(1, MAX_DEAL_GPT);
-                            if gpt <= self.trade_gpt_cap() {
+                            if !at_war
+                                && trade_gpt_value(gpt) >= self.likely_ask(resource, qty)
+                                && gpt <= self.trade_gpt_cap()
+                            {
                                 (0, gpt)
                             } else {
                                 continue;
@@ -2078,6 +2092,54 @@ impl Planner<'_> {
         })
     }
 
+    /// Whether `seller` will sell us nothing on any terms, from the facts both sides can see: its
+    /// own `resource_sell_refused` test, read from our view. Used only for offers we send.
+    fn sale_likely_refused(&self, seller: TeamId) -> bool {
+        let v = self.view();
+        let allied = |a: TeamId, b: TeamId| {
+            v.diplomacy
+                .relations
+                .iter()
+                .any(|r| r.between(a, b) && r.state == RelationState::Alliance)
+        };
+        v.standings
+            .iter()
+            .any(|s| s.team == v.team && (s.victory_hold.is_some() || s.vp + 2 >= s.target))
+            || v.diplomacy
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.target == v.team)
+            || self
+                .active_war_teams()
+                .iter()
+                .any(|&enemy| allied(seller, enemy))
+            || (!allied(v.team, seller) && self.open_borders_likely_refused(seller))
+    }
+
+    /// Whether an Alliance offer to `to` would be wasted: we are too near victory for anyone to
+    /// sign with us, or it refused the last one under `ALLIANCE_RETRY_TURNS` ago and no treaty or
+    /// War of either side has changed since. Used only for offers we send.
+    pub(crate) fn alliance_offer_throttled(&self, to: TeamId) -> bool {
+        let v = self.view();
+        let near_winner = crate::diplomacy::progress(v, v.team)
+            >= self.decisions.ally_offer_progress as u32
+            && self.shared_leader_war(to).is_none();
+        let last = v.diplomacy.replies.iter().rev().find(|r| {
+            r.proposal.kind == TreatyKind::Alliance
+                && r.proposal.from == v.team
+                && r.proposal.to == to
+        });
+        near_winner
+            || last.is_some_and(|reply| {
+                !reply.accepted
+                    && v.turn.saturating_sub(reply.effective_turn) < ALLIANCE_RETRY_TURNS
+                    && !v.diplomacy.relations.iter().any(|r| {
+                        r.effective_turn >= reply.effective_turn
+                            && [r.a, r.b].iter().any(|t| *t == v.team || *t == to)
+                    })
+            })
+    }
+
     /// Whether an outgoing 0-Gold Open Borders offer to `other` should be throttled this turn.
     /// Active `Deed::Friends` / `Deed::Abroad` missions (`wants_friends`) are never throttled;
     /// otherwise likely-refused offers retry only on `OPEN_BORDERS_SLOW_RETRY_TURNS` (staggered by
@@ -2086,8 +2148,14 @@ impl Planner<'_> {
         if self.wants_friends() || !self.open_borders_likely_refused(other) {
             return false;
         }
+        !self.slow_retry_turn(other)
+    }
+
+    /// The one turn in `OPEN_BORDERS_SLOW_RETRY_TURNS` on which we still ask `other` for what it
+    /// will likely refuse: we may be wrong about what it can see.
+    fn slow_retry_turn(&self, other: TeamId) -> bool {
         self.view().turn % OPEN_BORDERS_SLOW_RETRY_TURNS
-            != (other.0 as u32 % OPEN_BORDERS_SLOW_RETRY_TURNS)
+            == u32::from(other.0) % OPEN_BORDERS_SLOW_RETRY_TURNS
     }
 
     /// Whether `other` is a threat we keep out of our land (see `Threat`).
@@ -3018,6 +3086,8 @@ mod tests {
         Faction, GameSetup, GameState, Hex, PlayerView, Resource, Terrain, player_view, rules,
         visibility,
     };
+
+    mod coherence;
 
     /// Two empires at War since turn 1, 500 Gold each, deals on; our army `ours`, theirs 100.
     /// Places a front-line Spearman when one side has a clear army advantage (`ours != 100`) so

@@ -864,7 +864,7 @@ fn coalition_target(view: &PlayerView) -> Option<TeamId> {
     legatum_core::diplomacy::coalition::target_view(view)
 }
 
-fn progress(v: &PlayerView, team: TeamId) -> u32 {
+pub(crate) fn progress(v: &PlayerView, team: TeamId) -> u32 {
     v.standings
         .iter()
         .find(|s| s.team == team)
@@ -2428,7 +2428,7 @@ impl Planner<'_> {
         Ok(())
     }
 
-    fn response_base_score(
+    pub(crate) fn response_base_score(
         &self,
         other: TeamId,
         kind: TreatyKind,
@@ -2983,6 +2983,9 @@ impl Planner<'_> {
                         continue;
                     }
                     if kind == TreatyKind::OpenBorders && self.open_borders_offer_throttled(to) {
+                        continue;
+                    }
+                    if kind == TreatyKind::Alliance && self.alliance_offer_throttled(to) {
                         continue;
                     }
                     let score = self.treaty_score(to, kind, &a.order, &budget);
