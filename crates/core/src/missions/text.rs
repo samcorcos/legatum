@@ -2,6 +2,7 @@
 //! catalog of every tree for the app.
 
 use super::*;
+use crate::concessions;
 use crate::data::building_name_for;
 
 /// One use for a newly awarded building. Locked chapters have no city picker, so test just
@@ -389,17 +390,25 @@ fn take(whose: Whose, faction: Faction, aim: Aim, cities: u8, terms: Terms) -> S
 
 /// What a `Concession` asks for. The rival and the amount stand in the view (`demand`).
 fn concession(whose: Whose, want: Want) -> String {
-    let (you, gold) = (whose.pick("you", "them"), demand::GOLD);
+    let you = whose.pick("you", "them");
+    let each = format!("{} Gold a turn", demand::GOLD_RATE);
     let they = whose.subject();
     let (rival, pays) = match want {
         Want::Resource => (
             format!("a rival with supplies {they} lack"),
-            format!("in them, or {gold} Gold if nobody has any"),
+            format!("in them each turn, or {each} if nobody has any"),
         ),
-        Want::Gold => ("the nearest rival".into(), format!("{gold} Gold")),
+        Want::Gold => (
+            "the nearest rival".into(),
+            format!("{} Gold, or {each}", demand::GOLD),
+        ),
+        Want::Tribute => (
+            "the nearest rival".into(),
+            format!("{each} for {} turns", concessions::TURNS),
+        ),
         Want::Richest => (
             format!("the richest rival {they} can reach"),
-            format!("{gold} Gold"),
+            format!("{each} for {} turns", concessions::TURNS),
         ),
     };
     let back = format!("then give it back in a Peace that pays {you}");

@@ -1110,7 +1110,7 @@ fn a_guest_gets_no_news_of_payments_between_others() {
         proposal: crate::diplomacy::ProposalId(1),
         from,
         to,
-        resource: crate::Resource::Iron,
+        resource: Some(crate::Resource::Iron),
         left: 9,
         fallen: Some(from),
     };
@@ -1142,7 +1142,7 @@ fn a_guest_gets_no_news_of_payments_between_others() {
 #[test]
 fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
     use crate::concessions::Term;
-    use crate::missions::{Demand, Retarget, Slot, Status, Target};
+    use crate::missions::{Ask, Demand, Retarget, Slot, Status, Target};
     use crate::resources::Resource;
 
     let slot = Slot {
@@ -1152,6 +1152,10 @@ fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
     let term = Term {
         resource: Resource::Iron,
         amount: 2,
+    };
+    let ask = Ask {
+        resource: Some(term),
+        ..Ask::default()
     };
     // `of` asks `payer` for Iron, and has fought it, taken its city and named it.
     let position = |of: PlayerId, payer: PlayerId| {
@@ -1178,7 +1182,7 @@ fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
             scoring: false,
             demand: Some(Demand {
                 payer,
-                resource: Some(term),
+                ask,
                 war: Some(1),
                 fought: true,
                 taken: [theirs.id].into(),
@@ -1211,7 +1215,7 @@ fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
     s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
     let (_, demand, ..) = asks(&s, MET, &[]).unwrap();
     let demand = demand.unwrap();
-    assert_eq!((demand.payer, demand.resource), (UNMET, Some(term)));
+    assert_eq!((demand.payer, demand.ask), (UNMET, ask));
     assert!(!demand.fought && !demand.done && demand.taken.is_empty() && demand.reach.is_empty());
 
     // The turn report says none of it.
@@ -1226,7 +1230,7 @@ fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
                 route,
                 city,
                 name: "Secret".into(),
-                asks: Some((payer, Some(term))),
+                asks: Some((payer, ask)),
             },
             Event::MissionCancelled {
                 player,

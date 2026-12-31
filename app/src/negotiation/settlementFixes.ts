@@ -1,7 +1,7 @@
 // The peace table's one-click answers: the smallest change that would make them sign, and the buttons beside the list of cities.
 // The first is found by asking the same question the table asks of the terms on it.
 import type { AskTerms, SettlementDraft } from '../settlementDraft';
-import { capOf, concessionOf, type Payment } from '../settlementPayment';
+import { capOf, concessionOf, goldCap, type Payment } from '../settlementPayment';
 import { DEAL_GOLD_STEP } from '../deals';
 import type { CityId, ClaimView } from '../types';
 
@@ -26,11 +26,11 @@ function paymentFix(d: Draft, ask: AskTerms): Fix | null {
   const signed = (next: Payment) => ask(cities, concessionOf(next, pair)) === 'yes';
   const fix = (payment: Payment, label: string): Fix => ({ cities: [...cities], payment, label, reason: side === 'get' ? 'You ask for too much.' : 'They want more.' });
   const word = (locked: boolean) => (locked ? 'locked ' : ''), form = p.atOnce ? 'at once' : 'a turn';
-  // Amounts of Gold stay in tens, as the buttons set them.
-  const tens = Math.ceil(p.gold / DEAL_GOLD_STEP) * DEAL_GOLD_STEP;
-  const gold = side === 'pay' ? nearest(p.gold, limits.gold, DEAL_GOLD_STEP, (n) => signed({ ...p, gold: n }))
-    : p.gold > 0 ? nearest(tens, DEAL_GOLD_STEP, DEAL_GOLD_STEP, (n) => n < p.gold && signed({ ...p, gold: n })) : null;
-  if (gold !== null) return fix({ ...p, gold }, `Change ${word(p.goldLock)}Gold to ${gold}`);
+  // Amounts of Gold at once stay in tens, as the buttons set them.
+  const step = p.goldEach ? 1 : DEAL_GOLD_STEP, up = Math.ceil(p.gold / step) * step;
+  const gold = side === 'pay' ? nearest(p.gold, goldCap(limits, p.goldEach), step, (n) => signed({ ...p, gold: n }))
+    : p.gold > 0 ? nearest(up, step, step, (n) => n < p.gold && signed({ ...p, gold: n })) : null;
+  if (gold !== null) return fix({ ...p, gold }, `Change ${word(p.goldLock)}Gold to ${gold}${p.goldEach ? ' a turn' : ''}`);
   const amount = !p.resource ? null : nearest(p.amount, side === 'pay' ? capOf(limits, p.resource, p.atOnce) : 1, 1, (n) => signed({ ...p, amount: n }));
   if (amount !== null) return fix({ ...p, amount }, `Change ${word(p.resourceLock)}${p.resource} to ${amount} ${form}`);
   if (side === 'pay') return null;

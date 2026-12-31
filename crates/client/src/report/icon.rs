@@ -70,12 +70,16 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::TileBought { .. }
         | E::TreatyPayment { .. }
         | E::GoldGiven { .. } => "yield-gold",
-        E::ConcessionDelivered { resource: None, .. } => "yield-gold",
+        E::ConcessionDelivered { resource: None, .. }
+        | E::ConcessionCancelled { resource: None, .. } => "yield-gold",
         E::ConcessionDelivered {
             resource: Some(resource),
             ..
         }
-        | E::ConcessionCancelled { resource, .. } => {
+        | E::ConcessionCancelled {
+            resource: Some(resource),
+            ..
+        } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
         E::TileBuyLost { .. } | E::CityLooted { .. } | E::CityBombarded { .. } => "ui-alert",

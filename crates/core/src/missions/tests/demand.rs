@@ -1,6 +1,6 @@
 //! The payment a mission asks for in a Peace (`missions::demand`): whom it asks and for how much,
 //! what counts as paid, and what ends it.
-use super::super::demand::{self, Demand, GOLD, IMPOSED_NEEDS, Quote};
+use super::super::demand::{self, Demand, GOLD, GOLD_RATE, Quote};
 use super::named::{Field, field, set_war};
 use super::*;
 use crate::concessions::{Concession, RATE_PER_CITY, Record, Term};
@@ -32,7 +32,7 @@ fn quote(s: &GameState, want: Want) -> Result<Quote, String> {
 /// Whom it asks, and for what a turn (None is Gold).
 fn asked(s: &GameState, want: Want) -> (PlayerId, Option<(Resource, i32)>) {
     let d = quote(s, want).unwrap().demand;
-    (d.payer, d.resource.map(|t| (t.resource, t.amount)))
+    (d.payer, d.ask.resource.map(|t| (t.resource, t.amount)))
 }
 
 fn ally(s: &mut GameState, foe: PlayerId) {
@@ -105,7 +105,7 @@ fn gold_is_asked_of_the_nearest_empire_that_uses_it() {
     assert_eq!(why, "No rival you can reach could pay you");
 }
 
-/// No treasury blocks a mission for Gold: a signed Peace may wait until the 100 are there.
+/// No treasury blocks a mission for Gold: Gold each turn comes out of what a rival earns.
 #[test]
 fn the_richest_is_the_empire_with_the_most_gold_the_army_can_get_to() {
     let mut f = arena();
@@ -116,9 +116,8 @@ fn the_richest_is_the_empire_with_the_most_gold_the_army_can_get_to() {
         s.player_mut(P2).gold = two;
         s
     };
-    let poor = quote(&gold(GOLD - 1, 0), Want::Richest).unwrap_err();
-    assert_eq!(poor, "No rival you can reach has 100 Gold");
-    assert_eq!(asked(&gold(GOLD, 99), Want::Richest), (P1, None));
+    assert_eq!(asked(&gold(2, 0), Want::Richest), (P1, None));
+    assert_eq!(asked(&gold(0, 0), Want::Richest), (P2, None), "the nearer");
     assert_eq!(asked(&gold(300, 301), Want::Richest), (P2, None));
     // Equal: the nearer one.
     assert_eq!(asked(&gold(300, 300), Want::Richest), (P2, None));
@@ -135,7 +134,7 @@ fn a_resource_is_asked_of_the_nearest_supplier_at_the_rate_one_city_brings() {
     let mut f = arena();
     let close = found(&mut f.s, P2, at(16, 4));
     short_of_iron(&mut f.s);
-    // Nobody has it: 100 Gold instead.
+    // Nobody has it: Gold each turn instead.
     assert_eq!(asked(&f.s, Want::Resource), (P2, None));
     for (n, rate) in [(1, 1), (2, 2), (5, 4)] {
         let mut s = f.s.clone();
@@ -249,7 +248,7 @@ fn deposits_in_the_fog_or_on_free_land_change_nothing() {
 #[test]
 fn nobody_to_ask_says_why() {
     let f = arena();
-    for want in [Want::Resource, Want::Gold, Want::Richest] {
+    for want in [Want::Resource, Want::Gold, Want::Tribute, Want::Richest] {
         let mut off = f.s.clone();
         off.setup.deals = false;
         assert_eq!(quote(&off, want).unwrap_err(), crate::diplomacy::DEALS_OFF);
@@ -286,7 +285,7 @@ fn six_peoples_ask_for_a_payment() {
         })
         .collect();
     for wanted in [
-        (Faction::Aztecs, (2, 2), Want::Gold),
+        (Faction::Aztecs, (2, 2), Want::Tribute),
         (Faction::Byzantium, (5, 1), Want::Resource),
         (Faction::Germany, (5, 1), Want::Gold),
         (Faction::Rome, (6, 1), Want::Richest),
@@ -301,10 +300,12 @@ fn six_peoples_ask_for_a_payment() {
 /// A record in the ledger of what Rome pays P0: a resource a turn, or Gold.
 fn record_of(s: &GameState, rate: Option<i32>, gold: i32, returned: Vec<CityId>) -> Record {
     Record {
+        gold_each: Vec::new(),
         proposal: crate::diplomacy::ProposalId(9),
         war: Some(1),
         signed_turn: s.turn,
         terms: Concession {
+            gold_per_turn: 0,
             payer: P1,
             recipient: P0,
             gold,
@@ -320,6 +321,13 @@ fn record_of(s: &GameState, rate: Option<i32>, gold: i32, returned: Vec<CityId>)
         paid: rate.into_iter().collect(),
         ended: None,
     }
+}
+
+/// The same for `GOLD_RATE` each turn, which each of the missions for Gold takes.
+fn tribute(s: &GameState, town: CityId) -> Record {
+    let mut r = record_of(s, None, 0, vec![town]);
+    r.terms.gold_per_turn = GOLD_RATE;
+    r
 }
 
 /// A mission for a payment under way since last turn, at War with Rome, and a town of Rome's taken
@@ -379,6 +387,7 @@ impl Attempt {
             cities: Vec::new(),
             impose: imposed,
             concession: Some(Concession {
+                gold_per_turn: 0,
                 payer: P1,
                 recipient: P0,
                 gold,
@@ -483,8 +492,13 @@ fn a_signed_hundred_for_a_town_given_back_finishes_it() {
         .find(|m| m.demand.as_ref().is_some_and(|d| !d.taken.is_empty()));
     let card = card.unwrap().demand.clone().unwrap();
     assert_eq!(
-        (card.gold, card.fought, card.taken),
-        (GOLD, true, vec![a.taken])
+        (
+            card.ask.gold,
+            card.ask.gold_per_turn,
+            card.fought,
+            card.taken
+        ),
+        (GOLD, GOLD_RATE, true, vec![a.taken])
     );
     a.sign(GOLD);
     assert!(a.demand().done);
@@ -526,7 +540,7 @@ fn ninety_nine_is_not_a_hundred_and_another_war_may_try_again() {
 /// An imposed Peace takes at most half the treasury.
 #[test]
 fn an_imposed_peace_needs_two_hundred_in_the_treasury() {
-    for (gold, done) in [(IMPOSED_NEEDS, true), (IMPOSED_NEEDS - 1, false)] {
+    for (gold, done) in [(2 * GOLD, true), (2 * GOLD - 1, false)] {
         let mut a = attempt(Faction::Switzerland);
         a.storm();
         // Rome holds no free city, so it can't refuse.
@@ -608,7 +622,7 @@ fn a_resource_counts_when_the_first_payment_arrives_in_full() {
         let far = a.s.cities_of(P1).next().unwrap().id;
         deposits(&mut a.s, far, Resource::Iron, 4);
         let r = a.s.player_mut(P0).missions.get_mut(&key).unwrap();
-        r.demand.as_mut().unwrap().resource = Some(term);
+        r.demand.as_mut().unwrap().ask.resource = Some(term);
         a.storm();
         let mut r = record_of(&a.s, Some(4), 0, vec![a.taken]);
         change(&mut r);
@@ -639,7 +653,7 @@ fn a_real_delivery_finishes_or_fails_it() {
         let home = a.s.cities_of(P1).next().unwrap().id;
         let ring = deposits(&mut a.s, home, Resource::Iron, 4);
         begin(&mut a.s, a.slot, a.town);
-        let term = a.demand().resource.unwrap();
+        let term = a.demand().ask.resource.unwrap();
         assert_eq!((term.resource, term.amount), (Resource::Iron, 4));
         a.storm();
         stock(&mut a.s, P1, &[]);
@@ -679,7 +693,7 @@ fn nothing_changes_the_payer_or_the_sum_once_it_has_begun() {
     let mut a = attempt(Faction::Rome);
     a.s.player_mut(P1).faction = Faction::India;
     let before = a.demand().clone();
-    assert_eq!((before.payer, before.resource), (P1, None));
+    assert_eq!((before.payer, before.ask.resource), (P1, None));
     found(&mut a.s, P2, at(16, 4));
     a.s.player_mut(P2).gold = 900;
     a.s.player_mut(P1).gold = 0;
@@ -819,7 +833,7 @@ fn a_resource_mission_ends_when_the_deposits_are_gone_for_good() {
         short_of_iron(&mut a.s);
         let ring = deposits(&mut a.s, a.taken, Resource::Iron, 4);
         begin(&mut a.s, a.slot, a.town);
-        assert_eq!(a.demand().resource.unwrap().amount, 4);
+        assert_eq!(a.demand().ask.resource.unwrap().amount, 4);
         change(&mut a.s, &ring);
         let mut events = Vec::new();
         update(&mut a.s, &mut events);
@@ -952,7 +966,7 @@ fn a_mission_that_ends_with_the_peace_takes_no_credit() {
             if ended {
                 end(&mut a, other, victor);
             }
-            let r = record_of(&a.s, None, GOLD, vec![town]);
+            let r = tribute(&a.s, town);
             a.settle(r);
             assert_eq!(a.demand().done, ended, "{n}");
             let on = record(&a.s, P0, other).is_some_and(|r| r.active);
@@ -1023,7 +1037,7 @@ fn a_paid_town_does_not_also_bring_a_victor_home() {
         let victor = a.s.units_of(P0).find(|u| u.pos == at).unwrap().id;
         let town = a.taken;
         let other = waits_too(&mut a, Terms::Triumph, older, &[(town, Some(victor))]);
-        let r = record_of(&a.s, None, GOLD, vec![town]);
+        let r = tribute(&a.s, town);
         a.settle(r);
         assert_eq!(a.demand().done, !older);
         reload(&mut a.s);
@@ -1238,4 +1252,90 @@ fn do_deeds(s: &mut GameState, x: Slot, town: CityId, others: &[CityId]) {
         r.counts.resize(deeds.len(), 0);
         r.counts[i] = counted;
     }
+}
+
+/// An offer of Peace that asks Rome for this much Gold a turn.
+fn each(gold_per_turn: i32) -> Order {
+    Order::ProposeSettlement {
+        to: TeamId(1),
+        cities: Vec::new(),
+        impose: false,
+        concession: Some(Concession {
+            payer: P1,
+            recipient: P0,
+            gold: 0,
+            gold_per_turn,
+            resource: None,
+            at_once: false,
+        }),
+    }
+}
+
+/// Every one of the six is done the turn a Peace promises Gold each turn, and not for less.
+#[test]
+fn gold_each_turn_finishes_each_of_the_six_as_the_peace_is_signed() {
+    for faction in [
+        Faction::Aztecs,
+        Faction::Byzantium,
+        Faction::Germany,
+        Faction::Rome,
+        Faction::Russia,
+        Faction::Switzerland,
+    ] {
+        for (rate, done) in [(GOLD_RATE, true), (GOLD_RATE - 1, false)] {
+            let mut a = attempt(faction);
+            a.s.player_mut(P1).gold = 0;
+            let ask = a.demand().ask;
+            assert_eq!((ask.resource, ask.gold_per_turn), (None, GOLD_RATE));
+            let once = [Faction::Germany, Faction::Switzerland].contains(&faction);
+            assert_eq!(ask.gold, if once { GOLD } else { 0 }, "{faction:?}");
+            a.storm();
+            a.s.player_mut(P1).gold = 0;
+            a.turn(&[(P0, each(rate))]);
+            let yes = Order::RespondToProposal {
+                proposal: a.s.diplomacy.as_ref().unwrap().proposals[0].id,
+                accept: true,
+                explanation: None,
+            };
+            a.turn(&[(P1, yes)]);
+            assert!(!a.s.at_war(P0, P1));
+            // Byzantium's has nothing else to do, so it is finished and forgets its payment.
+            let r = record(&a.s, P0, a.slot).unwrap();
+            let paid = r.done.is_some() || r.demand.as_ref().is_some_and(|d| d.done);
+            assert_eq!(paid, done, "{faction:?} for {rate}");
+            let ledger = &a.s.diplomacy.as_ref().unwrap().concessions[0];
+            assert!(ledger.gold_each.is_empty(), "nothing was paid yet");
+        }
+    }
+}
+
+/// 100 Gold at once is no answer to a people that asks for tribute.
+#[test]
+fn a_hundred_at_once_does_not_finish_a_mission_for_gold_each_turn() {
+    for faction in [Faction::Aztecs, Faction::Rome, Faction::Byzantium] {
+        let mut a = attempt(faction);
+        a.storm();
+        a.sign(GOLD);
+        assert!(!a.demand().done, "{faction:?}");
+    }
+}
+
+/// Imposed on an empty treasury it is done all the same: nothing depends on what the loser has.
+#[test]
+fn an_imposed_peace_for_gold_each_turn_needs_no_treasury() {
+    let mut a = attempt(Faction::Rome);
+    a.storm();
+    let left: Vec<CityId> = a.s.cities_of(P1).map(|c| c.id).collect();
+    for city in left {
+        battle::capture_city(&mut a.s, city, P0, &mut Vec::new());
+        let at = a.s.cities[&city].pos;
+        spawn_unit(&mut a.s, P0, UnitKind::Spearman, at);
+    }
+    a.s.player_mut(P1).gold = 0;
+    let mut order = each(GOLD_RATE);
+    if let Order::ProposeSettlement { impose, .. } = &mut order {
+        *impose = true;
+    }
+    a.turn(&[(P0, order)]);
+    assert!(!a.s.at_war(P0, P1) && a.demand().done);
 }

@@ -664,11 +664,11 @@
     },
     {
      "k": "p",
-     "t": "**Payments for Peace.** When you hand a city back, you can ask its owner for Gold, for one strategic resource, or both. Both of you must know the resource. Gold is paid at once. The resource is paid either at once from their stock, or every turn for 30 turns. Each turn it can be at most 4 for each city handed back, and no more than the land they have after Peace gives, less what they already owe. Cities you hand back count. You can’t ask for Coal each turn from a city you keep. A payment usually brings 1 conquest point. It brings 2 if you take more than 200 Gold, 3 or more of a resource a turn, more than 20 at once, or both Gold and a resource."
+     "t": "**Payments for Peace.** When you hand a city back, you can ask its owner for Gold, for one strategic resource, or both. Both of you must know the resource. Each is paid either at once, or every turn for 30 turns. Gold a turn can be at most 5 for each city handed back. A resource a turn can be at most 4 for each city handed back, and no more than the land they have after Peace gives, less what they already owe. Cities you hand back count. You can’t ask for Coal each turn from a city you keep. A payment usually brings 1 conquest point. It brings 2 if you take more than 200 Gold, 3 or more of a resource a turn, more than 20 at once, or both Gold and a resource. Gold a turn counts as all 30 payments together."
     },
     {
      "k": "p",
-     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. If the payer has too little or the recipient’s store is full, less is paid. Both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
+     "t": "Payments come first each turn, before new builds. Materials already set aside for a build are safe. Gold a turn is paid after upkeep and before Gold deals, starting the turn after the Peace. You can’t see what a rival earns, so it may not have enough every turn. If the payer has too little or the recipient’s store is full, less is paid. Both of you are told, and the rest is not owed later. War between your two sides ends the payments, and the truce after Peace lasts 10 turns. In an imposed Peace you can take up to 100 Gold at once for each city handed back, but never more than half of their Gold. A resource paid at once is limited to 40 for each city."
     },
     {
      "k": "p",
@@ -1472,7 +1472,7 @@
     },
     {
      "k": "p",
-     "t": "**A payment.** Some missions ask a rival to pay you. The card names the rival, and either 100 Gold or a resource you lack. Both can change until you begin the mission, then they stay. After the turn you begin, fight that rival and take one of its cities. Then make a Peace that gives a city you took back and brings the payment. Gold must be paid at once. A resource must be paid each turn, and the first turn’s delivery finishes the mission. A Peace you impose takes at most half the rival’s Gold. If a Peace falls short, you can try again in another War. The mission is cancelled if that rival falls, becomes your ally, or loses the deposits it was to pay from. One Peace counts for one mission."
+     "t": "**A payment.** Some missions ask a rival to pay you. The card names the rival and what it must pay: Gold at once, Gold a turn, either of the two, or a resource you lack. These can change until you begin the mission, then they stay. After the turn you begin, fight that rival and take one of its cities. Then make a Peace that gives a city you took back and brings the payment. Gold a turn finishes the mission as soon as the Peace is made. A resource must be paid each turn, and the first turn’s delivery finishes it. A Peace you impose takes at most half the Gold a rival has, but it can always ask for Gold a turn. If a Peace falls short, you can try again in another War. The mission is cancelled if that rival falls, becomes your ally, or loses the deposits it was to pay from. One Peace counts for one mission."
     },
     {
      "k": "p",
