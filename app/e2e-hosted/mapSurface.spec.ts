@@ -1006,7 +1006,8 @@ test.describe('optional Rust map surface', () => {
         expect(hash).not.toBe(queued.hash);
         expect(errors).toEqual([]);
         await waitForFightEnd(page, false);
-        // Byzantium's offer waits for the turn's story. A gap between them does not mean the map is clear.
+        // The first meeting can appear a frame after the fights. Both meetings must close before Byzantium's offer.
+        await expect(page.locator('[data-testid="moment-film"], [data-testid="meeting-takeover"]').first()).toBeVisible();
         await dismissInterstitials(page);
         const talks = page.getByTestId('peace-talks');
         await expect(talks).toBeVisible();
@@ -1023,15 +1024,16 @@ test.describe('optional Rust map surface', () => {
           const store = (window as unknown as Host).legatum, s = store.getState();
           const started = s.replayFight(at), anim = store.getState().anim, queue = anim?.plan?.queue;
           // A short replay can finish before the report makes the round trip to the test runner.
-          // Look for its strip here, from the first frame until the replay ends.
+          // Check the strip before the clock on each frame, even if a long frame spans the end.
           let visible = false;
           if (started && anim && queue?.replay) {
-            while (performance.now() - anim.start < queue.end) {
+            for (;;) {
               const strip = document.querySelector('[data-testid="fight-strip"]');
               if (strip?.checkVisibility({ visibilityProperty: true }) && strip.clientWidth && strip.clientHeight) {
                 visible = true;
                 break;
               }
+              if (performance.now() - anim.start >= queue.end) break;
               await new Promise(requestAnimationFrame);
             }
           }
