@@ -360,7 +360,7 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
     let off = min(textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).x*29.377-5.226,field);
     // It goes out before the hex ends, so no burn is cut off straight at a side.
     let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
-    let far = max(off,14.-2.2*inside);
+    let far = max(off,14.-3.55*inside);
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     let blades = grass.shade*grass.cover;
     let tongues = grain(vec2(.94*p.x-.34*p.y,.3*(.34*p.x+.94*p.y)),.27,scale);
