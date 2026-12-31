@@ -47,8 +47,9 @@ for (const people of peoples) {
         const box = (t) => t[y1 * W1 + x1] - t[y0 * W1 + x1] - t[y1 * W1 + x0] + t[y0 * W1 + x0], n = box(counts);
         return n > 0 && box(sums) / n > 0.15;
       };
+      // Deep inside, a glimpse of the field through a gap is that magenta: it takes the colour of the paint beside it.
       const solidAt = new Uint8Array(count);
-      for (let i = 0; i < count; i++) solidAt[i] = fromField[i] > 40 || (fromField[i] > 9 && tint(i) < (purple(i) ? 45 : -2)) ? 1 : 0;
+      for (let i = 0; i < count; i++) solidAt[i] = fromField[i] > 40 && (tint(i) < 20 || purple(i)) || (fromField[i] > 9 && tint(i) < (purple(i) ? 45 : -2)) ? 1 : 0;
       const solid = (i) => solidAt[i] === 1;
       const { nearest } = spread(solid), out = new Uint8ClampedArray(p);
       for (let i = 0; i < count; i++) {
@@ -57,6 +58,7 @@ for (const people of peoples) {
         const paint = [0, 0, 0], sx = nearest[i] % w, sy = Math.floor(nearest[i] / w); let n = 0;
         for (let y = Math.max(0, sy - 2); y <= Math.min(h - 1, sy + 2); y++) for (let x = Math.max(0, sx - 2); x <= Math.min(w - 1, sx + 2); x++) if (solid(y * w + x)) { n++; for (const k of [0, 1, 2]) paint[k] += p[4 * (y * w + x) + k]; }
         for (const k of [0, 1, 2]) paint[k] /= n;
+        if (fromField[i] > 40) { for (const k of [0, 1, 2]) out[4 * i + k] = paint[k]; continue; }
         const alpha = Math.max(0, Math.min(1, (magenta(field) - tint(i)) / (magenta(field) - magenta(paint))));
         const own = [0, 1, 2].map((k) => alpha > 0.05 ? Math.max(0, Math.min(255, (p[4 * i + k] - (1 - alpha) * field[k]) / alpha)) : paint[k]);
         // Its own colour where it is mostly paint; toward the outer edge, its light and shade in the paint's colour.

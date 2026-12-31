@@ -92,7 +92,8 @@ function lines(v: PlayerView, orders: Order[], s: Suggestion): string[] {
     // The card stands without the engine; so does its answer.
     const { unit: id, pos } = about.site, unit = v.units.find((u) => u.id === id), errand = unit && settlerErrand(v, unit, pos);
     // Moving for another reason, what the place is like for a city is beside the point.
-    if (errand) return [errand, v.tiles[tileIndex(pos, v.width, v.height)]?.ruin ? 'The first explorer to reach a ruin gets a reward.' : 'A Settler can’t defend itself, so it is safer away from other units.'];
+    if (errand) return [errand, v.tiles[tileIndex(pos, v.width, v.height)]?.ruin ? 'The first unit to reach a ruin gets a reward.'
+      : v.cities.some((c) => c.owner === v.me && hexEq(c.pos, pos)) ? 'A Settler can’t defend itself, so it is safer in your city.' : 'A Settler can’t defend itself, so keep it away from foreign military units.'];
     try { const text = siteLines(v, orders, id, pos); if (text.length) return text; } catch { /* below */ }
     return own;
   }

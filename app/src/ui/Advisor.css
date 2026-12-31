@@ -52,6 +52,8 @@
 /* The question a click asks: it opens the command bar on the answer. */
 .advisor-reply { order: -1; flex: 1 0 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
 .advisor-reply:hover { border-color: var(--accent); }
+/* And no row to spare for the question: it sits with the links. */
+@media (max-height: 700px) { .advisor-card:not(.beside, .in-dialog, .in-placement) .advisor-reply { order: 0; flex: 0 1 auto; } }
 /* His face alone, in the top bar, the command bar and a strip. */
 .advisor-face { display: inline-block; width: var(--face); height: var(--face); flex: none; box-sizing: border-box; overflow: hidden; border: 1.5px solid var(--gilt); border-radius: 50%; background: var(--panel-3); }
 .advisor-face img { display: block; width: 100%; height: 100%; object-fit: cover; }

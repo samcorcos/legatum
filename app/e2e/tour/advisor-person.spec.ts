@@ -74,6 +74,12 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
     await page.waitForTimeout(900);
     await shot(page, size, '02d-second-answer');
     await expectInWindow(page);
+    // Escape puts away what is on top, one thing at a time.
+    await page.locator('.ms-side').getByText('See all').click();
+    await expect(page.getByTestId('objective-sheet')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('objective-sheet')).toBeHidden();
+    await expect(talk).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(talk).toBeHidden();
   });
@@ -160,6 +166,11 @@ for (const size of SIZES as readonly Size[]) test.describe(`the advisor is a per
       await expect(card).toBeVisible();
       await page.waitForTimeout(600);
       await shot(page, size, `04-settler-${turn}`);
+      // Nothing lies over any of the card's buttons.
+      expect(await card.getByRole('button').evaluateAll((all) => all.filter((b) => {
+        const r = b.getBoundingClientRect();
+        return r.width > 0 && !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }).map((b) => b.textContent))).toEqual([]);
       const question = (await ask.textContent())!;
       await ask.click();
       await expect(bar).toContainText(question);

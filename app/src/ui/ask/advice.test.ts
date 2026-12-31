@@ -42,7 +42,7 @@ describe('a city site', () => {
     expect(settlementSite(view, settler, city.pos, [])).toBeNull();
     const said = card({ site: { unit: settler.id, pos: city.pos } }, 'It is safer there.');
     expect(adviceQuestion(view, said)).toBe('Why move there?');
-    expect(adviceLines(view, [], said)).toEqual([`Bring your Settler back to ${city.name}.`, 'A Settler can’t defend itself, so it is safer away from other units.']);
+    expect(adviceLines(view, [], said)).toEqual([`Bring your Settler back to ${city.name}.`, 'A Settler can’t defend itself, so it is safer in your city.']);
   });
   it('is only called a good place on the card when the map says so too', async () => {
     const { view: start, city } = await opening(), view = structuredClone(start), settler = view.units.find((u) => u.kind === 'Settler' && u.owner === view.me)!;
@@ -81,7 +81,7 @@ describe('a city site', () => {
     const said = next();
     expect(said.why).toBe('A foreign military unit is near your Settler.');
     expect(adviceQuestion(view, said)).toBe('Why move there?');
-    expect(adviceLines(view, [], said)).toEqual(['A foreign military unit is near your Settler.', 'A Settler can’t defend itself, so it is safer away from other units.']);
+    expect(adviceLines(view, [], said)).toEqual(['A foreign military unit is near your Settler.', 'A Settler can’t defend itself, so keep it away from foreign military units.']);
     // Show me leads to where he is sent, not to the city sites.
     const answer = QUESTIONS.find((q) => q.id === 'advice')!.answer({ view, orders: [], errors: [], advice: said });
     expect(answer.show).toMatchObject({ label: 'Show me', ring: { kind: 'tile', hex: said.about && 'site' in said.about && said.about.site.pos } });

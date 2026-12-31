@@ -58,12 +58,12 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
     : stand(s.dock.right - small, small, small, small);
   // Beside an open unit or city panel where there is room, else over it.
   const wide = grow(326, 380), free = Math.min(s.dock.left - 40, (figure?.left ?? Infinity) - 18);
-  // Left of the panels down the right side where it still fits, else below them.
+  // Below the panels down the right side where that leaves enough height, else left of them where it still fits.
   const clear = Math.min(free, ...s.above.filter((r) => r.left < free && r.right > free - wide).map((r) => r.left - 8));
-  const right = clear - Math.max(s.open + 2, 12) >= 270 ? clear : free, beside = right - s.open - 2;
+  const below = (right: number, width = wide) => Math.max(TOP, ...s.above.filter((r) => r.left < right && r.right > right - width && r.bottom < bottom - 200).map((r) => r.bottom + 8));
+  const right = bottom - below(free) < 480 && clear - Math.max(s.open + 2, 12) >= 270 ? clear : free, beside = right - s.open - 2;
   const width = Math.min(right - 12, beside >= 270 ? Math.min(wide, beside) : wide);
-  const under = Math.max(TOP, ...s.above.filter((r) => r.left < right && r.right > right - width && r.bottom < bottom - 200).map((r) => r.bottom + 8));
-  return { figure, panel: { left: right - width, width, bottom, maxHeight: bottom - under } };
+  return { figure, panel: { left: right - width, width, bottom, maxHeight: bottom - below(right, width) } };
 }
 
 const same = (a: StageLayout | null, b: StageLayout | null) => JSON.stringify(a) === JSON.stringify(b);

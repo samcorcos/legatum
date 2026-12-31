@@ -670,7 +670,7 @@ export function Advisor() {
   const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
-  const arrived = useRef<{ key: string; at: number } | null>(null);
+  const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
   /** The step whose card is still waiting for the map to rest. */
   const [late, setLate] = useState<string | null>(null);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
@@ -859,10 +859,10 @@ export function Advisor() {
         const view2d = mapViewport(), camera = view2d ? `${view2d.x},${view2d.y},${view2d.zoom},${view2d.table?.lean},${view2d.table?.turn}` : '';
         if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
         // A slow frame can outlast the grace period between two moves of the same drag.
-        const panning = performance.now() - moved.current.at < 400 || !!document.querySelector('canvas[data-game-map]:active');
+        const panning = performance.now() - moved.current.at < (arrived.current!.done ? 400 : 200) || !!document.querySelector('canvas[data-game-map]:active');
         // A moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
         const age = performance.now() - arrived.current!.at;
-        if (age > (panning ? 1600 : 100)) setSettled(stepKey); else if (age > 200) setLate(stepKey);
+        if (age > (panning ? 1600 : 100)) { arrived.current!.done = true; setSettled(stepKey); } else if (age > 200) setLate(stepKey);
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
         const bubble = (loose?: 'city' | 'map') => {

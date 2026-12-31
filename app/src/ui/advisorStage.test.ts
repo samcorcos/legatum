@@ -30,6 +30,9 @@ it('keeps the conversation off the panels down the right side, and leaves room f
   // With no room beside them it stays below.
   const tight = stageLayout('talk', { ...laptop, above: [missions], open: 380 }).panel;
   expect(tight.bottom - tight.maxHeight).toBeGreaterThanOrEqual(missions.bottom + 8);
+  // A tall window has the height below a strip along the top: he keeps his listener close.
+  const strip = new DOMRect(910, 72, 514, 68), near = stageLayout('talk', { ...desktop, above: [strip], open: 368 });
+  expect(near.panel.left + near.panel.width).toBe(near.figure!.left - 18);
   for (const screen of [laptop, desktop]) { const { figure, panel } = stageLayout('talk', screen); expect(figure!.left - panel.left - panel.width).toBeGreaterThanOrEqual(18); }
 });
 it('steps forward beside the minimap where there is room, else over it', () => {

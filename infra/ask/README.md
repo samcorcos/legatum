@@ -1,6 +1,6 @@
 # Questions to Claude
 
-A Cloudflare Worker that answers the questions a player types to the advisor or in the command bar, with Claude Haiku. The README's
+A Cloudflare Worker that answers the questions a player types in the command bar, with Claude Haiku. The README's
 Privacy section is the promise to players.
 
 - The page (`app/src/ui/ask/askClaude.ts`) sends `POST /v1/ask` with `{rules, question, facts}`, only after the player agrees,

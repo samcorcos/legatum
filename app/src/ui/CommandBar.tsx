@@ -125,7 +125,7 @@ function BesideFrame({ close, input, stage, children }: FrameProps & { stage: 't
   useEffect(() => { if (quiet || covered) close(); }, [quiet, covered]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.isComposing || document.querySelector('dialog[open]') || document.querySelector(blockers)) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') || document.querySelector(blockers)) return;
       e.preventDefault(); e.stopImmediatePropagation(); close();
     };
     const timer = window.setInterval(() => {
@@ -202,7 +202,7 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   /** The next question of the chat, or the first of a new one. */
   const next = (change: Partial<Chat>) => {
     const now = choiceNow(), off = now.allowed === false || now.withdrawals !== claude.withdrawals, past = talking ? said() : [];
-    const following: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes), 
+    const following: Chat = { ...NO_CHAT, of: chatOf(state), past: off ? keep(past) : past, kept: off || !!query && (draft.allowed === false || draft.changes !== now.changes),
       // His suggestion heads the chat it began, and what is asked on from there; any other question stands alone.
       advice: change.asked === 'advice' ? context?.advice : talking ? chat.advice : undefined, ...change };
     useChat.setState(following);

@@ -20,7 +20,7 @@ const calm = (turn = 60): PlayerView => {
   for (const c of v.cities) if (c.detail) c.detail.attacked_last_turn = false;
   return v;
 };
-const score = (v: PlayerView, team: number, vp: number) => { v.standings = v.standings.map((s) => s.team === team ? { ...s, vp, target: 10 } : s); return v; };
+const score = (v: PlayerView, team: number, vp: number) => { v.standings = v.standings.map((s) => s.team === team ? { ...s, vp, target: 10, fought: true } : s); return v; };
 const rivalOf = (v: PlayerView) => v.players.find((p) => p.team !== v.team)!;
 
 it('stays back in a quiet turn', () => {
@@ -56,10 +56,16 @@ it('states the target of whoever is winning, not yours', () => {
   const v = calm(), r = rivalOf(v);
   v.diplomacy.met = v.players.map((p) => p.team);
   // Your team of two needs 20 VP; the empire on its own needs 10.
-  v.standings = v.standings.map((s) => s.team === r.team ? { ...s, vp: 8, target: 10 } : { ...s, vp: 0, target: 20 });
+  v.standings = v.standings.map((s) => s.team === r.team ? { ...s, vp: 8, target: 10, fought: true } : { ...s, vp: 0, target: 20, fought: true });
   expect(bigMoment(v, {}, [])).toMatchObject({ id: `moment:rival:${r.team}`, why: 'An empire wins by holding 10 VP for 10 turns.' });
   v.standings = v.standings.map((s) => ({ ...s, vp: s.team === v.team ? 19 : 0 }));
   expect(bigMoment(v, {}, [])).toMatchObject({ id: 'moment:win', why: 'Hold 20 VP for 10 turns to win.' });
+});
+it('tells nobody they are about to win before they have fought a rival', () => {
+  const v = calm(), r = rivalOf(v), unfought = (team: number) => { v.standings = v.standings.map((s) => ({ ...s, target: 10, fought: false, vp: s.team === team ? 9 : 0 })); return v; };
+  v.diplomacy.met = v.players.map((p) => p.team);
+  expect(bigMoment(unfought(r.team), {}, [])).toMatchObject({ id: `moment:rival:${r.team}`, title: expect.stringMatching(/^(The )?\S+.* have 9 VP$/), why: 'They can’t win until they fight a rival.' });
+  expect(bigMoment(unfought(v.team), {}, [])).toMatchObject({ id: 'moment:win', title: expect.stringMatching(/ha(ve|s) 9 VP$/), why: 'Fight a rival to be able to win.' });
 });
 it('comes forward once in a turn', () => {
   const v = siege(10);
