@@ -9,7 +9,7 @@
 //! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), what a capture does to a victory
 //! hold (`holdSources.ts`), and what taking Constantinople does to your conquest points (`limitedWars.ts::fallBacklash`).
 
-use crate::diplomacy::verb_for;
+use crate::diplomacy::{unmet_player, verb_for};
 use crate::founding::empire_if_met;
 use crate::look::{kind_name, met_faction};
 use crate::marks::own_unit;
@@ -324,12 +324,13 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && team_of(view, founder) != Some(view.team)
 }
 
-/// TS `capitalFallOf`: the fall that taking this city brings, if it is a Byzantine capital.
-fn capital_fall_of(
+/// TS `capitalFallOf`: the fall that taking this city brings, if it is the capital of a Byzantium this seat has met.
+pub(crate) fn capital_fall_of(
     view: &PlayerView,
     city: CityId,
 ) -> Option<&legatum_core::buy_city::CapitalFallView> {
-    (view.byzantine_capitals.iter()).find(|f| f.capital == Some(city))
+    (view.byzantine_capitals.iter())
+        .find(|f| f.capital == Some(city) && !unmet_player(view, f.player))
 }
 
 /// TS `townsTurn`: what the fall does besides the capital. Empty when it does nothing more.
@@ -371,7 +372,7 @@ fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<St
         let held = |c: &&CityView| c.occupied_from == Some(city.owner) && c.owner != city.owner;
         let mine = |c: &&CityView| held(c) && c.owner == view.me;
         let occupied = view.cities.iter().filter(mine).count();
-        let empire = with_the(&empire_if_met(view, city.owner));
+        let empire = with_the(&crate::founding::empire_of_player(view, city.owner));
         // The city goes back if its new garrison falls this turn, and then nothing else happens.
         let mut text = format!(
             "Hold {} to the end of this turn and {empire} {}.",
@@ -1209,6 +1210,9 @@ pub fn fight_card(
         if !ranged && !freed && capture_scores(view, c) {
             let text = if back {
                 format!("+1 VP if you retake {}", c.name)
+            } else if unmet_player(view, c.owner) {
+                // True of Byzantium's capital and of every other: nothing tells them apart before contact (#4553).
+                format!("+1 VP once {} is yours", c.name)
             } else if capital_fall_of(view, c.id).is_some() {
                 format!("+1 VP while you hold {}", c.name)
             } else {
