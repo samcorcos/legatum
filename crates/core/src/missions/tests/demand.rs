@@ -832,7 +832,8 @@ fn a_mission_that_ends_with_the_peace_takes_no_credit() {
         (Faction::Germany, Terms::Return, |a, other, _| {
             let back = (a.town, String::new());
             let r = a.s.player_mut(P0).missions.get_mut(&other.key());
-            r.unwrap().done_in = Some(back);
+            let r = r.unwrap();
+            (r.done, r.done_in) = (Some(1), Some(back));
         }),
         (Faction::Rome, Terms::Triumph, |a, _, victor| {
             a.s.units.remove(&victor);
@@ -860,7 +861,7 @@ fn a_mission_that_ends_with_the_peace_takes_no_credit() {
 /// The payer took the town back, so a closed way matters again.
 #[test]
 fn a_town_lost_again_does_not_hide_that_the_way_is_closed() {
-    let mut a = attempt(Faction::Switzerland);
+    let mut a = attempt(Faction::Germany);
     a.s.player_mut(P0).is_human = true;
     a.storm();
     let warned = |s: &mut GameState| {
