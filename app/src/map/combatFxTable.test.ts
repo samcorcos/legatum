@@ -3,7 +3,7 @@ import type { CombatPlan, FxIntercept, FxShot, Pt, ShotKind } from './combatFx';
 import type { Ground, TableView } from './combatFxTable';
 import type { PlayerView, UnitKind, UnitView } from '../types';
 import { attacksInMelee, landMilitary, unitEraTier, UNIT_KINDS } from '../data';
-import { clashStart, type HandStrike, type Missile } from './tableMarks';
+import { clashStart, shotStart, weaponSpot, type HandStrike, type Missile } from './tableMarks';
 
 const brush = new Proxy({}, { get: () => () => ({ addColorStop() {} }), set: () => true });
 vi.stubGlobal('document', { createElement: () => ({ getContext: () => brush }) });
@@ -293,14 +293,50 @@ it('starts each shaft along the held aim and lands the first on the hit clock', 
       const len = sprite[j]!.args[3]!;
       expect(len * 93 / 96).toBeCloseTo(ink);
       const [x, y] = all.findLast(c => c.name === 'translate')!.args, angle = all.findLast(c => c.name === 'rotate')!.args[0]!;
-      expect(angle).toBeCloseTo(Math.atan2(-5, 10));
+      expect(Math.abs(angle - Math.atan2(-5, 10))).toBeLessThan(5 * Math.PI / 180);
       expect(x! + Math.cos(angle) * len * 0.45).toBeCloseTo(muzzle.x);
       expect(y! + Math.sin(angle) * len * 0.45).toBeCloseTo(muzzle.y);
     }
-    expect(flight(1699.999)).toHaveLength(n);
-    expect(flight(1700)).toHaveLength(n - 1);
+    expect(flight(1679.999)).toHaveLength(n);
+    expect(flight(1699.999)).toHaveLength(n === 9 ? 7 : 4);
+    expect(flight(1700)).toHaveLength(n === 9 ? 6 : 3);
+    expect(flight(1752)).toHaveLength(0);
     const badges = [{ rect: { x: 150, y: 100, w: 12, h: 12 } }];
     expect(calls(p, 1350, { muzzle, badges }).filter(c => c.name === 'clip')).toHaveLength(1);
+  }
+});
+
+it('bends every shaft down and lands the volley within a frame before to two frames after the hit', () => {
+  const view = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
+  for (const kind of ['Archer', 'CompositeArcher', 'Crossbowman'] as const) {
+    const start = shotStart(view, { kind, owner: 0 } as UnitView, 'Rome', 0, true);
+    const bolt = kind === 'Crossbowman', sprite = bolt ? 'table-bolts' : 'table-arrows';
+    for (const distance of [36, 72]) for (let i = 0; i < 6; i++) {
+      const h = i * Math.PI / 3, length = distance * Math.sqrt(3), from = { x: 400, y: 300 };
+      const to = { x: from.x + length * Math.cos(h), y: from.y + length * Math.sin(h) };
+      const s = shot(bolt ? 'bolts' : 'arrows', { from, to, flight: bolt ? 440 : 680 }), p = plan({ shots: [s] });
+      const project = (point: typeof start) => {
+        const { x, y } = weaponSpot(from, s, point);
+        return { x, y: y * 0.77 - point.high * 0.64 };
+      };
+      const muzzle = { ...project(start), rear: project(start.rear!) };
+      // Recover the point from each painted shaft's centre and angle, in firing order.
+      const heights = (dt: number) => {
+        let y = 0, angle = 0;
+        const result: number[] = [];
+        for (const { name, args } of calls(p, s.launch + dt, { muzzle, hexPx: 36 })) {
+          if (name === 'translate') y = args[1]!;
+          if (name === 'rotate') angle = args[0]!;
+          if (name === 'drawImage' && keys.get(args[0]) === sprite) result.push(y + Math.sin(angle) * args[3]! * 0.45);
+        }
+        return result;
+      };
+      const first = heights(150), middle = heights(250), last = heights(350);
+      expect(first).toHaveLength(bolt ? 5 : 9);
+      for (let j = 0; j < first.length; j++) expect(last[j]! - 2 * middle[j]! + first[j]!).toBeGreaterThanOrEqual(-1e-6);
+      expect(heights(s.flight - 1000 / 30)).toHaveLength(first.length);
+      expect(heights(s.flight + 2000 / 30)).toHaveLength(0);
+    }
   }
 });
 

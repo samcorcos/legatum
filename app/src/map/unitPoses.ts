@@ -949,9 +949,8 @@ export function unitPoser() {
           progress = t < beat.at ? CONTACT * (t - beat.from) / Math.max(1, beat.at - beat.from) : CONTACT + (1 - CONTACT) * (t - beat.at) / (beat.to - beat.at);
           if (base.piece.kind === 'Crossbowman' && !water && t >= beat.at + STRIKE_MS / 60) {
             // Row 22 clears the bolt. Keep the rail up through the last release and finish on time.
-            const elapsed = t - beat.at, clear = 22 / 60, hold = 150;
-            progress = elapsed < hold ? clear + (0.39 - clear) * (elapsed - STRIKE_MS / 60) / (hold - STRIKE_MS / 60)
-              : 0.39 + 0.61 * (elapsed - hold) / (beat.to - beat.at - hold);
+            const elapsed = t - beat.at, clear = 22 / 60, hold = 200;
+            progress = clear + (1 - clear) * Math.max(0, elapsed - hold) / (beat.to - beat.at - hold);
           }
           if (beat === wait?.strike && t >= beat.at) {
             // The spear is still extended at 48% of the clip. Stay at contact briefly,

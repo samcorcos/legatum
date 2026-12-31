@@ -458,7 +458,7 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     const heldLength = rear ? Math.hypot(mouth.x - rear.x, mouth.y - rear.y) : 0;
     // Keep the original thickness. The painted part spans 93 of the sprite's 96 pixels.
     const length = !volley ? 0 : shaft * (rear ? volley.ink * 96 / (93 * 60.5) : volley.long);
-    const scale = rear ? (missile ? Math.hypot(b.x - mouth.x, b.y - mouth.y) : dist) / (heldLength || 1) : 0;
+    const aim = rear ? Math.atan2(mouth.y - rear.y, Math.abs(mouth.x - rear.x)) : 0;
     const droneHit = s.kind === 'drone' && s.hit && !s.atCity && t >= s.launch + s.flight;
     if (single || rear || droneHit) underLabels(a, b);
     // In water they are gone at once, and among the roofs of a town nearly so.
@@ -466,7 +466,8 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
     for (let j = 0; j < n; j++) {
       // The first shaft reaches the body at the planned hit. Scatter only the later landings.
       const lj = s.launch + (missile ? THROW_RELEASE : aimed ? aimed.release + j * aimed.interval : n > 1 ? j * (volley?.gap ?? 26) + rnd(s.seed, j + 10) * 40 : 0);
-      const landAt = single ? s.launch + s.flight : aimed ? s.launch + s.flight + j * aimed.interval + (j ? (rnd(s.seed, j + 11) - 0.5) * 12 : 0) : undefined;
+      // The lead shaft hits on cue. The rest arrive from 20 ms before to 52 ms after.
+      const landAt = single || aimed ? s.launch + s.flight + (j ? 72 * (j - 1) / (n - 2) - 20 : 0) : undefined;
       const fj = landAt == null ? s.flight * (n > 1 ? 0.94 + rnd(s.seed, j + 11) * 0.12 : 1) : landAt - lj, k = (t - lj) / fj;
       if (k < 0) continue;
       // Each missile leaves from across the shooter's figure (or along the wall) and lands across the target hex.
@@ -486,24 +487,26 @@ export function drawTableFx(ctx: CanvasRenderingContext2D, plan: CombatPlan, t: 
         y: a.y + (b.y - a.y) * q + from.y * (1 - q) + to.y * q + (unitA.y + (unitB.y - unitA.y) * q) * z,
       });
       const high = (q: number) => z0 + (stop - z0) * q + 4 * tall * q * (1 - q);
-      // From one weapon a volley opens out on its way, so that it isn't a string of beads.
-      const path = (q: number) => {
-        if (rear) {
-          // Follow the held aim for the first frame, then bend towards the same mark.
-          // The curve starts level with the shaft and reaches full spread two thirds of the way along.
-          const u = Math.max(0, (q - 0.08) / 0.92), bend = u * u, lift = 6.75 * bend * (1 - u);
-          // Let the first shaft pass high on either heading. A low arc can cross the shield a frame early.
-          const spread = sx < 0 ? -bow : bow;
-          const along = scale * (q - bend - lift / 10), at = ground(1, stop, upA, upB);
-          return {
-            x: mouth.x + (mouth.x - rear.x) * along + (at.x - mouth.x) * bend + (upB.x * tall - sy * spread) * lift,
-            y: mouth.y + (mouth.y - rear.y) * along + (at.y - mouth.y) * bend + (upB.y * tall + sx * spread) * lift,
-          };
+      const end = ground(1, 0, upA, upB);
+      // One parabola from the hand. Fan the shafts by up to 3.4 degrees either way.
+      // Slide a stray landing to the nearest point on that line. Keep direct hits fixed.
+      const hit = (rear || single) && ground(1, stop, upA, upB);
+      let drop = -4 * tall * upB.y;
+      if (rear && hit) {
+        if (volley && !body && !s.atCity) {
+          const slope = Math.sign(hit.x - mouth.x) * Math.tan(aim - 0.06);
+          const low = Math.max(0, slope * (hit.x - mouth.x) - (hit.y - mouth.y)) / (1 + slope * slope);
+          end.x = hit.x -= slope * low;
+          end.y = hit.y += low;
         }
+        const fan = n > 1 ? 0.06 * (2 * j / (n - 1) - 1) : 0;
+        drop = Math.max(0, hit.y - mouth.y - Math.abs(hit.x - mouth.x) * Math.tan(aim + fan));
+      }
+      const path = (q: number) => {
+        if (hit) return { x: mouth.x + (hit.x - mouth.x) * q, y: mouth.y + (hit.y - mouth.y) * q - drop * q * (1 - q) };
         const p = ground(q, high(q), upA, upB), out = bow * 4 * q * (1 - q);
         return { x: p.x + slip.x * (1 - q) - sy * out, y: p.y + slip.y * (1 - q) + sx * out };
       };
-      const end = ground(1, 0, upA, upB);
       if (single && t >= s.launch + s.flight) {
         // Keep only the upper puff of the old hit, at the end of the flight.
         const at = path(1);

@@ -89,8 +89,8 @@ const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** Germany's Panzer has a longer barrel than the common Tank. */
 const PANZER_SHOT = from(24.4, 0, 14.4);
 // Row 23 is the last pose with the stone in the cradle or the javelin in hand.
-// Keep the sling's release direction and both ends of the Peltast's 34-unit shaft.
-const SLING: ShotStart = { ...from(10.75, 18.52, 42.53), rear: from(0.75, 18.52, 41.93), missile: 'sling' };
+// The sling has no shaft to align. Keep both ends of the Peltast's 34-unit shaft.
+const SLING: ShotStart = { ...from(10.75, 18.52, 42.53), missile: 'sling' };
 const JAVELIN: ShotStart = { ...from(29.62, 3.63, 44.75), rear: from(-3.88, 3.62, 38.93), missile: 'javelin' };
 // Only the near view projects both ends of a held shaft. The point rests at the hand or rail.
 const AIM: Partial<Record<string, ShotStart>> = {

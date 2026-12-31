@@ -215,7 +215,7 @@ it('adds nobody from a fight of another turn', () => {
 
 it('holds the crossbow rail through the volley and finishes the one second strike on time', () => {
   const f = frame(plan(), 0);
-  for (const [ms, fraction] of [[0, 0.35], [1000 / 60, 22 / 60], [150, 0.39], [400, 0.695], [649, 0.99878]] as const) {
+  for (const [ms, fraction] of [[0, 0.35], [1000 / 60, 22 / 60], [117, 22 / 60], [200, 22 / 60], [400, 0.64815], [649, 0.99859]] as const) {
     const row = one(f.at(ms), 3)!;
     expect(row.clip).toBe(STRIKE);
     expect(row.progress).toBeCloseTo(fraction, 5);

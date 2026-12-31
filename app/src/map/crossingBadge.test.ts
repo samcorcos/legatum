@@ -96,9 +96,9 @@ it.each([
 });
 
 /** Where a shot starts: how far ahead of the piece, how high, whether by the arrow's feathers, and how far to the right. */
-const USUAL = [14, RIDER * 0.6, false, 0], DECK = [14, SHIP * 0.6, false, 0], KESHIG = [15, 38.5, true, -3];
+const ARCHER = [15.1, 34.8, false, 0.4], USUAL = [14, RIDER * 0.6, false, 0], DECK = [14, SHIP * 0.6, false, 0], KESHIG = [15, 38.5, true, -3];
 it.each([
-  ['Plains', 'Coast', 'Archer', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, USUAL],
+  ['Plains', 'Coast', 'Archer', 'Rome', true, ARCHER, DECK], ['Coast', 'Plains', 'Archer', 'Rome', true, DECK, ARCHER],
   ['Plains', 'Coast', 'Cataphract', 'Rome', true, USUAL, DECK], ['Coast', 'Plains', 'Cataphract', 'Rome', true, DECK, USUAL],
   ['Plains', 'Coast', 'Cataphract', 'Mongols', true, KESHIG, DECK], ['Coast', 'Plains', 'Cataphract', 'Mongols', true, DECK, KESHIG],
   // Not met yet, he shows as a plain Cataphract and shoots as one.
@@ -107,7 +107,9 @@ it.each([
   const shares = [0, 0.25, 0.49, 0.51, 0.75, 1];
   crossing(from, to, faction, met, shares, kind).forEach(({ muzzle, start }, k) => {
     const share = shares[k]!, [reach, high, tail, side] = (share < 0.5 ? before : after) as [number, number, boolean, number], want = start(reach, high, side);
-    expect(muzzle, `${share}`).toEqual({ x: expect.closeTo(want.x, 4), y: expect.closeTo(want.y, 4), tail });
+    const rear = (share < 0.5 ? before : after) === ARCHER ? start(-0.5, 34.3, 1.82) : undefined;
+    expect(muzzle, `${share}`).toEqual({ x: expect.closeTo(want.x, 4), y: expect.closeTo(want.y, 4), tail,
+      rear: rear && { x: expect.closeTo(rear.x, 4), y: expect.closeTo(rear.y, 4) } });
   });
 });
 
@@ -138,14 +140,14 @@ it('shoots from the weapon of one who falls later in the turn, and of no one thi
     draw(paper(), input);
     if (!vi.mocked(drawTableFx).mock.calls.length) return null;
     const muzzle = vi.mocked(drawTableFx).mock.calls[0]![3].muzzle!(shot), spot = (reach: number, side: number, high: number) => worldToScreen(cam, W, H, at.x + reach, at.y + side, high);
-    return { muzzle, bow: spot(-1, 2, 27), plain: spot(14, 0, RIDER * 0.6) };
+    return { muzzle, bow: spot(-1, 2, 27), plain: spot(15.1, 0.4, 34.8), rear: spot(-0.5, 1.82, 34.3) };
   };
   const seen = shoot(true)!;
   expect(seen.muzzle).toEqual({ x: expect.closeTo(seen.bow.x, 4), y: expect.closeTo(seen.bow.y, 4), tail: true });
   expect(shoot(false)!.muzzle).toBeNull();
   // Not met yet, he shoots as a plain Archer.
   const stranger = shoot(true, false)!;
-  expect(stranger.muzzle).toEqual({ x: expect.closeTo(stranger.plain.x, 4), y: expect.closeTo(stranger.plain.y, 4), tail: false });
+  expect(stranger.muzzle).toEqual({ x: expect.closeTo(stranger.plain.x, 4), y: expect.closeTo(stranger.plain.y, 4), tail: false, rear: stranger.rear });
   // Nothing is drawn of a fight of another seat or turn.
   expect(shoot(true, true, { seat: 1 })).toBeNull();
   expect(shoot(true, true, { turn: 4 })).toBeNull();
