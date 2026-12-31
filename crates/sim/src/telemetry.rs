@@ -1644,7 +1644,7 @@ struct MissionHistory {
 pub struct GameTelemetry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missions: Option<MissionGame>,
-    /// VP race observations (leaders, lead changes, decadence, era objectives).
+    /// VP race observations (leaders, lead changes, era objectives).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub vp_race: Option<crate::vp_race::VpRaceTelemetry>,
     /// None on legacy reports; all initial seats are present in newly observed games.

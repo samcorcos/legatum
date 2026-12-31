@@ -65,38 +65,3 @@ export async function stageHold(page: Page, { mine = false }: { mine?: boolean }
   }, mine);
   await expect(page.locator('.vhc-hold').first()).toBeVisible();
 }
-
-/**
- * Stage decadence on your first city (render only), the way the core reports it: the city's tiles and
- * citizens give some yields, and each cut of Production, Gold and Science is its own source line
- * ("Decadence −11% of Production: sloth"). Food has no line: decadence adds a positive "growth" part to the
- * growth threshold breakdown instead. `percent` comes from the staged view.
- */
-export async function stageCityDecadence(page: Page, percent: number) {
-  await page.evaluate((pct) => {
-    const store = (window as unknown as GameWindow).legatum, s = store.getState();
-    const v = structuredClone(s.views![s.seat]);
-    v.rule_experiments = { ...v.rule_experiments, decadence_slope: 45 };
-    const me = v.players.find((p) => p.id === v.me)!;
-    me.decadence_percent = pct;
-    me.lead_percent = Math.round(pct * 100 / 45);
-    const city = v.cities.find((c) => c.owner === v.me && c.detail)!;
-    city.population = Math.max(city.population, 3);
-    const base = { food: 14, production: 13, gold: 11, science: 9 };
-    const share = (n: number) => Math.floor((Math.max(n, 0) * pct + 50) / 100);
-    const cut = { production: share(base.production), gold: share(base.gold), science: share(base.science) };
-    const line = (label: string, key: 'production' | 'gold' | 'science') => ({ label: `Decadence −${pct}% ${label}`, yields: { food: 0, production: 0, gold: 0, science: 0, [key]: -cut[key] } });
-    const y = city.detail!.yields;
-    y.sources = [
-      { label: 'Tiles worked', yields: { food: 9, production: 8, gold: 5, science: 3 } },
-      { label: 'Citizens', yields: { food: 5, production: 5, gold: 6, science: 6 } },
-      line('of Production: sloth', 'production'),
-      line('of Gold: luxury', 'gold'), line('of Science: complacency', 'science'),
-    ];
-    y.total = { food: base.food, production: base.production - cut.production, gold: base.gold - cut.gold, science: base.science - cut.science };
-    const d = city.detail!, threshold = d.growth_threshold;
-    d.growth_breakdown = { total: Math.round((threshold * 100) / (100 - pct)), parts: [['Growth threshold', threshold], [`Decadence −${pct}% growth: smaller families`, Math.round((threshold * 100) / (100 - pct)) - threshold]] };
-    d.growth_threshold = d.growth_breakdown.total;
-    store.setState({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
-  }, percent);
-}

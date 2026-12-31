@@ -29,9 +29,12 @@
 | 200 (180–245) | 10 | 56 | 1 of 5 | 34% | +5% | 23%, 6% |
 
 - Overall cost rises little because most technologies an empire can research next are ones nobody else has. The empire that is behind loses most: a technology others already have costs it about 15% to 22% more than before.
-- So the help for empires that are behind, which the maintainer wants to keep (#4762), is now about a third of what it was. If playtests show them falling too far back, the proposed fix is 20% for each joined empire instead of 10%, with the same 50% limit. It is not built.
 - Around turn 100 the saved positions show no change, but most were saved under an older technology tree and offer only one technology each. The last column doesn't depend on that.
 - Only roads join two empires. Goods don't cross water, so an empire alone on an island gets no discount. The first roads need Engineering, or the Mongols' Yam Relay Station. The earliest seen was on turn 74.
 - War and armies on the road matter more than missing roads. With no War and no armies on the map, all but 4% to 6% of empires would be joined to somebody by turns 150 and 200.
+
+**Help for empires that are behind gets smaller.** The same day the maintainer named cheaper technology as the fair way to help them: it "raises the floor" and doesn't slow the leader ([decision](31-help-those-behind-never-penalize-the-leader.md)). This change keeps that help but makes it smaller. The discount on technologies another empire already has falls from about 22% to 7% near turn 150, and from 13% to nothing near turn 50, before roads exist.
+
+**Open for the maintainer:** 20% for each joined empire instead of 10%, with the same 50% limit. That would give back part of the help and still need a road. It is not built.
 
 **Not changed:** the discount's size, and how AI empires build roads or make Peace. They read the new prices but don't yet value a road or a Peace for the technologies it would bring.

@@ -3629,13 +3629,13 @@ mod tests {
     }
 
     /// Blocker 2 (R7): A Phase 1 conscript purchase drops `home` from pop 2 to pop 1, raising
-    /// its growth threshold from `data::growth_threshold(2) = 46` to `FIRST_GROWTH = 65` (scaled
-    /// by decadence). With founding rings only, both cities at pop 2 building Settlers at 107/108,
+    /// its growth threshold from `data::growth_threshold(2) = 46` to `FIRST_GROWTH = 65`.
+    /// With founding rings only, both cities at pop 2 building Settlers at 107/108,
     /// and `dest` razing: buying a Spearman at `home` with 31–49 Food leaves `home` at pop 1
     /// (`food_stored + 15 < 65`), so `home` banks its Settler and `dest` finishes at 108, razes,
     /// and destroys the incoming Fighter. Reusing the pre-purchase threshold (46) falsely regrew
-    /// `home` at 31–45 Food. Omitting the purchase, reaching 50 Food (65 total), or testing
-    /// decadence scaling (20% raises 65 to 81, so 50 burns and 66 survives) all match core.
+    /// `home` at 31–45 Food. Omitting the purchase or reaching 50 Food (65 total)
+    /// matches core.
     #[test]
     fn rebase_options_accounts_for_post_purchase_growth_threshold() {
         use crate::tests::{city, game_with, hex};
@@ -3653,61 +3653,41 @@ mod tests {
         };
         let p0 = PlayerId(0);
 
-        for (label, home_food, buy_home_spearman, decadence_pct, expect_available) in [
+        for (label, home_food, buy_home_spearman, expect_available) in [
             (
                 "30 Food + home Spearman (30 + 15 = 45 < 65) -> home stays pop 1 -> dest burns",
                 30,
                 true,
-                0,
                 false,
             ),
             (
                 "31 Food + home Spearman (31 + 15 = 46 < 65) -> home stays pop 1 -> dest burns",
                 31,
                 true,
-                0,
                 false,
             ),
             (
                 "45 Food + home Spearman (45 + 15 = 60 < 65) -> home stays pop 1 -> dest burns",
                 45,
                 true,
-                0,
                 false,
             ),
             (
                 "Boundary: 49 Food + home Spearman (49 + 15 = 64 < 65) -> home stays pop 1 -> dest burns",
                 49,
                 true,
-                0,
                 false,
             ),
             (
                 "Boundary: 50 Food + home Spearman (50 + 15 = 65 == 65) -> home regrows -> dest price rises -> safe",
                 50,
                 true,
-                0,
                 true,
             ),
             (
                 "Control: 31 Food, omit home Spearman -> home stays pop 2 and finishes Settler -> safe",
                 31,
                 false,
-                0,
-                true,
-            ),
-            (
-                "Decadence 20%: 50 Food + home Spearman (65 < 81) -> home stays pop 1 -> dest burns",
-                50,
-                true,
-                20,
-                false,
-            ),
-            (
-                "Decadence 20% boundary: 66 Food + home Spearman (66 + 15 = 81 >= 81) -> home regrows -> safe",
-                66,
-                true,
-                20,
                 true,
             ),
         ] {
@@ -3720,10 +3700,6 @@ mod tests {
                 s.player_mut(p0).techs.insert(t.id);
             }
             s.player_mut(p0).gold = 5000;
-            if decadence_pct > 0 {
-                s.setup.rule_experiments.decadence_slope = Some(100);
-                s.player_mut(p0).decadence_percent = decadence_pct;
-            }
             let _enemy_cap = city(&mut s, 1, hex(10, 8));
             let home = city(&mut s, 0, hex(2, 2));
             let dest = city(&mut s, 1, hex(8, 2));
@@ -6169,8 +6145,7 @@ mod tests {
                 Some(settler),
                 None,
             );
-            let earlier_thresh =
-                legatum_core::economy::growth_threshold(&s, &s.cities[&earlier]).total;
+            let earlier_thresh = legatum_core::economy::growth_threshold(&s.cities[&earlier]).total;
             let earlier_local_net = earlier_local_y.food - legatum_core::data::FOOD_PER_POP;
             {
                 let e = s.cities.get_mut(&earlier).unwrap();
@@ -6447,8 +6422,7 @@ mod tests {
                 Some(settler),
                 None,
             );
-            let earlier_thresh =
-                legatum_core::economy::growth_threshold(&s, &s.cities[&earlier]).total;
+            let earlier_thresh = legatum_core::economy::growth_threshold(&s.cities[&earlier]).total;
             let earlier_local_net = earlier_local_y.food - legatum_core::data::FOOD_PER_POP;
             {
                 let e = s.cities.get_mut(&earlier).unwrap();

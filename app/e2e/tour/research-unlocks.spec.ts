@@ -45,6 +45,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await inspectTech(page, 'Writing');
     await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).toContainText('Library');
     await expect(research.locator('.tree-inspector[data-tech="Writing"] .benefit-ledger')).not.toContainText(/salvage/i);
+    // Others know it, but no road joins them: no discount, and only how many know it.
+    await expect(research.getByTestId('tree-discount')).toHaveText('2 other empires know it. An open trade road to one would make this cheaper.');
     await shot(page, size, '60-research-byzantium');
 
     // The Mongols never raise Walls (rules 57): Masonry's card lists only its Quarry bonus for them.

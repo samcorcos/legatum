@@ -402,9 +402,8 @@ fn swiss_tolls_off_removes_the_gold_per_two_population() {
 fn swiss_interest_off_pays_no_interest() {
     let mut s = state_of(Faction::Switzerland, None);
     s.player_mut(P0).gold = 1_234;
-    assert_eq!(economy::swiss_interest_gross(&s, P0), 12);
+    assert_eq!(economy::swiss_interest(&s, P0), 12);
     s.setup.rule_experiments = off(FactionRule::SwissInterest);
-    assert_eq!(economy::swiss_interest_gross(&s, P0), 0);
     assert_eq!(economy::swiss_interest(&s, P0), 0);
 }
 

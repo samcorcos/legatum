@@ -10,7 +10,6 @@ import type {
   PlayerView,
   ProductionItem,
   Resource,
-  RuleSwitches,
   TechId,
   Terrain,
   UnitClass,
@@ -477,37 +476,6 @@ export const TECH_NAME: Record<TechId, string> = Object.fromEntries(ALL_TECHS.ma
 
 
 /** The army-strength rule in plain words. One wording on every surface. */
-
-/** Decadence is proportional to the lead: `L * c / 100` percent, `c` being the slope. The only place the app mirrors the core's default (`DEFAULT_DECADENCE_SLOPE`); the view's `rule_experiments` overrides it. */
-export const DEFAULT_DECADENCE_SLOPE = 0;
-/** The optional decadence setting of a game. */
-export interface DecadenceRules { decadenceSlope: number }
-
-export function decadenceRules(r?: RuleSwitches): DecadenceRules {
-  return { decadenceSlope: r?.decadence_slope ?? DEFAULT_DECADENCE_SLOPE };
-}
-
-/**
- * Decadence, in percent of every income, for a lead over the average empire: `L * c / 100` to the nearest percent, in
- * proportion to the lead, with no maximum. Mirrors `RuleExperiments::decadence_percent` exactly (integer maths).
- */
-export function decadencePercent(lead: number, rules: DecadenceRules = { decadenceSlope: DEFAULT_DECADENCE_SLOPE }): number {
-  if (lead <= 0) return 0;
-  return Math.floor((lead * rules.decadenceSlope + 50) / 100);
-}
-
-/** The decadence rate in words, for tooltips and the Guide: computed from the same function as the numbers. */
-export function decadenceCurveText(rules?: DecadenceRules): string {
-  const at = [30, 60, 100, 200].map((l) => `${l}% ahead cuts ${decadencePercent(l, rules)}%`);
-  const examples = `For example, ${at.slice(0, -1).join(', ')} and ${at[at.length - 1]}.`;
-  return `The cut grows in proportion to your lead, with no maximum. ${examples}`;
-}
-
-/** What decadence does not do to Food, one wording (it slows growth instead): nothing is taken, so no city starves. */
-export const DECADENCE_FOOD_RULE = 'Food itself is never cut, so no city starves.';
-
-/** Power in plain words, one wording on every surface. */
-export const POWER_RULE = `Power is an empire's total yields (Food, Production, Gold and Science) per turn, averaged over the last ${RULES.decadence.powerWindowTurns} turns, so a conquest raises it gradually. The average empire's Power is the mean of everyone still alive, you included. Decadence compares you with it.`;
 
 /** The era rule in plain words, one wording on every surface. */
 
