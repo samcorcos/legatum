@@ -266,7 +266,8 @@ test.describe('lobby AI difficulty and training migration', () => {
 
   async function expectPlayerLevels(page: Page) {
     await expect(level(page).getByRole('radio')).toHaveText([/^Very Easy/, /^Easy/, /^Normal/]);
-    await expect(page.getByTestId('ai-level-note')).toHaveCount(0);
+    // What the chosen level does shows without hovering.
+    await expect(page.getByTestId('ai-level-note')).toHaveText('The full AI. It plays by the same rules as you.');
     await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
     await expect(level(page).getByRole('radio', { name: /Training/ })).toHaveCount(0);
   }

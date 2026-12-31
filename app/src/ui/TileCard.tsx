@@ -6,9 +6,9 @@ import { shelterNotice } from '../path';
 import { bountyUnit, freedLine } from '../foreignCity';
 import { distance, hexEq, tileIndex } from '../hex';
 import { occupiedCityAt } from '../map/occupied';
-import { easierNote, handicapLoss } from '../map/unitEra';
+import { handicapLevel, unitStrength } from '../map/unitEra';
 import { isCalmRouteNote } from '../path';
-import { declaredWarTeams, empireIfMet, empireOfPlayer, factionIfMet, hideUnmetLandmarks, placeName, unmetPlayer, withDeclaredWars } from '../empires';
+import { declaredWarTeams, empireIfMet, empireOfPlayer, factionIfMet, hideUnmetLandmarks, placeName, unmetPlayer, unmetSeats, withDeclaredWars } from '../empires';
 import { upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
@@ -318,17 +318,21 @@ export function TileCard({ view: seen, hex, anchor, routeWarning, blockedReason,
       {units.map((u) => (
         <div className="tilecard-row tilecard-unit" key={u.id}>
           {(() => {
-            // A teammate or an ally can show you a unit whose empire you have not met.
-            const player = unmetPlayer(view, u.owner) ? undefined : view.players.find((p) => p.id === u.owner);
+            // A teammate or an ally can show you a unit whose empire you have not met. The end of the game names everyone, as on the map.
+            const unmet = unmetSeats(view).has(u.owner);
+            const player = unmet ? undefined : view.players.find((p) => p.id === u.owner);
             const unit = itemName({ kind: 'Unit', unit: u.kind }, player?.faction);
             const name = isBarbarian(u.owner) ? `Barbarian ${unit}` : u.owner === reader.me ? `Your ${unit}` : ownedName(player ? FACTION_ADJECTIVE[player.faction as Faction] : 'Rival', unit);
             // The unit's own badge only when its empire differs from the tile owner's (that row has it already).
             // An empire you have not met gets one only for a War you have queued on it.
             const team = view.players.find((p) => p.id === u.owner)?.team;
             const relation = team !== undefined && u.owner !== view.me && (player || declaredTeams.includes(team)) ? relationBadgeOf(u.owner, team) : null;
+            // The forecast's own number for this unit defending. Terrain and resting have their own lines on this card. An empire you
+            // have not met counts as fielding the ordinary unit, as on the map's strength marks: its people's own numbers would say who it is.
+            const strength = u.military ? unitStrength(u, player?.faction, 'defend').total : u.strength;
             return <>{(player || isBarbarian(u.owner)) && <span className="swatch" style={{ background: playerColor(u.owner) }} />}
               {player ? <FactionSeal faction={player.faction} size={14} color={playerInk(u.owner)} /> : isBarbarian(u.owner) && <Icon name="ui-cross" size={14} color={faction === 'Celts' ? 'currentColor' : BARBARIAN_INK.blood} />}
-              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && team !== owner?.team && <> · <RelationBadge kind={relation.kind} text={relation.text} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {u.strength - handicapLoss(u, u.strength)}{handicapLoss(u, u.strength) ? ` (${easierNote(u)})` : ''}</>;
+              {' '}{u.military && <RankMark level={u.level ?? 0} faction={player?.faction} compact />}{u.name && !unmet ? <><b data-testid="tilecard-unit-name">{u.name}</b> · {name}</> : name}{relation && team !== owner?.team && <> · <RelationBadge kind={relation.kind} text={relation.text} quiet /></>}{u.military && ` · ${eraName(unitEraTier(u.kind as UnitKind))}\u00a0era`} · {u.hp} health · strength {strength}{u.military && u.handicap ? ` (${handicapLevel(u)})` : ''}</>;
           })()}
           {occupationTileLine(view, u) && <div data-testid="tile-lock"><Icon name="mark-lock" size={12} className="ui-mark" /> {occupationTileLine(view, u)}</div>}
           {u.fortify > 0 && ` · resting defence +${u.fortify}`}

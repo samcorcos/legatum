@@ -50,6 +50,8 @@ pub enum PursuitOutcome {
     /// The target stayed out of this turn's reach: the attacker moved toward it and the order
     /// ended. Attacking needs a new order next turn.
     OutOfReach,
+    /// A mounted attacker kept after a target that left its team's sight, but didn't catch it.
+    ChasedOutOfSight,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -774,13 +776,17 @@ pub enum Event {
         era: u8,
         first: PlayerId,
     },
-    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. Own team only.
+    /// Mission trees (`missions`): an empire began a mission in `city`, called `name`. `asks` is
+    /// the rival it wants a payment from in a Peace, and the resource a turn, or 100 Gold. Own team
+    /// only, and the team of that rival, which learns the city only if it knows it.
     MissionBegun {
         player: PlayerId,
         chapter: u8,
         route: u8,
         city: CityId,
         name: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        asks: Option<(PlayerId, Option<crate::concessions::Term>)>,
     },
     /// A mission was completed in `city`, or (`again`) a finished one scores once more. Public.
     MissionCompleted {
@@ -796,8 +802,9 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         prize: Option<crate::missions::Prize>,
     },
-    /// A mission names a rival city to take: `city` of `owner`, in place of `old`. Without a city
-    /// there is none to name now. Told to the empire's team and to the named owner's.
+    /// A mission begun names a rival city to take: `city` of `owner`. Without a city it no longer
+    /// names `old`, and enough others are left. Told to the empire's team, and the first kind to the
+    /// named owner's.
     MissionTarget {
         player: PlayerId,
         chapter: u8,
@@ -811,6 +818,24 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         old: Option<String>,
         why: crate::missions::Retarget,
+    },
+    /// A mission ended by itself because it can't be done any more: the cities it named that `lost`
+    /// lists left too few, or `payer` can never pay it. Told to the empire's own team.
+    MissionCancelled {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lost: Vec<(String, crate::missions::Retarget)>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        payer: Option<(PlayerId, crate::missions::Retarget)>,
+    },
+    /// No known route leads an army to the cities a mission names any more. It goes on. Told to the
+    /// empire's own team, once each time the way closes.
+    MissionCutOff {
+        player: PlayerId,
+        chapter: u8,
+        route: u8,
     },
     /// The city `name` of a mission was lost: with `vp` 0 the unfinished work ends (own team
     /// only); otherwise its VP is gone until the city is retaken (public).

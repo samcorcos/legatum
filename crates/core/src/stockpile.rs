@@ -666,6 +666,15 @@ fn recipe_parts(
     }
 }
 
+/// What one run of the works that make `kind` uses; nothing for a raw material.
+pub(crate) fn made_from(player: &Player, kind: SupplyKind) -> Vec<SupplyKind> {
+    if kind.as_manufactured().is_none() {
+        return Vec::new();
+    }
+    let inputs = recipe(player, kind).inputs.into_iter();
+    inputs.map(|(input, _)| input).collect()
+}
+
 /// Runs `good` can be made this turn by the works that stand.
 fn runs(state: &GameState, p: PlayerId, good: SupplyKind) -> i32 {
     let count = |works: &dyn Fn(&City) -> bool| state.cities_of(p).filter(|c| works(c)).count();

@@ -14,10 +14,11 @@ export function aiLevel(player: Pick<PlayerPublic, 'is_human' | 'difficulty' | '
  */
 export function shownAiLevel(
   player: Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search'>,
-  players: readonly Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search'>[],
+  players: readonly Pick<PlayerPublic, 'is_human' | 'difficulty' | 'search' | 'unmet'>[],
 ): string | null {
   const level = aiLevel(player);
   if (level === null) return null;
-  const levels = new Set(players.map(aiLevel).filter((l): l is string => l !== null));
+  // An online guest is not told the level of an empire it has not met.
+  const levels = new Set(players.filter((p) => !p.unmet).map(aiLevel).filter((l): l is string => l !== null));
   return levels.size > 1 ? level : null;
 }

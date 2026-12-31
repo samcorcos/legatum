@@ -2420,6 +2420,37 @@ pub fn plural_unit(name: &str) -> String {
     }
 }
 
+/// The people whose colour each empire wears, by player id (`colorFactions` in `app/src/theme.ts`): its own, or for a
+/// people another empire already plays, the next one nobody plays. The order is that of `FACTION_PALETTE` there.
+pub fn colors_worn(factions: &[Faction]) -> Vec<Faction> {
+    use Faction::*;
+    const PALETTE: [Faction; 13] = [
+        Sparta,
+        Athens,
+        Byzantium,
+        Celts,
+        Mongols,
+        India,
+        Aztecs,
+        Germany,
+        Switzerland,
+        Egypt,
+        Rome,
+        Russia,
+        Inca,
+    ];
+    let mut free = PALETTE.iter().filter(|f| !factions.contains(f));
+    (factions.iter().enumerate())
+        .map(|(i, f)| {
+            if factions[..i].contains(f) {
+                *free.next().unwrap_or(f)
+            } else {
+                *f
+            }
+        })
+        .collect()
+}
+
 /// Player-facing names; enum variants and serialized IDs remain stable.
 pub fn faction_name(faction: Faction) -> &'static str {
     match faction {

@@ -213,9 +213,14 @@ pub(crate) fn tech_unlocks_for(
                 ProductionItem::Building { building } => Some(building),
                 _ => None,
             };
-            // Decision views only read `unlock.cities` for Forge and Factory's Production gain
-            // (`legatum_ai::production`); skip per-city projections for all other items.
-            if full || matches!(installed, Some(BuildingKind::Forge | BuildingKind::Factory)) {
+            // Decision views only read `unlock.cities` for what a Forge, a Factory and India's
+            // Revenue Office add (`legatum_ai::production`); skip the rest.
+            let read_by_ai = match installed {
+                Some(BuildingKind::Forge | BuildingKind::Factory) => true,
+                Some(BuildingKind::Market) => p.faction == Faction::India,
+                _ => false,
+            };
+            if full || read_by_ai {
                 unlock.cities = bases
                     .iter_mut()
                     .map(|base| {
