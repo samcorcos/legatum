@@ -1246,36 +1246,13 @@ fn check_move(
 
 /// Start of resolution: full moves for everyone, nobody has acted yet.
 pub fn reset_turn(state: &mut GameState) {
-    let railways: Vec<bool> = state
-        .players
-        .iter()
-        .map(|p| p.techs.contains(&TechId::Railways))
-        .collect();
     let rules = state.setup.rule_experiments;
     for u in state.units.values_mut() {
         // Barbarians (a reserved owner outside `players`) use the neutral India stats.
-        let faction = state
-            .players
-            .get(u.owner.0 as usize)
-            .map_or(Faction::India, |p| p.faction);
-        // A unit that starts its turn on a road gets extra moves (+2 with Railways, else +1);
-        // Tactical simulations also use Ocean for blocked tiles. Only the Colonies
-        // beta treats deep water as an embarked start.
-        let bonus = if state.map.is_road(u.pos) {
-            if railways.get(u.owner.0 as usize).copied().unwrap_or(false) {
-                data::RAILWAY_MOVES
-            } else {
-                data::ROAD_MOVES
-            }
-        } else if state
-            .map
-            .get(u.pos)
-            .is_some_and(|t| rules.embarked_on(t.terrain))
-        {
-            data::COAST_MOVES
-        } else {
-            0
-        };
+        let owner = state.players.get(u.owner.0 as usize);
+        let faction = owner.map_or(Faction::India, |p| p.faction);
+        let railways = owner.is_some_and(|p| p.techs.contains(&TechId::Railways));
+        let bonus = state.map.turn_start_bonus(u.pos, &rules, railways);
         u.moves_left = rules.unit_moves_made_by(faction, faction, u.kind)
             + bonus
             + super::promotion::movement_bonus(&u.promotions);

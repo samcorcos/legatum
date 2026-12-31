@@ -3,14 +3,11 @@
 //! `routeAroundFriends`) on top of the core's `path::find_path_by_step`, `path::crossing_end`
 //! and `PlayerView::unit_step_cost_from`.
 //!
-//! The core's own `path::route_around_friends` is the resolver's costing. The client keeps its
-//! own copy of the friend logic because the preview prices a turn start the way
-//! `rules::units::reset_turn` pays it: a road gives `RAILWAY_MOVES` once the mover's empire knows
-//! Railways, and a hop that starts on a road may use the road's extra move. The core search gives
-//! +1 for a road or Coast start and no road bonus to a hop.
+//! The preview uses the mover's known road bonus and the same crossing budget as resolution.
+//! Unlike the resolver it sees only the viewer's tiles and submitted orders.
 
 use crate::rel::{BorderSteps, neutral_tiles};
-use legatum_core::data::{COAST_MOVES, RAILWAY_MOVES, ROAD_MOVES};
+use legatum_core::data::turn_start_bonus;
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{Hex, TechId, Terrain};
 use serde::Serialize;
@@ -141,29 +138,15 @@ impl<'a> TurnStart<'a> {
         self.coast
     }
 
-    /// The extra moves the mover surely gets for starting a turn on a road: 1, 2 with Railways.
-    fn road_bonus(&self) -> i32 {
-        if self.railways == Some(true) {
-            RAILWAY_MOVES
-        } else {
-            ROAD_MOVES
-        }
-    }
-
-    /// TS `standingBonus`: road first, then Coast. Only an embarked unit stands on Coast, so that
-    /// needs no tech check.
+    /// TS `standingBonus`: count Railways only when known for this mover.
     pub fn bonus(&self, at: Hex) -> i32 {
-        if self.road(at) {
-            self.road_bonus()
-        } else if self
-            .view
-            .tile(at)
-            .is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean)))
-        {
-            COAST_MOVES
-        } else {
-            0
-        }
+        turn_start_bonus(
+            self.road(at),
+            self.view
+                .tile(at)
+                .is_some_and(|t| matches!(t.terrain, Some(Terrain::Coast | Terrain::Ocean))),
+            self.railways == Some(true),
+        )
     }
 }
 
