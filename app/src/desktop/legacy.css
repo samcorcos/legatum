@@ -11,13 +11,16 @@
 
 /* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,
    with today's lens chooser as one label on its top edge. It never collapses and never moves aside for a panel. */
-:root:root .game.desk-game .minimap { left: 0; bottom: 0; width: 172px; height: 126px; z-index: 6; --minimap-max-w: 166px; --minimap-max-h: 96px;
+:root:root .game.desk-game .minimap { left: 0; bottom: 0; width: 172px; height: 126px; z-index: 6; --minimap-max-w: 166px; --minimap-max-h: 86px;
   border: 2px solid var(--ink); border-left: 0; border-bottom: 0; box-shadow: none; background: var(--panel-3); align-items: center; justify-content: flex-end; }
 .desk-game .minimap .minimap-toggle { display: none; }
-.desk-game .map-controls .whole-map { width: 62px; padding: 0 2px; justify-content: center; }
+.desk-game .map-controls { position: relative; box-sizing: border-box; width: 100%; gap: 2px; }
+.desk-game .map-controls .whole-map { width: 66px; padding: 0; justify-content: center; font-size: 10px; }
 .desk-game .map-controls .whole-map kbd { display: none; }
-.desk-game .table-controls { width: 98px; gap: 0; }
+.desk-game .table-controls { width: 96px; gap: 0; }
 .desk-game .table-controls button:not(.table-reset) { min-width: 24px; padding: 0; }
+/* No room for a second row here: Reset view stands on the map's corner. */
+.desk-game .table-controls .table-reset { position: absolute; right: 3px; bottom: 100%; background: var(--panel); }
 .desk-game .minimap .minimap-head { position: absolute; left: 0; top: 0; padding: 0; background: none; border: 0; }
 .desk-game .minimap .minimap-body { padding: 0 0 2px; max-width: 100%; overflow: hidden; }
 :root .game.desk-game .map-lenses { position: static; width: auto; }

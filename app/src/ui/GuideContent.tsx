@@ -524,7 +524,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
           <div><dt>Cities</dt><dd>Every city of yours with its population, Food, Production, Gold, Science, defence and what it is building. Tap a column heading to sort them; tap a city to go to it. Check cities to automate them together.</dd></div>
           <div><dt>Next decision and End turn</dt><dd>Next decision steps through what is left this turn: units and aircraft, then idle cities, then research, nearest first. End turn finishes the turn, or shows what is still waiting.</dd></div>
         </>}
-        {touch && <div><dt>Whole map button</dt><dd>Show all the land you have explored on one screen. Tap Go back to return to where you were.</dd></div>}
+        {touch && <div><dt>Whole map button (under the minimap)</dt><dd>Show all the land you have explored on one screen. Tap Go back to return to where you were.</dd></div>}
         {touch && <div><dt>AI vs AI observer</dt><dd>In setup, switch Seat 1 from You to AI to watch an AI-only match. The playback bar steps back, plays or pauses and steps forward. Switch between God view and any empire’s view from the bar. The advisor stays off because spectators give no orders.</dd></div>}
         {/* Keys and the mouse: nothing here applies to a touch screen. */}
         {!touch && <>

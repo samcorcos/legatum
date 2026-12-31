@@ -25,7 +25,7 @@ import { MapControls, TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
 import { Board, type Camera } from './view';
 import { exploredBounds } from './knownBounds';
-import { forgetWholeMap } from './wholeMap';
+import { forgetWholeMap, useWholeMap } from './wholeMap';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.defineProperty(navigator, 'gpu', { value: {} }); });
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
@@ -945,6 +945,24 @@ describe.each(['3d', '2d'])('the Whole map button on the %s map', (mode) => {
     const { zoom } = at();
     send(other.pos);
     expect(at().zoom).toBe(zoom);
+  });
+  it('forgets the place when the view becomes another player’s or another game’s', () => {
+    push();
+    expect(button().textContent).toContain('Go back');
+    const s = useGame.getState();
+    act(() => useGame.setState({ seat: 1, views: [s.views![0], { ...s.views![0], me: 1 }], orders: [[], []], errors: [[], []], ready: [false, false] }));
+    rest();
+    expect(button().textContent).toContain('Whole map');
+    expect(useWholeMap.getState()).toMatchObject({ home: null, zoom: null });
+  });
+  it('keeps the zoom of a wheel step that catches it on the way out', () => {
+    act(() => button().click());
+    now += 60; frame();
+    wheel({ x: W / 2, y: H / 2 }, -120);
+    rest();
+    const { zoom } = at();
+    send(other.pos);
+    expect(at().zoom).toBeCloseTo(zoom);
   });
 });
 

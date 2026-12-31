@@ -11,7 +11,7 @@ interface WholeMap {
   home: Place | null;
   /** The zoom they were playing at, for when the game itself moves the view next. */
   zoom: number | null;
-  /** From this zoom inward the player is close enough to play: halfway from the whole map to `zoom`. */
+  /** From this zoom inward the player is close enough to play: halfway from the whole map to `zoom`. Any zoom, where little land is known and the whole map is as close. */
   near: number;
 }
 const CLOSE_IN: WholeMap = { on: false, home: null, zoom: null, near: 0 };
@@ -26,7 +26,7 @@ export const leaveWholeMap = () => { if (useWholeMap.getState().zoom !== null) u
 /** The whole map comes up, at `fitted` zoom. A player who only looked round from there still goes back to the place they left first. */
 export function wholeMapShown(from: Place, fitted: number): void {
   const s = useWholeMap.getState(), zoom = s.zoom ?? from.zoom;
-  useWholeMap.setState({ on: true, home: s.home ?? from, zoom, near: Math.sqrt(fitted * zoom) });
+  useWholeMap.setState({ on: true, home: s.home ?? from, zoom, near: fitted < zoom ? Math.sqrt(fitted * zoom) : 0 });
 }
 
 /** The player moved the map by hand, to this zoom. Once they are close enough to play there, that is their place. */

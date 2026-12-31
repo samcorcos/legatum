@@ -618,6 +618,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // before captureStream can encode that cleared canvas as a black frame.
     if (canvas?.hasAttribute('data-map-recording')) paintNow.current?.();
     return () => {
+      // A place on another map, or in another player's view, is no place to go back to.
+      forgetWholeMap();
       clearPerspectiveTerrain();
       canvas?.removeAttribute('data-inspection');
       presented.current = null;
@@ -2134,12 +2136,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false, pinch = false) => {
-    movedByHand((cameraDriver.zoomTarget() ?? cam.current).zoom * factor);
     if (cam.current.table && !tableStill()) {
       const c = cam.current, seen = { ...startCamera(), table: visibleCamera().table ?? c.table }, now = frameAt.current, on = zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way : undefined;
       // It takes over from a glide or a held key where the player sees the view, and holds the ground they see under the pointer.
       if (!on) toStart();
       const goal = Math.max(effectiveMinZoom(), Math.min(effectiveMaxZoom(), (on?.goal ?? c.zoom) * factor));
+      movedByHand(goal);
       const way = on && Math.hypot(on.at.x - sx, on.at.y - sy) < 1 ? on : new Zooming(c.zoom, groundUnder(seen, size.current, { x: sx, y: sy }), { x: sx, y: sy }, now, on);
       way.toward(goal, pinch, seen.zoom);
       const target = { ...c, zoom: goal };
@@ -2149,6 +2151,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     const base = cameraDriver.zoomTarget() ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom(), effectiveMaxZoom());
+    movedByHand(target.zoom);
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
       cameraDriver.cancel();
       Object.assign(cam.current, target);

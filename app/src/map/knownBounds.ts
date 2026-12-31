@@ -11,7 +11,7 @@ import { worldBounds } from './render';
 export function exploredBounds(view: PlayerView, observer: boolean): WorldBounds {
   if (observer || view.finished) return worldBounds(view);
   const at = view.tiles.flatMap((tile, i) => tile.explored ? [{ x: centerX(i, view.width), y: centerY(i, view.width) }] : []);
-  if (!at.length) return worldBounds(view);
+  if (!at.length) at.push({ x: 0, y: 0 });
   const xs = at.map((p) => p.x), ys = at.map((p) => p.y), pad = 2 * HEX_SIZE;
   return { minX: Math.min(...xs) - pad, maxX: Math.max(...xs) + pad, minY: Math.min(...ys) - pad, maxY: Math.max(...ys) + pad };
 }

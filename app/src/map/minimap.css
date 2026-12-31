@@ -99,6 +99,7 @@
 @media (pointer: coarse) {
   .map-controls { flex-wrap: wrap; }
   .table-controls { width: 188px; }
+  .map-controls .whole-map { justify-content: center; }
   .whole-map kbd { display: none; }
 }
 .table-controls button {

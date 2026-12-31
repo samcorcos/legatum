@@ -20,6 +20,7 @@ import { useModalDialog } from './useModalDialog';
 import { askClaude, canAskClaude, choiceNow, keep, MAX_QUESTION, unnamed, UNSAVED, useAskClaude, withoutNames, type Said } from './ask/askClaude';
 import { ASK_EVENT, chatOf, NO_CHAT, show, turnOf, useAsk, useChat, type AskRequest, type Chat } from './ask/askState';
 import { isQuestion, matchQuestions, QUESTIONS, suggested, type Answer, type AskContext } from './ask/questions';
+import { useWholeMap } from '../map/wholeMap';
 import './commandBar.css';
 
 const blockers = 'dialog[open]:not([data-dismissible]):not(.command-bar), [data-game-overlay]:not([data-dismissible]):not(.menu):not(.command-bar), .moment-card, .era-takeover, [role="alertdialog"]';
@@ -169,7 +170,8 @@ export function CommandBar({ close, places, ask = null, beside = null }: { close
   const context = useAskContext(talking ? chat.advice : null);
   const advisor = useAdvisor((s) => s.enabled);
   const { menu, sidebar } = places;
-  const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar]);
+  const wholeMap = useWholeMap((w) => w.on);
+  const rows = useMemo(() => destinations(state, menu, sidebar), [state, menu, sidebar, wholeMap]);
   const settings = useSettingRows(() => menu('settings'));
   // After the places, so Enter in a bar just opened never ends the turn. Read from the card on the screen, so after it is drawn.
   const [doing, setDoing] = useState<Destination[]>([]);

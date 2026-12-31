@@ -26,6 +26,11 @@ describe('what the Whole map button remembers', () => {
     movedFromWholeMap(0.8, true);
     expect(useWholeMap.getState().zoom).toBeNull();
   });
+  it('early on, when the whole map is closer than the view was, any zoom the player picks is theirs', () => {
+    wholeMapShown(home, 1.8);
+    movedFromWholeMap(0.7, true);
+    expect(useWholeMap.getState()).toMatchObject({ on: false, home: null, zoom: null });
+  });
   it('a move of the game ends it, and does nothing without it', () => {
     leaveWholeMap();
     expect(useWholeMap.getState()).toMatchObject({ on: false, home: null, zoom: null });
