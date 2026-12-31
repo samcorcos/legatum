@@ -2146,7 +2146,7 @@ it('calls a city held under Limited wars occupied, and offers to impose Peace on
   view.diplomacy.limited = { target: 1200, memory: 20, gold_percent: 0, wars: [{ enemy: view.players.find((p) => p.id === 1)!.team, mine: tired, theirs: tired, impose: true, cities: [] }] };
   act(() => root.render(<CityPanel city={city} view={{ ...view }} />));
   expect(container.querySelector('[data-testid="occupied-peace"]')!.textContent).toBe('Impose Peace');
-  expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', paused: true })]);
+  expect(bannerMeters(city, 'Germany')).toEqual([expect.objectContaining({ text: 'Occupied', fraction: null })]);
   act(() => root.render(<CityList view={view} />));
   expect(container.querySelector('.city-list-production')!.textContent).toBe('Occupied');
 });
