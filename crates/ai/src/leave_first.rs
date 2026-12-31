@@ -116,6 +116,7 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
             .map(|owner| view.team_of(owner))
     };
     let mut enemy_teams = BTreeSet::new();
+    let mut held_teams = BTreeSet::new();
     let mut leaving: BTreeSet<UnitId> = BTreeSet::new();
     // A coalition declares for its members by itself, but not for one with units inside.
     let pledged = view
@@ -124,6 +125,26 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         .as_ref()
         .filter(|p| p.members.contains(&view.team) && !view.teams_at_war(view.team, p.target))
         .map(|p| p.target);
+    // A pledge made this turn counts too: walk out first, and pledge once we could declare.
+    let joining = orders.iter().find_map(|o| match o {
+        Order::Coalition {
+            against,
+            join: true,
+        } if !view.teams_at_war(view.team, *against) => Some(*against),
+        _ => None,
+    });
+    let pledged = pledged.or(joining);
+    // Nobody walks in before the War, even when nobody is inside now.
+    enemy_teams.extend(pledged);
+    if let Some(target) = joining {
+        let declare = Order::DeclareWar {
+            against: target,
+            breach: false,
+        };
+        if held_up(view, &declare).is_some_and(|units| !units.is_empty()) {
+            orders.retain(|o| !matches!(o, Order::Coalition { join: true, .. }));
+        }
+    }
     for action in &view.diplomacy.actions {
         let Some(units) = held_up(view, &action.order) else {
             continue;
@@ -132,14 +153,15 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
             || matches!(action.order, Order::DeclareWar { against, breach: false } if pledged == Some(against));
         if wanted {
             orders.retain(|o| *o != action.order);
-            enemy_teams.extend(enemies(view, action));
+            held_teams.extend(enemies(view, action));
             // The forecast doesn't name everyone who defends an empire we haven't met, but a unit
             // that holds the War up always stands in the land of one of its enemies.
             let inside = view.units.iter().filter(|u| units.contains(&u.id));
-            enemy_teams.extend(inside.filter_map(|u| land_of(u.pos)));
+            held_teams.extend(inside.filter_map(|u| land_of(u.pos)));
             leaving.extend(units);
         }
     }
+    enemy_teams.extend(&held_teams);
     let staging = match plan {
         Some(PlanKind::Campaign { against, .. } | PlanKind::Snipe { against, .. }) => {
             Some(*against)
@@ -152,7 +174,7 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
                 .iter()
                 .any(|o| matches!(o, Order::DeclareWar { against, .. } if against == t))
     });
-    if leaving.is_empty() && staging.is_none() {
+    if leaving.is_empty() && staging.is_none() && pledged.is_none() {
         return;
     }
     // Nothing walks into the land, or strikes it, before the War. An army that is only waiting
@@ -213,8 +235,8 @@ pub(crate) fn leave_first(view: &PlayerView, plan: Option<&PlanKind>, orders: &m
         .filter(|u| u.military && !leaving.contains(&u.id))
         .count();
     let army_inside = waiting.iter().filter(|(u, _)| u.military).count();
-    // Turns until an enemy that is about to win has won.
-    let deadline = enemy_teams
+    // Turns until an enemy whose War our units actually hold up is about to win.
+    let deadline = held_teams
         .iter()
         .filter_map(|t| crate::hold::rival_hold_of(view, *t))
         .map(|h| h.turns_left as i32)
@@ -551,6 +573,381 @@ mod tests {
         let mut orders = vec![declare(), march.clone()];
         leave_first(&view, Some(&plan), &mut orders);
         assert_eq!(orders, [declare(), march], "and marches with it");
+    }
+
+    fn pledge(against: TeamId) -> Order {
+        Order::Coalition {
+            against,
+            join: true,
+        }
+    }
+
+    /// Three-empire `open_land` variant with a launched coalition pact against `RIVAL` (Team 1)
+    /// where Team 2 is already a warring member.
+    fn coalition_land() -> GameState {
+        let mut setup = GameSetup::all_ai(5);
+        setup.width = 24;
+        setup.height = 12;
+        setup.players.truncate(3);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+        }
+        setup.rule_experiments.vp_target = Some(5);
+        let mut s = blank_game(&setup, Map::new(24, 12, Terrain::Grassland));
+        for (p, at) in [(ME, h(2, 5)), (RIVAL, h(9, 5)), (PlayerId(2), h(20, 5))] {
+            let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        for at in h(9, 5).within(2) {
+            s.map.get_mut(at).unwrap().owner = Some(RIVAL);
+        }
+        legatum_core::missions::fixture::score(&mut s, RIVAL, 4);
+        s.vp_holds.insert(TeamId(1), 1);
+        s.fought.insert(TeamId(1));
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet_all(&[TeamId(0), TeamId(1), TeamId(2)]);
+        d.open_borders
+            .extend([(TeamId(0), TeamId(1)), (TeamId(1), TeamId(0))]);
+        for r in &mut d.relations {
+            if r.between(TeamId(1), TeamId(2)) {
+                r.state = legatum_core::diplomacy::RelationState::War;
+                r.war_id = Some(1);
+                r.declarers = vec![TeamId(2)];
+            }
+        }
+        d.pact = Some(legatum_core::diplomacy::pact::CoalitionPact {
+            target: TeamId(1),
+            members: BTreeMap::from([(TeamId(2), 1)]),
+            formed_turn: 1,
+            launched: Some(1),
+        });
+        for r in 2..6 {
+            spawn_unit(&mut s, ME, UnitKind::Spearman, h(4, r));
+        }
+        for i in 0..s.map.len() {
+            s.players[0].explored.set(i);
+        }
+        s.players[0].gold = 500;
+        s
+    }
+
+    #[test]
+    fn coalition_pledge_with_unit_inside_takes_back_pledge_and_moves_unit_out() {
+        let mut s = open_land();
+        let inside = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        let view = player_view(&s, ME);
+        let mut orders = vec![pledge(TeamId(1))];
+        leave_first(&view, None, &mut orders);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::Coalition { join: true, .. })),
+            "pledge must be taken back while a unit is inside: {orders:?}"
+        );
+        assert!(
+            orders.iter().any(|o| matches!(
+                o,
+                Order::MoveUnitPath { unit, to, .. }
+                    if *unit == inside && s.map.get(*to).unwrap().owner != Some(RIVAL)
+            )),
+            "unit inside must be ordered out: {orders:?}"
+        );
+    }
+
+    #[test]
+    fn coalition_pledge_with_nobody_inside_keeps_pledge_and_strips_scout_move_in() {
+        let mut s = open_land();
+        let scout = spawn_unit(&mut s, ME, UnitKind::Scout, h(6, 5));
+        assert_eq!(s.map.get(h(6, 5)).unwrap().owner, None);
+        assert_eq!(s.map.get(h(7, 5)).unwrap().owner, Some(RIVAL));
+        let view = player_view(&s, ME);
+        let mut orders = vec![
+            pledge(TeamId(1)),
+            Order::MoveUnit {
+                unit: scout,
+                to: h(7, 5),
+            },
+        ];
+        leave_first(&view, None, &mut orders);
+        assert_eq!(
+            orders,
+            [pledge(TeamId(1))],
+            "pledge stays and Scout move into target land is stripped"
+        );
+    }
+
+    #[test]
+    fn existing_pledged_member_with_nobody_inside_strips_move_in() {
+        let mut s = open_land();
+        s.diplomacy.as_mut().unwrap().pact = Some(legatum_core::diplomacy::pact::CoalitionPact {
+            target: TeamId(1),
+            members: BTreeMap::from([(TeamId(0), 1)]),
+            formed_turn: 1,
+            launched: None,
+        });
+        let scout = spawn_unit(&mut s, ME, UnitKind::Scout, h(6, 5));
+        let view = player_view(&s, ME);
+        let mut orders = vec![Order::MoveUnit {
+            unit: scout,
+            to: h(7, 5),
+        }];
+        leave_first(&view, None, &mut orders);
+        assert!(
+            orders.is_empty(),
+            "existing member must not walk into coalition target land: {orders:?}"
+        );
+    }
+
+    #[test]
+    fn coalition_pledge_already_at_war_leaves_pledge_and_moves_untouched() {
+        let mut s = open_land();
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            if r.between(TeamId(0), TeamId(1)) {
+                r.state = legatum_core::diplomacy::RelationState::War;
+                r.war_id = Some(1);
+                r.declarers = vec![TeamId(0)];
+            }
+        }
+        let spear = spawn_unit(&mut s, ME, UnitKind::Spearman, h(6, 5));
+        let view = player_view(&s, ME);
+        let move_in = Order::MoveUnit {
+            unit: spear,
+            to: h(7, 5),
+        };
+        let mut orders = vec![pledge(TeamId(1)), move_in.clone()];
+        leave_first(&view, None, &mut orders);
+        assert_eq!(
+            orders,
+            [pledge(TeamId(1)), move_in],
+            "already at War with target: pledge and moves stay untouched"
+        );
+    }
+
+    #[test]
+    fn coalition_pledge_with_no_way_out_does_not_pledge_panic_or_emit_exit() {
+        let mut s = coalition_land();
+        // Keep only one trapped soldier inside RIVAL's land so it cannot walk out or disband.
+        s.units.retain(|_, u| u.owner != ME);
+        let trapped = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        wall_in(&mut s, &[h(8, 5)]);
+        let view = player_view(&s, ME);
+        let mut orders = vec![pledge(TeamId(1))];
+        leave_first(&view, None, &mut orders);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::Coalition { join: true, .. })),
+            "must not pledge while trapped inside: {orders:?}"
+        );
+        assert_eq!(orders, [Order::SkipUnit { unit: trapped }]);
+        assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+        let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+        assert!(
+            !events.iter().any(|e| matches!(
+                e,
+                legatum_core::Event::Coalition { team, .. } if *team == Some(TeamId(0))
+            )),
+            "no join or exit event: {events:?}"
+        );
+        assert!(
+            next.diplomacy
+                .as_ref()
+                .unwrap()
+                .pact
+                .as_ref()
+                .is_none_or(|p| !p.members.contains_key(&TeamId(0)))
+        );
+    }
+
+    /// Replays three turns matching `2100002` T264–267: a unit inside walks out first, then a
+    /// single pledge joins without letting a Scout step back in, and the coalition starts War
+    /// with zero `Left` events.
+    #[test]
+    fn coalition_pledge_resolve_turn_three_turns_joins_once_then_wars_with_no_left() {
+        let mut s = coalition_land();
+        let inside = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        let scout = spawn_unit(&mut s, ME, UnitKind::Scout, h(6, 5));
+        let mut joins = 0u32;
+        let mut lefts = 0u32;
+        for turn in 0..3 {
+            let view = player_view(&s, ME);
+            let already_member = view
+                .diplomacy
+                .pact
+                .as_ref()
+                .is_some_and(|p| p.members.contains(&TeamId(0)));
+            let mut orders = Vec::new();
+            if !already_member && !view.teams_at_war(TeamId(0), TeamId(1)) {
+                let open = as_if_outside(Cow::Borrowed(&view));
+                assert!(
+                    open.diplomacy
+                        .actions
+                        .iter()
+                        .any(|a| a.order == declare() && a.blocked_reason.is_none()),
+                    "turn {turn}: planner sees declaration open via as_if_outside"
+                );
+                orders.push(pledge(TeamId(1)));
+            }
+            if turn >= 1 && !view.teams_at_war(TeamId(0), TeamId(1)) {
+                // Attempt to send a Scout back into RIVAL's land on the pledge/launch turn.
+                orders.push(Order::MoveUnit {
+                    unit: scout,
+                    to: h(7, 5),
+                });
+            }
+            leave_first(&view, None, &mut orders);
+            assert!(
+                validate_orders(&s, ME, &orders).is_empty(),
+                "turn {turn}: {orders:?}"
+            );
+            let (next, events) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
+            for e in &events {
+                if let legatum_core::Event::Coalition { team, change, .. } = e
+                    && *team == Some(TeamId(0))
+                {
+                    match change {
+                        legatum_core::diplomacy::pact::PactChange::Joined => joins += 1,
+                        legatum_core::diplomacy::pact::PactChange::Left => lefts += 1,
+                        _ => {}
+                    }
+                }
+            }
+            s = next;
+        }
+        assert_eq!(joins, 1, "joined once");
+        assert_eq!(lefts, 0, "zero coalition Left exits");
+        assert!(s.at_war(ME, RIVAL), "coalition started War on RIVAL");
+        assert_ne!(
+            s.map.get(s.units[&inside].pos).unwrap().owner,
+            Some(RIVAL),
+            "inside unit walked out"
+        );
+    }
+
+    #[test]
+    fn teammate_unit_inside_keeps_declaration_closed_and_untouched() {
+        let mut setup = GameSetup::all_ai(5);
+        setup.width = 20;
+        setup.height = 12;
+        setup.players.truncate(3);
+        // Player 0 (ME) and Player 1 (teammate) share Team 0; Player 2 is Team 1 (RIVAL).
+        setup.players[0].team = TeamId(0);
+        setup.players[1].team = TeamId(0);
+        setup.players[2].team = TeamId(1);
+        let mut s = blank_game(&setup, Map::new(20, 12, Terrain::Grassland));
+        for (p, at) in [
+            (ME, h(2, 5)),
+            (PlayerId(1), h(2, 10)),
+            (PlayerId(2), h(9, 5)),
+        ] {
+            let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        for at in h(9, 5).within(2) {
+            s.map.get_mut(at).unwrap().owner = Some(PlayerId(2));
+        }
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet_all(&[TeamId(0), TeamId(1)]);
+        d.open_borders
+            .extend([(TeamId(0), TeamId(1)), (TeamId(1), TeamId(0))]);
+        let teammate_unit = spawn_unit(&mut s, PlayerId(1), UnitKind::Spearman, h(8, 5));
+        for i in 0..s.map.len() {
+            s.players[0].explored.set(i);
+        }
+        let view = player_view(&s, ME);
+        // `as_if_outside` must keep the declaration blocked because the unit belongs to a teammate.
+        let planned = as_if_outside(Cow::Borrowed(&view));
+        let action = planned
+            .diplomacy
+            .actions
+            .iter()
+            .find(|a| a.order == declare())
+            .expect("DeclareWar action");
+        assert!(
+            action.blocked_reason.is_some(),
+            "teammate unit inside must keep DeclareWar blocked in as_if_outside"
+        );
+        // `leave_first` drops a same-turn join and never issues an order for the teammate's unit.
+        let mut orders = vec![pledge(TeamId(1))];
+        leave_first(&view, None, &mut orders);
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::Coalition { join: true, .. })),
+            "teammate inside still prevents pledging: {orders:?}"
+        );
+        assert!(
+            !orders.iter().any(|o| order_unit(o) == Some(teammate_unit)),
+            "must never order a teammate's unit: {orders:?}"
+        );
+        assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+    }
+
+    /// Being pledged against a Victory Holder winning in 2 turns (with no units inside its land)
+    /// must not impose that holder's deadline on a unit walking out of an unrelated War target.
+    #[test]
+    fn pledged_holder_deadline_does_not_disband_unit_leaving_unrelated_war_target() {
+        let mut setup = GameSetup::all_ai(5);
+        setup.width = 24;
+        setup.height = 12;
+        setup.players.truncate(3);
+        for (i, p) in setup.players.iter_mut().enumerate() {
+            p.team = TeamId(i as u8);
+        }
+        setup.rule_experiments.vp_target = Some(5);
+        let mut s = blank_game(&setup, Map::new(24, 12, Terrain::Grassland));
+        for (p, at) in [(ME, h(2, 5)), (RIVAL, h(20, 5)), (PlayerId(2), h(9, 5))] {
+            let settler = spawn_unit(&mut s, p, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        for at in h(9, 5).within(2) {
+            s.map.get_mut(at).unwrap().owner = Some(PlayerId(2));
+        }
+        // Two Hills out of Team 2's land take 2 turns — too slow for a 2-turn Hold deadline,
+        // but completely fine for an ordinary War on Team 2.
+        let unit = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        wall_in(&mut s, &[h(8, 5), h(7, 5), h(6, 5)]);
+        for at in [h(7, 5), h(6, 5)] {
+            s.map.get_mut(at).unwrap().terrain = Terrain::Hills;
+        }
+        for r in 2..6 {
+            spawn_unit(&mut s, ME, UnitKind::Spearman, h(4, r));
+        }
+        let d = s.diplomacy.as_mut().unwrap();
+        d.meet_all(&[TeamId(0), TeamId(1), TeamId(2)]);
+        d.open_borders
+            .extend([(TeamId(0), TeamId(2)), (TeamId(2), TeamId(0))]);
+        d.pact = Some(legatum_core::diplomacy::pact::CoalitionPact {
+            target: TeamId(1),
+            members: BTreeMap::from([(TeamId(0), 1)]),
+            formed_turn: 1,
+            launched: None,
+        });
+        for i in 0..s.map.len() {
+            s.players[0].explored.set(i);
+        }
+        s.players[0].gold = 500;
+        let mut view = player_view(&s, ME);
+        // Team 1 (pledged target, nobody inside) is winning in 2 turns (`turns_held: 1, needed: 3`).
+        about_to_win(&mut view, 3);
+        let mut orders = vec![Order::DeclareWar {
+            against: TeamId(2),
+            breach: false,
+        }];
+        leave_first(&view, None, &mut orders);
+        assert!(
+            orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnitPath { unit: id, .. } if *id == unit)),
+            "unit leaving unrelated War target must walk out, not be disbanded: {orders:?}"
+        );
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::DisbandUnit { unit: id } if *id == unit)),
+            "must not disband under unrelated pledged holder's deadline: {orders:?}"
+        );
+        assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
     }
 
     /// `open_land` with a rival ally: empire 2 owns every tile within three of `(9, 5)` and

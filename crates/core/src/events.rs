@@ -50,6 +50,8 @@ pub enum PursuitOutcome {
     /// The target stayed out of this turn's reach: the attacker moved toward it and the order
     /// ended. Attacking needs a new order next turn.
     OutOfReach,
+    /// A mounted attacker kept after a target that left its team's sight, but didn't catch it.
+    ChasedOutOfSight,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
