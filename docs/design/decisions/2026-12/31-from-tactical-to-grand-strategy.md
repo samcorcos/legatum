@@ -20,7 +20,7 @@ This adds a number and a measure to Principles 1, 3, 6 and 7 of the [Principles 
 - **Clicks and decisions are counted separately.** One decision can take several clicks. Report both for each turn, by Age and by kind (city, unit move, attack, trade, diplomacy, mission), with the median and the 90th percentile. An average would hide the turns with 20 attacks.
 - **Time is split by view:** the share of each turn spent in the Tactical and Empire views. The Empire view's share should rise steadily from the Medieval Age, when it opens. A sudden jump would mean the player noticed a cut-over.
 
-**A sketch of the arc (the agent's, to be revised).** Nothing here is an unlock schedule. Ages are only a rough guide to when most games get there: a province starts with a sixth city, not with an Age.
+**A sketch of the arc.** The agent drew it and the maintainer agreed the same day: "We got exactly the right idea." Nothing here is an unlock schedule. Ages are only a rough guide to when most games get there: a province starts with a sixth city, not with an Age.
 
 | Roughly when | The player mostly decides | The game no longer needs to ask about |
 | --- | --- | --- |
@@ -29,12 +29,18 @@ This adds a number and a measure to Principles 1, 3, 6 and 7 of the [Principles 
 | Later (Industrial, Machine Age) | Which city to take or hold, and with which army | Moves and attacks of units on a campaign |
 | End (World War on) | Which wars and alliances, how to win, what the economy serves | Ordinary orders to single units and cities |
 
+He added:
+
+- **Settling fades by itself.** The map fills up at around turn 100 to 150. After that it is "no longer your number one priority", though a player may still add a city.
+- **Unit orders stay by hand for a long time,** "at least the 1st roughly 150 turns", and then shift toward campaigns.
+- **In the Empire view you set a goal for a war or a front.** "[Y]ou really just like set a goal. And then your unit should figure out how to intelligently go after that." Campaigns (Beta) is the start of this, and "we would like to figure out how to make this work".
+
 The last row has no design yet for units outside a campaign, aircraft, training units, Walls, or buildings that need a strategic resource.
 
 **What exists.** Provinces (Beta) choose the economic builds in cities after the fifth. Campaigns (Beta) move up to ten combat units to take or defend one city. Both are off by default.
 
-**What is known.** One two-player game on 2026-12-31 had a median of 2 to 4 submitted orders a turn for each player up to turn 67, and never more than 6. That game stops before the late game, and submitted orders leave out many clicks. The in-game click counter skips online games and does not count attacks separately. So the late turns that prompted this goal have not been measured yet. Fix the counter first.
+**What is known.** One two-player game on 2026-12-31 had a median of 2 to 4 submitted orders a turn for each player up to turn 67, and never more than 6. That game stops before the late game, and submitted orders leave out many clicks. The in-game click counter skips online games and does not count attacks separately. So clicks in late turns have not been measured. Orders have: in one recorded human win the median rose from 3 a turn (turns 146 to 170) to 32 (turns 296 to 307), and the median for units and aircraft in those late turns was 27 (`tools/sim/fixtures/human-games/air-germany-preflight.json`). The maintainer on turn 67: "The game never really gets boring by that point."
 
-**Still open:** the first five cities are always run by hand ([decision](29-provinces-after-five-cities.md)), which does not fit an end game with nothing tactical in it. The agent suggests letting them join provinces from the Industrial Age. The maintainer decides.
+**The first five cities may join provinces later.** Until now they were always run by hand ([decision](29-provinces-after-five-cities.md)), which does not fit an end game with nothing tactical in it. The agent suggested allowing it from the Industrial Age, as the player's choice. The maintainer: "sure, that seems fine to me."
 
 Issue: #4798.
