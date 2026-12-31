@@ -48,6 +48,7 @@ const NAMES = Object.keys(DIRS) as Dir[];
 const PACKS: Record<string, string> = { Spearman: 'foot', Cuirassier: 'cuirassier', Archer: 'archer', Tank: 'tank', Artillery: 'artillery' };
 /** Others whose size differs from their pack. */
 const SIZED: Record<string, string> = { EarlyTank: 'landship', MainBattleTank: 'main-battle-tank', AutonomousArmour: 'autonomous-armour' };
+const AIR: Record<string, string> = { CombatDrone: 'drones', Biplane: 'biplane', Fighter: 'fighter', JetFighter: 'jet-fighter', StealthFighter: 'stealth-fighter', Bomber: 'bomber', JetBomber: 'jet-bomber', StealthBomber: 'stealth-bomber' };
 const cut = (a: Box, b: Box) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
 
 /** A figure's middle level of detail in any pose. Bone 0 is its base, which is left out. */
@@ -128,14 +129,14 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
     } });
     vi.mocked(drawTableFx).mockClear();
     const flags = draw(ctx, input).unitHits.map((h) => ({ ...h.rect })), look = vi.mocked(drawTableFx).mock.calls[0]?.[3];
-    for (let o = 0; figures && o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(scene === 'sea' ? 'ship' : id % 2 ? PACKS[kind] ?? SIZED[kind]! : 'foot', r as Float32Array, o, cam)); }
+    for (let o = 0; figures && o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(scene === 'sea' ? 'ship' : id % 2 ? PACKS[kind] ?? SIZED[kind] ?? AIR[kind]! : 'foot', r as Float32Array, o, cam)); }
     // Where the blows land and the shots leave: the same places for the whole fight.
     const now = [...plan.clashes.flatMap((c) => look?.muzzle?.(c, look.defender?.(c) ?? undefined) ?? []), ...plan.shots.flatMap((s) => s.shooter === 7 ? look?.muzzle?.(s) ?? [] : [])];
     if (now.length > points.length) points = now;
     return { dt, labels, medallions, flags, parts };
   });
   const weapon = [...points, ...shotAt].map((p) => disc(p, Math.round(10 * zoom)));
-  return { plan, input, frames: frames.map(({ dt, labels, medallions, flags, parts }) => {
+  return { plan, input, points, frames: frames.map(({ dt, labels, medallions, flags, parts }) => {
     const on = labels.filter((l) => l.alpha > 0.3), most = (m: Mask[]) => Math.max(0, ...m.map((k) => covered(k, on)));
     return { dt, labels, medallions, parts, shares: { body: most(parts.body!), attacker: most(parts.attacker!), weapon: most(weapon), flag: Math.max(0, ...flags.flatMap((f) => on.map((l) => cut(l, f) / (f.w * f.h)))) } };
   }) };
@@ -149,6 +150,44 @@ it.each(['Spearman', 'Cuirassier', 'Tank', ...Object.keys(SIZED), 'boat'])('know
   }));
   expect(Math.min(...inside)).toBeGreaterThan(0.88);
   expect(inside.reduce((a, b) => a + b) / inside.length).toBeGreaterThan(0.955);
+});
+
+it.each(Object.keys(AIR))('knows how much room an aircraft takes, and keeps little more: %s', (kind) => {
+  const shares: number[] = [];
+  for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const { frames, input, plan } = fight({ kind, what: 'hurt', loss: 12, dir, zoom }, [0]), space = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
+    const mask = frames[0]!.parts.attacker![0]!, own = space[0]!.boxes[1]!, xs = [...mask].map((k) => k % 4096);
+    expect(mask.size, `${dir} ${zoom}`).toBeGreaterThan(100);
+    expect(covered(mask, [own]), `${dir} ${zoom}`).toBeGreaterThan(0.95);
+    shares.push((Math.max(...xs) - Math.min(...xs) + 1) / own.w);
+  }
+  expect(Math.max(...shares)).toBeGreaterThan(0.7);
+});
+
+it('knows how wide a boat is as a foot unit goes down with it', () => {
+  for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const { frames, input, plan } = fight({ kind: 'Spearman', what: 'kill', scene: 'sea', loss: 12, dir, zoom }, [100, 300, 500]), [space] = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
+    // Up and down the screen it is pushed as far as a boat that stays afloat.
+    for (const { dt, parts } of frames) expect(covered(parts.body![0]!, [{ ...space!.boxes[0]!, y: 0, h: H }]), `${dir} ${zoom} at ${dt}`).toBeGreaterThan(0.95);
+  }
+});
+
+it.each(['Artillery', 'Howitzer', 'Tank', 'EarlyTank', 'Archer', 'Crossbowman', 'Spearman'])('keeps the place where the weapon is drawn on a slope: %s', (kind) => {
+  for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const { input, plan, points } = fight({ kind, what: 'hurt', scene: 'hills', loss: 12, dir, zoom }, [-150, 0], false), spaces = fightSpaces(input, plan, new Map([[0, 'Russia'], [1, 'Byzantium']]));
+    expect(points.length, `${dir} ${zoom}`).toBeGreaterThan(0);
+    for (const p of points) expect(Math.min(...spaces.flatMap((s) => s.boxes).filter((b) => Math.abs(b.w - 20 * zoom) < 0.01 && Math.abs(b.h - 20 * zoom) < 0.01).map((b) => Math.hypot(b.x + b.w / 2 - p.x, b.y + b.h / 2 - p.y))), `${dir} ${zoom}`).toBeLessThan(0.01);
+  }
+});
+
+it('says Destroyed of a dying attacker only once the defender has struck him, for as long as of anyone', () => {
+  for (const dir of NAMES) {
+    const times = Array.from({ length: 160 }, (_, i) => i * 10), { frames, plan } = fight({ kind: 'Spearman', what: 'dies', loss: 100, dir, zoom: 1.25 }, times, false);
+    const struck = plan.answers![0]!.t - plan.clashes[0]!.t, on = frames.filter((f) => f.labels.some((l) => l.text === 'Destroyed' && l.alpha > 0)).map((f) => f.dt);
+    expect(struck).toBe(200);
+    expect(on[0], dir).toBeGreaterThanOrEqual(struck);
+    expect(on.at(-1)! - on[0]!, dir).toBeGreaterThanOrEqual(1180);
+  }
 });
 
 it.each(NAMES)('keeps every label off the body, the attacker, his weapon and his flag, striking %s', (dir) => {
@@ -218,7 +257,7 @@ it.each(['iron slips', 'iron raids'])('covers no more than a tenth of anyone whe
 
 it('leaves the word of an attacker who falls where he fell', () => {
   for (const dir of NAMES) {
-    const { frames, input, plan } = fight({ kind: 'Spearman', what: 'dies', loss: 100, dir, zoom: 1.25 }, [100, 300, 500, 700, 900]), words = frames.flatMap((f) => f.labels.filter((l) => l.text === 'Destroyed'));
+    const { frames, input, plan } = fight({ kind: 'Spearman', what: 'dies', loss: 100, dir, zoom: 1.25 }, [300, 500, 700, 900, 1100]), words = frames.flatMap((f) => f.labels.filter((l) => l.text === 'Destroyed'));
     expect(words, dir).toHaveLength(5);
     expect(new Set(words.map((l) => `${l.x.toFixed(2)},${l.y.toFixed(2)}`)).size, dir).toBe(1);
     expect(besideFight(fightSpaces(input, plan, new Map()), 7, true)).toMatchObject({ own: [{}, {}, {}, {}], from: null });
