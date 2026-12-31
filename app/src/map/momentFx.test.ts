@@ -193,6 +193,20 @@ describe('payoff moments plan', () => {
     expect(holdAt(plan, 1199).owner.get(tileIndex(CITY, W, H))).toBe(2);
   });
 
+  it.each([['CityCaptured', 0], ['CityRazed', null]] as const)('times the land of a town lost out of sight by its %s', (type, to) => {
+    const land = (owner: number | null) => tiles([CITY, ...ring1].map((h) => [h, owner] as [Hex, number]));
+    const before = view(land(2), [{ id: 4, owner: 2, pos: CITY }]);
+    const after = view(land(to).map((t) => ({ ...t, visible: false })), to === null ? [] : [{ id: 4, owner: to, pos: CITY }]);
+    const plan = buildMomentPlan([{ type, city: 4, from: 2, to, by: 0, at: CITY }] as unknown as Event[], before, after, 300, () => 5000)!;
+    expect([plan.flips.length, plan.tiles.length]).toEqual([0, 7]);
+    expect(holdAt(plan, 4999).owner.size).toBe(7);
+    // A taken town gives up its outer land, which goes to nobody.
+    after.tiles[tileIndex(ring1[0]!, W, H)]!.owner = null;
+    const falls = { type, city: 4, from: 2, to, by: 0, at: CITY }, gives = { type: 'TileReleased', city: 4, owner: 0, tile: ring1[0] };
+    // Out of sight, the seat is not told that it was given up.
+    for (const events of [[falls, gives], [falls]] as unknown as Event[][]) expect(holdAt(buildMomentPlan(events, before, after, 300, () => 5000)!, 4999).owner.size).toBe(7);
+  });
+
   it('starts the moments when the combat playback has finished moving', () => {
     const v = view(tiles(), []);
     const units = { ...v, units: [{ id: 8, owner: 0, kind: 'Spearman', pos: { q: 3, r: 4 }, hp: 100, military: true }] } as unknown as PlayerView;

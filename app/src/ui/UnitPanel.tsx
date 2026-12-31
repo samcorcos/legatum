@@ -52,6 +52,7 @@ export function disbandTip(saves: number | undefined): string {
 
 export { unitLead, type UnitLead } from './unitCardModel';
 import { useUnitCard } from './unitCardModel';
+import { useBeforeFight } from './beforeFight';
 import { useAdvisorCardOpen } from './advisorModel';
 
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
@@ -61,6 +62,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   // One main button on the screen: while the advisor's card is open its step leads, so the main order here keeps its place
   // but not its fill (#4164).
   const advised = useAdvisorCardOpen();
+  const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
@@ -112,9 +114,9 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               </div>
             )}
           </div>
-          {mine && unit.military && recordLine(unit.record) && (
+          {mine && unit.military && recordLine(shown.record) && (
             <p className="up-record" data-testid="unit-battle-record">
-              <Tip as="span" content="A unit's third promotion earns a name from this record."><RecordTally record={unit.record} /></Tip>
+              <Tip as="span" content="A unit's third promotion earns a name from this record."><RecordTally record={shown.record} /></Tip>
             </p>
           )}
           {mine && isColoniaFounder(view, unit.id) && <p className="up-colonia" data-testid="unit-colonia"><Icon name="goal-colonia" size={14} /> Can found your Colonia Victrix{coloniaHere ? ' here' : ''}{coloniaHere ? '' : unit.hp < 100 ? (foundOffered ? '' : ' once at full health') : coloniaSiteKnown(view) === false ? `. No site known yet: it must be within ${COLONIA_REACH} tiles of a rival's land.` : ': gilt rings on the Settle lens mark the sites'}</p>}
@@ -132,8 +134,8 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
       <div className="up-stats">
         <Tip content={ignoresWounds(owner?.faction, unit.kind) ? 'Health. Sparta’s melee units fight at full strength when wounded.' : 'Health. Strength drops by 1 per 10 health lost.'} className="up-stat">
           <span className="lbl">Health</span>
-          <Bar value={unit.hp} max={100} color={healthColor(unit.hp / 100)} className="hp-bar" />
-          <b>{unit.hp}</b>
+          <Bar value={shown.hp} max={100} color={healthColor(shown.hp / 100)} className="hp-bar" />
+          <b>{shown.hp}</b>
         </Tip>
         <Tip content={`${movesSentence(moves, unit.max_moves, moveBonus)} ${ignoresRoughTerrain(view, unit) ? 'Hills and Forest cost 1 move (river crossings still add 1)' : 'Forest and hills cost 2'}; a unit can always take one step at full moves.`} className="up-stat">
           <span className="lbl"><RingMedallion icon="mark-move" tone="neutral" size={22} />Moves</span>

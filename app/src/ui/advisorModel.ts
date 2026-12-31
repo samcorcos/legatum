@@ -10,7 +10,7 @@ import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK
 import { cityFireIsLethal } from '../cityFire';
 import { placeName } from '../empires';
 import { isThreat, peacefulAt } from '../diplomacy';
-import { canImpose, warFront } from '../limitedWars';
+import { canImpose, lastCitiesOccupied, warFront } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
@@ -475,6 +475,8 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
   const v = ctx.view;
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
+  // This Turn says what threatens your last city and what can save it: a card here would cover that city (#4448).
+  if (lastCitiesOccupied(v).length) return null;
   // Touch skips the welcome card and drops straight into the first live step, carrying the pan/zoom line there.
   const welcomeSeen = ctx.touch || seen.includes('welcome');
   // How to look around comes first on desktop: a player who can't move the map takes it for broken.

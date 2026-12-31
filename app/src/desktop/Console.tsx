@@ -66,7 +66,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
         {decisions.slice(0, shown).map((d) => {
           const w = words(d);
           // A chip says what kind of decision it is, in a word or two.
-          const kind = d.kind === 'unit' && d.issue ? 'Fix order' : KIND[d.kind];
+          const kind = d.kind === 'unit' && d.issue ? 'Fix order' : d.kind === 'siege' && d.occupied ? 'Occupied' : KIND[d.kind];
           return (
             <button key={keyOf(d)} type="button" className={`d-chip${d === next ? ' on' : ''}${d.kind === 'siege' || d.kind === 'treasury' ? ' alarm' : ''}`} title={w.what.toLowerCase().includes(kind.toLowerCase()) ? w.what : `${kind}: ${w.what}`} disabled={busy || ready}
               onClick={() => { useGame.getState().openDecision(d); feel.select(); }}>
