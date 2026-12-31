@@ -1221,7 +1221,34 @@ impl Planner<'_> {
         if path.iter().all(|&h| v.index(h).is_some_and(open)) {
             return self.path_stop(u, &path) == to;
         }
-        // The normal route ignores troops. A parked friend can leave another route open.
+        // A friend can be crossed, never used as the landing. The engine charges the
+        // whole crossing at once, without the full-moves exception for a single step.
+        if path.iter().all(|&h| {
+            v.index(h).is_some_and(|i| {
+                !self.mil_dest.contains_index(i)
+                    && !self.ctx.hostile_at[i]
+                    && !self.ctx.neutral_at[i]
+                    && (h != to || !self.ctx.friendly_military_at[i])
+            })
+        }) {
+            let mut known = true;
+            let turns = legatum_core::path::path_turns_by_step(
+                &path,
+                |a, b| {
+                    v.unit_step_cost_from(u, a, b).unwrap_or_else(|| {
+                        known = false;
+                        0
+                    })
+                },
+                (u.pos, budget, u.max_moves),
+                |_| false, // Only this turn's budget matters.
+                |h| v.index(h).is_some_and(|i| self.ctx.friendly_military_at[i]),
+            );
+            if known && turns == 1 {
+                return true;
+            }
+        }
+        // A blocked or unaffordable crossing can leave another route open.
         legatum_core::path::find_path_by_index_within(
             self.movement_map(),
             u.pos,
@@ -1960,6 +1987,71 @@ mod tests {
         for u in &v.units {
             assert_eq!(p.planned_arrival(u), Some(bank));
         }
+    }
+
+    fn pair_with_parked_troop(parked: Hex) -> Vec<Order> {
+        let start = Hex::new(4, 4);
+        let v = ViewBuilder::new(14, 10)
+            .unit(1, ME, UnitKind::Settler, start)
+            .unit(2, ME, UnitKind::Spearman, start)
+            .unit(3, ME, UnitKind::Spearman, parked)
+            .build();
+        let mut p = planner(&v);
+        p.orders.push(Order::MoveUnit {
+            unit: UnitId(1),
+            to: Hex::new(6, 4),
+        });
+        p.campaigns.settler_escorts.insert(UnitId(1), UnitId(2));
+        p.guard_exposed_settlers_duel(&[&v.units[1]]);
+        p.orders
+    }
+
+    #[test]
+    fn forecast_escort_passes_through_a_parked_friend() {
+        let orders = pair_with_parked_troop(Hex::new(5, 4));
+        for id in [1, 2] {
+            assert!(
+                orders
+                    .iter()
+                    .any(|o| matches!(o, Order::MoveUnit { unit, to }
+                if *unit == UnitId(id) && *to == Hex::new(6, 4))),
+                "{orders:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn forecast_escort_cannot_stop_on_a_parked_friend() {
+        let orders = pair_with_parked_troop(Hex::new(6, 4));
+        assert!(
+            orders
+                .iter()
+                .any(|o| matches!(o, Order::SkipUnit { unit: UnitId(1) }))
+        );
+        assert!(
+            !orders
+                .iter()
+                .any(|o| matches!(o, Order::MoveUnit { unit: UnitId(2), to }
+            if *to == Hex::new(6, 4)))
+        );
+    }
+
+    #[test]
+    fn forecast_escort_respects_reservations_and_the_whole_crossing_cost() {
+        let start = Hex::new(4, 4);
+        let parked = Hex::new(5, 4);
+        let to = Hex::new(6, 4);
+        let mut v = ViewBuilder::new(14, 10)
+            .unit(1, ME, UnitKind::Spearman, start)
+            .unit(2, ME, UnitKind::Spearman, parked)
+            .build();
+        let mut p = planner(&v);
+        p.mil_dest.insert(parked);
+        assert!(!p.escort_reaches(&v.units[0], to));
+
+        let i = v.index(parked).unwrap();
+        v.tiles[i].river = 1 << parked.direction_to(to).unwrap();
+        assert!(!planner(&v).escort_reaches(&v.units[0], to));
     }
 
     #[test]
