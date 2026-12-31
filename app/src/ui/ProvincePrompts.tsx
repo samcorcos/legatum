@@ -76,7 +76,7 @@ function Prompts({ view }: { view: PlayerView }) {
       <h3>Run another city yourself?</h3>
       <p className="pv-note">You lost a city you ran. Choose one to take its place.</p>
       <Replacements view={view} />
-      <button type="button" className="btn" onClick={() => answerDecision('Governors keep these cities. You can still choose one on the Cities screen.', (list) => withRunByHand(list, null), undefined, 'commit')}>No, leave them to governors</button>
+      <button type="button" className="btn" onClick={() => answerDecision(`Governors keep these cities. You can still choose one ${view.provinces?.free_choice ? 'in its city panel' : 'on the Cities screen'}.`, (list) => withRunByHand(list, null), undefined, 'commit')}>No, leave them to governors</button>
     </div>}
   </section>;
 }

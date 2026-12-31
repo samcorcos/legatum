@@ -23,7 +23,7 @@ HARMLESS = [
     (r"crates/(sim|analysis|rl|archive)/(src|tests|examples)/.+\.rs", "crates that neither WASM package depends on"),
     (r"crates/[^/]+/(tests|examples)/.+\.rs", "Rust tests and examples, which are not part of a WASM package"),
     (r"app/src/.+\.test\.tsx?", "unit tests, which the site does not import"),
-    (r"app/e2e/(?!saves/)(?!(autosave|chromiumGpu|fixtures|lateRaceSave|listedName|mapSeed|startOnline|turnActions)\.).+\.ts",
+    (r"app/e2e/(?!saves/)(?!(autosave|chromiumGpu|fixtures|lateRaceSave|limitedWarSave|listedName|mapSeed|startOnline|turnActions)\.).+\.ts",
      "other browser tests; the named helpers are left out, because the 3D tests use them"),
     (r"app/src/test/(?!fixtures/)(?!(assaultFixture|coreFixture|currentSave|fixtureEngine|fixtureState|lastBridgeFixture|"
      r"onlineGuest|surfaceAudit|vpHoldFixture|wallsFixture)\.).+\.tsx?",
@@ -46,7 +46,8 @@ UNLIKELY = [
 # (paths, why no Rust test can notice a change there).
 NOT_RUST = [
     (r"(docs|plans|\.claude)/.+\.md|[^/]+\.md", "notes, which skip every test when they change alone"),
-    (r"app/(src|e2e|e2e-hosted)/.+\.(ts|tsx|css)", "the app's own code; Rust tests read only its JSON files, saves and pictures"),
+    (r"app/(src|e2e|e2e-hosted)/(?!map/mapSurface\.ts$).+\.(ts|tsx|css)",
+     "the app's own code; Rust tests read only its JSON files, saves and pictures, and one number in mapSurface.ts"),
 ]
 FILE_MODES = {"000000", "100644", "100755"}  # Absent, plain or executable: not a symlink or a submodule.
 

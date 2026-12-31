@@ -10,8 +10,10 @@ import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, eraResource } from '../resources';
 import { SMALL_COST, freeStock, peaceReserve, shortKind } from '../stockpile';
 import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
+import { RESOURCE_HISTORY } from '../resourceHistory';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
+import { useGuide } from './guideState';
 import { Tip } from './index';
 import { pendingSpend } from './productionPurchases';
 import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
@@ -57,6 +59,12 @@ function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
   const link = (side: 'buy' | 'sell') => <button type="button" className="btn" data-testid={`stockpile-${side}-${kind}`}
     onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind, side } })}>{side === 'buy' ? 'Buy' : 'Sell'} {kind}</button>;
   return <div className="market-links">{link('buy')}{sell && link('sell')}</div>;
+}
+
+/** One click from a material's chip to its article in How to Play. */
+function HistoryLink({ kind }: { kind: SupplyKind }) {
+  const title = RESOURCE_HISTORY[kind]?.title;
+  return title ? <button type="button" className="ask-link" onClick={() => useGuide.getState().show('history', title)}>{title}</button> : null;
 }
 
 /** What you hold, and how much of it is free to spend when builds, a Peace payment or this turn's sale keep some (Rust `supply::stockpile_tips`, before any sale). The last figure is always the chip's own. */
@@ -110,7 +118,7 @@ export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders
   if (!chips.length) return null;
   const era = eraResource(view.research.era);
   const many = chips.length > 5;
-  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
+  const content = (c: (typeof chips)[number]) => <Fragment>{c.tip}<HistoryLink kind={c.kind} /><AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
   const figures = (c: (typeof chips)[number], testid?: string) => <>
     <SupplyIcon resource={c.kind} size={24} />
     <span className="supply-name">{c.kind}</span>

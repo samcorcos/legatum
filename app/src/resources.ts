@@ -27,7 +27,7 @@ const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
 const costs = (building: BuildingKind) => costText(buildingIndustryCosts(building))!.replace(' · ', ' and ');
 /** Industry's works, as their tooltips, the command bar and the unit cards put them. */
-export const STEEL_RULE = `A Forge costs ${costs('Forge')} to build, then makes ${STEEL_PER_FORGE} Steel each turn. A Factory keeps making it.`;
+export const STEEL_RULE = `A Forge costs ${costs('Forge')} to build, then makes ${STEEL_PER_FORGE} Steel each turn. A Factory keeps making Steel until you start building a Haber–Bosch Plant.`;
 export const MUNITIONS_RULE = `A Munitions Works costs ${costs('MunitionsWorks')} to build, then makes ${MUNITIONS_PER_WORKS} Munitions each turn.`;
 export const MICROCHIPS_RULE = `A Chip Fab costs ${costs('ChipFab')} to build, then makes ${MICROCHIPS_PER_FAB} Microchips each turn. Nuclear Fission adds ${RULES.industry.nuclearFissionMicrochips} more.`;
 export const MACHINES_RULE = `A Factory costs ${costs('Factory')} to build, then makes ${MACHINES_PER_FACTORY} Machines each turn.`;

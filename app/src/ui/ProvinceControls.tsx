@@ -1,10 +1,10 @@
 // Provinces (Beta): what a province puts first, the province card in one of its cities, and the choice of a city to run
 // by hand. The Cities screen, the city panel and the questions on the map share them, so each says and orders the same thing.
 import { feel } from '../feel';
-import { effectiveFocus, FOCUS_RULE, PROVINCE_FOCUSES, withoutRunByHand, withProvinceFocus, withRunByHand } from '../provinces';
+import { effectiveFocus, FOCUS_RULE, joinLabel, mayJoinProvince, mayRunByHand, movesThisTurn, PROVINCE_FOCUSES, provinceJoins, provinceOf, withoutMove, withoutRunByHand, withProvinceFocus, withRunByHand } from '../provinces';
 import type { CityRow } from '../citiesOverview';
 import { useGame } from '../store';
-import type { Order, PlayerView, Province } from '../types';
+import type { CityView, Order, PlayerView, Province } from '../types';
 import { signed, YieldIcon } from './bits';
 import './ProvinceControls.css';
 
@@ -14,6 +14,28 @@ export function FocusPicker({ province, orders, disabled }: { province: Province
   return <div className="pv-focus" role="radiogroup" aria-label={`What ${province.name} puts first`} title={FOCUS_RULE} data-testid="province-focus" data-advisor="provinceFocus">
     {PROVINCE_FOCUSES.map((f) => <button key={f} type="button" role="radio" aria-checked={focus === f} className={focus === f ? 'on' : ''} disabled={disabled}
       onClick={() => { useGame.getState().editOrders((list) => withProvinceFocus(list, province, f), 'commit'); feel.select(); }}>{f}</button>)}
+  </div>;
+}
+
+/** In a city's panel: give a city you run to a province, or run a province city yourself. Null when neither is allowed. */
+export function CityRunner({ view, city, orders, disabled }: { view: PlayerView; city: CityView; orders: readonly Order[]; disabled: boolean }) {
+  const { editOrders } = useGame.getState();
+  const type = provinceOf(view, city.id) ? 'RunByHand' : 'JoinProvince';
+  const undo = () => { editOrders((list) => withoutMove(list, type, city.id)); feel.select(); };
+  if (movesThisTurn(orders, type, city.id)) return <p className="pv-chosen" role="status" data-testid="city-runner-chosen">
+    <span>{type === 'JoinProvince' ? 'A governor runs this city from next turn.' : 'You run this city from next turn.'}</span>
+    <button type="button" className="btn" disabled={disabled} onClick={undo}>Undo</button>
+  </p>;
+  const send = (next: (list: readonly Order[]) => Order[]) => { editOrders(next, 'commit'); feel.commit(); };
+  if (type === 'RunByHand') return mayRunByHand(view, orders, city.id)
+    ? <button type="button" className="btn pv-run" disabled={disabled} data-testid="run-city-yourself" onClick={() => send((list) => [...list, { type, city: city.id }])}>Run this city yourself</button>
+    : null;
+  if (!mayJoinProvince(view, city.id)) return null;
+  // Another city on the move this turn may take the last place in that province.
+  const joins = orders.some((o) => o.type === 'JoinProvince' || (o.type === 'RunByHand' && o.city !== null)) ? null : provinceJoins(view, city.pos);
+  return <div className="pv-give" data-testid="city-give">
+    <button type="button" className="btn" disabled={disabled} data-testid="join-province" data-advisor="joinProvince" onClick={() => send((list) => [...list, { type, city: city.id }])}>{joinLabel(joins)}</button>
+    <span className="pv-note">Its governor will choose what to build.</span>
   </div>;
 }
 

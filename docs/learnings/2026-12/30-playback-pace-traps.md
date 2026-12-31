@@ -6,4 +6,3 @@
   other, and a neighbour twitched into it. `unitPoses.ts` counts it as inside a hex only within 0.85 of the hex's radius.
 - **Tests that hold clock times hide the rule.** Checks written as "at 1,420 ms" passed or failed with the pace. They now give shares of a step
   and run at the 2D pace, the 3D pace and the fastest 3D pace a long move reaches.
-- The web controls the playback pace. The Rust timeline remains for the turn report tests (#4510).
