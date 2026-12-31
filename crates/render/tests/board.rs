@@ -1487,6 +1487,14 @@ fn a_declared_foot_never_breathes() {
     // Start with neither of the shipped declarations, then add only the test gait below.
     list["clips"].as_object_mut().unwrap().remove("idle");
     list.as_object_mut().unwrap().remove("gait");
+    // The breath tips pose zero, and how many pixels that changes depends on the pose. Stand him as his mesh
+    // does, so that the count below stays the same whatever pose the pack rests in.
+    let bones = list["bones"].as_u64().unwrap() as usize;
+    let mesh: [f32; 12] = [1., 0., 0., 0., 0., 1., 0., 0., 0., 0., 1., 0.];
+    let poses = files.get_mut("poses.f32").unwrap();
+    for bone in poses[..bones * 48].as_chunks_mut::<48>().0 {
+        bone.copy_from_slice(bytemuck::bytes_of(&mesh));
+    }
     let paint = image::open(folder.join("paint.webp")).unwrap().to_rgba8();
     let tile = 5 * SIZE[0] + 5;
     let [x, y] = middle(tile);
@@ -1545,6 +1553,7 @@ fn a_declared_foot_never_breathes() {
         a.enumerate_pixels().filter(far).count()
     };
     let breath = shots(&list).map(|[a, b]| moved(&a, &b));
+    println!("{breath:?}");
     assert!(breath.iter().all(|n| *n > 500), "he breathes: {breath:?}");
     // Bone 2 is his chest, which the breath tips.
     list["gait"] = serde_json::json!({"cycles": 0.5, "feet": [
