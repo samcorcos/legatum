@@ -97,7 +97,7 @@ const SHOT_START: Partial<Record<UnitKind, ShotStart>> = {
 const thrust = (reach: number, side: number, high: number): ShotStart => ({ ...from(reach, side, high), strike: 'thrust' });
 const blow = (reach: number, side: number, high: number): ShotStart => ({ ...from(reach, side, high), strike: 'cut' });
 const HAND: Partial<Record<string, ShotStart>> = {
-  'unit-scout': blow(24.7, 6, 36.9),
+  'unit-scout': blow(24.5, 6.5, 37.4),
   'unit-spearman': thrust(32.1, 0.5, 27.6),
   'unit-barbarian-spearman': thrust(35.6, 0.8, 31),
   'unit-spartanhoplite': thrust(36.6, 1.2, 31.3),

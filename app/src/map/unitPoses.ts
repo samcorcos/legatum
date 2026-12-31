@@ -1088,9 +1088,9 @@ export function unitPoser() {
           // Leave idle twice as fast and still land at the end of the original fall.
           progress = member.atContact ? k + k * (1 - k) ** 2 : k;
           fade = fallenAway(fx!.plan, t - death!);
-          // Which of his falls a rider shows (`fell` in board.rs): 1 facing left on the screen, 2 facing left and up, 0 the rest. He never changes it on the way down.
+          // Which of his falls a rider shows (`fell` in board.rs): 1 facing left on the screen, 2 left and up, 3 right and up, 0 the rest. He never changes it on the way down.
           const seen = (fighting ? beat.heading : m.facing) - (cam.table?.turn ?? 0) * Math.PI / 180;
-          total = m.fall ??= Math.sin(seen) <= 0 ? 0 : Math.cos(seen) > -0.5 ? 1 : 2;
+          total = m.fall ??= Math.cos(seen) > -0.5 ? +(Math.sin(seen) > 0) : Math.sin(seen) > 0 ? 2 : 3;
         }
 
         // A march has another number in the place of the fade, so whoever comes into sight or leaves it doesn't fade on one. Going aboard is sent apart, below.

@@ -17,9 +17,9 @@ The distributed build (the web build) carries the full licence texts in `THIRD_P
 
 ## Rust crates
 
-One lock file: the engine workspace (`Cargo.lock`, 235 third-party crates: core, AI, simulation runner, WASM
+One lock file: the engine workspace (`Cargo.lock`, 234 third-party crates: core, AI, simulation runner, WASM
 bindings and the map renderer). The game ships as a static web app, so only the crates compiled into its WebAssembly packages reach
-players: the engine, the 3D map, and the Rust map behind `?rustmap=1` in a build that includes it. The map renderer (`crates/render`) links the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`, and for the map's static layers `resvg` with `usvg`, which draws the SVG icons, `ab_glyph`, which letters the names, and `miniz_oxide`, which unpacks the `.woff` fonts). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
+players through the engine and, in builds that include it, the 3D map. The map renderer (`crates/render`) links the wgpu graphics stack and the painting crates (`tiny-skia`, `image`, `rayon`, and for the map's static layers `resvg` with `usvg`, which draws the SVG icons, `ab_glyph`, which letters the names, and `miniz_oxide`, which unpacks the `.woff` fonts). Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
 
 | Licence | Crates | What it asks of a binary distribution |
 | --- | --- | --- |

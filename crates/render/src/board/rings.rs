@@ -91,6 +91,9 @@ pub fn lay_on_the_land(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Cli
     let falls = clips.iter().filter(|(clip, _)| clip.starts_with("fall"));
     for (_, clip) in falls {
         let (first, count) = (usize::from(clip.first), usize::from(clip.count));
+        if count < 2 {
+            continue;
+        }
         let place = |row: usize, bone: usize, at: Vec3| {
             let m = &bend.poses[((first + row) * bones + bone) * 12..][..12];
             let k = |r: usize| Vec3::new(m[r], m[r + 1], m[r + 2]).dot(at) + m[r + 3];
@@ -352,11 +355,11 @@ mod tests {
                     seen += 1;
                     continue;
                 }
-                // A few were made to dip under the old ground too, by about as much as they still do, the Cavalry
-                // most of all. A part that lies half over the edge comes up half the way.
+                // A few were made to dip under the old ground too, by about as much as they still do. A part that
+                // lies half over the edge comes up half the way.
                 let deep = now.1 > (was.1 - STONE).max(0.) + STONE / 2.;
                 let hangs = was.1 > 0.1 && now.1 < -0.1;
-                if now.0 > 10. || deep || hangs || most > STONE + 0.01 || hop > 0.3 {
+                if now.0 > 8. || deep || hangs || most > STONE + 0.01 || hop > 0.3 {
                     wrong.push(format!("{name} {clip}"));
                 }
                 seen += 1;

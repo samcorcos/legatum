@@ -264,23 +264,6 @@ export function moveSelected(to: Hex, waypoint = false) {
 }
 
 /**
- * A move the shared client logic built for the map drawn by Rust (`legatum_client::map_tap`, `app/src/rustmap/`): the
- * route it previewed, queued as is. The same refusals as `moveSelected`: a unit held in a city, or an order the core
- * would refuse, says why and queues nothing.
- */
-export function issueMapMove(order: Extract<Order, { type: 'MoveUnit' | 'MoveUnitPath' }>) {
-  const u = unitOrderedTo(order.to);
-  if (!u || u.id !== order.unit || lockedRefusal(u)) return;
-  const problem = orderProblem(order);
-  if (problem) {
-    refuse(problem);
-    return;
-  }
-  stopsByUnit.delete(u.id);
-  issue(order);
-}
-
-/**
  * The route a Shift+right-click extends: the unit's queued confirmed route, or, with `from` (the unit's tile), a queued
  * move to a tile next to it (a one-tile move is queued as `MoveUnit`) as a route of that one tile, so adding a stop
  * keeps the move the player gave. Null when there is neither.

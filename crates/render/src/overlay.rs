@@ -89,17 +89,6 @@ pub struct HoverMark {
     pub select: Option<Rgba>,
 }
 
-impl HoverMark {
-    /// The hover of the turn's marks, ringed in the viewer's colour when a click there selects.
-    pub fn of(view: &PlayerView, turn: &legatum_client::marks::TurnMarks) -> Option<HoverMark> {
-        let colour = || rgba(crate::pieces::Seats::of(view).color(view.me));
-        turn.hover.map(|hex| HoverMark {
-            hex,
-            select: turn.hover_select.then(colour),
-        })
-    }
-}
-
 /// The tile pickers' marks: a selected city's improvable tiles, a placement or a tile purchase being chosen, and the
 /// purchases queued this turn. The page works them out (`app/src/map/tilePickers.ts`); this only draws them.
 #[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -249,21 +238,6 @@ impl Marks {
             .map(|pl| &pl.candidates);
         let air = self.air.as_ref().map(|a| &a.candidates);
         [improve, place, air].into_iter().flatten().flatten()
-    }
-
-    /// The marks of the turn being planned (`legatum_client::marks`), with no air or lens marks.
-    pub fn of_turn(turn: legatum_client::marks::TurnMarks) -> Marks {
-        Marks {
-            selected: turn.selected,
-            reach: turn.reach,
-            reach_from: turn.reach_from,
-            route: turn.route,
-            pending: turn.pending,
-            shot: turn.shot,
-            badges: turn.badges,
-            strength: turn.strength,
-            ..Marks::default()
-        }
     }
 }
 
@@ -2015,7 +1989,7 @@ mod tests {
         let bounds = (1000.0, 600.0);
         let tile = 3f64.sqrt() * HEX_SIZE as f64 * 0.75;
         let centre = [470.0f32 / 0.75, 400.0 / 0.75];
-        // Measured on the hosted build (`app/e2e-hosted/rustmap.spec.ts`), CSS px from the map's top left.
+        // Measured on the hosted build, CSS px from the map's top left.
         let mut occupied: Vec<CssRect> = vec![
             (0.0, 0.0, 1000.0, 52.0),
             (486.0, 62.0, 498.0, 243.0),

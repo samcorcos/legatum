@@ -117,7 +117,7 @@ pub struct OverlayArt {
 
 impl OverlayArt {
     /// Beside a `terrain/` folder: the Vite-imported art in `<terrain>/../../src/assets` (a checkout), else in
-    /// `<terrain>/<folder>` (as `app/src/rustmap/art.ts` offers it); the natural wonders in
+    /// `<terrain>/<folder>`; the natural wonders in
     /// `<terrain>/../wonders`.
     pub fn locate(terrain: &Path) -> OverlayArt {
         let repo = terrain.join("../../src/assets");
