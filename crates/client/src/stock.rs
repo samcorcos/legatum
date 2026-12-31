@@ -19,7 +19,7 @@ pub struct PlannedStock<'v> {
     techs: KindSet<TechId>,
     /// The viewer's stockpiles as the turn began: their income and hint word the refusals. Empty in a view built
     /// without them, where nothing is refused.
-    rows: &'v [StockpileView],
+    rows: std::borrow::Cow<'v, [StockpileView]>,
     held: Stock,
     /// The treasury left. An order the Gold can't pay for spends no materials either.
     gold: i32,
@@ -42,13 +42,19 @@ impl<'v> PlannedStock<'v> {
         Self {
             rules: view.rule_experiments,
             techs: view.research.known.iter().copied().collect(),
-            rows: &view.stockpiles,
+            rows: std::borrow::Cow::Borrowed(&view.stockpiles),
             held: view.stockpiles.iter().map(|s| (s.kind, s.held)).collect(),
             gold: view.economy.gold,
             builds: own
                 .filter_map(|c| Some((c.id, c.detail.as_ref()?.producing?)))
                 .collect(),
             bought: Vec::new(),
+        }
+    }
+
+    pub(crate) fn set_reserve(&mut self, kind: SupplyKind, keep: i32) {
+        if let Some(row) = self.rows.to_mut().iter_mut().find(|r| r.kind == kind) {
+            row.keep = keep;
         }
     }
 
@@ -141,6 +147,7 @@ impl<'v> PlannedStock<'v> {
             inputs.contains(&row.kind)
                 && !stockpile::has_input(
                     self.free(row.kind, except),
+                    row.keep,
                     stockpile::comes_in_beside(row.kind, row.comes_in, steel, plants),
                     self.claimed(row, except),
                 )
@@ -153,6 +160,7 @@ impl<'v> PlannedStock<'v> {
             Some(stockpile::input_text(
                 row.kind,
                 self.free(row.kind, except),
+                row.keep,
                 self.claimed(row, except),
                 &row.hint,
             ))
@@ -357,6 +365,7 @@ impl<'v> PlannedStock<'v> {
                 continue;
             }
             match order {
+                Order::SetReserve { kind, keep } => self.set_reserve(*kind, *keep),
                 Order::SetProduction { city, item } if queues.contains_key(city) => {
                     if self.start(*city, Some(*item), index, short) {
                         queues.insert(*city, Vec::new());
@@ -666,7 +675,7 @@ mod tests {
         }
     }
 
-    /// What the works are told to leave changes how much Steel is made, not whether a Factory may start.
+    /// Keeping Steel affects a Factory start in order. Keeping Iron affects only this turn’s output.
     #[test]
     fn a_changed_reserve_never_makes_the_plan_disagree_with_the_engine_about_a_factory() {
         let (mut s, [a, _], _) = fixture();
@@ -680,6 +689,13 @@ mod tests {
             building: BuildingKind::Factory,
         };
         let factory = Order::SetProduction { city: a, item };
+        stock(&mut s, 0, &[(SupplyKind::Steel, 50)]);
+        let save = Order::SetReserve {
+            kind: SupplyKind::Steel,
+            keep: 100,
+        };
+        assert_as_the_engine(&s, &[save.clone(), factory.clone()], &[1], "keep first");
+        assert_as_the_engine(&s, &[factory.clone(), save], &[], "start first");
         for before in [10, 20] {
             s.player_mut(ME).reserve = [(SupplyKind::Iron, before)].into();
             for (steel, refused) in [(0, vec![1]), (11, vec![])] {
