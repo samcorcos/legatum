@@ -41,3 +41,8 @@
   breaks, but the browser reports a pipeline error and the warm-up is lost. A test now compares the size.
 - **The ground's pages keep the square root of a colour.** The first near look of the ground was mixed in without it, so it came out far
   darker than its numbers say, and it was liked like that. Square what is read from a page, and take the root of what is laid over it.
+- **A large town stands on two hexes, and "how far is the road" answers for one.** `plan::from_roads` ends where the hex does, so ground
+  on the road beyond it counted as free, and a well stood behind the gate where the caravans walk. The stretch outside is
+  `stretches(..)[2]`. Every new thing in a town has to ask both.
+- **A number that picks a thing's look must not depend on what was left out before it.** Skipping one small piece renumbered all that
+  followed, and the whole town changed its awnings and trees. Set everything out, number it, and only then take pieces away.
