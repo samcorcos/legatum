@@ -220,7 +220,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   ScientificMethod: {
     title: 'History of the Scientific Method', place: 'Italy', period: '1609 to 1610',
-    summary: 'The scientific method tests an idea against what can be seen and measured. In 1609 the Italian scholar Galileo heard of a new invention, the spyglass. He built a better one and pointed it at the sky. Most scholars believed that everything in the sky circled the Earth. In January 1610 Galileo saw small points of light beside Jupiter. He watched them night after night as they changed places, and decided that they were moons circling Jupiter. He published this in March 1610, and other astronomers looked for themselves and agreed. Later that year he saw that Venus circles the Sun.',
+    summary: 'The scientific method tests an idea against what can be seen and measured. In 1609 the Italian scholar Galileo heard of a new invention, the spyglass. He built a better one and pointed it at the sky. Most scholars believed that everything in the sky circled the Earth. In 1610 Galileo saw small points of light beside Jupiter. He watched them night after night as they changed places, and decided that they were moons circling Jupiter. He published this in March 1610, and other astronomers looked for themselves and agreed. He also saw that Venus circles the Sun.',
     sources: [
       { label: 'Stanford Encyclopedia of Philosophy: Galileo', url: 'https://plato.stanford.edu/entries/galileo/' },
       { label: 'NASA: Galileo discovers Jupiter’s moons', url: 'https://www.nasa.gov/general/410-years-ago-galileo-discovers-jupiters-moons/' },
@@ -229,7 +229,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Cannonry: {
     title: 'History of Ballistics', place: 'England', period: '1742',
-    summary: 'Ballistics is the study of how shots fly. For a long time nobody could measure how fast a bullet left a gun. The English engineer Benjamin Robins found a way and described it in a book in 1742. He fired a bullet into a heavy block of wood that hung like a pendulum. The harder the bullet hit, the further the block swung, and from the swing he could work out the speed. He also showed that air slows a fast shot far more than people had thought. The great mathematician Euler translated the book into German in 1745 and added notes of his own.',
+    summary: 'Ballistics is the study of how shots fly. It was hard to measure how fast a bullet left a gun. The English engineer Benjamin Robins found a way and described it in a book in 1742. He fired a bullet into a heavy block of wood that hung like a pendulum. The harder the bullet hit, the further the block swung, and from the swing he could work out the speed. He also showed that air slows a fast shot far more than people had thought. The great mathematician Euler translated the book into German in 1745 and added notes of his own.',
     sources: [
       { label: 'University of St Andrews: Benjamin Robins', url: 'https://mathshistory.st-andrews.ac.uk/Biographies/Robins/' },
       { label: 'Dictionary of Scientific Biography: Benjamin Robins', url: 'https://mathshistory.st-andrews.ac.uk/DSB/Robins.pdf' },
@@ -237,7 +237,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Industrialization: {
     title: 'History of Industrialization', place: 'Cromford, England', period: '1771',
-    summary: 'Before factories, families spun thread by hand at home. In 1769 Richard Arkwright, once a barber and wig maker, patented a machine that spun strong cotton thread. It was too large to work by hand. In 1771 he leased land at Cromford in Derbyshire and built a cotton mill there, driven by water. He needed many workers, so he built cottages close by and brought in large families. Women and children worked in the mill, while weavers made cloth at home. Work was split into small steps, each with its own machine. Factories in many places later followed this pattern.',
+    summary: 'Before factories, families spun thread by hand at home. In 1769 Richard Arkwright, once a barber and wig maker, patented a machine that spun strong cotton thread. It was too large to work by hand. In 1771 he leased land at Cromford in Derbyshire and built a cotton mill there, driven by water. He needed many workers, so he built cottages close by and brought in large families. Women and children worked in the mill, while weavers made cloth at home. Workers each did one part of the job. Factories in many places later followed this pattern.',
     sources: [
       { label: 'Encyclopedia.com: Sir Richard Arkwright', url: 'https://www.encyclopedia.com/people/science-and-technology/technology-biographies/sir-richard-arkwright' },
       { label: 'Derbyshire Historic Environment Record: Cromford Mill', url: 'https://her.derbyshire.gov.uk/Monument/MDR3068' },
@@ -246,7 +246,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   MilitaryScience: {
     title: 'History of Military Science', place: 'Berlin', period: '1810 to 1832',
-    summary: 'Some armies came to treat war as something to be studied, not only learned in battle. In the early 1800s General Scharnhorst set out to reform the Prussian army and the training of its officers. A reformed war school for officers opened in Berlin in October 1810. One of its first teachers was Carl von Clausewitz, who had been Scharnhorst’s pupil. From 1818 he ran the school. The work left him time to write about what war is and why plans go wrong. He died in 1831. His widow Marie published his book, On War, in 1832.',
+    summary: 'Some armies came to treat war as something to be studied, not only learned in battle. In the early 1800s General Scharnhorst set out to reform the Prussian army and the training of its officers. A war school for officers reopened in Berlin in 1810. One of its first teachers was Carl von Clausewitz, who had been Scharnhorst’s pupil. From 1818 he ran the school. The work left him time to write about what war is and why plans go wrong. He died in 1831. His widow Marie published his book, On War, in 1832.',
     sources: [
       { label: 'Encyclopedia.com: Karl von Clausewitz', url: 'https://www.encyclopedia.com/people/literature-and-arts/military-affairs-biographies/karl-von-clausewitz' },
       { label: 'Marie von Clausewitz: preface to On War, 1832', url: 'https://www.marxists.org/reference/archive/clausewitz/works/on-war/preface.htm' },
@@ -261,11 +261,12 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
       { label: 'Heritage Stockton: where passenger railways began', url: 'https://heritage.stockton.gov.uk/articles/stories/stockton-where-passenger-railways-began' },
       { label: 'EBSCO: the first passenger locomotive', url: 'https://www.ebsco.com/research-starters/history/first-passenger-locomotive-operated' },
       { label: 'BBC History: George Stephenson', url: 'https://www.bbc.co.uk/history/historic_figures/stephenson_george.shtml' },
+      { label: 'Encyclopedia.com: George Stephenson', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/stephenson-george' },
     ],
   },
   Rifling: {
     title: 'History of Rifling', place: 'France', period: '1849',
-    summary: 'Rifling is a set of spiral grooves inside a gun barrel. They spin the bullet, so it flies straighter and further. Rifles were known long before 1849, but the bullet had to fit tightly, which made them slow to load. That year the French captain Claude-Étienne Minié made a bullet with a hollow base. It was small enough to drop in easily. When the gun fired, the base swelled and gripped the grooves. An ordinary soldier could now have a rifle. A smooth barrel was of little use beyond about 75 metres, while a rifle could hit at 250 metres or more.',
+    summary: 'Rifling is a set of spiral grooves inside a gun barrel. They spin the bullet, so it flies straighter and further. Rifles were known long before 1849, but the bullet had to fit tightly, which made them slow to load. That year the French captain Claude-Étienne Minié made a bullet with a hollow base. It was small enough to drop in easily. When the gun fired, the base swelled and gripped the grooves. An ordinary soldier could now have a rifle. A smoothbore musket was unreliable beyond about 70 metres, while a rifle could hit at 250 metres or more.',
     sources: [
       { label: 'HistoryNet: the Minié ball', url: 'https://www.historynet.com/minie-ball/' },
       { label: 'NRA Family: the Minié ball', url: 'https://www.nrafamily.org/content/throwback-thursday-minie-ball-america-s-civil-war/' },
@@ -284,7 +285,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   AssemblyLine: {
     title: 'History of the Assembly Line', place: 'Highland Park, Michigan', period: '1913 to 1914',
-    summary: 'On an assembly line, the work moves and the workers stay in place. Henry Ford wanted to make a car that ordinary people could buy. His engineers had seen how carcasses moved past the workers in slaughterhouses. In 1913 they tried the same idea with cars at Ford’s factory in Highland Park, Michigan. At first a rope pulled each car along, and later a chain. Building a Model T had taken more than 12 hours. By 1914 it took 93 minutes. The work was dull and many people left, so in 1914 Ford raised pay to 5 dollars a day.',
+    summary: 'On an assembly line, the work moves and the workers stay in place. Henry Ford wanted to make a car that ordinary people could buy. His engineers had seen how carcasses moved past the workers in slaughterhouses. In 1913 they tried the same idea with cars at Ford’s factory in Highland Park, Michigan. At first a rope pulled each car along, and later a chain. Building a Model T had taken more than 12 hours. The moving line cut that to about 90 minutes. The work was dull and many people left, so in 1914 Ford raised pay to 5 dollars a day.',
     sources: [
       { label: 'The Henry Ford: the assembly line', url: 'https://askus.thehenryford.org/K12/faq/433848' },
       { label: 'Ford: the moving assembly line', url: 'https://corporate.ford.com/articles/history/moving-assembly-line.html' },
@@ -293,7 +294,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Automobile: {
     title: 'History of the Automobile', place: 'Mannheim, Germany', period: 'August 1888',
-    summary: 'The German engineer Karl Benz built and patented a light car with three wheels and a petrol engine. Few people wanted one. In August 1888 Bertha Benz, who was married to Karl, set out to show what it could do. Without telling him, she and their two sons drove from Mannheim to Pforzheim, about 100 kilometres away. No car had made such a long journey before. There were no petrol stations, so she bought fuel from pharmacies. She cleared a blocked fuel pipe with her hatpin. When the brakes wore down, a shoemaker fitted new leather. Then she drove home again.',
+    summary: 'The German engineer Karl Benz built and patented a light car with three wheels and a petrol engine. Few people wanted one. In August 1888 Bertha Benz, who was married to Karl, set out to show what it could do. Without telling him, she and their two sons drove from Mannheim to Pforzheim, about 100 kilometres away. No car had made such a long journey before. There were no petrol stations, so she bought fuel from pharmacies. She used her hatpin to clear a blockage. When the brakes wore down, a shoemaker fitted new leather. Then she drove home again.',
     sources: [
       { label: 'Mercedes-Benz Group: the first automobile', url: 'https://group.mercedes-benz.com/company/tradition/company-history/1885-1886.html' },
       { label: 'University of Houston: Bertha Benz', url: 'https://engines.egr.uh.edu/episode/2402' },
@@ -302,7 +303,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Combustion: {
     title: 'History of Combustion', place: 'Germany', period: '1876',
-    summary: 'A steam engine burns its fuel outside the cylinder. A combustion engine burns it inside, so it needs no boiler. Early ones ran on gas. In 1876 the German inventor Nicolaus Otto built an engine that worked in four strokes. The piston draws in gas and air, squeezes them, is pushed back when they burn, and then clears out the smoke. Only one stroke in four gives power, but the engine was quiet and reliable. More than 30,000 were built in ten years. Most petrol cars still use these four strokes.',
+    summary: 'A steam engine burns its fuel outside the cylinder. An internal combustion engine burns fuel inside the cylinder, so it needs no boiler. Early ones ran on gas. In 1876 the German inventor Nicolaus Otto built an engine that worked in four strokes. The piston draws in gas and air, squeezes them, is pushed back when they burn, and then pushes out the exhaust gases. Only one stroke in four gives power, but the engine was quiet and reliable. More than 30,000 were built in ten years. Most petrol cars still use these four strokes.',
     sources: [
       { label: 'US Energy Information Administration: Nicolaus Otto', url: 'https://www.eia.gov/kids/history-of-energy/famous-people/otto.php' },
       { label: 'Scientific American: the origin of the automobile engine', url: 'https://www.scientificamerican.com/article/the-origin-of-the-automobile-engine/' },
@@ -312,7 +313,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Electricity: {
     title: 'History of Electricity', place: 'London and New York', period: '1831 to 1882',
-    summary: 'In 1831 Michael Faraday, a bookbinder’s apprentice who had become a scientist, moved a magnet through a coil of wire in London. A current flowed. Almost all power stations still make electricity on this principle. It took fifty years to bring it into ordinary buildings. On 4 September 1882 Thomas Edison opened a power station in Pearl Street, New York. Its six generators weighed 27 tons each, and its cables ran under the streets. About 400 lamps were lit on the first day. The station served only a small part of the city, around its business district.',
+    summary: 'In 1831 Michael Faraday, a bookbinder’s apprentice who had become a scientist, moved a magnet through a coil of wire in London. A current flowed. Almost all power stations still make electricity on this principle. On 4 September 1882 Thomas Edison opened a power station in Pearl Street, New York. Its six generators weighed 27 tons each, and its cables ran under the streets. About 400 lamps were lit on the first day. The station served only a small part of the city, around its business district.',
     sources: [
       { label: 'Royal Institution: Faraday’s generator', url: 'https://www.rigb.org/explore-science/explore/collection/michael-faradays-generator' },
       { label: 'BBC History: Michael Faraday', url: 'https://www.bbc.co.uk/history/historic_figures/faraday_michael.shtml' },
@@ -322,16 +323,17 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   Flight: {
     title: 'History of Flight', place: 'North Carolina', period: '17 December 1903',
-    summary: 'Wilbur and Orville Wright began their flying experiments in 1899. They built gliders first and learned to steer them in the air. In 1902 alone they made at least 700 glides. Then they added an engine. On 17 December 1903, near Kitty Hawk in North Carolina, Orville flew for 12 seconds and covered 36 metres. It was the first controlled flight of a powered aeroplane. The brothers took turns and flew three more times that day. The longest flight, with Wilbur as pilot, lasted 59 seconds. Five people were there to see it, and one of them took a photograph of the first flight.',
+    summary: 'Wilbur and Orville Wright began their flying experiments in 1899. They tested a kite, then built gliders and learned to steer them. In 1902 alone they made at least 700 glides. Then they added an engine. On 17 December 1903, near Kitty Hawk in North Carolina, Orville flew for 12 seconds and covered 36 metres. It was the first controlled flight of a powered aeroplane. The brothers took turns and flew three more times that day. The longest flight, with Wilbur as pilot, lasted 59 seconds. Five people were there to see it, and one of them took a photograph of the first flight.',
     sources: [
       { label: 'National Air and Space Museum: the 1903 Wright Flyer', url: 'https://airandspace.si.edu/collection-objects/1903-wright-flyer/nasm_A19610048000' },
       { label: 'NASA: the Wright brothers at Kitty Hawk', url: 'https://www.nasa.gov/history/115-years-ago-wright-brothers-make-history-at-kitty-hawk/' },
       { label: 'US National Park Service: the first flight', url: 'https://www.nps.gov/wrbr/learn/historyculture/thefirstflight.htm' },
+      { label: 'US National Park Service: American aviation (page 27)', url: 'https://irma.nps.gov/DataStore/FileSource/Get/2303612?filename=NHL_Theme_Study-American_Aviation_Heritage_508.pdf#page=27' },
     ],
   },
   ReplaceableParts: {
     title: 'History of Replaceable Parts', place: 'Harpers Ferry, United States', period: '1819 to 1824',
-    summary: 'A gunsmith once made each gun by hand, so a part from one would not fit another. In 1819 John Hall signed a contract to make 1,000 rifles for the United States Army with parts that could be swapped. He spent about five years at Harpers Ferry building machines to cut and shape the metal exactly. The rifles were finished in 1824. Army inspectors later took 100 of them apart, mixed up the pieces and put the rifles together again without trouble. By the late 1850s, sewing machines and farm machines were also built from parts like these.',
+    summary: 'A gunsmith once made each gun by hand, so a part from one would not fit another. In 1819 John Hall signed a contract to make 1,000 rifles for the United States Army with parts that could be swapped. He spent about five years at Harpers Ferry building machines to cut and shape the metal exactly. In 1824 Hall began producing the rifles. Army inspectors later took 100 of them apart, mixed up the pieces and put the rifles together again without trouble. Manufacturers also used interchangeable parts in sewing machines and farm machinery.',
     sources: [
       { label: 'US National Park Service: John H. Hall', url: 'https://www.nps.gov/hafe/learn/historyculture/john-h-hall.htm' },
       { label: 'National Firearms Museum: Hall’s rifle', url: 'https://nramuseum.org/the-museum/the-galleries/the-prospering-new-republic/case-34-the-mexican-war/us-hall-model-1819-breechloading-percussion-rifle.aspx' },
@@ -341,8 +343,8 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   },
   // The Industry tree shows `Steel` as Indirect Fire (`techName`).
   Steel: {
-    title: 'History of Indirect Fire', place: 'France and Belgium', period: '1914 to 1918',
-    summary: 'Indirect fire means shooting at something the gunners cannot see. Before the First World War, armies expected to line up their guns beside the infantry. When war came in 1914, this made them easy targets, so the guns were moved back out of sight. Observers climbed trees, buildings and hills to report where the shells fell. At first they had only tourist maps to describe a place. By the end of the war, printers in England had sent about 32 million maps to France. The British also found hidden guns by their sound, using microphones, to within about 25 metres.',
+    title: 'History of Indirect Fire', place: 'France and Belgium', period: 'First World War',
+    summary: 'Indirect fire means shooting at something the gunners cannot see. Before the First World War, armies expected to line up their guns beside the infantry. When war came, this made them easy targets, so the guns were moved back out of sight. Observers climbed trees, buildings and hills to report where the shells fell. Observers often had to use tourist maps. By the end of the war, printers in England had sent about 32 million maps to France. The British also found hidden guns by their sound, using microphones, to within about 25 metres.',
     sources: [
       { label: 'Australian War Memorial: finding the German guns', url: 'https://www.awm.gov.au/index.php/Wartime/84/article-three' },
       { label: 'HistoryNet: finding guns by sound', url: 'https://historynet.com/arms-men-returning-fire/' },
