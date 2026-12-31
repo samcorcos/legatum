@@ -13,7 +13,7 @@
 //! treasury is held for it (`city_buy_savings`, part of `gold_reserve`). No purchase while an
 //! enemy at War stands near our cities.
 //!
-//! **Capital** (gene `byz_capital_guard`). Its capture takes every other city, so the capital's
+//! **Capital** (gene `byz_capital_guard`). Its capture costs every other city, so the capital's
 //! wanted garrison and its garrison and Walls value grow with the cities that ride on it
 //! (`byz_capital_garrison_value`, `byz_capital_walls_value`). In the original capital the Walls
 //! of Constantinople (`goal_forge_heir.rs::constantinople_walls_value`) are the goal and the
@@ -22,9 +22,10 @@
 //! **Border defence** (`byz_border_guard`). In peace a city whose land touches a Byzantium's wants
 //! a defender to raise its price.
 //!
-//! **Rivals' targets** (gene `byz_capital_target`). A Byzantine capital is worth
-//! every other known Byzantine city as a conquest, campaign or strike target
-//! (`byz_collapse_value`, `byz_collapse_cities`).
+//! **Rivals' targets.** Taking a Byzantine capital turns every town Byzantium still holds into a
+//! barbarian camp that raids the conqueror. Its worth as a conquest, campaign or strike target
+//! drops with each such town (`byz_scatter_cost`), so the towns come first. A campaign counts them
+//! as Byzantium's loss and never as our gain (`plan.rs`).
 use crate::scripted::Planner;
 use legatum_core::buy_city::CityBuyView;
 use legatum_core::experiments::FactionRule;
@@ -39,6 +40,8 @@ const LAND_GOLD: i32 = 100;
 const GOAL_GOLD: i32 = 600;
 /// Gain bonus per hex between the city and its owner's capital (capped at 10 hexes).
 const FAR_GOLD_PER_HEX: i32 = 5;
+/// The most `byz_scatter_cost` takes off a Byzantine capital, so it stays a target.
+const MAX_SCATTER_COST: i32 = 300;
 
 /// One appraised buyable city.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -258,12 +261,12 @@ impl Planner<'_> {
                 ProductionItem::Unit { unit }
                     if legatum_core::rules::is_military(unit) && unit != UnitKind::Scout =>
                 {
-                    Some(army::fresh_value(self.faction, unit))
+                    Some(army::fresh_value(self.faction, unit, 0))
                 }
                 _ => None,
             })
             .max()
-            .unwrap_or_else(|| army::fresh_value(self.faction, UnitKind::Spearman))
+            .unwrap_or_else(|| army::fresh_value(self.faction, UnitKind::Spearman, 0))
     }
 
     /// Whether `u` is an upgradeable defender near Constantinople: Hard Byzantium, an at-War
@@ -402,7 +405,7 @@ impl Planner<'_> {
                         }
                         let cost = o.buy_cost?;
                         Some((
-                            army::fresh_value(self.faction, unit),
+                            army::fresh_value(self.faction, unit, 0),
                             std::cmp::Reverse(cost),
                             o.item,
                             cost,
@@ -534,52 +537,37 @@ impl Planner<'_> {
 
     // ---------- Rivals' targets ----------
 
-    /// The other Byzantine cities that fall with `city`: it is a Byzantium's current capital,
-    /// the collapse rule is on and the gene is on. Known cities count as
-    /// themselves; the owner's public city count fills in the rest. A city Byzantium only
-    /// occupies (Limited wars) does not fall with it (`buy_city::capital_fall`). That count
-    /// includes unseen occupied cities, and nothing public tells them apart, so it can run high.
-    pub(crate) fn byz_collapse_cities(&self, city: &CityView) -> Vec<Option<&CityView>> {
+    /// The most Byzantine towns that would turn barbarian if `city` fell now: a rival Byzantium's
+    /// current capital, by the ones we know and the public count of those we have not seen
+    /// (`CapitalFallView`). 0 for any other city.
+    pub(crate) fn byz_doomed_towns(&self, city: &CityView) -> i32 {
         let v = self.view();
-        if self.decisions.byz_capital_target == 0
-            || !self.rule_on(FactionRule::ByzantiumCollapse)
-            || city.owner.is_barbarian()
-            || v.same_team(v.me, city.owner)
-            || !v
-                .byzantine_capitals
-                .iter()
-                .any(|b| b.player == city.owner && b.capital == Some(city.id))
-        {
-            return Vec::new();
+        if v.same_team(v.me, city.owner) {
+            return 0;
         }
-        let (occupied, fall): (Vec<_>, Vec<_>) = (v.cities.iter())
-            .filter(|c| c.owner == city.owner && c.id != city.id)
-            .partition(|c| c.occupied_from.is_some());
-        let mut out: Vec<_> = fall.into_iter().map(Some).collect();
-        let total = v
-            .players
+        v.byzantine_capitals
             .iter()
-            .find(|p| p.id == city.owner)
-            .map_or(0, |p| p.cities as usize)
-            .saturating_sub(1 + occupied.len());
-        out.resize(out.len().max(total), None);
-        out
+            .find(|b| b.player == city.owner && b.capital == Some(city.id))
+            .map_or(0, |b| b.towns + b.unseen)
     }
 
-    /// Gene `byz_capital_target`: the keep value of every other city that falls with this
-    /// Byzantine capital (an unknown one at a new city's), weighted by the gene.
-    pub(crate) fn byz_collapse_value(&self, city: &CityView) -> i32 {
-        let total: i32 = self
-            .byz_collapse_cities(city)
-            .into_iter()
-            .map(|c| {
-                c.map_or_else(
-                    || crate::production::new_city_keep_value(1),
-                    crate::production::city_keep_value,
-                )
-            })
+    /// What taking `city` now throws away: each town still in a Byzantium's hands is one we could
+    /// have taken first, and becomes a camp that raids us instead, the richer the bigger it was.
+    /// Half its worth apiece, by the population we know; an unseen town counts as a new one.
+    pub(crate) fn byz_scatter_cost(&self, city: &CityView) -> i32 {
+        let doomed = self.byz_doomed_towns(city);
+        let known = self.view().cities.iter().filter(|c| {
+            c.owner == city.owner
+                && !c.is_capital
+                && !c.original_capital
+                && c.occupied_from.is_none()
+        });
+        let sizes = known.map(|c| c.population).chain(std::iter::repeat(1));
+        let lost: i32 = sizes
+            .take(doomed as usize)
+            .map(crate::production::new_city_keep_value)
             .sum();
-        total * self.decisions.byz_capital_target / 100
+        (lost / 2).min(MAX_SCATTER_COST)
     }
 }
 

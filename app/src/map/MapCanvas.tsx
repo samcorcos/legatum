@@ -65,7 +65,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, plainGlide, stepNow, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, cueShownAt, fxLive, fxUnits, glideMoveMotion, plainGlide, stepNow, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -79,7 +79,7 @@ import { deskShellOn } from '../desktop/flag';
 import { pendingRenameOrder, setUnitOrder } from '../orders';
 import { ORDER_CONFIRM_MS, SELECT_BURST_MS, queuedConfirmTargets } from './selectionMark';
 import { FOG_REVEAL_MS, newlyExploredHexes } from './fogReveal';
-import { createCameraDriver, notifyMapCamera, registerMapCamera, type CameraDriverController } from './camera';
+import { createCameraDriver, notifyMapCamera, onMapCamera, registerMapCamera, type CameraDriverController } from './camera';
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glideShare, type Pull, pulled, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
@@ -331,13 +331,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     // A held playback is waiting for its sprite sheets: the sounds start with its first frame.
     if (!anim?.plan || still || anim.hold) return;
     playBattleSounds(
-      battleSoundCues(anim.plan),
+      battleSoundCues(anim.plan, views?.[seat]),
       observerAnimElapsedMs(anim, performance.now()),
       anim.rate ?? 1,
       anim.offset !== undefined,
     );
     return cancelBattleSounds;
-  }, [anim, still]);
+    // The view is the one the fight came with: a later one must not start its sounds again.
+  }, [anim, still]); // eslint-disable-line react-hooks/exhaustive-deps
   const focus = useGame((s) => s.focus);
   const fitWorldSeq = useGame((s) => s.observer.fitWorldSeq);
   const client = useGame((s) => s.client);
@@ -743,14 +744,15 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
-  // A mission begun or stopped, a rename or War declaration queued this turn shows on the map at once, as on its cards (#2805).
+  // A mission begun or stopped, or a rename queued this turn shows on the map at once, as on its cards. So do the unique landmarks of an
+  // empire you queue War on, though who it is stays hidden (#2805, #4553).
   // So does the board while a turn plays back: the same view gives the same answer until the orders change.
   const withOrders = useMemo(() => {
     const made = new WeakMap<PlayerView, PlayerView>();
     return (from: PlayerView) => {
       let next = made.get(from);
       if (next) return next;
-      next = missionsLaid(hideUnmetLandmarks(withDeclaredWars(from, orders, orderErrors)), orders);
+      next = missionsLaid(hideUnmetLandmarks(from, withDeclaredWars(from, orders, orderErrors)), orders);
       if (orders.some((o) => o.type === 'RenameUnit')) {
         next = { ...next, units: next.units.map((u) => { const r = u.owner === from.me ? pendingRenameOrder(orders, u.id) : undefined; return r ? { ...u, name: r.name } : u; }) };
       }
@@ -759,7 +761,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     };
   }, [orders, orderErrors]);
   const drawnView = useMemo(() => view && withOrders(view), [view, withOrders]);
-  const bounds = useMemo(() => drawnView && knownBounds(drawnView, readOnly, livePings), [drawnView, readOnly, livePings]);
+  // The frame counts the landmarks a queued War shows, which `drawnView` alone does not (`withDeclaredWars`).
+  const bounds = useMemo(() => drawnView && knownBounds(withDeclaredWars(drawnView, orders, orderErrors), readOnly, livePings), [drawnView, orders, orderErrors, readOnly, livePings]);
   const navigation = useRef(bounds);
   navigation.current = bounds;
   const confirmTargets = useMemo(
@@ -1049,8 +1052,19 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (glideToken) cameraDriver.cancelIf(glideToken);
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
+      const from = startCamera();
+      // On a busy 3D table the focus glide can finish before its last frame is drawn.
+      // Starting a reveal from the old picture would throw away the glide.
+      if (camera.table && (from.x !== camera.x || from.y !== camera.y)) {
+        const generation = cameraDriver.generation;
+        cancelPending = onMapCamera(() => {
+          cancelPending();
+          if (cameraDriver.generation === generation) reveal();
+        });
+        return;
+      }
       const world = hexToPixel(at, HEX_SIZE);
-      const origin = worldToScreen(startCamera(), r.width, r.height, world.x, world.y);
+      const origin = worldToScreen(from, r.width, r.height, world.x, world.y);
       const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 };
       // A unit already off screen is one the player panned or jumped away from: a panel opening is no reason to fly back.
       if (origin.x < 0 || origin.y < 0 || origin.x > r.width || origin.y > r.height) return;
@@ -1075,7 +1089,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       if (!visible) return;
       // An inspected town is framed anew on each look: less than half a pixel is no reason to move.
       if (inspecting && Math.abs(visible.x - origin.x) + Math.abs(visible.y - origin.y) < .5) return;
-      const from = startCamera(), to = panned(from, { w: r.width, h: r.height }, origin, visible), dx = to.x - from.x, dy = to.y - from.y;
+      const to = panned(from, { w: r.width, h: r.height }, origin, visible), dx = to.x - from.x, dy = to.y - from.y;
       // Nor is rounding: on the 3D table even a move by nothing comes back a last digit off.
       if ((Math.abs(dx) + Math.abs(dy)) * from.zoom < .001) return;
       // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
@@ -1095,7 +1109,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         step(t0);
       });
     };
-    const schedule = () => { cancelPending = cameraDriver.scheduleReveal(420, reveal); };
+    const schedule = () => { cancelPending(); cancelPending = cameraDriver.scheduleReveal(420, reveal); };
     // The minimap may change docks when crossing the zoom limit. That
     // layout change must not recenter a wheel gesture or a return to 2D.
     let inspection = canvas.hasAttribute('data-inspection');
@@ -1450,17 +1464,19 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Both maps show the board as far as the turn has played. Orders given meanwhile, or a new view of the same turn
       // (a teammate's diplomacy online), don't end it; another turn, seat or watcher's view does.
       const staged = f.anim?.board, ends = staged?.after;
-      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && animT < staged.total ? staged : null;
-      const mplan = !still ? f.anim?.board?.moments || f.anim?.moments || null : null;
-      const mT = mplan && f.anim ? animT : -1;
+      // A skip brings what waited for the fights forward.
+      const turnT = animT + (f.anim?.plan?.queue?.jump ?? 0);
+      const played = !still && staged && ends!.turn === f.view.turn && ends!.me === f.view.me && !ends!.observer === !f.view.observer && turnT < staged.total ? staged : null;
+      const mplan = !still ? f.anim?.moments ?? null : null;
+      const mT = mplan && f.anim ? turnT : -1;
       const momentsRunning = !!mplan && momentsLive(mplan, mT);
       const glideRunning = !plan && !still && !!f.anim && (f.anim.paths.size > 0 || !!f.anim.edge) && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
       // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
       const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
       const cueList = onTable ? f.cues?.table : f.cues?.list;
-      const cueDelay = plan ? (hex: Hex) => plan.cueDelay.get(`${hex.q},${hex.r}`) ?? 0 : undefined;
-      const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values()) : 0);
+      const cueDelay = plan ? (hex: Hex, blow: MapCue['blow']) => cueShownAt(plan, hex, blow) : undefined;
+      const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values(), ...(plan.answers ?? []).map((a) => a.t)) : 0);
       // When combat playback is active, evaluate battle cues on the same rate-scaled clock as `plan.cueDelay`
       // so damage/destroyed tags pop in on impact even at 2×/4× speed or across mid-combat speed changes.
       const cueElapsed = f.cues ? (plan && f.anim ? animT : t - f.cues.start) : 0;
@@ -1656,7 +1672,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       }
       const input: RenderInput = {
         hostBusy: !!surface.current && useGame.getState().busy !== null,
-        view: played ? f.withOrders(played.at(animT)) : f.view,
+        view: played ? f.withOrders(played.at(turnT)) : f.view,
         cam: cam.current,
         viewMoves,
         width: size.current.w,

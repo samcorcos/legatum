@@ -135,6 +135,14 @@ describe('solid aircraft of a fight', () => {
     expect(both).toBeGreaterThan(50);
   });
 
+  it('keeps both passes high over a city sign, even when only one targets the city', () => {
+    const city = { q: 9, r: 3 }, field = { q: 8, r: 3 };
+    for (const [a, b] of [[city, city], [field, city], [city, field]]) {
+      const plan = buildCombatPlan([strike({ at: a }), strike({ attacker: 41, at: b })], view(), view())!;
+      expect(flyersOf(plan).map((f, i) => f.at(plan.shots[i]!.launch)!.height)).toEqual([108, 154]);
+    }
+  });
+
   it('keeps banked wings above roofs and clear of another flight, including the pull-up', () => {
     // At every roll the same rotation as Air::put carries these corners about the missing rod.
     const corners: [number, number][] = [];
@@ -164,6 +172,8 @@ describe('solid aircraft of a fight', () => {
     const plan = buildCombatPlan([strike(), strike({ attacker: 41 })], view(), view())!;
     const [first, second] = flyersOf(plan).map(f => limits(f, plan.total));
     expect(second.low).toBeGreaterThan(first.high);
+    // Keep the higher pass below the ledger when the two reach the target together.
+    expect(second.high).toBeLessThan(190);
     const fight = buildCombatPlan([intercept({ attacker_hp_after: 40 })], view(), view())!;
     const [striker, fighter] = flyersOf(fight).map(f => limits(f, fight.total));
     expect(striker.low).toBeGreaterThan(fighter.high);

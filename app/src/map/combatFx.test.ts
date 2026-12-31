@@ -655,6 +655,7 @@ describe('engagement queue', () => {
     const t = plan.queue!.beats[0].start + 10;
     const skipped = skipQueue(plan, t);
     expect(skipped.queue!.skipped).toBe(true);
+    expect(skipped.queue!.end + skipped.queue!.jump!).toBe(plan.queue!.end);
     expect(skipped.shots.find((s) => s.shooter === 7)!.launch).toBeLessThan(plan.shots.find((s) => s.shooter === 7)!.launch);
     const replay = replayPlan(plan.queue!.beats[0]);
     expect(replay.queue!.replay).toBe(true);

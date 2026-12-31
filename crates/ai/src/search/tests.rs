@@ -1463,3 +1463,40 @@ fn an_unmet_empire_is_drawn_not_known() {
         .collect();
     assert!(drawn.len() > 10, "each sample draws its own peoples");
 }
+
+#[test]
+fn live_and_traced_search_place_the_same_market_orders() {
+    use legatum_core::{Order, SupplyKind, ai_view};
+    let mut f = playtest_fixture(include_bytes!("fixtures/mongols-partial-t51.json.zst"));
+    let me = PlayerId(2);
+    f.state
+        .player_mut(me)
+        .techs
+        .insert(legatum_core::TechId::IronWorking);
+    f.state.player_mut(me).stock.insert(SupplyKind::Iron, 400);
+    let view = ai_view(&f.state, me);
+    let config = SearchConfig::fast_hard();
+    let scripted = || playtest_brain(&f, me).with_search(config);
+    let brain = || SearchBrain::new(playtest_brain(&f, me), config);
+    let mut normal = brain();
+    let live = normal.orders(&view);
+    let mut observer = brain();
+    let (traced, trace) = observer.orders_with_decision_trace(&view);
+    assert!(trace.is_some());
+    assert_eq!(live, traced);
+    assert_eq!(normal.search_events(), observer.search_events());
+    assert_eq!(live, scripted().orders(&view));
+    assert!(live.iter().any(|o| matches!(
+        o,
+        Order::MarketSell {
+            kind: SupplyKind::Iron,
+            ..
+        }
+    )));
+
+    let mut lazy = rollout_seat(scripted(), 4, view.turn);
+    assert_eq!(lazy.orders(&view), live);
+    let mut rest = view;
+    rest.turn += 1;
+    assert!(lazy.orders(&rest).is_empty());
+}

@@ -328,7 +328,16 @@ fn leant(p: vec3f, s: Stand) -> vec3f {
     if (way&3u) < 2u { return vec3(p.xy-s.tip.xy*high*min(high/26.,1.),p.z); }
     return vec3(p.xy-s.tip.xy*high,p.z+dot(s.tip.xy,p.xy)*smoothstep(1.,7.,high));
 }
-fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+s.at.w*leant(turned(p,s.turn),s); }
+// `caravans::CUT`: a caravan with one end still in a town. What lies past its gate is pressed flat onto the line of the gate,
+// so it is cut off there and stays closed, and no pixel has to be left out.
+const CUT = 254u;
+fn rides(p: vec3f, s: Stand) -> vec3f {
+    if u32(s.tint.z*255.+.5) == CUT {
+        let ends = s.tip.xy*32.;
+        return s.at.xyz+turned(vec3(clamp(p.x*s.at.w,ends.x,ends.y),p.yz*s.at.w),s.turn);
+    }
+    return s.at.xyz+s.at.w*leant(turned(p,s.turn),s);
+}
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid { return ridden_at(vec4(c.p,1.)*m,vec4(c.n.xyz,0.)*m,c,s); }
 // A unit's shadow is its lighter copy's, and much of a finer surface lies a little below the lighter one. So as it grows it takes its light
 // from a little nearer to the sun, or it would lie in its own shadow there.
@@ -336,7 +345,7 @@ const CLEAR: f32 = 1.;
 fn ridden_at(p: vec3f, n: vec3f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(p,s),n,c,s);
     v.packed.x |= pack4x8unorm(vec4(0.,0.,0.,min(4.*s.tip.w,1.)));
-    v.n = vec4(tipped(v.n.xyz,s.tip.xy),v.n.w);
+    if u32(s.tint.z*255.+.5) != CUT { v.n = vec4(tipped(v.n.xyz,s.tip.xy),v.n.w); }
     // A lost machine is black (`lean::char`): in patches, and its stone and its ring only a little.
     let way = u32(s.tint.z*255.+.5);
     var burnt = 0.;

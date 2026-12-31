@@ -310,7 +310,7 @@ fn wars(view: &PlayerView) -> BTreeSet<(TeamId, TeamId)> {
 
 /// The larger of a unit's melee and ranged strength, scaled by health.
 pub(crate) fn unit_power(unit: &UnitView) -> i32 {
-    unit.strength.max(unit.ranged).max(0) * unit.hp.clamp(0, data::UNIT_HP) / data::UNIT_HP
+    crate::strength::power(unit)
 }
 
 impl ThreatTracker {

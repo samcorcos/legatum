@@ -4,6 +4,7 @@
 // double click and the repeats of a held key belong to the press that began them. It is for accidents, not for every
 // sequence anyone could contrive: an offer or an answer can be cancelled until the turn ends.
 import { useLayoutEffect, type RefObject } from 'react';
+import { create } from 'zustand';
 
 /** Quicker than anyone reads a new button and answers it; a double click needs no more, however slow. */
 const WAIT_MS = 250;
@@ -13,6 +14,9 @@ let seen = '', shownAt = -Infinity;
 /** When the pointer last went down, and when the press being made began: its first click, or the key before any repeat. */
 let downAt = -Infinity, pressedAt = -Infinity;
 let frame = 0, timer: ReturnType<typeof setTimeout> | undefined;
+
+// A confirmation can open while the wait after closing a table is still running.
+export const useTableWait = create<boolean>(() => false);
 
 const FOOT = '.nt-foot button';
 const buttons = () => [...(table?.querySelectorAll<HTMLButtonElement>(FOOT) ?? [])];
@@ -27,11 +31,15 @@ const meaning = (b: HTMLButtonElement) => [b.dataset.testid, b.textContent, b.di
 /** Starts the wait, and shows it on the buttons. The second frame begins once the first has been painted. */
 function wait() {
   shownAt = Infinity;
+  useTableWait.setState(true);
   cancelAnimationFrame(frame); clearTimeout(timer);
   for (const b of buttons()) b.setAttribute('aria-disabled', 'true');
   frame = requestAnimationFrame(() => { frame = requestAnimationFrame(() => {
     shownAt = performance.now();
-    timer = setTimeout(() => { for (const b of buttons()) b.removeAttribute('aria-disabled'); }, WAIT_MS);
+    timer = setTimeout(() => {
+      for (const b of buttons()) b.removeAttribute('aria-disabled');
+      useTableWait.setState(false);
+    }, WAIT_MS);
   }); });
 }
 

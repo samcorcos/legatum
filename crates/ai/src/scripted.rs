@@ -1506,23 +1506,34 @@ impl ScriptedBrain {
             before,
             &orders,
         );
-        let before = trace.before(&orders);
-        crate::missions::drop_closed_mission_builds(view, &mut orders);
+        self.finish_staged(view, &affordable, &mut orders, trace);
+        orders
+    }
+
+    /// `Brain::finish_orders`, optionally traced.
+    fn finish_staged(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<Order>,
+        trace: &mut OrderTrace,
+    ) {
+        let before = trace.before(orders);
+        crate::missions::drop_closed_mission_builds(view, orders);
         trace.stage(
             "mission-builds",
             "an earlier mission order closed this building",
             before,
-            &orders,
+            orders,
         );
         if let Some((purse, arms)) = self.market_plan.take() {
             let trades = &mut self.campaigns.trades;
-            let before = trace.before(&orders);
-            let market = crate::market::plan(&affordable, &orders, trades, purse, arms);
+            let before = trace.before(orders);
+            let market = crate::market::plan(affordable, orders, trades, purse, arms);
             orders.extend(market);
-            trades.record(view, &orders);
-            trace.stage("market", "", before, &orders);
+            trades.record(view, orders);
+            trace.stage("market", "", before, orders);
         }
-        orders
     }
 
     /// `Brain::plan`, optionally traced: the planner's orders, the final transform
@@ -1859,6 +1870,15 @@ impl Brain for ScriptedBrain {
         )
     }
 
+    fn finish_orders(
+        &mut self,
+        view: &PlayerView,
+        affordable: &PlayerView,
+        orders: &mut Vec<Order>,
+    ) {
+        self.finish_staged(view, affordable, orders, &mut OrderTrace::default());
+    }
+
     /// Plan and return orders using the scripted policy.
     fn orders(&mut self, view: &PlayerView) -> Vec<Order> {
         self.orders_staged(view, &mut OrderTrace::default())
@@ -2027,6 +2047,8 @@ pub(crate) type WalkTurnMemo = RefCell<
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
+    /// Cached `(coalition_target, diversion_cost)` for below-Hold side-war pricing this pass.
+    pub(crate) runaway_diversion: std::cell::OnceCell<Option<(legatum_core::TeamId, i32)>>,
     /// Per unit, tiles it can't reach this pass once a campaign approach search failed.
     pub(crate) approach_reach: std::cell::RefCell<
         std::collections::BTreeMap<UnitId, std::rc::Rc<crate::military::ApproachReach>>,
@@ -2375,6 +2397,7 @@ impl<'a> Planner<'a> {
     ) -> Self {
         Self {
             conquest_city: Default::default(),
+            runaway_diversion: Default::default(),
             diplomatic_campaigns: Default::default(),
             strike_forces: Default::default(),
             arrivals: Default::default(),

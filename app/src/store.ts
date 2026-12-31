@@ -83,7 +83,7 @@ import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
-import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
+import { declaredWarTeams, unmetSeats } from './empires';
 import { setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
 import { rustMapFlag } from './rustmap/flag';
@@ -166,7 +166,7 @@ interface MoveAnim {
   pathsMs?: number;
   /** The turn's fighting, played back on the map when combat animations are on (`map/combatFx.ts`). */
   plan?: CombatPlan | null;
-  /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
+  /** The turn's payoff moments (founding, building, borders, captures), after the moves and fights (`map/momentFx.ts`). */
   moments?: MomentPlan | null;
   /** The map's board as far as the turn has played (`map/playedBoard.ts`). */
   board?: PlayedBoard | null;
@@ -1690,7 +1690,7 @@ export const useGame = create<State>((set, get) => {
     const { duration, stepMs } = steps ? plainMoves(steps, pace) : { duration: 0 };
     const edge = !plan && crossings.size ? edgeWalks(crossings, (n) => stepMs ? n * stepMs : plainMoves(n, pace).duration, seatView) : undefined;
     const glide = Math.max(paths.size ? duration : 0, edge?.end ?? 0);
-    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
+    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined, plan?.queue?.end);
     const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
     const eliminationTurns = { ...turnsOut };
     const eliminationRanks = { ...ranksOut };
@@ -3418,7 +3418,7 @@ export const useGame = create<State>((set, get) => {
       const t = observerAnimElapsedMs(a, performance.now());
       if (t >= q.end) return;
       const plan = skipQueue(a.plan, t);
-      set({ anim: { ...a, plan, board: a.board?.again(plan), hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
+      set({ anim: { ...a, plan, hold: undefined, ...(a.hold ? { start: performance.now() } : {}) } });
     },
 
     replayFight: (at) => {
@@ -3753,10 +3753,8 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
   const view = state.views?.[state.seat] ?? state.views?.[0];
-  const orders = state.orders[state.seat];
-  const errors = state.errors[state.seat];
-  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat || orders !== previous.orders[previous.seat] || errors !== previous.errors[previous.seat])) {
-    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(withDeclaredWars(view, orders, errors)));
+  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) {
+    setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view));
   }
   const n = state.notice;
   if (n?.declaredWarTeam !== undefined && state.errors !== previous.errors) {

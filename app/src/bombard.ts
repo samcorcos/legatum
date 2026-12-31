@@ -19,9 +19,9 @@ export function cityAtFloor(view: Pick<PlayerView, 'units' | 'players'>, city: P
   return city.population <= 1 && cityExposed(view, city);
 }
 
-/** The city card's line for an exposed city: for its owner, what to do; for anyone else, what a hit does. */
+/** The city card's line for an exposed city: for its owner, what to do; for anyone else, what a hit does. Another empire's unit inside may defend it, so the card then says nothing. */
 export function cityExposedLine(view: Pick<PlayerView, 'me' | 'units' | 'players'>, city: CityView): string | null {
-  if (!cityExposed(view, city)) return null;
+  if (!cityExposed(view, city) || view.units.some((u) => u.military && hexEq(u.pos, city.pos))) return null;
   const team = (id: number) => view.players.find((p) => p.id === id)?.team;
   const last = cityAtFloor(view, city);
   if (team(city.owner) === team(view.me)) return last ? 'Undefended: an enemy melee unit can capture it. Move a unit in.' : 'Undefended: each hit kills 1 population, down to 1. Move a unit in: it takes the hits first.';

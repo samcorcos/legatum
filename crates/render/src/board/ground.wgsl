@@ -528,9 +528,6 @@ fn toned(p: vec2f, layer: i32, scale: f32, mean: vec3f, own: vec3f, contrast: f3
 const OBLONG = vec2f(22.,14.);
 const STRAY = .8;
 const ASKEW = vec2f(.92106,.38942);
-const CROPS = array<vec4f,11>(vec4(153.,161.,109.,1.8),vec4(189.,176.,123.,1.224),vec4(149.,130.,98.,2.016),
-    vec4(178.,165.,120.,1.224),vec4(139.,151.,102.,1.584),vec4(195.,182.,133.,1.296),vec4(159.,164.,115.,1.8),
-    vec4(157.,138.,103.,2.016),vec4(183.,173.,122.,1.224),vec4(145.,156.,105.,1.584),vec4(170.,160.,115.,1.44));
 fn tilled(hex: vec4u) -> bool { return ((hex.z>>2u)&3u) == 1u || ((hex.z>>2u)&3u) == 2u; }
 // How far inside the farmland a place of a farm lies, up to `RAGGED`, `at` from its hex's middle. A side shared with another
 // farm the seat knows is no edge. Corners are round (`deep` in growth.rs).
@@ -591,25 +588,16 @@ fn farmed(p: vec2f, hex: vec2i, own_water: bool, scale: f32) -> Farm {
     let side = vec2(-way.y,way.x);
     let there = vec2(dot(off*OBLONG,vec2(ASKEW.x,-ASKEW.y)),dot(off*OBLONG,ASKEW.yx));
     let across = dot(there,side)+1.8*sin(.061*dot(there,way)+6.*own.z);
-    // Wide rows: they must read from the game's own height.
-    let row = 1.35*crop.w;
-    let wave = 6.2831853*across/row;
-    // Where the rows are too fine to draw without a shimmer, rows twice as wide take over, then none.
-    let fine = smoothstep(2.,4.,row*scale);
-    let broad = (1.-fine)*smoothstep(2.,4.,2.*row*scale);
     var out: Farm;
     out.way = way;
-    var c = crop.rgb/255.*(1.+.17*(fine*cos(wave)+broad*cos(.5*wave))-.20*(fine*sin(wave)+broad*sin(.5*wave))*dot(side,board.sun.xy));
-    let green = select(vec3(118.,132.,88.),vec3(96.,128.,84.),watered)/255.;
-    if watered { c = mix(c,vec3(128.,156.,96.)/255.,.3); }
-    c = mix(green,c,smoothstep(1.,2.1,bank));
-    // Watered fields have a ditch down the middle of every bank.
-    if watered { c = mix(vec3(96.,138.,142.)/255.,c,smoothstep(.45,1.1+.4/scale,bank)); }
-    out.color = c;
+    out.color = planted(p,across,side,crop,bank,watered,scale);
     let ragged = min(7.*grain(p,.075,scale)+3.*grain(p,.26,scale),3.);
     let deep = deep_in_farmland(p-middle(hex),hex);
-    out.cover = smoothstep(3.5,5.5,deep+ragged);
-    out.sways = sways(crop)*smoothstep(1.4,3.2,bank)*out.cover*smoothstep(1.,3.,deep);
+    // Let a few plots end at their own straight bank inside the ragged margin.
+    let margin = 5.*smoothstep(.45,.95,own.w)*(1.-smoothstep(8.,13.,deep));
+    let planted_area = smoothstep(3.,7.,deep+ragged-margin);
+    out.cover = .9*planted_area;
+    out.sways = crop.sway*smoothstep(1.4,3.2,bank)*planted_area*smoothstep(1.,3.,deep);
     return out;
 }
 
