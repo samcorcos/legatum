@@ -12,4 +12,5 @@
 - **Why:** the total included hidden armies, so subtracting the members you know gave the rest away.
 - **What stays:** who the coalition is against, when it declares War and how AI empires decide. The figures are the same as
   before when you have met everyone in it. Someone watching an AI game still knows every empire.
-- **Follow-up:** the AI still reads the full totals (#4651).
+- **Elsewhere:** the AI's own estimate changed separately (#4651). What an online host sends to guests still includes these
+  armies (#4682).

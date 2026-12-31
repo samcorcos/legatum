@@ -351,7 +351,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 
 /** Core writes unit owners by player name ("blocked by AI 3's Scout"); say "your" or the empire instead. */
 function renamePlayers(view: PlayerView, text: string, nameOf = empireIfMet): string {
-  return [...view.players].sort((a, b) => b.name.length - a.name.length).reduce((out, p) => out.replace(
+  return view.players.filter((p) => p.name).sort((a, b) => b.name.length - a.name.length).reduce((out, p) => out.replace(
     new RegExp(`(^|[^\\w])${escapeRegExp(p.name)}'s `, 'g'),
     (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(withThe(nameOf(view, p.id)))} `,
   ), text);
@@ -359,7 +359,7 @@ function renamePlayers(view: PlayerView, text: string, nameOf = empireIfMet): st
 
 /** Use the viewer's empire names only when a core reason's subject uniquely identifies a player. */
 function renameSubject(view: PlayerView, text: string, nameOf = empireIfMet): string {
-  for (const p of [...view.players].sort((a, b) => b.name.length - a.name.length)) {
+  for (const p of view.players.filter((x) => x.name).sort((a, b) => b.name.length - a.name.length)) {
     const subject = new RegExp(`^${escapeRegExp(p.name)} (was|were|could not|brought|took) `);
     if (!subject.test(text)) continue;
     if (view.players.filter((other) => other.name === p.name).length !== 1) return text;
@@ -1443,6 +1443,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         case 'Attacked': return line('combat', `${prey} slipped away; ${own} followed and attacked it${where}`, { ...base, weight: 1 });
         case 'LostSight': return line('orders', `${prey} slipped away; ${own} lost sight of it and needs orders`, {
           ...base, at: e.at, weight: 2, ...missed,
+        });
+        case 'ChasedOutOfSight': return line('orders', `${cap(own)} chased ${prey} out of sight without catching it. Needs orders.`, {
+          ...base, at: e.at, weight: 2, details: [ONE_TURN_ATTACK], ...missed,
         });
         case 'AwaitingWar': return line('combat', `${own.replace(/^your /, 'Your ')} will attack ${prey}${where} when War starts next turn`, { ...base, weight: 1 });
       }

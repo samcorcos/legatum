@@ -432,7 +432,7 @@ export type ExploreStopReason = 'Complete' | 'Threatened' | 'Damaged' | 'Blocked
 /** Core `PursuitOutcome`: how an attack order on a unit ended this turn (it lasts one turn, G18). */
 /** The rule that settled two empires buying one tile on the same turn: closer city, larger, older, higher price, then a draw. */
 export type TileContestRule = 'Closer' | 'Larger' | 'Older' | 'PaidMore' | 'Draw';
-export type PursuitOutcome = 'Followed' | 'Attacked' | 'LostSight' | 'AwaitingWar' | 'OutOfReach';
+export type PursuitOutcome = 'Followed' | 'Attacked' | 'LostSight' | 'AwaitingWar' | 'OutOfReach' | 'ChasedOutOfSight';
 
 export interface UnitView {
   id: UnitId;
@@ -755,6 +755,10 @@ export interface PlayerPublic {
   id: PlayerId;
   name: string;
   faction: Faction;
+  /** The host has not told this guest who the empire is: the name is empty, and the people and most numbers are placeholders (core `view::guest`). */
+  unmet?: boolean;
+  /** Sent only to a guest who has not met everyone: whose colour a met empire wears (`colorsOf`). */
+  wears?: Faction;
   /** Public game setup; an omitted difficulty means Normal in older views. */
   difficulty?: AiDifficulty;
   search?: boolean;

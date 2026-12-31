@@ -558,14 +558,20 @@ Card-search-loop result (Codex, not yet verified by the lead): Hold Biel hit the
 
 2026-12-31 (ChatGPT, #4631) Hard sends the Settler and escort through a friendly troop when the escort can pay for the crossing. The engine test covers a troop ordered to hold and one with no orders. See docs/status/ai-landings/2026-12/31-escort-passage.md.
 
+2026-12-31 (ChatGPT, #4661) Hard escorts can also cross a troop ordered to fire or equip Siege. One regression checks both orders with the movement engine. See docs/status/ai-landings/2026-12/31-escort-orders.md.
+
 2026-12-31 (ChatGPT, #4471, #4493) Hard checks line of sight when revisiting rival cities. Scripted AI drops building orders made invalid by an earlier mission change. No new parameters or strength claim.
 
 2026-12-31 (Claude, #3766): AI empires research Recursive AI again after the last technology, at Peace, with 20 Microchips free and when it repays the unconverted Science before turn 300. Legal and simple, no tuning. Unit tests only; balance simulations are paused.
 
 2026-12-31 (Claude, #4470): The AI fetches a visible, unguarded captive Settler near its cities, on a camp or not, before the campaign gathers loose soldiers. Over 128 Hard games, captives freed within 5 turns of the first safe chance rose from 7 of 64 to 26 of 60. Head-to-head over 1,600 paired games shows no strength change (1,597 wins to 1,603, p = 0.78). `human_bench.py` Gate: PASS. See docs/status/ai-landings/2026-12/31-fetch-captive-settlers.md.
 
+2026-12-31 (ChatGPT, #4623) Hard checks its peaceful strategy before selecting a new war. A planned strike or a campaign already in reach still gets a chance to attack this turn.
+
 2026-12-31 (ChatGPT, #4564) The Settler visibility experiment stopped two loops. The standard human gate passed, but both counters fell and independent review rejected changing the stricter rule after the run. Neither change shipped. See docs/status/ai-landings/2026-12/31-settler-site-visibility.md.
 
 2026-12-31 (ChatGPT, #4609) Hard uses the same faction goal decisions with and without a trace. Active Lazy rollout seats use the full turn, and searched scenarios no longer need a second brain for tracing. Added tests for Egypt’s Tomb timing and a saved position with Iron to sell.
+
+2026-12-31 (Claude, #4643) Hard covers a Settler beside a unit that can take it, Scouts included. The first version failed the human gate because it also reacted to units further away. The second passed. Head-to-head over 1,600 paired games shows no significant strength change (1,623 wins to 1,577, p = 0.13), and Settler captures between AIs did not fall. See docs/status/ai-landings/2026-12/31-cover-a-settler-beside-a-captor.md.
 
 2026-12-31 (Gemini, #3937 R4 Lane 2): Coalition pledge walk-outs (`leave_first.rs`), endgame `urgent_front` Campaign exemption (`plan.rs`), and declined-offer declaration slot fix narrowed to Hold or coalition targets (`diplomacy.rs`). Eliminated next-turn coalition exits across all 3 R3 pledge windows (`5 -> 0`, `1 -> 0`, `1 -> 0`) and restored Mongols' T236 war on Athens in `2200406`. Wider `S` (all rivals) was tried first and failed `human_bench` (`inca-1 storm` dropped by 11/64 runs); narrowing `S` to Hold or coalition targets passed `human_bench.py --mode all` (`Gate: PASS`, 0 flips across Proxy/Checkpoints/Replay). See docs/status/ai-landings/2026-12/31-r4-coalition-pledges-and-endgame-war.md.

@@ -676,9 +676,6 @@ select.lobby-select option {
   .seat-table.compact .seat-row > :nth-child(5) { grid-column: 4; grid-row: 1; }
 }
 
-/* Keep descriptions aligned under segmented options. */
-.seg-description { grid-column: 1 / -1; font: 400 11px/1.35 var(--sans); color: var(--muted); }
-.segmented button.on .seg-description { color: var(--primary-sub); }
 /* The seat's colour rings its leader's portrait, so the seat and the faction read as one. */
 .seat-row .faction-current .pf-roundel {
   --ring: var(--pc);

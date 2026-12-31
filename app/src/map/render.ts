@@ -775,7 +775,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     }
     const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm).map((p) => p.badge) : [];
     const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
-    if (table && !isFar(hexPx)) platesOnTable(banners, cam, w, h, dpr, looks, siege);
+    if (table && !isFar(hexPx)) platesOnTable(banners, view, cam, w, h, dpr, looks, siege);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
     const bannerCovers = banners.map((b) => b.cover);
     const liftCovers = banners.filter((b) => !b.far).map((b) => b.cover);
@@ -2535,11 +2535,26 @@ let wonderSpots = { game: '', spots: new Map<number, BadgeSpot>() };
 /** Which side of its seal each city's name stands on, zoomed out on the 3D table, so that none changes over while the view moves. */
 let farNames = { game: '', spots: new Map<number, number | null>() };
 
-function platesOnTable(items: ReturnType<typeof cityBanners>, cam: Camera, w: number, h: number, dpr: number, looks: ReadonlyMap<number, TownLook>, siege: ReadonlyMap<number, SiegeLevel>) {
+/** How far a sign moves up, still over the middle of its town, so that the near half of a worked tile behind it shows: a farm is known by its fields, not by its wheat. As the player knows the land, so a farm lost out of sight looks the same. It eases in and out as the tile passes behind the sign, so that the sign never jumps while the view moves. */
+export function offWorks(sign: Rect, view: PlayerView, town: Hex, cam: Camera, w: number, h: number): number {
+  let up = 0;
+  for (const hex of neighbors(town)) {
+    if (!view.tiles[tileIndex(hex, view.width, view.height)]?.improvement) continue;
+    const p = hexToPixel(hex, HEX_SIZE), at = worldToScreen(cam, w, h, p.x, p.y), half = HEX_SIZE * cam.zoom / 2;
+    // How far the tile's middle is above the sign's lower edge. Near the top edge the sign comes back down.
+    const over = sign.y + sign.h - at.y, lift = Math.min(over, 1.7 * (1.35 * sign.h - over));
+    const across = Math.min(at.x + half, sign.x + sign.w) - Math.max(at.x - half, sign.x);
+    up = Math.max(up, lift * Math.max(0, Math.min(1, across / half)));
+  }
+  return up;
+}
+
+function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, cam: Camera, w: number, h: number, dpr: number, looks: ReadonlyMap<number, TownLook>, siege: ReadonlyMap<number, SiegeLevel>) {
   for (const item of items) {
     const { c, cover: from } = item;
     const as = looks.get(c.id) ?? null, town = townBox(cam, w, h, c.pos, as);
     const at = townPlate(town, townTower(cam, w, h, c.pos, as, town), from, siege.has(c.id));
+    at.y -= offWorks(at, view, c.pos, cam, w, h);
     // To the nearest pixel of the screen, as a unit's badge is: a sharp screen has two or more to a pixel of the page.
     const x = Math.round(at.x * dpr) / dpr, y = Math.round(at.y * dpr) / dpr;
     const dx = Math.round(x - from.x), dy = Math.round(y - from.y);
@@ -2561,7 +2576,7 @@ export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege'
   const flat = !on?.cam.table || isFar(HEX_SIZE * zoom), cam = flat ? { x, y, zoom } : { ...on.cam, x, y, zoom }, w = flat ? 0 : on.w, h = flat ? 0 : on.h;
   const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
   // The 3D table sets the plate over the skyline, higher than the flat map's, and an alarm goes round it.
-  if (!flat) platesOnTable(items, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
+  if (!flat) platesOnTable(items, inp.view, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
   const at = worldToScreen(cam, w, h, x, y), plate = items[0]!.cover;
   const cover = !flat && siege.has(c.id) ? siegeRingBox(plate) : plate;
   return { left: at.x - cover.x, top: at.y - cover.y, right: cover.x + cover.w - at.x, bottom: cover.y + cover.h - at.y };

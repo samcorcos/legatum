@@ -560,8 +560,8 @@ impl DiplomacyState {
                 .is_none_or(|c| c.contains(&pair(a, b)))
     }
 
-    /// Whether `a` may know of `b`'s strength: they have met, or a War, an Alliance or a truce
-    /// binds them (`PlayerView::unmet_team` hides the rest).
+    /// Whether `a` may know who `b` is and how strong: they have met, or a War, an Alliance or a
+    /// truce binds them (`PlayerView::unmet_team` hides the rest).
     pub fn knows(&self, a: TeamId, b: TeamId) -> bool {
         self.met(a, b)
             || self.relation(a, b).is_some_and(|r| {
