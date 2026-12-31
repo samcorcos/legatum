@@ -199,7 +199,8 @@ function acklam(p: number): number {
 
 export const blurRadius = (sigma: number) => Math.max(1, Math.ceil(sigma * 3));
 
-/** Separable gaussian blur of a scalar field in place (edges clamp). */
+/** Separable gaussian blur of a scalar field in place (edges clamp). Most of a map is all land or all sea for further
+ * than the kernel reaches, so a stretch of one value is worked out once. */
 export function blurField(f: Float32Array, w: number, h: number, sigma: number) {
   const r = blurRadius(sigma);
   const k = new Float32Array(2 * r + 1);
@@ -209,30 +210,26 @@ export function blurField(f: Float32Array, w: number, h: number, sigma: number) 
     sum += k[i + r];
   }
   for (let i = 0; i < k.length; i++) k[i] /= sum;
-  const tmp = new Float32Array(Math.max(w, h));
-  for (let y = 0; y < h; y++) {
-    const o = y * w;
-    for (let x = 0; x < w; x++) {
+  const line = new Float32Array(Math.max(w, h) + 2 * r);
+  const sweep = (start: number, step: number, length: number) => {
+    for (let i = 0; i < length; i++) line[i + r] = f[start + i * step];
+    line.fill(line[r], 0, r);
+    line.fill(line[r + length - 1], r + length, length + 2 * r);
+    // How many equal values end at the last one under the kernel, and what the kernel makes of nothing but `flat`.
+    let same = 1, flat = NaN, level = 0;
+    for (let i = 1; i < 2 * r; i++) same = line[i] === line[i - 1] ? same + 1 : 1;
+    for (let i = 0; i < length; i++) {
+      const last = line[i + 2 * r];
+      same = last === line[i + 2 * r - 1] ? same + 1 : 1;
+      if (same >= k.length && last === flat) { f[start + i * step] = level; continue; }
       let acc = 0;
-      for (let i = -r; i <= r; i++) {
-        const xx = x + i < 0 ? 0 : x + i >= w ? w - 1 : x + i;
-        acc += f[o + xx] * k[i + r];
-      }
-      tmp[x] = acc;
+      for (let j = 0; j < k.length; j++) acc += line[i + j] * k[j];
+      f[start + i * step] = acc;
+      if (same >= k.length) { flat = last; level = acc; }
     }
-    f.set(tmp.subarray(0, w), o);
-  }
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) {
-      let acc = 0;
-      for (let i = -r; i <= r; i++) {
-        const yy = y + i < 0 ? 0 : y + i >= h ? h - 1 : y + i;
-        acc += f[yy * w + x] * k[i + r];
-      }
-      tmp[y] = acc;
-    }
-    for (let y = 0; y < h; y++) f[y * w + x] = tmp[y];
-  }
+  };
+  for (let y = 0; y < h; y++) sweep(y * w, 1, w);
+  for (let x = 0; x < w; x++) sweep(x, w, h);
 }
 
 /** Record exact sample ownership, including clamped margins, while building the static grid.
