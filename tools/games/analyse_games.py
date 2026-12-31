@@ -1079,9 +1079,10 @@ ADVICE_KINDS = frozenset((
     "heal", "autoFire", "modernize", "airOperations", "airHeal", "teamPing", "siege", "projects", "mapYields",
     "tableView", "cities", "diplomacy", "deals", "quickTrade", "foodTrade", "foodSharing", "egyptGrow",
     "pillage", "renameVeteran", "rivers", "alpinePasses", "breachWalls", "harrying", "coalition",
-    "waypoints", "stockpiles", "worksReserve", "recursiveAiAgain",
-    *(f"tip:{k}" for k in ("aid", "ally", "army", "buy", "defender", "food", "garrison", "gold", "heal", "mission",
-                           "missionRest", "missionWonder", "peace", "resource", "upgrade", "war")),
+    "waypoints", "stockpiles", "worksReserve", "recursiveAiAgain", "market",
+    *(f"tip:{k}" for k in ("aid", "airDefense", "ally", "army", "buy", "defender", "food", "garrison", "gold",
+                           "heal", "mission", "missionRest", "missionWonder", "peace", "resource",
+                           "siege", "support", "upgrade", "war")),
     *(f"moment:{k}" for k in ("falls", "rival", "war", "win"))))
 
 
@@ -1141,7 +1142,7 @@ def questions_markdown(games: list[dict]) -> str:
 
 def write_private(path: Path, text: str) -> None:
     """Only this user can read it, even where a file with wider permissions stood there before."""
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w", encoding="utf-8", errors="replace") as f:
         os.fchmod(f.fileno(), 0o600)
         f.truncate()
         f.write(text)

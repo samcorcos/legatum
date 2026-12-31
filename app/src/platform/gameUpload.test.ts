@@ -309,6 +309,39 @@ it('holds a no the browser would not store, and never brings the words back once
   expect([...kept.values()].join()).not.toContain('SENTINEL');
 });
 
+it('finishes removing the words before it says a no is stored, so a later visit cannot bring them back', async () => {
+  const kept = new Map<string, string>();
+  let blocked: (name: string) => boolean = () => false;
+  const guard = <T,>(name: string, run: () => T): T => { if (blocked(name)) throw new DOMException('', 'SecurityError'); return run(); };
+  vi.stubGlobal('localStorage', { getItem: (k: string) => guard(k, () => kept.get(k) ?? null), setItem: (k: string, v: string) => guard(k, () => { kept.set(k, v); }), removeItem: (k: string) => guard(k, () => { kept.delete(k); }) });
+  const visit = async () => { vi.resetModules(); return import('./askedQuestions'); };
+  let page = await visit();
+  page.saveChoice(true);
+  page.noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+  blocked = () => true;
+  expect(page.saveChoice(false)).toBe(false);
+  blocked = () => false;
+  expect(page.savedChoice()).toBe(false);
+  expect(page.noWaits()).toBe(false);
+  expect(kept.get('legatum.asked.v1')).not.toContain('SENTINEL');
+  // The no is stored but the words are stuck, and the page closes: the no still waits, and a yes on a later visit takes them first.
+  page = await visit();
+  page.saveChoice(true);
+  page.noteAsked(ID, { turn: 4, text: 'SENTINEL', answer: 'claude' });
+  blocked = (name) => name.includes('asked');
+  expect(page.saveChoice(false)).toBe(false);
+  expect(page.noWaits()).toBe(true);
+  page = await visit();
+  expect(page.savedChoice()).toBe(false);
+  expect(page.saveChoice(true)).toBe(false);
+  expect(page.savedChoice()).toBe(false);
+  blocked = () => false;
+  page = await visit();
+  expect(page.saveChoice(true)).toBe(true);
+  expect(page.askedIn(ID)).toEqual([]);
+  expect([...kept.values()].join()).not.toContain('SENTINEL');
+});
+
 it('reads only a real yes or no, and only entries that are questions', async () => {
   browserStorage();
   const { askedIn, forgetTyped, savedChoice } = await import('./askedQuestions');

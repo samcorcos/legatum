@@ -510,6 +510,20 @@ it('a no holds while storage is blocked, and the old yes does not come back with
   expect(container.textContent).not.toContain('until you close');
 });
 
+it('stops saying a yes was not saved once one from another tab is', () => {
+  choose(null);
+  const { container } = render(<AskSettings />);
+  const blocked = () => { throw new DOMException('', 'SecurityError'); };
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem: blocked, removeItem: blocked });
+  act(() => useAskClaude.getState().allow(true));
+  vi.unstubAllGlobals();
+  expect(container.textContent).toContain('so Claude is still off');
+  elsewhere('kept');
+  heard('kept');
+  expect(useAskClaude.getState()).toMatchObject({ allowed: true, unsaved: null });
+  expect(container.textContent).not.toContain('still off');
+});
+
 it('says so when the browser cannot save a yes, and sends nothing', async () => {
   choose(null);
   start();

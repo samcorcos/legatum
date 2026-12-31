@@ -490,7 +490,7 @@ class Questions(unittest.TestCase):
     def test_advice_kinds_match_the_app(self):
         ui = Path(__file__).parents[2] / "app/src/ui"
         kinds = set()
-        for name, prefix, start in (("advisorModel.ts", "", r"\bid: "), ("advisorTips.ts", "tip:", r"\bkey: "), ("ask/moments.ts", "moment:", r"\bmoment\(")):
+        for name, prefix, start in (("advisorModel.ts", "", r"\bid: "), ("advisorTips.ts", "tip:", r"\bkey(?:: | = )"), ("ask/moments.ts", "moment:", r"\bmoment\(")):
             kinds |= {prefix + k for k in re.findall(start + r"['`]([A-Za-z]+)[:'`]", (ui / name).read_text())}
         found = re.search(r"DISCOVERY_IDS = \[(.*?)\]", (ui / "advisorDiscovery.ts").read_text())
         kinds |= set(re.findall(r"'(\w+)'", found[1]))
@@ -529,8 +529,8 @@ class Questions(unittest.TestCase):
             path = Path(d) / "typed.md"
             path.write_text("an older and much longer file")
             path.chmod(0o644)
-            ag.write_private(path, "words")
-            self.assertEqual((path.read_text(), path.stat().st_mode & 0o777), ("words", 0o600))
+            ag.write_private(path, "words \ud83d")
+            self.assertEqual((path.read_text(), path.stat().st_mode & 0o777), ("words ?", 0o600))
 
     def test_facts_hold_no_typed_words(self):
         text = ag.build_facts({**record(), "questions": [{"turn": 4, "text": "SENTINEL", "answer": "claude", "reply": "SENTINEL"}]})

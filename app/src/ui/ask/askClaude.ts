@@ -48,7 +48,9 @@ function choose(allowed: boolean | null, no = false) {
 /** The saved choice, read again: another tab, or cleared site data, may have changed it. */
 export const choiceNow = () => {
   choose(savedChoice());
-  if (useAskClaude.getState().unsaved === 'no' && !noWaits()) useAskClaude.setState({ unsaved: null });
+  // Stored since, here or in another tab.
+  const { allowed, unsaved } = useAskClaude.getState();
+  if (unsaved === 'yes' ? allowed : unsaved === 'no' && !noWaits()) useAskClaude.setState({ unsaved: null });
   return useAskClaude.getState();
 };
 globalThis.addEventListener?.('storage', (e) => {

@@ -19,6 +19,7 @@ let refused = false;
 
 /** The player's choice about Claude, which covers keeping what they type. Null until they have made one. */
 export function savedChoice(): boolean | null {
+  if (forgetUpTo) games();
   if (refused) {
     // Full storage may refuse the no but still let the old yes go.
     if (localSet(CHOICE, 'off').ok) refused = false; else safeRemoveItem('local', CHOICE);
@@ -28,13 +29,16 @@ export function savedChoice(): boolean | null {
   return kept === YES ? true : kept === 'off' ? false : null;
 }
 
-/** Whether the browser stored it. A no holds either way. */
+/** Whether the browser stored it. A no holds either way. A new yes covers no words from before it, so those must be gone first: an earlier visit may have left them. */
 export function saveChoice(on: boolean): boolean {
+  if (!on || !savedChoice()) forgetTyped();
+  if (on && forgetUpTo) return false;
   refused = !on;
   if (on) localSet(CHOICE, YES);
-  return savedChoice() === on && !refused;
+  return savedChoice() === on && !noWaits();
 }
-export const noWaits = () => refused;
+/** Whether a no, or the removal of the words it takes back, is not stored yet. */
+export const noWaits = () => refused || forgetUpTo !== '';
 
 const STORED_AS = 'legatum.asked.v1';
 const MAX_GAMES = 10;
