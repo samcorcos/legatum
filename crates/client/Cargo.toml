@@ -1,6 +1,6 @@
 [package]
 name = "legatum-client"
-description = "Legatum's player-side UI logic over a PlayerView: move reach, route previews, taps, the order plan, deals, fights and reports, shared by the web's bindings and the map renderers"
+description = "Legatum's player-side UI logic over a PlayerView: move reach, route previews, taps, the order plan, deals, fights and the post-game report, shared by the web's bindings and the map renderers"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

@@ -14,8 +14,8 @@ use legatum_core::{BuildingKind, Faction, Hex};
 use serde::Serialize;
 
 use crate::city::bearing;
+use crate::names::{with_article, with_the};
 use crate::pickers::item_name;
-use crate::report::{with_article, with_the};
 use crate::stock::PlannedStock;
 
 /// TS `forgesName`: the viewer's word for Forges ("Forges", "Smithies").
@@ -110,7 +110,7 @@ pub fn empire_holds(names: &[String]) -> String {
     let plural = names.len() > 1 || names.first().is_some_and(|n| with_the(n) != *n);
     format!(
         "{} {}",
-        crate::report::cap(&list),
+        crate::names::cap(&list),
         if plural { "hold" } else { "holds" }
     )
 }

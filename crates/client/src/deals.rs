@@ -13,7 +13,7 @@ use crate::diplomacy::{
     ai_deal_target, diplomacy_slot, empire_name, free_gold, relation_misfit, relation_with,
     treaty_name,
 };
-use crate::report::with_the;
+use crate::names::with_the;
 use crate::stock::PlannedStock;
 use legatum_core::diplomacy::{
     DiplomaticAction, MAX_DEAL_FOOD, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, PeaceProposal,

@@ -3,7 +3,7 @@
 //! file only picks, sorts, counts and words them.
 
 use crate::diplomacy::plural_people;
-use crate::report::{cap, with_the};
+use crate::names::{cap, with_the};
 use legatum_core::history::{Chronicle, EmpireHistory};
 use legatum_core::state::GameState;
 use legatum_core::view::PlayerView;

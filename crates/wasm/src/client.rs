@@ -6,7 +6,6 @@ use std::cell::RefCell;
 
 use legatum_client::intent::TapMode;
 use legatum_core::diplomacy::{ResourceTerm, TreatyKind};
-use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order, TeamId, UnitId};
 use serde::Deserialize;
@@ -68,14 +67,6 @@ enum Request {
         queue: bool,
         skip_at: Option<f64>,
         times: Vec<f64>,
-    },
-    /// The turn report's lines for each turn's events in `turns`, with this view as the one after it
-    /// (`legatum_client::report::format_events_watching`).
-    ReportLines {
-        before: Option<Box<PlayerView>>,
-        turns: Vec<Vec<VisibleEvent>>,
-        #[serde(default)]
-        watching: bool,
     },
     /// Each unit in sight's class rule, battle record and Siege note, with what its upgrade gains and costs step by step
     /// (`legatum_client::unit_facts`).
@@ -267,23 +258,6 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
             queue,
             skip_at,
             &times,
-        ),
-        Request::ReportLines {
-            before,
-            turns,
-            watching,
-        } => json!(
-            turns
-                .iter()
-                .map(|events| {
-                    legatum_client::report::format_events_watching(
-                        before.as_deref(),
-                        view,
-                        events,
-                        watching,
-                    )
-                })
-                .collect::<Vec<_>>()
         ),
         Request::UnitFacts => Value::Object(
             view.units
@@ -493,73 +467,7 @@ mod tests {
     use super::*;
     use crate::Game;
     use legatum_core::state::{GameSetup, Map};
-    use legatum_core::view::{observer_view, observer_view_for, player_view};
     use legatum_core::{Faction, PlayerId, Terrain, UnitKind, game};
-
-    /// WASM `report_lines` formats real `observer_view()` and `observer_view_for(anchor)` JSON in
-    /// third-person watcher mode (naming the losing empire, including the anchor seat itself),
-    /// while seated `player_view()` preserves `"You got ..."` unless `watching: true` is passed.
-    #[test]
-    fn report_lines_handles_real_observer_views_and_explicit_watching() {
-        let mut setup = GameSetup::standard(7, [Faction::Switzerland, Faction::Mongols]);
-        let mut rome = setup.players[1].clone();
-        rome.name = "Rome".into();
-        rome.faction = Faction::Rome;
-        rome.team = TeamId(2);
-        setup.players.push(rome);
-        let map = Map::new(setup.width, setup.height, Terrain::Grassland);
-        let mut s = game::blank_game(&setup, map);
-        let found = |s: &mut legatum_core::GameState, p: u8, q: i32, r: i32, name: &str| {
-            let u = game::spawn_unit(s, PlayerId(p), UnitKind::Settler, Hex::from_offset(q, r));
-            let cid = legatum_core::rules::cities::found_city(s, u, &mut Vec::new()).unwrap();
-            s.cities.get_mut(&cid).unwrap().name = name.into();
-            cid
-        };
-        let _bern = found(&mut s, 0, 2, 2, "Bern");
-        let _tithe = found(&mut s, 1, 7, 2, "Tithe Station");
-        let _rome = found(&mut s, 2, 12, 2, "Rome");
-        legatum_core::visibility::update_explored(&mut s);
-
-        let tomb = |player: u8| json!([[{ "type": "TombStarted", "player": player, "turns": 0 }]]);
-
-        let run = |view: &PlayerView, req: Value| -> String {
-            let raw = client_call(&serde_json::to_string(view).unwrap(), &req.to_string()).unwrap();
-            let parsed: Value = serde_json::from_str(&raw).unwrap();
-            parsed[0][0]["text"].as_str().unwrap().to_string()
-        };
-
-        let report = |view: &PlayerView, player: u8, watching: Option<bool>| {
-            let mut req = json!({ "m": "report_lines", "before": null, "turns": tomb(player) });
-            if let Some(watching) = watching {
-                req["watching"] = watching.into();
-            }
-            run(view, req)
-        };
-        const YOURS: &str = "You started the Royal Tomb";
-
-        // A seated player_view says "You started ...".
-        let seated = player_view(&s, PlayerId(0));
-        let seated_text = report(&seated, 0, None);
-        assert!(seated_text.starts_with(YOURS), "{seated_text}");
-
-        // With explicit `watching: true` it names the empire.
-        let explicit_text = report(&seated, 0, Some(true));
-        assert!(
-            explicit_text.starts_with("Switzerland is building its Royal Tomb"),
-            "{explicit_text}"
-        );
-
-        // Real observer_view() (anchored on seat 0) and observer_view_for(1) work with no extra flag.
-        for obs in [observer_view(&s), observer_view_for(&s, PlayerId(1))] {
-            for (player, starts) in [
-                (0, "Switzerland is building its Royal Tomb"),
-                (1, "The Mongols "),
-            ] {
-                let text = report(&obs, player, None);
-                assert!(text.starts_with(starts), "anchor={:?}: {text}", obs.me);
-            }
-        }
-    }
 
     /// The view the app reads carries the stockpiles, and the `supply` call gives a tip for each chip, less what the
     /// queued orders spend.

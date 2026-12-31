@@ -334,7 +334,7 @@ pub fn peace_with(view: &PlayerView, peaceful: &[Spot]) -> Vec<String> {
                 hidden.push(s.owner);
             }
         } else {
-            let n = crate::report::with_the(&owner_name(view, s.owner));
+            let n = crate::names::with_the(&owner_name(view, s.owner));
             if !names.contains(&n) {
                 names.push(n);
             }

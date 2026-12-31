@@ -5,9 +5,9 @@
 use crate::city::nile_yields;
 use crate::diplomacy::{unmet_team, war_declaration};
 use crate::founding::empire_if_met as empire;
+use crate::names::cap;
 use crate::pickers::{item_name, unit_name};
 use crate::rel::{at_war, relation_with, team_of};
-use crate::report::cap;
 use crate::supply::{a_works, resource_users, supply_per_deposit, supply_per_mine};
 use legatum_core::diplomacy::{RelationState, possessive_of};
 use legatum_core::resources::{self, Resource};
