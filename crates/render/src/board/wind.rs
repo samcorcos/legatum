@@ -11,7 +11,8 @@ pub const GRASS: f32 = 0.26;
 
 /// How far one of [`super::scatter::MODELS`] goes.
 pub fn tree(model: u8) -> f32 {
-    let fir = super::scatter::MODELS[usize::from(model)].starts_with("fir");
+    let name = super::scatter::MODELS[usize::from(model)];
+    let fir = name.starts_with("fir") || name == "spruce";
     if fir { FIR } else { TREE }
 }
 
