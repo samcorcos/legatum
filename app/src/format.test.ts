@@ -69,6 +69,42 @@ it('says "the" before a people in diplomacy and victory lines, with the verb sti
   expect(text({ type: 'ProposalCreated', proposal: offer } as unknown as Event)).toContain('from the Mongols to Rome · the Mongols offer 40 Gold');
 });
 
+it('says why a world market order got less than it asked for, and never names an empire not met', () => {
+  const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'India', 'Mongols', 'Rome'][id] };
+  type Bought = Extract<Event, { type: 'MarketBought' }>;
+  const bought = (player: number, short: Bought['short'], rivals: number[] = [], unmet_rivals = false): Event =>
+    ({ type: 'MarketBought', player, kind: 'Machines', asked: 100, filled: 80, gold: 3000, max_gold: 3200, short, rivals, unmet_rivals });
+  const text = (e: Event, as = c) => formatEvent(e, as).text;
+  const you = 'You got only 80 of 100 Machines for 3000 Gold: ', india = 'India got only 80 of 100 Machines for 3000 Gold: ';
+  const limit = 'so all 100 cost more than your limit of 3200 Gold.';
+  expect(text(bought(0, 'Limit', [2]))).toBe(`${you}the Mongols bought too, ${limit}`);
+  expect(text(bought(0, 'Limit', [1, 2]))).toBe(`${you}India and the Mongols bought too, ${limit}`);
+  expect(text(bought(0, 'Limit', [1, 2, 3]))).toBe(`${you}India and others bought too, ${limit}`);
+  expect(text(bought(0, 'Limit', [1, 2], true))).toBe(`${you}India and others bought too, ${limit}`);
+  expect(text(bought(0, 'Treasury'))).toBe(`${you}you ran out of Gold.`);
+  expect(text(bought(0, 'Shared', [2]))).toBe(`${you}the Mongols bought too, and the last ones went to them.`);
+  expect(text(bought(0, 'Shared', [], true))).toBe(`${you}other empires bought too, and the last ones went to them.`);
+  expect(text(bought(1, 'Limit', [2], true))).toBe(`${india}the Mongols and others bought too, so all 100 cost more than the limit of 3200 Gold.`);
+  expect(text(bought(1, 'Treasury', [2]))).toBe(`${india}the Mongols bought too, and India ran out of Gold.`);
+  // An empire you have not met is never named, even if an event does.
+  expect(text(bought(0, 'Limit', [2]), { ...c, empireOf: () => 'an unknown empire' })).toBe(`${you}other empires bought too, ${limit}`);
+  const none = (asked: number): Event => ({ type: 'MarketBought', player: 0, kind: 'Machines', asked, filled: 0, gold: 0, max_gold: 5, short: 'Limit' });
+  expect(text(none(100))).toBe('You got none of the 100 Machines: all 100 cost more than your limit of 5 Gold.');
+  expect(text(none(1))).toBe('You got no Machines: 1 cost more than your limit of 5 Gold.');
+
+  type Sold = Extract<Event, { type: 'MarketSold' }>;
+  const sold = (player: number, filled: number, standing: number, short?: Sold['short']): string =>
+    text({ type: 'MarketSold', player, kind: 'Iron', asked: 40, filled, standing, gold: filled * 3, short });
+  expect(sold(0, 30, 0, 'Stock')).toBe('You sold 30 of 40 Iron for 90 Gold. You had only 30 free to sell.');
+  expect(sold(1, 0, 0, 'Stock')).toBe('India sold none of the 40 Iron. India had none free to sell.');
+  expect(sold(0, 40, 40)).toBe('Your every-turn sale sold 40 Iron for 120 Gold');
+  expect(sold(0, 40, 30)).toBe('You sold 40 Iron for 120 Gold. Your every-turn sale made up 30 of them.');
+  expect(sold(0, 30, 10, 'Price')).toBe('You sold 30 of 40 Iron for 90 Gold. You kept 10, which would have sold for less than 1 Gold each.');
+  expect(sold(0, 39, 39, 'Price')).toBe('Your every-turn sale sold 39 of 40 Iron for 117 Gold. You kept 1, which would have sold for less than 1 Gold.');
+  expect(sold(0, 0, 0, 'Price')).toBe('You sold none of the 40 Iron, because they would have sold for less than 1 Gold each.');
+  expect(sold(1, 30, 0, 'Price')).toBe('India sold 30 of 40 Iron for 90 Gold. India kept 10, which would have sold for less than 1 Gold each.');
+});
+
 it('says "the" before a people in lines about its cities and units', () => {
   const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'Mongols', 'Inca', 'Rome'][id] };
   const text = (e: Event) => formatEvent(e, c).text;

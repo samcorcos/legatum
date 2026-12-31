@@ -63,6 +63,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             veterans_retired: 0,
             stock: Default::default(),
             reserve: Default::default(),
+            sell_above: Default::default(),
             cities_bought: 0,
             wild_called_turn: None,
         })
@@ -98,6 +99,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         vp_holds: BTreeMap::new(),
         fought: Default::default(),
         era_firsts: BTreeMap::new(),
+        market: Default::default(),
         world_age: 1,
         aircraft: Vec::new(),
         air_recons: Vec::new(),

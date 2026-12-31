@@ -649,7 +649,7 @@ fn a_bonus_earned_out_of_sight_counts_in_the_sale() {
 /// Sends each partner the most that `v` lets its player offer. Returns how many offers that made.
 fn what_the_view_offers_is_valid(s: &GameState, v: &crate::PlayerView, case: i32) -> u32 {
     use crate::diplomacy::{RelationState, ResourceTerm, TreatyKind};
-    use crate::resources::Resource::Iron;
+    use crate::industry::SupplyKind::Iron;
     let d = &v.diplomacy;
     let spare = |p: PlayerId| d.spare_supply.get(&p).and_then(|s| s.get(&Iron)).copied();
     // As `free_gpt` in the client.

@@ -124,6 +124,8 @@ enum Request {
         #[serde(default)]
         neutral: bool,
     },
+    /// What an order at the world market costs or pays if nobody else trades (`legatum_client::market`). Needs no view.
+    Market(legatum_client::market::MarketAsk),
     /// Your teammates a gift can reach, each with the forecast of a gift of `amount` (`legatum_client::diplomacy`).
     TeamGifts {
         #[serde(default)]
@@ -158,6 +160,10 @@ thread_local! {
 /// Answer one request about `view` as JSON.
 pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String> {
     let request: Request = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
+    if let Request::Market(ask) = request {
+        return serde_json::to_string(&legatum_client::market::answer(ask))
+            .map_err(|e| e.to_string());
+    }
     if let Request::GameReport { neutral } = request {
         let input: legatum_client::postgame::PostGameInput =
             serde_json::from_str(view_json).map_err(|e| e.to_string())?;
@@ -349,7 +355,9 @@ fn dispatch_view(view: &PlayerView, request: Request) -> Result<Value, String> {
                 .collect::<Vec<_>>(),
             "cities": legatum_client::look::city_words(view, &orders, attacker),
         }),
-        Request::GameReport { .. } => unreachable!("handled before parsing full PlayerView"),
+        Request::GameReport { .. } | Request::Market(_) => {
+            unreachable!("handled before parsing full PlayerView")
+        }
         Request::TeamGifts { orders, amount } => json!(
             legatum_client::diplomacy::gift_teammates(view)
                 .into_iter()

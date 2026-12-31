@@ -181,16 +181,17 @@ pub fn validate_orders(
     economy: GameState,
 ) -> Vec<crate::orders::OrderError> {
     let evacuated: BTreeSet<(PlayerId, UnitId)> = BTreeSet::new();
-    validate_orders_with_evacuations(state, player, orders, economy, &evacuated)
+    validate_orders_with_evacuations(state, player, orders, economy, &evacuated).0
 }
 
+/// [`validate_orders`], and `economy` after the valid upgrades.
 pub(crate) fn validate_orders_with_evacuations(
     state: &GameState,
     player: PlayerId,
     orders: &[Order],
     mut economy: GameState,
     evacuated: &BTreeSet<(PlayerId, UnitId)>,
-) -> Vec<crate::orders::OrderError> {
+) -> (Vec<crate::orders::OrderError>, GameState) {
     let mut errors = Vec::new();
     let mut acted = BTreeSet::new();
     let mut vision = None;
@@ -283,7 +284,7 @@ pub(crate) fn validate_orders_with_evacuations(
     if need_sort {
         errors.sort_by_key(|e| e.index);
     }
-    errors
+    (errors, economy)
 }
 
 /// The form this aircraft upgrades to along the line `via` (None: the default line) and its
