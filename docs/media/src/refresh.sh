@@ -7,7 +7,8 @@
 #   docs/media/src/refresh.sh --loops                encode only, from the masters already filmed
 #
 # Needs Node 22, a graphics chip, Playwright's Chromium (cd app && npx playwright install chromium), and an ffmpeg with x264
-# and SVT-AV1 (Homebrew's has both), on the PATH or named by FFMPEG. No Rust: the engine and the 3D map come from CI (below).
+# and SVT-AV1 (Homebrew's has both), on the PATH or named by FFMPEG. The engine and the 3D map come from CI (below), so nothing
+# is compiled, but the site build needs Rust's cargo on the PATH to list the licences of the packages in it.
 #   MEDIA_OUT   where the masters go: <clip>.mp4, 2560x1440 at 60 fps, and stills/<clip>.png. Default ~/LegatumData/media-masters/masters
 #   FFMPEG      the ffmpeg to use
 #   CI_RUN      the CI run to take the engine from. Default: the newest with both artifacts whose Rust code is this checkout's
@@ -48,6 +49,8 @@ fetch_engine() {
   scripts/build-map-web.sh --write-receipt
 }
 
+[ -z "${MEDIA_DRAFT:-}" ] || { echo "MEDIA_DRAFT is for trying a shot (app/e2e/media/try.media.ts), not for masters." >&2; exit 1; }
+
 if [ "${1:-}" != --loops ]; then
   [ -d app/node_modules ] || (cd app && npm ci)
   if [ -z "${MEDIA_SITE:-}" ]; then
@@ -67,7 +70,7 @@ export SVT_LOG=1
 loop() {
   local name="$1" clip="$2" ss="$3" t="$4" w="$5" crf="$6" at="${7:-0}" fade="${8:-0}" src="$MEDIA_OUT/$2.mp4" vf size
   case ",${MEDIA_ONLY:-$clip}," in *",$clip,"*) ;; *) return 0 ;; esac
-  [ -f "$src" ] || { echo "no master for $name: $src" >&2; return 0; }
+  [ -f "$src" ] || { echo "no master for $name: $src" >&2; exit 1; }
   vf="fps=60,scale=$w:-2:flags=lanczos"
   if [ "$fade" != 0 ]; then
     vf="[0:v]trim=start=$ss:duration=$t,setpts=PTS-STARTPTS,$vf[main];[0:v]trim=start=$(sum "$ss" "-$fade"):duration=$fade,setpts=PTS-STARTPTS,$vf[lead];[main][lead]xfade=transition=fade:duration=$fade:offset=$(sum "$t" "-$fade"),format=yuv420p10le[v]"
@@ -88,7 +91,7 @@ ages() {
   [ -n "$wanted" ] || return 0
   # The first clip comes again at the end, for the length of the dissolve. The loop starts just after that stretch of it.
   for clip in "$@" "$1"; do
-    f="$MEDIA_OUT/$clip.mp4"; [ -f "$f" ] || { echo "no master for $name: $f" >&2; return 0; }
+    f="$MEDIA_OUT/$clip.mp4"; [ -f "$f" ] || { echo "no master for $name: $f" >&2; exit 1; }
     if [ "$n" = $# ]; then in+=(-ss "$ss" -t "$fade" -i "$f")
     else in+=(-ss "$ss" -t "$(sum "$each" "$fade")" -i "$f"); fi
     if [ "$n" -gt 0 ]; then

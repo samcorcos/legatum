@@ -70,9 +70,9 @@ Everything here is recorded from the running game. The close-up shots hide the l
 <p align="center">
   <picture>
     <source type="image/avif" srcset="docs/media/loop-siege.avif">
-    <img src="docs/media/loop-siege.jpg" alt="A city under siege: its walls are breached and the attackers march in." width="100%">
+    <img src="docs/media/loop-siege.jpg" alt="A modern city is bombed, and then a tank rolls in and takes it." width="100%">
   </picture>
-  <br><sub><b>Take their cities.</b> Break the walls, storm the city, and keep it when Peace is made. A rival's capital is worth a victory point.</sub>
+  <br><sub><b>Take their cities.</b> Bombard a city, move in, and keep it when Peace is made. A rival's capital is worth a victory point.</sub>
 </p>
 
 <p align="center">
@@ -80,7 +80,7 @@ Everything here is recorded from the running game. The close-up shots hide the l
     <source type="image/avif" srcset="docs/media/loop-era.avif">
     <img src="docs/media/loop-era.jpg" alt="A new era fills the screen with what it brings." width="100%">
   </picture>
-  <br><sub><b>Nine eras.</b> Each brings new units, new buildings and two new missions for your people.</sub>
+  <br><sub><b>Nine eras.</b> Each brings new units and buildings. From the Classical Age on, each also brings two new missions.</sub>
 </p>
 
 <p align="center">
@@ -95,8 +95,8 @@ Everything here is recorded from the running game. The close-up shots hide the l
   <tr>
     <td width="50%" valign="top"><picture>
     <source type="image/avif" srcset="docs/media/loop-race.avif">
-    <img src="docs/media/loop-race.jpg" alt="The score ledger opens and shows every empire's victory points and missions." width="100%">
-  </picture><br><sub><b>The race is public.</b> See every empire's score, and where each point came from.</sub></td>
+    <img src="docs/media/loop-race.jpg" alt="The score ledger opens and shows every empire's victory points, and the missions of the empires you have met." width="100%">
+  </picture><br><sub><b>The race is public.</b> See every empire's score, and how the empires you've met earned their points.</sub></td>
     <td width="50%" valign="top"><picture>
     <source type="image/avif" srcset="docs/media/loop-forecast.avif">
     <img src="docs/media/loop-forecast.jpg" alt="An attack forecast shows the damage each side will take, and then the attack lands." width="100%">
@@ -115,7 +115,7 @@ Everything here is recorded from the running game. The close-up shots hide the l
   <tr>
     <td width="50%" valign="top"><picture>
     <source type="image/avif" srcset="docs/media/loop-city.avif">
-    <img src="docs/media/loop-city.jpg" alt="A city is selected and its next building chosen." width="100%">
+    <img src="docs/media/loop-city.jpg" alt="A city is selected, and a Main Battle Tank is chosen from its build list." width="100%">
   </picture><br><sub><b>Build.</b> Choose what each city makes, and see how long it takes.</sub></td>
     <td width="50%" valign="top"><picture>
     <source type="image/avif" srcset="docs/media/loop-research.avif">

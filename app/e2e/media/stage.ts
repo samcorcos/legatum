@@ -24,14 +24,14 @@ interface Film3d {
 }
 export type W = Window & { legatum: { getState(): any; setState(s: any): void }; legatumMap: { camera: Cam; toScreen(h: Hex): { x: number; y: number } }; film: Film3d };
 
-export const OUT = process.env.MEDIA_OUT ?? fileURLToPath(new URL('../../test-results/media', import.meta.url));
+/** MEDIA_DRAFT=6 films every sixth frame, to judge a camera or a fight in seconds. Drafts go in draft/, never among the masters. */
+const DRAFT = Math.max(1, Number(process.env.MEDIA_DRAFT ?? 1));
+export const OUT = join(process.env.MEDIA_OUT ?? fileURLToPath(new URL('../../test-results/media', import.meta.url)), DRAFT > 1 ? 'draft' : '');
 const FFMPEG = process.env.FFMPEG ?? 'ffmpeg';
 export const wanted = (name: string) => !process.env.MEDIA_ONLY || process.env.MEDIA_ONLY.split(',').includes(name);
 /** The page is 1280x720 at two device pixels each: text large enough to read in a small player, on a 2560x1440 frame. */
 export const VIEW = { width: 1280, height: 720 }, SCALE = 2, WIDE = VIEW.width * SCALE, HIGH = VIEW.height * SCALE;
 const FRAME_MS = 1000 / 60;
-/** MEDIA_DRAFT=6 films every sixth frame, to judge a camera or a fight in seconds. A draft is never a master. */
-const DRAFT = Math.max(1, Number(process.env.MEDIA_DRAFT ?? 1));
 const GPU_ARGS = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] : [...LINUX_HARDWARE_GPU_ARGS];
 
 /** An arrow like a player's own, so that a viewer sees what is pointed at and pressed. The real one is never in a recording. */

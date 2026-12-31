@@ -43,7 +43,7 @@ Painted with Nano Banana in Google Antigravity (December 2026). Work by editing:
 | `youtube-banner` | YouTube channel | 2560x1440 | store folder |
 | `discord` | Discord server | 1920x1080 | store folder |
 | `avatar` | profile picture everywhere | 1024x1024 | store folder |
-| `endcard-bg` | last card of every video | 2560x1440 | store folder |
+| `endcard-bg` | a still end card for a video cut by hand; `video.mjs` draws its own | 2560x1440 | store folder |
 
 The store folder is `$LEGATUM_STORE_DIR`, or `~/LegatumData/media-masters/store` by default.
 
@@ -73,17 +73,17 @@ Recorded for the videos only: `air` (`media-tanks-t234`), `battle-ancient` (`med
 
 ### Videos
 
-Cut by `docs/media/src/video.mjs` from the recorded clips. Each has a storyboard in `docs/media/src/boards/` that lists its shots, captions and music. A video is out of date when a clip in it is, or when the key art on its end card changes.
+Cut by `docs/media/src/video.mjs` from the recorded clips. Each has a storyboard in `docs/media/src/boards/` that lists its shots, captions and music. A video is out of date when a clip in it is, or when its end card is: the builder draws that from `marketing-keyart-wide.png` (`-tall` for the vertical short), the wordmark and `boards/end-card.json`.
 
-| Video | Length | Shows | Music | Used in |
-| --- | --- | --- | --- | --- |
-| `trailer` | 60 s | the whole game: explore, expand, build, compete, win | "Eclipse Legion" | README; the old teaser's address |
-| `battle` | 24 s | war through the ages | "Eclipse Legion" | not posted yet |
-| `ages` | 30 s | one place from first town to modern city | Mahler, Adagietto | not posted yet |
-| `first-turns` | 30 s | playing, with the interface on | "Eclipse Legion" | not posted yet |
-| `short` | 15 s | a clip for social posts, wide and vertical | "Eclipse Legion" | not posted yet |
+| Video | Length | Shows | Recorded clips in it | Music | Used in |
+| --- | --- | --- | --- | --- | --- |
+| `trailer` | 60 s | the whole game: explore, expand, build, compete, win | every clip | "Eclipse Legion" | README; the old teaser's address |
+| `battle` | 24 s | war through the ages | `air`, every `battle` clip, `siege` | "Eclipse Legion" | not posted yet |
+| `ages` | 30 s | one place from first town to modern city | `growth-a` to `growth-d`, `land`, `world`, `era` | Mahler, Adagietto | not posted yet |
+| `first-turns` | 30 s | playing, with the interface on | `factions`, `opening`, `diplomacy`, `research`, `city` | "Eclipse Legion" | not posted yet |
+| `short` | 15 s | a clip for social posts, wide and vertical | `siege`, `battle-cavalry`, `battle-ancient`, `growth-a` to `growth-d`, `world` | "Eclipse Legion" | not posted yet |
 
-`docs/media/trailer-poster.jpg` is the picture in the README that links to the trailer. The builder draws it with the trailer.
+`docs/media/trailer-poster.jpg` is the picture in the README that links to the trailer. The builder writes it beside the trailer; copy it here.
 
 Current addresses:
 
@@ -109,16 +109,16 @@ Current addresses:
 
 You need a machine with a graphics chip. A Mac takes about 75 ms to record each 2560x1440 frame. On a shared machine, take its graphics queue first.
 
-1. **Read the tables above** and list what is out of date. After a change to the top bar, that is every clip with panels and every video.
+1. **Read the tables above** and list what is out of date. After a change to the top bar, that is every clip with panels and every video that has one of them in it.
 2. **Record and cut:** `docs/media/src/refresh.sh` does every clip, README loop and video. For a few clips, `MEDIA_ONLY=race,city docs/media/src/refresh.sh`, then `node docs/media/src/video.mjs <name>` for each video that uses them. The top of each script lists its options.
 3. **Look at the result, frame by frame.** Check for a stutter, a half-loaded picture, a wrong number, a unit through a wall, and a jump where the loop restarts. `video.mjs <name> --sheet` prints the frames around every cut. Listen to the music joins.
-4. **Key art:** only when the look of the game has moved on. Edit the prompt files and the painting, archive the new master, then run `node docs/media/src/banner.mjs all`.
+4. **Key art:** only when the look of the game has moved on. Edit the prompt files and the painting, archive the new master, then run `node docs/media/src/banner.mjs all` and cut every video again (`node docs/media/src/video.mjs all`), because each ends on the painting.
 5. **Publish the videos.** Take the file's SHA-256 and upload it:
    ```
    npx wrangler r2 object put legatum-cinematics/marketing/<name>/<sha256>.mp4 --remote --file <file> \
      --content-type video/mp4 --cache-control 'public, max-age=31536000, immutable'
    ```
-   Download it again from `https://cinematics.playlegatum.com/marketing/<name>/<sha256>.mp4` and compare the SHA-256. Then change the address in this page, in `README.md` and in `app/hosted/_redirects`.
+   Download it again from `https://cinematics.playlegatum.com/marketing/<name>/<sha256>.mp4` and compare the SHA-256. Then change the address in this page and, for the trailer, in `README.md` and `app/hosted/_redirects`. For the trailer, also copy `trailer-poster.jpg` from the videos folder to `docs/media/`.
 6. **Check the words** in the table above against the game, then run `python3 tools/gates/check.py <branch> --base origin/master`.
 7. **Look at the README on GitHub** on the pushed branch, in light and dark mode.
 8. **By hand, by the maintainer:** the repository's preview image (GitHub settings), and the Steam, X, YouTube and Discord pages.

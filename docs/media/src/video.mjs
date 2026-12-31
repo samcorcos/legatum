@@ -12,8 +12,7 @@
 // A storyboard:
 //   outputs   name, w, h, crf, maxMB (above that size it is encoded again at a lower quality, to fit)
 //   music     parts of CC0 tracks; sfx: CC0 effects (sound.mjs)
-//   shots     at (second it starts; it lasts until the next one), clip (a master, or "film:<id>" for one of the game's painted
-//             films), from (second of the clip), speed (whole number: anything else makes 60 fps motion step unevenly),
+//   shots     at (second it starts; it lasts until the next one), clip (a master), from (second of the clip), speed (whole number: anything else makes 60 fps motion step unevenly),
 //             zoom ([start, end], 1 = whole frame) towards focus ([x, y], 0 to 1), x (centre of the vertical crop, 0 to 1),
 //             fade (seconds of dissolve, starting at `at`)
 //   captions  text, at, for
@@ -66,16 +65,7 @@ const seconds = (file) => { const [, h, m, s] = /Duration: (\d+):(\d+):([\d.]+)/
 const clips = new Map();
 function clip(id) {
   if (!clips.has(id)) clips.set(id, (async () => {
-    let file = join(masters, `${id}.mp4`);
-    if (id.startsWith("film:")) {
-      const film = id.slice(5).split("/").reduce((o, k) => o?.[k], JSON.parse(readFileSync(join(root, "app/src/assets/cinematics/manifest.json"), "utf8")).films);
-      if (!film) throw new Error(`no film "${id.slice(5)}" in the cinematics manifest`);
-      file = await cached(film.url, "mp4", async (part) => {
-        const data = Buffer.from(await (await fetch(film.url, { headers: { "user-agent": "Mozilla/5.0" } })).arrayBuffer());
-        if (createHash("sha256").update(data).digest("hex") !== /([0-9a-f]{64})\.mp4$/.exec(film.url)[1]) throw new Error(`${film.url}: the download does not match its checksum`);
-        writeFileSync(part, data);
-      });
-    }
+    const file = join(masters, `${id}.mp4`);
     if (!existsSync(file)) throw new Error(`missing master: ${file}`);
     return { file, length: seconds(file), stamp: statSync(file).mtimeMs };
   })());
@@ -117,9 +107,11 @@ async function shotGraph(board, i, size) {
 }
 
 function endGraph(board, size, plates) {
-  const { art: name, focus } = endCard[size.h > size.w ? "tall" : "wide"];
-  const art = [join(root, name), join(masters, "..", name)].find(existsSync);
-  if (!art) throw new Error(`end card painting not found in the repository or beside the masters: ${name}`);
+  const shape = size.h > size.w ? "tall" : "wide", { art: name, focus } = endCard[shape];
+  // The same places as banner.mjs: a path given by hand, then beside the masters, then where fetch-sources.py puts it.
+  const given = process.env[`LEGATUM_ART_${shape.toUpperCase()}`], places = given ? [given] : [join(masters, "../art", name), join(root, "app/src/assets/art", name)];
+  const art = places.find(existsSync);
+  if (!art) throw new Error(`end card painting not found: ${places.join(" or ")}. Fetch it: python3 tools/art/fetch-sources.py app/src/assets/art/${name}`);
   const n = fr(board.end.for), len = board.end.for;
   // The words arrive one after another on the ring-out of the last drum, and the picture goes dark with the music.
   const words = [["end-scrim", 0, 0], ["end-logo", 0.1, 0.5], ["end-tagline", 0.9, 0.6], ["end-foot", 1.7, 0.6]].map(([f, at, d]) => ({ file: join(plates, `${f}.png`), at: Math.min(at, len / 3), d }));
