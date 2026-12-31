@@ -11,6 +11,6 @@
 - A badly hurt raider or scout goes home and rests until it has 80 health.
 - Raiders in reach of one target count on each other's blows, so several take on what one would leave alone.
 
-**Rejected for now.** A learned model: a few rules with readable numbers do the job, and every choice can be explained. Automatic parameter search: the cost of wounds was picked from a few paired runs.
+**Rejected for now.** A learned model: a few rules with readable numbers do the job, and every choice can be explained. Automatic parameter search: the cost of wounds was picked from a few paired runs (`docs/learnings/2026-12/31-barbarians-weigh-gold.md`).
 
 **Later.** Sam expects to do more with barbarians, perhaps something like Civ's city-states. That is not designed yet.
