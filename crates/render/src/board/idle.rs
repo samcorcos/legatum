@@ -193,7 +193,7 @@ mod tests {
         ("trench-infantry", &[[15, 19]]),
         ("scout", &[[15, 20]]),
         ("settler", &[[15, 20]]),
-        ("gun", &[[17, 21], [11, 21]]),
+        ("gun", &[[17, 21]]),
     ];
 
     /// The animals with a clip of their own, and the walking machine, with the bones that carry their weight.
@@ -465,5 +465,94 @@ mod tests {
         ] {
             assert!(Idle::own(bad, u32::from(bad.first + bad.count)).is_none());
         }
+    }
+
+    /// The Field Cannon's gunner stands upright with his rammer grounded, bends for the shot, and is back at rest when the
+    /// clip ends (`rests/gunner.py`).
+    #[test]
+    fn a_gunner_bends_to_his_gun_only_for_the_shot() {
+        const STAFF: usize = 21;
+        let (pack, idle, _) = own("gun").unwrap();
+        let b = pack.bend.as_ref().unwrap();
+        let strike: Clip =
+            serde_json::from_value(pack.manifest["clips"]["strike"].clone()).unwrap();
+        let fall: Clip = serde_json::from_value(pack.manifest["clips"]["fall"].clone()).unwrap();
+        for bone in 0..b.bones as usize {
+            for row in [strike.first, strike.first + strike.count - 1, fall.first] {
+                assert_eq!(
+                    pose(b, row, bone),
+                    pose(b, 0, bone),
+                    "bone {bone} row {row}"
+                );
+            }
+        }
+        // Sizes are shares of the figure: the stone's top, and how high something reaches or sinks.
+        let stone = pack.manifest["base"]["high"].as_f64().unwrap() as f32;
+        let ends = |row: u16, bones: &[usize]| {
+            (0..pack.corners.len())
+                .filter(|&at| {
+                    let hold = &b.holds[at];
+                    bones.contains(&hold.bones[0].into()) && hold.shares[0] > 240
+                })
+                .map(|at| place(&pack, row, at).z)
+                .fold([f32::MAX, f32::MIN], |[a, z], v| [a.min(v), z.max(v)])
+        };
+        let near = stone * 0.05;
+        for row in (idle.first..idle.first + idle.count).chain([0]) {
+            for bones in [[14], [20], [STAFF]] {
+                let [low, _] = ends(row, &bones);
+                assert!((low - stone).abs() < near, "{bones:?} row {row}: {low}");
+            }
+        }
+        // More than half of each boot, seen from above, stays inside the stone's edge when the piece is drawn 1.2 times as
+        // large, in the rows and halfway between them.
+        let edge = pack.manifest["base"]["radius"].as_f64().unwrap() as f32 / 1.2;
+        let level = &pack.models["gun"].levels[0].indices;
+        let boot = |bone: u8| -> Vec<[usize; 3]> {
+            let (tris, _) = pack.indices[level.start as usize..level.end as usize].as_chunks::<3>();
+            tris.iter()
+                .map(|t| t.map(usize::from))
+                .filter(|t: &[usize; 3]| t.iter().all(|&at| b.holds[at].bones[0] == bone))
+                .collect()
+        };
+        let march: Clip = serde_json::from_value(pack.manifest["clips"]["march"].clone()).unwrap();
+        let round = |c: &Clip| {
+            let (first, count) = (c.first, c.count);
+            (0..count).map(move |i| [first + i, first + (i + 1) % count])
+        };
+        let once = (strike.first..strike.first + strike.count - 1).map(|row| [row, row + 1]);
+        for bone in [14, 20] {
+            let boot = boot(bone);
+            assert!(!boot.is_empty());
+            for [a, z] in [[0, 0]]
+                .into_iter()
+                .chain(round(&idle))
+                .chain(once.clone())
+                .chain(round(&march))
+            {
+                for row in [a, z] {
+                    let [mut on, mut all] = [0_f32; 2];
+                    for t in &boot {
+                        let [p, q, r] =
+                            t.map(|at| place(&pack, a, at).midpoint(place(&pack, row, at)));
+                        let area = (q - p).cross(r - p).z.abs();
+                        all += area;
+                        if ((p + q + r) / 3.).truncate().length() < edge {
+                            on += area;
+                        }
+                    }
+                    assert!(
+                        on > 0.5 * all,
+                        "boot {bone} rows {a} and {row}: {}",
+                        on / all
+                    );
+                }
+            }
+        }
+        let hit = strike.first + (f32::from(strike.count - 1) * 0.35) as u16;
+        let hat = |row| ends(row, &[8])[1] - stone;
+        // The board takes from this bound what is on screen.
+        assert!(pack.models["gun"].high > ends(0, &[8])[1] - 0.001);
+        assert!(hat(0) > 1.05 * hat(hit), "{} {}", hat(0), hat(hit));
     }
 }
