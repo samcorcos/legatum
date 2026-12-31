@@ -119,8 +119,8 @@ pub fn charges(
 }
 
 /// What this turn's end counts against `team` if Constantinople falls to it now, from what the team
-/// knows for certain: `rows` and `fall` (`limited_wars::fall_forecast`), its own Wars whose last
-/// turn this is, and its own armies' burning cities. A Peace signed or a city taken this turn can
+/// knows for certain: `rows` and `fall` (`limited_wars::fall_forecast`), and its own armies' burning
+/// cities. A Peace signed or a city taken this turn can
 /// still change it.
 pub(crate) fn forecast(state: &GameState, rows: &[Standing], fall: Fall, team: TeamId) -> Charge {
     let gains = crate::limited_wars::certain_gains(state, team);

@@ -2,7 +2,7 @@
 //!
 //! Everything is counted in Gold: [`GOLD_PER_VALUE`] for a point of city value, the price of a deal
 //! for a resource (`deals.rs`; not the world market's, which moves with every trade). The payer's budget (`Planner::payment_budget`) is what signing saves
-//! it over waiting for the War's end, and never more than most of the worth of the cities it gets
+//! it over fighting on, and never more than most of the worth of the cities it gets
 //! back. Any mix within the budget will do. The side that is paid picks the mix worth most to it,
 //! after what the payment's conquest points cost (`settlement::package_value`).
 //!
@@ -791,9 +791,8 @@ impl Planner<'_> {
         let s = p.settlement.as_ref()?;
         let asked = s.concession.filter(|c| c.payer == v.me)?;
         let front = &self.offered_front(p, other)?;
-        let last = front.ends_turn.is_some_and(|t| t <= v.turn);
         let ours_to_offer = s.claims.iter().all(|c| c.legal != c.holder);
-        if last || !ours_to_offer || !self.settles_for_team() || self.settlement_vetoed(other) {
+        if !ours_to_offer || !self.settles_for_team() || self.settlement_vetoed(other) {
             return None;
         }
         let cities: BTreeSet<CityId> = s.cities.iter().copied().collect();

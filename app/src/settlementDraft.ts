@@ -68,7 +68,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const others = all.filter((c) => c.holder === c.legal);
   // Asking for every city back and offering nothing is always refused: a side that holds none of theirs starts from what they hold.
   const [chosen, setCities] = useState<CityId[]>(() => withCity(first, queued?.cities
-    ?? (theirs && !impose ? theirs : held.length || impose ? [] : lost.filter((c) => c.kept).map((c) => c.city))));
+    ?? (theirs && !impose ? theirs : held.length || impose ? [] : lost.map((c) => c.city))));
   // The payment as last set, and between whom.
   const [asked, setAsked] = useState<{ payment: Payment; pair: PayPair | null }>(() => (queued ? { payment: paymentOf(queued.concession, true), pair: queued.concession ?? null }
     : { payment: paymentOf(impose ? null : theirPay), pair: impose ? null : theirPay }));

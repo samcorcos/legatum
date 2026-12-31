@@ -1274,9 +1274,6 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
             {
                 return Err(SETTLE_CITIES_FIRST.into());
             }
-            if *kind == TreatyKind::Peace && crate::limited_wars::last_turn(state, team, other) {
-                return Err(crate::limited_wars::TOO_LATE.into());
-            }
             if *gold > 0 {
                 afford(state, player, *gold, "This offer")?;
             }
@@ -1315,11 +1312,8 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
             }
             if *impose {
                 let blocker = crate::limited_wars::impose_blocker(state, player, other, cities);
-                // Nobody has to answer, so neither the last turn nor an open offer is a bar.
+                // Nobody has to answer, so an open offer is no bar.
                 return blocker.map_or(Ok(()), |reason| Err(reason.into()));
-            }
-            if crate::limited_wars::last_turn(state, team, other) {
-                return Err(crate::limited_wars::TOO_LATE.into());
             }
             if d.proposals.iter().any(|p| p.from == team && p.to == other) {
                 return Err("You already have an open offer with them".into());
@@ -2783,32 +2777,6 @@ fn make_peace(d: &mut DiplomacyState, a: TeamId, b: TeamId, turn: u32) -> Vec<Re
     changed
 }
 
-/// Limited wars: a War nobody settled ends by itself. The caller moves the cities.
-pub(crate) fn end_weary_war(
-    d: &mut DiplomacyState,
-    after: &mut GameState,
-    a: TeamId,
-    b: TeamId,
-    turn: u32,
-    events: &mut Vec<Event>,
-) {
-    for relation in make_peace(d, a, b, turn) {
-        clear_breaches(after, a, b);
-        events.push(Event::PeaceEstablished { relation });
-    }
-    for p in std::mem::take(&mut d.proposals) {
-        if pair(p.from, p.to) == pair(a, b) {
-            events.push(Event::ProposalInvalidated {
-                proposal: proposal_for_event(d, p),
-                effective_turn: turn,
-                reason: "The War ended".into(),
-            });
-        } else {
-            d.proposals.push(p);
-        }
-    }
-}
-
 /// Peace between two teams heals the breaches each made in the other's Walls.
 fn clear_breaches(after: &mut GameState, ta: TeamId, tb: TeamId) {
     let teams: Vec<(PlayerId, TeamId)> = after.players.iter().map(|x| (x.id, x.team)).collect();
@@ -3866,7 +3834,7 @@ fn resolve_boundary_pass(
                     });
                 }
                 d.next_proposal_id += 1;
-                let mut p = PeaceProposal {
+                let p = PeaceProposal {
                     settlement,
                     explanation: None,
                     id: ProposalId(d.next_proposal_id),
@@ -3889,7 +3857,6 @@ fn resolve_boundary_pass(
                     needs: Vec::new(),
                     required_teams: Vec::new(),
                 };
-                p.respond_by = crate::limited_wars::answer_by(&d, &p, effective_turn);
                 events.push(Event::ProposalCreated {
                     proposal: proposal_for_event(&d, p.clone()),
                 });
@@ -3904,8 +3871,7 @@ fn resolve_boundary_pass(
     // Every offer between two teams whose relation changed this turn is withdrawn: a war
     // declaration (surprise or at the boundary), an Alliance left or bought peace ends them all,
     // so an answered or overtaken offer never waits in the inbox (playtest 8.9.2 alliance loop).
-    for mut p in std::mem::take(&mut d.proposals) {
-        p.respond_by = crate::limited_wars::answer_by(&d, &p, effective_turn);
+    for p in std::mem::take(&mut d.proposals) {
         let changed = d
             .relation(p.from, p.to)
             .filter(|r| r.version != p.relation_version);
@@ -4750,9 +4716,6 @@ fn close_lapsed_borders(
 }
 
 fn cooldown(d: &mut DiplomacyState, p: &PeaceProposal, turn: u32) {
-    if p.kind == TreatyKind::Peace && crate::limited_wars::counting_down(d, p.from, p.to) {
-        return;
-    }
     let wait = match p.kind {
         TreatyKind::Peace => PEACE_OFFER_COOLDOWN_TURNS,
         TreatyKind::OpenBorders | TreatyKind::Alliance | TreatyKind::Trade => {
