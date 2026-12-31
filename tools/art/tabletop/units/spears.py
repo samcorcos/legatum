@@ -1569,9 +1569,7 @@ def build(name, folder):
     if name == 'phalangite':
         from rests import guns
         guns.from_builder(folder, name)
-        for file in ('poses.f32', 'manifest.json'):
-            files[file] = (folder / file).read_bytes()
-    return files
+    return {k: (folder / k).read_bytes() for k in files}
 
 
 def main():

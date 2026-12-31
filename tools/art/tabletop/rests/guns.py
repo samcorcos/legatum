@@ -229,7 +229,16 @@ def build(folder, name, listed, poses):
                     hand = 9 if name == 'scout' else 15
                     end = int(np.ceil(up * (len(rows) - 1))) if t < up else int(back * (len(rows) - 1))
                     source[hand] = about(rows[end, hand, :, :3], j[hand], at(source[hand], j[hand]))
-                row[:] = move(name, j, still, source, w * w * (3 - 2 * w), key)
+                # Ease less on the way up so the long weapons turn under 20 degrees per film frame.
+                phase = w * w * (3 - 2 * w)
+                if key == 'strike' and t < up and name in ('pikeman', 'musketman', 'rifleman'):
+                    phase = .25 * phase + .75 * w
+                row[:] = move(name, j, still, source, phase, key)
+        if name == 'scout' and key == 'strike':
+            # Spread the start of the downswing over the last seven poses before contact.
+            for i in range(12, 18):
+                turn = rotate(rows[11, 15, :, :3], rows[18, 15, :, :3], (i - 11) / 7)
+                rows[i, [15, 20]] = about(turn, j[15], at(rows[i, 15], j[15]))
         assert np.all(peaks(rows, j) <= limit + 1e-4), (name, key, peaks(rows, j), limit)
 
     # Carry the upright weapons clear of the stone. The Scout already swings his free arm.
