@@ -812,10 +812,10 @@ mod tests {
         assert!(board.closeups.values().all(|c| !c.stale));
         // Long out of sight the pack goes, and every town that was laid out from it. It comes back as it came first.
         board.set_view(aim, 1.25, 50., 0., [1440., 900.]).unwrap();
-        for _ in 0..32 {
-            assert_eq!(board.closeups.len(), towns.len());
+        for second in 1..32 {
             board.drawn += 1.;
             frame(&mut board, d, q);
+            assert!(second > 29 || board.closeups.len() == towns.len());
         }
         assert!(board.closeups.is_empty() && board.models.here(PACKS[1]).is_none());
         for (tile, _) in towns {

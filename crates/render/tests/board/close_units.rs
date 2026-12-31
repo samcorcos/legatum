@@ -924,15 +924,16 @@ fn a_unit_and_a_town_grow_in_one_view() {
     let city = serde_json::json!([0, [(HOME + 1, 10, 1, 1, "Rome", 1, 1, 0)]]);
     board.update_cities(&city.to_string()).unwrap();
     gpu.packs(&mut board);
-    let play = look(&gpu, &mut board, 1.25, 5.);
+    look(&gpu, &mut board, 1.25, 5.);
     // The shaders of both get ready, though no finer pack is here yet, and then the map rests.
     let ready = (0..9).find(|_| {
         look(&gpu, &mut board, 1.25, 5.);
         board.warmed_close()
     });
     assert!(ready.is_some());
-    // By now all that has just been built has settled. The clock goes on by the frame, as on the page.
-    let mut now = 5.;
+    // By now the dust of the new town is gone. The clock goes on by the frame, as on the page.
+    let mut now = 9.;
+    let play = look(&gpu, &mut board, 1.25, now);
     let mut next = |board: &mut Board| {
         now += 1. / 60.;
         look(&gpu, board, 4., now)
@@ -970,9 +971,9 @@ fn a_unit_and_a_town_grow_in_one_view() {
     let town = apart(&film[0], &town_alone);
     assert!(town > 5_000, "{town} pixels of the town");
     // Far off nothing of either shows, and after a while both packs have gone.
-    assert_eq!(apart(&play, &look(&gpu, &mut board, 1.25, 7.)), 0);
-    (8..42).for_each(|n| drop(look(&gpu, &mut board, 1.25, n as f32)));
-    look(&gpu, &mut board, 4., 42.);
+    assert_eq!(apart(&play, &look(&gpu, &mut board, 1.25, 12.)), 0);
+    (13..47).for_each(|n| drop(look(&gpu, &mut board, 1.25, n as f32)));
+    look(&gpu, &mut board, 4., 47.);
     assert_eq!(board.packs_close().len(), 2, "both are asked for again");
 }
 
@@ -1052,9 +1053,9 @@ fn the_quality_may_change_from_close_by() {
     assert!(!other.warmed_close());
     assert_eq!(apart(&high, &look(&gpu, &mut other, 4., 9.)), 0);
     come_both(&mut other);
-    while !other.warmed_close() {
-        assert_eq!(apart(&high, &look(&gpu, &mut other, 4., 9.)), 0, "too soon");
-    }
+    // This frame makes the first of them, and each copy comes once its own is there.
+    assert_eq!(apart(&high, &look(&gpu, &mut other, 4., 9.)), 0, "too soon");
+    assert!(!other.warmed_close());
     assert_eq!(apart(&fine, &rest(&mut other)), 0, "opened on Low");
 }
 

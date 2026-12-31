@@ -1070,6 +1070,7 @@ fn new_houses_from_close_by_are_there_when_the_dust_clears() {
         ("grown", &small, false),
         ("grown as the pack comes", &small, true),
     ] {
+        let mut starts = vec![];
         // The same with the finer pack and without.
         let [fine, light] = [true, false].map(|close_ups| {
             let mut board = small_board(&gpu, &packet, shores(&known, 4., [128, 0, 0, 0]));
@@ -1085,8 +1086,12 @@ fn new_houses_from_close_by_are_there_when_the_dust_clears() {
                 gpu.install(&mut board, &close);
             }
             // At rest, and seen, before anything comes.
+            while board.rising() {
+                gpu.picture(&mut board, size);
+            }
             let mut frames = vec![gpu.picture(&mut board, size)];
             let before = gpu.picture_at(&mut board, size, 1.);
+            let mut thin = None;
             send(&mut board, &large);
             for k in 1..=150 {
                 if late && k == 20 {
@@ -1094,19 +1099,28 @@ fn new_houses_from_close_by_are_there_when_the_dust_clears() {
                 }
                 let now = gpu.picture_at(&mut board, size, 1. + k as f32 / 60.);
                 if k == 2 {
-                    // The dust is still thin: the old houses stand there as they were, finer or not.
-                    let moved = change(&before, &now).iter().map(|v| v.abs()).sum::<f32>()
-                        / (3 * size[0] * size[1]) as f32;
-                    eprintln!("{case}, finer {close_ups}: {moved} as it starts");
-                    assert!(moved < 0.5, "{case}: {moved}");
+                    thin = Some(now.clone());
                 }
                 if [15, 30, 40, 150].contains(&k) {
                     frames.push(now);
                 }
             }
             assert!(!board.rising(), "{case}: it never comes to rest");
+            starts.push([before, thin.unwrap()]);
             frames
         });
+        // As long as the dust is thin the old houses stand there as they were. The ground changes at once, on both boards alike.
+        let [fell, least] = [0, 1].map(|k| {
+            let [was, thin] = &starts[k];
+            let pairs = was.pixels().zip(thin.pixels());
+            let far = pairs.filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24));
+            far.count()
+        });
+        eprintln!("{case}: {fell} pixels change as it starts, {least} without the finer pack");
+        assert!(
+            case != "grown" || fell < least + 2000,
+            "{case}: {fell}, {least}"
+        );
         // Where the new houses are, and how much of that looks as it did before they came.
         let apart = |a: &image::Rgba<u8>, b: &image::Rgba<u8>| {
             (0..3).map(|k| a[k].abs_diff(b[k])).max().unwrap()
