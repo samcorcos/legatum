@@ -799,6 +799,75 @@ describe('platform/accounts', () => {
     expect(observedBases).toEqual([null, '1', '1']);
   });
 
+  it('keeps a tab\'s base revision when another tab signs out and back in, so it still cannot overwrite a rewind', async () => {
+    const session = JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } });
+    const target = new EventTarget();
+    vi.stubGlobal('window', target);
+    try {
+      globalThis.localStorage.setItem('legatum.account.v1', session);
+      vi.resetModules();
+      const tabB = await import('./accounts');
+      tabB.setAccountsUrlForTest('https://accounts.playlegatum.com');
+      tabB.setCampaignOwner('camp-tabs', 'acc-A');
+      const bases: Array<string | null> = [];
+      globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+        if (init?.method !== 'PUT') return Response.json({ saves: [] });
+        bases.push((init.headers as Record<string, string>)['X-Save-Base-Revision'] ?? null);
+        return Response.json({ save: {
+          campaignId: 'camp-tabs', revision: 1, turn: 20, savedAt: '2026-12-13T12:10:00Z', label: 'A', rulesVersion: 148, sizeBytes: 100, updatedAt: 1,
+        } });
+      }) as unknown as typeof fetch;
+      const otherTab = (value: string | null) => {
+        if (value) globalThis.localStorage.setItem('legatum.account.v1', value); else globalThis.localStorage.removeItem('legatum.account.v1');
+        target.dispatchEvent(Object.assign(new Event('storage'), { key: 'legatum.account.v1' }));
+      };
+      await tabB.uploadCloudSave({ campaign: 'camp-tabs', turn: 20, savedAt: '2026-12-13T12:10:00Z', label: 'A', text: '{"turn":20}' });
+      // The other tab rewinds the game to revision 2, then signs out and back in.
+      globalThis.localStorage.setItem('legatum.revisions.v1', JSON.stringify({ 'camp-tabs': 2 }));
+      globalThis.localStorage.setItem('legatum.recordRevisions.v1', JSON.stringify({
+        'camp-tabs:5': { campaignId: 'camp-tabs', turn: 5, savedAt: '2026-12-13T12:12:00Z', revision: 2 },
+      }));
+      otherTab(null);
+      expect(tabB.getAccountSession()).toBeNull();
+      otherTab(session.replace(/d{64}/, 'e'.repeat(64)));
+      expect(tabB.getAccountSession()?.token).toBe('e'.repeat(64));
+      await tabB.uploadCloudSave({ campaign: 'camp-tabs', turn: 21, savedAt: '2026-12-13T12:13:00Z', label: 'A', text: '{"turn":21}' });
+      expect(bases).toEqual([null, '1']);
+      // A game now owned by another account does not start from this one's revision.
+      tabB.setCampaignOwner('camp-tabs', 'acc-B');
+      expect(tabB.getTabLoadedRevision('camp-tabs')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('keeps a sign-in from another tab when an older code check finishes later, and ends the older one', async () => {
+    const target = new EventTarget();
+    vi.stubGlobal('window', target);
+    try {
+      vi.resetModules();
+      const tab = await import('./accounts');
+      tab.setAccountsUrlForTest('https://accounts.playlegatum.com');
+      let answer!: (r: Response) => void;
+      const ended: string[] = [];
+      globalThis.fetch = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/verify-code')) return new Promise<Response>((r) => { answer = r; });
+        if (String(input).endsWith('/sign-out')) ended.push((init!.headers as Record<string, string>).Authorization);
+        return Promise.resolve(Response.json({ saves: [] }));
+      }) as unknown as typeof fetch;
+      const older = tab.verifySignInCode('b@example.com', '123456');
+      globalThis.localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }));
+      target.dispatchEvent(Object.assign(new Event('storage'), { key: 'legatum.account.v1' }));
+      answer(Response.json({ token: 'b'.repeat(64), account: { id: 'acc-B', email: 'b@example.com' } }));
+      expect((await older).ok).toBe(false);
+      expect(tab.getAccountSession()?.account.id).toBe('acc-A');
+      expect(globalThis.localStorage.getItem('legatum.account.v1')).toContain('acc-A');
+      expect(ended).toEqual([`Bearer ${'b'.repeat(64)}`]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('retains acknowledged base revision across a clean reload before refreshing cloud list', async () => {
     globalThis.localStorage.setItem(
       'legatum.account.v1',

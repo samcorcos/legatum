@@ -6,6 +6,7 @@ use super::unmet_tests::{
 };
 use super::{PlayerPublic, PlayerView, player_view};
 use crate::diplomacy::RelationState;
+use crate::diplomacy::pact::PactView;
 use crate::event_visibility::{VisibleEvent, visible_events};
 use crate::limited_wars::Conquest;
 use crate::missions::{HELD_FROM, fixture};
@@ -55,12 +56,22 @@ fn positions() -> Vec<GameState> {
         at_war,
         coalition(28, &[1, 3], None),
         coalition(28, &[1, 3], Some(1)),
+        half_met_coalition(),
         in_sight_of(UNMET),
         taken_from(3),
         feared(3),
         quoted(true),
         hidden_station().1,
     ]
+}
+
+/// Seats 3 and 4 are in a coalition against seat 2. We have met seats 2 and 3, not seat 4.
+fn half_met_coalition() -> GameState {
+    let mut s = coalition(46, &[3, 4], None);
+    let d = s.diplomacy.as_mut().unwrap();
+    d.meet(TeamId(0), TeamId(2));
+    d.meet(TeamId(0), TeamId(3));
+    s
 }
 
 #[test]
@@ -197,6 +208,16 @@ fn a_brain_reads_the_same_from_what_a_guest_is_sent() {
             hide_unmet(&mut guest);
             // What only a guest is told about colours; no planner reads it.
             guest.players.iter_mut().for_each(|p| p.wears = None);
+            // Only a member's planner reads the coalition's strength, and nobody joins against a leader it has not met
+            // (`pact::check_pledge`). A guest is not sent it, since it tells how far away that leader is.
+            for v in [&mut full, &mut guest] {
+                let unmet = v.diplomacy.pact.as_ref().map(|p| v.unmet_team(p.target));
+                if unmet == Some(true) {
+                    let pact = v.diplomacy.pact.as_mut().unwrap();
+                    assert!(!pact.members.contains(&v.team));
+                    pact.strength = 0;
+                }
+            }
             assert_eq!(full, guest, "position {i}, declared {declared:?}");
         }
     }
@@ -403,6 +424,62 @@ fn only_the_race_leaders_wars_are_sent() {
     };
     assert_eq!(declare(2).blocked_reason, None);
     assert!(declare(4).blocked_reason.is_some());
+}
+
+/// The coalition strip adds up only the members we have met, and its tooltip counts the others (#4644, #4682).
+#[test]
+fn a_forming_coalition_sends_only_the_armies_of_empires_we_have_met() {
+    let s = half_met_coalition();
+    let full = player_view(&s, ME).diplomacy.pact.clone().unwrap();
+    let pact = sent(&s, &[]).diplomacy.pact.clone().unwrap();
+    let part = |p: &PactView, t: u8| {
+        p.parts
+            .iter()
+            .find(|q| q.team == TeamId(t))
+            .unwrap()
+            .clone()
+    };
+    assert!(part(&full, 3).points > 0 && part(&full, 4).points > 0);
+    assert_eq!(part(&pact, 3), part(&full, 3));
+    assert_eq!(pact.strength, part(&full, 3).points);
+    assert_eq!(pact.target_strength, full.target_strength);
+    assert_eq!(pact.members, full.members);
+    let unknown = part(&pact, 4);
+    assert_eq!((unknown.army, unknown.points, unknown.reach), (0, 0, 0));
+    assert!(unknown.distance.is_none() && unknown.no_city.is_none() && !unknown.counted);
+
+    // A bigger hidden army changes nothing we are sent.
+    let mut grown = s.clone();
+    let home = grown
+        .units
+        .values()
+        .find(|u| u.owner == PlayerId(4))
+        .unwrap()
+        .pos;
+    crate::game::spawn_unit(&mut grown, PlayerId(4), crate::UnitKind::Spearman, home);
+    let real = player_view(&grown, ME).diplomacy.pact.clone().unwrap();
+    assert_ne!(real.strength, full.strength, "the leak it guards");
+    assert_eq!(sent(&grown, &[]).diplomacy.pact, Some(pact));
+}
+
+#[test]
+fn a_forming_coalition_does_not_say_how_strong_or_far_away_an_unmet_leader_is() {
+    let (near, mut far) = (coalition(28, &[1], None), coalition(33, &[1], None));
+    let home = far.units.values().find(|u| u.owner == UNMET).unwrap().pos;
+    crate::game::spawn_unit(&mut far, UNMET, crate::UnitKind::Spearman, home);
+    let full = |s: &GameState| player_view(s, ME).diplomacy.pact.clone().unwrap();
+    assert_ne!(
+        full(&near).strength,
+        full(&far).strength,
+        "the leak it guards"
+    );
+    assert_ne!(full(&near).target_strength, full(&far).target_strength);
+    let pact = sent(&near, &[]).diplomacy.pact.clone().unwrap();
+    assert_eq!(sent(&far, &[]).diplomacy.pact, Some(pact.clone()));
+    assert_eq!((pact.strength, pact.target_strength), (0, 0));
+    // The tooltip gives the whole army of a member we have met.
+    assert_eq!(pact.parts[0].army, full(&near).parts[0].army);
+    assert_eq!((pact.parts[0].reach, pact.parts[0].points), (0, 0));
 }
 
 /// Empires of one people wear different colours, also when one of them is not met.
@@ -1055,4 +1132,112 @@ fn a_guest_gets_no_news_of_payments_between_others() {
     assert!(report(&s, &others).is_empty());
     let ours = [paid(MET, ME), ended(ME, MET), counted(TeamId(0))];
     assert_eq!(report(&s, &ours).len(), 3);
+}
+
+/// A mission can ask one empire for a payment and name the cities of others. A guest is sent whom, what and which only when
+/// it has met both sides, and never how far a rival has come.
+#[test]
+fn a_guest_is_sent_what_a_mission_asks_only_between_empires_it_knows() {
+    use crate::concessions::Term;
+    use crate::missions::{Demand, Retarget, Slot, Status, Target};
+    use crate::resources::Resource;
+
+    let slot = Slot {
+        chapter: HELD_FROM,
+        route: 2,
+    };
+    let term = Term {
+        resource: Resource::Iron,
+        amount: 2,
+    };
+    // `of` asks `payer` for Iron, and has fought it, taken its city and named it.
+    let position = |of: PlayerId, payer: PlayerId| {
+        let mut s = two_grey_cities(2, 3);
+        let done = s.player(UNMET).missions.values().next().unwrap().clone();
+        let city = s.cities_of(of).next().unwrap();
+        let (home, home_name) = (city.id, city.name.clone());
+        let theirs = s.cities_of(payer).next().unwrap();
+        let target = Target {
+            city: theirs.id,
+            name: theirs.name.clone(),
+            owner: payer,
+            own: false,
+            taken: Some(1),
+            captor: None,
+            ringed: true,
+            done: true,
+        };
+        let r = crate::missions::MissionRecord {
+            city: home,
+            city_name: home_name,
+            active: true,
+            done: None,
+            scoring: false,
+            demand: Some(Demand {
+                payer,
+                resource: Some(term),
+                war: Some(1),
+                fought: true,
+                taken: [theirs.id].into(),
+                done: true,
+            }),
+            targets: vec![target],
+            ..done
+        };
+        s.player_mut(of).missions.insert(slot.key(), r);
+        s
+    };
+    let asks = |s: &GameState, of: PlayerId, declared: &[TeamId]| {
+        let v = sent(s, declared);
+        (v.missions.iter())
+            .find(|m| m.player == of && m.chapter == slot.chapter && m.route == slot.route)
+            .map(|m| (m.status, m.demand.clone(), m.targets.len(), m.deeds.len()))
+    };
+    // Of an empire not met nothing is sent, and with a War queued on it only that the mission is under way.
+    let s = position(UNMET, MET);
+    assert_eq!(asks(&s, UNMET, &[]), None);
+    let card = Some((Status::Active, None, 0, 0));
+    assert_eq!(asks(&s, UNMET, &[TeamId(2)]), card);
+    // Nor whom an empire we know asks, while that one is not met.
+    let s = position(MET, UNMET);
+    for declared in [&[][..], &[TeamId(2)]] {
+        assert_eq!(asks(&s, MET, declared), card);
+    }
+    // Between two we know: whom and what, not how far it has come.
+    let mut s = position(MET, UNMET);
+    s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
+    let (_, demand, ..) = asks(&s, MET, &[]).unwrap();
+    let demand = demand.unwrap();
+    assert_eq!((demand.payer, demand.resource), (UNMET, Some(term)));
+    assert!(!demand.fought && !demand.done && demand.taken.is_empty() && demand.reach.is_empty());
+
+    // The turn report says none of it.
+    let s = two_grey_cities(2, 3);
+    let city = s.cities_of(UNMET).next().unwrap().id;
+    for (player, payer) in [(UNMET, MET), (UNMET, OTHER), (OTHER, UNMET)] {
+        let (chapter, route) = (slot.chapter, slot.route);
+        let events = [
+            Event::MissionBegun {
+                player,
+                chapter,
+                route,
+                city,
+                name: "Secret".into(),
+                asks: Some((payer, Some(term))),
+            },
+            Event::MissionCancelled {
+                player,
+                chapter,
+                route,
+                lost: vec![("Secret".into(), Retarget::Fallen)],
+                payer: Some((payer, Retarget::Fallen)),
+            },
+            Event::MissionCutOff {
+                player,
+                chapter,
+                route,
+            },
+        ];
+        assert!(report(&s, &events).is_empty(), "{player:?} asks {payer:?}");
+    }
 }

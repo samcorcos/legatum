@@ -9,7 +9,7 @@ import type { PlayerView } from '../types';
 import { Icon } from '../ui/bits';
 import { beginMission } from './actions';
 import { missionText } from './catalog';
-import { allDone, cityChoices, missionNode, nameTargets, TARGET_ICON, type CityChoice } from './model';
+import { allDone, cityChoices, missionNode, nameDemand, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view }: { view: PlayerView }) {
@@ -57,11 +57,13 @@ export function MissionPicker({ view }: { view: PlayerView }) {
     return () => window.removeEventListener('keydown', key, true);
   });
   if (!open || !node || !text) return null;
-  const moving = node.state === 'active', fits = cities.some((c) => !c.blocker && !isHere(c));
+  const names = previewTargets(node), moving = node.state === 'active', fits = cities.some((c) => !c.blocker && !isHere(c));
   return <section className="ms-pick panel" aria-label={`${text.name}: choose a city`} data-testid="mission-picker">
     <header>
       <h3>{text.name}</h3>
       <p>{fits ? moving ? 'Choose its new city. The mission starts over there.' : 'Choose a city. It starts on the mission at once.' : 'No city of yours can take it now.'}</p>
+      {!moving && names.length > 0 && <p className="ms-has" data-testid="mission-names"><Icon name={TARGET_ICON} size={12} /> {nameTargets(view, names)}</p>}
+      {!moving && node.view?.demand && <p className="ms-has" data-testid="mission-asks"><Icon name="ui-tally-city" size={12} /> {nameDemand(view, node.view.demand)}</p>}
     </header>
     <ul ref={list} className="ms-cities">
       {cities.map((c) => {
@@ -70,7 +72,6 @@ export function MissionPicker({ view }: { view: PlayerView }) {
           <button type="button" data-city={c.city} aria-disabled={no} data-testid={`mission-city-${c.city}`} onClick={() => choose(c)} onPointerEnter={(e) => { if (e.pointerType === 'mouse') look(c.city); }}>
             <span><b>{c.name}</b>
               <small>{here ? 'Working on it now' : c.blocker ?? (allDone(c.deeds) ? 'All done: scores next turn' : c.next ? `First: ${itemName(c.next, faction)}` : text.wonder !== undefined && !c.deeds?.[text.wonder]?.done ? 'You start the wonder' : 'Keeps its own builds')}</small>
-              {!!c.targets?.length && <small className="ms-has" data-testid={`mission-names-${c.city}`}><Icon name={TARGET_ICON} size={12} /> {nameTargets(view, c)}</small>}
               {has.map((deed) => <small key={deed} className="ms-has"><Icon name="ui-check" size={12} /> {deed}</small>)}
             </span>
             {!no && <span className="ms-choose">Choose</span>}

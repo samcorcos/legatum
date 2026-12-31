@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import type { StagingConfig, StagingState } from '../staging';
+import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
+import { STARTER_FACTIONS } from '../access';
 import { hostingHere, rememberedSeat, rememberSeat, type ServerStatus } from '../remote';
 import { FakeSocket } from '../test/fakeSocket';
 import { LobbyScreen } from './LobbyScreen';
@@ -372,6 +374,54 @@ it.each([
   await act(async () => vi.advanceTimersByTimeAsync(1000));
   expect(fetch).not.toHaveBeenCalled();
   expect(sockets[0].sent.filter((msg) => msg.type === 'staging_update')).toHaveLength(1);
+});
+
+it('adds the faction list to a restored room from before accounts, and changes nothing else in it', async () => {
+  setAccountsUrlForTest('https://accounts.example');
+  resetAccountStateForTest();
+  try {
+    const { seed, ...config }: StagingConfig = {
+      seed: '18446744073709551615', width: 48, height: 32, turn_limit: 333, barbarians: false,
+      seats: [
+        { kind: 'host', name: 'Host', faction: 'India', team: 0, difficulty: 'Normal' },
+        { kind: 'open', name: 'Guest default', faction: 'Random', team: 1, difficulty: 'Normal' },
+      ],
+    };
+    const state: StagingState = {
+      room_id: 'old-settings', seed, config,
+      occupants: [
+        { name: 'Host', faction: 'India', connected: true, ready: false, is_host: true },
+        { name: 'Alice', faction: 'Athens', connected: true, ready: true, is_host: false },
+      ],
+    };
+    const net = useGame.getState().net!;
+    useGame.setState({ net: { ...net, status: { ...net.status, staging: state } } });
+    rememberSeat({ seat: 0, name: 'Host', roomId: state.room_id, gameId: null, token: 'host-secret', room: '' });
+    const posted: StagingConfig[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (_: string, init?: RequestInit) => {
+      if (init?.method === 'POST') posted.push(JSON.parse(init.body as string) as StagingConfig);
+      return { ok: true, text: async () => '{}' };
+    }));
+    await act(async () => root.render(createElement(HostFlow)));
+    await act(async () => {
+      sockets[0].open();
+      sockets[0].push({ type: 'staging_taken', room_id: state.room_id, seat: 0, token: 'host-secret' });
+      sockets[0].push({ type: 'staging', state });
+    });
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    const human_factions = [...posted[0].human_factions!];
+    expect([...human_factions].sort()).toEqual([...STARTER_FACTIONS].sort());
+    expect(posted).toEqual([{ ...config, seed, human_factions }]);
+    await act(async () => {
+      sockets[0].push({ type: 'staging', state: { ...state, config: { ...config, human_factions } } });
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(posted).toHaveLength(1);
+    expect(container.querySelector<HTMLButtonElement>('.lobby-go')!.disabled).toBe(false);
+  } finally {
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
 });
 
 it.each(['status', 'staging_closed', 'no_room'] as const)('opens a fresh lobby when %s confirms the saved room no longer exists', async (missing) => {

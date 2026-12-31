@@ -1,4 +1,4 @@
-import { OWN_EVERYTHING, STARTERS_ONLY } from './purchases';
+import { EVERYTHING, STARTERS_ONLY } from './access';
 import { teamTarget } from './gameSetup';
 import { DEFAULT_PEOPLE, FACTIONS } from './data';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -309,7 +309,7 @@ describe('lobby', () => {
     for (let seed = 1; seed <= 80; seed++) {
       let full = addSlot(addSlot(newLobby('solo', String(seed))));
       for (let i = 0; i < full.slots.length; i++) full = setSlot(full, i, { faction: 'Random' });
-      const picked = buildSetup(full, OWN_EVERYTHING).players.map((p) => p.faction);
+      const picked = buildSetup(full, EVERYTHING).players.map((p) => p.faction);
       expect(picked, `seed ${seed}`).not.toContain('Russia');
       expect(picked, `seed ${seed}`).not.toContain('Inca');
     }
@@ -318,13 +318,13 @@ describe('lobby', () => {
   it('requires host ownership for manual beta picks on human seats but allows them on AI seats', () => {
     let manual = setSlot(newLobby('solo', '7'), 0, { faction: 'Russia' });
     manual = setSlot(manual, 1, { faction: 'Inca' });
-    expect(problems(manual, STARTERS_ONLY)).toEqual(['Russia is a paid faction. Choose a starter faction or Random.']);
+    expect(problems(manual, STARTERS_ONLY)).toEqual(['Playing as Russia needs a free account.']);
     const free = setSlot(manual, 0, { faction: 'Random' });
     expect(problems(free, STARTERS_ONLY)).toEqual([]);
     expect(buildSetup(free, STARTERS_ONLY).players[1].faction).toBe('Inca');
 
-    expect(problems(manual, OWN_EVERYTHING)).toEqual([]);
-    const setup = buildSetup(manual, OWN_EVERYTHING);
+    expect(problems(manual, EVERYTHING)).toEqual([]);
+    const setup = buildSetup(manual, EVERYTHING);
     expect(setup.players[0].faction).toBe('Russia');
     expect(setup.players[1].faction).toBe('Inca');
     expect(setup.players.slice(2).map((p) => p.faction)).not.toContain('Russia');
@@ -471,7 +471,7 @@ describe('lobby', () => {
     });
   });
 
-  describe('crates/client::lobby cutover: call counts, Training gating, and paywall parity', () => {
+  describe('crates/client::lobby cutover: call counts, Training gating, and access parity', () => {
     function spyLobbyCall() {
       const g = globalThis as { __legatumLobbyCall?: (request: string) => string };
       const orig = g.__legatumLobbyCall!;
@@ -530,7 +530,7 @@ describe('lobby', () => {
         expect(spy).toHaveBeenCalledTimes(8);
 
         // buildSetup: 1 call for both full and starter ownership.
-        const setupAll = buildSetup(l, OWN_EVERYTHING);
+        const setupAll = buildSetup(l, EVERYTHING);
         expect(setupAll.players).toHaveLength(l.slots.length);
         expect(spy).toHaveBeenCalledTimes(9);
         const setupStarters = buildSetup(setSlot(l, 0, { faction: 'Random' }), STARTERS_ONLY);
@@ -582,16 +582,16 @@ describe('lobby', () => {
       expect(cleared.search).toBeFalsy();
     });
 
-    it('keeps purchase empire-cap and paid-faction checks intact after Rust map-size and seat edits', () => {
+    it('keeps the empire-cap and locked-faction checks intact after Rust map-size and seat edits', () => {
       profile();
       const large = setMapSize(newLobby('solo', '7'), 'Large');
       expect(large.slots).toHaveLength(8);
-      expect(problems(large, STARTERS_ONLY)).toEqual(['Choose up to 6 empires to start this game.']);
-      expect(problems(large, OWN_EVERYTHING)).toEqual([]);
+      expect(problems(large, STARTERS_ONLY)).toEqual(['Games with more than 6 empires need a free account.', 'Large maps need a free account.']);
+      expect(problems(large, EVERYTHING)).toEqual([]);
 
-      const paid = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
-      expect(problems(paid, STARTERS_ONLY)).toEqual(['Rome is a paid faction. Choose a starter faction or Random.']);
-      expect(problems(paid, OWN_EVERYTHING)).toEqual([]);
+      const locked = setSlot(setMapSize(newLobby('solo', '7'), 'Small'), 0, { faction: 'Rome' });
+      expect(problems(locked, STARTERS_ONLY)).toEqual(['Playing as Rome needs a free account.']);
+      expect(problems(locked, EVERYTHING)).toEqual([]);
     });
 
     it('aligns seat-name whitespace trimming between JS problems() and Rust buildSetup() for U+0085 and U+FEFF without bridge calls in problems()', () => {

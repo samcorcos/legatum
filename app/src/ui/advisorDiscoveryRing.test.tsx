@@ -100,11 +100,12 @@ it('rings the way to the world market in a stockpile’s open tip', () => {
   view.stockpiles = [stockRow('Iron', 60)];
   view.market = [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 60 }];
   render(<div className="topbar"><SupplyChips view={view} /></div>);
-  const link = () => targetElement({ kind: 'control', name: 'marketOpen', value: 'Iron' });
+  const link = (name: 'marketBuy' | 'marketSell' = 'marketSell') => targetElement({ kind: 'control', name, value: 'Iron' });
   const chip = link();
   expect(chip?.className).toContain('supply-iron');
   act(() => chip!.click());
-  expect(link()?.textContent).toBe('Buy or sell Iron');
+  expect(link()?.textContent).toBe('Sell Iron');
+  expect(link('marketBuy')?.textContent).toBe('Buy Iron');
 });
 
 it('rings the Pillage action button on UnitPanel when pillage is available', () => {
@@ -311,12 +312,12 @@ it('where a narrow touch screen lists the materials, the shortage lesson rings t
     expect(targetElement(target)?.textContent).toBe('Iron 4');
     expect(stepInstruction(step, targetElement(target))).toBe('Tap Iron to see where it comes from.');
     // Every row's way to the market is on the page; only an open row shows it.
-    const row = document.querySelector('details')!, market = { kind: 'control', name: 'marketOpen', value: 'Iron' } as const;
-    row.insertAdjacentHTML('beforeend', '<button data-testid="stockpile-market-Iron">Buy or sell Iron</button>');
+    const row = document.querySelector('details')!, market = { kind: 'control', name: 'marketBuy', value: 'Iron' } as const;
+    row.insertAdjacentHTML('beforeend', '<button data-testid="stockpile-buy-Iron">Buy Iron</button>');
     expect(openMarketChip()).toBeNull();
     expect(targetElement(market)?.textContent).toBe('Iron 4');
     row.open = true;
     expect(openMarketChip()).toBe('Iron');
-    expect(targetElement(market)?.textContent).toBe('Buy or sell Iron');
+    expect(targetElement(market)?.textContent).toBe('Buy Iron');
   } finally { document.querySelectorAll('.topbar, .materials-list').forEach((e) => e.remove()); }
 });
