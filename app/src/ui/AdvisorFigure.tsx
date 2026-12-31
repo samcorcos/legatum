@@ -18,7 +18,7 @@ const LABEL_TURNS = 5;
 const FIGURE = '.advisor-figure';
 
 /** The advisor himself. A click asks him something, or asks about what he has just said. `said`: he leans in when it changes. */
-export function AdvisorFigure({ stage, speaking, said, about }: { stage: Stage; /** A bubble is beside him. */ speaking: boolean; said?: string; /** His suggestion can be asked about. */ about: boolean }) {
+export function AdvisorFigure({ stage, speaking, said, about }: { stage: Stage; /** A bubble is beside him, or about to be. */ speaking: boolean; said?: string; /** His suggestion can be asked about. */ about: boolean }) {
   const faction = useFaction(), canAsk = useCanAsk(), layout = useStage(stage);
   const turn = useGame((s) => s.views?.[s.seat]?.turn ?? 0);
   const animated = useCombatFx((s) => s.enabled), pointing = useAsk((s) => !!s.ring);

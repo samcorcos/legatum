@@ -26,7 +26,6 @@ use legatum_client::route::preview_route;
 use legatum_core::diplomacy::{
     Agreement, DiplomaticAction, NewWar, RelationState, ResourceTerm, TreatyKind,
 };
-use legatum_core::resources::Resource;
 use legatum_core::view::PlayerView;
 use legatum_core::*;
 use std::collections::{BTreeMap, BTreeSet};
@@ -478,7 +477,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
         gold_per_turn: 10,
         food_per_turn: 0,
         resources: vec![ResourceTerm {
-            resource: Resource::Iron,
+            resource: SupplyKind::Iron,
             amount: 1,
         }],
     };
@@ -489,7 +488,7 @@ fn deals_clamping_with_deal_terms_gold_and_gpt_forecasts() {
             0,
             0,
             &[ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: 0
             }]
         ),
@@ -649,29 +648,29 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
     let mut v = deals_view(100, 12);
     v.diplomacy.spare_supply.insert(
         PlayerId(0),
-        BTreeMap::from([(Resource::Iron, 2), (Resource::Niter, 1)]),
+        BTreeMap::from([(SupplyKind::Iron, 2), (SupplyKind::Niter, 1)]),
     );
     v.diplomacy.spare_supply.insert(
         PlayerId(1),
-        BTreeMap::from([(Resource::Iron, 0), (Resource::Niter, 3)]),
+        BTreeMap::from([(SupplyKind::Iron, 0), (SupplyKind::Niter, 3)]),
     );
     v.diplomacy
         .spare_supply
-        .insert(PlayerId(2), BTreeMap::from([(Resource::Iron, 1)]));
+        .insert(PlayerId(2), BTreeMap::from([(SupplyKind::Iron, 1)]));
 
     assert_eq!(
         mutually_revealed_resources(&v, TeamId(1), &[]),
-        vec![Resource::Iron, Resource::Niter]
+        vec![SupplyKind::Iron, SupplyKind::Niter]
     );
     assert_eq!(
         mutually_revealed_resources(&v, TeamId(2), &[]),
-        vec![Resource::Iron]
+        vec![SupplyKind::Iron]
     );
     assert_eq!(
-        their_exportable_resource(&v, TeamId(1), Resource::Niter, &[]),
+        their_exportable_resource(&v, TeamId(1), SupplyKind::Niter, &[]),
         3
     );
-    assert_eq!(free_exportable_resource(&v, &[], Resource::Iron), 2);
+    assert_eq!(free_exportable_resource(&v, &[], SupplyKind::Iron), 2);
     assert_eq!(
         free_exportable_resource(
             &v,
@@ -682,11 +681,11 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
                 gold_per_turn: 0,
                 food_per_turn: 0,
                 resources: vec![ResourceTerm {
-                    resource: Resource::Iron,
+                    resource: SupplyKind::Iron,
                     amount: 1,
                 }],
             }],
-            Resource::Iron
+            SupplyKind::Iron
         ),
         1
     );
@@ -695,7 +694,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
             &v,
             TeamId(1),
             &[ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: 1,
             }],
             &[]
@@ -711,7 +710,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
             &v,
             TeamId(1),
             &[ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: 3,
             }],
             &[]
@@ -725,7 +724,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
             &v,
             TeamId(1),
             &[ResourceTerm {
-                resource: Resource::Niter,
+                resource: SupplyKind::Niter,
                 amount: -2,
             }],
             &[]
@@ -741,7 +740,7 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
             &v,
             TeamId(1),
             &[ResourceTerm {
-                resource: Resource::Niter,
+                resource: SupplyKind::Niter,
                 amount: -5,
             }],
             &[]
@@ -761,27 +760,27 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
     tv.diplomacy.commercial_partners = vec![PlayerId(1), PlayerId(2)];
     let mut open_prop = proposal(7, TreatyKind::Trade, 0, 2, 0, 7);
     open_prop.resources = vec![ResourceTerm {
-        resource: Resource::Iron,
+        resource: SupplyKind::Iron,
         amount: 1,
     }];
     tv.diplomacy.proposals.push(open_prop);
     tv.diplomacy
         .spare_supply
-        .insert(PlayerId(0), BTreeMap::from([(Resource::Iron, 1)]));
+        .insert(PlayerId(0), BTreeMap::from([(SupplyKind::Iron, 1)]));
     tv.diplomacy
         .spare_supply
-        .insert(PlayerId(1), BTreeMap::from([(Resource::Iron, 1)]));
+        .insert(PlayerId(1), BTreeMap::from([(SupplyKind::Iron, 1)]));
     tv.diplomacy
         .spare_supply
-        .insert(PlayerId(2), BTreeMap::from([(Resource::Niter, 2)]));
+        .insert(PlayerId(2), BTreeMap::from([(SupplyKind::Niter, 2)]));
 
-    assert_eq!(free_exportable_resource(&tv, &[], Resource::Iron), 0);
+    assert_eq!(free_exportable_resource(&tv, &[], SupplyKind::Iron), 0);
     assert_eq!(
         offer_resources_forecast(
             &tv,
             TeamId(1),
             &[ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: 1,
             }],
             &[]
@@ -792,18 +791,18 @@ fn deals_strategic_resources_open_proposals_and_inca_gifts() {
     );
     assert_eq!(
         mutually_revealed_resources(&tv, TeamId(1), &[]),
-        vec![Resource::Iron, Resource::Niter]
+        vec![SupplyKind::Iron, SupplyKind::Niter]
     );
     let bundle = offer_resources_forecast(
         &tv,
         TeamId(1),
         &[
             ResourceTerm {
-                resource: Resource::Iron,
+                resource: SupplyKind::Iron,
                 amount: -1,
             },
             ResourceTerm {
-                resource: Resource::Niter,
+                resource: SupplyKind::Niter,
                 amount: -1,
             },
         ],

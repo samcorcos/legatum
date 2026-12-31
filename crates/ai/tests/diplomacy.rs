@@ -1865,12 +1865,22 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
     // 2. Quote path on the simpler control (no 0-2 war) immediately after T159 break:
     //    - Inside the 5-turn window (T160): private refusal even with 1 GPT + 999 Gold.
     //    - Public refusal precedence (`BrokenPact` and `NearVictory`) still wins ahead of private.
-    //    - After the 5-turn window expires (T165): legitimate priced -100 expedition score accepts
-    //      at 976 Gold + 1 GPT (`+100` deal terms).
+    //    - After the 5-turn window expires (T165) when Rome left (no former-ally betrayal window
+    //      on Sparta): legitimate priced -100 expedition score accepts at 976 Gold + 1 GPT.
+    //    - When Sparta itself left (former-ally betrayal window through T169 under #4272), T165
+    //      deters the betrayal expedition until T170, when the 976g + 1 GPT quote returns.
     //    - Victory Hold exception inside the 5-turn window (T161, Team 2 holding victory and
     //      Team 1 at war with Team 2): allows the priced -100 expedition quote (976 Gold + 1 GPT).
     let s_ctrl_159 = build_sparta_state(false);
     let (s_ctrl_160, _) = resolve_player(
+        &s_ctrl_159,
+        PlayerId(1),
+        vec![Order::BreakTreaty {
+            with: TeamId(0),
+            agreement: diplomacy::Agreement::Security,
+        }],
+    );
+    let (s_sparta_left_160, _) = resolve_player(
         &s_ctrl_159,
         PlayerId(0),
         vec![Order::BreakTreaty {
@@ -1915,7 +1925,8 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
         "NearVictory public refusal must retain precedence over private hysteresis on expedition target"
     );
 
-    // Expiry (T165 = effective_turn 160 + 5): legitimate -100 expedition score accepts at 976g + 1 GPT.
+    // Expiry (T165 = effective_turn 160 + 5): when Rome left, legitimate -100 expedition score
+    // accepts at 976g + 1 GPT.
     let mut s_expired = s_ctrl_160.clone();
     s_expired.turn = 165;
     let v_expired = player_view(&s_expired, PlayerId(0));
@@ -1926,6 +1937,43 @@ fn sparta_expedition_target_cannot_buy_past_alliance_exit_hysteresis() {
             affordable: true,
         },
         "after 5-turn hysteresis expires, Sparta expedition target must restore legitimate 976g + 1 GPT quote"
+    );
+
+    // When Sparta itself left, attacking Rome at T165 is still inside #4272's 10-turn betrayal
+    // window (through T169): betrayal-reputation pricing deters the expedition at T165 and
+    // restores it once the window expires at T170.
+    let mut s_sparta_left_165 = s_sparta_left_160.clone();
+    s_sparta_left_165.turn = 165;
+    let v_sparta_left_165 = player_view(&s_sparta_left_165, PlayerId(0));
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(
+            &v_sparta_left_165,
+            TeamId(1),
+            TreatyKind::Alliance,
+            1,
+            999,
+            999
+        ),
+        DealSuggestion::Refused { reason: None },
+        "while Sparta's 10-turn former-ally betrayal window is open, betrayal pricing deters the expedition"
+    );
+    let mut s_sparta_left_170 = s_sparta_left_160.clone();
+    s_sparta_left_170.turn = 170;
+    let v_sparta_left_170 = player_view(&s_sparta_left_170, PlayerId(0));
+    assert_eq!(
+        sparta_brain().suggest_deal_gold(
+            &v_sparta_left_170,
+            TeamId(1),
+            TreatyKind::Alliance,
+            1,
+            999,
+            999
+        ),
+        DealSuggestion::Accepted {
+            gold: 976,
+            affordable: true,
+        },
+        "once the 10-turn former-ally betrayal window expires at T170, Sparta expedition quote returns"
     );
 
     // Victory Hold escape hatch inside the 5-turn window (T161): Team 2 holds victory and Rome is

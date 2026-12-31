@@ -1,7 +1,6 @@
-//! Rules 141: bombarding a fallen, empty city kills its population one hit at a time, and the
-//! hit that kills its last population destroys it. Nothing is carried off and no XP is earned.
+//! Rules 141 and #4380: bombarding a fallen, empty city kills its population one hit at a time and
+//! stops at 1. Nothing is carried off and no XP is earned.
 use super::*;
-use crate::events::Defender;
 use crate::rules::test_support::*;
 use crate::{Order, UnitKind};
 
@@ -49,23 +48,191 @@ fn a_shot_at_an_empty_fallen_city_kills_one_population_and_earns_no_xp() {
 }
 
 #[test]
-fn the_hit_that_kills_the_last_population_destroys_the_city_with_no_loot() {
+fn a_volley_stops_at_one_population() {
     let (s, c, at, archers) = fallen(2);
     let gold = s.players[0].gold;
-    let orders = archers.iter().map(|a| shoot(*a, at)).collect();
-    let (next, events) = resolve_units(&s, &two(orders, vec![]));
-    assert!(!next.cities.contains_key(&c), "{events:#?}");
+    let orders = two(archers.iter().map(|a| shoot(*a, at)).collect(), vec![]);
+    let (mut next, events) = resolve_units(&s, &orders);
+    assert_eq!(next.cities[&c].population, 1, "{events:#?}");
+    assert_eq!(next.cities[&c].owner, PlayerId(1));
     assert!(events.iter().any(|e| matches!(e,
-        Event::CityRazed { city, bombed: true, sack_gold: None, ordered: false, by: PlayerId(0), .. }
-            if *city == c)));
-    assert_eq!(next.players[0].gold, gold, "nothing carried off");
-    assert!(next.map.tiles.iter().all(|t| t.city != Some(c)));
-    assert!(archers.iter().all(|a| next.units[a].xp == s.units[a].xp));
+        Event::CityBombarded { city, population_lost: 1, population_left: 1, .. } if *city == c)));
     assert!(
         !events
             .iter()
-            .any(|e| matches!(e, Event::CityCaptured { .. }))
+            .any(|e| matches!(e, Event::CityRazed { .. } | Event::CityCaptured { .. }))
     );
+    assert_eq!(next.players[0].gold, gold, "nothing carried off");
+    assert!(archers.iter().all(|a| next.units[a].xp == s.units[a].xp));
+    // No kill and no city taken on the shooters' records either.
+    crate::rules::battle_record::record(&mut next, &events);
+    for a in &archers {
+        let r = &next.units[a].record;
+        assert_eq!((r.kills, r.cities), (0, 0), "{r:?}");
+    }
+
+    // At the floor a ground shot is still legal (it waits for a defender). It kills nobody, and the
+    // event tells the report so.
+    let (s, c, at, archers) = fallen(1);
+    let orders = two(vec![shoot(archers[0], at)], vec![]);
+    assert!(crate::rules::validate_orders(&s, PlayerId(0), &orders[&PlayerId(0)]).is_empty());
+    let (next, events) = resolve_units(&s, &orders);
+    assert_eq!(next.cities[&c].population, 1);
+    assert!(events.iter().any(|e| matches!(e,
+        Event::CityBombarded { city, population_lost: 0, population_left: 1, .. } if *city == c)));
+    assert_ne!(next.cities[&c].last_attacked_turn, Some(s.turn));
+}
+
+/// A shot that can't hurt the city doesn't keep it at 0 health either.
+#[test]
+fn a_shot_at_the_last_population_does_not_stop_the_city_healing() {
+    let healed = |pop: i32| {
+        let (mut s, c, at, _) = fallen(pop);
+        s.units.clear();
+        let archer = unit(&mut s, 0, UnitKind::Archer, at.neighbor(0).neighbor(0));
+        let orders = two(vec![shoot(archer, at)], vec![]);
+        assert!(crate::rules::validate_orders(&s, PlayerId(0), &orders[&PlayerId(0)]).is_empty());
+        crate::resolve_turn(&s, &orders).0.cities[&c].hp
+    };
+    assert_eq!(healed(1), crate::data::CITY_HEAL);
+    assert_eq!(healed(3), 0, "a shot that kills population still does");
+}
+
+/// Shooting an empty city that can lose nothing more is no fight, so it opens no win (#4191). The hits of the same
+/// volley that did something are.
+#[test]
+fn a_shot_that_does_nothing_is_not_a_fight() {
+    let fought = |pop: i32, hp: i32, shots: usize| {
+        let (mut s, c, at, archers) = fallen(pop);
+        s.cities.get_mut(&c).unwrap().hp = hp;
+        let orders = archers[..shots].iter().map(|a| shoot(*a, at)).collect();
+        let (next, events) = crate::resolve_turn(&s, &two(orders, vec![]));
+        let harmless = events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Event::Battle {
+                        damage_to_defender: 0,
+                        ..
+                    }
+                )
+            })
+            .count();
+        assert_eq!(next.cities[&c].population, 1, "{events:#?}");
+        (!next.fought.is_empty(), harmless)
+    };
+    assert_eq!(fought(1, 0, 3), (false, 3), "nothing left to hit");
+    assert_eq!(fought(2, 0, 3), (true, 2), "the first kills 1 population");
+    assert_eq!(fought(1, 1, 3), (true, 2), "the first takes its health");
+}
+
+/// Every weapon in the game that fires at range, one kind at a time: three hits on a city of 2.
+#[test]
+fn no_ranged_weapon_takes_the_last_population_even_of_a_capital() {
+    let mut land = 0;
+    let mut air = 0;
+    for kind in UnitKind::ALL {
+        if crate::data::unit_stats(kind).ranged <= 0 {
+            continue;
+        }
+        for capital in [false, true] {
+            let (mut s, c, at, archers) = fallen(2);
+            s.cities.get_mut(&c).unwrap().original_capital = capital;
+            let orders = if crate::data::is_aircraft(kind) {
+                air += 1;
+                let base = city(&mut s, 0, hex(3, 5), 1);
+                for _ in 0..3 {
+                    crate::rules::air::base_new(&mut s, base, kind);
+                }
+                let planes: Vec<UnitId> = s.aircraft.iter().map(|a| a.id).collect();
+                strikes(&planes, at)
+            } else {
+                land += 1;
+                for a in archers {
+                    s.units.get_mut(&a).unwrap().kind = kind;
+                }
+                archers.iter().map(|a| shoot(*a, at)).collect()
+            };
+            let (next, events) = resolve_units(&s, &two(orders, vec![]));
+            assert_eq!(next.cities[&c].population, 1, "{kind:?}: {events:#?}");
+            assert_eq!(next.cities[&c].owner, PlayerId(1), "{kind:?}");
+        }
+    }
+    assert!(land >= 10 && air >= 6, "{land} land, {air} air");
+}
+
+#[test]
+fn shots_and_strikes_together_stop_at_one_population() {
+    // Two Bombers kill the garrison and carry on, then three Archers' held shots land.
+    let (s, c, at, g, planes) = guarded(3, 1, 3);
+    let mut orders = strikes(&planes, at);
+    orders.extend(
+        s.units
+            .values()
+            .filter(|u| u.kind == UnitKind::Archer)
+            .map(|u| shoot(u.id, at)),
+    );
+    let (next, events) = resolve_units(&s, &two(orders, vec![]));
+    assert!(!next.units.contains_key(&g), "{events:#?}");
+    assert_eq!(next.cities[&c].population, 1, "{events:#?}");
+}
+
+#[test]
+fn a_strike_that_could_do_nothing_is_refused_with_the_reason() {
+    let refusal = |pop: i32, guard: bool, hp: i32| {
+        let (mut s, c, at, g, planes) = guarded(pop, 100, 1);
+        if !guard {
+            s.units.remove(&g);
+        }
+        s.cities.get_mut(&c).unwrap().hp = hp;
+        let refused = crate::rules::validate_orders(&s, PlayerId(0), &strikes(&planes, at));
+        refused.into_iter().map(|e| e.message).next()
+    };
+    let reason = refusal(1, false, 0).expect("refused");
+    assert!(
+        reason.ends_with(" is at 1 population. Only a melee unit can take it."),
+        "{reason}"
+    );
+    // Anything the strike can still hurt keeps it legal.
+    for (pop, guard, hp) in [(2, false, 0), (1, true, 0), (1, false, 50)] {
+        assert_eq!(refusal(pop, guard, hp), None, "{pop} {guard} {hp}");
+    }
+}
+
+#[test]
+fn a_ground_unit_takes_a_city_at_the_floor_and_can_raze_it() {
+    let (mut s, c, at, archers) = fallen(1);
+    let spear = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(5));
+    let walk = Order::MoveUnit {
+        unit: spear,
+        to: at,
+    };
+    // A shot fired the same turn does not spoil the capture.
+    let (mut s, events) = crate::resolve_turn(&s, &two(vec![shoot(archers[0], at), walk], vec![]));
+    assert_eq!(s.cities[&c].owner, PlayerId(0), "{events:#?}");
+    let raze = Order::Raze {
+        city: c,
+        razing: true,
+    };
+    let mut razed = false;
+    for _ in 0..crate::data::CAPTURE_RESISTANCE_TURNS + 3 {
+        let legal = crate::rules::validate_orders(&s, PlayerId(0), std::slice::from_ref(&raze));
+        let orders = if legal.is_empty() && !s.cities[&c].razing {
+            vec![raze.clone()]
+        } else {
+            vec![]
+        };
+        let (next, events) = crate::resolve_turn(&s, &two(orders, vec![]));
+        razed |= events
+            .iter()
+            .any(|e| matches!(e, Event::CityRazed { city, ordered: true, .. } if *city == c));
+        s = next;
+        if razed {
+            break;
+        }
+    }
+    assert!(razed && !s.cities.contains_key(&c));
 }
 
 #[test]
@@ -124,30 +291,24 @@ fn a_city_emptied_by_an_earlier_shot_of_the_same_volley_loses_population() {
 
 #[test]
 fn the_forecast_says_what_the_shot_will_do() {
-    let (s, _, at, archers) = fallen(1);
+    let (mut s, c, at, archers) = fallen(1);
+    for (pop, lost) in [(1, 0), (2, 1), (4, 1)] {
+        s.cities.get_mut(&c).unwrap().population = pop;
+        let view = crate::view::player_view(&s, PlayerId(0));
+        let f = crate::forecast::forecast_attack_mode(
+            &view,
+            archers[0],
+            at,
+            crate::forecast::AttackMode::Ranged,
+        )
+        .expect("a forecast");
+        let b = f.bombard.expect("a bombard line");
+        assert_eq!(
+            (b.population, b.population_lost, b.camp),
+            (pop, lost, false)
+        );
+    }
     let view = crate::view::player_view(&s, PlayerId(0));
-    let f = crate::forecast::forecast_attack_mode(
-        &view,
-        archers[0],
-        at,
-        crate::forecast::AttackMode::Ranged,
-    )
-    .expect("a forecast");
-    let b = f.bombard.expect("a bombard line");
-    assert_eq!(
-        (b.population, b.population_lost, b.destroys, b.camp),
-        (1, 1, true, false)
-    );
-    let (s, _, at, archers) = fallen(4);
-    let view = crate::view::player_view(&s, PlayerId(0));
-    let f = crate::forecast::forecast_attack_mode(
-        &view,
-        archers[0],
-        at,
-        crate::forecast::AttackMode::Ranged,
-    )
-    .unwrap();
-    assert!(!f.bombard.unwrap().destroys);
     let melee = crate::forecast::forecast_attack_mode(
         &view,
         archers[0],
@@ -155,21 +316,6 @@ fn the_forecast_says_what_the_shot_will_do() {
         crate::forecast::AttackMode::Melee,
     );
     assert!(melee.is_none_or(|f| f.bombard.is_none()));
-}
-
-#[test]
-fn no_battle_event_names_a_city_that_is_gone() {
-    // The Battle events of the destroying stage are pushed before the city is removed.
-    let (s, c, at, archers) = fallen(1);
-    let (_, events) = resolve_units(&s, &two(vec![shoot(archers[0], at)], vec![]));
-    let battle = events.iter().position(|e| {
-        matches!(e,
-        Event::Battle { defender: Defender::City { city, .. }, .. } if *city == c)
-    });
-    let razed = events
-        .iter()
-        .position(|e| matches!(e, Event::CityRazed { city, .. } if *city == c));
-    assert!(battle.unwrap() < razed.unwrap());
 }
 
 #[test]
@@ -218,19 +364,6 @@ fn an_archer_destroys_an_empty_camp_for_no_gold_and_a_guarded_one_shields_it() {
     assert!(next.units.get(&guard).is_none_or(|g| g.hp < 100));
 }
 
-#[test]
-fn bombarding_a_city_to_nothing_is_no_kill_and_no_city_taken_on_the_battle_record() {
-    let (s, c, at, archers) = fallen(2);
-    let orders = archers.iter().map(|a| shoot(*a, at)).collect();
-    let (mut next, events) = resolve_units(&s, &two(orders, vec![]));
-    assert!(!next.cities.contains_key(&c), "{events:#?}");
-    crate::rules::battle_record::record(&mut next, &events);
-    for a in &archers {
-        let r = &next.units[a].record;
-        assert_eq!((r.kills, r.cities), (0, 0), "{r:?}");
-    }
-}
-
 // Rules 147: overkill carries over. An air strike that outlasts a fallen city's garrison kills
 // population as if the city had stood empty.
 
@@ -271,12 +404,13 @@ fn air_strikes_that_outlast_the_garrison_kill_population() {
 }
 
 #[test]
-fn overkill_on_the_last_population_destroys_the_city() {
+fn overkill_stops_at_one_population() {
     let (s, c, at, _, planes) = guarded(2, 1, 3);
     let (next, events) = resolve_units(&s, &two(strikes(&planes, at), vec![]));
-    assert!(!next.cities.contains_key(&c), "{events:#?}");
+    assert_eq!(next.cities[&c].population, 1, "{events:#?}");
     assert!(events.iter().any(|e| matches!(e,
-        Event::CityRazed { city, bombed: true, sack_gold: None, .. } if *city == c)));
+        Event::CityBombarded { city, population_lost: 1, population_left: 1, overkill: 1, .. }
+            if *city == c)));
 }
 
 #[test]
@@ -329,15 +463,17 @@ fn a_city_with_health_left_takes_strikes_on_its_health_not_its_people() {
 
 #[test]
 fn the_strike_forecast_names_the_overkill() {
-    let (s, _, at, _, planes) = guarded(1, 1, 1);
+    let (s, _, at, _, planes) = guarded(2, 1, 1);
     let view = crate::view::player_view(&s, PlayerId(0));
     let f = crate::forecast::forecast_air_strike(&view, planes[0], at).expect("a forecast");
     assert!(f.bombard.is_none(), "the garrison is the target");
     let spill = f.spill.expect("a spill line");
-    assert_eq!(
-        (spill.population, spill.population_lost, spill.destroys),
-        (1, 1, true)
-    );
+    assert_eq!((spill.population, spill.population_lost), (2, 1));
+    // Nobody left to lose: no spill.
+    let (s, _, at, _, planes) = guarded(1, 1, 1);
+    let view = crate::view::player_view(&s, PlayerId(0));
+    let f = crate::forecast::forecast_air_strike(&view, planes[0], at).unwrap();
+    assert!(f.spill.is_none());
     // A garrison the strike cannot kill: no spill.
     let (s, _, at, _, planes) = guarded(4, 100, 1);
     let view = crate::view::player_view(&s, PlayerId(0));
@@ -388,23 +524,13 @@ fn check_sack(
     check_assault(s, c, orders, expected, falls);
 }
 
-/// Returns whether the city was bombed out, independently of capture or a Celtic sack.
-fn check_assault(
-    s: GameState,
-    c: CityId,
-    orders: Vec<Order>,
-    expected: Option<i32>,
-    falls: bool,
-) -> bool {
+fn check_assault(s: GameState, c: CityId, orders: Vec<Order>, expected: Option<i32>, falls: bool) {
     use crate::forecast::{
         AlongsideAttack, AttackMode, CityAssaultForecast, forecast_city_assault,
     };
     let me = PlayerId(0);
     let to = s.cities[&c].pos;
     let (next, events) = crate::resolve_turn(&s, &two(orders.clone(), vec![]));
-    let bombed = events
-        .iter()
-        .any(|e| matches!(e, Event::CityRazed {city, bombed: true, ..} if *city == c));
     let lost: i32 = events
         .iter()
         .filter_map(|e| match e {
@@ -448,14 +574,12 @@ fn check_assault(
                 .iter()
                 .all(|x| x.population == 0 || (x.ranged && !x.intercepted))
         );
-        assert_eq!(f.city_destroyed, bombed, "{orders:?} selected {a:?}: {f:?}");
         assert_eq!(
             f.capture_chance,
-            if falls && !bombed { 100 } else { 0 },
+            if falls { 100 } else { 0 },
             "{orders:?}: {f:?}"
         );
         let json = serde_json::to_value(&f).unwrap();
-        assert_eq!(json.get("city_destroyed").is_some(), bombed);
         assert_eq!(json.get("sack_gold").is_some(), expected.is_some());
         assert_eq!(
             serde_json::from_value::<CityAssaultForecast>(json).unwrap(),
@@ -478,7 +602,6 @@ fn check_assault(
     } else {
         assert_eq!(next.cities[&c].owner, PlayerId(1));
     }
-    bombed
 }
 
 #[test]
@@ -488,7 +611,7 @@ fn pooled_sack_after_ground_fire_and_held_shots() {
         (4, 5, 1, Some(240)),
         (4, 5, 2, Some(180)),
         (4, 5, 3, Some(120)),
-        (2, 5, 3, None),
+        (2, 5, 3, Some(60)),
         (4, 0, 2, Some(240)),
         (4, 200, 1, Some(240)),
     ] {
@@ -510,7 +633,7 @@ fn pooled_sack_after_ground_fire_and_held_shots() {
         if reverse {
             orders.reverse();
         }
-        check_sack(s, c, orders, (!reverse).then_some(60), true);
+        check_sack(s, c, orders, Some(60), true);
     }
 }
 
@@ -519,7 +642,7 @@ fn pooled_sack_after_air_overkill_interception_and_surviving_garrison() {
     for (pop, hp, n, defence, gold) in [
         (5, 1, 1, false, Some(240)),
         (5, 1, 3, false, Some(120)),
-        (2, 1, 3, false, None),
+        (2, 1, 3, false, Some(60)),
         (5, 1, 2, true, Some(240)),
         (5, 100, 1, false, Some(300)),
     ] {
@@ -553,17 +676,18 @@ fn pooled_sack_switches_and_omitted_reward() {
 }
 
 #[test]
-fn pooled_destruction_matches_full_turn_for_every_selected_land_unit() {
-    for (pop, hp, n, guard, melee, destroyed) in [
-        (2, 5, 3, None, true, true),
-        (1, 5, 2, None, true, true),
-        (2, 5, 2, None, true, false),
-        (2, 0, 3, None, true, false),
-        (2, 5, 3, Some(1), true, false),
-        (2, 5, 3, Some(100), true, false),
-        (2, 5, 3, None, false, true),
-        (2, 0, 3, None, false, true),
-        (2, 0, 1, None, false, false),
+fn a_pooled_volley_leaves_a_city_to_capture() {
+    for (pop, hp, n, guard, melee) in [
+        (2, 5, 3, None, true),
+        (1, 5, 2, None, true),
+        (2, 5, 2, None, true),
+        (2, 0, 3, None, true),
+        (2, 5, 3, Some(1), true),
+        (2, 5, 3, Some(100), true),
+        (2, 5, 3, None, false),
+        (2, 0, 3, None, false),
+        (1, 0, 2, None, false),
+        (2, 0, 1, None, false),
     ] {
         let (mut s, c, at, archers) = fallen(pop);
         s.cities.get_mut(&c).unwrap().hp = hp;
@@ -579,10 +703,7 @@ fn pooled_destruction_matches_full_turn_for_every_selected_land_unit() {
                 to: at,
             });
         }
-        assert_eq!(
-            check_assault(s, c, orders, None, destroyed || melee),
-            destroyed
-        );
+        check_assault(s, c, orders, None, melee);
     }
     for hp in [50, 60, 70, 80, 90] {
         for reverse in [false, true] {
@@ -598,16 +719,16 @@ fn pooled_destruction_matches_full_turn_for_every_selected_land_unit() {
                 unit: spear,
                 to: at,
             });
-            assert_eq!(check_assault(s, c, orders, None, true), reverse, "HP {hp}");
+            check_assault(s, c, orders, None, true);
         }
     }
 }
 
 #[test]
-fn pooled_destruction_air_overkill_held_fire_and_interception() {
+fn a_pooled_air_volley_leaves_a_city_to_capture() {
     for (pop, n, guard, ground, defence) in [
         (2, 3, true, false, false),
-        (1, 1, false, false, false),
+        (3, 1, false, false, false),
         (2, 1, false, true, false),
         (1, 1, false, false, true),
     ] {
@@ -637,14 +758,14 @@ fn pooled_destruction_air_overkill_held_fire_and_interception() {
             unit: spear,
             to: at,
         });
-        assert_eq!(check_assault(s, c, orders, None, true), !ground && !defence);
+        check_assault(s, c, orders, None, true);
     }
 }
 
 #[test]
-fn pooled_destruction_ignores_hidden_fighters_reinforcements_and_orders() {
+fn pooled_population_loss_ignores_hidden_fighters_reinforcements_and_orders() {
     use crate::forecast::{AlongsideAttack, AttackMode, forecast_city_assault};
-    let (mut s, c, at, g, planes) = guarded(1, 1, 1);
+    let (mut s, c, at, g, planes) = guarded(2, 1, 1);
     s.units.remove(&g);
     let spear = unit(&mut s, 0, UnitKind::Spearman, at.neighbor(5));
     let forecast = |s: &GameState| {
@@ -660,7 +781,7 @@ fn pooled_destruction_ignores_hidden_fighters_reinforcements_and_orders() {
             }],
         )
         .unwrap();
-        assert!(f.city_destroyed);
+        assert_eq!(f.shares.iter().map(|s| s.population).sum::<u32>(), 1);
         serde_json::to_string(&f).unwrap()
     };
     // Keep even the rival's army size fixed. Only its hidden positions and orders differ.
@@ -675,7 +796,13 @@ fn pooled_destruction_ignores_hidden_fighters_reinforcements_and_orders() {
     let forward = city(&mut s, 1, hex(9, 4), 1);
     let before = forecast(&s);
     let orders = two(strikes(&planes, at), vec![]);
-    assert!(!crate::resolve_turn(&s, &orders).0.cities.contains_key(&c));
+    let bombarded = |s: &GameState| {
+        let (_, events) = crate::resolve_turn(s, &orders);
+        events
+            .iter()
+            .any(|e| matches!(e, Event::CityBombarded { city, .. } if *city == c))
+    };
+    assert!(bombarded(&s));
     let public = crate::view::player_view(&s, PlayerId(0));
     assert!(public.air_sightings.is_empty());
     s.aircraft.last_mut().unwrap().city = forward;
@@ -692,15 +819,15 @@ fn pooled_destruction_ignores_hidden_fighters_reinforcements_and_orders() {
             == serde_json::to_string(&crate::view::player_view(&s, PlayerId(0))).unwrap()
     );
     assert_eq!(before, forecast(&s));
-    assert!(crate::resolve_turn(&s, &orders).0.cities.contains_key(&c));
+    assert!(!bombarded(&s));
 }
 
 #[test]
-fn pooled_strikes_destroy_the_city_before_it_can_go_home() {
+fn pooled_strikes_always_leave_a_city_to_go_home() {
     use crate::forecast::{
         AlongsideAttack, AttackMode, forecast_air_strike, forecast_city_assault,
     };
-    for pop in [2, 3] {
+    for pop in [1, 2, 3] {
         let (mut s, id, at, _, planes) = guarded(pop, 1, 2);
         s.cities.get_mut(&id).unwrap().occupied_from = Some(PlayerId(0));
         let v = crate::player_view(&s, PlayerId(0));
@@ -711,8 +838,7 @@ fn pooled_strikes_destroy_the_city_before_it_can_go_home() {
             mode: AttackMode::Ranged,
         }];
         let f = forecast_city_assault(&v, planes[1], at, AttackMode::Ranged, &alongside).unwrap();
-        assert_eq!(f.city_destroyed, pop == 2);
-        assert_eq!(f.liberated_to, (pop > 2).then_some(PlayerId(0)));
+        assert_eq!(f.liberated_to, Some(PlayerId(0)));
         let (next, events) =
             crate::rules::resolve_tactical_turn(&s, &two(strikes(&planes, at), vec![]));
         assert_eq!(
@@ -720,11 +846,10 @@ fn pooled_strikes_destroy_the_city_before_it_can_go_home() {
             f.liberated_to,
             "{events:?}"
         );
-        assert_eq!(
+        assert!(
             events
                 .iter()
-                .any(|e| matches!(e, Event::CityLiberated { .. })),
-            pop > 2
+                .any(|e| matches!(e, Event::CityLiberated { .. }))
         );
         let mut defended = v.clone();
         defended

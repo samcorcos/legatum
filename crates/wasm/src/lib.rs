@@ -1197,19 +1197,13 @@ pub(crate) fn suggest_deal_with_resources(
     }
     if !resources.is_empty() {
         let mut seen = std::collections::BTreeSet::new();
-        let from_techs = &session.state.player(from_id).techs;
         for t in resources {
-            if !legatum_core::resources::is_strategic(t.resource)
-                || t.amount == 0
+            if t.amount == 0
                 || !(-legatum_core::diplomacy::MAX_DEAL_RESOURCE
                     ..=legatum_core::diplomacy::MAX_DEAL_RESOURCE)
                     .contains(&t.amount)
                 || !seen.insert(t.resource)
-                || !legatum_core::resources::known_to(
-                    session.state.setup.rule_experiments,
-                    t.resource,
-                    from_techs,
-                )
+                || !legatum_core::stockpile::knows(&session.state, from_id, t.resource)
             {
                 return DealSuggestionJson::default();
             }

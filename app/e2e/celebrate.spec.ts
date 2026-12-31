@@ -1,5 +1,6 @@
 import { expect, test } from './devServer';
 import { disableHints } from './autosave';
+import { shownReport } from './turnActions';
 import { openLateRace } from './lateRaceSave';
 import { auditLayout } from './layoutAudit';
 import { mkdir } from 'node:fs/promises';
@@ -291,8 +292,10 @@ test('a real first-turn ruin discovery fires discovery on the first game screen'
   await expect(page.getByRole('complementary', { name: 'Turn report' })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__feelLog?.filter((e) => e.name === 'discovery').length)).toBe(1);
   await page.getByRole('button', { name: 'Dismiss celebration' }).click();
+  // Dismissing the card leaves the report closed; asked for, it opens (#4132).
   const report = page.getByRole('complementary', { name: 'Turn report' });
-  await expect(report).toBeVisible();
+  await expect(report).toHaveCount(0);
+  await shownReport(page);
   // This ruin's fixed roll is the population reward, which grows the keep-alive city.
   await expect(report).toContainText('explored an ancient ruin: +1 population');
 });
