@@ -146,7 +146,7 @@ function addCaptions(piece, board, plates) {
 }
 
 async function encodePiece(piece, last, o) {
-  const graph = `${piece.graph.join(";")};[${last}]scale=${o.w}:${o.h}:flags=lanczos,format=yuv420p[out]`;
+  const graph = `${piece.graph.join(";")};[${last}]scale=${o.w}:${o.h}:flags=lanczos,format=yuv420p,setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709[out]`;
   const code = ["-c:v", "libx264", "-profile:v", "high", "-preset", draft ? "ultrafast" : "medium", "-crf", String(draft ? 20 : o.crf), "-g", String(FPS * 2), "-threads", "4", ...COLOUR];
   return cached([piece.key, graph, code, piece.n], "mp4", (out) =>
     run(["-filter_complex_threads", "2", ...piece.inputs.flatMap((x) => ["-threads", "2", ...x]), "-filter_complex", graph, "-map", "[out]", "-frames:v", String(piece.n), ...code, "-video_track_timescale", "15360", out]));

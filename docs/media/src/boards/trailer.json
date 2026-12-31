@@ -1,38 +1,41 @@
 {
-  "note": "The whole game in a minute: a fight to open, then explore, expand, build, compete, and be remembered. The music's biggest drums are at 0, 16, 22, 30 and 54 s.",
+  "note": "The whole game in a minute: a city bombed to open, then explore, expand, build, compete, and be remembered. The music's biggest drums are at 0, 16, 22, 30 and 54 s: the era's name arrives on 22 and the city begins to grow on 30.",
   "outputs": [
-    { "name": "trailer-1440p", "w": 2560, "h": 1440, "crf": 17, "maxMB": 160 },
-    { "name": "trailer-1080p", "w": 1920, "h": 1080, "crf": 19, "maxMB": 40 }
+    { "name": "trailer-1440p", "w": 2560, "h": 1440, "crf": 20, "maxMB": 160 },
+    { "name": "trailer-1080p", "w": 1920, "h": 1080, "crf": 26, "maxMB": 40 }
   ],
   "music": { "parts": [{ "file": "music/atlas.m4a", "from": 104, "to": 126 }, { "file": "music/atlas.m4a", "from": 170, "to": 208 }], "fadeOut": 2.5 },
   "shots": [
-    { "at": 0, "clip": "battle", "from": 1.0 },
-    { "at": 2, "clip": "siege", "from": 1.0 },
-    { "at": 4, "clip": "land", "from": 0.5, "fade": 0.5 },
-    { "at": 8, "clip": "opening", "from": 0.5, "speed": 2 },
-    { "at": 12, "clip": "growth-a", "from": 0.2 },
-    { "at": 14, "clip": "growth-b", "from": 0.2, "fade": 0.7 },
-    { "at": 16, "clip": "world", "from": 0.5 },
-    { "at": 20, "clip": "city", "from": 0.8, "zoom": [1.0, 1.04] },
-    { "at": 22, "clip": "era", "from": 0.6 },
-    { "at": 26, "clip": "research", "from": 1.0, "zoom": [1.0, 1.04] },
-    { "at": 28, "clip": "growth-c", "from": 0.2 },
-    { "at": 30, "clip": "factions", "from": 0.5, "speed": 2 },
-    { "at": 34, "clip": "diplomacy", "from": 1.5, "zoom": [1.0, 1.04] },
-    { "at": 36, "clip": "forecast", "from": 0.4 },
-    { "at": 40, "clip": "battle", "from": 3.2 },
-    { "at": 43, "clip": "air", "from": 0.6 },
-    { "at": 46, "clip": "siege", "from": 3.2 },
-    { "at": 50, "clip": "race", "from": 1.2, "zoom": [1.0, 1.04] },
-    { "at": 52, "clip": "world", "from": 4.8 }
+    { "at": 0, "clip": "siege", "from": 5.5 },
+    { "at": 2, "clip": "battle-ancient", "from": 2.0 },
+    { "at": 4, "clip": "opening", "from": 1.0, "speed": 2 },
+    { "at": 8, "clip": "land", "from": 0.6 },
+    { "at": 12, "clip": "world", "from": 1.6 },
+    { "at": 18, "clip": "city", "from": 1.0 },
+    { "at": 20, "clip": "research", "from": 2.4 },
+    { "at": 21.5, "clip": "era", "from": 1.7 },
+    { "at": 24.5, "clip": "factions", "from": 4.0 },
+    { "at": 27.5, "clip": "diplomacy", "from": 3.4 },
+    { "at": 30, "clip": "growth-a", "from": 1.5 },
+    { "at": 31.5, "clip": "growth-b", "from": 3.05, "fade": 0.3 },
+    { "at": 33, "clip": "growth-c", "from": 3.3, "fade": 0.3 },
+    { "at": 34.5, "clip": "growth-d", "from": 2.6, "fade": 0.3 },
+    { "at": 37, "clip": "forecast", "from": 2.0 },
+    { "at": 38.5, "clip": "forecast", "from": 6.45, "zoom": [2.1, 2.16], "focus": [0.385, 0.393] },
+    { "at": 40, "clip": "battle-cavalry", "from": 2.4 },
+    { "at": 42, "clip": "battle-gunpowder", "from": 2.6 },
+    { "at": 43.5, "clip": "battle", "from": 4.2 },
+    { "at": 45.5, "clip": "air", "from": 2.0 },
+    { "at": 48.5, "clip": "siege", "from": 6.7 },
+    { "at": 51, "clip": "race", "from": 2.95 },
+    { "at": 52.5, "clip": "victory", "from": 3.8 }
   ],
   "captions": [
-    { "text": "An unknown world", "at": 4.5, "for": 3.2 },
-    { "text": "Make it yours", "at": 12.3, "for": 3.4 },
-    { "text": "Build through the ages", "at": 22.5, "for": 3.2 },
-    { "text": "Go to war", "at": 40.3, "for": 2.6 },
-    { "text": "Be remembered", "at": 50.3, "for": 3.5 }
+    { "text": "A new world", "at": 4.4, "for": 3.2 },
+    { "text": "Make it yours", "at": 8.4, "for": 3.2 },
+    { "text": "Build through the ages", "at": 30.6, "for": 4.6 },
+    { "text": "Go to war", "at": 40.2, "for": 2.6 }
   ],
   "end": { "at": 54, "for": 6 },
-  "poster": { "clip": "battle", "t": 3.0 }
+  "poster": { "clip": "battle-cavalry", "t": 3.3 }
 }

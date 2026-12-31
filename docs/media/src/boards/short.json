@@ -6,18 +6,18 @@
   ],
   "music": { "parts": [{ "file": "music/atlas.m4a", "from": 120, "to": 125 }, { "file": "music/atlas.m4a", "from": 195, "to": 205 }], "fadeOut": 1.5 },
   "shots": [
-    { "at": 0, "clip": "battle", "from": 1.0 },
-    { "at": 2, "clip": "siege", "from": 1.5 },
-    { "at": 4, "clip": "growth-a", "from": 0.2 },
-    { "at": 5, "clip": "growth-b", "from": 0.2, "fade": 0.25 },
-    { "at": 6, "clip": "growth-c", "from": 0.2, "fade": 0.25 },
-    { "at": 7, "clip": "world", "from": 1.5 },
-    { "at": 9, "clip": "air", "from": 0.6 },
-    { "at": 10.5, "clip": "siege", "from": 5.0 }
+    { "at": 0, "clip": "siege", "from": 5.5, "x": 0.56 },
+    { "at": 2, "clip": "battle-cavalry", "from": 2.4, "x": 0.6 },
+    { "at": 4, "clip": "growth-a", "from": 1.5, "x": 0.42 },
+    { "at": 5, "clip": "growth-b", "from": 3.05, "fade": 0.2, "x": 0.44 },
+    { "at": 6, "clip": "growth-c", "from": 3.3, "fade": 0.2, "x": 0.46 },
+    { "at": 7, "clip": "growth-d", "from": 3.6, "fade": 0.2, "x": 0.5 },
+    { "at": 8.5, "clip": "world", "from": 3.0, "x": 0.45 },
+    { "at": 10.5, "clip": "battle-ancient", "from": 2.1, "x": 0.6 }
   ],
   "captions": [
-    { "text": "Rule a living world", "at": 4.1, "for": 2.8 },
-    { "text": "Then hold it", "at": 9.1, "for": 2.7 }
+    { "text": "Build an empire", "at": 4.3, "for": 3.8 },
+    { "text": "Then defend it", "at": 8.8, "for": 3.0 }
   ],
   "end": { "at": 12, "for": 3 }
 }

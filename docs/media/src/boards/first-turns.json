@@ -1,17 +1,17 @@
 {
-  "note": "Calm play with the interface on: a new game, a city, a technology, a neighbour. Drums at 12 and 24 s.",
+  "note": "Calm play with the interface on: a new game, a neighbour, a technology, a city, in the order of their dates. Drums at 12 and 24 s.",
   "outputs": [{ "name": "first-turns-1440p", "w": 2560, "h": 1440, "crf": 18, "maxMB": 80 }],
   "music": { "parts": [{ "file": "music/atlas.m4a", "from": 80, "to": 110 }], "fadeIn": 0.8, "fadeOut": 3 },
   "shots": [
     { "at": 0, "clip": "factions", "from": 0.5 },
     { "at": 4, "clip": "opening", "from": 0.3, "fade": 0.5 },
-    { "at": 12, "clip": "city", "from": 0.4 },
-    { "at": 16, "clip": "research", "from": 0.4 },
-    { "at": 20, "clip": "diplomacy", "from": 0.8 }
+    { "at": 12, "clip": "diplomacy", "from": 1.2 },
+    { "at": 16, "clip": "research", "from": 0.9 },
+    { "at": 20, "clip": "city", "from": 0.9 }
   ],
   "captions": [
     { "text": "Choose your people", "at": 0.6, "for": 3.0 },
-    { "text": "Find your place in the world", "at": 5.0, "for": 3.4 }
+    { "text": "Find your place", "at": 5.0, "for": 3.4 }
   ],
   "end": { "at": 24, "for": 6 }
 }
