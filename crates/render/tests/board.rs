@@ -2133,8 +2133,14 @@ fn giving(
     gpu.install_with(&mut board, &wanted, edit);
     let home = SIZE[0] * 4 + 5;
     let [x, y] = middle(home);
+    // Keep both wingtips in the lean test's sampling strip as the fighter grows.
+    let framing = if kind == "Fighter" {
+        unit_scale("unit-fighter")
+    } else {
+        1.
+    };
     board
-        .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
+        .set_view([x, y - 14. * framing], 2.4 / framing, 50., 0., [160., 120.])
         .unwrap();
     move |seconds, clip, share, lean, hexes| {
         let row = [
