@@ -9,7 +9,7 @@
 //! held-out set: log loss and Brier score against the uniform baseline, reliability bins, and
 //! breakdowns by game phase and faction. Games without a winner are skipped.
 use legatum_ai::winchance::{FEATURES, WEIGHTS, WEIGHTS_DUEL, WinFacts};
-use legatum_core::{TeamId, player_view, resolve_turn};
+use legatum_core::{TeamId, resolve_turn};
 use legatum_wasm::tape::Tape;
 use rayon::prelude::*;
 
@@ -43,7 +43,7 @@ fn load(dir: &str, every: u32) -> Vec<Row> {
             for t in &tape.turns {
                 if state.turn.is_multiple_of(every) {
                     for p in state.players.iter().filter(|p| p.alive) {
-                        let view = player_view(&state, p.id);
+                        let view = legatum_core::ai_view(&state, p.id);
                         let facts = WinFacts::of(&view);
                         samples.push((format!("{:?}", p.faction), facts));
                     }

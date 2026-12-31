@@ -130,7 +130,7 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
   const checked = new Map<HTMLCanvasElement, [Sent, View, View | undefined, View | undefined]>();
   const probe = document.createElement('div');
   probe.style.cssText = 'position:fixed;height:1px;visibility:hidden;pointer-events:none';
-  let wide = false;
+  let wide = false, bannersFor = '';
   const tick = () => { wide = !wide; probe.style.width = wide ? '2px' : '1px'; requestAnimationFrame(tick); };
   new ResizeObserver(() => {
     const v = view(), old = before();
@@ -151,7 +151,14 @@ function monitor(WebMap: { prototype: Record<string, (...args: unknown[]) => unk
       note(audit.stale, where, found);
     }
     const known = new Set([...v.cities, ...old?.cities ?? []].map((c) => c.id));
-    note(audit.stale, 'banners', (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city)).map((b) => `city ${b.city}`));
+    const lost = (w.legatumMap?.banners ?? []).filter((b) => !known.has(b.city)).map((b) => `city ${b.city}`);
+    // A deferred frame keeps the banners with the picture under them, so they get the same moment, but only if they
+    // were last right for this same viewer: banners left from another seat's picture get none.
+    if (!lost.length) bannersFor = viewer();
+    const turns = held.get('banners') ?? 0;
+    if (lost.length && bannersFor === viewer() && turns < HOLD) { held.set('banners', turns + 1); if (!audit.frozen) audit.longestHold = Math.max(audit.longestHold, turns + 1); return; }
+    held.delete('banners');
+    note(audit.stale, 'banners', lost);
   }).observe(probe);
   document.body.append(probe);
   tick();
