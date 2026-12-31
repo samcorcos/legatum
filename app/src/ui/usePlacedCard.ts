@@ -46,11 +46,11 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const playback = boxes('.observer-bar');
     const soft = boxes('.leader-ribbon, .lr-popover');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    // The minimap and the legend docked outside its box are painted above the hover.
-    // Settlement advice slides clear of both, and of the turn panel.
+    // An open legend, and the minimap it is docked to, are painted above every hover card, so a card under them can't be
+    // read (#4738). Settlement advice also slides clear of the minimap alone, and of the turn panel.
     const settlement = el.classList.contains('settlement-card');
-    const minimap = settlement ? boxes('.minimap, .minimap .lens-legend') : [];
-    const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
+    const minimap = boxes(settlement ? '.minimap, .lens-legend' : '.minimap:has(.lens-legend), .lens-legend');
+    const avoid = [...anchor.avoid, ...minimap, ...(settlement ? boxes('.hud-bottom-right') : [])];
     // An online game's connection banner holds Rejoin and Leave, the only way on, and someone watching drives the game from
     // the playback bar, so both are kept as clear as the unit's card.
     const controls = [...boxes('.unit-panel, .conn-banner'), ...playback, ...minimap];
