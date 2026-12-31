@@ -19,8 +19,9 @@ import { PortraitFrame } from '../ui/premium';
 import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
+import { playCardSound } from './feedback';
 import { chooseResearch, momentPrimary, FILM_SETTLE_MS } from './momentActions';
-import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
+import { DURATION, heldMoment, momentsForTurn, planMoments, planStory, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ChapterTakeover } from './ChapterTakeover';
@@ -43,7 +44,7 @@ export { momentPrimary };
 
 /** After a replay ends, Esc is ignored this long by the story card that came back (the arming time of the alarm and free-technology screens). */
 const ESC_AFTER_REPLAY_MS = 600;
-interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; /** This card stepped aside for a replay and came back: its amounts were already shown. */ returned: boolean; reduced: boolean; collapsed: number; holding: boolean; /** A raid film just finished: Enter/Escape stay guarded while the next card settles. */ postFilmSettling: boolean; markFilmDone(): void; dismiss(): void; interrupt(): void; more(): void }
+interface Playback { active: Moment | null; /** First contact plays before the alarms that name that empire: they wait for it. */ greeting: boolean; /** Your fights, an alarm or a card is still to come or on screen: the promotion window waits. */ telling: boolean; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; /** This card stepped aside for a replay and came back: its amounts were already shown. */ returned: boolean; reduced: boolean; collapsed: number; holding: boolean; /** A raid film just finished: Enter/Escape stay guarded while the next card settles. */ postFilmSettling: boolean; markFilmDone(): void; dismiss(): void; interrupt(): void; more(): void }
 /** A press on Turn report, or a plain L, while no report is on screen: it asks for the report the cards hold back. A plain toggle would cancel it (#2535). */
 function asksForHeldReport(e: Event): boolean {
   if (document.querySelector('.report, dialog[open]')) return false;
@@ -52,7 +53,7 @@ function asksForHeldReport(e: Event): boolean {
   return e instanceof KeyboardEvent && (e.key === 'l' || e.key === 'L') && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing
     && !target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
 }
-const idle: Playback = { active: null, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, postFilmSettling: false, markFilmDone() {}, dismiss() {}, interrupt() {}, more() {} };
+const idle: Playback = { active: null, greeting: false, telling: false, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, postFilmSettling: false, markFilmDone() {}, dismiss() {}, interrupt() {}, more() {} };
 const CelebrationContext = createContext<Playback>(idle);
 export const useCelebration = () => useContext(CelebrationContext);
 
@@ -100,24 +101,30 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     // An era-up takeover or unlock card reopened from its report line plays alone, apart from the turn's own story.
     if (reopenedEra && view && !view.finished) {
       const { era, first } = reopenedEra;
-      return planMoments(momentsForTurn([{ type: 'EraEntered', player: view.me, era, first }], view.me, null, view));
+      return { ...planMoments(momentsForTurn([{ type: 'EraEntered', player: view.me, era, first }], view.me, null, view)), greetings: 0 };
     }
     if (reopened && view && !view.finished) {
       const [again] = momentsForTurn([{ type: 'TechResearched', player: view.me, tech: reopened }], view.me, null, view);
-      return planMoments(again ? [again] : []);
+      return { ...planMoments(again ? [again] : []), greetings: 0 };
     }
-    const told = new Set(report?.alarms?.[seat]?.flatMap((a) => a.events) ?? []);
     // The raid film plays once per game, and never with motion or animations off (the city's card still follows).
     const film = (m: Moment) => !m.raid || raidFilmOk;
-    return planMoments((report && view && !view.finished
-      ? report.moments?.[seat] ?? momentsForTurn(report.events[seat] ?? [], view.me, null, view) : []).filter((m) => !told.has(m.eventIndex) && film(m)));
+    return planStory((report && view && !view.finished
+      ? report.moments?.[seat] ?? momentsForTurn(report.events[seat] ?? [], view.me, null, view) : []).filter(film), report?.alarms?.[seat] ?? []);
   }, [report, seat, view, reopened, reopenedEra, raidFilmOk]);
   const [play, setPlay] = useState<{ report: TurnReport | null; seat: number; client: typeof client; index: number; started: number; released: boolean } | null>(null);
+  const ours = play?.report === report && play?.seat === seat && play?.client === client;
+  const greeting = alarmUp && !fightsFirst && batch.greetings > 0 && !(ours && play.index >= batch.greetings);
+  const alarmFirst = alarmUp && !greeting;
   useEffect(() => {
+    if (alarmFirst || fightsFirst) return;
+    // The alarms between the greetings and the rest are over: the story goes on where it stopped.
+    const { greetings } = batch;
     // A reopened card is asked for, so it never holds the report back.
-    if (!alarmUp && !fightsFirst) setPlay({ report, seat, client, index: 0, started: performance.now(), released: !!useGame.getState().unlockReopen || !!useGame.getState().eraReopen });
-  }, [report, seat, client, alarmUp, reopenSeq, fightsFirst]);
-  const current = !alarmUp && !fightsFirst && play?.report === report && play?.seat === seat && play?.client === client;
+    setPlay((p) => greetings && p?.report === report && p.seat === seat && p.client === client && p.index >= greetings ? { ...p, started: performance.now() } : { report, seat, client, index: 0, started: performance.now(), released: !!useGame.getState().unlockReopen || !!useGame.getState().eraReopen });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a new view object must not restart the cards
+  }, [report, seat, client, alarmFirst, reopenSeq, fightsFirst]);
+  const current = !alarmFirst && !fightsFirst && ours;
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
   const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && isResearchChosen(s.orders[s.seat] ?? [], v.research); });
   const planned = current ? batch.shown[play.index] ?? null : null;
@@ -125,6 +132,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.
   const aside = useReplayPlaying() && !!settled && !heldMoment(settled);
   const active = aside ? null : settled;
+  const telling = alarmUp || fightsFirst || !!settled || (!ours && batch.shown.length > 0);
+  // Its sound plays as it comes up (#4451), once, and never for a card reopened from the report.
+  const onStage = active && !reopened && !reopenedEra && !(heldMoment(active) && dialogOpen) ? active.id : null;
+  useEffect(() => { if (onStage) playCardSound(report, onStage); }, [report, onStage]);
   // When the card last came back from a replay: an Esc pressed twice to skip the fight must not also close it.
   const wasAside = useRef(false);
   const backAt = useRef(-Infinity);
@@ -293,7 +304,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const category = event && view ? formatEvent(event, contextFromViews(null, view)).category : undefined;
     useGame.getState().set({ reportOpen: true, reportFocus: category });
   };
-  return <CelebrationContext.Provider value={{ active, deferred: heldMoment(active) && dialogOpen, started: play?.started ?? 0, returned: !!active && asideStart.current === play?.started, reduced, collapsed: active ? batch.collapsed.length : 0, holding, postFilmSettling, markFilmDone, dismiss, interrupt, more }}>{children}</CelebrationContext.Provider>;
+  return <CelebrationContext.Provider value={{ active, greeting, telling, deferred: heldMoment(active) && dialogOpen, started: play?.started ?? 0, returned: !!active && asideStart.current === play?.started, reduced, collapsed: active ? batch.collapsed.length : 0, holding, postFilmSettling, markFilmDone, dismiss, interrupt, more }}>{children}</CelebrationContext.Provider>;
 }
 
 export function CounterDelta({ counter }: { counter: Counter }) {

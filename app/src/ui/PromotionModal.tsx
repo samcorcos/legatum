@@ -4,6 +4,7 @@
 // or focuses the promoted unit so the player can act with it immediately. Esc defers for this turn
 // (still accessible from the TurnBar decision or UnitPanel fallback).
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCelebration } from '../celebrate/MomentLane';
 import { itemName } from '../data';
 import { promoteUnit, releaseHeldUnit } from '../commands';
 import { perkName, perkSummary } from '../promotion';
@@ -20,6 +21,8 @@ import './PromotionModal.css';
 
 const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 const DEFAULT_MODAL_Z = 68;
+/** A window that comes up as a card or an alarm closes takes no key and no perk this long: that press was for them. Later still works: it loses nothing. */
+const PROMOTION_ARM_MS = 600;
 
 const HIGHER_OVERLAY_TESTIDS = new Set([
   'unit-intro',
@@ -77,6 +80,9 @@ export function PromotionModal() {
   const forcedOpen = useGame((s) => s.promotionModalOpen);
   const dismissed = useGame((s) => s.promotionModalDismissed[s.views?.[s.seat]?.me ?? -1]);
   const alarms = useGame(pendingAlarms);
+  // Your fights, the alarms and the story cards come first (#4450); a Promote button or This Turn asks for it sooner.
+  const { telling } = useCelebration();
+  const waits = alarms.length > 0 || (telling && !forcedOpen);
   const set = useGame((s) => s.set);
   // Once an online connection is over, the banner's Rejoin leads: the popup closes and comes back with the connection. The unit's card still offers the perks.
   const connectionOver = useConnectionOver();
@@ -103,7 +109,7 @@ export function PromotionModal() {
     && !connectionOver
     && !!view
     && !view.finished
-    && alarms.length === 0
+    && !waits
     && !introOpen
     && !freeTechsOpen
     && !freeTechsPromptUp
@@ -152,6 +158,13 @@ export function PromotionModal() {
     return () => observer.disconnect();
   }, [up, seat, unit?.id]);
 
+  const waited = useRef(false);
+  const armedAt = useRef(0);
+  useEffect(() => {
+    if (waits) waited.current = true;
+    else if (up && waited.current) { waited.current = false; armedAt.current = performance.now() + PROMOTION_ARM_MS; }
+  }, [waits, up]);
+
   const dismiss = useCallback(() => {
     if (!view) return;
     set({
@@ -162,7 +175,7 @@ export function PromotionModal() {
   }, [view, set]);
 
   const choose = useCallback((perk: VeteranPerk) => {
-    if (!unit) return;
+    if (!unit || performance.now() < armedAt.current) return;
     const last = unpicked.length <= 1;
     if (!promoteUnit(unit.id, perk)) return;
     if (last) {
@@ -236,7 +249,7 @@ export function PromotionModal() {
       } else if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        dismiss();
+        if (performance.now() >= armedAt.current) dismiss();
       }
     };
     window.addEventListener('keydown', onKey, true);

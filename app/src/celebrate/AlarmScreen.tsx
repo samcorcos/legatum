@@ -19,6 +19,7 @@ import { useCombatFx } from '../feel';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, keepWhole, threatFrom, type Alarm } from './alarms';
 import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, dismissAlarmsToMap, openRaceFromAlarm, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
 import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
+import { alarmCard, playCardSound } from './feedback';
 import './alarm.css';
 import './hold.css';
 
@@ -61,6 +62,10 @@ export function AlarmScreen() {
   const up = alarms.length > 0 && !!view && !actionOpen;
   // Re-arm only when the set of alarms really changes, not when the view object is replaced.
   const alarmKey = alarms[0] ? `${alarms[0].kind}:${alarms[0].team}:${alarms[0].events[0]}` : '';
+
+  // Its sound plays as it comes up (#4451); a hold reopened from the report has none left.
+  const sound = up && pending[0] ? alarmCard(pending[0]) : null;
+  useEffect(() => { if (sound) playCardSound(useGame.getState().report, sound); }, [sound]);
 
   const close = () => closeAlarm(pending.length);
   // One Escape always returns the player to the turn, even if several stories queued up.

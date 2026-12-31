@@ -1,7 +1,10 @@
+import { eventFeedback, feedbackForTurn, loudest, playCardFeedback, playTurnFeedback } from '../feel';
 import type { FeelName } from '../feel/haptics';
 import type { CelebrationSound } from '../feel/sound';
-import type { Event } from '../types';
-import { TIER_ORDER, type Moment, type Tier } from './moments';
+import type { Event, PlayerView } from '../types';
+import type { TurnReport } from '../store';
+import type { Alarm } from './alarms';
+import { planStory, TIER_ORDER, type Moment, type Tier } from './moments';
 
 const TIER_SOUND: Record<Tier, CelebrationSound> = {
   minor: 'sting.minor', notable: 'sting.notable', major: 'sting.major', legendary: 'fanfare.legendary',
@@ -25,4 +28,41 @@ export function soundHooksForMoments(moments: readonly Moment[], events: readonl
     if (name && (!tiers.has(name) || TIER_ORDER[tier] > TIER_ORDER[tiers.get(name)!])) tiers.set(name, tier);
   }
   return Object.fromEntries([...tiers].map(([name, tier]) => [name, TIER_SOUND[tier]]));
+}
+
+/** What names an alarm's sound; a story card's is its moment's id. */
+export const alarmCard = (a: Alarm): string => `alarm:${a.kind}:${a.team}:${a.events[0]}`;
+
+interface CardCall { name: FeelName; hook?: CelebrationSound }
+/** The latest turn's calls that belong to a card or an alarm, by card, and those not heard yet. */
+let waiting: { report: TurnReport; calls: Map<string, CardCall>; unheard: Set<FeelName> } | null = null;
+
+/**
+ * A resolved turn's sounds. One that belongs to an alarm or a card waits for it (`playCardSound`, #4451), as they wait for
+ * your fights; the rest play now. Each call still plays once a turn, with the first of its cards to come up.
+ */
+export function playTurnSounds(report: TurnReport, seat: number, view: PlayerView, before: PlayerView | undefined, stillCurrent: () => boolean): void {
+  const events = report.events[seat] ?? [];
+  const alarms = report.alarms?.[seat] ?? [];
+  const moments = report.moments?.[seat] ?? [];
+  // A finished game shows its end, not the turn's story. A minor moment has no card.
+  const cards = view.finished ? [] : planStory(moments, alarms).shown.filter((m) => m.tier !== 'minor');
+  const calls = new Map<string, CardCall>();
+  const wait = (card: string, indexes: readonly number[], hooks: ReturnType<typeof soundHooksForMoments> = {}) => {
+    const name = loudest(eventFeedback(indexes.flatMap((i) => events[i] ?? []), events, view));
+    // The warning also speaks for a starving city or an enemy beside one, which have no card.
+    if (name && name !== 'warning') calls.set(card, { name, hook: hooks[name] });
+  };
+  for (const a of alarms) wait(alarmCard(a), a.events);
+  for (const m of cards) wait(m.id, [m.eventIndex], soundHooksForMoments([m], events));
+  const unheard = new Set([...calls.values()].map((c) => c.name));
+  waiting = { report, calls, unheard };
+  playTurnFeedback(feedbackForTurn(events, view, before).filter((name) => !unheard.has(name)), stillCurrent, soundHooksForMoments(moments, events));
+}
+
+/** A card or an alarm has come up: play its sound, the first time only. */
+export function playCardSound(report: TurnReport | null, card: string): void {
+  if (!waiting || waiting.report !== report) return;
+  const call = waiting.calls.get(card);
+  if (call && waiting.unheard.delete(call.name)) playCardFeedback(call.name, call.hook);
 }

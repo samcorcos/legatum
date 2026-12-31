@@ -23,6 +23,8 @@ This is the single source of truth for Legatum's haptics and the sounds that go 
 
 ## Turn resolution (fire when the turn result is applied, in narrative order, spaced about 120 ms apart, at most 4 per turn — the most important win)
 
+A call that belongs to a full-screen alarm or a story card waits for it and plays as that screen opens, once, so it never comes before the fight it is about (#4451, `app/src/celebrate/feedback.ts`). `cityLost`, `cityCaptured`, `warDeclared`, `discovery` and `techComplete` are examples. It plays with the first such screen to open; closing the story early leaves the rest silent. `turnResolved`, `battleWon`, `battleLost`, `warning` and any call with no screen of its own play when the result is applied. The next turn replaces any that never played.
+
 | feel call | Game event (core `Event`) | Pulse |
 | --- | --- | --- |
 | `turnResolved` | New planning turn begins | `soft` |
@@ -40,6 +42,7 @@ This is the single source of truth for Legatum's haptics and the sounds that go 
 | `vpLost` | The viewer lost a title | `warning` |
 | `warning` | Bankruptcy disband forecast, a city starving, or an enemy adjacent to a city (first time only); Live game feedback stopped (at once for a blocked or missing mic; after 10 s of the speech service being offline, then every 5 min while it stays down) | `warning` |
 | `greatWork` | The viewer's team reaches its victory target (`VictoryHoldStarted`) | `success` + `heavy` |
+| `warDeclared` | Another empire declared War on the viewer's team (`WarDeclared`) | `error` then `heavy` |
 | `warDeclared` | Another team, an ally included, reaches its victory target (`VictoryHoldStarted`) | `error` then `heavy` |
 | `eliminated` | The viewer is eliminated | `error` then `heavy` |
 | `victory` | The viewer's team wins | `success`, then after 180 ms `heavy`, then after 180 ms `rigid` |

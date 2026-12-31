@@ -1,5 +1,5 @@
 import { baselineUnitIntros, onlineUnitIntros, unitIntroMoments } from './celebrate/unitIntroModel';
-import { soundHooksForMoments } from './celebrate/feedback';
+import { playTurnSounds } from './celebrate/feedback';
 import { namingMoments } from './celebrate/naming';
 import { DAMAGED_SAVE_MESSAGE, loadErrorMessage, olderRulesMessage, saveHasCurrentRules, saveRulesVersion } from './saveErrors';
 import { BUILD_ID, buildForSave, buildUrl, fetchVersions, handOffSave, navigate, pageLaunch } from './platform/versions';
@@ -77,7 +77,7 @@ import { workloadFor } from './turnWorkload';
 import { takeTurnFrameTime } from './frameTelemetry';
 import { addTurnIoMs, getPerfSummary, markGameReplaced, markGameStart, markGameStartEnded, perfNow, recordEndTurn, recordNewGameMs, recordStartToTurn1Ms, resetGamePerf } from './perfTelemetry';
 import { mapViewport } from './map/camera';
-import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
+import { cancelTurnFeedback, feel } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
 import { declaredWarTeams, unmetSeats, withDeclaredWars } from './empires';
@@ -1652,7 +1652,7 @@ export const useGame = create<State>((set, get) => {
     const seatView = next[seat];
     if (!seatView) return null;
     const readOnly = obs.active || isSeatEliminated(seatView, specFor(seat));
-    const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v));
+    const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v, (get().orders[i] ?? []).flatMap((o) => o.type === 'DeclareWar' ? [o.against] : [])));
     const lines = next.map((v, i) => {
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
       // A team two VP short of its target leads the report: it is the turn's biggest news.
@@ -1706,7 +1706,7 @@ export const useGame = create<State>((set, get) => {
     const turn = early?.current(prev, next) ? early : deriveTurn(prev, next, result);
     if (!turn) return;
     trainedThisTurn = null;
-    const { seat, obs, spec, isRemote, seatView, readOnly, lines, seatEvents, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
+    const { seat, obs, spec, isRemote, seatView, readOnly, lines, paths, plan, glide, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
     const prepSheets = plan && !isTimelapseSpeed(obs) ? combatSheetsToPrepare(plan, prev[seat] ?? null, seatView) : [];
@@ -1752,10 +1752,10 @@ export const useGame = create<State>((set, get) => {
     }
     const client = get().client;
     if (!isTimelapseSpeed(obs)) {
-      playTurnFeedback(feedbackForTurn(seatEvents, seatView, prev[seat]), () => {
+      playTurnSounds(report, seat, seatView, prev[seat], () => {
         const s = get();
         return s.screen === 'game' && s.client === client && s.seat === seat && s.views === next;
-      }, soundHooksForMoments(get().report?.moments?.[seat] ?? [], seatEvents));
+      });
     }
     const sel = get().selection;
     if (sel?.kind === 'city' && !seatView.cities.some((c) => c.id === sel.id)) set({ selection: null });
