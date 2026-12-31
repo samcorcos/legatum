@@ -56,6 +56,11 @@ pub fn check(pack: &Pack, lots: Option<&Vec<plan::Lot>>) -> Result<(), String> {
     let lots = lots.ok_or("its town is not here")?;
     pack.grows_from.as_ref().ok_or("it grows out of nothing")?;
     let small = fill::small(pack).ok_or("no list of what stands in the gaps")?;
+    // The six sides of the Walls are one mesh, whose indices are 16 bits wide.
+    let side = |name| Some(pack.models.get(name)?.levels[0].corners.len());
+    if side("wall").max(side("gate")) > Some((1 << 16) / 6) {
+        return Err("its Walls have too many corners".into());
+    }
     (lots.iter().map(|l| &*l.model))
         .chain(small.iter().map(|s| &*s.model))
         .chain(["wall", "gate"])
@@ -110,8 +115,9 @@ pub struct Closeup {
     walls: (u8, u8),
     /// The board's clock when it last grew.
     clock: f32,
-    /// Whether the town has changed since it was laid out.
+    /// Whether the town has changed since it was laid out, and whether the last frame had it near.
     pub stale: bool,
+    seen: bool,
 }
 
 /// A town on its way: laid out, and so many sides of its Walls put together. It shows once it is whole, and grows from then on.
@@ -176,10 +182,23 @@ impl Board {
         })
     }
 
-    /// Lay out the towns that have come near. A town that changed is laid out at once, or it would fall back to its lighter look. The
-    /// new ones come a step a frame where `spread` asks for it, the nearest first, and none in a frame that took in a pack.
+    /// Lay out the towns that have come near. A town that changed in view is laid out at once, or it would fall back to its lighter
+    /// look. Where `spread` asks for it the new ones, and those that changed while they were away, come a step a frame, the nearest
+    /// first, and none in a frame that took in a pack.
     pub(super) fn close_up(&mut self, d: &Device) {
         let near: Vec<_> = self.near_towns(FROM).collect();
+        let mut back = vec![];
+        for (&tile, own) in &mut self.closeups {
+            let seen = near.iter().any(|n| n.0 == tile);
+            if self.spread && own.stale && seen && !own.seen {
+                back.push(tile);
+            }
+            own.seen = seen;
+        }
+        for tile in back {
+            self.closeups.remove(&tile);
+            self.models.raze(d, &built_ring(tile));
+        }
         for (tile, _) in &near {
             if let Some(own) = self.closeups.get_mut(tile) {
                 own.rise(self.drawn, self.settling.moves(*tile));
@@ -407,6 +426,7 @@ impl Board {
             walls,
             clock: old.map_or(self.drawn, |old| old.clock),
             stale: false,
+            seen: true,
         })
     }
 }
@@ -566,9 +586,7 @@ mod tests {
             for piece in fill::small(&fine).unwrap() {
                 assert!(fine.models.contains_key(&piece.model), "{}", piece.model);
             }
-            // The six sides are one mesh, whose indices are 16 bits wide.
-            let side = |name: &str| fine.models[name].levels[0].corners.len();
-            assert!(6 * side("wall").max(side("gate")) < 1 << 16);
+            assert_eq!(check(&fine, Some(&lots)), Ok(()));
         }
     }
 
@@ -583,6 +601,15 @@ mod tests {
             let mut pack = read();
             pack.models.remove(name);
             assert_eq!(check(&pack, Some(&lots)), Err(format!("no model {name}")));
+        }
+        for name in ["wall", "gate"] {
+            let mut pack = read();
+            let corners = &mut pack.models.get_mut(name).unwrap().levels[0].corners;
+            *corners = 0..(1 << 16) / 6;
+            assert_eq!(check(&pack, Some(&lots)), Ok(()));
+            let corners = &mut pack.models.get_mut(name).unwrap().levels[0].corners;
+            *corners = 0..(1 << 16) / 6 + 1;
+            assert!(check(&pack, Some(&lots)).is_err(), "{name}");
         }
         let mut pack = read();
         pack.grows_from = None;
@@ -624,6 +651,7 @@ mod tests {
             walls: (1, 0),
             clock: 5.,
             stale: false,
+            seen: true,
         };
         let frames = |rate: f32| {
             let mut own = late();
@@ -683,6 +711,17 @@ mod tests {
         };
         let towns = [(100, 2), (102, 0), (104, 2), (149, 2), (198, 2), (200, 0)];
         let aim = geom::center(102 % 48, 102 / 48);
+        let to_the_end = |board: &mut Board| {
+            let mut frames = vec![];
+            while frames.is_empty() || board.more_to_come {
+                board.drawn += 1. / 60.;
+                board.close_up(d);
+                let there: Vec<u32> = board.closeups.keys().copied().collect();
+                frames.push((board.close_work, there));
+                assert!(frames.len() < 99, "it never ends: {frames:?}");
+            }
+            frames
+        };
         let [spread, whole] = [true, false].map(|spread| {
             let mut board = grass(d, q, None, &towns);
             board.spread = spread;
@@ -691,19 +730,10 @@ mod tests {
             board.prepare(d, q);
             install(&mut board, d, q, PACKS[1]);
             board.prepare(d, q);
-            let mut frames = vec![];
-            while frames.is_empty() || board.more_to_come {
-                board.drawn = 1. + frames.len() as f32 / 60.;
-                board.close_up(d);
-                frames.push((
-                    board.close_work,
-                    board.closeups.keys().copied().collect::<Vec<_>>(),
-                ));
-                assert!(frames.len() < 99, "it never ends: {frames:?}");
-            }
+            let frames = to_the_end(&mut board);
             (board, frames)
         });
-        let (board, frames) = spread;
+        let (mut board, frames) = spread;
         let side = |name| {
             let own = &board.models.find(PACKS[1]).unwrap().1.pack.models[name];
             own.levels[0].corners.len()
@@ -711,12 +741,16 @@ mod tests {
         let side = side("wall").max(side("gate"));
         eprintln!("{} frames, up to {side} corners a step", frames.len());
         assert_eq!(frames[0].0, Work::default(), "with the pack itself");
-        for (did, _) in &frames {
-            let one = [did.towns > 0, did.corners > 0, did.sent > 0];
-            assert!(one.iter().filter(|v| **v).count() < 2, "{did:?}");
-            assert!(did.towns < 2 && did.corners <= side, "{did:?}");
-            assert!(did.sent <= 6 * side, "{did:?}");
-        }
+        let small_steps = |frames: &[(Work, Vec<u32>)]| {
+            for (did, _) in frames {
+                let one = [did.towns > 0, did.corners > 0, did.sent > 0];
+                assert!(one.iter().filter(|v| **v).count() < 2, "{did:?}");
+                assert!(did.towns < 2 && did.corners <= side, "{did:?}");
+                assert!(did.sent <= 6 * side, "{did:?}");
+            }
+            assert_eq!(frames.iter().map(|f| f.0.towns).sum::<usize>(), towns.len());
+        };
+        small_steps(&frames);
         let first = frames.iter().find(|f| !f.1.is_empty()).unwrap();
         assert_eq!(first.1, [102], "the nearest comes first");
         // In the end all is there, the same as if it had come at once.
@@ -738,6 +772,19 @@ mod tests {
             assert_eq!(ring[0], ring[1]);
             assert_eq!(ring[0].is_some(), walls > 0, "{tile}");
         }
+        // Towns that change in view are laid out at once. Those that change while they are away come bit by bit again.
+        let change = |board: &mut Board| board.closeups.values_mut().for_each(|c| c.stale = true);
+        change(&mut board);
+        let frames = to_the_end(&mut board);
+        assert_eq!((frames.len(), frames[0].0.towns), (1, towns.len()));
+        board.set_view(aim, 1.25, 50., 0., [1440., 900.]).unwrap();
+        assert_eq!(to_the_end(&mut board)[0].0, Work::default());
+        change(&mut board);
+        board.set_view(aim, 1.7, 50., 0., [1440., 900.]).unwrap();
+        let frames = to_the_end(&mut board);
+        small_steps(&frames);
+        assert_eq!(frames.last().unwrap().1.len(), towns.len());
+        assert!(board.closeups.values().all(|c| !c.stale));
     }
 
     /// A large town reaches into the next hexes. When a road there takes a new bend, what fills the town's gaps gets off it, and

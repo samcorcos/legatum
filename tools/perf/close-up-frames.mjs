@@ -145,8 +145,9 @@ const run=(page,scene,seconds,hex,seen)=>page.evaluate(async({scene,seconds,home
   const f0=m.perf.frames, began=performance.now();
   await go(seconds); window.watch=false;
   await new Promise(f=>setTimeout(f,300));
-  // The first picture counts from the start of the movement.
-  const between=log=>{const all=[]; let shown=0; for(const [,t,,drew] of log) if(drew){all.push(t-shown); shown=t} return all}, drawn=between(log), over=ms=>drawn.filter(s=>s>ms).length;
+  // The first picture counts from the start of the movement, and a last one that did not come counts until the end.
+  const between=log=>{const all=[]; let shown=0; for(const [,t,,drew] of log) if(drew){all.push(t-shown); shown=t}
+    const end=log.at(-1)[1]; if(end>shown) all.push(end-shown); return all}, drawn=between(log), over=ms=>drawn.filter(s=>s>ms).length;
   const n=m.perf.frames-f0, at=(a,p)=>{a=[...a].sort((x,y)=>x-y); return +(a[Math.floor((a.length-1)*p)]??NaN).toFixed(2)}, ps=a=>[.5,.95,.99].map(p=>at(a,p));
   const slow=new Set(log.filter(r=>r[2]>12).flatMap(r=>[r[0]-1,r[0],r[0]+1])), passes=window.passLog.map(p=>p[0]%10&&!slow.has(p[0])?p.slice(0,4):p);
   const fetched=performance.getEntriesByType('resource').filter(e=>e.name.includes('-close/')&&e.startTime>=began).map(e=>[e.name.split('/').slice(-2).join('/').split('?')[0],+(e.startTime-began).toFixed(0),+(e.responseEnd-began).toFixed(0)]);
