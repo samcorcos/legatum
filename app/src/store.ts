@@ -43,7 +43,7 @@ import { useMapDisplay } from './platform/mapDisplay';
 import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './unitAnim';
 import { isBarbarian } from './barbarians';
 import { warmAirArt } from './unitArt';
-import { buildMomentPlan, movesEnd, type MomentPlan } from './map/momentFx';
+import { buildMomentPlan, fightsEnd, movesEnd, type MomentPlan } from './map/momentFx';
 import { playedBoard, type PlayedBoard } from './map/playedBoard';
 import { occupationSelectionNotice } from './ui/forecastWarnings';
 import { buildTracks } from './vp';
@@ -161,7 +161,7 @@ interface MoveAnim {
   paths: Map<number, Hex[]>;
   /** The turn's fighting, played back on the map when combat animations are on (`map/combatFx.ts`). */
   plan?: CombatPlan | null;
-  /** The turn's payoff moments (founding, building, borders, captures), after the moves (`map/momentFx.ts`). */
+  /** The turn's payoff moments (founding, building, borders, captures), after the moves and fights (`map/momentFx.ts`). */
   moments?: MomentPlan | null;
   /** The map's board as far as the turn has played (`map/playedBoard.ts`). */
   board?: PlayedBoard | null;
@@ -1671,8 +1671,9 @@ export const useGame = create<State>((set, get) => {
     const plan = buildCombatPlan(seatEvents, prev[seat] ?? null, seatView, { queue: !readOnly, pace });
     for (const b of plan?.queue?.beats ?? []) b.label = fightLabel(b.events, seatView.me, prev[seat] ?? null, seatView);
     const { duration: glide, stepMs } = paths.size ? plainMoves(steps, pace) : { duration: 0 };
-    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan ? (h) => captureTime(plan, h) : undefined);
-    const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, movesEnd(plan, glide), plan, moments);
+    const moved = movesEnd(plan, glide);
+    const moments = readOnly ? null : buildMomentPlan(seatEvents, prev[seat] ?? null, seatView, moved, plan ? (h) => captureTime(plan, h) : undefined, fightsEnd(plan, moved));
+    const board = playedBoard(seatEvents, prev[seat] ?? null, seatView, moved, plan, moments);
     const eliminationTurns = { ...turnsOut };
     const eliminationRanks = { ...ranksOut };
     next.forEach((v, i) => {

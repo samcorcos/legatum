@@ -679,7 +679,7 @@ export interface FxQueue {
 export const lossLabelAt = (d: FxDeath) => d.t + (d.atContact ? LOSS_DELAY_MS : 0) - (d.late ?? 0);
 
 /** When an engagement's outcome has been shown: its last blow, fall or capture. */
-function decisiveMs(p: CombatPlan): number {
+export function decisiveMs(p: CombatPlan): number {
   return Math.max(0, ...p.shots.map((s) => s.launch + s.flight + 400), ...p.clashes.map((c) => c.t + 500), ...p.deaths.map((d) => lossLabelAt(d) + DEATH_MS),
     ...p.captures.map((c) => c.t + CAPTURE_MS / 2), ...p.loots.map((l) => l.t + LOOT_MS / 2), ...p.intercepts.map((x) => x.tOut + 400));
 }

@@ -1,6 +1,6 @@
 // The map while a turn plays back, in 2D and in 3D: the board as far as the turn has been played. A town, its walls and its people,
 // a field, a road, a camp or a ruin stays as this seat last saw it until its own event has been on screen (the breach,
-// the capture, the unit's arrival, the production after the moves). Drawn from the new view alone, a siege would show
+// the capture, the unit's arrival, the production after the fights). Drawn from the new view alone, a siege would show
 // how it ends before the first shot.
 //
 // Everything here comes from the seat's own two views and events. Sight is always the new view's: what is in the dark
@@ -10,7 +10,7 @@ import type { CityView, Event, Hex, PlayerView, TileView, UnitView } from '../ty
 import { burntBy } from './cityOrigin';
 import { captureTime, DEATH_MS, type CombatPlan } from './combatFx';
 import { HEX_SIZE } from './grid';
-import { ECON_MS, fallOf, FLIP_MS, hexOf, ROAD_MS, tileCities, type Fall, type MomentPlan } from './momentFx';
+import { buildMomentPlan, ECON_MS, fallOf, fightsEnd, FLIP_MS, hexOf, ROAD_MS, tileCities, type Fall, type MomentPlan } from './momentFx';
 
 export interface PlayedBoard {
   /** The seat's view before the turn, and the one the playback ends on. */
@@ -34,7 +34,7 @@ const wallsOf = (c: CityView) => Object.fromEntries(WALLS.map((k) => [k, c[k]]))
 
 export function playedBoard(events: readonly Event[], before: PlayerView | null, after: PlayerView, start: number, plan: CombatPlan | null, moments: MomentPlan | null): PlayedBoard | null {
   if (!before || before.me !== after.me || before.width !== after.width || before.height !== after.height) return null;
-  const W = after.width, H = after.height, econ = start + ECON_MS;
+  const W = after.width, H = after.height, quiet = fightsEnd(plan, start), econ = quiet + ECON_MS;
   const index = (h: Hex) => tileIndex(h, W, H);
   const find = <K extends Event['type']>(type: K, is: (e: Extract<Event, { type: K }>) => boolean) =>
     events.find((e): e is Extract<Event, { type: K }> => e.type === type && is(e as Extract<Event, { type: K }>));
@@ -44,7 +44,7 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
     const step = unit === null ? undefined : plan?.moves.get(unit)?.find((s) => near(s.to, hex));
     return step?.t1 ?? Math.max(start, ...(plan?.deaths ?? []).filter((d) => hexEq(d.unit.pos, hex)).map((d) => d.t + DEATH_MS));
   };
-  const foundAt = (e: { city: number }) => moments?.founds.find((f) => f.city === e.city)?.t ?? start;
+  const foundAt = (e: { city: number }) => moments?.founds.find((f) => f.city === e.city)?.t ?? quiet;
 
   /** What the fight does to a town, until its `end`: it burns further as the blows land, and its walls are breached. */
   const fought = (c: CityView, is: CityView, end = Infinity): Track<CityView> => {
@@ -91,11 +91,11 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
       falls.push({ city: c.id, at: c.pos, from: was.owner, to: c.owner, t });
     } else {
       // The turn's production comes after the last blow on the town.
-      const quiet = Math.max(econ, breach ?? econ, hp?.at(-1)?.t ?? econ, wallHp?.at(-1)?.t ?? econ);
-      const work = Math.max(quiet, moments?.builds.find((b) => b.city === c.id && !b.walls)?.t ?? quiet);
+      const calm = Math.max(econ, breach ?? econ, hp?.at(-1)?.t ?? econ, wallHp?.at(-1)?.t ?? econ);
+      const work = Math.max(calm, moments?.builds.find((b) => b.city === c.id && !b.walls)?.t ?? calm);
       const later = [
-        { t: Math.max(quiet, moments?.grows.find((g) => g.city === c.id && g.fromEra === undefined)?.t ?? quiet), set: { population: c.population } as Partial<CityView> },
-        { t: Math.max(quiet, moments?.walls.find((x) => x.city === c.id)?.t ?? quiet), set: wallsOf(c) },
+        { t: Math.max(calm, moments?.grows.find((g) => g.city === c.id && g.fromEra === undefined)?.t ?? calm), set: { population: c.population } as Partial<CityView> },
+        { t: Math.max(calm, moments?.walls.find((x) => x.city === c.id)?.t ?? calm), set: wallsOf(c) },
       ].sort((a, b) => a.t - b.t);
       const { population: _, ...rest } = c;
       for (const k of WALLS) delete rest[k];
@@ -209,14 +209,7 @@ export function playedBoard(events: readonly Event[], before: PlayerView | null,
       }
       return view;
     },
-    again: (next) => playedBoard(events, before, after, start, next, moments && retimed(moments, next)) ?? { ...board, total: 0, at: () => after },
+    again: (next) => playedBoard(events, before, after, start, next, moments && buildMomentPlan(events, before, after, start, (h) => captureTime(next, h), fightsEnd(next, start))) ?? { ...board, total: 0, at: () => after },
   };
   return board;
-}
-
-/** The captures, and the land that goes with them, moved to when the plan now takes each town. */
-function retimed(moments: MomentPlan, plan: CombatPlan): MomentPlan {
-  const flips = moments.flips.map((f) => ({ ...f, t: captureTime(plan, f.at) ?? f.t }));
-  const tiles = moments.tiles.map((x) => x.after === undefined ? x : { ...x, t: (captureTime(plan, x.origin) ?? x.t - x.after) + x.after });
-  return { ...moments, flips, tiles };
 }

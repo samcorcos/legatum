@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCombatPlan, skipQueue, type CombatPlan } from './combatFx';
 import { cityRow } from './cityOrigin';
 import { improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
-import { buildMomentPlan, movesEnd } from './momentFx';
+import { buildMomentPlan, fightsEnd, movesEnd } from './momentFx';
 import { playedBoard } from './playedBoard';
 import { leaks } from '../test/surfaceAudit';
 import { hexToPixel, tileIndex } from '../hex';
@@ -21,7 +21,7 @@ const view = ({ town = {}, tiles = [], units = [], camps = [], era = 2 }: Change
     cities: town ? [{ id: 4, owner: 2, pos: TOWN, name: 'Bern', population: 5, hp: 100, max_hp: 100, walls: true, walls_level: 1, walls_hp: 40, visible: true, ...town }] : [],
   } as unknown as PlayerView;
 };
-const fight = (more: Partial<CombatPlan>) => ({ volley: 1000, moves: new Map(), deaths: [], captures: [], breaches: [], hp: new Map(), ...more }) as unknown as CombatPlan;
+const fight = (more: Partial<CombatPlan>) => ({ volley: 1000, moves: new Map(), shots: [], clashes: [], loots: [], intercepts: [], deaths: [], captures: [], breaches: [], hp: new Map(), ...more }) as unknown as CombatPlan;
 const spot = (h: Hex) => hexToPixel(h, HEX_SIZE);
 const town = (v: PlayerView) => v.cities.find((c) => c.id === 4);
 
@@ -83,6 +83,23 @@ describe('the board as far as the turn has played', () => {
     const early = board.at(1400);
     expect([town(early)!.population, town(early)!.walls, early.players[0]!.era, improvementPacket(early), early.tiles[at(FIELD)]!.road]).toEqual([5, false, 2, [], undefined]);
     expect(improvementPacket(board.at(board.total))).toHaveLength(1);
+  });
+
+  it('holds a field, a road and a new town until the last fight is over, and sooner once the fights are skipped (#4467)', () => {
+    const settler = { id: 9, owner: 0, kind: 'Settler', pos: TOWN }, farm = { improvement: { kind: 'Farm' }, road: 65 };
+    const before = view({ town: null, units: [settler] }), after = view({ town: { owner: 0 }, tiles: [[FAR, farm]] });
+    const events = [{ type: 'CityFounded', city: 4, owner: 0, name: 'Bern', at: TOWN }] as Event[];
+    const until = (t: number) => fight({ clashes: [{ t }] as CombatPlan['clashes'] });
+    const shown = (v: PlayerView) => [v.cities.length, improvementPacket(v).length, v.tiles[at(FAR)]!.road ?? 0, v.units.length];
+    // An observer's playback has no moments.
+    for (const watched of [false, true]) {
+      const plan = until(6000), board = playedBoard(events, before, after, 1000, plan, watched ? null : buildMomentPlan(events, before, after, 1000, undefined, fightsEnd(plan, 1000)))!;
+      expect(shown(board.at(6400))).toEqual([0, 0, 0, 1]);
+      expect(board.at(board.total)).toBe(after);
+      const skipped = board.again(until(2000));
+      expect(shown(skipped.at(2400))).toEqual([0, 0, 0, 1]);
+      expect(skipped.total).toBeCloseTo(board.total - 4000);
+    }
   });
 
   it.each([true, false])('keeps a wonder\'s works until it is finished, with its town in sight: %s', (visible) => {
