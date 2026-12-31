@@ -112,6 +112,8 @@ def pack(out_dir, models, paint, lossy=None, poses=None, round_=None, beside=Non
             'high': round(float(every[:, 2].max()), 3),
             'levels': rows,
         }
+    if poses is not None and not round_:
+        include_rest(listed, files['mesh.v'], files['skin.v'], poses[0])
     out.mkdir(parents=True, exist_ok=True)
     for file, data in files.items():
         (out / file).write_bytes(data)
