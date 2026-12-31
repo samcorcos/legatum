@@ -2426,10 +2426,10 @@ fn a_unit_stands_in_a_ring_of_its_owners_colour() {
     }
 }
 
-/// Only the land shows through what fades, never a part that the nearer parts hide: one who lies behind another, as far gone as he
-/// is, adds nothing where the nearer one covers him.
+/// Only the land shows through what fades, never a part that the nearer parts hide. Parts of one figure all look alike, so this
+/// puts a second one of its kind on the same spot, turned another way: he adds nothing where the first covers him.
 #[test]
-fn what_fades_still_hides_what_is_behind_it() {
+fn what_fades_still_hides_its_own_parts() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
@@ -2440,8 +2440,8 @@ fn what_fades_still_hides_what_is_behind_it() {
         let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
         let mut board = small_board(&gpu, &land.to_string(), shore);
         board.without_contact_shade();
-        let unit = |id, kind| serde_json::json!({"id": id, "kind": kind, "color": TEAL});
-        let units = serde_json::json!([0, [unit(1, kind), unit(2, "Spearman")]]);
+        let unit = |id| serde_json::json!({"id": id, "kind": kind, "color": TEAL});
+        let units = serde_json::json!([0, [unit(1), unit(2)]]);
         board.update_units(&units.to_string()).unwrap();
         gpu.packs(&mut board);
         let home = SIZE[0] * 4 + 5;
@@ -2449,20 +2449,20 @@ fn what_fades_still_hides_what_is_behind_it() {
         board
             .set_view([x, y - 14.], 2.4, 50., 0., [160., 120.])
             .unwrap();
-        // The second lies a little farther from the eye. Both have fallen, so that no ring is left round them.
+        // Both have fallen, so that no ring is left round them. The one behind is drawn first, when nothing covers him yet.
         let mut draw = |who: &[f32], gone: f32| {
             let rows: Vec<f32> = (who.iter())
                 .flat_map(|&k| {
-                    let (home, y) = (home as f32, y - 7. * k);
+                    let (home, turn) = (home as f32, 1.2 * k);
                     [
-                        k, home, x, y, 0., 1., 4., 1., 0., 0., gone, x, y, x, y, 0., 0.,
+                        k, home, x, y, turn, 1., 4., 1., 0., 0., gone, x, y, x, y, 0., 0.,
                     ]
                 })
                 .collect();
             assert_eq!(board.pose_units(&rows).len(), who.len());
             gpu.picture_at(&mut board, [320, 240], 0.)
         };
-        let [none, rear, near, both] = [&[][..], &[1.], &[0.], &[0., 1.]].map(|who| draw(who, 0.));
+        let [none, rear, near, both] = [&[][..], &[1.], &[0.], &[1., 0.]].map(|who| draw(who, 0.));
         let apart = |a: &image::RgbaImage, b: &image::RgbaImage, x, y| {
             let [a, b] = [a, b].map(|shot| shot.get_pixel(x, y).0);
             (0..3).map(|i| a[i].abs_diff(b[i])).max().unwrap()
@@ -2474,7 +2474,7 @@ fn what_fades_still_hides_what_is_behind_it() {
             .filter(|&(x, y)| apart(&near, &both, x, y) == 0)
             .collect();
         let leaks = [0.5, 0.7, 0.9].map(|gone| {
-            let [near, both] = [&[0.][..], &[0., 1.]].map(|who| draw(who, gone));
+            let [near, both] = [&[0.][..], &[1., 0.]].map(|who| draw(who, gone));
             let through = |&&(x, y): &&(u32, u32)| apart(&near, &both, x, y) > 4;
             hidden.iter().filter(through).count()
         });
@@ -2482,7 +2482,8 @@ fn what_fades_still_hides_what_is_behind_it() {
             "drew a {kind} over another: {} places hidden, seen through it in {leaks:?} at half, 0.7 and 0.9 gone",
             hidden.len()
         );
-        if hidden.len() < 200 || leaks.iter().any(|&n| n > 20) {
+        // A few at the edges are only partly covered.
+        if hidden.len() < 200 || leaks.iter().any(|&n| n > hidden.len() / 200) {
             wrong.push(kind);
         }
     }
