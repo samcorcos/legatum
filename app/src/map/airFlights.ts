@@ -139,6 +139,10 @@ export function seenIn(plan: CombatPlan, view: PlayerView, looks: ReadonlyMap<nu
   const f = flyerOf(plan, of, role), spot = f ? f.at(t) : null;
   return { solid: !!f && !!looks?.get(f.id)?.solid, share: f && spot ? sighted(view, f, spot).share : 0, spot };
 }
+/** Whether this seat sees an aircraft of an encounter at `t`. */
+export const planeSeen = (plan: CombatPlan, view: PlayerView, of: FxShot | FxIntercept, role: AirRole, t: number): boolean => seenIn(plan, view, undefined, of, role, t).share > 0;
+/** Whether this seat sees who lets a shot go, on either map. */
+export const launchSeen = (plan: CombatPlan, view: PlayerView, s: FxShot): boolean => s.kind === 'bombs' ? planeSeen(plan, view, s, 'striker', s.launch) : !s.unseen;
 /** Where the middle of an aircraft is on the screen. Its height is over the sea, whatever land it crosses. */
 export const middleOf = (cam: Camera, w: number, h: number, spot: AirSpot): Pt => cam.table!.board.at(cam, w, h, spot.x, spot.y, spot.height + HELD);
 

@@ -1,8 +1,10 @@
 // Which sounds a battle makes, and when: read off the same plan the map animates (map/combatFx.ts),
 // so a volley is heard as it leaves the bow and a clash as the lines meet. Only weapons we have a
-// recording for make a sound (docs/design/sound-sources.md). Pure, so it is tested without audio.
+// recording for make a sound (docs/design/sound-sources.md). A shot from out of sight is heard only as it lands: its
+// launch would tell what stands in the fog. Pure, so it is tested without audio.
 import { INTERCEPT_BURSTS, INTERCEPT_FALL_MS, FIGHTER_CLIMB_MS, type CombatPlan } from '../map/combatFx';
-import type { UnitKind } from '../types';
+import { launchSeen, planeSeen } from '../map/airFlights';
+import type { PlayerView, UnitKind } from '../types';
 import type { BattleCue, BattleSound } from './sound';
 
 /** A turn with twenty fights is a wall of noise: a few sounds of each kind carry it. */
@@ -30,33 +32,35 @@ const MACHINES = new Set<UnitKind>(['Tank', 'EarlyTank', 'MainBattleTank', 'Auto
   'CombatDrone', 'Biplane', 'Fighter', 'Bomber', 'JetFighter', 'JetBomber', 'StealthFighter', 'StealthBomber']);
 const OLD_WORLD = new Set<UnitKind>(['Scout', 'Spearman', 'Archer', 'Pikeman', 'Crossbowman', 'Horseman', 'Knight', 'Phalangite', 'CompositeArcher', 'Cataphract']);
 
-export function battleSoundCues(plan: CombatPlan | null | undefined): BattleCue[] {
-  if (!plan) return [];
+/** The sounds of a plan for the seat whose `view` (after the turn) it was built from. */
+export function battleSoundCues(plan: CombatPlan | null | undefined, view: PlayerView | null | undefined): BattleCue[] {
+  if (!plan || !view) return [];
   const all: BattleCue[] = [];
   const add = (t: number, sound: BattleSound, seed: number) => all.push({ t: Math.max(0, Math.round(t)), sound, seed });
   for (const s of plan.shots) {
+    const loosed = (t: number, sound: BattleSound) => { if (launchSeen(plan, view, s)) add(t, sound, s.seed); };
     if (s.kind === 'arrows' || s.kind === 'bolts') {
-      add(s.launch, 'bow', s.seed);
+      loosed(s.launch, 'bow');
       if (s.hit) add(s.launch + s.flight, 'arrowHit', s.seed);
     } else if (s.kind === 'stone') {
-      add(s.launch, 'siegeLaunch', s.seed);
+      loosed(s.launch, 'siegeLaunch');
       add(s.launch + s.flight, 'siegeHit', s.seed);
-    } else if (s.kind === 'shot') add(s.launch, 'musket', s.seed);
+    } else if (s.kind === 'shot') loosed(s.launch, 'musket');
     else if (s.kind === 'drone') {
-      add(s.launch, 'drone', s.seed);
+      loosed(s.launch, 'drone');
       add(s.launch + s.flight, 'explosion', s.seed);
     } else if (s.kind === 'ball') {
-      add(s.launch, 'cannon', s.seed);
+      loosed(s.launch, 'cannon');
       if (s.fieldCannon && s.hit) add(s.launch + s.flight, 'siegeHit', s.seed);
     } else if (s.kind === 'shell') {
-      add(s.launch, 'shellFire', s.seed);
+      loosed(s.launch, 'shellFire');
       add(s.launch + s.flight, 'explosion', s.seed);
     } else if (s.kind === 'rocket') {
-      add(s.launch, 'rocketLaunch', s.seed);
+      loosed(s.launch, 'rocketLaunch');
       add(s.launch + s.flight, 'explosion', s.seed);
     } else if (s.kind === 'bombs') {
       // An aircraft is heard on its way in, a propeller one and a jet each by its own recording; the bombs when they land.
-      add(s.launch - AIRCRAFT_LEAD_MS, s.craft && JETS.has(s.craft) ? 'jet' : 'aircraft', s.seed);
+      loosed(s.launch - AIRCRAFT_LEAD_MS, s.craft && JETS.has(s.craft) ? 'jet' : 'aircraft');
       add(s.launch + s.flight, 'explosion', s.seed);
     }
   }
@@ -64,8 +68,8 @@ export function battleSoundCues(plan: CombatPlan | null | undefined): BattleCue[
   // climbs to meet it (or the Air Defence's guns), bursts of machine-gun fire, and a blast where a shot-down one lands.
   for (const x of plan.intercepts ?? []) {
     const engine = (craft: string) => (JETS.has(craft) ? 'jet' : 'aircraft');
-    add(x.t0, engine(x.striker), x.seed);
-    if (x.fighter) add(x.tMeet - FIGHTER_CLIMB_MS, engine(x.fighter), x.seed + 1);
+    if (planeSeen(plan, view, x, 'striker', x.tMeet)) add(x.t0, engine(x.striker), x.seed);
+    if (x.fighter) { if (planeSeen(plan, view, x, 'fighter', x.tMeet)) add(x.tMeet - FIGHTER_CLIMB_MS, engine(x.fighter), x.seed + 1); }
     else add(x.tMeet - 120, 'shellFire', x.seed + 1);
     INTERCEPT_BURSTS.forEach((b, i) => add(x.tMeet + b, 'airGuns', x.seed + i));
     if (x.strikerDown || x.fighterDown) add(x.tOut + INTERCEPT_FALL_MS, 'explosion', x.seed);

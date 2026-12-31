@@ -15,7 +15,7 @@ import type { Event, Hex, PlayerView } from '../types';
 const view = (over: Partial<{ air: boolean; hasAirDefence: boolean }> = {}) => ({
   me: 0, team: 0, width: 40, height: 30,
   players: [{ id: 0, team: 0, era: 7 }, { id: 2, team: 1, era: 7 }],
-  units: [],
+  units: [], tiles: Array.from({ length: 40 * 30 }, () => ({ explored: true, visible: true, terrain: 'Grassland' })),
   cities: [{ id: 1, owner: 0, pos: { q: 3, r: 3 }, hp: 200, max_hp: 200, name: 'Bern' }, { id: 2, owner: 2, pos: { q: 9, r: 3 }, hp: 200, max_hp: 200, name: 'Khanbaliq', has_air_defence: !!over.hasAirDefence }],
   aircraft: over.air === false ? [] : [{ id: 40, owner: 0, kind: 'JetBomber', city: 1, hp: 100 }],
 }) as unknown as PlayerView;
@@ -119,10 +119,10 @@ describe('an air strike met in the air', () => {
 
   it('sounds engines, machine guns and a blast, never a sword clash or a soldier’s fall', () => {
     const plan = buildCombatPlan([intercept(), destroyed(40, 0, 'JetBomber', { q: 3, r: 3 })], view(), view({ air: false }))!;
-    const sounds = battleSoundCues(plan).map((c) => c.sound);
+    const sounds = battleSoundCues(plan, view()).map((c) => c.sound);
     expect(sounds).toEqual(['jet', 'aircraft', 'airGuns', 'airGuns', 'airGuns', 'explosion']);
     const x: FxIntercept = { ...plan.intercepts[0], fighter: null };
-    expect(battleSoundCues({ ...plan, intercepts: [x] }).map((c) => c.sound)).toContain('shellFire');
+    expect(battleSoundCues({ ...plan, intercepts: [x] }, view()).map((c) => c.sound)).toContain('shellFire');
   });
 
   it('marks the map where they met, not the bases: "Shot down" for the bomber, "Intercepted" when it survived', () => {
