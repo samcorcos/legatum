@@ -120,6 +120,7 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
             | Order::SetReserve { .. }
+            | Order::SetSellAbove { .. }
             | Order::PursueMission { .. }
     ) || crate::provinces::is_province_order(order)
 }
@@ -386,6 +387,9 @@ fn check_order(
                 return Err("Your buildings can't leave that amount.".into());
             }
         }
+        Order::SetSellAbove { .. } => {
+            crate::market::check_order(state, player, order, &mut BTreeSet::new())?;
+        }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {
             return Err(format!(
                 "{} is already researched",
@@ -621,6 +625,13 @@ fn apply_order(
             } else {
                 reserve.insert(kind, keep);
             }
+        }
+        Order::SetSellAbove { kind, above } => {
+            let rules = &mut state.player_mut(player).sell_above;
+            match above {
+                Some(above) => rules.insert(kind, above),
+                None => rules.remove(&kind),
+            };
         }
         _ => {}
     }
@@ -1148,7 +1159,6 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 camp: None,
                 ordered: true,
                 occupied,
-                bombed: false,
             });
         } else {
             shrink_territory(state, city, events);
@@ -1406,6 +1416,7 @@ pub(crate) fn found_city_at(
         other.tiles_claimed = (other.tiles_claimed - 1).max(0);
     }
     for h in pos.within(1) {
+        crate::diplomacy::grow_over(state, h, owner);
         if let Some(t) = state.map.get_mut(h)
             && (h == pos || t.owner.is_none())
         {
@@ -2656,6 +2667,7 @@ pub(crate) fn claim_code_of_laws_tile(state: &mut GameState, id: CityId, events:
         return;
     };
     let owner = city.owner;
+    crate::diplomacy::grow_over(state, tile, owner);
     let t = state.map.get_mut(tile).expect("on map");
     t.owner = Some(owner);
     t.city = Some(id);
@@ -2791,6 +2803,7 @@ pub fn buy_tile_check_among<R: crate::economy::Reason>(
 /// a growth claim in `grown_tiles`; a bought tile is never one.
 fn claim_tile(state: &mut GameState, id: CityId, tile: Hex) {
     let owner = state.cities[&id].owner;
+    crate::diplomacy::grow_over(state, tile, owner);
     crate::landmarks::attach_city(state, tile, id);
     let c = state.cities.get_mut(&id).expect("city exists");
     c.tiles_claimed += 1;

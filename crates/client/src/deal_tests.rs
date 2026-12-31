@@ -136,7 +136,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
     let empty = deal_verdict(&v, TeamId(1), TreatyKind::Trade, 0, 0, false, &q(0)).unwrap();
     assert_eq!(
         empty.text,
-        "Add Gold, Food or a strategic resource to see their price."
+        "Add Gold, Food or a material to see their price."
     );
     let more = deal_verdict(&v, TeamId(1), TreatyKind::OpenBorders, 0, 0, false, &q(20)).unwrap();
     assert_eq!(
@@ -191,7 +191,7 @@ fn the_table_offers_trade_at_peace_and_the_verdict_reads_the_price() {
         resources: Vec::new(),
     };
     let terms = [ResourceTerm {
-        resource: legatum_core::resources::Resource::Iron,
+        resource: legatum_core::SupplyKind::Iron,
         amount: 0,
     }];
     assert_eq!(
@@ -264,7 +264,27 @@ fn joining_offers_an_alliance_to_its_enemies_and_joins_the_pact() {
     );
     assert_eq!(
         pact_line(&v, v.diplomacy.pact.as_ref().unwrap()).unwrap(),
-        "Coalition: the Celts. Army points near them: 100\u{a0}of\u{a0}300. Army points only count with two members."
+        "Coalition: the Celts. Pledged army points near them: 100\u{a0}of\u{a0}300. Army points only count with two members."
+    );
+    // Launched: your own next turn follows what holds you back, and nobody else's is promised.
+    let launched = PactView {
+        members: vec![TeamId(2), v.team],
+        launched: Some(v.turn),
+        ..v.diplomacy.pact.clone().unwrap()
+    };
+    assert_eq!(
+        pact_line(&v, &launched).unwrap(),
+        "The coalition is at War with them: the Celts. You declare War this turn."
+    );
+    let mut held = v.clone();
+    for a in &mut held.diplomacy.actions {
+        if matches!(a.order, Order::DeclareWar { against, .. } if against == TeamId(1)) {
+            a.blocked_reason = Some("You have units in their territory".into());
+        }
+    }
+    assert_eq!(
+        pact_line(&held, &launched).unwrap(),
+        "The coalition is at War with them: the Celts. You can't declare War on them yet."
     );
     // Two members not met are counted once, after the viewer.
     let mut strangers = v.clone();

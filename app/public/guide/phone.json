@@ -162,7 +162,7 @@
     },
     {
      "k": "p",
-     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **strategic resources**. Once either side occupies a city in a War, Peace only decides who keeps the cities. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
+     "t": "**Deals.** Peace, Alliance, Open Borders and **Trade** deals can include Gold now, **Gold a turn for 30 turns**, **Food a turn for 30 turns**, and **resources and goods**. Once either side occupies a city in a War, Peace only decides who keeps the cities. You can sell surplus Food from cities connected to the buyer. You cannot resell imports. A smaller harvest can reduce deliveries even while the buyer keeps paying. You can sell Iron, Niter, Coal, Oil or Silicon once both sides have revealed it, and Steel, Munitions, Machines or Microchips once both sides know the technology for it. The deal table and Quick deals show the world market’s price for the same amount. You can’t sell what a build in progress has set aside or another open offer of yours promises. Resources and lump Gold move once, when the deal is signed. You can only offer Gold a turn up to what you earn each turn. Deals end if the partners go to War with each other or either empire falls. Declaring War on a partner you owe Gold a turn counts as a betrayal. If either side cannot meet the terms when the deal starts, nothing is signed."
     },
     {
      "k": "p",
@@ -170,7 +170,7 @@
     },
     {
      "k": "p",
-     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or strategic resources. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a strategic resource and enter how much you want to trade. Food is the amount each turn for 30 turns. A strategic resource arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
+     "t": "**Make a deal** opens the deal table. Pick a treaty, or none for a Trade. Under each side is what it can put in: Gold, Gold a turn, Food a turn or resources and goods. Click one to add it, and its × to take it out. Change anything in an offer they made you, and it becomes a counter-offer. The table says at once whether an AI rival would accept now. An AI rival normally has 3 turns to answer. It answers from what it holds on the turn it answers, so battles and spending in between can change its answer. When it wants more, **What would it take?** fills in its lowest price. **Quick deals** in Diplomacy shows available prices for Open Borders, Peace and an Alliance. Click a price to open that deal. On **Sell** or **Buy**, choose Food or a resource and enter how much you want to trade. Food is the amount each turn for 30 turns. Anything else arrives once. Compare offers in Lump Gold or Gold a turn, then click **Propose** or **Customize**. A price can change by next turn, because wars, stockpiles and treasuries change."
     },
     {
      "k": "p",
@@ -194,6 +194,10 @@
     },
     {
      "k": "p",
+     "t": "**Units inside.** You can’t declare War on an empire while you or a teammate have units in its territory. The territory of an ally who would defend it counts too. Move the units out first, or disband them. A guard in a city you freed for an ally must also leave before you can declare War on that ally. The same goes for joining an ally’s War or a coalition’s, and for an Alliance that would start a War. A unit that their borders grew over doesn’t count until it moves."
+    },
+    {
+     "k": "p",
      "t": "Every game starts with the teams you set in the lobby, and no Alliances. To put AI empires on one side, put them on one team. Some games saved earlier have AI empires allied in pairs. Those are ordinary Alliances: they cost upkeep, share no VP and end like any Alliance."
     },
     {
@@ -210,7 +214,7 @@
     },
     {
      "k": "p",
-     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later costs no Gold. Leaving takes effect next turn. For 10 turns from then, starting or choosing to join a war against the ally you left is a betrayal. This includes answering a call to arms or signing an Alliance that puts you into an existing war. A coalition counts if it declares War for your team during those 10 turns. Automatic defence of an existing ally is exempt. The team you left can attack you without this penalty. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who betrayed whom and when."
+     "t": "For its first 10 turns an Alliance is protected: leaving inside that window costs 120 Gold and is a betrayal. The Inca use no Gold, so they can’t leave inside that window. Leaving later costs no Gold. Leaving takes effect next turn. For 10 turns from then, starting or choosing to join a war against the ally you left is a betrayal. This includes answering a call to arms or signing an Alliance that puts you into an existing war. A coalition counts if it declares War for your team during those 10 turns. Automatic defence of an existing ally is exempt. The team you left can attack you without this penalty. Declaring War on an ally is always a betrayal. It takes effect next turn and ends the Alliance. A betrayed team won’t ally with the betrayer for 20 turns, and Diplomacy shows who betrayed whom and when. While the record lasts, other AI empires ask more for an Alliance and won’t lend the betrayer Gold. They ignore it if they haven’t met the betrayed empire, are at War with it, or it is close to winning or the coalition’s target. They also overlook it when the betrayer is helping to stop a leader."
     },
     {
      "k": "p",
@@ -557,6 +561,22 @@
     {
      "k": "p",
      "t": "The top bar shows a chip for each resource: what you can spend now, and what the next turn adds. Click it to see where it comes from. An alert on it means something you chose is waiting for it. If the top bar shows Materials, open it and choose a resource. The Research screen shows which technology reveals your era’s resource."
+    },
+    {
+     "k": "p",
+     "t": "**The world market.** Open Diplomacy, then World market, or click a material’s chip in the top bar and choose Buy or sell. You can trade any material whose technology you know, at any time. You need no road and no Peace. What you buy, and the Gold for what you sell, arrive next turn."
+    },
+    {
+     "k": "p",
+     "t": "Prices move only when someone trades. Buying raises the price, and it doubles for every 60 bought. Selling lowers it, and it halves for every 60 sold. You pay 20% more than the market price, and get 20% less when you sell. There is no highest or lowest price."
+    },
+    {
+     "k": "p",
+     "t": "Everyone’s orders for a material are filled together when the turn ends, all at one average price. You choose the most Gold you’ll pay. If your order costs more than that, on its own or because other empires bought too, you get only what your Gold buys, and the turn report says why. You also get only part if upkeep or your other orders leave you too little Gold for all of it, even when your limit is higher. If you buy several materials, your Gold pays for them in the order the market lists them. “Get all” sets your limit to all the Gold you have free. Buildings, upgrades, gifts and upkeep are paid first."
+    },
+    {
+     "k": "p",
+     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your buildings’ own limit, set in the top bar, is separate. The Inca use no Gold, so they can’t use the world market."
     },
     {
      "k": "p",
@@ -1266,7 +1286,11 @@
     },
     {
      "k": "p",
-     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population. The hit on its last population destroys the city. Nothing is captured or looted, and the hit earns no experience. Its banner shows the population left as small marks in the empty health bar. A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
+     "t": "**Bombardment.** Once a city is at 0 health with nobody inside, each ranged shot or air strike on it kills 1 population, but never its last. To destroy the city, capture it with a melee unit and raze it. Original capitals and cities you founded can’t be razed. The hits earn no experience. Its banner shows the population left as small marks in the empty health bar."
+    },
+    {
+     "k": "p",
+     "t": "A unit inside takes the hits first, so move one in to protect the people. If the Walls bar is empty, an air strike that kills that unit with damage left over also kills 1 population, as does each later air strike that turn. An air strike on such a city at 1 population is refused, because it can do nothing. A shot can still wait there for an enemy to move in. Fighters and an Air Defence stop strikes. At a city already at 0 health with nobody inside, a shot waits until units have moved. An enemy moving in takes the hit. Your own unit walking in captures the city first. An air strike lands before anyone moves. A shot or air strike also destroys an empty barbarian camp, but pays no Gold: walk in to claim the reward."
     },
     {
      "k": "p",
@@ -1274,7 +1298,7 @@
     },
     {
      "k": "p",
-     "t": "**Elimination.** An empire is eliminated when it no longer owns any city, even if it still has Settlers. It still owns a city that an enemy only occupies. So it falls when a Peace gives its last city away, or its last city is destroyed. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city their empire founded that another empire holds. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
+     "t": "**Elimination.** An empire is eliminated when it no longer owns any city, even if it still has Settlers. It still owns a city that an enemy only occupies. So it falls when a Peace gives its last city away, or its last city is razed, sacked or burned. Its Settlers, Scouts and other non-combat units disband. Its other military units turn barbarian: they keep their health and promotions, and raid the nearest city their empire founded that another empire holds. Units in a city, or on a tile with an ally’s unit, disband instead. With barbarians off, every unit disbands. Like all barbarians, rebels leave the Celts alone."
     },
     {
      "k": "p",
@@ -1336,7 +1360,7 @@
     },
     {
      "k": "p",
-     "t": "When a rival leads the next team by 3 VP or more, or is close to winning, a strip under its row says so. Joining always makes you a member of the coalition against it. If others already fight it, the button reads **Declare War and join**: it declares War on it and offers each of them an Alliance, in one confirmation. It makes no offer to an empire whose own offer to you is waiting. Each Alliance has its usual cost. If nobody fights it yet, you join next turn without declaring War, and the strip also offers to declare War alone. The leader sees the coalition against it on its own race panel."
+     "t": "When a rival leads the next team by 3 VP or more, has 3 or more conquests, or is close to winning, a strip under its row says so. The rules below call that rival the leader. Joining always makes you a member of the coalition against it. If others already fight it, the button reads **Declare War and join**: it declares War on it and offers each of them an Alliance, in one confirmation. It makes no offer to an empire whose own offer to you is waiting. Each Alliance has its usual cost. If nobody fights it yet, you join next turn without declaring War, and the strip also offers to declare War alone. The leader sees the coalition against it on its own race panel."
     },
     {
      "k": "h",
@@ -1344,11 +1368,11 @@
     },
     {
      "k": "p",
-     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and their army points near the leader; hover the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The strip lists the members and the army points they have pledged near the leader; hover the figure to see each member’s share. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
     },
     {
      "k": "p",
-     "t": "Every member declares War on the leader in the same turn, before any movement, when one of three things happens. Two or more members who can declare War have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. An empire that joins after the War has started declares War at the start of its next turn. Until then the strip lists it under Declaring War next turn, and its button, Declare War now, starts that War this turn. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when the leader no longer leads by 3 VP and is not close to winning."
+     "t": "Every member who can declare War on the leader does so in the same turn, before any movement, when one of three things happens. Two or more members who are at War with the leader, or can declare War on it, together have as many army points near the leader as the leader has. The leader starts holding its victory target. Or the leader declares War on a member; the leader's Declare War screen warns of this. If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition. Members may still sign Peace on their own; a member that is not at War with the leader after that turn leaves the coalition. The coalition breaks up when its target changes or no member remains."
     },
     {
      "k": "p",
@@ -1384,7 +1408,7 @@
     },
     {
      "k": "p",
-     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. An occupied capital still counts as its owner’s. It falls when a Peace gives it away or bombardment destroys it, and retaking it restores it. No empire can raze an original capital, including the Celts. A team that has fought a rival wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
+     "t": "Each empire’s first capital is its original capital. A team **holds its own** while one of its members’ original capitals stands in the hands of that team. An occupied capital still counts as its owner’s. It falls when a Peace gives it away, and retaking it restores it. No empire can raze an original capital, including the Celts. A team that has fought a rival wins at the end of the turn in which it is the only team still holding an original capital of its own. A team whose capital has fallen can still win by VP, but not this way. If no team holds its own, the game goes on. The Victory race shows each empire’s capital as standing or fallen."
     },
     {
      "k": "h",
@@ -1452,7 +1476,7 @@
     },
     {
      "k": "p",
-     "t": "The first city an empire founds is its original capital. Keep a rival’s first capital at Peace: 1 VP for as long as it is yours. A capital that is only occupied scores for nobody. Original capitals cannot be razed, even by the Celts. If an enemy occupies the city, or it is destroyed by bombardment, you lose the point that turn, and a victory hold it was part of can break. Take it back and the point returns. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
+     "t": "The first city an empire founds is its original capital. Keep a rival’s first capital at Peace: 1 VP for as long as it is yours. A capital that is only occupied scores for nobody. Original capitals cannot be razed, even by the Celts. If an enemy occupies the city, you lose the point that turn, and a victory hold it was part of can break. Take it back and the point returns. The founder and its teammates never score their own capital. A star marks every original capital on the map for the whole game, in the colour of the empire that founded it, even after it changes hands. A hollow star means you hold it now. A city that became a capital only after the original was lost has no star and scores nothing. Hover a starred city to read the rule."
     },
     {
      "k": "h",
@@ -2444,7 +2468,7 @@
     },
     {
      "k": "dd",
-     "t": "Open the command bar. Ask a question about your game, such as “How do I heal my units?”, or type what you want to do, such as end turn, save or fortify. Or type any name: a screen, a city, a setting, a technology, a unit, a resource or a rule. What it is shows under the list. Use the arrow keys to move, Enter to go there or do it, or Escape to close."
+     "t": "⌘K or Ctrl+K opens the command bar. Ask opens a conversation beside the advisor, or the command bar when the advisor is off or has no room. Both answer questions about your game (“How do I heal my units?”). In the command bar you can also type what you want to do, such as end turn, save or fortify. Or type any name: a screen, a city, a setting, a technology, a unit, a resource or a rule. What it is shows under the list. Use the arrow keys to move, Enter to go there or do it, or Escape to close."
     },
     {
      "k": "dt",
@@ -2540,7 +2564,7 @@
     },
     {
      "k": "dd",
-     "t": "Open or close the Turn report (also Turn report in This Turn). While it is open, \\[ and \\] (or its ◀ ▶) step through the last 20 turns. Lines are marked ▲ good or ▼ bad for you. Click a combat line to centre the map on it, with an arrow from the attacker when you saw where it came from."
+     "t": "Open or close the Turn report (also Turn report in This Turn). While it is open, \\[ and \\] (or its ◀ ▶) step through the last 20 turns. Lines are marked ▲ good or ▼ bad for you. This Turn names the most urgent news from last turn, such as a captured Settler or a failed order. Click a combat line to centre the map on it, with an arrow from the attacker when you saw where it came from."
     },
     {
      "k": "dt",
@@ -2680,7 +2704,7 @@
     },
     {
      "k": "p",
-     "t": "Open How to Play from the main menu, Menu in a game, or ?. The advisor is on by default. It explains one recommended action at a time and shows where to click. It never gives orders for you: you make each move yourself. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map."
+     "t": "Open How to Play from the main menu, Menu in a game, or ?. The advisor is on by default. It explains one recommended action at a time and shows where to click. It never gives orders for you: you make each move yourself. Many of its cards have a button that asks about that suggestion, such as “Why settle here?” You can also click the advisor’s face to ask a question. The answer opens beside the advisor, and you can ask more there. When it has nothing to suggest, it waits behind the turn button if there is room. It speaks up when an empire declares War on you, when one of your cities is about to fall, or when you or a rival are close to winning. The same warning comes at most once in 30 turns. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map."
     },
     {
      "k": "p",

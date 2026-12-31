@@ -3,8 +3,7 @@ import { FixtureClient } from './fixtureEngine';
 import { useGame } from '../store';
 import { momentsForTurn, type Tier } from '../celebrate/moments';
 import { contextFromViews, formatEvents } from '../format';
-import { feedbackForTurn, playTurnFeedback } from '../feel';
-import { soundHooksForMoments } from '../celebrate/feedback';
+import { playTurnSounds } from '../celebrate/feedback';
 import type { Event } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
 import { fightLabel } from '../celebrate/losses';
@@ -39,7 +38,7 @@ export async function celebrationFixture(tier: Tier, count = 1): Promise<void> {
     report: { turn: after.turn - 1, hash: `fixture-${tier}`, events: [events], moments: [moments], lines: [formatEvents(events, contextFromViews(before, after))] },
   });
   window.__feelLog = [];
-  playTurnFeedback(feedbackForTurn(events, after, before), () => true, soundHooksForMoments(moments, events));
+  playTurnSounds(useGame.getState().report!, 0, after, before, () => true);
 }
 
 /** A cleared barbarian camp: the same popup treatment as a ruin. */
@@ -58,7 +57,7 @@ export async function campCelebrationFixture(): Promise<void> {
     report: { turn: after.turn - 1, hash, events: [events], moments: [moments], lines: [formatEvents(events, contextFromViews(before, after))] },
   });
   window.__feelLog = [];
-  playTurnFeedback(feedbackForTurn(events, after, before), () => true, soundHooksForMoments(moments, events));
+  playTurnSounds(useGame.getState().report!, 0, after, before, () => true);
 }
 
 /**
@@ -152,7 +151,7 @@ export async function treatyCelebrationFixture(kind: 'Peace' | 'Alliance' | 'Ope
     report: { turn: turn - 1, hash: `fixture-treaty-${kind}`, events: [events], moments: [moments], lines: [formatEvents(events, contextFromViews(before, after))] },
   });
   window.__feelLog = [];
-  playTurnFeedback(feedbackForTurn(events, after, before), () => true, soundHooksForMoments(moments, events));
+  playTurnSounds(useGame.getState().report!, 0, after, before, () => true);
   return events;
 }
 

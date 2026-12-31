@@ -93,8 +93,6 @@ export interface CityAssaultForecast {
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
   can_capture: boolean;
-  /** Bombardment kills the last population before the city can be taken. */
-  city_destroyed?: boolean;
   /** Core `forecast::AssaultShare`: each pooled attack's part, this one first (#2106). */
   shares?: AssaultShare[];
 }
@@ -400,6 +398,27 @@ export interface StockpileView {
   hint: string;
   /** The deposits as data, so the tooltip can show each on the map. Omitted when empty. */
   deposits?: DepositView[];
+}
+
+/** A "sell everything above" rule as it stands (core `market::StandingSale`). */
+export interface StandingSale {
+  above: number;
+  offered: number;
+  /** What sells: less than `offered` when more would pay under 1 Gold a unit. */
+  sold: number;
+  gold: number;
+}
+/** One material at the world market (core `market::MarketView`). Prices are in hundredths of Gold. */
+export interface MarketView {
+  kind: SupplyKind;
+  /** Why the viewer can't trade it. */
+  blocked?: string | null;
+  /** Net units everyone has bought so far: with `kind`, it gives every price. */
+  q: number;
+  buy_price: number;
+  sell_price: number;
+  can_sell: number;
+  standing?: StandingSale | null;
 }
 
 export type Automation = 'Explore';
@@ -1020,9 +1039,9 @@ export interface LimitedWarsView {
 }
 /** One city a settlement moved or returned (core `limited_wars::SettledCity`). */
 export interface SettledCity extends SettlementClaim { name: string; to: PlayerId }
-/** An amount of one strategic resource in a diplomatic offer (core `diplomacy::ResourceTerm`). */
+/** An amount of one strategic resource, or a good made from them, in a diplomatic offer (core `diplomacy::ResourceTerm`). */
 export interface ResourceTerm {
-  resource: Resource;
+  resource: SupplyKind;
   amount: number;
 }
 /** An active 30-turn Gold-per-turn transfer from a signed diplomatic deal (core `diplomacy::ActiveGptDeal`). */
@@ -1125,6 +1144,8 @@ export interface DiplomacyView {
   /** Every Alliance side of two or more teams (public). */
   alliances?: TeamId[][];
   proposals: PeaceProposal[];
+  /** Orders your team can't give until these units, yours and your teammates', leave the land they are in (core `UnitsInside`). Omitted when none. */
+  units_inside?: { order: Order; units: UnitId[] }[];
   superseded: SupersededOrder[];
   peace_cooldowns: { from: TeamId; to: TeamId; retry_turn: number; kind?: TreatyKind }[];
   /** Other teams this team has met (core `DiplomacyView::met`): an Alliance needs contact. */
@@ -1144,7 +1165,7 @@ export interface DiplomacyView {
   exportable_food?: [PlayerId, number][];
   effective_food_transfers?: [PlayerId, number][];
   /** What each met living empire could sell now, for resources both have revealed (the viewer's own entry too). Omitted when empty. */
-  spare_supply?: Record<number, Partial<Record<Resource, number>>>;
+  spare_supply?: Record<number, Partial<Record<SupplyKind, number>>>;
   /** Deals are on in this game (core `GameSetup::deals`). Omitted when off. */
   deals?: boolean;
   actions: DiplomaticAction[];
@@ -1395,6 +1416,8 @@ export interface PlayerView {
   economy: EconomyView;
   /** Every stockpile: the strategic resources, revealed or not, then in Industry the goods. */
   stockpiles?: StockpileView[];
+  /** The world market, every material the game has (core `market::views`). */
+  market?: MarketView[];
   /** Industry (Beta) works and road corridors (`core::industry::IndustryView`); omitted in standard games. */
   industry?: IndustryView | null;
   research: ResearchView;
@@ -1573,6 +1596,11 @@ export type Order =
   | { type: 'SetScienceConversion'; to: 'Gold' | 'Food' | 'Production' }
   /** How much of a material the works leave alone each turn; persists (core `Order::SetReserve`). */
   | { type: 'SetReserve'; kind: SupplyKind; keep: number }
+  /** The world market (core `market`): one order by hand per material each turn. Goods arrive next turn. */
+  | { type: 'MarketBuy'; kind: SupplyKind; amount: number; max_gold: number }
+  | { type: 'MarketSell'; kind: SupplyKind; amount: number }
+  /** Sell what is free above this every turn; null stops. Persists. */
+  | { type: 'SetSellAbove'; kind: SupplyKind; above: number | null }
   | { type: 'RangedAttack'; unit: UnitId; target: Hex }
   /** An aircraft in a city's hangar strikes a tile within its range (core `rules::air`). A striking Fighter does not intercept that turn. */
   | { type: 'AirStrike'; plane: UnitId; target: Hex }
@@ -1732,9 +1760,13 @@ export type Event =
   | { type: 'CapitalLost'; player: PlayerId; capital: CityId; name: string }
   /** Rules 141: shots or air strikes killed population in a city at 0 health with nobody in it (public). */
   | { type: 'CityBombarded'; city: CityId; owner: PlayerId; by: PlayerId; at: Hex; population_lost: number; population_left: number; /** Of `population_lost`, what air strikes killed after the garrison fell (rules 147). */ overkill?: number }
-  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; bombed?: boolean; decisive?: true }
+  | { type: 'CityRazed'; food?: number; city: CityId; from: PlayerId; by: PlayerId; at: Hex; original_capital?: boolean; sack_gold?: number; camp?: Hex; ordered?: boolean; occupied?: boolean; decisive?: true }
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
+  /** Your team's purchase at the world market. `short`: why it was not filled. `rivals`: who bought too, when that is why. */
+  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; gold: number; max_gold: number; short?: 'Limit' | 'Treasury' | 'Shared'; rivals?: PlayerId[]; unmet_rivals?: boolean }
+  /** Your team's sale at the world market; `standing`: the part its standing sale sold. */
+  | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; asked: number; filled: number; standing?: number; gold: number; short?: 'Stock' | 'Price' }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
   | { type: 'ProductionCompleted'; city: CityId; owner: PlayerId; item: ProductionItem }
   | { type: 'MegaprojectStarted'; city: CityId; owner: PlayerId; building: BuildingKind }
@@ -1851,12 +1883,14 @@ export interface BattleForecast {
   spill?: BombardForecast;
 }
 
-/** Core `forecast::BombardForecast`: one population per hit, the city destroyed by the hit on its last; an empty camp destroyed outright. No XP, no Gold. */
+/** Core `forecast::BombardForecast`: one population per hit, never its last; an empty camp destroyed outright. No XP, no Gold. */
 export interface BombardForecast {
   population: number;
+  /** 0: only its last population is left, which ranged attacks can't kill. */
   population_lost: number;
-  destroys: boolean;
   camp?: boolean;
+  /** Population your other attacks ordered on the city already kill (bombard.ts `afterOrderedHits`). The core counts this hit alone. */
+  earlier?: number;
 }
 
 /** Core `forecast::AirDefenceForecast`: the duel an Air Defence fights in a Fighter's place. The Air Defence takes no damage. */

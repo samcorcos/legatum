@@ -71,7 +71,7 @@ pub struct AssaultShare {
     /// Expected damage that gets past the city to the garrison and supporters.
     #[serde(default)]
     pub defenders: i32,
-    /// Population lost to this hit, capped at the population still alive.
+    /// Population lost to this hit: ranged fire always leaves the last one.
     #[serde(default, skip_serializing_if = "crate::state::is_zero_u32")]
     pub population: u32,
     /// The city's Air Defence meets this strike, so it does not land (`rules::air`: once a turn,
@@ -95,10 +95,12 @@ impl AssaultShare {
         }
     }
 
-    fn bombard(&mut self, population: &mut i32) {
-        let lost = crate::rules::bombard::POPULATION_PER_HIT.min((*population).max(0));
+    /// False when the hit found only the last population, so it did nothing at all.
+    fn bombard(&mut self, population: &mut i32) -> bool {
+        let lost = crate::rules::bombard::population_lost(*population, 1);
         *population -= lost;
         self.population = lost as u32;
+        lost > 0
     }
 }
 
@@ -136,10 +138,7 @@ pub struct CityAssaultForecast {
     pub capture_chance: u32,
     /// A melee attack is among the pooled ones, so a fallen city can be taken.
     pub can_capture: bool,
-    /// Bombardment kills the last population, leaving nothing to capture.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub city_destroyed: bool,
-    /// Gold if melee takes the city after ranged fire. Omitted if no city remains to sack.
+    /// Gold if melee takes the city after ranged fire.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sack_gold: Option<i32>,
     /// Each pooled attack's part, this one first, then the others as queued; a strike the Air
@@ -401,7 +400,9 @@ fn run(
             // at a city already empty before the stage are held until after melee.
             if ranged && city == 0 && !garrison_alive_before {
                 if city_before > 0 || h.air {
-                    shares[*i].bombard(&mut population);
+                    if !shares[*i].bombard(&mut population) {
+                        continue;
+                    }
                 } else {
                     held.push(*i);
                     continue;
@@ -481,9 +482,6 @@ fn run(
                 shares[*i].bombard(&mut population);
             }
             shares[*i].defenders += dealt_past;
-        }
-        if population <= 0 {
-            break;
         }
         if ranged {
             // Melee and any held shots use the city left by the volley. A bomber
@@ -586,13 +584,15 @@ fn run(
         }
         captured = falls && stage.iter().any(|(i, h)| h.hp > share_of(*i));
     }
-    if !captured && population > 0 {
+    if !captured {
         for i in held {
+            if !shares[i].bombard(&mut population) {
+                continue;
+            }
             let h = &hits[i];
             let hit = combat::city_hit(walls, 0, h.city_damage(), h.percent);
             walls -= hit.walls;
             shares[i].walls = hit.walls;
-            shares[i].bombard(&mut population);
         }
     }
     Outcome {
@@ -813,7 +813,6 @@ pub(super) fn project(
                 && out.garrison == Some(0)
                 && out.supporters.iter().all(|hp| *hp == 0)
                 && !out.captured
-                && out.population > 0
         })
         .and_then(|u| u.occupation_lock)
         .or_else(|| city.freed_for.filter(|_| out.captured));
@@ -851,7 +850,6 @@ pub(super) fn project(
         reply: out.reply,
         capture_chance: percent(out.captured),
         can_capture,
-        city_destroyed: out.population <= 0,
         sack_gold: if can_capture {
             super::sack_gold(view, city, out.population)
         } else {

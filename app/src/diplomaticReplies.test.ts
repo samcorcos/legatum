@@ -36,6 +36,15 @@ it('has a line for every part of the score the AI can save', () => {
   expect([...new Set(labels)].sort()).toEqual(Object.keys(SCORE_LINES).sort());
 });
 
+it('explains the third-party betrayal score term in both the headline reason and score table', () => {
+  const r = reply(false, -25, 'Base score: -10', 'betrayed another: -15', 'Final score -25; accept at zero or higher');
+  expect(replyReason(r)).toBe('You betrayed another empire.');
+  expect(replyScore(r)).toEqual({
+    table: { total: -25, parts: [['Starting score', -10], ['You betrayed another empire', -15]] },
+    note: 'They accept at 0 or more.',
+  });
+});
+
 it('names every part of the score in the table and leaves out the notes', () => {
   expect(replyScore(reply(false, -31, 'Proposer victory progress: 15%', 'Wars we would join: 1', 'Base score: -10', 'Shared enemy: +25', 'Other factors: -46', 'Final score -31; accept at zero or higher'))).toEqual({
     table: { total: -31, parts: [['Starting score', -10], ['You share an enemy', 25], ['Everything else', -46]] }, note: 'They accept at 0 or more.',

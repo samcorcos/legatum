@@ -56,6 +56,8 @@ impl Planner<'_> {
                 };
                 if !tile.explored
                     || tile.move_cost().is_none()
+                    // A unit in range can still be blind behind a ridge.
+                    || !self.sees_city_from(h, pos)
                     || !self
                         .view()
                         .passage_allowed(self.view().me, unit.kind, tile.owner)

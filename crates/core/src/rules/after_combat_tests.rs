@@ -30,18 +30,19 @@ fn attack(unit: UnitId) -> Vec<Order> {
     }]
 }
 
-/// Player 0's shot that destroys player 1's last city. A capture only occupies it, and the empire lives.
+/// Player 0, as the Celts, walks into player 1's last city and burns it. Any other capture only occupies it, and
+/// the empire lives.
 fn destroys_last_city(s: &mut GameState) -> Order {
     let last = s.cities_of(P1).next().unwrap().id;
     let c = s.cities.get_mut(&last).unwrap();
-    (c.hp, c.population) = (0, 1);
-    let target = c.pos;
-    let archer = unit(s, 0, UnitKind::Archer, target.neighbor(3));
+    c.hp = 0;
+    // The Celts burn any city except an original capital.
+    c.original_capital = false;
+    let to = c.pos;
+    s.player_mut(P0).faction = Faction::Celts;
+    let unit = unit(s, 0, UnitKind::Spearman, to.neighbor(3));
     crate::visibility::update_explored(s);
-    Order::RangedAttack {
-        unit: archer,
-        target,
-    }
+    Order::MoveUnit { unit, to }
 }
 
 fn disbanded(events: &[Event], id: UnitId) -> bool {
@@ -115,10 +116,10 @@ fn a_disbanding_settler_still_counts_towards_the_next_ones_price() {
 fn a_disbanded_army_still_turns_rebel_when_its_empire_falls() {
     let (mut s, _, soldier) = beside(UnitKind::Spearman, 100);
     s.barbarians.get_or_insert_with(Default::default);
-    let shot = destroys_last_city(&mut s);
+    let sack = destroys_last_city(&mut s);
     let (next, events) = resolve_turn(
         &s,
-        &both(vec![shot], vec![Order::DisbandUnit { unit: soldier }]),
+        &both(vec![sack], vec![Order::DisbandUnit { unit: soldier }]),
     );
     assert!(!next.player(P1).alive, "{events:#?}");
     assert!(!disbanded(&events, soldier));
@@ -195,12 +196,12 @@ fn an_empire_that_falls_in_the_fighting_gives_nothing() {
     for (owner, at) in [(0, hex(1, 1)), (1, hex(6, 5)), (2, hex(1, 8))] {
         city(&mut s, owner, at, 3);
     }
-    let shot = destroys_last_city(&mut s);
+    let sack = destroys_last_city(&mut s);
     let give = Order::GiveGold {
         to: PlayerId(2),
         amount: 400,
     };
-    let (next, events) = resolve_turn(&s, &both(vec![shot], vec![give]));
+    let (next, events) = resolve_turn(&s, &both(vec![sack], vec![give]));
     assert!(!next.player(P1).alive, "{events:#?}");
     assert!(!events.iter().any(|e| matches!(e, Event::GoldGiven { .. })));
 }

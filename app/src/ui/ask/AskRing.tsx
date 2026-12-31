@@ -11,19 +11,22 @@ export function AskRing() {
   const [host, setHost] = useState<Element | null>(null);
   useEffect(() => {
     setHost(null);
-    if (target?.kind !== 'control') return;
+    if (!target) return;
     const clear = () => useAsk.setState({ ring: null });
+    const listen = () => {
+      window.addEventListener('pointerdown', clear, true);
+      window.addEventListener('keydown', clear, true);
+    };
     const until = performance.now() + 2000;
     let frame = 0;
     const look = () => {
+      if (target.kind === 'tile') { setHost(document.body); return listen(); }
       const el = targetElement(target);
       if (el) {
         el.scrollIntoView?.({ block: 'center', inline: 'center' });
         el.focus({ preventScroll: true });
         setHost(el.closest('dialog[open]') ?? document.body);
-        window.addEventListener('pointerdown', clear, true);
-        window.addEventListener('keydown', clear, true);
-        return;
+        return listen();
       }
       if (performance.now() < until) frame = requestAnimationFrame(look); else clear();
     };

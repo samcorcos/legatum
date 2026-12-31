@@ -235,6 +235,109 @@ pub(crate) fn recently_exited_alliance(view: &PlayerView, other: TeamId) -> bool
     })
 }
 
+/// Flat Alliance score penalty applied by third parties against an empire with a qualifying
+/// public betrayal record (`third_party_betrayer`), across all difficulties.
+pub const THIRD_PARTY_BETRAYAL_PENALTY: i32 = 15;
+
+/// Whether `team` is alive and currently holding victory. Public facts only.
+fn team_holding_victory(v: &PlayerView, team: TeamId) -> bool {
+    v.players.iter().any(|p| p.team == team && p.alive)
+        && v.standings
+            .iter()
+            .any(|s| s.team == team && s.victory_hold.is_some())
+}
+
+/// Whether `team` is alive and currently holding victory or within `NEAR_VICTORY_VP` (2) of its
+/// target. Public facts only (mirrors `legatum_core::scoring::near_victory`).
+fn team_near_victory(v: &PlayerView, team: TeamId) -> bool {
+    v.players.iter().any(|p| p.team == team && p.alive)
+        && v.standings.iter().any(|s| {
+            s.team == team
+                && (s.victory_hold.is_some()
+                    || s.vp.saturating_add(legatum_core::scoring::NEAR_VICTORY_VP) >= s.target)
+        })
+}
+
+/// Whether `other` carries a qualifying public third-party betrayal record that we price in
+/// Alliance scoring (`-15`) and uncollateralized loan refusal (`loan_allowed`), using strictly
+/// public facts on all difficulties (never private threat state).
+pub(crate) fn third_party_betrayer(v: &PlayerView, other: TeamId) -> bool {
+    let pact_target = v.diplomacy.pact.as_ref().map(|p| p.target);
+    let has_record = v.diplomacy.betrayals.iter().any(|b| {
+        b.by == other
+            && v.turn < b.until
+            && b.against != v.team
+            && v.diplomacy.met.contains(&b.against)
+            && !team_near_victory(v, b.against)
+            && pact_target != Some(b.against)
+            && !v.teams_at_war(v.team, b.against)
+    });
+    if !has_record {
+        return false;
+    }
+    // Never waive when the betrayer itself is holding victory or is the coalition pact target.
+    if team_holding_victory(v, other) || pact_target == Some(other) {
+        return true;
+    }
+    // Stopping-the-winner waiver (public facts only):
+    // 1. A living third team is holding victory and `other` is not allied to it.
+    let holder_waiver = v.standings.iter().any(|s| {
+        s.team != v.team
+            && s.team != other
+            && team_holding_victory(v, s.team)
+            && !v.diplomacy.side(other).contains(&s.team)
+    });
+    if holder_waiver {
+        return false;
+    }
+    // 2. `other` is fighting `pact.target` and we are fighting `pact.target` or pledged in `pact`.
+    let pact_waiver = v.diplomacy.pact.as_ref().is_some_and(|pact| {
+        pact.target != v.team
+            && pact.target != other
+            && v.players.iter().any(|p| p.team == pact.target && p.alive)
+            && v.teams_at_war(other, pact.target)
+            && (v.teams_at_war(v.team, pact.target) || pact.members.contains(&v.team))
+    });
+    !pact_waiver
+}
+
+/// Whether committing a betrayal against `target` would expose us to third-party Alliance and
+/// loan penalties from at least one living met third empire. False against a Victory Holder, a
+/// team within 2 VP of its target, `pact.target`, or when no living met third party is at Peace
+/// or allied with `target`.
+pub(crate) fn betrayal_reputation_exposed(v: &PlayerView, target: TeamId) -> bool {
+    if team_near_victory(v, target)
+        || v.diplomacy
+            .pact
+            .as_ref()
+            .is_some_and(|p| p.target == target)
+    {
+        return false;
+    }
+    v.standings.iter().any(|s| {
+        s.team != v.team
+            && s.team != target
+            && v.players.iter().any(|p| p.team == s.team && p.alive)
+            && v.diplomacy.met.contains(&s.team)
+            && !v.teams_at_war(s.team, target)
+    })
+}
+
+/// Whether a legal plain war declaration (`breach: false`) against `target` would record a
+/// betrayal (e.g. attacking a former ally inside the 10-turn post-exit window, or defaulting on
+/// active net GPT).
+pub(crate) fn declare_war_is_betrayal(v: &PlayerView, target: TeamId) -> bool {
+    v.diplomacy.actions.iter().any(|a| {
+        a.blocked_reason.is_none()
+            && a.order
+                == Order::DeclareWar {
+                    against: target,
+                    breach: false,
+                }
+            && a.betrayal
+    })
+}
+
 /// An active betrayal record: `by` betrayed `against`.
 fn betrayed(view: &PlayerView, by: TeamId, against: TeamId) -> bool {
     view.diplomacy
@@ -2012,9 +2115,22 @@ impl Planner<'_> {
             };
             let can_reach = self.difficulty != legatum_core::AiDifficulty::Hard
                 || self.can_strike_war_target(call.target);
+            let call_betrayal_cost = if v
+                .diplomacy
+                .actions
+                .iter()
+                .any(|a| legatum_core::diplomacy::same_action(&a.order, &join) && a.betrayal)
+                && betrayal_reputation_exposed(v, call.target)
+            {
+                THIRD_PARTY_BETRAYAL_PENALTY
+            } else {
+                0
+            };
             let order = Order::RespondToProposal {
                 proposal: call.id,
-                accept: legal(&join) && can_reach && self.call_value(call.target) >= 0,
+                accept: legal(&join)
+                    && can_reach
+                    && self.call_value(call.target) - call_betrayal_cost >= 0,
                 explanation: None,
             };
             if legal(&order) {
@@ -2380,7 +2496,11 @@ impl Planner<'_> {
                         + war_land_value(nearest_known(v, against), progress(v, against))
                         + 30 * i32::from(coalition)
                         + 80 * i32::from(holder) * self.decisions.vp_hold_break / 100
-                        - 20 * wars.len() as i32;
+                        - 20 * wars.len() as i32
+                        - THIRD_PARTY_BETRAYAL_PENALTY
+                            * i32::from(
+                                !breach && a.betrayal && betrayal_reputation_exposed(v, against),
+                            );
                     // A feasible second front against a growing aggressor is useful
                     // even to a peaceful personality; legality, combined strength and
                     // a real spare campaign force remain mandatory below.
@@ -2614,7 +2734,9 @@ impl Planner<'_> {
             + (bounty / 20).min(40)
             + (ratio - 100).clamp(-50, 50) / 2
             + war_land_value(distance, progress(v, other));
-        value >= 70 + alliance_security(ours, theirs, distance) / 2
+        let betrayal_bar =
+            THIRD_PARTY_BETRAYAL_PENALTY * i32::from(betrayal_reputation_exposed(v, other));
+        value >= 70 + betrayal_bar + alliance_security(ours, theirs, distance) / 2
             && self.diplomatic_campaign(other).is_some()
     }
 
@@ -3087,6 +3209,10 @@ impl Planner<'_> {
                 let unready = (self.ctx.own_cities.len() + 1).saturating_sub(field) as i32;
                 let terms = [
                     ("Base score", -10),
+                    (
+                        "betrayed another",
+                        -THIRD_PARTY_BETRAYAL_PENALTY * i32::from(third_party_betrayer(v, other)),
+                    ),
                     (
                         "Left a recent Alliance early",
                         self.quick_alliance_exit_penalty(other),
@@ -8837,6 +8963,1003 @@ mod multifront_tests {
             p_danger.pre_hold_peace_premium(enemy_t),
             0,
             "survival emergency must exempt pre-Hold Peace premium"
+        );
+    }
+
+    #[test]
+    fn third_party_betrayer_filter_and_waiver_rules() {
+        use legatum_core::diplomacy::pact::PactView;
+        use legatum_core::diplomacy::{Betrayal, RelationState};
+        use legatum_core::view::{TeamStanding, VictoryHold};
+
+        let make_view = || {
+            let mut setup = legatum_core::GameSetup::all_ai(44);
+            setup.width = 30;
+            setup.height = 20;
+            setup.players.truncate(4);
+            let mut s = legatum_core::game::blank_game(
+                &setup,
+                legatum_core::state::Map::new(30, 20, legatum_core::Terrain::Grassland),
+            );
+            s.turn = 80;
+            let teams = s.teams();
+            s.diplomacy.as_mut().unwrap().meet_all(&teams);
+            let mut v = legatum_core::player_view(&s, PlayerId(0));
+            v.economy.gold = 200;
+            v.economy.gold_per_turn.total = 20;
+            v.standings = [0, 1, 2, 3]
+                .map(|t| TeamStanding {
+                    team: TeamId(t),
+                    members: vec![PlayerId(t)],
+                    vp: 2,
+                    target: 10,
+                    victory_hold: None,
+                    fought: true,
+                })
+                .to_vec()
+                .into();
+            v.diplomacy.betrayals = vec![Betrayal {
+                by: TeamId(1),
+                against: TeamId(2),
+                turn: 70,
+                until: 90,
+            }];
+            v
+        };
+
+        // 1. Qualifying third-party betrayal applies on all difficulties.
+        let v_base = make_view();
+        assert!(third_party_betrayer(&v_base, TeamId(1)));
+        let probe = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Alliance,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        let budget = TreatyBudget::of(&v_base);
+        for diff in [
+            legatum_core::AiDifficulty::Easy,
+            legatum_core::AiDifficulty::Normal,
+            legatum_core::AiDifficulty::Hard,
+        ] {
+            let mut p = Planner::new(&v_base, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p.difficulty = diff;
+            let mut expl = AllianceExplanation::default();
+            let s_betray = p
+                .treaty_score_with_veto(
+                    TeamId(1),
+                    TreatyKind::Alliance,
+                    &probe,
+                    &budget,
+                    Some(&mut expl),
+                )
+                .unwrap();
+            assert_eq!(expl.terms[0], ("Base score", -10));
+            assert_eq!(
+                expl.terms[1],
+                ("betrayed another", -THIRD_PARTY_BETRAYAL_PENALTY),
+                "betrayed another must be slot 2 right after Base score on {diff:?}"
+            );
+            let mut v_clean = v_base.clone();
+            v_clean.diplomacy.betrayals.clear();
+            let mut p_clean = Planner::new(
+                &v_clean,
+                Knobs::for_faction(Faction::Rome),
+                Faction::Rome,
+                1,
+            );
+            p_clean.difficulty = diff;
+            let s_clean = p_clean
+                .treaty_score_with_veto(TeamId(1), TreatyKind::Alliance, &probe, &budget, None)
+                .unwrap();
+            assert_eq!(s_betray, s_clean - THIRD_PARTY_BETRAYAL_PENALTY);
+        }
+
+        // 2. Expired record is ignored.
+        let mut v_exp = v_base.clone();
+        v_exp.diplomacy.betrayals[0].until = v_exp.turn;
+        assert!(!third_party_betrayer(&v_exp, TeamId(1)));
+
+        // 3. Direct betrayal against v.team is ignored by third_party_betrayer and caught by BrokenPact.
+        let mut v_direct = v_base.clone();
+        v_direct.diplomacy.betrayals[0].against = TeamId(0);
+        assert!(!third_party_betrayer(&v_direct, TeamId(1)));
+        let p_direct = Planner::new(
+            &v_direct,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        assert_eq!(
+            p_direct.treaty_score_with_veto(TeamId(1), TreatyKind::Alliance, &probe, &budget, None),
+            Err(crate::deals::TreatyVeto::Public(
+                crate::deals::DealRefusalReason::BrokenPact
+            ))
+        );
+
+        // 4. Unmet victim is ignored.
+        let mut v_unmet = v_base.clone();
+        v_unmet.diplomacy.met.retain(|&t| t != TeamId(2));
+        assert!(!third_party_betrayer(&v_unmet, TeamId(1)));
+
+        // 5. Victim holding victory, within 2 VP of target, pact.target, or at War with us is ignored.
+        let mut v_vic_hold = v_base.clone();
+        v_vic_hold.standings[2].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 10,
+        });
+        assert!(!third_party_betrayer(&v_vic_hold, TeamId(1)));
+
+        let mut v_vic_near = v_base.clone();
+        v_vic_near.standings[2].vp = 8; // within 2 VP of 10
+        assert!(!third_party_betrayer(&v_vic_near, TeamId(1)));
+
+        let mut v_vic_pact = v_base.clone();
+        v_vic_pact.diplomacy.pact = Some(PactView {
+            target: TeamId(2),
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            betrayal_through: None,
+            parts: Vec::new(),
+        });
+        assert!(!third_party_betrayer(&v_vic_pact, TeamId(1)));
+
+        let mut v_vic_war = v_base.clone();
+        v_vic_war
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(2)))
+            .unwrap()
+            .state = RelationState::War;
+        assert!(!third_party_betrayer(&v_vic_war, TeamId(1)));
+
+        // 6. Victim eliminated within 20-turn window STILL counts (even if it died at 8/10 VP).
+        let mut v_elim = v_base.clone();
+        v_elim.players[2].alive = false;
+        v_elim.standings[2].vp = 8;
+        assert!(
+            third_party_betrayer(&v_elim, TeamId(1)),
+            "finishing off the victim must never clear a betrayal record"
+        );
+
+        // 7. Seed 2200202 T290-291 pattern: third team (Team 3) holds victory, other (Team 1) is
+        //    fighting it (or not allied to it), v.team (Team 0) is pledged / NOT yet at War -> waived!
+        let mut v_hold_waive = v_base.clone();
+        v_hold_waive.standings[3].vp = 10;
+        v_hold_waive.standings[3].victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        v_hold_waive
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(1), TeamId(3)))
+            .unwrap()
+            .state = RelationState::War;
+        v_hold_waive.diplomacy.pact = Some(PactView {
+            target: TeamId(3),
+            members: vec![TeamId(0)],
+            launched: None,
+            strength: 100,
+            target_strength: 200,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            betrayal_through: None,
+            parts: Vec::new(),
+        });
+        assert!(
+            !third_party_betrayer(&v_hold_waive, TeamId(1)),
+            "living third-party Victory Holder must waive penalty even before v.team is at War"
+        );
+        // If Team 1 is allied to the Victory Holder Team 3 -> NOT waived!
+        let mut v_allied_holder = v_hold_waive.clone();
+        v_allied_holder
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(1), TeamId(3)))
+            .unwrap()
+            .state = RelationState::Alliance;
+        assert!(
+            third_party_betrayer(&v_allied_holder, TeamId(1)),
+            "ally of the Victory Holder must NOT receive the stopping-the-winner waiver"
+        );
+        // If v.team itself is holding victory (not a third team) -> NOT waived!
+        let mut v_self_hold = v_base.clone();
+        v_self_hold.standings[0].vp = 10;
+        v_self_hold.standings[0].victory_hold = Some(VictoryHold {
+            turns_held: 2,
+            turns_needed: 10,
+        });
+        assert!(third_party_betrayer(&v_self_hold, TeamId(1)));
+
+        // 8. Waiver 2: pact.target (non-holder) with other at War with pact.target.
+        let mut v_pact_waive = v_base.clone();
+        v_pact_waive.diplomacy.pact = Some(PactView {
+            target: TeamId(3),
+            members: vec![TeamId(0)],
+            launched: None,
+            strength: 100,
+            target_strength: 200,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            betrayal_through: None,
+            parts: Vec::new(),
+        });
+        // Not waived yet when Team 1 is at Peace with pact.target.
+        assert!(third_party_betrayer(&v_pact_waive, TeamId(1)));
+        // Once Team 1 is at War with pact.target and v.team is in pact.members -> waived!
+        v_pact_waive
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(1), TeamId(3)))
+            .unwrap()
+            .state = RelationState::War;
+        assert!(!third_party_betrayer(&v_pact_waive, TeamId(1)));
+        // If v.team is neither in pact.members nor at War with pact.target -> NOT waived!
+        let mut v_pact_uninvolved = v_pact_waive.clone();
+        v_pact_uninvolved
+            .diplomacy
+            .pact
+            .as_mut()
+            .unwrap()
+            .members
+            .clear();
+        assert!(third_party_betrayer(&v_pact_uninvolved, TeamId(1)));
+        // If v.team is at War with pact.target (even outside pact.members) -> waived!
+        v_pact_uninvolved
+            .diplomacy
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(3)))
+            .unwrap()
+            .state = RelationState::War;
+        assert!(!third_party_betrayer(&v_pact_uninvolved, TeamId(1)));
+
+        // 9. Betrayer itself holding victory or being pact.target -> NEVER waived!
+        let mut v_betrayer_holder = v_hold_waive.clone();
+        v_betrayer_holder.standings[1].vp = 10;
+        v_betrayer_holder.standings[1].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 10,
+        });
+        assert!(
+            third_party_betrayer(&v_betrayer_holder, TeamId(1)),
+            "a betrayer holding victory must NEVER be waived"
+        );
+        let mut v_betrayer_pact = v_hold_waive.clone();
+        v_betrayer_pact.diplomacy.pact.as_mut().unwrap().target = TeamId(1);
+        assert!(
+            third_party_betrayer(&v_betrayer_pact, TeamId(1)),
+            "a betrayer that is pact.target must NEVER be waived"
+        );
+    }
+
+    #[test]
+    fn third_party_betrayal_independent_of_danger_visible_in_slot_2_and_in_upkeep_rescue() {
+        use legatum_core::diplomacy::{
+            Betrayal, DiplomaticAction, NewWar, PeaceProposal, ProposalId, RelationState,
+        };
+        use legatum_core::view::TeamStanding;
+
+        let mut setup = legatum_core::GameSetup::all_ai(44);
+        setup.width = 30;
+        setup.height = 20;
+        setup.players.truncate(4);
+        let mut s = legatum_core::game::blank_game(
+            &setup,
+            legatum_core::state::Map::new(30, 20, legatum_core::Terrain::Grassland),
+        );
+        s.turn = 80;
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        // Found cities so endangered() can trigger cleanly on the endangered copy.
+        let cap0 = Hex::from_offset(4, 4);
+        let cap3 = Hex::from_offset(22, 14);
+        for (pid, pos) in [(PlayerId(0), cap0), (PlayerId(3), cap3)] {
+            let settler = legatum_core::game::spawn_unit(&mut s, pid, UnitKind::Settler, pos);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        }
+        legatum_core::visibility::update_explored(&mut s);
+        let mut s_danger = s.clone();
+        // Put Team 3 at War with Team 0 and spawn a strong army right next to Rome.
+        s_danger
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(3)))
+            .unwrap()
+            .state = RelationState::War;
+        for pos in [
+            Hex::from_offset(5, 4),
+            Hex::from_offset(4, 5),
+            Hex::from_offset(3, 4),
+            Hex::from_offset(5, 3),
+        ] {
+            legatum_core::game::spawn_unit(&mut s_danger, PlayerId(3), UnitKind::Knight, pos);
+        }
+        legatum_core::visibility::update_explored(&mut s_danger);
+        let mut v_safe = legatum_core::player_view(&s, PlayerId(0));
+        let mut v_danger = legatum_core::player_view(&s_danger, PlayerId(0));
+        let betrayal = Betrayal {
+            by: TeamId(1),
+            against: TeamId(2),
+            turn: 70,
+            until: 90,
+        };
+        v_safe.diplomacy.betrayals = vec![betrayal.clone()];
+        v_danger.diplomacy.betrayals = vec![betrayal];
+
+        let probe = Order::ProposeTreaty {
+            to: TeamId(1),
+            kind: TreatyKind::Alliance,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+        };
+        for diff in [
+            legatum_core::AiDifficulty::Easy,
+            legatum_core::AiDifficulty::Normal,
+            legatum_core::AiDifficulty::Hard,
+        ] {
+            let mut p_safe =
+                Planner::new(&v_safe, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+            p_safe.difficulty = diff;
+            let mut p_danger = Planner::new(
+                &v_danger,
+                Knobs::for_faction(Faction::Rome),
+                Faction::Rome,
+                1,
+            );
+            p_danger.difficulty = diff;
+            assert!(!p_safe.endangered());
+            assert!(
+                p_danger.endangered(),
+                "danger fixture must trigger endangered()"
+            );
+            let mut expl_safe = AllianceExplanation::default();
+            let mut expl_danger = AllianceExplanation::default();
+            let _ = p_safe
+                .treaty_score_with_veto(
+                    TeamId(1),
+                    TreatyKind::Alliance,
+                    &probe,
+                    &TreatyBudget::of(&v_safe),
+                    Some(&mut expl_safe),
+                )
+                .unwrap();
+            let _ = p_danger
+                .treaty_score_with_veto(
+                    TeamId(1),
+                    TreatyKind::Alliance,
+                    &probe,
+                    &TreatyBudget::of(&v_danger),
+                    Some(&mut expl_danger),
+                )
+                .unwrap();
+            assert_eq!(
+                expl_safe.terms[1],
+                ("betrayed another", -THIRD_PARTY_BETRAYAL_PENALTY)
+            );
+            assert_eq!(
+                expl_danger.terms[1],
+                ("betrayed another", -THIRD_PARTY_BETRAYAL_PENALTY),
+                "endangered() must never waive or change the betrayed another term on {diff:?}"
+            );
+        }
+
+        // Max notes + max terms: "betrayed another: -15" stays visible and is never folded.
+        let mut v_full = v_danger.clone();
+        v_full.standings = [0, 1, 2, 3]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+        let proposal = PeaceProposal {
+            id: ProposalId(42),
+            kind: TreatyKind::Alliance,
+            from: TeamId(1),
+            to: TeamId(0),
+            proposer: PlayerId(1),
+            created_turn: 80,
+            respond_by: 82,
+            relation_version: 1,
+            gold: 0,
+            gold_per_turn: 0,
+            food_per_turn: 0,
+            resources: Vec::new(),
+            settlement: None,
+            consents: Vec::new(),
+            needs: vec![TeamId(0)],
+            required_teams: vec![TeamId(1), TeamId(0)],
+            explanation: None,
+        };
+        let accept_order = Order::RespondToProposal {
+            proposal: proposal.id,
+            accept: true,
+            explanation: None,
+        };
+        v_full.diplomacy.actions.push(DiplomaticAction {
+            order: accept_order.clone(),
+            effective_turn: 81,
+            cost: 0,
+            upkeep: 1,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: vec![
+                NewWar {
+                    team: TeamId(0),
+                    enemy: TeamId(2),
+                },
+                NewWar {
+                    team: TeamId(1),
+                    enemy: TeamId(3),
+                },
+            ],
+            calls: vec![NewWar {
+                team: TeamId(0),
+                enemy: TeamId(2),
+            }],
+            also_agree: Vec::new(),
+            blocked_reason: Some("Synthetic public block note".into()),
+        });
+        let mut p_full = Planner::new(&v_full, Knobs::for_faction(Faction::Rome), Faction::Rome, 1);
+        p_full.difficulty = legatum_core::AiDifficulty::Hard;
+        let mut expl_full = AllianceExplanation::default();
+        let base = p_full.treaty_score_with_veto(
+            TeamId(1),
+            TreatyKind::Alliance,
+            &accept_order,
+            &TreatyBudget { held: 2 },
+            Some(&mut expl_full),
+        );
+        let finished = p_full.explain_response(
+            &proposal,
+            TeamId(1),
+            base,
+            base.ok(),
+            &accept_order,
+            expl_full,
+        );
+        assert!(
+            finished.reasons.len() <= 12,
+            "core accepts at most 12 reasons: {:?}",
+            finished.reasons
+        );
+        let base_idx = finished
+            .reasons
+            .iter()
+            .position(|r| r == "Base score: -10")
+            .expect("Base score visible");
+        assert_eq!(
+            finished.reasons.get(base_idx + 1).map(String::as_str),
+            Some("betrayed another: -15"),
+            "betrayed another must stay visible right after Base score even under max notes/terms: {:?}",
+            finished.reasons
+        );
+
+        // Upkeep rescue: NeedsUpkeepFunding.base_score includes the -15 betrayal penalty.
+        let mut v_rescue = v_safe.clone();
+        v_rescue.economy.gold = 5;
+        v_rescue.economy.gold_per_turn.total = 0; // solvent without upkeep, deficit with 1g/t upkeep
+        let mut v_rescue_clean = v_rescue.clone();
+        v_rescue_clean.diplomacy.betrayals.clear();
+        let p_rescue = Planner::new(
+            &v_rescue,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        let p_rescue_clean = Planner::new(
+            &v_rescue_clean,
+            Knobs::for_faction(Faction::Rome),
+            Faction::Rome,
+            1,
+        );
+        let b_betray = p_rescue.treaty_score_with_veto(
+            TeamId(1),
+            TreatyKind::Alliance,
+            &probe,
+            &TreatyBudget::of(&v_rescue),
+            None,
+        );
+        let b_clean = p_rescue_clean.treaty_score_with_veto(
+            TeamId(1),
+            TreatyKind::Alliance,
+            &probe,
+            &TreatyBudget::of(&v_rescue_clean),
+            None,
+        );
+        match (b_betray, b_clean) {
+            (
+                Err(crate::deals::TreatyVeto::NeedsUpkeepFunding {
+                    floor_gold: f1,
+                    base_score: s1,
+                }),
+                Err(crate::deals::TreatyVeto::NeedsUpkeepFunding {
+                    floor_gold: f2,
+                    base_score: s2,
+                }),
+            ) => {
+                assert_eq!(f1, f2);
+                assert_eq!(
+                    s1,
+                    s2 - THIRD_PARTY_BETRAYAL_PENALTY,
+                    "upkeep-rescue base_score must include the -15 third-party betrayal penalty"
+                );
+            }
+            other => panic!("expected NeedsUpkeepFunding for both, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn betrayer_side_prices_reputation_in_alliance_war_opportunity_and_calls() {
+        use legatum_core::diplomacy::pact::PactView;
+        use legatum_core::diplomacy::{DiplomaticAction, ProposalId, WarCall};
+        use legatum_core::view::{TeamStanding, VictoryHold};
+
+        let mut setup = legatum_core::GameSetup::all_ai(44);
+        setup.width = 30;
+        setup.height = 20;
+        setup.players.truncate(3);
+        let mut s = legatum_core::game::blank_game(
+            &setup,
+            legatum_core::state::Map::new(30, 20, legatum_core::Terrain::Grassland),
+        );
+        s.turn = 60;
+        let teams = s.teams();
+        s.diplomacy.as_mut().unwrap().meet_all(&teams);
+        let mut v = legatum_core::player_view(&s, PlayerId(0));
+        v.standings = [0, 1, 2]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+
+        // Living met third party (Team 2) at Peace with Team 1 -> reputation exposed.
+        assert!(betrayal_reputation_exposed(&v, TeamId(1)));
+        // Target holding victory, within 2 VP, or pact.target -> NOT exposed.
+        let mut v_hold = v.clone();
+        v_hold.standings[1].victory_hold = Some(VictoryHold {
+            turns_held: 1,
+            turns_needed: 10,
+        });
+        assert!(!betrayal_reputation_exposed(&v_hold, TeamId(1)));
+        let mut v_near = v.clone();
+        v_near.standings[1].vp = 8;
+        assert!(!betrayal_reputation_exposed(&v_near, TeamId(1)));
+        let mut v_pact = v.clone();
+        v_pact.diplomacy.pact = Some(PactView {
+            target: TeamId(1),
+            members: Vec::new(),
+            launched: None,
+            strength: 0,
+            target_strength: 100,
+            launch_percent: 100,
+            conquest: None,
+            neighbour: false,
+            join_blocked: None,
+            betrayal_through: None,
+            parts: Vec::new(),
+        });
+        assert!(!betrayal_reputation_exposed(&v_pact, TeamId(1)));
+        // 2-team duel (no living third party) -> NOT exposed.
+        let mut v_duel = v.clone();
+        v_duel.players[2].alive = false;
+        assert!(!betrayal_reputation_exposed(&v_duel, TeamId(1)));
+        // Unmet third party does NOT count as a witness -> NOT exposed.
+        let mut v_unmet = v.clone();
+        v_unmet.diplomacy.met.retain(|&t| t != TeamId(2));
+        assert!(
+            !betrayal_reputation_exposed(&v_unmet, TeamId(1)),
+            "unmet living third parties must not count as witnesses in betrayal_reputation_exposed"
+        );
+
+        // 4-player setup where Team 3 is a living met witness at Peace with Team 1.
+        let mut setup4 = legatum_core::GameSetup::all_ai(44);
+        setup4.width = 30;
+        setup4.height = 20;
+        setup4.players.truncate(4);
+        let mut s4 = legatum_core::game::blank_game(
+            &setup4,
+            legatum_core::state::Map::new(30, 20, legatum_core::Terrain::Grassland),
+        );
+        s4.turn = 60;
+        let teams4 = s4.teams();
+        s4.diplomacy.as_mut().unwrap().meet_all(&teams4);
+        let mut v4 = legatum_core::player_view(&s4, PlayerId(0));
+        assert!(betrayal_reputation_exposed(&v4, TeamId(1)));
+        assert!(!declare_war_is_betrayal(&v4, TeamId(1)));
+        v4.diplomacy.actions.push(DiplomaticAction {
+            order: Order::DeclareWar {
+                against: TeamId(1),
+                breach: false,
+            },
+            effective_turn: 60,
+            cost: 0,
+            upkeep: 0,
+            betrayal: true,
+            betrayed_teams: vec![TeamId(1)],
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        });
+        assert!(declare_war_is_betrayal(&v4, TeamId(1)));
+
+        // Direct test of `alliance_war_opportunity`: when war value sits inside the +15
+        // reputation bar, a met living third-party witness suppresses leaving the Alliance,
+        // whereas targeting a Victory Holder or having no living third party allows it.
+        let mut s_opp = legatum_core::game::blank_game(
+            &setup4,
+            legatum_core::state::Map::new(30, 20, legatum_core::Terrain::Grassland),
+        );
+        s_opp.turn = 80;
+        for (pid, pos) in [
+            (PlayerId(0), Hex::from_offset(4, 10)),
+            (PlayerId(1), Hex::from_offset(9, 10)),
+            (PlayerId(2), Hex::from_offset(24, 4)),
+            (PlayerId(3), Hex::from_offset(24, 16)),
+        ] {
+            let settler = legatum_core::game::spawn_unit(&mut s_opp, pid, UnitKind::Settler, pos);
+            legatum_core::rules::cities::found_city(&mut s_opp, settler, &mut vec![]).unwrap();
+        }
+        for pos in [
+            Hex::from_offset(5, 10),
+            Hex::from_offset(6, 10),
+            Hex::from_offset(7, 10),
+            Hex::from_offset(8, 10),
+        ] {
+            legatum_core::game::spawn_unit(&mut s_opp, PlayerId(0), UnitKind::Knight, pos);
+        }
+        legatum_core::visibility::update_explored(&mut s_opp);
+        let opp_teams = s_opp.teams();
+        s_opp.diplomacy.as_mut().unwrap().meet_all(&opp_teams);
+        let mut v_opp = legatum_core::player_view(&s_opp, PlayerId(0));
+        v_opp.players[0].army = 100;
+        v_opp.players[1].army = 100;
+        v_opp.standings = [0, 1, 2, 3]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+        // Find an aggression knob right between the clean bar and clean bar + 15.
+        let mut found_threshold = false;
+        for agg in 0..=100 {
+            let mut knobs = Knobs::for_faction(Faction::Rome);
+            knobs.aggression = agg;
+            let p_exposed = Planner::new(&v_opp, knobs, Faction::Rome, 1);
+            let mut v_no_witness = v_opp.clone();
+            v_no_witness.players[2].alive = false;
+            v_no_witness.players[3].alive = false;
+            let p_no_witness = Planner::new(&v_no_witness, knobs, Faction::Rome, 1);
+            if p_no_witness.alliance_war_opportunity(TeamId(1))
+                && !p_exposed.alliance_war_opportunity(TeamId(1))
+            {
+                let mut v_holder = v_opp.clone();
+                v_holder.standings[1].victory_hold = Some(VictoryHold {
+                    turns_held: 1,
+                    turns_needed: 10,
+                });
+                let p_holder = Planner::new(&v_holder, knobs, Faction::Rome, 1);
+                assert!(
+                    p_holder.alliance_war_opportunity(TeamId(1)),
+                    "targeting a Victory Holder must not pay the +15 betrayal reputation bar"
+                );
+                found_threshold = true;
+                break;
+            }
+        }
+        assert!(
+            found_threshold,
+            "alliance_war_opportunity must raise its threshold by +15 when third-party witnesses exist"
+        );
+
+        // Mutation-killing test 1: `plan_diplomacy` applies `-15` (`call_betrayal_cost`) to an
+        // offensive Call to Arms when joining would betray a former ally with a living met witness.
+        let mut s_call = s_opp.clone();
+        s_call
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(0), TeamId(2)))
+            .unwrap()
+            .state = RelationState::Alliance;
+        s_call
+            .diplomacy
+            .as_mut()
+            .unwrap()
+            .relations
+            .iter_mut()
+            .find(|r| r.between(TeamId(2), TeamId(1)))
+            .unwrap()
+            .state = RelationState::War;
+        let call = WarCall {
+            id: ProposalId(77),
+            team: TeamId(0),
+            ally: TeamId(2),
+            target: TeamId(1),
+            created_turn: 80,
+            respond_by: 81,
+            alliance_version: 1,
+            war_version: 1,
+        };
+        let join_order = Order::RespondToProposal {
+            proposal: call.id,
+            accept: true,
+            explanation: None,
+        };
+        let decline_order = Order::RespondToProposal {
+            proposal: call.id,
+            accept: false,
+            explanation: None,
+        };
+        let mut v_call_base = legatum_core::player_view(&s_call, PlayerId(0));
+        v_call_base.standings = [0, 1, 2, 3]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+        v_call_base.players[0].army = 100;
+        v_call_base.players[2].army = 50;
+        v_call_base.diplomacy.calls.push(call.clone());
+        v_call_base.diplomacy.actions.push(DiplomaticAction {
+            order: join_order.clone(),
+            effective_turn: 81,
+            cost: 0,
+            upkeep: 0,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        });
+        v_call_base.diplomacy.actions.push(DiplomaticAction {
+            order: decline_order,
+            effective_turn: 81,
+            cost: 0,
+            upkeep: 0,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        });
+        let mut found_call_flip = false;
+        for enemy_army in (20..=300).step_by(5) {
+            let mut v_clean = v_call_base.clone();
+            v_clean.players[1].army = enemy_army;
+            let p_probe = Planner::new(
+                &v_clean,
+                Knobs::for_faction(Faction::Rome),
+                Faction::Rome,
+                1,
+            );
+            let cv = p_probe.call_value(TeamId(1));
+            if (0..THIRD_PARTY_BETRAYAL_PENALTY).contains(&cv) {
+                let mut p_clean = Planner::new(
+                    &v_clean,
+                    Knobs::for_faction(Faction::Rome),
+                    Faction::Rome,
+                    1,
+                );
+                p_clean.difficulty = legatum_core::AiDifficulty::Hard;
+                p_clean.plan_diplomacy();
+                assert!(
+                    p_clean.orders.iter().any(|o| matches!(
+                        o,
+                        Order::RespondToProposal {
+                            proposal,
+                            accept: true,
+                            ..
+                        } if *proposal == call.id
+                    )),
+                    "clean call inside [0, 14] (cv={cv}) must be accepted"
+                );
+
+                let mut v_betray = v_clean.clone();
+                let join_act = v_betray
+                    .diplomacy
+                    .actions
+                    .iter_mut()
+                    .find(|a| legatum_core::diplomacy::same_action(&a.order, &join_order))
+                    .unwrap();
+                join_act.betrayal = true;
+                join_act.betrayed_teams = vec![TeamId(1)];
+                assert!(betrayal_reputation_exposed(&v_betray, TeamId(1)));
+                let mut p_betray = Planner::new(
+                    &v_betray,
+                    Knobs::for_faction(Faction::Rome),
+                    Faction::Rome,
+                    1,
+                );
+                p_betray.difficulty = legatum_core::AiDifficulty::Hard;
+                p_betray.plan_diplomacy();
+                assert!(
+                    p_betray.orders.iter().any(|o| matches!(
+                        o,
+                        Order::RespondToProposal {
+                            proposal,
+                            accept: false,
+                            ..
+                        } if *proposal == call.id
+                    )),
+                    "betraying call inside [0, 14] (cv={cv}) must flip to decline when exposed"
+                );
+
+                let mut v_holder = v_betray.clone();
+                v_holder.standings[1].victory_hold = Some(VictoryHold {
+                    turns_held: 1,
+                    turns_needed: 10,
+                });
+                let mut p_holder = Planner::new(
+                    &v_holder,
+                    Knobs::for_faction(Faction::Rome),
+                    Faction::Rome,
+                    1,
+                );
+                p_holder.difficulty = legatum_core::AiDifficulty::Hard;
+                p_holder.plan_diplomacy();
+                assert!(
+                    p_holder.orders.iter().any(|o| matches!(
+                        o,
+                        Order::RespondToProposal {
+                            proposal,
+                            accept: true,
+                            ..
+                        } if *proposal == call.id
+                    )),
+                    "betraying call against a Victory Holder must remain accepted"
+                );
+                found_call_flip = true;
+                break;
+            }
+        }
+        assert!(
+            found_call_flip,
+            "must exercise a call_value strictly inside [0, 14] to verify call_betrayal_cost"
+        );
+
+        // Mutation-killing test 2: non-routed `plan_diplomacy` `DeclareWar` applies `-15` when
+        // `action.betrayal` is true and a living met third party is not at War with the target.
+        let mut s_decl = legatum_core::game::blank_game(
+            &setup4,
+            legatum_core::state::Map::new(30, 20, legatum_core::Terrain::Grassland),
+        );
+        s_decl.turn = 80;
+        for (pid, pos) in [
+            (PlayerId(0), Hex::from_offset(4, 10)),
+            (PlayerId(1), Hex::from_offset(14, 10)),
+            (PlayerId(2), Hex::from_offset(24, 4)),
+            (PlayerId(3), Hex::from_offset(24, 16)),
+        ] {
+            let settler = legatum_core::game::spawn_unit(&mut s_decl, pid, UnitKind::Settler, pos);
+            legatum_core::rules::cities::found_city(&mut s_decl, settler, &mut vec![]).unwrap();
+        }
+        // Four 2-move Phalangites 9–10 hexes away: strong enough for `diplomatic_campaign`,
+        // too far to trigger an immediate `strike_against` or `conquest_ready` bypass.
+        for pos in [
+            Hex::from_offset(4, 9),
+            Hex::from_offset(4, 11),
+            Hex::from_offset(5, 10),
+            Hex::from_offset(5, 11),
+        ] {
+            legatum_core::game::spawn_unit(&mut s_decl, PlayerId(0), UnitKind::Phalangite, pos);
+        }
+        legatum_core::visibility::update_explored(&mut s_decl);
+        for idx in 0..s_decl.map.tiles.len() {
+            s_decl.players[0].explored.set(idx);
+        }
+        let decl_teams = s_decl.teams();
+        s_decl.diplomacy.as_mut().unwrap().meet_all(&decl_teams);
+        let mut v_decl_base = legatum_core::player_view(&s_decl, PlayerId(0));
+        v_decl_base.players[0].army = 100;
+        v_decl_base.players[1].army = 100;
+        v_decl_base.standings = [0, 1, 2, 3]
+            .map(|t| TeamStanding {
+                team: TeamId(t),
+                members: vec![PlayerId(t)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            })
+            .to_vec()
+            .into();
+        let decl_order = Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        };
+        let declares_on_1 = |view: &PlayerView, knobs: Knobs| -> bool {
+            let mut p = Planner::new(view, knobs, Faction::Rome, 1);
+            p.difficulty = legatum_core::AiDifficulty::Normal;
+            p.plan_diplomacy();
+            p.orders.contains(&decl_order)
+        };
+        let mut found_decl_flip = false;
+        let mut saw_eligible = false;
+        for agg in 0..=100 {
+            let mut knobs = Knobs::for_faction(Faction::Rome);
+            knobs.aggression = agg;
+            let mut p_check = Planner::new(&v_decl_base, knobs, Faction::Rome, 1);
+            p_check.difficulty = legatum_core::AiDifficulty::Normal;
+            if p_check.diplomatic_campaign(TeamId(1)).is_none()
+                || p_check.strike_against(TeamId(1)).is_some()
+                || p_check.conquest_ready(TeamId(1))
+            {
+                continue;
+            }
+            saw_eligible = true;
+            let mut v_betray = v_decl_base.clone();
+            let decl_act = v_betray
+                .diplomacy
+                .actions
+                .iter_mut()
+                .find(|a| a.order == decl_order)
+                .expect("legal plain DeclareWar on Team 1");
+            decl_act.betrayal = true;
+            decl_act.betrayed_teams = vec![TeamId(1)];
+            if declares_on_1(&v_decl_base, knobs) && !declares_on_1(&v_betray, knobs) {
+                let mut v_no_witness = v_betray.clone();
+                v_no_witness.players[2].alive = false;
+                v_no_witness.players[3].alive = false;
+                assert!(
+                    declares_on_1(&v_no_witness, knobs),
+                    "without living third-party witnesses, betraying DeclareWar must not pay -15"
+                );
+                found_decl_flip = true;
+                break;
+            }
+        }
+        assert!(
+            found_decl_flip,
+            "non-routed plan_diplomacy DeclareWar must flip inside the 15-point betrayal margin (saw_eligible={saw_eligible})"
         );
     }
 }
