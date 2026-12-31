@@ -942,8 +942,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     : view;
   // Reserve the place where each unit falls. Following its march would move every marker it passes.
   const resourceCovers = pieces.map((p) => p.rect);
-  if (table && !far && (fxNow || inp.walks?.size)) for (const u of [...view.units, ...(fxNow?.plan.deaths ?? []).map((d) => d.unit)]) {
-    const from = leaving(inp, u.id);
+  if (table && !far && (fxNow || inp.ended || inp.walks?.size)) for (const u of [...view.units, ...(fxNow?.plan.deaths ?? []).map((d) => d.unit)]) {
+    const from = leaving(inp, u.id) ?? struckFrom(inp, u.id);
     if (!from) continue;
     const faction = factionOf.get(u.owner), spot = pieceSpot(cam, w, h, from, pieceHeight(view, u, faction, tileIndex(pixelToHex(from.x, from.y, HEX_SIZE), view.width, view.height)));
     resourceCovers.push(pieceRect(spot, badgeRect(spot.badge, badgeRadius(hexPx), u, faction, u.owner === view.me, !!leftMark(view, u)), z));
@@ -2882,6 +2882,15 @@ export function leaving({ unitPos, modeledUnits, paintedUnits, walks, fx }: Pick
   const from = fx ? fx.plan.moves?.get(id)?.map((s) => s.from) : start && [hexToPixel(start, HEX_SIZE)];
   const hex = at && pixelToHex(at.x, at.y, HEX_SIZE);
   return hex && from?.find((p) => hexEq(hex, pixelToHex(p.x, p.y, HEX_SIZE))) || null;
+}
+
+/** The middle of the hex a unit struck from, while a label of that fight shows: a medallion that came back sooner would push the label aside. */
+export function struckFrom({ fx, ended, cues }: Pick<RenderInput, 'fx' | 'ended' | 'cues'>, id: number): Point | null {
+  if (!cues?.length) return null;
+  const plan = fx?.plan ?? ended, t = fx?.t ?? Infinity;
+  const labelled = (unit: number | null) => unit !== null && cues.some((c) => c.unit === unit && (c.fallen ? plan!.deaths.some((d) => d.unit.id === unit && lossAlpha(t - lossLabelAt(d)) > 0) : c.alpha > 0));
+  const blow = plan?.clashes.find((c) => c.attacker === id && c.t <= t && (labelled(id) || labelled(c.defender)));
+  return blow && plan!.moves.get(id)?.find((s) => hexEq(pixelToHex(s.from.x, s.from.y, HEX_SIZE), pixelToHex(blow.from.x, blow.from.y, HEX_SIZE)))?.from || null;
 }
 
 /** On the 3D table, a unit with no solid piece: its painting, or on the water its boat, with its base at `foot`. The badge says the rest. */

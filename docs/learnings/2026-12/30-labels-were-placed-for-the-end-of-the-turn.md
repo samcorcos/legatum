@@ -18,3 +18,6 @@
 - **Keep the resting place apart from the drawn one.** A label drawn at the edge of the screen is clamped, so its place minus the movement is not where
   it rests. Worked back that way, a number changed sides while its unit charged in from the edge.
 - **Measure again after a change** with the command at the top of `app/src/map/fightSpace.test.ts`: 864 fights, with and without this rule.
+- **A mark that moves later moves the label that avoids it.** #4491 gives a resource medallion its place back once the winner has left the hex. The
+  labels of his fight still show then, and with a resource on every tile "Destroyed" jumped in 11 of 72 fights. `render.ts::struckFrom` holds the
+  medallion until those labels have faded.

@@ -19,7 +19,8 @@ import { unitPoser } from './unitPoses';
 import { Board, worldToScreen, type Camera } from './view';
 
 const without = vi.hoisted(() => ({ fight: false }));
-vi.mock('../icons', async (original) => ({ ...await original<object>(), resourceArtSprite: () => ({ width: 20 }) }));
+const iron = vi.hoisted(() => ({ width: 20 }));
+vi.mock('../icons', async (original) => ({ ...await original<object>(), resourceArtSprite: () => iron }));
 vi.mock('./unitStandard', async (original) => ({ ...await original<object>(), drawUnitStandard: vi.fn() }));
 vi.mock('./combatFxTable', async (original) => ({ ...await original<object>(), drawTableFx: vi.fn() }));
 vi.mock('./fightSpace', async (original) => { const real = await original<typeof import('./fightSpace')>(); return { ...real, fightSpaces: (...a: Parameters<typeof real.fightSpaces>) => without.fight ? [] : real.fightSpaces(...a) }; });
@@ -80,15 +81,15 @@ const disc = (p: { x: number; y: number }, r: number): Mask => { const s: Mask =
 const covered = (mask: Mask, by: Box[]) => { let n = 0; for (const k of mask) { const x = k % 4096 + 0.5, y = Math.floor(k / 4096) + 0.5; if (by.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) n++; } return mask.size ? n / mask.size : 0; };
 
 interface Case { kind: string; what: 'kill' | 'hurt' | 'city' | 'dies'; scene?: string; loss: number; dir: Dir; zoom: number }
-/** A unit strikes a Spearman or a city to its `dir`. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
-function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[]) {
+/** A unit strikes a Spearman or a city to its `dir`. In the scene `iron` every tile has a resource. Without `figures`, only the labels and the medallions. At `times` (ms) after the blow: the labels as drawn, and how much of each part of the fight they cover. */
+function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[], figures = true) {
   const kills = what === 'kill', town = what === 'city', di = NAMES.indexOf(dir), turned = (n: number) => DIRS[NAMES[(di + n) % 6]!], side = turned(2), ranged = kind === 'Archer' || kind === 'Artillery', far = ranged ? 2 : 1, back = ranged ? 0 : what === 'dies' ? 100 : loss;
   const by = (p: { q: number; r: number }, [q, r]: readonly [number, number], n: number) => ({ q: p.q + q * n, r: p.r + r * n }), home = by(AT, DIRS[dir], -far);
   const unit = (id: number, owner: number, kind: string, pos: object, hp = 100) => ({ id, owner, kind, military: true, siege: false, pos, hp, moves_left: 2, max_moves: 2, strength: 20, level: 0, xp: 0 });
   const crowd = scene === 'crowd' ? NAMES.flatMap((n, i) => n === NAMES[(di + 3) % 6] ? [] : [unit(20 + i, i % 2, 'Spearman', by(AT, DIRS[n], 1))]) : [];
   const view = (units: object[]) => ({
     me: 0, team: 0, turn: 5, width: SIZE, height: SIZE, finished: false, diplomacy: { met: [0, 1], strangers: [], relations: [] },
-    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: scene === 'hills' ? 'Hills' : 'Plains', owner: null, resource: null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
+    tiles: Array.from({ length: SIZE * SIZE }, () => ({ explored: true, visible: true, terrain: scene === 'hills' ? 'Hills' : 'Plains', owner: null, resource: scene === 'iron' ? 'Iron' : null, improvement: null, road: 0, river: 0, ruin: false, wonder: null })),
     players: [{ id: 0, name: 'Russia', faction: 'Russia', era: 3, team: 0, alive: true }, { id: 1, name: 'Byzantium', faction: 'Byzantium', era: 3, team: 1, alive: true }], units: [...units, ...crowd],
     cities: town ? [{ id: 50, owner: 1, name: 'Nicaea', pos: AT, hp: 160, max_hp: 200, population: 5, visible: true, capital: false, buildings: [], tiles: [], walls: 0, walls_hp: 0, strength: 20 }] : [], barbarian_camps: [], research: { known: [] }, aircraft: [],
   }) as unknown as PlayerView;
@@ -108,28 +109,28 @@ function fight({ kind, what, scene = '', loss, dir, zoom }: Case, times: number[
   const shotAt = clash ? [] : [worldToScreen(cam, W, H, mid.x - (mid.x - start.x) / away * short, mid.y - (mid.y - start.y) / away * short, town ? 8 : 26)];
   let list: { id: number }[] = [], points: { x: number; y: number }[] = [], input!: RenderInput;
   const frames = times.map((dt) => {
-    const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, labels: (Box & { text: string; alpha: number })[] = [];
+    const t = Math.max(0, hit + dt), u = fxUnits(plan, t), on = t < plan.total, labels: (Box & { text: string; alpha: number })[] = [], medallions: string[] = [];
     input = { view: after, cam, width: W, height: H, dpr: 1, time: t, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null,
       seatColor: '#8c3a32', reducedMotion: false, unitPos: u.pos, unitShift: u.shift, ghosts: u.ghosts, fx: on ? { plan, t } : null, ended: on ? null : plan, panelFaces: scene === 'panel' ? [{ x: W / 2 + 45, y: 0, w: W, h: H }] : [], cues: cuesAt(cues, t, false, (h) => plan.cueDelay.get(`${h.q},${h.r}`) ?? 0) } as unknown as RenderInput;
     list = poser.cast(input) as typeof list | undefined ?? list;
     const posed = poser.pose(input, t), r = posed.rows, parts: Record<string, Mask[]> = { body: [], attacker: [], weapon: [] };
     input.modeledUnits = posed.places;
-    const ctx: CanvasRenderingContext2D = paper({ globalAlpha: 1, font: '', fillText: (text: string, x: number, y: number) => {
+    const ctx: CanvasRenderingContext2D = paper({ globalAlpha: 1, font: '', drawImage: (image: unknown, x: number, y: number) => { if (image === iron) medallions.push(`${x.toFixed(1)},${y.toFixed(1)}`); }, fillText: (text: string, x: number, y: number) => {
       // A word is centred to the right of its unit's symbol.
       if (/^(Destroyed|−\d+)$/.test(text)) { const s = Number(/(\d+)px/.exec(ctx.font)?.[1] ?? 18), w = text === 'Destroyed' ? 94 : 35, icon = text === 'Destroyed' ? s + 4 : 0; labels.push({ text, x: x - w / 2 - icon, y: y - s * 0.42, w: w + icon, h: s * 0.84, alpha: ctx.globalAlpha }); }
     } });
     vi.mocked(drawTableFx).mockClear();
     const flags = draw(ctx, input).unitHits.map((h) => ({ ...h.rect })), look = vi.mocked(drawTableFx).mock.calls[0]?.[3];
-    for (let o = 0; o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(id % 2 ? PACKS[kind]! : 'foot', r as Float32Array, o, cam)); }
+    for (let o = 0; figures && o < r.length; o += 17) { const id = list[r[o]!]!.id; if (id > 12 || id % 2 === 0 && r[o + 10]! >= 0.9) continue; parts[id % 2 ? 'attacker' : 'body']!.push(pixels(id % 2 ? PACKS[kind]! : 'foot', r as Float32Array, o, cam)); }
     // Where the blows land and the shots leave: the same places for the whole fight.
     const now = [...plan.clashes.flatMap((c) => look?.muzzle?.(c, look.defender?.(c) ?? undefined) ?? []), ...plan.shots.flatMap((s) => s.shooter === 7 ? look?.muzzle?.(s) ?? [] : [])];
     if (now.length > points.length) points = now;
-    return { dt, labels, flags, parts };
+    return { dt, labels, medallions, flags, parts };
   });
   const weapon = [...points, ...shotAt].map((p) => disc(p, Math.round(10 * zoom)));
-  return { plan, input, frames: frames.map(({ dt, labels, flags, parts }) => {
+  return { plan, input, frames: frames.map(({ dt, labels, medallions, flags, parts }) => {
     const on = labels.filter((l) => l.alpha > 0.3), most = (m: Mask[]) => Math.max(0, ...m.map((k) => covered(k, on)));
-    return { dt, labels, shares: { body: most(parts.body!), attacker: most(parts.attacker!), weapon: most(weapon), flag: Math.max(0, ...flags.flatMap((f) => on.map((l) => cut(l, f) / (f.w * f.h)))) } };
+    return { dt, labels, medallions, shares: { body: most(parts.body!), attacker: most(parts.attacker!), weapon: most(weapon), flag: Math.max(0, ...flags.flatMap((f) => on.map((l) => cut(l, f) / (f.w * f.h)))) } };
   }) };
 }
 
@@ -144,6 +145,25 @@ it.each(NAMES)('keeps every label off the body, the attacker, his weapon and his
     }
     expect(new Set(frames.map(({ labels }) => { const { x, y } = labels.find((l) => l.text === 'Destroyed')!; return `${x.toFixed(2)},${y.toFixed(2)}`; })).size, name).toBe(1);
     for (const part of ['body', 'attacker', 'weapon', 'flag'] as const) expect(frames.reduce((n, f) => n + f.shares[part], 0) / frames.length, `${name}: ${part}`).toBeLessThan(0.05);
+  }
+});
+
+// #4491 gives a medallion its place back once the unit has left the hex. While a label shows, that would push the label aside.
+it.each(['Spearman', 'Cuirassier', 'Tank'])('keeps every label in place among resources until it has faded, then lets the medallion back: %s', (kind) => {
+  const times = [...Array.from({ length: 60 }, (_, i) => 70 + i * 50), 6000];
+  for (const loss of [0, 12]) for (const zoom of [1, 1.25]) for (const dir of NAMES) {
+    const name = `${kind} ${loss} ${zoom} ${dir}`, { frames } = fight({ kind, what: 'kill', scene: 'iron', loss, dir, zoom }, times, false), shown = (f: (typeof frames)[number]) => f.labels.filter((l) => l.alpha > 0);
+    for (const [i, f] of frames.entries()) for (const l of shown(f)) {
+      const was = i ? shown(frames[i - 1]!).find((p) => p.text === l.text) : undefined;
+      // A number walks along with the winner. The word stays.
+      if (was) expect(Math.hypot(l.x - was.x, l.y - was.y), `${name}: ${l.text} at ${f.dt}`).toBeLessThan(l.text === 'Destroyed' ? 0.01 : 12);
+    }
+    const lit = frames.filter((f) => shown(f).length), last = lit.at(-1)!;
+    expect(last.dt, name).toBeGreaterThan(900);
+    expect(last.medallions, name).toEqual(lit[0]!.medallions);
+    const next = frames[frames.indexOf(last) + 1]!;
+    expect(next.medallions, name).not.toEqual(last.medallions);
+    expect(next.medallions, name).toEqual(frames.at(-1)!.medallions);
   }
 });
 
