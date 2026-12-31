@@ -5495,12 +5495,12 @@ mod tests {
             ((SIZE[0] as f32 + 0.5) * geom::HEX_W / 2.).ceil() as u32,
             (((SIZE[1] - 1) as f32 * geom::ROW_H + 2. * geom::HEX_SIZE) / 2.).ceil() as u32,
         ];
-        // The sea begins a little south of the ruin's middle, before its door.
-        let south = geom::center(RUIN % SIZE[0], RUIN / SIZE[0])[1] + 8.;
+        // The sea begins a little west of the ruin's middle. South of it would not do: the ruin stands clear of that side already.
+        let coast = geom::center(RUIN % SIZE[0], RUIN / SIZE[0])[0] - 8.;
         let shore: Vec<u8> = (0..texels[0] * texels[1])
             .flat_map(|at| {
-                let y = 2. * (at / texels[0]) as f32 + 1. - geom::HEX_SIZE;
-                [(128. + 8. * (south - y)).clamp(0., 255.) as u8, 0, 0, 0]
+                let x = 2. * (at % texels[0]) as f32 + 1. - geom::HEX_W / 2.;
+                [(128. + 8. * (x - coast)).clamp(0., 255.) as u8, 0, 0, 0]
             })
             .collect();
         let start = || {
