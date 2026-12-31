@@ -104,7 +104,8 @@ impl Streets<'_> {
         // One of its own next door counts as many: two alike side by side show at once.
         let beside = |l: usize| {
             let mut own = self.town.places.iter().filter(|p| p.lot == l);
-            let next = |[x, y]: [f32; 2]| (x - at[0]).hypot(y - at[1]) < NEXT * self.town.site.scale;
+            let next =
+                |[x, y]: [f32; 2]| (x - at[0]).hypot(y - at[1]) < NEXT * self.town.site.scale;
             if own.any(|p| next(p.at)) { 3 } else { 0 }
         };
         near.min_by_key(|&l| (self.used[l] + beside(l), (dice(l) * 1e6) as u32))
@@ -217,7 +218,8 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
     };
     let cost = |at: [f32; 2]| {
         let nature = Nature::of(&town, at);
-        let place = peak.map(|l| Place::new(l, at, nature.turn, lots[l].half.map(|v| v * site.scale)));
+        let place =
+            peak.map(|l| Place::new(l, at, nature.turn, lots[l].half.map(|v| v * site.scale)));
         let open = place.is_none_or(|p| town.room(&p));
         let edge = wide && at[0].hypot(at[1]) > reach * bays(at, nature.edge);
         let way = place.map_or(0., |p| town.in_the_way(&p));

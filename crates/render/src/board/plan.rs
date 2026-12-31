@@ -10,6 +10,7 @@
 use super::caravans;
 use super::pack::{Corner, Pack};
 use super::relief::smooth;
+#[cfg(test)]
 use super::towns;
 use super::walls::Walls;
 use crate::geom::HEX_W;
@@ -129,7 +130,8 @@ pub fn scale(lots: &[Lot], houses: f32) -> f32 {
     let bulk = |l: &Lot| (4. * l.half[0] * l.half[1] * l.high).cbrt();
     let mut all: Vec<f32> = lots.iter().filter(|l| l.house).map(bulk).collect();
     all.sort_by(f32::total_cmp);
-    all.get(all.len() / 2).map_or(houses, |middle| houses * HOUSE / middle)
+    all.get(all.len() / 2)
+        .map_or(houses, |middle| houses * HOUSE / middle)
 }
 
 /// The lots that fill a town's room, out of those its look has: fewer in a small town, some of them more than once in a large

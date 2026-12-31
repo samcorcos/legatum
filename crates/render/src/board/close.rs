@@ -606,7 +606,11 @@ impl Closeup {
             if p.yields {
                 let room = |o: &&windows::Piece| {
                     let far = (o.at[0] - at[0]).hypot(o.at[1] - at[1]);
-                    smooth(0., YIELD, far - o.base - model.radius * self.scale * p.large)
+                    smooth(
+                        0.,
+                        YIELD,
+                        far - o.base - model.radius * self.scale * p.large,
+                    )
                 };
                 grown *= beside.iter().map(room).fold(1., f32::min);
             }

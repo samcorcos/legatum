@@ -1288,15 +1288,7 @@ impl Board {
             if more.is_empty() {
                 self.models.raze(d, &rings);
             } else {
-                (self.models).build(
-                    d,
-                    &rings,
-                    towns::WORKS,
-                    &[],
-                    walls(more),
-                    scale,
-                    &ground,
-                );
+                (self.models).build(d, &rings, towns::WORKS, &[], walls(more), scale, &ground);
             }
         } else {
             self.flags.set(tile, vec![]);
