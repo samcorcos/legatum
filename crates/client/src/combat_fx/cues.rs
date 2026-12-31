@@ -159,13 +159,7 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
                     );
                 }
             }
-            Event::UnitDestroyed { at, owner, .. }
-            | Event::CityRazed {
-                at,
-                from: owner,
-                bombed: true,
-                ..
-            } => {
+            Event::UnitDestroyed { at, owner, .. } => {
                 let mine = team.contains(owner);
                 put(cue(*at, "Destroyed".into(), mine, false), true);
             }
@@ -174,7 +168,7 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
                 owner,
                 population_lost,
                 ..
-            } => {
+            } if *population_lost > 0 => {
                 // Bombardment (rules 141): the hit costs people, not health.
                 let text = format!("\u{2212}{population_lost} population");
                 put(cue(*at, text, team.contains(owner), false), true);

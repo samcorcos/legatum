@@ -53,7 +53,7 @@ vi.mock('../platform/gameUpload', () => ({
   historyToRecord: (c: { archive(): string }, notes: unknown[]) => (uploads.on && notes.length ? JSON.stringify({ ...JSON.parse(c.archive()), live_feedback: notes }) : c.archive()),
 }));
 
-import { hostedFeedback, hostNextGameWithFeedback, keepHostedFeedback, hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
+import { hostedFeedback, hostedGameId, hostNextGameWithFeedback, keepHostedFeedback, hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
 
 class StubWebSocket {
   binaryType = '';
@@ -144,8 +144,10 @@ describe('hosting lifecycle', () => {
     it("files the notes with that game's records only, and starts the next game without them", async () => {
       const h = await host();
       hostNextGameWithFeedback(true);
+      expect(hostedGameId()).toBeNull();
       recordings.push(record('web-a', 0));
       h.pump();
+      expect(hostedGameId()).toBe('web-a');
       expect(hostedFeedback()).toMatchObject({ on: true, notes: [] });
       keepHostedFeedback(true, [note('one')]);
       recordings.push(record('web-a', 1), record('web-b', 0));
@@ -177,6 +179,7 @@ describe('hosting lifecycle', () => {
       keepHostedFeedback(true, [note('late')]);
       stopHosting();
       stopHosting();
+      expect(hostedGameId()).toBeNull();
       expect(filed()).toHaveLength(2);
       expect(filed()[1]).toMatchObject({ metadata: { game_id: 'web-a', turn_count: 5 }, live_feedback: [note('late')] });
       expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });

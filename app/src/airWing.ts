@@ -1,11 +1,12 @@
 // What an aircraft in a city's hangar is doing, in plain words, and whether it needs the player (user,
 // 2026-10-17, Fighter at T204: "it's not clear to me that anything happened after that"). One place
 // for the Air wing card, the Return queue, This Turn and the map's range rings, so they never disagree.
+import { cityAtFloor } from './bombard';
 import { isOccupied } from './limitedWars';
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
-import { atWar, barbariansSpareMe, relationKindOf, relationWith, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
+import { atWar, barbariansSpareMe, relationKindOf, relationWith, queuedWarTeams, warDeclaration, warQueuedLater, withQueuedWars } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
 import { UNKNOWN_EMPIRE, unmetPlayer } from './empires';
 import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
@@ -35,13 +36,13 @@ const rowOwner = (view: PlayerView, owner: number) => unmetPlayer(view, owner) ?
 /**
  * Visible enemy military units and cities within `range` of the city, one spot per tile: a strike targets a tile, so a
  * city and its garrison are one target, named together ("Surat (Rifleman)"). `hostile` can be struck this turn: at
- * war already, or a War declared this turn (in `orders`) opens before the strike resolves. `peaceful` needs a
- * War declaration first.
+ * war already, or a War declared this turn (in `orders`) opens before the strike resolves, an ally it draws in included. `peaceful` needs a
+ * War declaration first. An empty city down to its last population is left out: no strike can hurt it.
  */
 export function spotsIn(view: PlayerView, city: CityView, range: number, orders: Order[] = []): { hostile: Spot[]; peaceful: Spot[] } {
   const teamOf = (owner: number) => view.players.find((p) => p.id === owner)?.team ?? -1;
   const units = view.units.filter((u) => u.military && u.owner !== view.me && distance(u.pos, city.pos) <= range);
-  const cities = view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range);
+  const cities = view.cities.filter((c) => c.owner !== view.me && c.visible && distance(c.pos, city.pos) <= range && !cityAtFloor(view, c));
   const kindsAt = (at: Hex) => units.filter((u) => hexEq(u.pos, at)).map((u) => UNIT_NAME[u.kind]).join(', ');
   const spots: Spot[] = [
     ...cities.map((c) => {
@@ -57,7 +58,8 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
     ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
       .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
   ].filter((s) => !view.players.some((p) => p.id === s.owner && p.team === view.team));
-  const surprise = (s: Spot) => !atWar(view, s.owner) && warQueuedNow(view, orders, s.team);
+  const wars = queuedWarTeams(view, orders);
+  const surprise = (s: Spot) => !atWar(view, s.owner) && wars.includes(s.team);
   return {
     hostile: spots.filter((s) => atWar(view, s.owner) || surprise(s)).map((s) => ({ ...s, surprise: surprise(s) })),
     peaceful: spots.filter((s) => !atWar(view, s.owner) && !surprise(s)),
@@ -237,6 +239,11 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const unlimited = hasUnlimitedAirRange(kind);
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
+  // War queued this turn counts: strikes land after it starts.
+  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
+  const floored = hostile.length ? [] : view.cities.filter((c) => atWar(warView, c.owner) && cityAtFloor(view, c) && distance(c.pos, city.pos) <= effectiveRange(kind));
+  // A guard at Peace inside one can still be struck, once you declare War.
+  if (floored.length && !floored.some((c) => peaceful.some((s) => hexEq(s.at, c.pos)))) return `${floored[0].name} is at 1 population. Only a melee unit can take it.`;
   if (peaceful.length) return `${peacefulNames(view, peaceful)} ${warToStrike(view, peaceful, orders)}.`;
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {

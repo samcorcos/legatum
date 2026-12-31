@@ -512,7 +512,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -587,7 +586,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -679,7 +677,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         "Lugano is captured this turn, with its full population."
     );
 
-    // A friend's city goes back to them: no upkeep, VP or homecoming.
+    // A friend's city goes back to them: no VP or homecoming.
     let mut s3 = game_with(
         &[0, 1, 2],
         &[Faction::India, Faction::Rome, Faction::Switzerland],
@@ -702,7 +700,7 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         card_freed.why.block.as_ref().unwrap().result.text,
         "You free Lugano. It returns to Switzerland."
     );
-    assert!(note(&card_freed, "upkeep").is_none() && note(&card_freed, "capital-vp").is_none());
+    assert!(note(&card_freed, "capital-vp").is_none());
 
     // Celtic sack.
     vl.cities.iter_mut().find(|x| x.id == cl).unwrap().founder = Some(PlayerId(1));
@@ -745,7 +743,6 @@ fn walls_absorption_split_and_pooled_walls_and_garrison_whole_fight() {
         note(&card_sack_held, "sack"),
         Some("If you take the city, it burns for +120 Gold (60 per population).")
     );
-    assert!(note(&card_sack_held, "upkeep").is_none());
     // The shot has no individual reward. The assault supplies it for both selections.
     vl.players
         .iter_mut()
@@ -1038,7 +1035,6 @@ fn occupation_lock_last_city_rebel_warning_and_frozen_city_decisions() {
         walls_break_chance: 0,
         capture_chance: 100,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -1176,7 +1172,6 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
         walls_break_chance: 0,
         capture_chance: 0,
         can_capture: true,
-        city_destroyed: false,
         liberated_to: None,
         garrison_at_risk: false,
         sack_gold: None,
@@ -1266,8 +1261,8 @@ fn pooled_city_shared_counterattack_and_city_fire_health_split() {
 }
 
 #[test]
-fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
-    // Bombard empty camp & pop kill & city destruction (rules 141).
+fn bombard_outrider_era_fortify_later_line_and_alongside() {
+    // Bombard empty camp, population kill and the last population (rules 141, #4380).
     let (mut v, u, c, to) = city_fixture(Faction::India, Faction::Rome, "Roma", UnitKind::Archer);
     let b_camp = fight_card(
         &v,
@@ -1279,7 +1274,6 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
                 camp: true,
                 population: 0,
                 population_lost: 0,
-                destroys: true,
             }),
             ..sample_forecast()
         },
@@ -1300,7 +1294,6 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
                 camp: false,
                 population: 3,
                 population_lost: 1,
-                destroys: false,
             }),
             ..sample_forecast()
         },
@@ -1312,7 +1305,7 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
         b_pop.why.detail.text,
         "Roma has 3 population; it will have 2."
     );
-    let b_dest = fight_card(
+    let b_floor = fight_card(
         &v,
         unit_view(&v, u),
         to,
@@ -1321,18 +1314,78 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
             bombard: Some(BombardForecast {
                 camp: false,
                 population: 1,
-                population_lost: 1,
-                destroys: true,
+                population_lost: 0,
             }),
             ..sample_forecast()
         },
         None,
         0,
     );
-    assert_eq!(b_dest.title, "Destroys Roma");
+    assert_eq!(b_floor.title, "Can't hurt Roma");
+    assert_eq!(
+        b_floor.why.notes[0].text,
+        "The shot does nothing unless an enemy unit moves in."
+    );
+    // Your other hits on it count first: one leaves 3 population at 1 after this shot, two leave it nothing.
+    // A strike the Air Defence stops, and this shot's own share, don't count.
+    let after = |others: usize| {
+        let share = |unit, intercepted| legatum_core::forecast::AssaultShare {
+            unit,
+            kind: UnitKind::Archer,
+            air: false,
+            ranged: true,
+            walls: 0,
+            city_hp: 0,
+            defenders: 0,
+            population: 0,
+            intercepted,
+        };
+        let mut shares = vec![share(u, false), share(UnitId(900), true)];
+        shares.extend((0..others).map(|i| share(UnitId(901 + i as u32), false)));
+        let pooled = CityAssaultForecast {
+            attacks: shares.len() as u32,
+            city_hp: 0,
+            city_hp_after: 0,
+            walls_hp: 0,
+            walls_hp_after: 0,
+            walls_break_chance: 0,
+            capture_chance: 0,
+            can_capture: false,
+            liberated_to: None,
+            garrison_at_risk: false,
+            sack_gold: None,
+            garrison: None,
+            supporters: Vec::new(),
+            shares,
+            reply: 0,
+        };
+        let bombard = Some(BombardForecast {
+            camp: false,
+            population: 3,
+            population_lost: 1,
+        });
+        let f = BattleForecast {
+            ranged: true,
+            bombard,
+            ..sample_forecast()
+        };
+        let card = fight_card(&v, unit_view(&v, u), to, &f, Some(&pooled), 0);
+        (card.title, card.why.detail.text)
+    };
+    assert_eq!(
+        after(1),
+        (
+            "Kills 1 population".into(),
+            "Roma has 3 population; it will have 1 with your other attacks.".into()
+        )
+    );
+    assert_eq!(after(2).0, "Adds nothing at Roma");
+    assert_eq!(
+        b_floor.why.detail.text,
+        "Ranged attacks can't kill its last population. Move a melee unit in to take it."
+    );
 
-    // Capital VP, city-heal stop, upkeep, no-city-fire notes.
-    v.added_city_upkeep = 3;
+    // Capital VP, city-heal stop, no-city-fire notes.
     v.cities.iter_mut().find(|x| x.id == c).unwrap().hp = 120;
     let mut s_melee = game_with(
         &[0, 1],
@@ -1343,17 +1396,11 @@ fn bombard_outrider_era_fortify_upkeep_later_line_and_alongside() {
     let roma = spawn_city(&mut s_melee, 1, "Roma", to);
     s_melee.cities.get_mut(&roma).unwrap().hp = 120;
     let spear = spawn_unit(&mut s_melee, 0, UnitKind::Spearman, to.neighbor(3));
-    let mut vm = view_of(s_melee, 0);
-    vm.added_city_upkeep = 3;
+    let vm = view_of(s_melee, 0);
     let cm = fight_card(&vm, unit_view(&vm, spear), to, &sample_forecast(), None, 0);
     assert_eq!(
         note(&cm, "capital-vp"),
         Some("+1 VP if you keep Roma at Peace")
-    );
-    assert!(
-        note(&cm, "upkeep")
-            .unwrap()
-            .contains("upkeep rises 3 Gold a turn (your 2nd city)")
     );
     assert!(note(&cm, "city-heal").unwrap().contains("stops its +"));
     assert!(

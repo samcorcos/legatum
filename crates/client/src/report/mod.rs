@@ -321,6 +321,16 @@ impl<'a> Ctx<'a> {
             .map(|c| c.walls_hp)
     }
 
+    /// Whether this unit of the player's own waits for a new order after the turn.
+    fn needs_orders(&self, id: UnitId) -> bool {
+        self.me().is_some_and(|me| {
+            self.after
+                .units
+                .iter()
+                .any(|u| u.id == id && u.owner == me && u.needs_orders)
+        })
+    }
+
     /// The player's own city on this tile: a move into it was support.
     fn own_city_at(&self, h: Hex) -> Option<&'a str> {
         let me = self.me()?;
@@ -405,6 +415,14 @@ pub fn format_events_watching(
             continue;
         }
         let l = if let Some(b) = ctx.battles.iter().find(|b| b.i == i) {
+            // The city's own line says what the bombardment did, so a shot that did nothing has none.
+            if battle::did_nothing(b)
+                && ctx
+                    .complete()
+                    .any(|x| matches!(x, Event::CityBombarded { at, .. } if *at == b.at))
+            {
+                continue;
+            }
             let target = b.target();
             let by_unit = b.attacker.unit().is_some();
             if let Some(g) = battle::group(&volleys, target).filter(|_| by_unit && b.ranged) {
@@ -470,9 +488,8 @@ fn folded(
     volleys: &[(Target, Vec<Battle>)],
 ) -> bool {
     if let Some(b) = block(e) {
-        // A support order that stood by a second quiet turn has one line, its stop.
-        return b.toward.is_some_and(|h| ctx.own_city_at(h).is_some())
-            && !b.reason.starts_with(MOVE_STOPPED_PREFIX)
+        // A move that stops after a second blocked turn has one line, its stop.
+        return !b.reason.starts_with(MOVE_STOPPED_PREFIX)
             && ctx
                 .events
                 .iter()
@@ -489,10 +506,10 @@ fn folded(
         } => ctx
             .complete()
             .any(|x| matches!(x, Event::AgeBegan { era: a, .. } if a == era)),
-        // When bombardment destroys a city, its destruction carries the loss.
-        Event::CityBombarded { city, .. } => ctx
+        // The towns lost with Constantinople are on its line.
+        Event::CityRazed { city, .. } => ctx
             .complete()
-            .any(|x| matches!(x, Event::CityRazed { bombed: true, city: c, .. } if c == city)),
+            .any(|x| matches!(x, Event::CapitalFell { cities, .. } if cities.contains(city))),
         Event::UnitDestroyed {
             unit,
             owner,

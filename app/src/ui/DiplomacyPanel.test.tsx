@@ -160,6 +160,7 @@ it('A accepts and D declines while the offer is open; Z undoes while the notice 
   expect(press('d', {}, input).defaultPrevented).toBe(false);
   expect(useGame.getState().orders[0]).toEqual([]);
   // While the terms are being changed, a stray letter answers nothing.
+  act(() => tid('answer-change').click());
   act(() => tid('deal-kind-OpenBorders').click());
   expect(tid('answer-table').getAttribute('data-editing')).toBe('true');
   press('a'); press('d');
@@ -520,4 +521,15 @@ it('names the former ally when joining a different team’s war', () => {
     effective_turn: view.turn + 1, cost: 0, blocked_reason: null, betrayal: true, betrayed_teams: [2], new_wars: [{ team: view.team, enemy: 2 }],
   }, view);
   expect(lines[0].text).toContain(`Betrayal: ${withThe(empireTitle(view, 2))} won't ally`);
+  expect(lines[1].text).toBe("Other AI empires will ask more for an Alliance and won't lend you Gold for 20 turns.");
+});
+
+it('shows active betrayal records even after the betrayed empire is eliminated', () => {
+  const view = priced();
+  for (const p of view.players) if (p.team === 2) p.alive = false;
+  view.diplomacy.betrayals = [{ by: 1, against: 2, turn: 52, until: 72 }];
+  useGame.setState({ views: [view], diplomacyTeam: 1 });
+  act(() => root.render(<DiplomacyPanel />));
+  const line = container.querySelector('.betrayal-line')!.textContent!.trim();
+  expect(line).toBe(`Betrayed ${withThe(empireTitle(view, 2))} on turn 52. Other AI empires remember until turn 72.`);
 });

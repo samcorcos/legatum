@@ -209,7 +209,7 @@ describe('buildResourceTradeRows without a road', () => {
 
   it('keeps a seller without a road on the Buy tab, with no offer to send', () => {
     const view = roadless([]);
-    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
+    expect(buyableResources(view)).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
     const rows = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ team: 1, status: 'unavailable', theirSpare: 20, reason: ROAD_REQUIRED, canQuickOffer: false, canOpenDeal: false });
@@ -226,7 +226,7 @@ describe('buildResourceTradeRows without a road', () => {
     view.players[2].team = 1;
     const why = 'You need a road to their teammate who can trade Iron.';
     expect(reasonFor(view, 'sell', 1)).toBe(why);
-    expect(buyableResources(view, [])).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
+    expect(buyableResources(view)).toEqual([{ resource: 'Iron', totalFree: 20, sellerCount: 1 }]);
     const [row] = buildResourceTradeRows(view, [], client, 'buy', 'Iron', 'lump');
     expect(row).toMatchObject({ reason: why, canQuickOffer: false, canOpenDeal: false });
   });
@@ -238,7 +238,7 @@ describe('buildResourceTradeRows without a road', () => {
     const asked: number[] = [];
     const host = (to: number) => { asked.push(to); return { acceptable: false, gold: 0, affordable: false }; };
     for (const side of ['sell', 'buy'] as const) for (const mode of ['lump', 'gpt'] as const) {
-      const row = buildResourceTradeRows(view, [], null, side, 'Iron', mode, undefined, host).find((r) => r.team === 1);
+      const row = buildResourceTradeRows(view, [], null, side, 'Iron', mode, host).find((r) => r.team === 1);
       expect(row).toMatchObject({ status: 'no_quotes', reason: 'Live resource quotes unavailable here.', canQuickOffer: false, canOpenDeal: true });
     }
     expect(asked).toEqual([]);
@@ -259,7 +259,7 @@ describe('Quick deals quantities', () => {
       seen.push(to);
       expect([kind, gpt, terms]).toEqual(['Trade', 0, [{ resource: 'Coal', amount: -30 }]]);
       return { acceptable: true, gold: 72, affordable: true };
-    } }, 'buy', 'Coal', 'lump', undefined, undefined, 30);
+    } }, 'buy', 'Coal', 'lump', undefined, 30);
     expect(seen).toEqual([3]);
     expect(rows[0]).toMatchObject({ team: 1, gold: 72, canQuickOffer: true });
     expect(rows[1]).toMatchObject({ team: 2, reason: 'They have only 20 Coal free.', canQuickOffer: false });
@@ -273,10 +273,10 @@ describe('Quick deals quantities', () => {
     const rows = buildResourceTradeRows(view, [], { suggestTradeGold: (_, to, kind, gpt = 0, terms, food) => {
       expect([to, kind, terms, food]).toEqual([3, 'Trade', [], 4]);
       return { acceptable: true, gold: -80 - gpt * 24, affordable: true };
-    } }, 'sell', 'Food', 'gpt', undefined, undefined, 4);
+    } }, 'sell', 'Food', 'gpt', undefined, 4);
     expect(rows[0]).toMatchObject({ team: 1, gpt: -3, canQuickOffer: true });
     expect(rows[1]).toMatchObject({ team: 2, reason: 'You can supply up to 2 Food a turn.', canQuickOffer: false });
-    const online = buildResourceTradeRows(view, [], null, 'sell', 'Food', 'lump', undefined,
+    const online = buildResourceTradeRows(view, [], null, 'sell', 'Food', 'lump',
       () => { throw Error('Host cannot quote a secondary seat'); }, 4);
     expect(online.find((r) => r.team === 1)).toMatchObject({ status: 'no_quotes', canOpenDeal: true });
   });

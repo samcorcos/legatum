@@ -25,13 +25,12 @@ import { PlayerBadge } from './PlayerBadge';
 import { useScrollHint } from './useScrollHint';
 import { MAX_LEVEL, STRENGTH_PERCENT, perkName, perkSummary, strengthBonus } from '../promotion';
 import { Star } from '../brand/ornaments';
-import { unitEra } from '../map/unitEra';
+import { handicapLoss, unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
 import { joinsNote } from '../provinces';
 import { coloniaSiteKnown } from '../settlement';
 import { COLONIA_REACH, COLONIA_SITE_LEAD, isColoniaFounder } from '../goalCities';
 import { UnitImprovements } from './UnitImprovements';
-import { cityUpkeepForecast } from './cityUpkeepForecast';
 export { upgradeCheck, upgradeStepBreakdown } from './UnitImprovements';
 import { RingMedallion } from './ringMedallion';
 import './unitPanel.css';
@@ -64,6 +63,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
   const advised = useAdvisorCardOpen();
   const shown = useBeforeFight(unit);
   const quiet = disconnected || advised;
+  const handicapNote = (base: number) => { const loss = handicapLoss(unit, base); return loss ? `, −${loss} for an easier AI (${unit.handicap}% less)` : ''; };
   // The disabled Found City button gives its own reason, so the Colonia line above it doesn't repeat it.
   const foundOffered = canFound && mine && !over && !doomed;
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={advised ? null : primaryImprovement}
@@ -143,7 +143,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         </Tip>
         {unit.military && (
           <>
-            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}.`} className="up-stat">
+            <Tip content={`Melee strength (attack and defence): ${unit.strength} for the unit${level ? `, promotion level ${level} +${strengthBonus(unit.strength, level)}` : ''}${handicapNote(unit.strength)}.`} className="up-stat">
               <span className="lbl"><RingMedallion icon="unit-spearman" tone="neutral" size={22} />Strength</span>
               <b>{strength}</b>
             </Tip>
@@ -156,10 +156,10 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </Tip>
         )}
         {unit.ranged > 0 && (
-          <Tip content={`Ranged strength, range ${unit.range}. Base ${unit.ranged}${level ? `, promotion level ${level} +${strengthBonus(unit.ranged, level)}` : ''}. The target of a ranged attack can't hit back.`} className="up-stat">
+          <Tip content={`Ranged strength, range ${unit.range}. Base ${unit.ranged}${level ? `, promotion level ${level} +${strengthBonus(unit.ranged, level)}` : ''}${handicapNote(unit.ranged)}. The target of a ranged attack can't hit back.`} className="up-stat">
             <span className="lbl"><RingMedallion icon="unit-archer" tone="neutral" size={22} />Ranged</span>
             <b>
-              {unit.ranged + strengthBonus(unit.ranged, level)} <span className="muted">r{unit.range}</span>
+              {unit.ranged + strengthBonus(unit.ranged, level) - handicapLoss(unit, unit.ranged)} <span className="muted">r{unit.range}</span>
             </b>
           </Tip>
         )}
@@ -181,7 +181,6 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
               tip={coloniaHere ? `${COLONIA_SITE_LEAD} This veteran is used up.` : unit.kind === 'Settler' ? `Found a city here, on land you or nobody owns. Cities need ${minCityGap(owner?.faction ?? 'Athens')} tiles between them.` : `Found a city here and consume this level-${unit.level} veteran. Fighting happens first: if this unit is wounded or killed, the city does not appear, and a surviving unit stays. A Legionary starts the city at population 2.`} />
           )}
           {readyToFound && !foundBlocked && joinsNote(view, unit.pos) && <div className="prod-upkeep" data-testid="found-city-joins">{joinsNote(view, unit.pos)}</div>}
-          {readyToFound && cityUpkeepForecast(view) && <div className="prod-upkeep paid" data-testid="found-city-upkeep"><Amounts text={cityUpkeepForecast(view)!} /></div>}
           {unit.pillage && (() => {
             const p = unit.pillage;
             const imp = improvementName(p.improvement, undefined);

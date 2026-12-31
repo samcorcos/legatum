@@ -31,7 +31,10 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::CityCaptured { .. }
         | E::CityLiberated { .. }
         | E::CityBought { .. }
-        | E::CapitalFell { .. } => "emblem-captured",
+        | E::CapitalFell { .. }
+        | E::WarSettled {
+            fallen: Some(_), ..
+        } => "emblem-captured",
         E::CityRazed { by, .. } if ctx.mine(*by) => "emblem-captured",
         E::CityRazed { .. } => "ui-alert",
         E::CityRazeTick { .. } => "goal-new-fire",
@@ -103,6 +106,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         E::RuinExplored { .. } => "emblem-ruin",
         E::WonderDiscovered { wonder, .. } => return Some(format!("wonder:{wonder:?}")),
         E::BarbarianCampCleared { .. } => "emblem-camp",
+        E::MarketBought { kind, .. } | E::MarketSold { kind, .. } => {
+            return Some(format!("resource-{}", kind.name()).to_lowercase());
+        }
         E::ResourcesRevealed { resource, .. } => {
             return Some(format!("resource-{resource:?}").to_lowercase());
         }
@@ -113,7 +119,7 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         | E::CallLapsed { .. } => "unit-spearman",
         E::PeaceEstablished { .. }
         | E::TreatyActivated { .. }
-        | E::WarSettled { .. }
+        | E::WarSettled { fallen: None, .. }
         | E::WarWearied { .. } => "treaty-peace",
         E::TreatyEnded { .. }
         | E::TreatyBreached { .. }

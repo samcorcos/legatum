@@ -22,6 +22,11 @@ pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
     view.unmet_team(team)
 }
 
+/// Whether this seat has not met the empire `id` leads (TS `unmetPlayer`).
+pub fn unmet_player(view: &PlayerView, id: PlayerId) -> bool {
+    (view.players.iter()).any(|p| p.id == id && unmet_team(view, p.team))
+}
+
 /// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
 pub fn people_hidden(view: &PlayerView, p: &PlayerPublic) -> bool {
     !view.finished && unmet_team(view, p.team)
@@ -61,12 +66,14 @@ pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
 }
 
 /// The seat name that tells an empire from another team's of the same people ("AI 2"), or none when no other team
-/// plays it (TS `twinSeat`).
+/// this seat has met plays it (TS `twinSeat` over `knownPlayers`): the suffix would say that a second one plays.
+/// Someone who only watches and a finished game know everyone.
 pub fn twin_seat<'a>(view: &PlayerView, p: &'a PlayerPublic) -> Option<&'a str> {
-    let twin = view
-        .players
-        .iter()
-        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    let all = view.finished || !view.players.iter().any(|q| q.team == view.team);
+    let known = |q: &PlayerPublic| all || !unmet_team(view, q.team);
+    let twin = known(p)
+        && (view.players.iter())
+            .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction && known(o));
     (twin && p.name != legatum_core::data::faction_name(p.faction)).then_some(p.name.as_str())
 }
 
@@ -415,7 +422,7 @@ pub fn gold_for_viewer(view: &PlayerView, p: &PeaceProposal) -> i32 {
 }
 
 /// Gold that queued orders already promise (TS `promisedGold`): gifts, offers you pay for, accepting an offer
-/// that asks you for Gold, and Byzantium's city purchase.
+/// that asks you for Gold, and Byzantium's city purchase. Not market purchases: they are paid last, from what is left.
 pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
     orders
         .iter()

@@ -72,9 +72,9 @@ export function GiftControl({ view, to, orders, defaultAmount = 50 }: { view: Pl
         <GoldStepper value={text} onChange={setText} max={Math.max(1, free)} label={`Gold to give ${inSentence}`} />
         <button className="btn" disabled={!valid} onClick={give} data-testid="give-gold">Give Gold</button>
         {valid
-          ? <p className="gift-forecast" data-testid="gift-forecast">You keep <Amount n={f.keep} unit="Gold" />.{f.theirs !== null && <> {Cap} will have <Amount n={f.theirs} unit="Gold" />.</>}</p>
+          ? <p className="gift-forecast" data-testid="gift-forecast">You keep <Amount n={f.keep} unit="Gold" after="." />{f.theirs !== null && <> {Cap} will have <Amount n={f.theirs} unit="Gold" after="." /></>}</p>
           : <p className="order-error gift-forecast" role="alert" data-testid="gift-forecast">
-              {free < 1 ? 'You have no Gold to give.' : <>Give between 1 and <Amount n={free} unit="Gold" />.</>}
+              {free < 1 ? 'You have no Gold to give.' : <>Give between 1 and <Amount n={free} unit="Gold" after="." /></>}
             </p>}
       </div>;
 }

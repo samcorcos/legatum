@@ -6,9 +6,10 @@
 //! Mirrors `app/src/forecastModel.ts` (`forecastModel`, `forecastHeadline`, `healthSplit`, `assaultText`),
 //! `app/src/forecastWhy.ts` and `app/src/ui/forecastWarnings.ts` for a land unit; `app/src/fight.wasm.test.ts`
 //! compares them on real saves. Not here yet: a fight your other units share with this one against a unit in the field
-//! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a victory
-//! hold (`holdSources.ts`).
+//! (`CombinedUnitForecast`), what waits on the tile after a win (`aftermath.ts`), what a capture does to a victory
+//! hold (`holdSources.ts`), and what taking Constantinople does to your conquest points (`limitedWars.ts::fallBacklash`).
 
+use crate::diplomacy::{unmet_player, verb_for};
 use crate::founding::empire_if_met;
 use crate::look::{kind_name, met_faction};
 use crate::marks::own_unit;
@@ -25,7 +26,9 @@ use legatum_core::forecast::{
     city_fire_outcome, primitive_odds, returns_home,
 };
 use legatum_core::view::{CityView, PlayerView, UnitView};
-use legatum_core::{Breakdown, BuildingKind, Faction, Hex, Order, PlayerId, UnitId, UnitKind};
+use legatum_core::{
+    Breakdown, BuildingKind, CityId, Faction, Hex, Order, PlayerId, UnitId, UnitKind,
+};
 use serde::Serialize;
 
 /// What a line or a headline claims, which colours it.
@@ -312,28 +315,6 @@ fn eras_newer(them: UnitKind, me: UnitKind) -> String {
     format!("{n} era{} newer", if d == 1 { "" } else { "s" })
 }
 
-/// TS `captureUpkeepForecast`.
-fn upkeep_line(view: &PlayerView, back: bool) -> Option<String> {
-    let added = view.added_city_upkeep;
-    if added <= 0 {
-        return None;
-    }
-    let owned = |c: &&CityView| c.owner == view.me && c.occupied_from.is_none();
-    let n = view.cities.iter().filter(owned).count() + 1;
-    let suffix = match (n % 100, n % 10) {
-        (11..=13, _) => "th",
-        (_, 1) => "st",
-        (_, 2) => "nd",
-        (_, 3) => "rd",
-        _ => "th",
-    };
-    // A rival's city costs nothing until a Peace lets you keep it; your own costs again at once.
-    let start = if back { "U" } else { "If you keep it, u" };
-    Some(format!(
-        "{start}pkeep rises {added} Gold a turn (your {n}{suffix} city)."
-    ))
-}
-
 /// TS `capturePointFor`: capturing this city gives you the point for an original capital.
 fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
     let founder = city.original_capital_of.unwrap_or(city.owner);
@@ -343,8 +324,82 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && team_of(view, founder) != Some(view.team)
 }
 
-/// TS `lastCityWarning`: a sack of an empire's last city eliminates it, and its army turns barbarian.
+/// TS `capitalFallOf`: the fall that taking this city brings, if it is the capital of a Byzantium this seat has met.
+pub(crate) fn capital_fall_of(
+    view: &PlayerView,
+    city: CityId,
+) -> Option<&legatum_core::buy_city::CapitalFallView> {
+    (view.byzantine_capitals.iter())
+        .find(|f| f.capital == Some(city) && !unmet_player(view, f.player))
+}
+
+/// TS `townsTurn`: what the fall does besides the capital. Empty when it does nothing more.
+fn towns_turn(view: &PlayerView, fall: &legatum_core::buy_city::CapitalFallView) -> String {
+    let (n, unseen) = (fall.towns, fall.unseen);
+    let raid = |raids: &str| match view.barbarians_spare_me() {
+        true => String::new(),
+        false => format!(" and {raids} you"),
+    };
+    let known = match (n, fall.camps) {
+        (1, true) => format!("1 other city becomes a barbarian camp{}", raid("raids")),
+        (1, false) => "1 other city is destroyed".into(),
+        (_, true) => format!("{n} other cities become barbarian camps{}", raid("raid")),
+        (_, false) => format!("{n} other cities are destroyed"),
+    };
+    let cities = if unseen == 1 { "city" } else { "cities" };
+    match (n, unseen, fall.camps) {
+        (0, 0, _) => String::new(),
+        (_, 0, _) => known,
+        (0, _, false) => format!("{unseen} {cities} you have not seen may be destroyed"),
+        (0, _, true) => format!(
+            "{unseen} {cities} you have not seen may become {}{}",
+            if unseen == 1 {
+                "a barbarian camp"
+            } else {
+                "barbarian camps"
+            },
+            raid("raid")
+        ),
+        (_, _, true) => format!("{known}, and {unseen} you have not seen may too"),
+        (_, _, false) => format!("{known}, and {unseen} you have not seen may be too"),
+    }
+}
+
+/// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
 fn last_city_line(view: &PlayerView, city: &CityView, sacked: bool) -> Option<String> {
+    // Byzantium's capital ends the empire whatever else it holds.
+    if let Some(fall) = capital_fall_of(view, city.id).filter(|_| city.owner != view.me) {
+        let held = |c: &&CityView| c.occupied_from == Some(city.owner) && c.owner != city.owner;
+        let mine = |c: &&CityView| held(c) && c.owner == view.me;
+        let occupied = view.cities.iter().filter(mine).count();
+        let empire = with_the(&crate::founding::empire_of_player(view, city.owner));
+        // The city goes back if its new garrison falls this turn, and then nothing else happens.
+        let mut text = format!(
+            "Hold {} to the end of this turn and {empire} {}.",
+            city.name,
+            verb_for(&empire, "fall")
+        );
+        let keep = match occupied {
+            _ if sacked => String::new(),
+            0 => "You keep it".into(),
+            1 => "You keep it and the city you occupy".into(),
+            n => format!("You keep it and the {n} cities you occupy"),
+        };
+        let rest = towns_turn(view, fall);
+        match (keep.is_empty(), rest.is_empty()) {
+            (true, true) => {}
+            (true, false) => text += &format!(" {rest}."),
+            (false, true) => text += &format!(" {keep}."),
+            (false, false) => text += &format!(" {keep}, but {rest}."),
+        }
+        if fall.camps && fall.towns + fall.unseen > 0 && !view.barbarians_spare_me() {
+            text += " Bigger cities become richer camps that hire more raiders.";
+        }
+        if view.cities.iter().filter(held).count() > occupied {
+            text += " Other armies keep the cities they hold.";
+        }
+        return Some(text);
+    }
     // A captured city is still its owner's, so only a sack takes a last one.
     if !sacked || !city.last_city || city.owner == view.me {
         return None;
@@ -616,8 +671,15 @@ fn headline(p: &Ends) -> Headline {
 }
 
 /// Rules 141: nothing left to defend it, so no strengths to compare (TS `bombardText`, a ground shot).
-fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityView>) -> FightCard {
+/// `earlier`: your other hits on the city this turn, which come off what this one can kill (TS `afterOrderedHits`).
+fn bombard_card(
+    b: &legatum_core::forecast::BombardForecast,
+    city: Option<&CityView>,
+    earlier: i32,
+) -> FightCard {
     let name = city.map_or("the city", |c| c.name.as_str());
+    let earlier = earlier.min((b.population - 1).max(0));
+    let lost = b.population_lost.min((b.population - 1 - earlier).max(0));
     let (title, detail, note) = if b.camp {
         (
             "Destroys the camp".into(),
@@ -625,28 +687,49 @@ fn bombard_card(b: &legatum_core::forecast::BombardForecast, city: Option<&CityV
             None,
         )
     } else {
-        let (title, detail) = if b.destroys {
+        let (title, detail) = if lost == 0 && earlier > 0 {
             (
-                format!("Destroys {name}"),
-                "Kills its last population. Nothing is captured.".into(),
+                format!("Adds nothing at {name}"),
+                "Your other attacks already take it to 1 population. Move a melee unit in to take it."
+                    .into(),
+            )
+        } else if lost == 0 {
+            (
+                format!("Can't hurt {name}"),
+                "Ranged attacks can't kill its last population. Move a melee unit in to take it."
+                    .into(),
             )
         } else {
             (
-                format!("Kills {} population", b.population_lost),
+                format!("Kills {lost} population"),
                 format!(
-                    "{name} has {} population; it will have {}.",
+                    "{name} has {} population; it will have {}{}.",
                     b.population,
-                    b.population - b.population_lost
+                    b.population - earlier - lost,
+                    if earlier > 0 {
+                        " with your other attacks"
+                    } else {
+                        ""
+                    }
                 ),
             )
         };
         (
             title,
             detail,
-            Some("A unit that moves in first takes the shot."),
+            Some(if lost == 0 {
+                "The shot does nothing unless an enemy unit moves in."
+            } else {
+                "A unit that moves in first takes the shot."
+            }),
         )
     };
-    let mut card = quiet_card(Mark::Bombard, title, Tone::Good, detail);
+    let tone = if b.camp || lost > 0 {
+        Tone::Good
+    } else {
+        Tone::Even
+    };
+    let mut card = quiet_card(Mark::Bombard, title, tone, detail);
     card.why.notes = note
         .map(|text| Note {
             key: "bombard",
@@ -723,7 +806,14 @@ pub fn fight_card(
     if let Some(b) = &f.bombard
         && assault.and_then(|a| a.sack_gold).is_none()
     {
-        return bombard_card(b, city);
+        // The pooled fight lists your other hits on the city; a strike its Air Defence stops kills nobody.
+        let earlier = assault.map_or(others, |a| {
+            a.shares
+                .iter()
+                .filter(|s| s.unit != unit.id && s.ranged && !s.intercepted)
+                .count()
+        });
+        return bombard_card(b, city, earlier as i32);
     }
     let my_faction = faction_of(view, unit.owner);
     let label = unit_name(view, unit.owner, unit.kind);
@@ -775,7 +865,6 @@ pub fn fight_card(
     };
 
     let assault = assault.filter(|_| city.is_some());
-    let destroyed = assault.is_some_and(|a| a.city_destroyed);
     let mates = match assault {
         Some(a) if !ranged => a
             .shares
@@ -784,7 +873,7 @@ pub fn fight_card(
             .count(),
         _ => 0,
     };
-    let pooled_reply = destroyed || (!ranged && assault.is_some_and(|a| a.attacks > 1));
+    let pooled_reply = !ranged && assault.is_some_and(|a| a.attacks > 1);
     let full_counter = fire.map_or(f.expected_damage_to_attacker, |x| x.attack);
     let counter = match assault {
         Some(a) if pooled_reply => a.reply,
@@ -858,10 +947,10 @@ pub fn fight_card(
             .is_some_and(|c| my_faction.is_some() && legatum_core::forecast::sacks_city(view, c));
     // A friend's city goes back to them, so nothing a capture brings applies.
     let freed_for = city
-        .filter(|_| captures && !destroyed)
+        .filter(|_| captures)
         .and_then(|c| c.freed_for)
         .map(|home| with_the(&empire_if_met(view, home)));
-    let mut head = headline(&Ends {
+    let head = headline(&Ends {
         win: win >= 100,
         loss: loss >= 100,
         win_label,
@@ -877,11 +966,6 @@ pub fn fight_card(
         walls: walls_word,
         garrison_hit: city.is_some() && defender.is_some(),
     });
-    if let Some(c) = city.filter(|_| destroyed) {
-        head.mark = Mark::Survive;
-        head.title = format!("Destroys {}", c.name);
-        head.tone = Tone::Even;
-    }
     let lost = loss >= 100;
 
     // An empire's end, the occupation lock, then losing the unit (which the title may say).
@@ -908,8 +992,7 @@ pub fn fight_card(
     let exposed = assault.map_or(f.garrison_at_risk, |a| a.garrison_at_risk);
     let danger =
         "Visible ranged units can kill your new garrison next turn. Send relief or lose the city.";
-    let homecoming = !destroyed
-        && captures
+    let homecoming = captures
         && freed_for.is_none()
         && city.is_some_and(|c| c.owner != unit.owner && c.founder == Some(unit.owner));
     let home_line = city.filter(|_| homecoming || freed_for.is_some()).map(|c| {
@@ -927,7 +1010,6 @@ pub fn fight_card(
     };
     let peak = (!ranged && view.can_attack_peak(unit.owner, unit.kind, target))
         .then_some("Your unit stays beside the Mountain even if it wins.");
-    const DESTROYED: &str = "Kills its last population. Nothing is captured.";
     // Health: the parts of your loss sum to it (TS `healthSplit`).
     let split = fire.map_or_else(Vec::new, |x| {
         let shot = x.fire.min(f.attacker_hp);
@@ -963,7 +1045,7 @@ pub fn fight_card(
             split: Vec::new(),
         });
     }
-    let them_lost = destroyed || (held.is_none() && win >= 100);
+    let them_lost = held.is_none() && win >= 100;
     // Walls that take the whole hit leave the city's own health as it was: that row says nothing.
     if !(walls_bar.is_some() && walls_loss > 0 && def_after == f.defender_hp) {
         health.push(Health {
@@ -1025,12 +1107,7 @@ pub fn fight_card(
             _ => None,
         };
         let falls = if sacked { "sacked" } else { "captured" };
-        let ends = if destroyed {
-            Said {
-                text: DESTROYED.into(),
-                tone: Tone::Plain,
-            }
-        } else if let Some(to) = a.liberated_to {
+        let ends = if let Some(to) = a.liberated_to {
             let who = if to == view.me {
                 "you".to_string()
             } else {
@@ -1126,13 +1203,18 @@ pub fn fight_card(
             icon,
         })
     };
-    if let Some(c) = city.filter(|_| !destroyed) {
+    if let Some(c) = city {
         let back = c.occupied_from == Some(unit.owner);
         // Freed for another empire, it goes back to them this turn.
         let freed = !back && returns_home(view, c);
         if !ranged && !freed && capture_scores(view, c) {
             let text = if back {
                 format!("+1 VP if you retake {}", c.name)
+            } else if unmet_player(view, c.owner) {
+                // True of Byzantium's capital and of every other: nothing tells them apart before contact (#4553).
+                format!("+1 VP once {} is yours", c.name)
+            } else if capital_fall_of(view, c.id).is_some() {
+                format!("+1 VP while you hold {}", c.name)
             } else {
                 format!("+1 VP if you keep {} at Peace", c.name)
             };
@@ -1140,14 +1222,6 @@ pub fn fight_card(
         }
         if let Some(text) = home_line.clone().filter(|_| !captured_now) {
             note("homecoming", text, Tone::Good, "city");
-        }
-        if captures
-            && c.owner != unit.owner
-            && !sacked
-            && !freed
-            && let Some(text) = upkeep_line(view, back)
-        {
-            note("upkeep", text, Tone::Bad, "yield-gold");
         }
         if let Some(gold) = sack_gold.filter(|g| *g > 0) {
             let each = legatum_core::economy::celts_sack_gold(1);
@@ -1247,7 +1321,7 @@ pub fn fight_card(
         {
             note("walls", text, tone, "ui-siege");
         }
-        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 && !captured_now && !destroyed {
+        if c.hp > 0 && c.hp < c.max_hp && dealt > 0 && !captured_now {
             note(
                 "city-heal",
                 format!(
@@ -1354,23 +1428,18 @@ pub fn fight_card(
             ),
             _ => {}
         }
-        if !destroyed {
-            rules.push(match (ranged, charges) {
-                (_, false) if sacked => "Only a melee unit can sack this city.".into(),
-                (_, true) if sacked => {
-                    "To sack this city, your unit must survive and clear every enemy unit in it."
-                        .into()
-                }
-                (true, true) => "A shot can't take a city. Charge it to capture it.".into(),
-                (_, false) => {
-                    "Ranged units can't capture cities; move a melee unit in to take it.".into()
-                }
-                _ => {
-                    "To capture the city, your unit must survive and clear every enemy unit in it."
-                        .to_string()
-                }
-            });
-        }
+        rules.push(match (ranged, charges) {
+            (_, false) if sacked => "Only a melee unit can sack this city.".into(),
+            (_, true) if sacked => {
+                "To sack this city, your unit must survive and clear every enemy unit in it.".into()
+            }
+            (true, true) => "A shot can't take a city. Charge it to capture it.".into(),
+            (_, false) => {
+                "Ranged units can't capture cities; move a melee unit in to take it.".into()
+            }
+            _ => "To capture the city, your unit must survive and clear every enemy unit in it."
+                .to_string(),
+        });
     }
     if let Some(text) = risk {
         note("risk", text, Tone::Bad, "ui-alert");
@@ -1378,7 +1447,7 @@ pub fn fight_card(
     if let Some(text) = fortify_line(f, defender, &def_name, win, &fire) {
         note("fortify", text, Tone::Plain, "fortify");
     }
-    if !ranged && !destroyed {
+    if !ranged {
         rules.push(if rides_off {
             format!(
                 "If it rides away, your {label} stops where it is and needs orders. If it stays, your {label} attacks once."

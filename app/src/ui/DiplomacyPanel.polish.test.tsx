@@ -55,12 +55,13 @@ describe('empires not met yet', () => {
     expect(hiddenEmpire(view, view.team)).toBe(false);
   });
 
-  it('a War, or your own declaration, names an empire you have not met', async () => {
+  it('a War names an empire you have not met, a declaration you can still cancel does not (#4553)', async () => {
     const view = await start({ edit: (v) => unmet(v, 1) });
-    expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }])).toBe(false);
-    expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }], [{ index: 0 }])).toBe(true);
-    expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }], [{ index: -1 }])).toBe(true);
-    expect(hiddenEmpire(view, 1, [{ type: 'DeclareWar', against: 1 }, { type: 'SleepUnit', unit: 1 }], [{ index: 1 }])).toBe(false);
+    const name = empireTitle(view, 1);
+    act(() => useGame.setState({ orders: [[{ type: 'DeclareWar', against: 1 }]], errors: [[]] }));
+    render();
+    expect(container.textContent).not.toContain(name);
+    expect(container.querySelector('[data-testid=unmet-empires]')!.textContent).toContain('1 empire not met yet');
     const war = structuredClone(view);
     war.diplomacy.relations = war.diplomacy.relations.map((r) => (r.a === 1 || r.b === 1) && (r.a === view.team || r.b === view.team) ? { ...r, state: 'War' } : r);
     expect(hiddenEmpire(war, 1)).toBe(false);

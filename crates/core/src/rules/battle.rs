@@ -98,6 +98,7 @@ fn fighter<'a>(state: &GameState, u: &'a crate::state::Unit) -> combat::Fighter<
         homeland: data::is_cossack_rules(off, made_by, u.kind)
             && combat::in_or_adjacent_own_territory(state, u.owner, u.pos),
         barbarian: u.owner.is_barbarian(),
+        handicap: crate::handicap::of(state, u.owner).strength,
     }
 }
 
@@ -666,6 +667,9 @@ fn apply_stage(
     // Fights that bombard earn no XP, even when an earlier shot of the same volley emptied the
     // city (the XP plan reads the stage-start HP).
     let mut bombarding: BTreeSet<usize> = BTreeSet::new();
+    // Of those, the hits that found only the last population: they did nothing at all, not even to
+    // Walls that recovered while the city stayed at 0 HP (#4380).
+    let mut harmless: BTreeSet<usize> = BTreeSet::new();
     for s in shots.iter() {
         *unit_damage.entry(s.unit).or_default() += s.damage;
     }
@@ -681,11 +685,20 @@ fn apply_stage(
                 if f.kind == FightKind::Ranged && front.1 <= 0 {
                     let by = state.units[&f.attacker].owner;
                     if !super::bombard::garrisoned(state, c, by) {
-                        bombarded.entry(c).or_insert((0, by)).0 += 1;
+                        let hits = &mut bombarded.entry(c).or_insert((0, by)).0;
+                        *hits += 1;
                         bombarding.insert(index);
+                        if super::bombard::spent(state.cities[&c].population, *hits) {
+                            harmless.insert(index);
+                        }
                     }
                 }
-                let hit = combat::city_hit(front.0, front.1, f.damage_to_defender, f.wall_percent);
+                let damage = if harmless.contains(&index) {
+                    0
+                } else {
+                    f.damage_to_defender
+                };
+                let hit = combat::city_hit(front.0, front.1, damage, f.wall_percent);
                 front.0 -= hit.walls;
                 front.1 -= hit.hp;
                 city_hits[index] = Some(hit);
@@ -789,7 +802,8 @@ fn apply_stage(
             },
             damage_to_attacker: f.damage_to_attacker,
             // A city reports what the hit took off its Walls bar, plus the rest of the hit at
-            // full rate (unchanged when no Walls stood).
+            // full rate (unchanged when no Walls stood). A hit that found only the last population
+            // did none, so it is no fight either (`scoring::record_fights`).
             damage_to_defender: city_hits[index]
                 .map_or(f.damage_to_defender, |hit| hit.walls + hit.hp + hit.past),
             attacker_roll: f.attacker_roll,
@@ -1474,9 +1488,19 @@ pub(super) fn destroy_garrison(
     }
 }
 
+/// Whether `captor` is a Celtic empire that destroys `city` when it takes it. A city the captor
+/// founded comes home intact (designer, 2026-11-14), and original capitals cannot be razed by any
+/// empire (#2044): the Celtic sack applies to non-capital cities only.
+pub(crate) fn celts_sack(state: &GameState, captor: PlayerId, city: &crate::state::City) -> bool {
+    state.player(captor).faction == Faction::Celts
+        && !(state.setup.rule_experiments).rule_off(FactionRule::CeltsNoKeep)
+        && city.founder != captor
+        && !city.original_capital
+}
+
 /// A melee attacker took the city: it changes hands and hostile military units are destroyed.
-/// Civilians remain for movement's capture pass. Taking a Byzantium's capital takes every other
-/// city of that empire too (`buy_city::capital_fall`, the fall of Constantinople).
+/// Civilians remain for movement's capture pass. What a Byzantium's capital brings down with it
+/// follows once every army has moved (`buy_city::collapse`, the fall of Constantinople).
 pub fn capture_city(
     state: &mut GameState,
     city: CityId,
@@ -1489,33 +1513,6 @@ pub fn capture_city(
     if captor.is_barbarian() {
         return;
     }
-    let fall = crate::buy_city::capital_fall(state, city, captor);
-    capture_one(state, city, captor, events);
-    match fall {
-        None => {}
-        Some(crate::buy_city::CapitalFall {
-            byz,
-            capital,
-            cities,
-        }) => {
-            events.push(Event::CapitalFell {
-                player: byz,
-                captor,
-                capital,
-                cities: cities.clone(),
-            });
-            for other in cities {
-                // Each through the ordinary capture path, in city-id order.
-                if state.cities.get(&other).is_some_and(|c| c.owner == byz) {
-                    capture_one(state, other, captor, events);
-                }
-            }
-        }
-    }
-}
-
-/// One city's capture (`capture_city` without the fall of Constantinople).
-fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &mut Vec<Event>) {
     if let Some(home) = super::occupation::freed_for(state, &state.cities[&city], captor) {
         super::occupation::give_back(state, city, home, Some(captor), events);
         return;
@@ -1555,20 +1552,12 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
     // An original capital's VP is held, not scored here: `scoring::vp` counts it while a rival of
     // its founder owns it, and end-of-turn scoring reports the change of hands.
     let rules = state.setup.rule_experiments;
-    // A city the captor founded comes home intact (designer, 2026-11-14), and original capitals
-    // cannot be razed by any empire (#2044): the Celtic sack applies to non-capital cities only.
-    let own_founding = state.cities.get(&city).is_some_and(|c| c.founder == captor);
-    let is_orig_cap = state.cities.get(&city).is_some_and(|c| c.original_capital);
-    if state.player(captor).faction == Faction::Celts
-        && !rules.rule_off(FactionRule::CeltsNoKeep)
-        && !own_founding
-        && !is_orig_cap
-        && !crate::limited_wars::liberates(state, city, captor)
-    {
-        let Some(victim) = state.cities.get(&city) else {
-            return;
-        };
+    let sacked = |c: &&crate::state::City| {
+        celts_sack(state, captor, c) && !crate::limited_wars::liberates(state, city, captor)
+    };
+    if let Some(victim) = state.cities.get(&city).filter(sacked) {
         let (from, at) = (victim.owner, victim.pos);
+        let legal = crate::limited_wars::legal_if_occupied(state, victim);
         let takes = !rules.rule_off(FactionRule::CeltsSack);
         let sack_gold = if takes {
             crate::economy::celts_sack_gold(victim.population)
@@ -1579,19 +1568,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             crate::validation::credit_gold(state.player(captor).gold, sack_gold);
         crate::limited_wars::note_hangar(state, city, captor);
         crate::limited_wars::note_destroyed(state, city, captor);
-        super::air::lose_city_aircraft(state, city, events);
-        state.cities.remove(&city);
-        for i in 0..state.map.tiles.len() {
-            if state.map.tiles[i].city == Some(city) {
-                let t = &mut state.map.tiles[i];
-                t.city = None;
-                t.owner = None;
-                t.improved = false;
-                t.terrain_improvement = None;
-                t.pillaged = false;
-                t.landmark = None;
-            }
-        }
+        super::cities::remove_city(state, city, events);
         // The sack also raises a Celtic warband camp near the ruins.
         let camp = if takes {
             super::barbarians::raise_sack_camp(state, captor, at, events)
@@ -1609,7 +1586,7 @@ fn capture_one(state: &mut GameState, city: CityId, captor: PlayerId, events: &m
             camp,
             ordered: false,
             occupied: false,
-            bombed: false,
+            legal,
         });
         if let Some(from) = captive_from {
             events.push(Event::AthensCityCaptured {

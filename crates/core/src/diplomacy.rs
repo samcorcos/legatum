@@ -13,6 +13,7 @@
 pub mod coalition;
 pub mod pact;
 
+use crate::industry::SupplyKind;
 use crate::{Event, GameState, Order, OrderError, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -314,11 +315,11 @@ pub struct PeaceProposal {
     pub required_teams: Vec<TeamId>,
 }
 
-/// One strategic resource in a diplomatic offer, moved once. Positive `amount`: the proposer gives
+/// One strategic resource, or a good made from them, in a diplomatic offer, moved once. Positive `amount`: the proposer gives
 /// it to the recipient; negative: the recipient gives it to the proposer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ResourceTerm {
-    pub resource: crate::resources::Resource,
+    pub resource: SupplyKind,
     pub amount: i32,
 }
 
@@ -1127,12 +1128,12 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
             if r.state == RelationState::War {
                 return Err("Already at War".into());
             }
-            check_guarantee(state.turn, r, state, other)?;
+            check_guarantee(state.turn, r, state, d, team, other)?;
             if r.state == RelationState::Alliance {
                 if !breach {
                     return Err(format!(
                         "You are allied with {}: leave the Alliance first, or betray it",
-                        empire_label(state, other)
+                        empire_label(state, d, &[team], other)
                     ));
                 }
                 afford(
@@ -1265,7 +1266,7 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
             if *kind == TreatyKind::Alliance {
                 check_alliance(d, state, team, other, state.turn, Some(team))?;
                 if let Some(b) = d.refusal(team, other, effective) {
-                    return Err(refusal_reason(state, b));
+                    return Err(refusal_reason(state, d, team, b));
                 }
             }
             // Their open offer to us is no bar: ours is a counter-offer and replaces it.
@@ -1515,7 +1516,7 @@ fn validate_treaty_orders(
     let mut food_committed = Vec::new();
     let mut gpt_committed = 0_i32;
     let gpt_cap = available_gpt(state, player);
-    let mut resource_committed: BTreeMap<crate::resources::Resource, i32> = BTreeMap::new();
+    let mut resource_committed: BTreeMap<SupplyKind, i32> = BTreeMap::new();
     orders
         .iter()
         .enumerate()
@@ -1552,30 +1553,7 @@ fn validate_treaty_orders(
                         ));
                     }
                 }
-                let out_resources: Vec<(crate::resources::Resource, i32)> = match o {
-                    Order::ProposeTreaty { resources, .. } => resources
-                        .iter()
-                        .filter(|t| t.amount > 0)
-                        .map(|t| (t.resource, t.amount))
-                        .collect(),
-                    Order::RespondToProposal {
-                        proposal,
-                        accept: true,
-                        ..
-                    } => state
-                        .diplomacy
-                        .as_ref()
-                        .and_then(|d| d.proposals.iter().find(|p| p.id == *proposal))
-                        .map(|p| {
-                            p.resources
-                                .iter()
-                                .filter(|t| t.amount < 0)
-                                .map(|t| (t.resource, -t.amount))
-                                .collect()
-                        })
-                        .unwrap_or_default(),
-                    _ => Vec::new(),
-                };
+                let out_resources = resources_given(state, o);
                 for &(res, amt) in &out_resources {
                     let cap = available_resource_for_new_deal(state, player, res);
                     let next_total = resource_committed
@@ -1586,7 +1564,7 @@ fn validate_treaty_orders(
                     if next_total > cap {
                         return Err(format!(
                             "Your {} offers add up to {next_total}, but you have only {cap} free",
-                            crate::resources::name(res)
+                            res.name()
                         ));
                     }
                 }
@@ -1629,6 +1607,29 @@ fn validate_treaty_orders(
             });
             result.err().map(|message| OrderError { index, message })
         })
+        .collect()
+}
+
+/// The materials `order` promises (a new offer) or hands over (an acceptance).
+pub(crate) fn resources_given(state: &GameState, order: &Order) -> Vec<(SupplyKind, i32)> {
+    let (terms, sign) = match order {
+        Order::ProposeTreaty { resources, .. } => (Some(resources), 1),
+        Order::RespondToProposal {
+            proposal,
+            accept: true,
+            ..
+        } => {
+            let open = state.diplomacy.as_ref().map(|d| &d.proposals);
+            let offer = open.and_then(|open| open.iter().find(|p| p.id == *proposal));
+            (offer.map(|p| &p.resources), -1)
+        }
+        _ => (None, 1),
+    };
+    terms
+        .into_iter()
+        .flatten()
+        .map(|t| (t.resource, t.amount.saturating_mul(sign)))
+        .filter(|&(_, amount)| amount > 0)
         .collect()
 }
 
@@ -1769,10 +1770,10 @@ pub struct DiplomacyView {
     /// Signed deliveries involving this empire, positive for imports.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub effective_food_transfers: Vec<(PlayerId, i32)>,
-    /// What each met living empire could sell of its strategic resources (mutually revealed resources
-    /// only, populated when `GameSetup::deals` is on).
+    /// What each met living empire could sell of each strategic resource and good (only those
+    /// both know, `stockpile::knows`; populated when `GameSetup::deals` is on).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub spare_supply: BTreeMap<PlayerId, BTreeMap<crate::resources::Resource, i32>>,
+    pub spare_supply: BTreeMap<PlayerId, BTreeMap<SupplyKind, i32>>,
     /// Deals are on in this game (`GameSetup::deals`): Gold, GPT and strategic resources in
     /// offers, gifts to met empires not at War, Open Borders and standalone Trade.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -3209,7 +3210,11 @@ fn resolve_boundary_pass(
                         a,
                         b,
                         effective_turn,
-                        reason: format!("{} closed the borders", empire_label(after, team)),
+                        // One line for both sides.
+                        reason: format!(
+                            "{} closed the borders",
+                            empire_label(after, &d, &[a, b], team)
+                        ),
                     });
                 }
             }
@@ -3238,7 +3243,9 @@ fn resolve_boundary_pass(
                     continue;
                 }
                 let relation = d.relation(team, other).expect("validated pair");
-                if let Err(reason) = check_guarantee(effective_turn, relation, after, other) {
+                if let Err(reason) =
+                    check_guarantee(effective_turn, relation, after, &d, team, other)
+                {
                     events.push(Event::OrderFailed { player, reason });
                     continue;
                 }
@@ -3898,7 +3905,7 @@ fn add_deal_gpt(d: &mut DiplomacyState, deal: Option<(PlayerId, PlayerId, i32)>)
     });
 }
 
-/// Hand over a signed deal's strategic resources (already checked by `deal_resources_short`).
+/// Hand over a signed deal's materials (already checked by `deal_resources_short`).
 fn move_deal_resources(
     after: &mut GameState,
     funding: &mut Option<GameState>,
@@ -3908,10 +3915,8 @@ fn move_deal_resources(
 ) {
     for state in std::iter::once(after).chain(funding.as_mut()) {
         for term in terms {
-            let kind = crate::industry::SupplyKind::from_resource(term.resource)
-                .expect("a strategic resource");
-            crate::stockpile::add(state, proposer, kind, -term.amount);
-            crate::stockpile::add(state, accepter, kind, term.amount);
+            crate::stockpile::add(state, proposer, term.resource, -term.amount);
+            crate::stockpile::add(state, accepter, term.resource, term.amount);
         }
     }
 }
@@ -3920,17 +3925,13 @@ fn move_deal_resources(
 pub fn available_resource_for_new_deal(
     state: &GameState,
     player: PlayerId,
-    resource: crate::resources::Resource,
+    resource: SupplyKind,
 ) -> i32 {
     (crate::stockpile::for_sale(state, player, resource) - promised(state, player, resource)).max(0)
 }
 
 /// What `player`'s open offers promise of `resource`. Its works leave this alone too.
-pub(crate) fn promised(
-    state: &GameState,
-    player: PlayerId,
-    resource: crate::resources::Resource,
-) -> i32 {
+pub(crate) fn promised(state: &GameState, player: PlayerId, resource: SupplyKind) -> i32 {
     state.diplomacy.as_ref().map_or(0, |d| {
         d.proposals
             .iter()
@@ -4141,6 +4142,26 @@ fn check_trade_route(
     .into())
 }
 
+fn unknown_to_you(state: &GameState, kind: SupplyKind) -> String {
+    let name = kind.name();
+    if kind.as_resource().is_some() {
+        format!("You have not revealed {name} yet")
+    } else if state.setup.rule_experiments.industry {
+        format!("You can't make {name} yet")
+    } else {
+        format!("This game has no {name}")
+    }
+}
+
+fn unknown_to_them(who: &str, kind: SupplyKind) -> String {
+    let name = kind.name();
+    if kind.as_resource().is_some() {
+        format!("{} not revealed {name} yet", with_has(who))
+    } else {
+        format!("{who} can't make {name} yet")
+    }
+}
+
 fn check_resource_terms_propose(
     state: &GameState,
     player: PlayerId,
@@ -4150,46 +4171,34 @@ fn check_resource_terms_propose(
     if terms.is_empty() {
         return Ok(Vec::new());
     }
+    let d = (state.diplomacy.as_ref()).ok_or("Legacy game: permanent war")?;
+    let them = || empire_label(state, d, &[state.team_of(player)], other);
     let mut seen = BTreeSet::new();
     let mut requested = Vec::new();
     let public_spare = |seller, resource| crate::stockpile::for_sale(state, seller, resource);
-    let proposer_techs = &state.player(player).techs;
+    let knows = |p, kind| crate::stockpile::knows(state, p, kind);
     for term in terms {
-        if !crate::resources::is_strategic(term.resource) {
-            return Err(format!(
-                "{} is not a strategic resource and cannot be traded",
-                crate::resources::name(term.resource)
-            ));
-        }
+        let rname = term.resource.name();
         if term.amount == 0 {
-            return Err("A strategic resource term must be non-zero".into());
+            return Err("A resource term must be non-zero".into());
         }
         if !(-MAX_DEAL_RESOURCE..=MAX_DEAL_RESOURCE).contains(&term.amount) {
             return Err(format!(
-                "An offer can hold at most {MAX_DEAL_RESOURCE} of a strategic resource"
+                "An offer can hold at most {MAX_DEAL_RESOURCE} of each resource"
             ));
         }
         if !seen.insert(term.resource) {
-            return Err(format!(
-                "Duplicate {} term in the same offer",
-                crate::resources::name(term.resource)
-            ));
+            return Err(format!("Duplicate {rname} term in the same offer"));
         }
-        let rname = crate::resources::name(term.resource);
-        if !crate::resources::known_to(state.setup.rule_experiments, term.resource, proposer_techs)
-        {
-            return Err(format!("You have not revealed {rname} yet"));
+        if !knows(player, term.resource) {
+            return Err(unknown_to_you(state, term.resource));
         }
-        let other_knows = state.players.iter().any(|p| {
-            p.team == other
-                && p.alive
-                && crate::resources::known_to(state.setup.rule_experiments, term.resource, &p.techs)
-        });
+        let other_knows = state
+            .players
+            .iter()
+            .any(|p| p.team == other && p.alive && knows(p.id, term.resource));
         if !other_knows {
-            return Err(format!(
-                "{} not revealed {rname} yet",
-                with_has(&empire_label(state, other))
-            ));
+            return Err(unknown_to_them(&them(), term.resource));
         }
         if term.amount > 0 {
             let best_avail = available_resource_for_new_deal(state, player, term.resource);
@@ -4208,19 +4217,15 @@ fn check_resource_terms_propose(
         let best_public = state
             .players
             .iter()
-            .filter(|p| {
-                p.team == other
-                    && p.alive
-                    && crate::resources::known_to(state.setup.rule_experiments, res, &p.techs)
-            })
+            .filter(|p| p.team == other && p.alive && knows(p.id, res))
             .map(|p| public_spare(p.id, res))
             .max()
             .unwrap_or(0);
         if best_public < need {
-            let rname = crate::resources::name(res);
+            let rname = res.name();
             return Err(format!(
                 "This offer asks for {need} {rname}; {} has {best_public} free",
-                empire_label(state, other)
+                them()
             ));
         }
     }
@@ -4230,9 +4235,7 @@ fn check_resource_terms_propose(
         .filter(|p| {
             p.team == other
                 && p.alive
-                && terms.iter().all(|t| {
-                    crate::resources::known_to(state.setup.rule_experiments, t.resource, &p.techs)
-                })
+                && terms.iter().all(|t| knows(p.id, t.resource))
                 && requested
                     .iter()
                     .all(|&(res, need)| public_spare(p.id, res) >= need)
@@ -4242,7 +4245,7 @@ fn check_resource_terms_propose(
     if eligible.is_empty() {
         return Err(format!(
             "No single empire on {} can give all these resources: ask for fewer",
-            empire_label(state, other)
+            them()
         ));
     }
     Ok(eligible)
@@ -4253,20 +4256,14 @@ fn check_resource_terms_accept(
     accepter: PlayerId,
     p: &PeaceProposal,
 ) -> Result<(), String> {
-    let proposer_techs = &state.player(p.proposer).techs;
-    let accepter_techs = &state.player(accepter).techs;
     for term in &p.resources {
-        let rname = crate::resources::name(term.resource);
-        if !crate::resources::known_to(state.setup.rule_experiments, term.resource, accepter_techs)
-        {
-            return Err(format!("You have not revealed {rname} yet"));
+        let rname = term.resource.name();
+        if !crate::stockpile::knows(state, accepter, term.resource) {
+            return Err(unknown_to_you(state, term.resource));
         }
-        if !crate::resources::known_to(state.setup.rule_experiments, term.resource, proposer_techs)
-        {
-            return Err(format!(
-                "{} not revealed {rname} yet",
-                with_has(crate::data::faction_name(state.player(p.proposer).faction))
-            ));
+        if !crate::stockpile::knows(state, p.proposer, term.resource) {
+            let proposer = crate::data::faction_name(state.player(p.proposer).faction);
+            return Err(unknown_to_them(proposer, term.resource));
         }
         if term.amount < 0 {
             let need = -term.amount;
@@ -4281,7 +4278,7 @@ fn check_resource_terms_accept(
     Ok(())
 }
 
-/// Why a deal's strategic resources cannot be handed over at resolution.
+/// Why a deal's materials cannot be handed over at resolution.
 /// Checked before and after this turn's city sales: a seller can't sign away what a sold city's
 /// build frees, nor a buyer what a bought city's build has set aside.
 fn deal_resources_short(
@@ -4300,11 +4297,11 @@ fn deal_resources_short(
         };
         let sp = state.player(supplier);
         let rp = state.player(receiver);
-        let rname = crate::resources::name(term.resource);
+        let rname = term.resource.name();
         if !sp.alive
             || !rp.alive
-            || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &sp.techs)
-            || !crate::resources::known_to(state.setup.rule_experiments, term.resource, &rp.techs)
+            || !crate::stockpile::knows(state, supplier, term.resource)
+            || !crate::stockpile::knows(state, receiver, term.resource)
             || crate::stockpile::for_sale(state, supplier, term.resource) < amount
         {
             return Some(format!(
@@ -4560,12 +4557,12 @@ fn betrayal_targets(
     }
 }
 
-/// "Celts won't ally with Rome until turn 72: betrayed on turn 52".
-pub fn refusal_reason(state: &GameState, b: &Betrayal) -> String {
+/// "Celts won't ally with Rome until turn 72: betrayed on turn 52", as `reader` reads it.
+fn refusal_reason(state: &GameState, d: &DiplomacyState, reader: TeamId, b: &Betrayal) -> String {
     format!(
         "{} won't ally with {} until turn {}: betrayed on turn {}",
-        empire_label(state, b.against),
-        empire_label(state, b.by),
+        empire_label(state, d, &[reader], b.against),
+        empire_label(state, d, &[reader], b.by),
         b.until,
         b.turn
     )
@@ -4590,12 +4587,14 @@ fn check_guarantee(
     planning_turn: u32,
     r: &Relation,
     state: &GameState,
+    d: &DiplomacyState,
+    reader: TeamId,
     other: TeamId,
 ) -> Result<(), String> {
     if planning_turn < r.guarantee_until {
         Err(format!(
             "Peace with {} holds through turn {}; earliest War: turn {}",
-            empire_label(state, other),
+            empire_label(state, d, &[reader], other),
             r.guarantee_until - 1,
             r.guarantee_until
         ))
@@ -4603,12 +4602,19 @@ fn check_guarantee(
         Ok(())
     }
 }
-/// The faction-first empire name used by the UI; personal names distinguish duplicate factions.
-pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
+/// The faction-first empire name used by the UI, as the teams in `viewers` read it. The seat's own name tells two
+/// empires of one faction apart only when every viewer has met both: otherwise "India · AI 2" would say that a
+/// second India plays (#4553). For a text that several teams read, pass them all.
+pub(crate) fn empire_label(
+    state: &GameState,
+    d: &DiplomacyState,
+    viewers: &[TeamId],
+    team: TeamId,
+) -> String {
     state
         .team_members(team)
         .into_iter()
-        .map(|id| member_label(state, id))
+        .map(|id| member_label(state, d, viewers, id))
         .fold(Vec::<String>::new(), |mut names, name| {
             // A permanent team of one faction reads "Germany", not "Germany & Germany".
             if !names.contains(&name) {
@@ -4619,13 +4625,13 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
         .join(" & ")
 }
 /// One empire's part of its team's `empire_label`.
-fn member_label(state: &GameState, id: PlayerId) -> String {
+fn member_label(state: &GameState, d: &DiplomacyState, viewers: &[TeamId], id: PlayerId) -> String {
     let p = state.player(id);
     let faction = crate::data::faction_name(p.faction);
-    if state
-        .players
-        .iter()
-        .any(|o| o.team != p.team && o.faction == p.faction)
+    let known = |t| viewers.iter().all(|&v| d.met(v, t));
+    if known(p.team)
+        && (state.players.iter())
+            .any(|o| o.team != p.team && o.faction == p.faction && known(o.team))
     {
         format!("{faction} · {}", p.name)
     } else {
@@ -4641,7 +4647,7 @@ pub(crate) fn empire_label_seen(
     team: TeamId,
 ) -> String {
     if viewers.iter().all(|&v| d.met(v, team)) {
-        empire_label(state, team)
+        empire_label(state, d, viewers, team)
     } else {
         "an unknown empire".into()
     }

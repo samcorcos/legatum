@@ -9,7 +9,7 @@ import { isIndustryMode } from '../industry';
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
-import { empireLocation, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
+import { empireLocation, empireNameOf, empireOfPlayer, empireTitle, knownPlayers, placeName, UNKNOWN_EMPIRE, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { distance, fromOffset, hexAt, hexEq } from '../hex';
 import { turnsWord } from '../victoryHold';
@@ -24,6 +24,7 @@ import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine, wonde
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech, withThe } from '../resources';
 import { isOccupied, offerAct } from '../limitedWars';
+import { othersLost } from '../buyCity';
 import { LOSSES_KICKER, LOSSES_TIER, lossesCard, type LossEntry } from './losses';
 import { GOAL_CITY_ICON, tombSites } from '../goalCities';
 
@@ -130,7 +131,7 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
   const us = leader(after.team), them = leader(other);
   if (!us || !them) return null;
   const kind: TreatyKind = p.kind ?? 'Peace';
-  const name = withThe(empireNameOf(after.players.filter((x) => x.team === other), after.players));
+  const name = withThe(empireNameOf(after.players.filter((x) => x.team === other), knownPlayers(after)));
   const next = events[index + 1];
   const paid = next?.type === 'GoldGiven' ? next : null;
   const mine = new Set(after.players.filter((x) => x.team === after.team).map((x) => x.id));
@@ -236,7 +237,7 @@ export function meetingsForTurn(before: PlayerView | null, after: PlayerView, ba
     if (!lead) return [];
     const where = empireLocation(after, team);
     return [{ id: `${after.turn}:meet:${team}`, eventIndex: base + i, tier: 'major' as const, owner: lead.id, faction: lead.faction, partner: false,
-      at: where?.at ?? null, title: `You meet ${empireNameOf(members, after.players)}`, effect: '', lore: '', details: [], deltas: [],
+      at: where?.at ?? null, title: `You meet ${empireNameOf(members, knownPlayers(after))}`, effect: '', lore: '', details: [], deltas: [],
       meeting: { team, members: members.map((p) => ({ id: p.id, faction: p.faction })), where } }];
   });
 }
@@ -339,13 +340,13 @@ function fallsIn(events: readonly Event[], viewer: PlayerId, team: ReadonlySet<P
   if (after.observer || events.some((e) => e.type === 'PlayerEliminated' && e.player === viewer)) return { falls, folded };
   events.forEach((e, i) => {
     if (e.type !== 'PlayerEliminated' || team.has(e.player) || unknown(e.player)) return;
-    const at = events.findIndex((x, j) => j < i && (x.type === 'CityCaptured' || x.type === 'CityRazed') && !!x.decisive && x.from === e.player);
+    const at = events.findIndex((x, j) => j < i && (x.type === 'CityCaptured' || x.type === 'CityRazed') && !!x.decisive?.includes(e.player));
     if (at < 0) return;
     const blow = events[at] as Blow;
     const actor = blow.type === 'CityCaptured' ? blow.to : blow.by;
     if (!team.has(actor)) return;
     // Constantinople took the rest with it: its summary is the same news.
-    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player && x.captor === actor && (x.capital === blow.city || x.cities.includes(blow.city)));
+    const fell = events.findIndex((x) => x.type === 'CapitalFell' && x.player === e.player);
     folded.add(at);
     if (fell >= 0) folded.add(fell);
     falls.set(i, { blow, actor, capital: fell < 0 ? undefined : events[fell] as Fall['capital'] });
@@ -358,10 +359,10 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   const cities = new Map([...(before?.cities ?? []), ...after.cities].map((c) => [c.id, c]));
   const cityName = (id: number) => cities.get(id)?.name ?? 'your city';
   // A rival's city can fall unseen: count those, never name one or call it yours.
-  const citiesTaken = (ids: readonly number[]) => {
+  const scatteredNames = (ids: readonly number[], camps?: boolean) => {
     const names = ids.flatMap((id) => cities.get(id)?.name ?? []);
     const unseen = ids.length - names.length;
-    return `Cities taken: ${[...names, ...(unseen ? [`${unseen} you had not seen`] : [])].join(', ')}.`;
+    return `${camps ? 'Now barbarian camps' : 'Destroyed'}: ${[...names, ...(unseen ? [`${unseen} you had not seen`] : [])].join(', ')}.`;
   };
   const faction = (owner: PlayerId) => after.players.find((p) => p.id === owner)?.faction;
   const capital = (owner: number) => [...cities.values()].find((c) => c.owner === owner && c.is_capital)?.pos ?? null;
@@ -615,7 +616,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         }
         break;
       }
-      // The fall of Constantinople: the capital and every other city of an empire taken at once.
+      // The fall of Constantinople: the captor keeps the capital, and the empire's other cities are gone.
       case 'CapitalFell': {
         if (folded.has(i)) break;
         const extra = e.cities.length;
@@ -623,11 +624,10 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const loss = team.has(e.player) && !team.has(e.captor);
         if (!gain && !loss) break;
         const who = gain ? e.captor : e.player;
-        const transfer = gain ? ` with ${extra} more ${extra === 1 ? 'city' : 'cities'}` : ' with every other city of yours';
         push(i, who, { tier: 'major', at: cities.get(e.capital)?.pos ?? null, title: cityName(e.capital), kicker: gain ? 'The fall of Constantinople' : 'Constantinople has fallen',
-          effect: (gain ? `Taken from ${empire(e.player)}` : `Taken by ${empire(e.captor)}`) + (extra ? transfer : ''),
-          lore: gain ? 'One capital, the whole empire.' : 'With the capital, every city fell.',
-          details: extra ? [citiesTaken([e.capital, ...e.cities])] : [], deltas: [], loss: !gain, emblem: 'captured' });
+          effect: (gain ? `Taken from ${empire(e.player)}` : `Taken by ${empire(e.captor)}`) + (extra ? ` · ${othersLost(extra, e.camps)}` : ''),
+          lore: gain ? 'The empire ends with its capital.' : 'With the capital, the empire fell.',
+          details: extra ? [scatteredNames(e.cities, e.camps)] : [], deltas: [], loss: !gain, emblem: 'captured' });
         break;
       }
       // Your team ended a rival's war: one scene, with the capture that did it told inside.
@@ -640,19 +640,19 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const city = after.cities.find((c) => c.id === blow.city);
         const named = (id: number) => cities.get(id)?.name;
         const d = blow.type === 'CityCaptured' ? city?.detail : undefined;
-        const verb = blow.type === 'CityCaptured' ? 'Captured' : blow.bombed ? 'Destroyed' : blow.ordered ? 'Razed' : 'Sacked';
+        const verb = blow.type === 'CityCaptured' ? 'Captured' : blow.ordered ? 'Razed' : 'Sacked';
         const others = fell?.cities.length ?? 0;
         const rebels = e.rebels ?? 0;
         out.push({ id: `${after.turn}:${i}:${player.id}`, eventIndex: i, tier: 'legendary', owner: player.id, faction: player.faction, partner: player.id !== viewer,
           at: null, eliminated: fallen, frame: fallen, noReward: true, kicker: 'An empire falls', title: `${You(player.id)} defeated ${empire(e.player)}`,
           effect: [
-            fell ? `${named(fell.capital) ?? 'The capital'} fell${others ? ` with ${others} more ${others === 1 ? 'city' : 'cities'}` : ''}` : `${verb} ${named(blow.city) ? `${named(blow.city)}, ` : ''}the last city`,
+            fell ? `${named(fell.capital) ?? 'The capital'} fell${others ? ` · ${othersLost(others, fell.camps)}` : ''}` : `${verb} ${named(blow.city) ? `${named(blow.city)}, ` : ''}the last city`,
             ...(d?.resistance ? [`${fell && named(blow.city) ? `${named(blow.city)} makes` : 'Makes'} nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')] : []),
             ...(rebels ? [`${rebels} ${rebels === 1 ? 'unit' : 'units'} turned barbarian`.replaceAll(' ', '\u00a0')] : []),
           ].join(' · '),
           lore: '', deltas: [], keepDetails: true,
           details: [
-            ...(others ? [citiesTaken([fell!.capital, ...fell!.cities])] : []),
+            ...(others ? [scatteredNames(fell!.cities, fell!.camps)] : []),
             ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, player.faction)).join(', ')}.`] : []),
             ...(blow.type === 'CityRazed' && blow.sack_gold !== undefined ? [`Gold taken: ${blow.sack_gold}.`] : []),
             ...(blow.type === 'CityRazed' && blow.camp ? ['A warband camp was raised among the ruins.'] : []),
@@ -666,8 +666,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (returned && (!team.has(e.from) || team.has(returned.to))) break;
         // The held capital point has its own Tier A card for every viewer.
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.to)) break;
-        // The fall of Constantinople is told once, by its own card, not once for each city it took.
-        if (events.some((x) => x.type === 'CapitalFell' && (x.capital === e.city || x.cities.includes(e.city)))) break;
+        // The fall of Constantinople is told once, by its own card.
+        if (events.some((x) => x.type === 'CapitalFell' && x.capital === e.city)) break;
         // A capture is a major moment for the taker; a loss is a sober card of the same weight.
         const city = after.cities.find((c) => c.id === e.city) ?? cities.get(e.city);
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
@@ -689,8 +689,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (team.has(e.to) && !team.has(e.from)) {
           const d = city?.detail;
           push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), kicker: 'A city taken',
-            // What resistance costs is in the effect: short windows hide the detail lines. The phrase stays on one line.
-            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (d?.resistance ? ` · ${`Makes nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')}` : ''),
+            // How long it makes nothing is in the effect: short windows hide the detail lines. The phrase stays on one line.
+            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (city && isOccupied(city) ? ` · ${'Makes nothing until Peace'.replaceAll(' ', '\u00a0')}` : d?.resistance ? ` · ${`Makes nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')}` : ''),
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
               ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, faction(e.to))).join(', ')}.`] : []),
@@ -698,8 +698,10 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         } else if (team.has(e.from) && !team.has(e.to)) {
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
           const point = events.some((x) => x.type === 'CapitalLost' && x.capital === e.city && x.player === e.from);
+          // A Byzantine capital can go home with its garrison alive.
+          const relieved = !!returned && events.some((x) => x.type === 'UnitDestroyed' && x.owner === returned.from && x.at.q === returned.at.q && x.at.r === returned.at.r);
           push(i, e.from, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `${point ? '−1 VP · ' : ''}${returned ? 'Returned to' : 'Taken by'} ${nameOf(returned?.to ?? e.to)}`, kicker: point ? 'A loss' : 'A city is lost',
-            lore: returned ? returned.by != null ? `${upperFirst(nameOf(returned.by))} freed it.` : 'The garrison died and no replacement arrived.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
+            lore: returned?.by != null ? `${upperFirst(nameOf(returned.by))} freed it.` : relieved ? 'The garrison died and no replacement arrived.' : returned ? 'The city is home again.' : 'What was built there answers to another now.', details: [point ? 'It was a rival capital you held. Retake it and the point returns.' : 'Retake it to win back its territory and yields.'],
             deltas: point ? [{ counter: 'vp', amount: -1 }] : [], loss: true, emblem: 'captured' });
         }
         break;
@@ -726,11 +728,13 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
       case 'CityRazed': {
         if (events.some((x) => x.type === 'CapitalTaken' && x.capital === e.city) && team.has(e.by)) break;
         if (folded.has(i)) break;
+        // A town lost with Constantinople is on that card.
+        if (events.some((x) => x.type === 'CapitalFell' && (x.capital === e.city || x.cities.includes(e.city)))) break;
         const nameOf = (id: number) => isBarbarian(id) ? 'Barbarians' : empire(id);
         const at = cities.get(e.city)?.pos ?? e.at;
         if (team.has(e.by) && !team.has(e.from)) {
-          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.bombed ? 'A city destroyed' : e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
-            effect: e.bombed ? 'Destroyed by bombardment' : e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.bombed ? 'Nothing was taken: the city is simply gone.' : e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: e.bombed ? 'ruin' : 'captured', deltas: [],
+          push(i, e.by, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered ? 'A city razed' : RAIDER_SACK_KICKER,
+            effect: e.ordered ? 'Razed by order' : `Sacked from ${nameOf(e.from)}`, lore: e.ordered ? 'Its tiles are released.' : 'The walls fell, and the spoils passed to the victors.', emblem: 'captured', deltas: [],
             details: [
               ...(e.sack_gold === undefined ? [] : [e.ordered ? `Gold gained: ${e.sack_gold}.` : `Gold taken: ${e.sack_gold}.`]),
               ...(e.food === undefined ? [] : [`Food gained: ${e.food}.`]),
@@ -738,7 +742,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             ] });
         } else if (team.has(e.from) && !team.has(e.by)) {
           push(i, e.from, { tier: 'major', at, title: cityName(e.city), kicker: e.ordered && !e.occupied ? 'A former city razed' : 'A city is lost',
-            effect: e.bombed ? `Bombarded to ruins by ${nameOf(e.by)}` : `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
+            effect: `${e.ordered ? 'Razed' : isBarbarian(e.by) ? 'Burned' : 'Sacked'} by ${nameOf(e.by)}`, lore: 'Nothing is left to retake.',
             details: ['The city is destroyed and cannot be retaken.'], deltas: [], loss: !e.ordered || !!e.occupied, emblem: 'captured' });
         }
         break;
@@ -788,7 +792,9 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   attachVpCards(out, points, events.length, viewer, before, after);
   // The first time barbarians loot or burn one of your own cities: the raid film plays just before that city's card
   // (one film for the turn, however many raids; `RaidFilm` decides whether it is still unseen in this game).
-  const raidOn = (e: Event): e is Extract<Event, { type: 'CityLooted' | 'CityRazed' }> => (e.type === 'CityLooted' && e.owner === viewer) || (e.type === 'CityRazed' && isBarbarian(e.by) && e.from === viewer);
+  // Not the towns the fall of Constantinople leaves behind: nobody raided them.
+  const scattered = new Set(events.flatMap((e) => (e.type === 'CapitalFell' ? e.cities : [])));
+  const raidOn = (e: Event): e is Extract<Event, { type: 'CityLooted' | 'CityRazed' }> => (e.type === 'CityLooted' && e.owner === viewer) || (e.type === 'CityRazed' && isBarbarian(e.by) && e.from === viewer && !scattered.has(e.city));
   const raided = events.find(raidOn), raid = raided ? events.indexOf(raided) : -1;
   const me = after.players.find((p) => p.id === viewer);
   if (raided && me) out.unshift({ id: `${after.turn}:${raid}:raid`, eventIndex: raid, owner: viewer, faction: me.faction, partner: false, tier: 'major',

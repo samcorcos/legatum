@@ -120,6 +120,7 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetResearchGoal { .. }
             | Order::SetScienceConversion { .. }
             | Order::SetReserve { .. }
+            | Order::SetSellAbove { .. }
             | Order::PursueMission { .. }
     ) || crate::provinces::is_province_order(order)
 }
@@ -386,6 +387,9 @@ fn check_order(
                 return Err("Your buildings can't leave that amount.".into());
             }
         }
+        Order::SetSellAbove { .. } => {
+            crate::market::check_order(state, player, order, &mut BTreeSet::new())?;
+        }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {
             return Err(format!(
                 "{} is already researched",
@@ -621,6 +625,13 @@ fn apply_order(
             } else {
                 reserve.insert(kind, keep);
             }
+        }
+        Order::SetSellAbove { kind, above } => {
+            let rules = &mut state.player_mut(player).sell_above;
+            match above {
+                Some(above) => rules.insert(kind, above),
+                None => rules.remove(&kind),
+            };
         }
         _ => {}
     }
@@ -1124,16 +1135,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         if pop_after <= 0 {
             outcome.destroyed = true;
             crate::limited_wars::note_destroyed(state, city, owner);
-            super::air::lose_city_aircraft(state, city, events);
-            state.cities.remove(&city);
-            for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
-                t.city = None;
-                t.owner = None;
-                t.improved = false;
-                t.terrain_improvement = None;
-                t.pillaged = false;
-                t.landmark = None;
-            }
+            remove_city(state, city, events);
             if occupied {
                 super::occupation::release_garrison(state, at, owner);
             }
@@ -1148,7 +1150,7 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
                 camp: None,
                 ordered: true,
                 occupied,
-                bombed: false,
+                legal: None,
             });
         } else {
             shrink_territory(state, city, events);
@@ -1164,6 +1166,21 @@ pub(crate) fn process_razing(state: &mut GameState, events: &mut Vec<Event>) -> 
         }
     }
     outcome
+}
+
+/// `city` leaves the map with the aircraft based in it, and its land goes back to the wild.
+/// Whoever calls this reports it (`Event::CityRazed`).
+pub(super) fn remove_city(state: &mut GameState, city: CityId, events: &mut Vec<Event>) {
+    super::air::lose_city_aircraft(state, city, events);
+    state.cities.remove(&city);
+    for t in state.map.tiles.iter_mut().filter(|t| t.city == Some(city)) {
+        t.city = None;
+        t.owner = None;
+        t.improved = false;
+        t.terrain_improvement = None;
+        t.pillaged = false;
+        t.landmark = None;
+    }
 }
 
 pub use super::city_names::city_names;

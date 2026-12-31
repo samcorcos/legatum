@@ -3,12 +3,12 @@
 // each line good or bad for you, and a combat line shows where the attack came from.
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CelebrationProvider } from '../celebrate/MomentLane';
 import { momentsForTurn } from '../celebrate/moments';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pushReport, useGame, type TurnReport as Report } from '../store';
-import { contextFromViews, formatEvents } from '../format';
+import { contextFromViews, formatEvents, turnLines } from '../format';
 import type { Event, PlayerView } from '../types';
 import { SeatBar } from './SeatBar';
 import { TurnReport } from './TurnReport';
@@ -268,4 +268,119 @@ it('while your fights play, Esc only skips them; the next Esc closes the report 
     expect($('.report')).toBeNull();
     expect(skipFights).toHaveBeenCalledTimes(1);
   } finally { stop(); window.removeEventListener('keydown', handleOverlayKey, true); }
+});
+
+describe('urgent news in This Turn (#4132)', () => {
+  const at = { q: 2, r: 2 };
+  const news = (events: Event[]) => act(() => useGame.setState({ report: report(3, events) }));
+  const taken: Event = { type: 'SettlerCaptured', unit: 5, from: 0, to: 1, at };
+  const failed: Event = { type: 'OrderFailed', player: 0, reason: 'Hymnal can no longer produce Settler: Settler needs population 2 (currently 1); its 38 Production stays banked' };
+  const click = (sel: string) => act(() => $<HTMLButtonElement>(sel)!.click());
+
+  it('says nothing after an ordinary turn', () => {
+    render();
+    expect($('.urgent-news')).toBeNull();
+  });
+
+  it.each<[string, Event]>([
+    ['Settler captured', taken],
+    ['Hymnal stopped building Settler', failed],
+    ['An order failed', { type: 'OrderFailed', player: 0, reason: 'The offer had already closed' }],
+    ['City not bought', { type: 'OrderFailed', player: 0, reason: 'City not bought: War began this turn' }],
+  ])('names it: %s', (label, event) => {
+    render(); news([event]);
+    expect($('.urgent-label')?.textContent).toBe(label);
+    expect($('.urgent-act')?.textContent).toBe('See why');
+    expect($('.urgent-more')).toBeNull();
+  });
+
+  it('names a stopped unit and one lost to an empty treasury, but not one you disbanded', () => {
+    render();
+    const id = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!.id;
+    news([{ type: 'AutomationStopped', unit: id, owner: 0, at, reason: 'Threatened' }]);
+    expect($('.urgent-label')?.textContent).toBe('Spearman stopped exploring');
+    news([{ type: 'UnitDisbanded', unit: id, owner: 0, reason: 'Treasury ran dry, 4 Gold short of upkeep' }]);
+    expect($('.urgent-label')?.textContent).toBe('Spearman disbanded');
+    const guard: Event = { type: 'GuardLeft', unit: id, owner: 0, unit_kind: 'Spearman', city: 1, city_owner: 1, at, lost: true, why: 'AllianceEnded' };
+    news([guard]);
+    expect($('.urgent-label')?.textContent).toBe('Spearman disbanded');
+    news([{ ...guard, lost: false }]);
+    expect($('.urgent-news')).toBeNull();
+    news([{ type: 'UnitDisbanded', unit: id, owner: 0, reason: 'Disbanded by order' }]);
+    expect($('.urgent-news')).toBeNull();
+  });
+
+  it.each([
+    [{}, /^War with .+ ends on turn 5$/],
+    [{ impose: true }, /^You may impose Peace on .+$/],
+    [{ imposed_on: true }, /^.+ may impose Peace$/],
+  ])('names a War of yours that is about to end, before other news (%o)', (front, label) => {
+    const enemy = view.players.find((p) => p.team !== view.team)!.team;
+    const toll = { total: 100, turns: 60, units: 40, cities: 0 };
+    const at_war = { ...view, diplomacy: { ...view.diplomacy, limited: { wars: [{ enemy, mine: toll, theirs: toll, cities: [], ...front }] } } } as unknown as PlayerView;
+    useGame.setState({ views: [at_war] });
+    const ends: Event = { type: 'WarWearied', a: view.team, b: enemy, tired: enemy, ends_turn: 5 };
+    render();
+    act(() => useGame.setState({ report: { ...report(3, [taken, ends]), lines: [turnLines([taken, ends], at_war, at_war, false)] } }));
+    expect($('.urgent-label')?.textContent).toMatch(label);
+    expect($('.report'), 'the report stays closed').toBeNull();
+    click('.urgent-first');
+    expect($('.rline.asked')?.textContent).toContain('tired of War');
+    // Other empires' War is routine news.
+    expect(turnLines([{ ...ends, a: 90, b: 91, tired: 90 }], at_war, at_war, false).every((l) => !l.urgent)).toBe(true);
+  });
+
+  it.each([
+    ["You can't declare War while you have units in their territory", 'War not declared'],
+    ["You can't join this War while your teammate has units in Rome's territory: Rome would defend them", 'War not joined'],
+  ])('names a War held up by units inside (#4137): %s', (reason, label) => {
+    expect(turnLines([{ type: 'OrderFailed', player: view.me, reason }], view, view, false)[0].urgent?.label).toBe(label);
+  });
+
+  it('names an accepted Alliance that units inside held up, for both sides only (#4137)', () => {
+    const { team } = view, other = view.players.find((p) => p.team !== team)!.team;
+    const ended = (from: number, to: number, reason = "This Alliance would start a War that can't begin yet"): Event => ({ type: 'ProposalInvalidated', effective_turn: 4, reason,
+      proposal: { id: 9, kind: 'Alliance', from, to, proposer: 0, created_turn: 3, respond_by: 4, relation_version: 1, consents: [] } });
+    const label = (e: Event, watching = false) => turnLines([e], view, view, watching)[0]?.urgent?.label;
+    expect([label(ended(team, other)), label(ended(other, team))]).toEqual(['Alliance not signed', 'Alliance not signed']);
+    expect(label(ended(90, 91))).toBeUndefined();
+    expect(label(ended(team, other), true)).toBeUndefined();
+    expect(label(ended(team, other, 'Relationship changed or a unilateral exit was ordered'))).toBeUndefined();
+  });
+
+  it("leaves out another empire's news", () => {
+    render(); news([{ ...failed, player: 1 }, { ...taken, from: 1, to: 0 }]);
+    expect($('.urgent-news')).toBeNull();
+  });
+
+  it('names only the most urgent, and each click opens the report at its own line with the reason unfolded', () => {
+    render();
+    news([failed, { type: 'BarbarianRaidLaunched', camp: 1, city: 1, owner: 0, direction: 'north' }, taken]);
+    expect(host.querySelectorAll('.urgent-label')).toHaveLength(1);
+    expect($('.urgent-label')?.textContent).toBe('Settler captured');
+    expect($('.urgent-more')?.textContent).toBe('2 more');
+    click('.urgent-first');
+    expect($('.rline.asked')?.textContent).toContain('captured your Settler');
+    expect(host.querySelectorAll('.rline.urgent')).toHaveLength(3);
+    click('.urgent-more');
+    expect(host.querySelectorAll('.rline.asked')).toHaveLength(1);
+    expect($('.rline.asked')?.textContent).toContain('Barbarians from a camp to the north are set to raid');
+    expect($('.rline.asked .rline-details')?.hidden).toBe(false);
+  });
+
+  it('See why again brings back a line whose category was hidden meanwhile', () => {
+    render(); news([taken]);
+    click('.urgent-first');
+    expect($('.rline.asked')).not.toBeNull();
+    act(() => [...host.querySelectorAll<HTMLButtonElement>('.report button[aria-pressed]')].find((b) => /combat/i.test(b.textContent!))!.click());
+    expect($('.rline.asked')).toBeNull();
+    const scrolled: Element[] = [];
+    const spy = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+    click('.urgent-first');
+    expect($('.rline.asked')?.textContent).toContain('captured your Settler');
+    expect(scrolled, 'the restored line is scrolled to once').toEqual([$('.rline.asked')]);
+    act(() => [...host.querySelectorAll<HTMLButtonElement>('.report button[aria-pressed]')].find((b) => b.textContent === 'Everyone')!.click());
+    expect(scrolled, 'and not again by a later click').toHaveLength(1);
+    spy.mockRestore();
+  });
 });

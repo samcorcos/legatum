@@ -404,7 +404,8 @@ pub fn has_fought(state: &GameState, team: TeamId) -> bool {
 
 /// Record the teams that fought a rival this turn: both sides of every battle between two teams in
 /// which either took damage, so a city that only holds out has fought too. Battles with barbarians
-/// don't count, nor does a city changing hands without one.
+/// don't count, nor does a city changing hands without one, nor a shot that found only a city's last
+/// population: it did no damage (`rules::bombard`).
 fn record_fights(state: &mut GameState, events: &[Event]) {
     for event in events {
         let (a, b) = match event {
@@ -417,7 +418,12 @@ fn record_fights(state: &mut GameState, events: &[Event]) {
                 damage_to_defender,
                 ..
             } if *damage_to_attacker > 0 || *damage_to_defender > 0 => (*attacker_owner, *owner),
-            Event::CityBombarded { by, owner, .. } => (*by, *owner),
+            Event::CityBombarded {
+                by,
+                owner,
+                population_lost: 1..,
+                ..
+            } => (*by, *owner),
             _ => continue,
         };
         if a.is_barbarian() || b.is_barbarian() {

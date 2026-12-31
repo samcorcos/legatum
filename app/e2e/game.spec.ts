@@ -1,6 +1,6 @@
 import { newestAutosave } from './autosave';
 import { revealSidebar } from './sidebarAssertions';
-import { dismissInterstitials, endPlanning } from './turnActions';
+import { dismissInterstitials, endPlanning, shownReport } from './turnActions';
 import { chooseCapitalProduction } from './opening';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
@@ -14,9 +14,9 @@ async function configureLobby(page: Page, seed: string) {
   await small.click();
   await expect(small).toBeChecked();
   // Choosing Small trims to four empires, which keeps the real AI/WASM turns quick.
-  const hard = page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Hard Ruthless/ });
-  await hard.click();
-  await expect(hard).toBeChecked();
+  const normal = page.getByRole('radiogroup', { name: 'AI level', exact: true }).getByRole('radio', { name: /^Normal Full strength/ });
+  await normal.click();
+  await expect(normal).toBeChecked();
   await expect(page.getByRole('combobox', { name: /^Seat \d+ AI level$/ })).toHaveCount(0);
   await setMapSeed(page, seed);
 }
@@ -49,10 +49,6 @@ async function endTurn(page: Page, nextTurn: number) {
 /** Celebrations hold the report until they end; a player's Escape skips them, as here. */
 async function skipCelebrations(page: Page) {
   if (await page.locator('.moment-card, [data-celebrate-delta]').count()) await page.keyboard.press('Escape');
-}
-
-function turnReport(page: Page) {
-  return page.getByRole('complementary').filter({ has: page.getByRole('heading', { name: 'Turn report', exact: true }) });
 }
 
 async function autosave(page: Page): Promise<{ client: string; turn: number; game: string; savedAt: string }> {
@@ -110,7 +106,7 @@ test('Research: an ordered queue advances through saved turns', async ({ page },
     await expect.poll(async () => (await autosave(page)).turn).toBe(turn);
   }
   await skipCelebrations(page);
-  await expect(turnReport(page)).toContainText('Research queue finished: choose next');
+  await expect(await shownReport(page)).toContainText('Research queue finished: choose next');
   expect(JSON.parse((await autosave(page)).game).players[0].research_queue).toEqual([]);
 });
 

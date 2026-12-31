@@ -40,6 +40,7 @@
 .siege-forecast-tip { display: block; }
 .siege-forecast { display: flex; align-items: flex-start; gap: 6px; color: var(--siege); font-weight: 700; font-size: 14px; line-height: 1.25; }
 .siege-forecast .icon { margin-top: 2px; flex: none; }
+.siege-stake { display: block; color: var(--ink); font-size: 13px; line-height: 1.3; }
 .siege-card.holding .siege-forecast, .siege-card.quiet .siege-forecast { color: var(--ink); }
 .siege-go { flex: none; min-height: 28px; padding: 3px 8px; border-color: var(--siege); font-weight: 700; white-space: nowrap; }
 .siege-rest { display: grid; border-bottom: 1px solid var(--rule-2); }

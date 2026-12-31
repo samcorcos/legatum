@@ -58,6 +58,15 @@ it('opens a pending Peace offer once, lets the seat defer, and queues either ans
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 7, accept: false });
 });
 
+it('waits behind a Turn report the player has open, then opens when it closes (#4132)', () => {
+  const report = { turn: 1, hash: '1', events: [[]], lines: [[]] };
+  useGame.setState({ report, reportOpen: true });
+  render();
+  expect(host.querySelector('[data-testid="peace-talks"]')).toBeNull();
+  act(() => useGame.setState({ reportOpen: false }));
+  expect(host.querySelector('[data-testid="peace-talks"]')).not.toBeNull();
+});
+
 it('focuses Decide later so Return defers an incoming offer without answering it', async () => {
   const user = userEvent.setup();
   render();
@@ -157,6 +166,7 @@ it('a plain Peace offer can be answered with a demand for a city, and never wipe
   const send = () => host.querySelector<HTMLButtonElement>('[data-testid=settlement-propose]')!;
   render();
   act(() => useGame.setState({ views: [warring(theirs)], orders: [[]], diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }));
+  press('Change terms');
   act(() => demand().click());
   expect(send().textContent).toBe('Send demands');
   // Their offer goes and comes back while the demand is drafted: it stays.
@@ -356,7 +366,7 @@ it('keeps an empire you have not met unnamed on the War plate: no people, leader
   expect(host.querySelector('h1')?.textContent).toBe('Declare War on an unknown empire?');
   expect(plate.getAttribute('aria-label')).toBe('Declare War on an unknown empire?');
   expect(plate.textContent).toContain('Unknown empire');
-  expect(plate.textContent).toMatch(/Unknown empire[\d,]+ army points/);
+  expect(plate.textContent).toContain("Unknown empireYou haven't met this empire. Its army strength is unknown.");
   expect(plate.outerHTML).not.toMatch(/Athen/i);
   expect(plate.querySelector('q, .nt-lead.them img')).toBeNull();
   expect(useGame.getState().meetingPeople).toBeNull();

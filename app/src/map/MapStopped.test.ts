@@ -30,6 +30,8 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   document.body.replaceChildren();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -66,6 +68,54 @@ it('waits for the turn to play and for whatever covers the map, and stands still
   await pass(3);
   expect(note()).not.toBe('');
   await pass(2);
+  expect(note()).toBe('');
+});
+
+/** A busy page: every look comes half a second after the last instead of a fifth. */
+const lateLooks = () => {
+  const every = setInterval;
+  vi.stubGlobal('setInterval', (look: () => void, ms: number) => every(look, ms * 2.5));
+};
+
+it('goes after eight seconds of real time on a page too busy to look often', async () => {
+  lateLooks();
+  await fail('running');
+  await pass(7.4);
+  expect(note()).not.toBe('');
+  await pass(1.1);
+  expect(note()).toBe('');
+});
+
+it('does not count the time under a cover on a busy page either', async () => {
+  lateLooks();
+  await fail('running');
+  await pass(4);
+  const over = cover();
+  await pass(20.2);
+  // It goes between two looks. The time since the last one was spent under it.
+  over.remove();
+  await pass(3.8);
+  expect(note()).not.toBe('');
+  await pass(1.1);
+  expect(note()).toBe('');
+});
+
+it('stands still in a hidden tab whose timers have stopped', async () => {
+  let hidden = false, stopped = false;
+  vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+  const every = setInterval;
+  vi.stubGlobal('setInterval', (look: () => void, ms: number) => every(() => { if (!stopped) look(); }, ms));
+  const turn = (away: boolean) => act(async () => { hidden = away; document.dispatchEvent(new window.Event('visibilitychange')); });
+  await fail('running');
+  await pass(3.1);
+  stopped = true;
+  await turn(true);
+  await pass(60);
+  await turn(false);
+  stopped = false;
+  await pass(4.6);
+  expect(note()).not.toBe('');
+  await pass(0.8);
   expect(note()).toBe('');
 });
 

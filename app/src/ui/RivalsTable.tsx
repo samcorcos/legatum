@@ -88,13 +88,13 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
         }
         const s = teamStats(view, row);
         const rel = row.isMine ? null : relationOf(row);
-        // A War names the enemy even before contact (`unmetTeam`), and so does your own declaration queued this turn.
-        const unmet = row.unmet && !rel?.declared;
+        // A War names the enemy even before contact (`unmetTeam`). Your own declaration queued this turn only marks the row (#4553).
+        const unmet = row.unmet;
         const inspected = observing && observerPerspective !== 'god' && row.members.some((m) => m.id === observerPerspective);
         const strong = !observing && !row.isMine && !unmet && myArmy >= 0 && s.army > 0 && s.army >= myArmy * STRONG_ARMY_RATIO;
         const label = observing
           ? (unmet ? 'Unknown' : empireTitle(view, row.team))
-          : row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : unmet ? 'Unknown' : row.unmet ? empireTitle(view, row.team) : row.label;
+          : row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : unmet ? 'Unknown' : row.label;
         const vp = <span className="rv-num rv-vp" role="cell" data-celebration-counter={row.isMine ? 'vp' : undefined}><b>{row.vp}</b><small>/{row.target}</small>{row.isMine && !observing && <CounterDelta counter="vp" />}</span>;
         const cells = unmet
           ? <span className="rv-hidden rv-x" role="cell">Not met yet</span>
@@ -117,7 +117,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           </span>
           <span className="rv-name-col">
             {nameTip ? <Tip hoverOnly placement="top" content={nameTip}><span className="rv-name">{keepSuffix(label)}</span></Tip> : <span className="rv-name">{keepSuffix(label)}</span>}
-            {rel && !unmet && <Tip hoverOnly content={rel.title}><span className={`rv-rel ${rel.kind}${rel.declared ? ' declared' : ''}${rel.isNew ? ' new' : ''}`} data-relation={rel.text}>
+            {rel && (!unmet || rel.declared) && <Tip hoverOnly content={rel.title}><span className={`rv-rel ${rel.kind}${rel.declared ? ' declared' : ''}${rel.isNew ? ' new' : ''}`} data-relation={rel.text}>
               <TreatyEmblem kind={rel.kind === 'war' ? 'War' : rel.kind === 'alliance' ? 'Alliance' : 'Peace'} size={12} /><span className="rv-rel-text">{rel.text}</span>
             </span></Tip>}
           </span>
@@ -132,8 +132,8 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           {!row.capitalStands && <CapitalChip row={row} nameOf={(e) => !observing && e.isMe ? 'You' : empireOfPlayer(view, e.id)} />}
         </span>;
         const highlight = observing ? inspected : row.isMine;
-        const cls = `rv-grid rv-row${highlight ? ' mine' : ''}${unmet ? ' unmet' : ''}${rel?.kind === 'war' ? ' at-war' : ''}${row.hold ? ' holding' : ''}`;
-        const aria = `${label}: ${row.vp} of ${row.target} VP${rel && !unmet ? `, ${rel.text}` : ''}${unmet ? '' : `, Gold ${s.gold}, army points ${s.army}, ${s.cities} cities, Science ${s.science} per turn`}${row.fought ? '' : `. ${NOT_FOUGHT}`}`;
+        const cls = `rv-grid rv-row${highlight ? ' mine' : ''}${unmet ? ' unmet' : ''}${rel?.kind === 'war' && (!unmet || rel.declared) ? ' at-war' : ''}${row.hold ? ' holding' : ''}`;
+        const aria = `${label}: ${row.vp} of ${row.target} VP${rel && (!unmet || rel.declared) ? `, ${rel.text}` : ''}${unmet ? '' : `, Gold ${s.gold}, army points ${s.army}, ${s.cities} cities, Science ${s.science} per turn`}${row.fought ? '' : `. ${NOT_FOUGHT}`}`;
         const style = unmet ? undefined : empireVars(row.members[0]);
         if (observing) {
           return <button key={row.team} type="button" className={cls} style={style} role="row" aria-label={`${aria}. ${inspected ? 'Return to God view' : 'Inspect view'}`} onClick={() => onOpen(row.team)}>{who}{vp}{cells}{chips}</button>;

@@ -7,8 +7,10 @@ import { isThreat } from './diplomacy';
 import { CITY_HEAL, CITY_HP, cityDefenseCovered, damage, idiv, mountedCityPenalty, unitAttackStrength, unitDefenseStrength, unitRangedStrength, wallDamagePercent } from './combat';
 import { attacksInMelee, builtInSiege, itemName, pluralUnit, wallTierOf } from './data';
 import { distance, hexEq, tileIndex } from './hex';
+import { handicapLoss } from './map/unitEra';
 import { empireOfPlayer } from './empires';
 import { isBarbarian } from './barbarians';
+import { capitalFallLine } from './buyCity';
 import { withThe } from './resources';
 import type { Event, Faction, Hex, PlayerView, UnitKind, UnitView } from './types';
 
@@ -286,6 +288,8 @@ export interface CityAlarm {
   /** What that does to the Walls bar while it stands (Siege-aware, core `wall_damage_percent`). */
   wallsPerTurn: number;
   forecast: Forecast;
+  /** What else goes with the city: a Byzantine capital's fall ends the empire. */
+  stake?: string;
   /** What the attackers are, in words: "3 Spearmen". */
   force: string;
   /** Whose they are, in a sentence: "the Mongols", "the barbarians". */
@@ -316,9 +320,9 @@ function strikeMode(u: UnitView, city: { pos: UnitView['pos'] }): 'ranged' | 'me
 /** A unit's strength in a strike. Charging the city itself (not its garrison), a rider pays core's mounted penalty (`combat::attack_strength_rules`). */
 function strikeStrength(view: PlayerView, u: UnitView, mode: 'ranged' | 'melee', atCity: boolean): number {
   const faction = factionOf(view, u.owner);
-  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0).total;
+  if (mode === 'ranged') return unitRangedStrength(u.kind, u.hp, faction, u.level ?? 0).total - handicapLoss(u, u.ranged);
   const penalty = atCity ? mountedCityPenalty(faction ?? 'India', u.kind, false) : 0;
-  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total - penalty;
+  return unitAttackStrength(u.kind, u.hp, faction, u.level ?? 0).total - penalty - handicapLoss(u, u.strength);
 }
 
 /**
@@ -366,7 +370,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   let walls = city.walls_hp ?? 0;
   const firstWallLoss = modes.reduce((sum, m) => sum + Math.floor((hitOf(m, city.hp) * pctOf(m.u)) / 100), 0);
   const hitGarrison = (m: { u: UnitView; mode: 'ranged' | 'melee' }, defHp: number) => {
-    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total : 1;
+    const def = garrison ? unitDefenseStrength(garrison.kind, Math.max(1, defHp), garrisonTerrain, garrison.fortify, garrisonFaction, garrison.level ?? 0).total - handicapLoss(garrison, garrison.strength) : 1;
     return damage(strikeStrength(view, m.u, m.mode, false), def, 100);
   };
   for (let t = 1; t <= HORIZON && fell === null; t++) {
@@ -473,6 +477,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
   const out: CityAlarm[] = [];
   for (const city of view.cities) {
     if (!ours.has(city.owner)) continue;
+    const stake = capitalFallLine(view, city) ?? undefined;
     // Raiders never strike a city whose Walls can fire (`rules::barbarians::raid_plan`), so they raise no alarm there.
     const walled = (city.walls_max_hp ?? 0) > 0 && city.hp > 0;
     const hostile = walled ? hostileAll.filter((u) => !isBarbarian(u.owner)) : hostileAll;
@@ -485,7 +490,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
       const potential = !attackedLastTurn;
       const { forecast: alone, perTurn, wallsPerTurn } = captureForecast(view, city.id, attackers, [], potential);
       const forecast = attackers.length && nearby.length ? withJoiners(alone, captureForecast(view, city.id, attackers, nearby, potential).forecast, nearby.length, potential) : alone;
-      out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast,
+      out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast, ...(stake ? { stake } : {}),
         force: forceText(attackers.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
         from: fromText(attackers.map((u) => u.owner), (id) => withThe(empireOfPlayer(view, id))),
         fromLabel: [...new Set(attackers.map((u) => u.owner))].map((id) => (isBarbarian(id) ? 'Barbarians' : empireOfPlayer(view, id))).join(', ') });
@@ -497,7 +502,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
     const army = [...byOwner.values()].filter((g) => g.length >= ARMY_SIZE).sort((a, b) => b.length - a.length)[0];
     if (!army) continue;
     const nearest = Math.min(...army.map((u) => distance(u.pos, city.pos)));
-    out.push({ kind: 'approach', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit: null, attackedLastTurn: false, attackers: [], approaching: army, perTurn: 0, wallsPerTurn: 0,
+    out.push({ kind: 'approach', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit: null, attackedLastTurn: false, attackers: [], approaching: army, perTurn: 0, wallsPerTurn: 0, ...(stake ? { stake } : {}),
       force: forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
       from: fromText(army.map((u) => u.owner), (id) => withThe(empireOfPlayer(view, id))),
       forecast: { turns: null, level: 'soon', short: `army ${nearest} tiles away`, text: `Reaches it ${nearest <= 2 ? 'next turn' : 'in about 2 turns'}: reinforce or prepare`,

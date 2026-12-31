@@ -288,6 +288,7 @@ fn a_settlement_keeps_the_named_cities_and_returns_the_rest() {
             ceded,
             returned,
             forced,
+            ..
         } => Some((ceded.len(), returned.len(), *forced)),
         _ => None,
     });
@@ -1373,7 +1374,7 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
     }
     let unit = spawn_unit(&mut sacked, C, UnitKind::Tank, at.neighbors()[0]);
     let (sacked, _) = turn(&sacked, &[(C, Order::MoveUnit { unit, to: at })]);
-    // Anyone may shell it once it stands empty, B included.
+    // Anyone may shell it once it stands empty, B included, but nobody destroys it that way.
     let shelled = |by: PlayerId| {
         let mut s = w.s.clone();
         for id in &garrison {
@@ -1382,23 +1383,20 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
         let unit = spawn_unit(&mut s, by, UnitKind::Archer, at.neighbors()[0]);
         turn(&s, &[(by, Order::RangedAttack { unit, target: at })]).0
     };
-    let own = shelled(B);
-    for (s, by) in [(sacked, C), (shelled(C), C), (own.clone(), B)] {
-        for p in [A, B, by] {
-            let stopped = s.player(p).campaigns[0].stopped.as_deref();
-            assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
-        }
-        if by == B {
-            continue;
-        }
-        assert!(!s.cities.contains_key(&city));
-        assert_eq!((destroyed(&s, A, C), destroyed(&s, B, C)), (0, 1));
-        assert_eq!(limited_wars::conquest_points(&s, s.team_of(C)), 1);
-        assert!(s.diplomacy.unwrap().limited.destroyed.is_empty());
+    for by in [B, C] {
+        let s = shelled(by);
+        assert_eq!(s.cities[&city].population, 1, "{by:?}");
+        assert_eq!(limited_wars::conquest_points(&s, s.team_of(by)), 0);
+        assert_eq!((destroyed(&s, A, by), destroyed(&s, B, C)), (0, 0));
     }
-    assert!(!own.cities.contains_key(&city));
-    assert_eq!(limited_wars::conquest_points(&own, own.team_of(B)), 0);
-    assert_eq!((destroyed(&own, A, B), destroyed(&own, B, A)), (0, 0));
+    for p in [A, B, C] {
+        let stopped = sacked.player(p).campaigns[0].stopped.as_deref();
+        assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
+    }
+    assert!(!sacked.cities.contains_key(&city));
+    assert_eq!((destroyed(&sacked, A, C), destroyed(&sacked, B, C)), (0, 1));
+    assert_eq!(limited_wars::conquest_points(&sacked, sacked.team_of(C)), 1);
+    assert!(sacked.diplomacy.unwrap().limited.destroyed.is_empty());
 }
 
 #[test]
@@ -1420,26 +1418,27 @@ fn a_plane_shot_down_before_its_base_falls_counts_for_the_fighter_only() {
     let mut w = world();
     war(&mut w.s, B, C);
     let home = w.b[1];
-    w.s.cities.get_mut(&home).unwrap().population = 1;
     w.s.cities.get_mut(&home).unwrap().hp = 0;
     let near = add_city(&mut w.s, A, Hex::from_offset(10, 9), 4);
-    let far = add_city(&mut w.s, C, Hex::from_offset(18, 9), 4);
     let base = |s: &mut GameState, city: CityId, kind: UnitKind| {
         crate::rules::air::base_new(s, city, kind);
         s.aircraft.last().unwrap().id
     };
     base(&mut w.s, near, UnitKind::Fighter);
     let ours = base(&mut w.s, home, UnitKind::Bomber);
-    let theirs = base(&mut w.s, far, UnitKind::Bomber);
     let (from, to) = (w.s.cities[&near].pos, w.s.cities[&home].pos);
     spawn_unit(&mut w.s, B, UnitKind::Scout, from.neighbors()[0]);
-    spawn_unit(&mut w.s, C, UnitKind::Scout, to.neighbors()[0]);
+    let taker = spawn_unit(&mut w.s, C, UnitKind::Spearman, to.neighbors()[0]);
     let lost = |hp: i32| {
         let mut s = w.s.clone();
         s.aircraft.iter_mut().find(|a| a.id == ours).unwrap().hp = hp;
-        let strike = |plane, target| Order::AirStrike { plane, target };
-        let (s, _) = turn(&s, &[(B, strike(ours, from)), (C, strike(theirs, to))]);
-        assert!(!s.cities.contains_key(&home) && s.aircraft.iter().all(|a| a.id != ours));
+        let strike = Order::AirStrike {
+            plane: ours,
+            target: from,
+        };
+        let walk = Order::MoveUnit { unit: taker, to };
+        let (s, _) = turn(&s, &[(B, strike), (C, walk)]);
+        assert!(s.cities[&home].owner == C && s.aircraft.iter().all(|a| a.id != ours));
         let units = |by: PlayerId| {
             let (b, by) = (s.team_of(B), s.team_of(by));
             limited_wars::weariness(&s, b, by).unwrap().units / 4
@@ -2156,7 +2155,7 @@ fn a_peace_carries_materials_only_while_no_city_is_occupied() {
         gold_per_turn: 0,
         food_per_turn: 0,
         resources: vec![crate::diplomacy::ResourceTerm {
-            resource: crate::resources::Resource::Iron,
+            resource: crate::SupplyKind::Iron,
             amount: 10,
         }],
     };
@@ -2223,6 +2222,238 @@ fn an_imposed_peace_moves_no_materials() {
     }
 }
 
+/// B is Byzantium at War with A and C, and A takes its capital this turn.
+fn falling_byzantium() -> World {
+    let mut w = world_with([Faction::Switzerland, Faction::Byzantium, Faction::Athens]);
+    w.s.setup.barbarians = true;
+    w.s.barbarians = Some(Default::default());
+    war(&mut w.s, C, B);
+    let at = w.s.cities[&w.b[0]].pos;
+    w.s.cities.get_mut(&w.b[0]).unwrap().hp = 0;
+    let unit = spawn_unit(&mut w.s, A, UnitKind::Spearman, at.neighbors()[0]);
+    w.s.units.get_mut(&unit).unwrap().goto = Some(at);
+    w
+}
+
+#[test]
+fn the_fall_of_constantinople_gives_each_army_the_towns_it_occupies() {
+    let mut w = falling_byzantium();
+    take(&mut w.s, w.b[1], A);
+    take(&mut w.s, w.b[2], C);
+    // C was razing its town: the fall stops that, as a Peace does.
+    let burning = w.s.cities.get_mut(&w.b[2]).unwrap();
+    (burning.population, burning.resistance, burning.razing) = (5, 0, true);
+    let field = spawn_unit(&mut w.s, B, UnitKind::Archer, Hex::from_offset(14, 17));
+    let (s, events) = turn(&w.s, &[]);
+    assert!(!s.player(B).alive);
+    for (city, owner) in [(w.b[0], A), (w.b[1], A), (w.b[2], C)] {
+        let c = &s.cities[&city];
+        assert_eq!((c.owner, c.occupied_from), (owner, None));
+    }
+    assert!(!s.cities[&w.b[2]].razing);
+    assert!(!s.cities.contains_key(&w.b[3]));
+    // The capital is 2 points and a town 1, each counted once.
+    let points = |p| crate::limited_wars::conquest_points(&s, s.team_of(p));
+    assert_eq!((points(A), points(C)), (3, 1));
+    let settled: Vec<usize> = events
+        .iter()
+        .filter_map(|e| match e {
+            Event::WarSettled { ceded, .. } => Some(ceded.len()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(settled, [3]);
+    // The rebels still know which cities were taken from them.
+    let rebels = &s.barbarians.as_ref().unwrap().uprisings;
+    assert_eq!(rebels.get(&field), Some(&w.b[2]));
+    let (next, _) = turn(&s, &[]);
+    assert_eq!(next.cities[&w.b[2]].owner, C, "it stays put");
+}
+
+/// The market opens after the fall, so an empire that is out neither trades nor delivers.
+#[test]
+fn a_fallen_byzantium_trades_nothing_at_the_market_or_by_deal() {
+    use crate::diplomacy::{PeaceProposal, ProposalId, RelationState, ResourceTerm, TreatyKind};
+    use crate::industry::SupplyKind::{Coal, Iron};
+    use crate::rules::test_support::stock;
+    let mut w = falling_byzantium();
+    w.s.setup.industry = true;
+    w.s.setup = crate::industry::apply(&w.s.setup);
+    // A deal needs a trade road.
+    let ends = [
+        w.s.cities[&w.b[3]].pos,
+        w.s.cities_of(C).next().unwrap().pos,
+    ];
+    crate::roads::connect(&mut w.s.map, ends[0], &ends[1..]);
+    let (b, c) = (w.s.team_of(B), w.s.team_of(C));
+    let d = w.s.diplomacy.as_mut().unwrap();
+    let relation = d
+        .relations
+        .iter_mut()
+        .find(|r| (r.a, r.b) == (b.min(c), b.max(c)))
+        .unwrap();
+    relation.state = RelationState::Peace;
+    let relation_version = relation.version;
+    d.proposals.push(PeaceProposal {
+        id: ProposalId(900),
+        kind: TreatyKind::Trade,
+        settlement: None,
+        explanation: None,
+        from: c,
+        to: b,
+        proposer: C,
+        created_turn: w.s.turn,
+        respond_by: w.s.turn + 5,
+        relation_version,
+        gold: 0,
+        gold_per_turn: 0,
+        food_per_turn: 0,
+        resources: vec![ResourceTerm {
+            resource: Iron,
+            amount: -10,
+        }],
+        consents: vec![c],
+        needs: Vec::new(),
+        required_teams: Vec::new(),
+    });
+    for p in [A, B, C] {
+        let player = w.s.player_mut(p);
+        player.techs.extend(TechId::ALL);
+        player.gold = 5_000;
+    }
+    stock(&mut w.s, B, &[(Iron, 100)]);
+    w.s.player_mut(B).sell_above.insert(Iron, 0);
+    let orders = [
+        (
+            B,
+            Order::MarketSell {
+                kind: Iron,
+                amount: 40,
+            },
+        ),
+        (
+            B,
+            Order::MarketBuy {
+                kind: Coal,
+                amount: 10,
+                max_gold: 5_000,
+            },
+        ),
+        (
+            B,
+            Order::RespondToProposal {
+                proposal: ProposalId(900),
+                accept: true,
+                explanation: None,
+            },
+        ),
+    ];
+    // While Constantinople stands, all three go through.
+    let mut standing = w.s.clone();
+    standing.units.retain(|_, u| u.owner != A);
+    let trades = |events: &[Event]| {
+        events
+            .iter()
+            .filter(|e| {
+                matches!(
+                    e,
+                    Event::MarketBought { player: B, .. } | Event::MarketSold { player: B, .. }
+                )
+            })
+            .count()
+    };
+    let iron = |s: &GameState, p| crate::stockpile::held(s.player(p), Iron);
+    let (s, events) = turn(&standing, &orders);
+    assert!(s.player(B).alive);
+    assert_eq!((trades(&events), iron(&s, C)), (2, 10));
+
+    let (s, events) = turn(&w.s, &orders);
+    assert!(!s.player(B).alive);
+    assert_eq!((trades(&events), iron(&s, A), iron(&s, C)), (0, 0, 0));
+    assert!(s.market.is_empty(), "the price did not move");
+    // Its standing sale stays silent, and the position is a valid save, on later turns too.
+    let (next, events) = turn(&s, &[]);
+    assert_eq!((trades(&events), next.market.is_empty()), (0, true));
+    crate::validation::check_state(&next).unwrap();
+}
+
+#[test]
+fn an_attacker_that_turns_barbarian_with_the_fall_no_longer_shows_its_tile() {
+    let mut w = falling_byzantium();
+    let town = w.s.cities[&w.b[3]].pos;
+    // One shoots from the field and rises as a rebel, one from the town that becomes a camp.
+    let shots = [Hex::from_offset(14, 17), town].map(|at| {
+        let unit = spawn_unit(&mut w.s, B, UnitKind::Archer, at);
+        let target = at.neighbors()[0].neighbors()[0];
+        spawn_unit(&mut w.s, A, UnitKind::Spearman, target);
+        (unit, target)
+    });
+    let orders = shots.map(|(unit, target)| (B, Order::RangedAttack { unit, target }));
+    let (s, events) = turn(&w.s, &orders);
+    assert!(!s.player(B).alive);
+    for (unit, _) in shots {
+        assert!(
+            events.iter().any(|e| matches!(
+                e,
+                Event::Battle { attacker, attacker_owner: B, .. } if attacker.unit() == Some(unit)
+            )),
+            "{unit:?} shot"
+        );
+        let u = &s.units[&unit];
+        assert!(u.owner.is_barbarian());
+        assert!(u.attack_revealed_to.is_empty());
+        assert_eq!((u.attack_revealed_turn, u.attack_revealed_at), (None, None));
+    }
+}
+
+#[test]
+fn a_city_byzantium_only_occupies_goes_home_when_it_falls() {
+    let mut w = falling_byzantium();
+    take(&mut w.s, w.a[1], B);
+    let (s, _) = turn(&w.s, &[]);
+    let c = &s.cities[&w.a[1]];
+    assert_eq!((c.owner, c.occupied_from), (A, None));
+    assert_eq!(
+        crate::limited_wars::conquest_points(&s, s.team_of(A)),
+        2,
+        "only the capital"
+    );
+}
+
+#[test]
+fn an_offer_naming_a_fallen_byzantiums_cities_lapses() {
+    let mut w = world_with([
+        Faction::Switzerland,
+        Faction::Byzantium,
+        Faction::Athens,
+        Faction::Germany,
+    ]);
+    add_city(&mut w.s, PlayerId(3), Hex::from_offset(30, 4), 5);
+    take(&mut w.s, w.b[1], A);
+    let offer = Order::ProposeSettlement {
+        to: w.s.team_of(B),
+        cities: vec![w.b[1]],
+        impose: false,
+    };
+    let (mut s, _) = turn(&w.s, &[(A, offer)]);
+    let sign = answer(&s, true);
+    let at = s.cities[&w.b[0]].pos;
+    s.cities.get_mut(&w.b[0]).unwrap().hp = 0;
+    let unit = spawn_unit(&mut s, A, UnitKind::Spearman, at.neighbors()[0]);
+    s.units.get_mut(&unit).unwrap().goto = Some(at);
+    // The living teammate signs it the turn Byzantium falls.
+    let (next, _) = turn(&s, &[(PlayerId(3), sign)]);
+    assert!(!next.player(B).alive && next.player(PlayerId(3)).alive);
+    assert!(at_war(&next, A, PlayerId(3)), "the War goes on without it");
+    assert!(next.diplomacy.as_ref().unwrap().proposals.is_empty());
+    assert_eq!(next.cities[&w.b[1]].owner, A);
+    assert_eq!(
+        crate::limited_wars::conquest_points(&next, next.team_of(A)),
+        3,
+        "each city once"
+    );
+}
+
 /// Why `me` can't declare War on `enemy` now.
 fn war_refused(s: &GameState, me: PlayerId, enemy: PlayerId) -> Option<String> {
     let order = Order::DeclareWar {
@@ -2252,4 +2483,32 @@ fn units_in_occupied_land_hold_up_a_war_on_its_occupier_only() {
     assert_eq!(s.cities[&b[1]].owner, B);
     assert_eq!(war_refused(&s, C, A), None);
     assert_eq!(war_refused(&s, C, B).as_deref(), Some(INSIDE));
+}
+
+/// Land that passes to Constantinople's captor is the captor's at once; a lost town's land is nobody's.
+#[test]
+fn units_by_constantinople_hold_up_a_war_on_its_captor_and_those_by_a_lost_town_do_not() {
+    let mut w = falling_byzantium();
+    let d = w.s.diplomacy.as_mut().unwrap();
+    for r in &mut d.relations {
+        r.guarantee_until = 0;
+    }
+    let beside = |s: &GameState, city: CityId| s.cities[&city].pos.neighbor(3);
+    let (by_capital, by_town) = (beside(&w.s, w.b[0]), beside(&w.s, w.b[3]));
+    let inside = spawn_unit(&mut w.s, C, UnitKind::Spearman, by_capital);
+    let near_camp = spawn_unit(&mut w.s, C, UnitKind::Spearman, by_town);
+    // A unit Byzantium's rival grew over turns barbarian with the rest.
+    let rebel = spawn_unit(&mut w.s, B, UnitKind::Archer, Hex::from_offset(30, 17));
+    let at = w.s.units[&rebel].pos;
+    (w.s.diplomacy.as_mut().unwrap().grown_over).insert(rebel, at);
+    assert_eq!(war_refused(&w.s, C, A), None);
+
+    let (mut s, _) = turn(&w.s, &[]);
+    assert_eq!(s.cities[&w.b[0]].owner, A);
+    assert!(s.units[&rebel].owner.is_barbarian());
+    assert_eq!(war_refused(&s, C, A).as_deref(), Some(INSIDE));
+    s.units.remove(&inside);
+    assert!(s.units.contains_key(&near_camp));
+    assert_eq!(s.map.get(by_town).unwrap().owner, None);
+    assert_eq!(war_refused(&s, C, A), None);
 }

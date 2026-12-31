@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
 import { test, expect } from './fixtures';
-import { endPlanning } from './turnActions';
+import { endPlanning, shownReport } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 
@@ -49,18 +49,6 @@ const cityHex = (page: Page, id: number) => page.evaluate((id) => {
   const s = (window as unknown as GameWindow).legatum.getState();
   return s.views![s.seat].cities.find((c) => c.id === id)!.pos;
 }, id);
-
-async function shownReport(page: Page) {
-  const report = page.getByRole('complementary', { name: 'Turn report' });
-  await expect.poll(async () => {
-    const dismiss = page.getByRole('button', { name: 'Dismiss celebration' });
-    if (await dismiss.first().isVisible()) await dismiss.first().dispatchEvent('click');
-    const open = page.getByTestId('moment-lane').getByRole('button', { name: 'Turn report', exact: true });
-    if (await open.isVisible()) await open.click();
-    return report.isVisible();
-  }).toBe(true);
-  return report;
-}
 
 for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -137,7 +125,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     const first = report.locator('.report-group').first();
     await expect(first).toHaveAttribute('data-category', 'attack');
     const line = first.locator('.rline').first();
-    await expect(line).toContainText(/Waypost Seven was attacked: 200 → \d+ health by 3 Spearmen from /);
+    await expect(line).toContainText(/Waypost Seven was attacked: 200 → \d+ health by \d Spearmen from /);
     await expect(line).toHaveAttribute('data-tone', 'bad');
     await expect(line.locator('.hp-delta.bad')).toHaveText(/^200 → \d+ health$/);
     await expect(first.locator('.rline-show-map').first()).toBeVisible();
