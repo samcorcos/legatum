@@ -274,6 +274,14 @@ impl Crowd {
             .collect()
     }
 
+    /// How many strokes it takes to draw, and how many triangles.
+    pub fn work(&self) -> [usize; 2] {
+        let triangles = |d: &(bool, usize, Level, std::ops::Range<u32>, bool)| {
+            d.2.indices.len() / 3 * d.3.len()
+        };
+        [self.draws.len(), self.draws.iter().map(triangles).sum()]
+    }
+
     pub fn clear(&mut self) {
         for b in &mut self.buckets {
             b.3.clear();

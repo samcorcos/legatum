@@ -1,0 +1,101 @@
+//! What fills the gaps between a town's houses once the view is close (`close.rs`): yards, sheds, stalls, planting. It goes on
+//! ground the plan leaves free and inside the town's own outline, so a town reaches no further with it and nothing else moves.
+use super::*;
+use serde::Deserialize;
+
+/// From the middle of one try to the next.
+const STEP: f32 = 1.35;
+/// How far from the nearest house it may stand, and how far apart two of them stay.
+const NEAR: f32 = 3.4;
+const CLEAR: f32 = 0.16;
+/// Half as wide as the way that stays open along a lane.
+const PATH: f32 = 0.95;
+/// A piece with half its size at least this is set out before the smaller ones, which take what is left.
+const WIDE: f32 = 0.85;
+
+/// One of the pieces there are: half its size over the ground, and how often it is picked, against the others.
+#[derive(Deserialize)]
+pub struct Small {
+    pub model: String,
+    pub half: [f32; 2],
+    pub share: f32,
+}
+
+/// What a finer pack has for the gaps.
+pub fn small(pack: &Pack) -> Option<Vec<Small>> {
+    Vec::deserialize(pack.manifest.get("fill")?).ok()
+}
+
+/// Set them out. The lot of each place is its number in `small`.
+pub fn fill(plan: &Plan, small: &[Small], site: &Site) -> Vec<Place> {
+    let dice = |salt: i64, n: usize| rnd(site.tile as i64, n as i64, 1200 + salt) as f32;
+    let middle = square(site.tile);
+    let reach = site.room.reach;
+    let furthest = (plan.places.iter())
+        .map(|p| p.at[0].hypot(p.at[1]))
+        .fold(0., f32::max);
+    let long = |p: &Place| p.half[0].hypot(p.half[1]);
+    let open = |p: &Place| {
+        p.corners(0.).iter().chain([&p.at]).all(|&c| {
+            site.room.inside(c) > EDGE
+                && c[0].hypot(c[1]) < furthest + 1.5
+                && (site.room.dry)(c) > BANK
+                && plan.walls.as_ref().is_none_or(|w| w.holds(c))
+                && from_roads(c, middle, site.roads) > ROAD
+                && plan.lanes.iter().all(|way| from_way(c, way) > PATH)
+        })
+    };
+    let mut set: Vec<Place> = Vec::new();
+    let cells = (reach / STEP).ceil() as i32;
+    for wide in [true, false] {
+        let own: Vec<usize> = (0..small.len())
+            .filter(|&s| (small[s].half[0].max(small[s].half[1]) >= WIDE) == wide)
+            .collect();
+        let whole: f32 = own.iter().map(|&s| small[s].share).sum();
+        for (n, (i, j)) in (-cells..=cells)
+            .flat_map(|j| (-cells..=cells).map(move |i| (i, j)))
+            .enumerate()
+        {
+            let n = 4 * n + if wide { 0 } else { 40_000 };
+            let at = [i, j].map(|v| v as f32 * STEP);
+            let at = [0, 1].map(|k| at[k] + STEP * (dice(k as i64, n) - 0.5));
+            // The house it belongs to. A second one near by, or it would stand out past the town's edge.
+            let mut next = [f32::MAX; 2];
+            let mut house = None;
+            for p in &plan.places {
+                let far = p.distance(at);
+                if far < next[0] {
+                    (next, house) = ([far, next[0]], Some(p));
+                } else if far < next[1] {
+                    next[1] = far;
+                }
+            }
+            let Some(house) =
+                house.filter(|_| next[0] > 0. && next[0] < NEAR && next[1] < 2.2 * NEAR)
+            else {
+                continue;
+            };
+            for go in 0..3 {
+                let mut pick = whole * dice(2 + go, n + 1);
+                let Some(&s) = own.iter().find(|&&s| {
+                    pick -= small[s].share;
+                    pick <= 0.
+                }) else {
+                    continue;
+                };
+                let quarter = (4. * dice(5 + go, n + 2)).floor() * 0.5 * PI;
+                let turn = house.turn + quarter + 0.12 * (dice(8, n) - 0.5);
+                let place = Place::new(s, at, turn, small[s].half.map(|h| h * site.scale));
+                let free = |o: &Place| {
+                    let far = long(o) + long(&place) + CLEAR;
+                    (o.at[0] - at[0]).hypot(o.at[1] - at[1]) > far || !o.meets(&place, CLEAR)
+                };
+                if plan.places.iter().chain(&set).all(free) && open(&place) {
+                    set.push(place);
+                    break;
+                }
+            }
+        }
+    }
+    set
+}

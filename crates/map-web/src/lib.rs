@@ -361,6 +361,11 @@ mod wasm {
             self.board.packs_wanted()
         }
 
+        /// The finer packs that the view asks for as it comes near a town. Nothing waits for them.
+        pub fn packs_close(&self) -> Vec<String> {
+            self.board.packs_close()
+        }
+
         /// The packs this board will probably need next, read off what the seat knows. Fetch them while nothing else loads,
         /// so that they are in the browser's cache by then, and install them only once `packs_wanted` names them.
         pub fn packs_ahead(&self) -> Vec<String> {

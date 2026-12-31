@@ -9,6 +9,7 @@ mod bridges;
 mod campfire;
 mod caravans;
 pub mod cast;
+mod close;
 mod crops;
 mod deposits;
 mod finish;
@@ -152,6 +153,9 @@ pub struct Board {
     ambient: u8,
     /// What has just been built and is still rising, and whether the last frame showed any of it.
     settling: Settling,
+    /// The towns laid out for a near view (`close.rs`), and whether any may be. Off, their finer pack is neither fetched nor drawn.
+    closeups: BTreeMap<u32, close::Closeup>,
+    pub close_ups: bool,
     rising: bool,
     /// What grows on each hex, and the hexes that have to be planted again.
     growth: Vec<Growth>,
@@ -576,6 +580,8 @@ impl Board {
             drawn: 0.,
             ambient: 0,
             settling: Settling::default(),
+            closeups: BTreeMap::new(),
+            close_ups: true,
             rising: false,
             growth: vec![],
             bare: BTreeSet::new(),
@@ -1055,6 +1061,9 @@ impl Board {
     /// Make a town's meshes, or let go of them if it is gone.
     fn put_together(&mut self, d: &Device, tile: u32) {
         let city = self.cities.iter().find(|c| c.tile == tile);
+        if let Some(own) = self.closeups.get_mut(&tile) {
+            own.stale = true;
+        }
         let name = built_town(tile);
         let rings = built_walls(tile);
         let w = self.size()[0];
@@ -1102,8 +1111,10 @@ impl Board {
             }
         } else {
             self.flags.set(tile, vec![]);
-            self.models.raze(d, &name);
-            self.models.raze(d, &rings);
+            self.closeups.remove(&tile);
+            for name in [name, rings, close::built_ring(tile)] {
+                self.models.raze(d, &name);
+            }
         }
     }
 
@@ -1554,7 +1565,7 @@ impl Board {
         } else {
             None
         };
-        let lots = if name.starts_with("town-") && name != towns::WORKS {
+        let lots = if name.starts_with("town-") && name != towns::WORKS && !close::is(name) {
             Some(plan::lots(&pack).map_err(|e| format!("{name}: {e}"))?)
         } else {
             None
@@ -1863,6 +1874,11 @@ impl Board {
     /// Frames per second requested by visible models on the shared idle clock.
     pub fn ambient(&self) -> u8 {
         self.ambient
+    }
+
+    /// The strokes and triangles of the solid pieces in the last frame, for the picture and for the shadows.
+    pub fn work(&self) -> [[usize; 2]; 2] {
+        [0, 1].map(|k| self.crowds[k].work())
     }
 
     /// Whether something in the last frame is still rising into its place, so that another should follow at once.
@@ -2325,6 +2341,7 @@ impl Board {
             self.ground.write_hexes(q, &hexes);
         }
         self.drive(seconds);
+        self.close_up(d);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
@@ -2894,7 +2911,29 @@ impl Board {
                 }
             }
             let windows = self.windows.of(city.tile).map(|n| n as i16);
-            for name in [built_town(city.tile), built_walls(city.tile)] {
+            let mut whole = built_town(city.tile);
+            let grown = close::shown(
+                view.depth() / glam::Vec3::from(view.eye_at()).distance(at.into()),
+                near(at),
+            );
+            let close = (self.closeups.get(&city.tile))
+                .filter(|own| self.close_ups && !own.stale && !settling.moves(city.tile));
+            if let Some((own, grown)) = close.zip(grown) {
+                let up = own.up(self.drawn);
+                let here = close::Here {
+                    at,
+                    live: live(city.tile),
+                    grown: grown * up,
+                    roofs,
+                    burnt: city.burnt,
+                    others: &shown,
+                };
+                own.each(models, &here, |pack, model, body| {
+                    self.rising |= stand(pack, model, body, ONE_COPY, 1.) && up < 1.;
+                });
+                whole = close::built_ring(city.tile);
+            }
+            for name in [whole, built_walls(city.tile)] {
                 let Some((pack, own)) = models.find(&name) else {
                     continue;
                 };

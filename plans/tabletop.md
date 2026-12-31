@@ -102,6 +102,13 @@ the body still snaps.
 A wonder's falling water runs down its model, and its spray (`spray.rs`) hangs over the foot of the falls; both go by the same
 clock, and only where the seat sees the hex now. Far off neither can be seen to move, so neither asks for frames.
 
+From close by a town is drawn from a second, finer pack (`close.rs`, #4454): `town-ancient-close` so far. It has a model of the same name,
+outline and height for every lot, dressings that stick out of it (`lot+a` to `lot+d`), the pieces of the Walls, and a list `fill` of what stands
+in the gaps (`plan/fill.rs`). The page fetches it when a view first comes near such a town (`packs_close`), after a picture is up. It shows
+above 1.7 page pixels to a unit, and the dressings and the fill grow up by 2.3. `tools/art/tabletop/cities/ancient_close.py` makes it. **For another
+age**, write such a module, add it to `AGES` in `build.py` and to `close::pack`. The build refuses a house with another outline or height
+than its lighter copy.
+
 Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
 each kind of town: picked by eye in the older ones, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or

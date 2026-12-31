@@ -48,6 +48,8 @@ interface WebMap extends TableRenderer, PageHost {
   packs_wanted(): string[];
   /** The packs this seat will probably need next, by what it knows. */
   packs_ahead(): string[];
+  /** The finer packs for what the view is near. */
+  packs_close(): string[];
   install_pack(name: string, files: PackFiles): void;
   /** Does a small part of the work a new map brings, and says whether all of it is done. */
   get_ready(): boolean;
@@ -602,7 +604,7 @@ export async function createMapSurface(
   const onItsWay = (name: string) => { const state = packs.get(name); return state === 'asked' || typeof state === 'object'; };
   let ruinsWait: ReturnType<typeof setTimeout> | undefined;
   const gather = () => {
-    for (const name of map.packs_wanted()) {
+    for (const name of [...map.packs_wanted(), ...shown ? map.packs_close() : []]) {
       if (packs.has(name)) continue;
       packs.set(name, 'asked');
       if (name === 'works' && !fails.has(name)) ruinsWait = setTimeout(() => { ruinsWait = undefined; redraw(); }, RUINS_MS);
@@ -756,6 +758,8 @@ export async function createMapSurface(
       last = input.reducedMotion ? undefined : time;
       board.ambient = input.reducedMotion ? 0 : map.ambient();
       shown = true;
+      // Only a view that is already drawn asks for more detail.
+      if (map.packs_close().some((name) => !packs.has(name))) gather();
       if (settling || map.painting() || map.rising()) redraw();
       if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
       input.modeledCities = towns;

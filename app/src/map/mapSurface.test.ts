@@ -34,7 +34,7 @@ function activation(pack: Pack = async () => ({})) {
   const owner = new AbortController(), lost = vi.fn(), redraw = vi.fn();
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
-    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
+    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
     draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void) => map);
@@ -613,6 +613,26 @@ it('fetches the files a pack lists, its pictures unpacked with their numbers as 
   expect(name).toBe('trees');
   expect(Object.keys(files)).toEqual(['manifest.json', 'mesh.v', 'paint.webp']);
   expect(files['paint.webp']).toBe(picture);
+  surface.dispose();
+});
+
+it('asks for the finer models of a near town only once a picture is up, and draws without them', async () => {
+  const slow = pending(), asked: string[] = [];
+  const boot = activation(async (name) => { asked.push(name); if (name.endsWith('-close')) await slow.wait; return {}; });
+  boot.map.packs_wanted.mockReturnValueOnce(['town-ancient']);
+  boot.map.packs_close.mockReturnValue(['town-ancient-close']);
+  boot.map.draw_view.mockImplementation(() => { expect(asked).not.toContain('town-ancient-close'); return true; });
+  const surface = await boot.start();
+  surface.draw(frame(surface, land()));
+  expect(boot.map.draw_view).toHaveBeenCalledOnce();
+  expect(asked).toEqual(['town-ancient', 'town-ancient-close']);
+  // Later frames neither wait for it nor ask again.
+  boot.map.draw_view.mockImplementation(() => true);
+  surface.draw(frame(surface, land()));
+  expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
+  expect(asked).toHaveLength(2);
+  slow.finish();
+  await vi.waitFor(() => { surface.draw(frame(surface, land())); expect(boot.map.install_pack).toHaveBeenCalledWith('town-ancient-close', {}); });
   surface.dispose();
 });
 
