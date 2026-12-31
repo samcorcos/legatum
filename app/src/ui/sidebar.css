@@ -364,13 +364,15 @@
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
     & .cta-forecast { display: none; }
     & .turn-details > .ph { padding-block: 2px; min-height: 0; }
-    /* A Byzantine capital's warning shares its row with the Go button, and the facts below have the full width. */
+    /* A Byzantine capital's warning shares its row with the Go button. */
     & .siege-card:has(.siege-stake) {
       grid-template-columns: minmax(0, 1fr) auto; align-items: center;
       & > :is(.siege-head, .siege-compact-tip) { grid-column: 1 / -1; }
       & .siege-foot { position: static; }
       & .siege-compact-facts { padding-right: 0; }
-      & .siege-compact-lost { display: none; }
+      /* One line of facts: the hover has last turn's loss and the army's units. */
+      & :is(.siege-compact-lost, .siege-compact-who) { display: none; }
+      & .siege-compact-army { display: inline; }
     }
     & .siege-more { display: block; flex: none; margin-left: auto; padding: 2px 8px; font-size: 13px; white-space: nowrap; }
     & .siege-rest:not(.all):has(> :nth-child(2)) {

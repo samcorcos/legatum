@@ -119,7 +119,7 @@ function SiegeCard({ a }: { a: CityAlarm }) {
       {/* The short window's card: the deciding facts on one line, with who is attacking and the full forecast on hover. */}
       <Tip content={<AlarmStory a={a} />} className="siege-compact-tip" placement="top">
         <span className="siege-compact-facts">{approachingWhen
-          ? <><b>{approachingWhen}</b> · {whoLine(a)}</>
+          ? <><b>{approachingWhen}</b> · <span className="siege-compact-who">{whoLine(a)}</span><span className="siege-compact-army">{a.approaching.length} units from {a.from}</span></>
           : <><b>{now}/{max} {unit}</b>{lost && <span className="siege-compact-lost"> · {lost}</span>} · {compactForecast(a)}</>}</span>
       </Tip>
     </section>

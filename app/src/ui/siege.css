@@ -70,7 +70,7 @@
 .siege-row .siege-mark { width: 16px; height: 16px; box-shadow: none; }
 .siege-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .siege-row b { text-decoration: underline; text-underline-offset: 2px; }
-.siege-compact-tip, .siege-compact-facts, .siege-go-short, .siege-empire { display: none; }
+.siege-compact-tip, .siege-compact-facts, .siege-compact-army, .siege-go-short, .siege-empire { display: none; }
 
 /* At the 1000x600 laptop size the race panel needs four rows. Keep the deciding siege facts
    together in two compact lines so the goal action below the dock body remains visible.

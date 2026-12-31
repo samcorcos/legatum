@@ -357,13 +357,13 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
       v.standings = v.standings.map((r) => r.team === team ? { ...r, vp: r.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : r);
       if (closing) {
-        // Three kinds of unit three tiles away, so the facts take more than one line.
+        // Three kinds of unit three tiles away: named in full, they take more than one line.
         const { pos } = v.cities.find((c) => c.id === capital)!, war = v.diplomacy!.relations.find((r) => r.state === 'War' && (r.a === v.team || r.b === v.team) && v.units.some((u) => v.players.find((p) => p.id === u.owner)?.team === (r.a === v.team ? r.b : r.a)))!;
         const foe = war.a === v.team ? war.b : war.a, enemy = v.units.find((u) => v.players.find((p) => p.id === u.owner)?.team === foe)!;
         const army = (['Musketman', 'Cavalry', 'Pikeman'] as const).map((kind, i) => ({ ...enemy, id: 90_000 + i, kind, pos: { q: pos.q + 3, r: pos.r - i } }));
         v.units = [...v.units.filter((u) => u.owner === v.me), ...army];
-        v.cities = v.cities.map((c) => c.detail ? { ...c, detail: { ...c.detail, attacked_last_turn: false } } : c);
       }
+      v.cities = v.cities.map((c) => c.detail ? { ...c, detail: { ...c.detail, attacked_last_turn: !closing && (c.id === capital || c.detail.attacked_last_turn) } } : c);
       store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
     }, { team: SEAT.mongols, closing, capital: ATHENS[0] });
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -377,15 +377,13 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       const [stake, go, line] = [await words('.siege-stake'), (await page.locator('.siege-go').boundingBox())!, await words('.siege-compact-facts')];
       expect(stake.x + stake.width, 'the warning ends before the Go button').toBeLessThanOrEqual(go.x);
       expect(line.y, 'the facts start below the Go button').toBeGreaterThanOrEqual(go.y + go.height - 1);
-      if (closing) expect(line.height, 'the facts wrap').toBeGreaterThan(20);
-      else expect(line.height, 'one line of facts').toBeLessThan(20);
+      expect(line.height, 'one line of facts').toBeLessThan(20);
+      if (closing) await expect(page.locator('.siege-compact-army')).toHaveText('3 units from Sparta');
     }
-    if (!closing) {
-      // The short card leaves out last turn's loss, so its hover has it.
-      await facts.hover();
-      await expect(page.locator('.tip-bubble:visible')).toContainText((await page.locator('.siege-compact-lost').textContent())!.replace(' · ', ''));
-      await page.mouse.move(4, 300);
-    }
+    // The short card leaves out last turn's loss and the army's units, so its hover has them.
+    await facts.hover();
+    await expect(page.locator('.tip-bubble:visible')).toContainText(closing ? 'Musketman' : 'last turn');
+    await page.mouse.move(4, 300);
     await wholeBesideAlert(page, `two, a Byzantine capital ${danger},`);
     const given = await actOnCoalition(page);
     expect(given).toBeGreaterThan(1);
