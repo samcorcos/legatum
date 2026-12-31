@@ -12,9 +12,11 @@ from its centre.
 
 Keep the proportions of each model and the radius of its stone. The Early
 Tank grows from about 38 to 52 map units long on a hex 62 units across.
-The Early Tank, Tank, Panzer, Main Battle Tank, carrier, Autonomous Armour
-and Rocket Artillery grow by 40%. The Main Battle Tank and the Panzer aim five
-degrees to their right so their barrels pass each other when they fight.
+The Early Tank, Tank, Panzer, carrier, Autonomous Armour and Rocket
+Artillery grow by 40%. The Main Battle Tank grows by 34% so its barrel
+clears the Early Tank and Field Cannon. The Main Battle Tank and Panzer
+aim five degrees to their right so their barrels pass each other when
+they fire. Two barrels can briefly cross as the tanks turn.
 
 At rest and in the strike at least half of every boot, foot, wheel and
 track lies on the stone. On the march a part may pass the edge by up to

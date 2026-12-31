@@ -36,8 +36,8 @@ const AIRCRAFT: Partial<Record<UnitKind, ReturnType<typeof aircraft>>> = {
   StealthBomber: aircraft(sizes['unit-stealth-bomber']), CombatDrone: aircraft(sizes['unit-drones']),
 };
 const LARGEST_AIRCRAFT = Object.values(AIRCRAFT).reduce((a, b) => a.high >= b.high ? a : b);
-type PieceShape = number | ReturnType<typeof aircraft>;
-const SHIP = onStone(17, sizes['unit-ship']);
+const SHIP = { high: onStone(17, sizes['unit-ship']), half: 22.5 * sizes['unit-ship'] };
+type PieceShape = number | typeof SHIP | ReturnType<typeof aircraft>;
 
 /** A bridge lifts a piece this high at most (`BANK` + `OVER` in crates/render/src/board). Always counted, so that no badge jumps on the way over. */
 const BRIDGE = 7.3;
@@ -177,10 +177,10 @@ export function pieceSpot(cam: Camera, w: number, h: number, posed: Point, shape
   const at = cam.table!.board.stand(cam, w, h, posed);
   const r = badgeRadius(HEX_SIZE * cam.zoom);
   const foot = worldToScreen(cam, w, h, at.x, at.y), head = worldToScreen(cam, w, h, at.x, at.y, high);
-  if (typeof shape !== 'number') head.y = topOf(cam, w, h, at, cam.table!.board.under(at.x, at.y, TALLEST_BASE), shape.reach);
+  if (typeof shape !== 'number' && 'reach' in shape) head.y = topOf(cam, w, h, at, cam.table!.board.under(at.x, at.y, TALLEST_BASE), shape.reach);
   else if (high >= TALLEST) head.y = topOf(cam, w, h, at, Math.max(cam.table!.board.under(at.x, at.y, TALLEST_BASE), BRIDGE) + high - TALLEST, TALLEST_MEN);
   const base = PIECE_BASE * cam.zoom * Math.sin(cam.table!.lean * Math.PI / 180);
-  const half = typeof shape !== 'number' ? shape.half : high === SHIP ? 22.5 * sizes['unit-ship'] : PIECE_BASE;
+  const half = typeof shape === 'number' ? PIECE_BASE : shape.half;
   return { foot, half, front: { x: foot.x, y: foot.y + base }, badge: { x: head.x, y: Math.min(head.y - r - HEM_ROOM, foot.y - base - r) } };
 }
 

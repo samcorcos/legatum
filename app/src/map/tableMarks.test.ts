@@ -82,7 +82,11 @@ describe('a unit\'s badge', () => {
     const v = view([{ pos: { q: 1, r: 1 } }]), at = v.units[0];
     const afoot = pieceHeight(v, at, 'Rome');
     v.tiles[21].terrain = 'Coast';
-    expect(pieceHeight(v, at, 'Rome')).toBeLessThan(afoot);
+    const ship = pieceShape(v, at, 'Rome'), high = pieceHeight(v, at, 'Rome');
+    expect(high).toBeLessThan(afoot);
+    const c = cam(), place = hexToPixel(at.pos, HEX_SIZE);
+    expect(pieceSpot(c, W, H, place, ship).half).toBe(22.5 * sizes['unit-ship']);
+    expect(pieceSpot(c, W, H, place, high).half).toBeLessThan(22.5 * sizes['unit-ship']);
   });
 
   it('lets a shot go from the weapon itself, and from the deck on the water', () => {
