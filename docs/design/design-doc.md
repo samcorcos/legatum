@@ -165,7 +165,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 **Anti-snowball mechanics:**
 
 - **Alliances and coalitions.** Rivals unite against a runaway ([Principles of Diplomacy](principles-of-diplomacy.md), [decision](decisions/2026-12/16-alliances-balance-of-power.md)).
-- **Tech diffusion.** Research is cheaper for tech other empires already have.
+- **Tech diffusion.** A technology is cheaper when empires joined to you by an open trade road already know it.
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 

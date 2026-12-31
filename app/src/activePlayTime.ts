@@ -44,11 +44,19 @@ export class ActivePlayClock {
 
 const playSessionId = () => globalThis.crypto?.randomUUID?.() ?? `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-let activeSession: { clock: ActivePlayClock; sessionId: string; online?: boolean } | null = null;
+let activeSession: { clock: ActivePlayClock; sessionId: string; online?: boolean; turnStart?: number } | null = null;
 
 export function currentActivePlaySeconds() { return activeSession?.clock.seconds(performance.now()) ?? 0; }
 export function resetActivePlayTurn() {
   if (activeSession && !activeSession.online) activeSession.clock.reset(performance.now());
+}
+/** Active seconds since the last call. The online clock runs on for the whole game, so a turn is a difference. */
+export function takeOnlineTurnSeconds() {
+  if (!activeSession) return 0;
+  const total = currentActivePlaySeconds();
+  const seconds = total - (activeSession.turnStart ?? 0);
+  activeSession.turnStart = total;
+  return seconds;
 }
 export function currentPlaySessionId() { return activeSession?.sessionId ?? (activeSession = { clock: new ActivePlayClock(false), sessionId: playSessionId() }).sessionId; }
 

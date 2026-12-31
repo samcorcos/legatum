@@ -1,6 +1,7 @@
 use super::*;
 use crate::experiments::FactionRule;
 use crate::game::spawn_unit;
+use crate::rules::test_support::process_research;
 use crate::state::Map;
 
 /// A 20x20 grassland game with the given (faction, team) per player.
@@ -2851,6 +2852,7 @@ fn tech_diffusion_lowers_cost() {
         (Faction::Byzantium, 5),
         (Faction::Byzantium, 6),
     ]);
+    crate::rules::test_support::join_by_road(&mut s);
     let tech = TechId::Currency;
     let base = crate::data::tech_stats(s.setup.rule_experiments, tech).cost;
     let at_percent_off = |percent: i32| base * (100 - percent) / 100;
@@ -2893,6 +2895,7 @@ fn research_costs_are_fixed_before_anyone_completes() {
         (Faction::Byzantium, 1),
         (Faction::Byzantium, 2),
     ]);
+    crate::rules::test_support::join_by_road(&mut s);
     // Both finish Bronze Working this turn; P1 must not get diffusion from P0 finishing first.
     let cost = economy::tech_cost(&s, P0, TechId::BronzeWorking).total;
     assert_eq!(
@@ -3972,6 +3975,7 @@ fn experimental_city_research_tracks_ownership_diffusion_and_resolution() {
         .map(|(x, y)| found(&mut s, P0, at(x, y)))
         .collect();
     s.player_mut(P1).techs.insert(TechId::BronzeWorking);
+    crate::rules::test_support::join_by_road(&mut s);
     // One other empire knows it: -10%. Each city beyond two adds 5% of that, rounded up.
     let diffused =
         crate::data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost * 90 / 100;
@@ -4890,6 +4894,7 @@ fn horsemanship_adds_one_production_to_a_pasture() {
 #[test]
 fn education_takes_a_further_five_percent_off_a_technology_a_rival_knows() {
     let mut s = two_players();
+    crate::rules::test_support::join_by_road(&mut s);
     let tech = TechId::Banking;
     let listed = data::tech_stats(s.setup.rule_experiments, tech).cost;
     s.player_mut(P0).techs.insert(TechId::Education);

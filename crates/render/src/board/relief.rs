@@ -169,6 +169,11 @@ impl Hill {
         hill
     }
 
+    /// How high its middle stands.
+    pub fn level(&self) -> f32 {
+        self.level
+    }
+
     fn slope(&self, x: f32, y: f32) -> f32 {
         // It comes down before a hex that is no hill, on a line that wanders. Over a shorter way it ends in a straight fold.
         let stray = 15. * swell(x / 17., y / 17., 92) + 4. * swell(x / 7., y / 7., 93);

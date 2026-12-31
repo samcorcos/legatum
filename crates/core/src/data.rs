@@ -223,11 +223,12 @@ pub const INCA_NO_GOLD_REASON: &str = "The Inca use no Gold.";
 /// Minimum cities Germany must hold (all with a Ruhr Foundry) for its live goal.
 pub const GERMANY_GOAL_CITIES: i32 = 4;
 
-/// Each other living empire that knows a technology makes it this percent cheaper.
+/// Each empire that knows a technology and is joined by an open trade road makes it this percent
+/// cheaper (`economy::tech_teachers`).
 pub const TECH_DIFFUSION_PER_EMPIRE: i32 = 10;
 /// The most diffusion can take off (era overhaul: raised from 30 to 50, start value).
 pub const TECH_DIFFUSION_MAX: i32 = 50;
-/// Education: a technology at least one other living empire knows costs this much less again
+/// Education: a technology with any diffusion discount costs this much less again
 /// (percent of its listed cost, on top of diffusion).
 pub const EDUCATION_DIFFUSION_PERCENT: i32 = 5;
 /// Railways: extra moves for a unit that starts its turn on a road (1 without them).
@@ -1177,7 +1178,7 @@ pub fn tech_card_effect_list(
             ("Fishing Boats upgrade: Aquaculture (+1 Food)", Other),
         ],
         Sailing => &[("Units can embark onto Coast", Other)],
-        Education => &[("Technologies others know cost 5% less", Other)],
+        Education => &[("Technologies from trade roads cost 5% less", Other)],
         Banking => &[("Production Gold purchases cost 10% less", Gold)],
         Flight => &[("Cities see 1 tile farther", Other)],
         Electricity => &[("+1 Science per University family", CityScience)],

@@ -1619,9 +1619,14 @@ pub struct TechOption {
     pub income_change: Vec<economy::YieldSource>,
     #[serde(default)]
     pub effects: crate::research::TechEffects,
-    /// Other living empires that know it (its diffusion discount). The AI reads this.
+    /// Other living empires that know it: a public count, whatever the roads.
     #[serde(default)]
     pub known_by: i32,
+    /// The empires whose knowledge makes it cheaper: they know it, and an open trade road joins
+    /// them to this one (`economy::tech_teachers`). All of them are met. Empty for a technology this
+    /// player knows or skips, whose `cost` then takes no discount either.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cheaper_from: Vec<PlayerId>,
 }
 
 /// One queued technology's arrival forecast (`ResearchView::schedule`).
@@ -2907,6 +2912,8 @@ pub struct PublicView {
     player_incomes: Arc<Vec<Option<economy::PlayerIncome>>>,
     /// Map wonders computed once in `public_view` and reused by `ViewCache::begin_with_wonders`.
     wonders: Arc<Vec<(usize, Hex, crate::wonders::Wonder)>>,
+    /// Who is joined to whom by an open trade road, worked out once for every seat.
+    trade_roads: Arc<std::sync::OnceLock<crate::roads::TradeRoads>>,
     /// Per-city territory hexes gathered in one map pass and shared across all seats.
     city_territories: Arc<std::sync::OnceLock<crate::flat_map::FlatMap<CityId, Vec<Hex>>>>,
     /// Pre-sorted `(Hex, tile_idx)` tiles within the standard city gap of any city, shared across
@@ -3037,6 +3044,7 @@ pub fn public_view(state: &GameState) -> PublicView {
                 .map(|(i, w)| (i, state.map.hex_at(i), w))
                 .collect(),
         ),
+        trade_roads: Default::default(),
         city_territories: Default::default(),
         default_gap_tiles: Default::default(),
     }
@@ -3102,6 +3110,7 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
         diplomacy_shared: Default::default(),
         player_incomes: Default::default(),
         wonders: Default::default(),
+        trade_roads: Default::default(),
         city_territories: Default::default(),
         default_gap_tiles: Default::default(),
     }
@@ -3820,6 +3829,7 @@ fn build_player_view(
         wonders: _,
         city_territories: _,
         default_gap_tiles: _,
+        trade_roads: _,
     } = public.clone();
     let science = income.science.total;
     let economy = EconomyView {
@@ -3850,29 +3860,48 @@ fn build_player_view(
     } else {
         player.researching
     };
+    // Prices follow the true roads of the state the turn starts from. The map-only views carry none.
+    let no_roads = crate::roads::TradeRoads::default();
+    let trade_roads = if lightweight {
+        &no_roads
+    } else {
+        (public.trade_roads).get_or_init(|| crate::roads::TradeRoads::of(given))
+    };
+    let skipped: Vec<TechId> =
+        crate::data::skipped_techs(state.setup.rule_experiments, player.faction).collect();
+    // A technology this player has or skips has no price to pay: naming who would make it cheaper
+    // would only tell what others learn and when a road closes. It keeps its undiscounted price.
+    let teachers_of = |tech: TechId| {
+        if player.techs.contains(&tech) || skipped.contains(&tech) {
+            Vec::new()
+        } else {
+            economy::tech_teachers(state, trade_roads, me, tech)
+        }
+    };
     let current_cost = again.or_else(|| {
         let t = player.researching?;
-        let known_by = economy::tech_known_by(state, me, t);
+        let teachers = teachers_of(t).len() as i32;
         Some(economy::tech_cost_total(
             state,
             me,
             t,
-            known_by,
+            teachers,
             has_education,
             extra_cities,
         ))
     });
     let option = |tech: TechId| {
-        let known_by = economy::tech_known_by(state, me, tech);
+        let cheaper_from = teachers_of(tech);
+        let teachers = cheaper_from.len() as i32;
         let cost = if full {
-            economy::tech_cost(state, me, tech)
+            economy::tech_cost_from(state, me, tech, teachers)
         } else {
             Breakdown {
                 total: economy::tech_cost_total(
                     state,
                     me,
                     tech,
-                    known_by,
+                    teachers,
                     has_education,
                     extra_cities,
                 ),
@@ -3881,7 +3910,8 @@ fn build_player_view(
         };
         TechOption {
             tech,
-            known_by,
+            known_by: economy::tech_known_by(state, me, tech),
+            cheaper_from,
             turns: turns_needed(cost.total - stored, science),
             cost,
             era: crate::eras::era_of_tech(tech),
@@ -3915,12 +3945,14 @@ fn build_player_view(
     } else {
         player.research_queue.clone()
     };
+    let catalog: Vec<TechOption> = TechId::ALL.into_iter().map(option).collect();
     let mut schedule = Vec::new();
     if full {
         let mut cumulative = 0;
         let mut previous: Option<i32> = None;
         for tech in &queue {
-            let cost = again.unwrap_or_else(|| economy::tech_cost(state, me, *tech).total);
+            let listed = catalog.iter().find(|o| o.tech == *tech);
+            let cost = again.unwrap_or_else(|| listed.map_or(0, |o| o.cost.total));
             cumulative += cost;
             // The engine completes one technology per turn, so each arrives at least a turn after
             // the one before it however much Science is stored.
@@ -3936,10 +3968,7 @@ fn build_player_view(
         }
     }
     let era = crate::eras::current_era(&player.techs);
-    let skipped: Vec<TechId> =
-        crate::data::skipped_techs(state.setup.rule_experiments, player.faction).collect();
     let era_techs = || crate::eras::era_techs(era).filter(|t| !skipped.contains(t));
-    let catalog: Vec<TechOption> = TechId::ALL.into_iter().map(option).collect();
     let available: Vec<TechOption> = catalog.iter().filter(|t| t.researchable).cloned().collect();
     let research = ResearchView {
         ocean_open: state.can_cross_ocean(me),
@@ -6042,7 +6071,7 @@ pub(crate) mod tests {
             );
             assert_eq!(player_view(&s, P0).research.turns_left, Some(1));
             crate::rules::cities::process_cities(&mut s, &mut Vec::new());
-            crate::rules::cities::process_research(&mut s, &mut Vec::new());
+            crate::rules::test_support::process_research(&mut s, &mut Vec::new());
             assert!(s.player(P0).techs.contains(&TechId::Irrigation));
             assert_eq!(s.player(P0).science_stored, stored - irrigation);
         }
@@ -6206,9 +6235,8 @@ pub(crate) mod tests {
 
         let r = &v.research;
         assert_eq!(r.current, Some(TechId::Irrigation));
-        // Base cost, -10% because one other empire knows it.
-        let irrigation =
-            data::tech_stats(s.setup.rule_experiments, TechId::Irrigation).cost * 90 / 100;
+        // The listed cost: another empire knows it, but no road joins you.
+        let irrigation = data::tech_stats(s.setup.rule_experiments, TechId::Irrigation).cost;
         assert_eq!(r.cost, Some(irrigation));
         assert_eq!(r.turns_left, Some((irrigation - 5 + 2) / 3));
         assert!(
