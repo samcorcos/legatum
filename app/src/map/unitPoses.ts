@@ -832,7 +832,9 @@ export function unitPoser() {
         const broken = cut && arrives;
         if (was && (was.state !== state || broken)) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
-          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
+          // An aircraft crosses most of a hex when a second unit joins its garrison.
+          const limit = HEX_SIZE * (shown!.plane === u.id ? 1.5 : 0.95);
+          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > limit ? { x: 0, y: 0 } : gap;
         }
         m.enters = wait?.strike && step!.to;
         const keep = Math.exp(-Math.max(dt, went, unseen) / SLIP_MS);

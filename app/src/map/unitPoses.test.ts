@@ -211,6 +211,25 @@ it('gives the selected aircraft a place clear of whoever is in its city, at ever
   }
 });
 
+it('slides the aircraft between town places when a Settler joins or leaves the garrison', () => {
+  const { view, cam } = frame(plan(), 0, v => Object.assign(v, { cities: [{ id: 70, pos: hex(50), owner: 0 }], aircraft: [{ id: 7, kind: 'Bomber', owner: 0, city: 70, hp: 100 }] }));
+  const tank = unit(1, 'Tank', 0, 50), settler = { ...unit(2, 'Settler', 0, 50), military: false };
+  const input = (units: UnitView[]) => ({ view: { ...view, units }, cam, selectedAir: 7, unitPos: new Map() }) as unknown as RenderInput;
+  const p = player(), alone = input([tank]), together = input([tank, settler]);
+  let last = p.show(alone).get(7)!;
+  for (const next of [together, alone]) {
+    for (let i = 0; i < 50; i++) {
+      const row = p.show(next).get(7)!;
+      expect(Math.hypot(row.x - last.x, row.y - last.y)).toBeLessThan(9);
+      expect(Math.abs(row.turned - last.turned)).toBeLessThan(0.3);
+      last = row;
+    }
+    const target = townStack(next === together ? AIR_BEHIND : AIR_BESIDE);
+    expect(last.x - pt(50).x).toBeCloseTo(target.x);
+    expect(last.y - pt(50).y).toBeCloseTo(target.y);
+  }
+});
+
 it('adds nobody from a fight of another turn', () => {
   const p = player();
   p.show(frame({ ...plan(), turn: 3 }, 0).at(0));
