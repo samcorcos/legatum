@@ -65,6 +65,8 @@ struct CityKey {
     tomb_work: bool,
     /// Inca's Mit'a army Food upkeep borne by this city (`economy::inca_city_food_upkeep`).
     inca_food_upkeep: i32,
+    /// The part of it war weariness adds (`economy::inca_city_weary_food`), its own breakdown line.
+    inca_weary_food: i32,
     /// The Mongols' Silk Road pays here (`economy::silk_road`).
     silk_road: bool,
     /// Tiles within the work radius, in `Hex::within_iter` order: what yields read of the
@@ -141,6 +143,7 @@ impl CityKey {
             && self.recursive_ai == owner.recursive_ai
             && self.tomb_work == owner.tomb_work
             && self.inca_food_upkeep == economy::inca_city_food_upkeep(state, city.id)
+            && self.inca_weary_food == economy::inca_city_weary_food(state, city.id)
             && self.silk_road == economy::silk_road(state, city)
             && self.tiles.iter().copied().eq(city
                 .pos
@@ -195,6 +198,7 @@ impl CityKey {
             recursive_ai: owner.recursive_ai,
             tomb_work: owner.tomb_work,
             inca_food_upkeep: economy::inca_city_food_upkeep(state, city.id),
+            inca_weary_food: economy::inca_city_weary_food(state, city.id),
             silk_road: economy::silk_road(state, city),
             tiles: city
                 .pos

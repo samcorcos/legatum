@@ -197,8 +197,9 @@ export function AlarmScreen() {
             const at = a.city?.pos ?? a.line.at;
             return <li key={`${a.kind}:${a.team}:${a.events[0]}`} className={`alarm-fact ${a.line.tone}`}>
               <AlarmToneMark tone={a.line.tone} />{a.line.text}
-              {a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
-                : at && !isImposed && <button className="link alarm-show" onClick={() => jumpToMap(at)}>Show on map</button>}
+              {/* No way past terms imposed on you: each link here would close every moment, seen or not. */}
+              {isImposed ? null : a.kind === 'victoryHold' || a.kind === 'victoryNear' ? <button className="link alarm-show" onClick={seeRace}>See the race</button>
+                : at && <button className="link alarm-show" onClick={() => jumpToMap(at)}>Show on map</button>}
             </li>;
           })}</ul>
         </section>}

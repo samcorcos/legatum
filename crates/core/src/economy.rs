@@ -602,6 +602,11 @@ fn yields_for_item<const FULL: bool>(
         } else {
             0
         };
+    let inca_weary_food = if FULL {
+        inca_city_weary_food(state, city.id)
+    } else {
+        0
+    };
     apply_yields_item_modifiers::<FULL>(
         &state.setup.rule_experiments,
         owner.faction,
@@ -609,6 +614,7 @@ fn yields_for_item<const FULL: bool>(
         item,
         corridor_export,
         inca_food_upkeep,
+        inca_weary_food,
         crate::scoring::decadence_percent(state, city.owner),
         crate::handicap::of(state, city.owner).yields,
         crate::recursive_ai::converts_science(owner),
@@ -633,6 +639,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
     item: Option<ProductionItem>,
     corridor_export: i32,
     inca_food_upkeep: i32,
+    inca_weary_food: i32,
     decadence_pct: i32,
     handicap_pct: i32,
     converts_science: bool,
@@ -646,7 +653,7 @@ fn apply_yields_item_modifiers<const FULL: bool>(
         nile(rules, population, item, recursive_ai_percent, y);
     }
     if faction == Faction::Inca && rules.inca_mita() {
-        mita_city(inca_food_upkeep, y);
+        mita_city(inca_food_upkeep, inca_weary_food, y);
     }
     // The governor's own pick, projects included, is made with more Production. Egypt's Grow makes none, so its
     // surplus Food gains instead.
@@ -762,7 +769,8 @@ fn apply_yields_item_modifiers<const FULL: bool>(
 
 /// Inca Mit'a moneyless economy (#1218): +25% Production in every city (rounded down on positive
 /// Production) and army Food upkeep deducted across cities instead of Gold upkeep.
-fn mita_city<const FULL: bool>(food_upkeep: i32, y: &mut YieldsBuilder<FULL>) {
+/// `weary_food` is the part of `food_upkeep` that war weariness adds, for the breakdown.
+fn mita_city<const FULL: bool>(food_upkeep: i32, weary_food: i32, y: &mut YieldsBuilder<FULL>) {
     let prod = y.y.total.production;
     if prod > 0 {
         let extra = (i64::from(prod) * i64::from(data::INCA_MITA_PRODUCTION_PERCENT) / 100) as i32;
@@ -770,10 +778,17 @@ fn mita_city<const FULL: bool>(food_upkeep: i32, y: &mut YieldsBuilder<FULL>) {
             y.add("Mit'a (+25%)", Yields::new(0, extra, 0, 0));
         }
     }
-    if food_upkeep > 0 {
+    let army = food_upkeep - weary_food;
+    if army > 0 {
         y.add(
-            || format!("Mit'a army upkeep (−{food_upkeep} Food)"),
-            Yields::new(-food_upkeep, 0, 0, 0),
+            || format!("Mit'a army upkeep (−{army} Food)"),
+            Yields::new(-army, 0, 0, 0),
+        );
+    }
+    if weary_food > 0 {
+        y.add(
+            || format!("War weariness (−{weary_food} Food)"),
+            Yields::new(-weary_food, 0, 0, 0),
         );
     }
 }
@@ -839,6 +854,21 @@ pub fn inca_city_food_upkeep_for(
 /// lowest `CityId`). Resisting cities produce no yields and bear 0 share so capturing a resisting
 /// city cannot lower active cities' upkeep or artificially raise Imperial Granaries net Food.
 pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
+    inca_food_share(state, city_id, |p| {
+        crate::limited_wars::highest_weariness(state, p)
+    })
+}
+
+/// The part of [`inca_city_food_upkeep`] that war weariness adds.
+pub fn inca_city_weary_food(state: &GameState, city_id: CityId) -> i32 {
+    let total = inca_city_food_upkeep(state, city_id);
+    if total == 0 {
+        return 0;
+    }
+    total - inca_food_share(state, city_id, |_| 0)
+}
+
+fn inca_food_share(state: &GameState, city_id: CityId, weariness: impl Fn(PlayerId) -> i32) -> i32 {
     let Some(city) = state.cities.get(&city_id) else {
         return 0;
     };
@@ -850,7 +880,7 @@ pub fn inca_city_food_upkeep(state: &GameState, city_id: CityId) -> i32 {
         &state.setup.rule_experiments,
         owner.faction,
         upkeep_unit_count(state, city.owner) as i32,
-        crate::limited_wars::highest_weariness(state, city.owner),
+        weariness(city.owner),
         state
             .cities_of(city.owner)
             .filter(|c| c.resistance == 0 && !crate::limited_wars::is_occupied(state, c))
@@ -1500,6 +1530,7 @@ pub fn city_totals_from_tiles(
         inputs.item,
         inputs.corridor_export,
         inputs.inca_food_upkeep,
+        0,
         inputs.decadence_percent,
         inputs.handicap_percent,
         inputs.converts_science,

@@ -324,8 +324,8 @@ pub(crate) fn can_dictate(state: &GameState, team: TeamId, to: TeamId) -> bool {
     overrun(city_count(state, to, team)) && city_count(state, team, to).1 > 0
 }
 
-/// Why `player` can't impose Peace on `to` now, on terms that keep `cities`. It says nothing of
-/// cities the player hasn't seen: that every city of an enemy is occupied is in its weariness.
+/// Why `player` can't impose Peace on `to` now, on terms that keep `cities`. It names no city the
+/// player hasn't seen.
 pub fn impose_blocker(
     state: &GameState,
     player: PlayerId,

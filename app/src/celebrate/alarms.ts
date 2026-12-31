@@ -186,6 +186,8 @@ function peaceTerms(p: PeaceProposal, team: TeamId, events: readonly Event[], be
 
 /** Why the viewer's own empire fell, when a Peace took its last city this turn: its Defeat screen says so. */
 export function fellAtPeace(view: PlayerView, events: readonly Event[]): string | null {
+  const out: string[] = [];
+  let dictated = false;
   for (const e of events) {
     if (e.type !== 'ProposalAccepted' || !e.proposal.settlement) continue;
     const p = e.proposal, team = p.from === view.team ? p.to : p.to === view.team ? p.from : null;
@@ -193,10 +195,13 @@ export function fellAtPeace(view: PlayerView, events: readonly Event[]): string 
     const lost = settledBy(p, team, events, view).filter((r) => r.legal === view.me && r.to !== view.me);
     if (!lost.length) continue;
     const who = upperFirst(withThe(empireTitle(view, team))), names = andList(lost.map((r) => r.name));
-    return p.settlement!.imposed && p.to === view.team ? `${who} imposed Peace and kept ${names}. All your cities were occupied, so you couldn’t refuse.`
-      : `Your last ${lost.length === 1 ? 'city' : 'cities'}, ${names}, went to ${withThe(empireTitle(view, team))} in the Peace you signed.`;
+    const imposed = !!p.settlement.imposed && p.to === view.team;
+    dictated ||= imposed;
+    out.push(imposed ? `${who} imposed Peace and kept ${names}.`
+      : `Your last ${lost.length === 1 ? 'city' : 'cities'}, ${names}, went to ${withThe(empireTitle(view, team))} in the Peace you signed.`);
   }
-  return null;
+  if (dictated) out.push('All your cities were occupied, so you couldn’t refuse.');
+  return out.join(' ') || null;
 }
 
 /** `ordered`: the teams this player declared War on with this turn's own orders. They confirmed it then, so it raises no alarm (#4450). */
@@ -580,7 +585,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
     if (theirAllies.length) facts.push({ tone: 'neutral', text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
   } else if (a.kind === 'peaceImposed') {
-    facts.push(...(a.terms ?? []), { tone: 'neutral', text: `The War is over from turn ${a.effectiveTurn}.` }, ...a.line.details.map((text): AlarmFact => ({ tone: 'neutral', text })));
+    facts.push(...(a.terms ?? []), { tone: 'neutral', text: `The war is over from turn ${a.effectiveTurn}.` }, ...a.line.details.map((text): AlarmFact => ({ tone: 'neutral', text })));
     const continuing = peaceScope(view, { from: view.team, to: a.team }).reason;
     if (continuing) facts.push({ tone: 'neutral', text: continuing });
   } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {

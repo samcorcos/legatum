@@ -674,5 +674,8 @@ describe('how a Peace came about (#4606)', () => {
     expect(fellAtPeace(view, [imposed(), peace(1), all])).toBe(`${upperFirst(withThe(who()))} imposed Peace and kept Agra. All your cities were occupied, so you couldn’t refuse.`);
     expect(fellAtPeace(view, [accepted({ settlement: { cities: [90], claims } }), peace(1), all])).toBe(`Your last city, Agra, went to ${withThe(who())} in the Peace you signed.`);
     expect(fellAtPeace(view, [peace(1)])).toBeNull();
+    const both: Event = { type: 'WarSettled', ceded: [{ city: 90, name: 'Agra', legal: 0, holder: 2, to: 2 }, { city: 91, name: 'Kashi', legal: 0, holder: named(2).id, to: named(2).id }], returned: [] };
+    const second = accepted({ from: 2, proposer: named(2).id, settlement: { cities: [91], claims: [], imposed: true } });
+    expect(fellAtPeace(view, [imposed(), second, both])).toMatch(/imposed Peace and kept Agra\. .+ imposed Peace and kept Kashi\. All your cities were occupied, so you couldn’t refuse\.$/);
   });
 });

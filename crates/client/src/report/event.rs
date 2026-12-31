@@ -2482,12 +2482,21 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let bad_if = |bad: bool| if bad { Tone::Bad } else { Tone::Neutral };
     Some(match e {
         Event::WarSettled { ceded, returned } => settled_line(ctx, ceded, returned),
+        // Only the tired team and an observer are told; an observer reads whose it is.
         Event::WarWearied { team, enemy, total } => dip(
             &[*team, *enemy],
-            format!(
-                "War weariness reached {total} in the war {}",
-                ctx.between(*team, *enemy)
-            ),
+            if is_own(*team) {
+                format!(
+                    "War weariness reached {total} in the war with {}",
+                    ctx.empire(*enemy)
+                )
+            } else {
+                format!(
+                    "{} reached war weariness {total} in the war with {}",
+                    ctx.empire(*team),
+                    ctx.empire(*enemy)
+                )
+            },
         )
         .weight(2)
         .tone(bad_if(is_own(*team))),

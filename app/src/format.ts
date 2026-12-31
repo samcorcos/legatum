@@ -1274,7 +1274,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'WarWearied':
-      return diplomacyLine(`War weariness reached ${e.total} in the war ${between(e.team, e.enemy)}`, {
+      // Only the tired team and an observer are told; an observer reads whose it is.
+      return diplomacyLine(cap(`${e.team === ctx.teamId ? 'War weariness reached' : `${empire(e.team)} reached war weariness`} ${e.total} in the war with ${empire(e.enemy)}`), {
         weight: 2, tone: e.team === ctx.teamId ? 'bad' : 'neutral', details: ['Weariness never ends a War. Only Peace stops it.'],
       });
     case 'ProposalCreated': return diplomacyLine(`${demanded(e.proposal) ?? offerFrom(e.proposal)}${dealGold(e.proposal)} · ${answerWords(e.proposal)} by turn ${e.proposal.respond_by}`, { weight: 1, details: peaceDetails(e.proposal), ...(ctx.teamId === e.proposal.to ? { openInboxTeam: e.proposal.from } : {}) });

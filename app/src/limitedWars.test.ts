@@ -276,10 +276,20 @@ it('warns what a War costs, why, and how to end it (#4606)', () => {
     why: 'War weariness 150: 40 turns at War, 1 unit lost and 3 cities lost.', advice: 'It is at its most, and stays there until you make Peace. Try to agree terms with them.' });
 });
 
+it('says when another War sets the cost, so ending this one would not', () => {
+  const v = world({ mine: tired(36, 16, 0) });
+  v.diplomacy.limited!.wars!.push({ ...front(v), enemy: 2, mine: tired(60, 60, 0) });
+  v.diplomacy.limited!.gold_percent = 60;
+  expect(wearinessCost(v, front(v))).toBe('Your cities make 60% less Gold because of another War. This War alone would take 26%.');
+  expect(wearinessCost(v, v.diplomacy.limited!.wars![1]!)).toBe('Your cities make 60% less Gold.');
+  v.players[0]!.faction = 'Inca';
+  expect(wearinessCost(v, front(v))).toBe('Your army eats 60% more Food because of another War. This War alone would add 26%.');
+});
+
 it('counts the cost to the Inca in Food, for they use no Gold', () => {
   const v = world({ mine: tired(36, 16, 0) });
   v.players[0]!.faction = 'Inca';
   v.diplomacy.limited!.gold_percent = 0;
-  expect(wearinessCost(v)).toBe('Your army eats 26% more Food.');
+  expect(wearinessCost(v, front(v))).toBe('Your army eats 26% more Food.');
   expect(limitedWarLines(v, 1)[0]).toBe('War weariness: you 52, they 58. Your army eats 26% more Food.');
 });

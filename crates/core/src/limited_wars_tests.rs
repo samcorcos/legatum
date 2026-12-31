@@ -462,6 +462,21 @@ fn units_lost_in_battle_tire_only_their_own_side() {
     assert_eq!(t.units_lost, [0, 1]);
 }
 
+/// A save from when weariness set a last turn still loads, and its War has none.
+#[test]
+fn an_old_save_with_a_countdown_loads_and_the_war_goes_on() {
+    let mut w = world();
+    toll(&mut w.s, A, B).units_lost = [30, 30];
+    let mut json = serde_json::to_value(&w.s).unwrap();
+    json["diplomacy"]["limited"]["tolls"][0]["countdown"] =
+        serde_json::json!({ "ends_turn": w.s.turn + 1, "tired": 1, "cities": [] });
+    let mut s: GameState = serde_json::from_value(json).unwrap();
+    for _ in 0..4 {
+        s = turn(&s, &[]).0;
+        assert!(at_war(&s, A, B), "turn {}", s.turn);
+    }
+}
+
 /// However long and costly, a War ends only by a signature, imposed terms or a side's fall (#4606).
 #[test]
 fn a_war_nobody_settles_goes_on_and_its_cities_stay_occupied() {
@@ -555,6 +570,18 @@ fn weariness_raises_what_an_inca_army_eats() {
         .map(|c| economy::inca_city_food_upkeep(&w.s, *c))
         .sum();
     assert_eq!(paid, rested + rested / 2);
+    // The breakdown says how much of it is weariness.
+    let line = |name: &str| -> i32 {
+        let all =
+            w.b.iter()
+                .map(|c| economy::city_yields(&w.s, &w.s.cities[c]));
+        all.flat_map(|y| y.sources)
+            .filter(|l| l.label.starts_with(name))
+            .map(|l| l.yields.food)
+            .sum()
+    };
+    assert_eq!(line("Mit'a army upkeep"), -rested);
+    assert_eq!(line("War weariness"), -(rested / 2));
 }
 
 #[test]

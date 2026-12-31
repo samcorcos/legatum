@@ -599,7 +599,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const tired = wearinessPercent(v);
   if (tired >= WEARY_PERCENT && !seen.includes('warWeariness') && !ctx.techOpen && !ctx.selection) {
     return { id: 'warWeariness', title: 'Your people are tired of War',
-      why: `War weariness ${isNoGoldPlayer(v) ? `makes your army eat ${tired}% more Food` : `takes ${tired}% of your cities’ Gold`}. It grows each turn and with every unit or city you lose, and stops when the War ends.`,
+      why: `War weariness ${isNoGoldPlayer(v) ? `makes your army eat ${tired}% more Food` : `takes ${tired}% of your cities’ Gold`}. It rises with turns, lost units and lost cities, and stops at Peace.`,
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: control('diplomacy') }],
       current: 0, acknowledge: true };
   }

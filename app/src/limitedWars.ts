@@ -251,21 +251,24 @@ export function wearinessPercent(view: PlayerView): number {
   const limited = limitedWars(view);
   return isNoGoldPlayer(view) ? Math.floor(Math.max(0, ...(limited?.wars ?? []).map((w) => w.mine.total)) / 2) : limited?.gold_percent ?? 0;
 }
-/** That cost in a sentence; null when there is none. */
-export function wearinessCost(view: PlayerView): string | null {
-  const percent = wearinessPercent(view);
-  return percent <= 0 ? null : isNoGoldPlayer(view) ? `Your army eats ${percent}% more Food.` : `Your cities make ${percent}% less Gold.`;
+/** That cost in a sentence, shown beside one War; null when there is none. Only the highest weariness counts, so when another
+ *  War sets it, the sentence says so. */
+export function wearinessCost(view: PlayerView, front: WarFront): string | null {
+  const percent = wearinessPercent(view), food = isNoGoldPlayer(view), here = Math.floor(front.mine.total / 2);
+  if (percent <= 0) return null;
+  const cost = food ? `Your army eats ${percent}% more Food` : `Your cities make ${percent}% less Gold`;
+  return here >= percent ? `${cost}.` : `${cost} because of another War. This War alone would ${food ? 'add' : 'take'} ${here}%.`;
 }
 /** The War's place in the Diplomacy panel: how tired each side is, and what it costs you. */
 export function warWearinessLine(view: PlayerView, front: WarFront): string {
-  const cost = front.mine.total > 0 ? wearinessCost(view) : null;
+  const cost = front.mine.total > 0 ? wearinessCost(view, front) : null;
   return `War weariness: you ${front.mine.total}, they ${front.theirs.total}.${cost ? ` ${cost}` : ''}`;
 }
 /** The warning as your weariness of a War passes 50, 100 or 150: which War, what it costs, why, and what to do. */
 export function wearyWarning(view: PlayerView, front: WarFront): { title: string; cost: string | null; why: string; advice: string } {
   return {
     title: `Your war with ${their(view, front.enemy)} is wearing you down`,
-    cost: wearinessCost(view),
+    cost: wearinessCost(view, front),
     why: `War weariness ${front.mine.total}: ${wearinessCauses(front.mine)}.`,
     advice: `${front.mine.total >= WEARY_CAP ? 'It is at its most, and stays there' : 'It keeps rising'} until you make Peace. Try to agree terms with them.`,
   };

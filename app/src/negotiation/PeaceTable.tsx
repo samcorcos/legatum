@@ -113,7 +113,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     facts={<>{reading && lead && <blockquote>“{peaceOfferLine(lead.faction, front)}”</blockquote>}{facts.map((f) => <span key={f} className="nt-fact">{f}</span>)}{!d.impose && <span className="nt-fact" data-testid="settle-no-deal">No deal: the War goes on</span>}
       {reading && <Tip className="nt-fact" content={<Terms items={effects} />}><span>What Peace does</span></Tip>}
       {!reading && gold.length > 0 && <span className="nt-fact" data-testid="answer-theirs">Their offer: Peace. {gold.map((t) => t.text).join(' ')}</span>}</>}
-    us={<><WearinessStat w={front.mine} cost={wearinessCost(view)} /><ArmyStat view={view} team={view.team} /><ConquestStat view={view} team={view.team} b={mine} /></>}
+    us={<><WearinessStat w={front.mine} cost={wearinessCost(view, front)} /><ArmyStat view={view} team={view.team} /><ConquestStat view={view} team={view.team} b={mine} /></>}
     them={<><WearinessStat w={front.theirs} /><ArmyStat view={view} team={team} /><ConquestStat view={view} team={team} b={theirs} /></>}>
     <div className="nt-deal" data-testid={offer ? 'answer-table' : 'settlement-table'} data-editing={(offer && !reading) || undefined}>
       {starts.length > 1 && <div className="nt-pacts nt-starts" role="group" aria-label="Quick treaties">{starts.map((t) => <Tip key={t.label} as="div" content={`Your conquests would count ${t.conquests}.`}><button type="button" className={`nt-pact${same(t.cities, d.cities) ? ' on' : ''}`} aria-pressed={same(t.cities, d.cities)} onClick={() => change(t.cities)}>
