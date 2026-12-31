@@ -1344,10 +1344,14 @@ export interface MissionDemand {
   /** The payer's nearest city your army can get to, and the way. Your own missions only. */
   city?: CityId;
   way?: MissionWay;
+  /** Every known city of the payer's your army can get to. */
+  reach?: CityId[];
   /** Your army has fought the payer in this War. */
   fought?: boolean;
   /** Its cities your army took in this War and still holds. */
   taken?: CityId[];
+  /** Those a mission you began earlier waits to give back: a Peace that returns one counts for that mission. */
+  claimed?: CityId[];
   done?: boolean;
 }
 

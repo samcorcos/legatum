@@ -74,6 +74,43 @@ pub fn take(mission: &Mission) -> Option<(usize, Aim, usize, Terms)> {
         })
 }
 
+/// Whether the city `mission` takes counts only through the Peace that ends the War, by going home or
+/// by letting its victor go home. A paying Peace counts for one such mission (`demand::counts_for`).
+pub(super) fn settled_by_peace(mission: &Mission) -> bool {
+    take(mission).is_some_and(|(.., terms)| matches!(terms, Terms::Return | Terms::Triumph))
+}
+
+/// The cities of `payer`'s that the mission in `r` has taken, this turn's captures included, if it
+/// only waits for a Peace with it now.
+pub(super) fn waiting(
+    state: &GameState,
+    p: PlayerId,
+    r: &MissionRecord,
+    mission: &Mission,
+    payer: PlayerId,
+    events: &[Event],
+) -> BTreeSet<CityId> {
+    if !settled_by_peace(mission) {
+        return BTreeSet::new();
+    }
+    let ring = ring_of(mission);
+    let fell = |t: &Target| {
+        let taken = |e: &Event| matches!(e, Event::CityCaptured { city, to, .. } if (*city, *to) == (t.city, p));
+        events.iter().any(taken) && (ring.is_none() || t.ringed || ring_closed(state, p, t, ring))
+    };
+    (r.targets.iter())
+        .filter(|t| t.owner == payer && !t.done && (t.taken.is_some() || fell(t)))
+        .map(|t| t.city)
+        .collect()
+}
+
+fn ring_of(mission: &Mission) -> Option<i32> {
+    mission.deeds.iter().find_map(|d| match *d {
+        Deed::Ring(n) => Some(n),
+        _ => None,
+    })
+}
+
 /// The empire `p` would take `c` from: its owner by law, or for a city of `p`'s own the empire
 /// whose army holds it.
 pub(super) fn against(state: &GameState, p: PlayerId, c: &City) -> PlayerId {
@@ -555,31 +592,26 @@ fn march(state: &GameState, p: PlayerId, mut t: Target, home: Option<Hex>) -> Tu
 
 /// End of turn: judge every named city. Names that can't be done any more drop off for good, and
 /// the caller cancels the mission when too few are left (`short`). Achievements come first, so a
-/// name that is done never drops.
+/// name that is done never drops. The cities in `spent` counted for another mission in this turn's
+/// Peace (`demand::spent`), so this one has to take them again.
 pub(super) fn tend(
     state: &GameState,
     p: PlayerId,
     r: &mut MissionRecord,
     mission: &Mission,
     events: &[Event],
+    spent: &[CityId],
 ) -> Vec<(Target, Retarget)> {
     let Some((_, _, n, terms)) = take(mission) else {
         return Vec::new();
     };
-    let ring = mission.deeds.iter().find_map(|d| match *d {
-        Deed::Ring(n) => Some(n),
-        _ => None,
-    });
+    let ring = ring_of(mission);
     let home = home(state, p).map(|c| c.pos);
-    // The payment of this turn's Peace took the credit for this city (`demand::follow`).
-    let spent = |t: &Target| {
-        let credited = state.player(p).mission_cities.get(&t.city);
-        let ledger = state.diplomacy.iter().flat_map(|d| &d.concessions);
-        ledger
-            .filter(|r| r.signed_turn == state.turn && r.terms.recipient == p)
-            .any(|r| {
-                r.returned.contains(&t.city) && credited.is_some() && r.war.as_ref() == credited
-            })
+    let again = |t: Target| Target {
+        taken: None,
+        captor: None,
+        done: false,
+        ..t
     };
     let begun_now = r.started == state.turn;
     let mut lost = Vec::new();
@@ -589,13 +621,12 @@ pub(super) fn tend(
             kept.push(t);
             continue;
         }
+        if spent.contains(&t.city) && settled_by_peace(mission) && !begun_now {
+            kept.push(again(t));
+            continue;
+        }
         match judge(state, p, t, terms, ring, home, begun_now, events) {
-            Turn::Keep(t) if t.done && spent(&t) => kept.push(Target {
-                taken: None,
-                captor: None,
-                done: false,
-                ..t
-            }),
+            Turn::Keep(t) if t.done && spent.contains(&t.city) => kept.push(again(t)),
             // Nobody takes a city from an ally. A victor already marching home may finish.
             Turn::Keep(t)
                 if !t.done

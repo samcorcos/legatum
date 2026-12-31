@@ -98,7 +98,7 @@ fn tend(
     m: &Mission,
     events: &[Event],
 ) -> Vec<(Target, Retarget)> {
-    targets::tend(s, P0, r, m, events)
+    targets::tend(s, P0, r, m, events, &[])
 }
 
 #[test]

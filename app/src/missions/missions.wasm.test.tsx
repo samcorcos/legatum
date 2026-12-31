@@ -159,7 +159,10 @@ describe('named cities', () => {
     expect(demandWords(v, { ...gold, city: undefined, way: undefined })).toBe(`No known way to a city of ${name} now`);
     expect(demandWords(v, { ...gold, taken: [home] })).toContain('Your army must also fight');
     expect(demandWords(v, { ...gold, taken: [home], fought: true })).toBe(`You hold ${town.name}. Now make a Peace that gives it back for 100 Gold`);
-    expect(demandNotes(v, gold).join()).toContain('They have 140 Gold. A Peace they sign can take all of it. One you impose takes at most half, so they need 200');
+    expect(demandNotes(v, gold).join()).toContain('Their treasury holds 140 Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so 200 must be free');
+    // A city an older mission waits to give back can't pay for this one.
+    expect(demandWords(v, { ...gold, claimed: [home], fought: true })).toContain(`You hold ${town.name}, which a mission you began earlier waits to give back. Take another city`);
+    expect(demandNotes(v, { ...gold, claimed: [home], taken: [home] })[0]).toContain(`also gives back ${town.name} counts for the mission you began earlier`);
     expect(demandNotes(v, iron)[0]).toContain('You lack 7 Iron for one use');
     expect(demandNotes(v, { ...iron, lacks: undefined })).toHaveLength(1);
     // Before it begins the card shows what it would ask; then the deed itself names the payer.

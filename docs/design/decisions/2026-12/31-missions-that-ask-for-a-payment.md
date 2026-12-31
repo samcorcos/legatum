@@ -27,7 +27,7 @@ Issue [#4507](https://github.com/samcorcos/legatum/issues/4507). The payment its
 4. **The first delivery finishes it.** Waiting 30 turns would not be a decision. A lump does not count for a resource mission: the aim is a supply, and a lump is a plain sale.
 5. **The payer must have been fought and a city of its own given back in the same Peace.** A trade between friends is not a limited war.
 6. **A Peace that falls short does not end the mission.** Only a rival that can never pay does.
-7. **One Peace pays one mission.**
+7. **One Peace pays one mission.** All it gives back counts for the mission begun first, whether that one asks for the payment, for a city returned, or for its victor to march home. Otherwise two towns, or one town and a march, would score twice for one bargain. A city kept by law in the same Peace is not part of this: it was not given back.
 
 **What an AI rival will pay.** A payer gives at most 75% of what the cities it gets back are worth, at 20 Gold for a point (`payment.rs`). One small town just stormed is worth about 11 points, or 165 Gold, so 100 Gold is within reach with one town. Four of a resource each turn costs the payer about 240 Gold between equals and 420 when the rival it pays is much stronger. That takes two or three towns given back, or an imposed Peace. The rate stays at 4, because it is what one city can bring under the rules of Peace. The AI on the mission keeps taking the rival's cities until they are worth it.
 

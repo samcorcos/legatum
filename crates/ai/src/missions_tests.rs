@@ -1398,8 +1398,10 @@ fn asking(change: impl Fn(&mut DemandView)) -> PlayerView {
         output: 0,
         city: Some(CityId(2)),
         way: m.targets[0].way.clone(),
+        reach: vec![CityId(2)],
         fought: false,
         taken: Vec::new(),
+        claimed: Vec::new(),
         done: false,
     };
     change(&mut d);
@@ -1422,9 +1424,23 @@ fn a_payment_is_a_reason_for_a_war_until_a_town_is_taken() {
     assert!(!hard(&won).mission_settles(TeamId(2)), "not for any Peace");
     assert_eq!(turns(&won), Some(PEACE_TURNS));
     assert!(far > PEACE_TURNS);
-    let shut = asking(|d| (d.city, d.way) = (None, None));
+    let shut = asking(|d| (d.city, d.way, d.reach) = (None, None, Vec::new()));
     assert_eq!(hard(&shut).mission_conquest(&kiev(&shut)), 0);
     assert!(turns(&shut).unwrap() > far);
+    // The way to one city says nothing of another that lies behind a closed border.
+    let mut two = v.clone();
+    let mut oslo = kiev(&two);
+    (oslo.id, oslo.pos) = (CityId(9), off(15, 8));
+    two.cities.push(oslo.clone());
+    assert!(hard(&two).mission_conquest(&kiev(&two)) > 0);
+    assert_eq!(hard(&two).mission_conquest(&oslo), 0);
+    two.missions[0]
+        .demand
+        .as_mut()
+        .unwrap()
+        .reach
+        .push(CityId(9));
+    assert!(hard(&two).mission_conquest(&oslo) > 0);
     // Neither side is looked at as an ally meanwhile.
     assert!(hard(&v).mission_payers().contains(&TeamId(2)));
 }

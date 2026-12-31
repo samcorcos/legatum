@@ -740,33 +740,221 @@ fn a_resource_mission_ends_when_the_deposits_are_gone_for_good() {
     );
 }
 
+/// Beside the payment, a mission of `a`'s that took `cities` and waits for the Peace.
+fn waits_too(
+    a: &mut Attempt,
+    terms: Terms,
+    older: bool,
+    cities: &[(CityId, Option<UnitId>)],
+) -> Slot {
+    let faction = a.s.player(P0).faction;
+    let fits = |s: &Slot| targets::take(s.mission(faction)).is_some_and(|(.., t)| t == terms);
+    let other = Slot::all().find(fits).unwrap();
+    let mut r = record(&a.s, P0, a.slot).unwrap().clone();
+    r.city = a.s.cities_of(P0).next().unwrap().id;
+    r.demand = None;
+    let target = |&(city, captor): &(CityId, Option<UnitId>)| Target {
+        taken: Some(a.s.turn - 1),
+        city,
+        name: String::new(),
+        owner: P1,
+        own: false,
+        captor,
+        ringed: false,
+        done: false,
+    };
+    r.targets = cities.iter().map(target).collect();
+    r.started = if older { 1 } else { 10 };
+    a.s.player_mut(P0).missions.insert(other.key(), r);
+    other
+}
+
+fn reload(s: &mut GameState) {
+    let json = serde_json::to_string(s).unwrap();
+    *s = serde_json::from_str(&json).unwrap();
+}
+
+/// Two towns go home for one payment, and each of two missions took one: only the older counts.
+#[test]
+fn two_cities_given_back_pay_one_mission() {
+    for older in [true, false] {
+        let mut a = attempt(Faction::Germany);
+        a.storm();
+        let port = a.s.cities_of(P1).next().unwrap().id;
+        battle::capture_city(&mut a.s, port, P0, &mut Vec::new());
+        let other = waits_too(&mut a, Terms::Return, older, &[(port, None)]);
+        // The card says so beforehand.
+        let v = views(&a.s, P0, &a.s.player(P0).explored);
+        let card = v
+            .iter()
+            .find_map(|m| m.demand.as_ref().filter(|d| d.fought));
+        assert_eq!(card.unwrap().taken, [a.taken]);
+        assert!(card.unwrap().claimed.is_empty());
+        reload(&mut a.s);
+        let r = record_of(&a.s, None, GOLD, vec![port, a.taken]);
+        let c = a.s.cities.get_mut(&port).unwrap();
+        (c.owner, c.occupied_from) = (P1, None);
+        a.settle(r);
+        let given = record(&a.s, P0, other).unwrap().targets[0].clone();
+        assert_eq!((a.demand().done, given.done), (!older, older));
+        assert_eq!(given.taken.is_some(), older, "taken again, or not at all");
+        // Nothing is left over for the next turn.
+        reload(&mut a.s);
+        a.s.turn += 1;
+        update(&mut a.s, &mut Vec::new());
+        assert!(!record(&a.s, P0, other).is_some_and(|r| r.targets[0].done && !older));
+        assert_eq!(a.demand().done, !older);
+    }
+    // Only the payment's own town goes home: nothing to share.
+    let mut a = attempt(Faction::Germany);
+    a.storm();
+    let port = a.s.cities_of(P1).next().unwrap().id;
+    battle::capture_city(&mut a.s, port, P0, &mut Vec::new());
+    waits_too(&mut a, Terms::Return, true, &[(port, None)]);
+    let r = record_of(&a.s, None, GOLD, vec![a.taken]);
+    a.settle(r);
+    assert!(a.demand().done);
+}
+
+/// A town the older mission waits to give back is not one that can pay, and the card says which.
+#[test]
+fn a_town_claimed_by_an_older_mission_is_shown_apart() {
+    for older in [true, false] {
+        let mut a = attempt(Faction::Germany);
+        a.storm();
+        let town = a.taken;
+        waits_too(&mut a, Terms::Return, older, &[(town, None)]);
+        let v = views(&a.s, P0, &a.s.player(P0).explored);
+        let card = v
+            .iter()
+            .find_map(|m| m.demand.as_ref().filter(|d| d.fought));
+        let (taken, claimed) = (&card.unwrap().taken, &card.unwrap().claimed);
+        assert_eq!(
+            (taken.len(), claimed.len()),
+            if older { (0, 1) } else { (1, 0) }
+        );
+    }
+}
+
+/// Rome's victor is still on the way home when the Peace pays for the town it took.
+#[test]
+fn a_paid_town_does_not_also_bring_a_victor_home() {
+    for older in [true, false] {
+        let mut a = attempt(Faction::Rome);
+        a.storm();
+        let at = a.s.cities[&a.taken].pos;
+        let victor = a.s.units_of(P0).find(|u| u.pos == at).unwrap().id;
+        let town = a.taken;
+        let other = waits_too(&mut a, Terms::Triumph, older, &[(town, Some(victor))]);
+        let r = record_of(&a.s, None, GOLD, vec![town]);
+        a.settle(r);
+        assert_eq!(a.demand().done, !older);
+        reload(&mut a.s);
+        a.s.turn += 1;
+        let home = home(&a.s, P0).unwrap().pos;
+        a.s.units.get_mut(&victor).unwrap().pos = home;
+        let mut events = Vec::new();
+        update(&mut a.s, &mut events);
+        let r = record(&a.s, P0, other);
+        let done = r.is_some_and(|r| r.done.is_some() || r.targets.iter().any(|t| t.done));
+        assert_eq!(done, older, "{events:?}");
+        assert_eq!(a.demand().done, !older);
+    }
+}
+
+/// The payment must come from the War the town was taken in.
+#[test]
+fn a_payment_from_another_war_does_not_count() {
+    for (war, done) in [(Some(1), true), (Some(2), false), (None, false)] {
+        let mut a = attempt(Faction::Switzerland);
+        a.storm();
+        assert_eq!(a.demand().war, Some(1));
+        let mut r = record_of(&a.s, None, GOLD, vec![a.taken]);
+        r.war = war;
+        a.settle(r);
+        assert_eq!(a.demand().done, done, "{war:?}");
+        assert!(a.demand().taken.is_empty() && a.demand().war.is_none());
+    }
+}
+
+/// A game saved between the capture and the payment goes on as if it had not been.
+#[test]
+fn a_game_saved_before_the_payment_ends_the_same() {
+    let play = |saved: bool| {
+        let mut a = attempt(Faction::Switzerland);
+        a.storm();
+        if saved {
+            reload(&mut a.s);
+            crate::validation::check_state(&a.s).unwrap();
+        }
+        let offer = a.offer(false, GOLD);
+        a.turn(&[(P0, offer)]);
+        if saved {
+            reload(&mut a.s);
+        }
+        let yes = Order::RespondToProposal {
+            proposal: a.s.diplomacy.as_ref().unwrap().proposals[0].id,
+            accept: true,
+            explanation: None,
+        };
+        a.turn(&[(P1, yes)]);
+        assert!(a.demand().done);
+        a.s.hash()
+    };
+    assert_eq!(play(true), play(false));
+}
+
+/// Iron in a city a third empire holds can't be promised in the Peace, so it isn't asked for. One
+/// under way waits for the city to be free again.
+#[test]
+fn deposits_a_third_empire_holds_are_not_asked_for() {
+    let mut a = attempt(Faction::Russia);
+    short_of_iron(&mut a.s);
+    let ring = deposits(&mut a.s, a.taken, Resource::Iron, 2);
+    let iron = (P1, Some((Resource::Iron, 4)));
+    assert_eq!(asked(&a.s, Want::Resource), iron);
+    begin(&mut a.s, a.slot, a.town);
+    // Our own army there: it can come home in the Peace.
+    let mut ours = a.s.clone();
+    battle::capture_city(&mut ours, a.taken, P0, &mut Vec::new());
+    assert_eq!(asked(&ours, Want::Resource), iron);
+    // India's.
+    battle::capture_city(&mut a.s, a.taken, P2, &mut Vec::new());
+    assert_eq!(a.s.cities[&a.taken].occupied_from, Some(P1));
+    assert_eq!(asked(&a.s, Want::Resource), (P1, None));
+    // Where P0 never found the city, it knows only whose land it is.
+    let i = a.s.map.index(a.s.cities[&a.taken].pos).unwrap();
+    let mut left = BitSet::new(a.s.map.len());
+    (0..a.s.map.len())
+        .filter(|n| *n != i)
+        .for_each(|n| left.set(n));
+    let mut unfound = a.s.clone();
+    unfound.player_mut(P0).explored = left;
+    unfound.player_mut(P0).tile_memory[i] = None;
+    let with = |by: Option<PlayerId>| {
+        let mut s = unfound.clone();
+        s.cities.get_mut(&a.taken).unwrap().occupied_from = by;
+        asked(&s, Want::Resource)
+    };
+    assert_eq!(with(Some(P1)), with(None), "nothing tells the two apart");
+    for s in [&mut a.s, &mut unfound] {
+        update(s, &mut Vec::new());
+        assert!(record(s, P0, a.slot).is_some_and(|r| r.active));
+    }
+    assert!(
+        ring.iter()
+            .all(|h| a.s.map.get(*h).unwrap().owner == Some(P2))
+    );
+}
+
 /// One Peace pays one mission: the older of the two that wait for it.
 #[test]
 fn one_city_given_back_pays_one_mission() {
-    let returns = |s: &Slot| {
-        targets::take(s.mission(Faction::Germany)).is_some_and(|(.., t)| t == Terms::Return)
-    };
-    let other = Slot::all().find(returns).unwrap();
     for older_first in [true, false] {
         let mut a = attempt(Faction::Germany);
         a.storm();
-        let home = a.s.cities_of(P0).next().unwrap().id;
-        let mut r = record(&a.s, P0, a.slot).unwrap().clone();
-        r.city = home;
-        r.demand = None;
-        r.targets = vec![Target {
-            taken: Some(a.s.turn - 1),
-            city: a.taken,
-            name: String::new(),
-            owner: P1,
-            own: false,
-            captor: None,
-            ringed: false,
-            done: false,
-        }];
-        r.started = if older_first { 1 } else { 10 };
-        let key = other.key();
-        a.s.player_mut(P0).missions.insert(key, r);
+        let town = a.taken;
+        let other = waits_too(&mut a, Terms::Return, older_first, &[(town, None)]);
         let r = record_of(&a.s, None, GOLD, vec![a.taken]);
         a.settle(r);
         let target = &record(&a.s, P0, other).unwrap().targets;
@@ -786,7 +974,13 @@ fn every_people_finishes_without_anybody_to_ask() {
             ally(s, P2);
         },
         |s| s.setup.deals = false,
-        |s| s.players.iter_mut().for_each(|p| p.gold = 0),
+        // Two rivals with cities close by, who use no Gold and have no resources to give.
+        |s| {
+            for p in [P1, P2] {
+                s.player_mut(p).faction = Faction::Inca;
+            }
+            assert!(quote(s, Want::Gold).is_err() && quote(s, Want::Resource).is_err());
+        },
     ];
     for f in Faction::ALL {
         for (n, change) in alone.iter().enumerate() {

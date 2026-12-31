@@ -1226,7 +1226,7 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
     let mut started = Vec::new();
     let mut running = BTreeSet::new();
     for (p, faction) in players {
-        demand::follow(state, p, events);
+        let counted = demand::follow(state, p, events);
         let claims = rout_claims(state, p, faction, events);
         for slot in Slot::all() {
             let Some(r) = record(state, p, slot) else {
@@ -1281,7 +1281,8 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>) {
                     .filter(|t| t.done)
                     .map(|t| t.city)
                     .collect();
-                let lost = targets::tend(state, p, &mut r, mission, events);
+                let spent = demand::spent(&counted, slot, mission);
+                let lost = targets::tend(state, p, &mut r, mission, events, &spent);
                 // Written down at once, so moving the mission cannot name the same city again.
                 for t in &r.targets {
                     if t.done && !before.contains(&t.city) {
@@ -2017,8 +2018,9 @@ pub fn views(state: &GameState, me: PlayerId, visible: &BitSet) -> Vec<MissionVi
                     })
                     .unwrap_or_default(),
                 demand: match r.filter(|r| r.active) {
-                    Some(r) => (r.demand.as_ref())
-                        .and_then(|d| demand::view(state, me, q.id, d, own.then_some(&reach))),
+                    Some(r) => (r.demand.as_ref()).and_then(|d| {
+                        demand::view(state, me, q.id, Some(slot), d, own.then_some(&reach))
+                    }),
                     None if own && open => demand::preview_view(&reach, mission),
                     None => None,
                 },

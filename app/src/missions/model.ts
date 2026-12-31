@@ -354,6 +354,7 @@ export function demandWords(view: PlayerView, d: MissionDemand): string {
     return d.fought ? `${held}. Now make a Peace that gives ${d.taken.length > 1 ? 'one or more of them' : 'it'} back for ${sumWords(d)}`
       : `${held}. Your army must also fight ${payer} in this War`;
   }
+  if (d.claimed?.length) return `You hold ${andList(d.claimed.map(city))}, which a mission you began earlier waits to give back. Take another city of ${payer} for this one`;
   if (d.city === undefined) return `No known way to a city of ${payer} now`;
   return `The nearest city is ${city(d.city)}. ${wayWords(view, { city: d.city, name: '', owner: d.payer, way: d.way })}`;
 }
@@ -361,13 +362,15 @@ export function demandWords(view: PlayerView, d: MissionDemand): string {
 /** What the player should know of the payment before the peace table: why this resource, or what an imposed Peace can take. */
 export function demandNotes(view: PlayerView, d: MissionDemand): string[] {
   if (d.done) return [];
+  const both = d.claimed?.length && d.taken?.length
+    ? [`A Peace that also gives back ${andList(d.claimed.map((id) => view.cities.find((c) => c.id === id)?.name ?? 'a city'))} counts for the mission you began earlier, not for this one.`] : [];
   if (d.resource) {
     const name = RESOURCE_INFO[d.resource.resource].name;
-    return [...(d.lacks ? [`You lack ${d.lacks} ${name} for one use. Their known deposits bring ${d.output ?? 0} a turn.`] : []),
+    return [...both, ...(d.lacks ? [`You lack ${d.lacks} ${name} for one use. Their known deposits bring ${d.output ?? 0} a turn.`] : []),
       `The first turn’s ${name} must arrive in full. ${name} paid all at once does not count.`];
   }
   const gold = view.players.find((p) => p.id === d.payer)?.gold ?? 0;
-  return [`They have ${gold} Gold. A Peace they sign can take all of it. One you impose takes at most half, so they need ${2 * (d.gold ?? 0)}.`];
+  return [...both, `Their treasury holds ${gold} Gold, but some may be promised to others. A Peace they sign can take all that is free. One you impose takes at most half of it, so ${2 * (d.gold ?? 0)} must be free.`];
 }
 
 /** How your army gets to a named city, and what War with its owner waits for. */

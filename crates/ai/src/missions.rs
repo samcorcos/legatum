@@ -483,7 +483,7 @@ impl Planner<'_> {
         let siege = self.campaigns.active.as_ref().map(|c| c.target);
         for t in targets.iter().filter(|t| !t.done && t.taken.is_none()) {
             // The army is on its way already, and a capture counts only once the mission runs.
-            if siege == Some(t.city) && self.mission_way(t.way.as_ref(), t.city) {
+            if siege == Some(t.city) && self.mission_way(t.way.is_some(), t.city) {
                 each.push(SIEGE_TURNS);
                 continue;
             }
@@ -527,13 +527,12 @@ impl Planner<'_> {
     }
 
     /// Whether our army can get to `city` for a mission: there is a way, or it stands before it.
-    fn mission_way(&self, way: Option<&missions::Way>, city: CityId) -> bool {
+    fn mission_way(&self, way: bool, city: CityId) -> bool {
         let v = self.view();
-        way.is_some()
-            || (v.cities.iter().find(|c| c.id == city)).is_some_and(|c| {
-                let near = |u: &&&UnitView| u.military && u.pos.distance(c.pos) <= 2;
-                self.ctx.own_units.iter().filter(near).count() > 1
-            })
+        way || (v.cities.iter().find(|c| c.id == city)).is_some_and(|c| {
+            let near = |u: &&&UnitView| u.military && u.pos.distance(c.pos) <= 2;
+            self.ctx.own_units.iter().filter(near).count() > 1
+        })
     }
 
     /// The payments our missions under way still ask for.
@@ -559,7 +558,7 @@ impl Planner<'_> {
             let v = self.view();
             v.cities.iter().any(|c| c.id == id && c.owner == d.payer)
         };
-        let near = siege.is_some_and(|c| owned(c) && self.mission_way(d.way.as_ref(), c));
+        let near = siege.is_some_and(|c| owned(c) && self.mission_way(d.reach.contains(&c), c));
         let take = if near {
             SIEGE_TURNS
         } else {
@@ -584,26 +583,24 @@ impl Planner<'_> {
             .any(|(_, d)| v.team_of(d.payer) == enemy && self.wins_payment(d))
     }
 
-    /// Whether a Peace that keeps `cities` and brings `pay` finishes one of our missions.
+    /// Whether a Peace that keeps `cities` and brings `pay` counts for a mission that asks for a
+    /// payment, by the rule that scores it (`demand::counts_for`).
     pub(crate) fn finishes_mission(
         &self,
         cities: &BTreeSet<CityId>,
         pay: &legatum_core::concessions::Concession,
     ) -> bool {
         let v = self.view();
-        pay.recipient == v.me
-            && self.demands().any(|(_, d)| {
-                d.payer == pay.payer
-                    && d.fought
-                    && d.taken.iter().any(|c| !cities.contains(c))
-                    && match d.resource {
-                        None => pay.gold >= d.gold,
-                        Some(want) => {
-                            pay.rate() >= want.amount
-                                && pay.resource.is_some_and(|t| t.resource == want.resource)
-                        }
-                    }
-            })
+        if pay.recipient != v.me || self.demands().next().is_none() {
+            return false;
+        }
+        let returned: Vec<CityId> = (v.cities.iter())
+            .filter(|c| c.owner == v.me && c.occupied_from == Some(pay.payer))
+            .map(|c| c.id)
+            .filter(|c| !cities.contains(c))
+            .collect();
+        let counts = missions::demand::counts_for(&missions::demand::waits(v, pay), &returned);
+        self.demands().any(|(m, _)| counts == Some(slot(m)))
     }
 
     /// The teams a rival's mission asks for a payment from us, and those ours asks.
@@ -2161,13 +2158,13 @@ impl Planner<'_> {
         let pays: i32 = self
             .demands()
             .filter(|(_, d)| d.payer == c.owner && !self.wins_payment(d))
-            .filter(|(_, d)| self.mission_way(d.way.as_ref(), c.id))
+            .filter(|(_, d)| self.mission_way(d.reach.contains(&c.id), c.id))
             .map(|(m, _)| slot(m).vp() as i32)
             .sum();
         let names: i32 = named(self.view())
             .filter(|(_, t, _)| t.city == c.id && t.taken.is_none())
             // An army that can't get there wins nothing by a War for it.
-            .filter(|(_, t, _)| self.mission_way(t.way.as_ref(), c.id))
+            .filter(|(_, t, _)| self.mission_way(t.way.is_some(), c.id))
             // Once a ring closed around one city, only that one counts.
             .filter(|(m, t, _)| t.ringed || !m.targets.iter().any(|o| o.ringed))
             .map(|(m, _, _)| slot(m).vp() as i32)

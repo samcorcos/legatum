@@ -604,6 +604,86 @@ fn no_plain_peace_is_offered_for_a_mission_that_wants_a_payment() {
     }
 }
 
+/// An older mission waits to give the same towns back, so the Peace counts for that one. The AI
+/// expects exactly what the end of the turn then gives.
+#[test]
+fn the_payment_it_expects_is_the_one_that_is_counted() {
+    use legatum_core::missions::{Deed, Slot, Target, Terms, demand};
+    let returns = |s: &Slot| {
+        let deeds = s.mission(Faction::Switzerland).deeds;
+        deeds.iter().any(|d| {
+            matches!(
+                d,
+                Deed::Take {
+                    terms: Terms::Return,
+                    ..
+                }
+            )
+        })
+    };
+    let other = Slot::all().find(returns).unwrap();
+    for (started, counts) in [(40, false), (55, true)] {
+        let mut w = stage(&War { c: 0, ..WON });
+        mission(&mut w, None);
+        let missions = &mut w.s.player_mut(A).missions;
+        let (key, mut r) = missions
+            .iter()
+            .next()
+            .map(|(k, r)| (*k, r.clone()))
+            .unwrap();
+        let payment = Slot::all().find(|s| s.key() == key).unwrap();
+        let town = |city: &CityId| Target {
+            city: *city,
+            name: String::new(),
+            owner: B,
+            own: false,
+            taken: Some(58),
+            captor: None,
+            ringed: false,
+            done: false,
+        };
+        r.targets = w.b[..3].iter().map(town).collect();
+        (r.demand, r.started) = (None, started);
+        w.s.player_mut(A).missions.insert(other.key(), r);
+        for level in LEVELS {
+            let v = player_view(&w.s, A);
+            let pay = pays(100, None).unwrap();
+            let waits = demand::waits(&v, &pay);
+            let expected = demand::counts_for(&waits, &w.b[..3]);
+            assert_eq!(expected == Some(payment), counts, "{level:?}");
+            let mut p = planner(&v, 7);
+            p.difficulty = level;
+            assert_eq!(
+                p.finishes_mission(&BTreeSet::new(), &pay),
+                counts,
+                "{level:?}"
+            );
+            // What the AI itself offers, played to the end.
+            let Some((kept, _, Some(pay))) = sent(&w.s, A, level) else {
+                assert!(!counts, "{level:?} offers no payment");
+                continue;
+            };
+            let kept: BTreeSet<CityId> = kept.into_iter().collect();
+            let expected = p.finishes_mission(&kept, &pay);
+            assert!(!counts || expected, "{level:?}: {pay:?}");
+            let mut s = w.s.clone();
+            for _ in 0..3 {
+                let orders = [A, B].map(|p| (p, brain(&s, p, level).orders(&player_view(&s, p))));
+                s = resolve_turn(&s, &orders.into()).0;
+                if !s.at_war(A, B) {
+                    break;
+                }
+            }
+            let ledger = &s.diplomacy.as_ref().unwrap().concessions;
+            if ledger.iter().any(|r| r.terms == pay) {
+                let r = s.player(A).missions.get(&key);
+                let done = r.is_some_and(|r| r.done.is_some() || r.demand.as_ref().unwrap().done);
+                assert_eq!(done, expected, "{level:?}: {ledger:?}");
+            }
+        }
+    }
+}
+
 /// A Yam Relay Station opens its holder's land. Of an empire A never met, that changes neither the
 /// missions A is shown nor the one it chooses.
 #[test]
@@ -638,12 +718,7 @@ fn a_strangers_station_changes_no_mission() {
     let built = with(&w.s);
     assert_eq!(shown(&w.s), shown(&built));
     for level in LEVELS {
-        // Units may walk there all the same: the land is open, met or not.
-        let chosen = |s: &GameState| {
-            let mut orders = brain(s, A, level).orders(&player_view(s, A));
-            orders.retain(|o| matches!(o, Order::PursueMission { .. }));
-            orders
-        };
+        let chosen = |s: &GameState| brain(s, A, level).orders(&legatum_core::ai_view(s, A));
         assert_eq!(chosen(&w.s), chosen(&built), "{level:?}");
     }
     // Of an empire it has met, the station is no secret.
