@@ -3,11 +3,12 @@
 // silent, and the report's button opens the ticket on what is still missing.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { treeTechs } from '../data';
 import { formatEvents, contextFromViews, groupLines } from '../format';
 import { freeExportableResource, freeGold, mutuallyRevealedResources } from '../deals';
-import { buyForecasts, goldFor, goldLedger, handOrder, howToGet, marketPrice, priceText, sellable, shortReason, shrunkPurchase, suggestedLimit } from '../market';
+import { buyForecasts, goldFor, goldLedger, handOrder, howToGet, marketPrice, priceText, sellable, sellingNow, shortReason, shrunkPurchase, suggestedLimit } from '../market';
 import { answerDecision } from '../notice';
 import { requestReady } from '../turnReady';
 import { useGame } from '../store';
@@ -22,6 +23,7 @@ import { DecisionNotice } from './DecisionNotice';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { pendingSpend } from './productionPurchases';
+import { stockpileChips } from './SupplyChips';
 import { MarketAlerts } from './TradeAlerts';
 import { WorldMarket } from './WorldMarket';
 
@@ -464,6 +466,14 @@ describe('selling', () => {
     const income = (kind: string) => forecast.find((s) => s.kind === kind)!.income;
     expect([income('Iron').total, income('Steel').total]).toEqual(expected);
     const { after, events } = report(before, { 0: queued });
+    // A chip's tip names every sale that lowers its forecast: the one by hand, and what the rule will sell.
+    for (const chip of stockpileChips(before, queued)) {
+      const tip = document.createElement('div');
+      tip.innerHTML = renderToStaticMarkup(chip.tip);
+      const ruleSells = Number(/about (\d+)/.exec(tip.querySelector('[data-testid=stockpile-rule-sale]')?.textContent ?? '')?.[1] ?? 0);
+      const sold = events.reduce((n, e) => n + (e.type === 'MarketSold' && e.player === 0 && e.kind === chip.kind ? e.filled : 0), 0);
+      expect(sellingNow(queued, [], chip.kind) + ruleSells, chip.kind).toBe(sold);
+    }
     for (const s of forecast) {
       const traded = events.reduce((n, e) => ((e.type !== 'MarketSold' && e.type !== 'MarketBought') || e.player !== 0 || e.kind !== s.kind ? n
         : e.type === 'MarketSold' ? n - e.filled : n + e.filled), 0);

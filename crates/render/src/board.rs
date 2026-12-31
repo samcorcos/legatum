@@ -39,6 +39,7 @@ mod spray;
 pub mod towns;
 mod unveil;
 mod walls;
+mod warm;
 mod wind;
 mod windows;
 mod wonders;
@@ -57,8 +58,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::f32::consts::FRAC_PI_3;
 use std::sync::LazyLock;
 use wgpu::{
-    BindGroup, BindingResource, BufferUsages, Color, Device, LoadOp, Operations, Queue, StoreOp,
-    TextureFormat, TextureUsages, TextureView,
+    BindGroup, BindingResource, BufferUsages, Color, CommandEncoder, Device, LoadOp, Operations,
+    Queue, StoreOp, TextureFormat, TextureUsages, TextureView,
 };
 
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
@@ -1677,6 +1678,7 @@ impl Board {
         }
         self.models.install(d, q, name, pack, pictures)?;
         self.took_in = true;
+        self.warm_pack(d, q, name);
         if name == towns::WORKS {
             let ringed = self.cities.iter().filter(|c| c.walls > 4);
             self.unbuilt.extend(ringed.map(|c| c.tile));
@@ -2412,13 +2414,6 @@ impl Board {
         }
     }
 
-    /// Use every shader that paints the ground once, ahead of the first frame ([`ground::Ground::warm`]).
-    pub fn warm(&mut self, d: &Device, q: &Queue) {
-        let mut encoder = d.create_command_encoder(&Default::default());
-        self.ground.warm(d, q, &mut encoder, &self.light.blind);
-        q.submit([encoder.finish()]);
-    }
-
     /// Paint one batch of pending ground pages for the current view without running the
     /// shadow, model, or final color passes. Returns `true` while more pages remain to paint.
     pub fn paint_ground(&mut self, d: &Device, q: &Queue, size: [u32; 2], seconds: f32) -> bool {
@@ -2486,7 +2481,7 @@ impl Board {
             self.ground.write_hexes(q, &hexes);
         }
         self.caravans.go(seconds);
-        self.close_up(d);
+        self.close_up(d, q);
         self.crowd(&view, density, &sees, &sun.sees());
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
         if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
@@ -2517,6 +2512,18 @@ impl Board {
         let all = self.pages.moved().then(|| self.pages.places());
         self.ground
             .paint(d, q, &mut encoder, &self.light.blind, &list, all);
+        self.run_passes(d, &mut encoder, screen, size);
+        q.submit([encoder.finish()]);
+    }
+
+    /// Every pass of a frame, once its rows are sent and its pages painted. [`Self::warm`] runs them too, ahead of the first frame.
+    fn run_passes(
+        &mut self,
+        d: &Device,
+        encoder: &mut CommandEncoder,
+        to: &TextureView,
+        size: [u32; 2],
+    ) {
         let Some(groups) = &self.ground.groups else {
             return;
         };
@@ -2575,11 +2582,10 @@ impl Board {
             }
             drop(pass);
             if sun {
-                self.light.casters.find(&mut encoder, &self.light.blind);
+                self.light.casters.find(encoder, &self.light.blind);
             }
         }
-        self.finish.draw(&mut encoder, &self.light.lit, screen);
-        q.submit([encoder.finish()]);
+        self.finish.draw(encoder, &self.light.lit, to);
     }
 
     fn wanted_pages(

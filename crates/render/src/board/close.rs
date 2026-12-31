@@ -19,7 +19,7 @@ use super::settling::Came;
 use super::windows;
 use super::{Board, Stand, View, built_town, geom, reach, scale, town, towns};
 use crate::noise::rnd;
-use wgpu::Device;
+use wgpu::{Device, Queue};
 
 /// Page pixels to a map unit from which a town grows finer, and device pixels below which nobody could tell: on a screen with
 /// fewer to a page pixel it all comes later.
@@ -184,8 +184,8 @@ impl Board {
 
     /// Lay out the towns that have come near. A town that changed in view is laid out at once, or it would fall back to its lighter
     /// look. Where `spread` asks for it the new ones, and those that changed while they were away, come a step a frame, the nearest
-    /// first, and none in a frame that took in a pack.
-    pub(super) fn close_up(&mut self, d: &Device) {
+    /// first, and none in a frame that took in a pack or first used their shaders.
+    pub(super) fn close_up(&mut self, d: &Device, q: &Queue) {
         let near: Vec<_> = self.near_towns(FROM).collect();
         let mut back = vec![];
         for (&tile, own) in &mut self.closeups {
@@ -238,6 +238,10 @@ impl Board {
             (true, false) => 1,
             (true, true) => 0,
         };
+        let first = new.first().filter(|_| self.spread && !took);
+        if first.is_some_and(|&(_, _, fine)| self.warm_growth(d, q, fine)) {
+            steps = 0;
+        }
         while steps > 0 {
             steps -= 1;
             let Some(mut coming) = self.coming.take() else {
@@ -558,7 +562,7 @@ mod tests {
     use crate::board::pack::{self, Pack};
     use crate::board::{packets, scatter::strays};
     use crate::noise;
-    use wgpu::{Queue, TextureFormat};
+    use wgpu::TextureFormat;
 
     const LOOKS: [&str; 1] = ["town-ancient"];
 
@@ -715,7 +719,7 @@ mod tests {
             let mut frames = vec![];
             while frames.is_empty() || board.more_to_come {
                 board.drawn += 1. / 60.;
-                board.close_up(d);
+                board.close_up(d, q);
                 let there: Vec<u32> = board.closeups.keys().copied().collect();
                 frames.push((board.close_work, there));
                 assert!(frames.len() < 99, "it never ends: {frames:?}");
@@ -741,6 +745,8 @@ mod tests {
         let side = side("wall").max(side("gate"));
         eprintln!("{} frames, up to {side} corners a step", frames.len());
         assert_eq!(frames[0].0, Work::default(), "with the pack itself");
+        assert_eq!(frames[1].0, Work::default(), "with its shaders");
+        assert!(frames[2].0.towns == 1 && board.models.has_grown());
         let small_steps = |frames: &[(Work, Vec<u32>)]| {
             for (did, _) in frames {
                 let one = [did.towns > 0, did.corners > 0, did.sent > 0];
@@ -815,7 +821,7 @@ mod tests {
         let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
             board.update_roads(roads).unwrap();
             board.prepare(d, q);
-            board.close_up(d);
+            board.close_up(d, q);
             let own = &board.closeups[&(town as u32)];
             assert!(!own.stale);
             let small = own.pieces.iter().filter(|p| p.yields);
