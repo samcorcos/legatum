@@ -1906,12 +1906,63 @@ fn the_forecast_of_the_fall_names_who_may_unite_and_byzantium_sees_none() {
     assert_eq!(shown(&s, SELLER).joiners, war.joiners);
     let own = shown(&s, BYZ);
     assert_eq!((own.conquests, own.joiners), (0, vec![]));
-    // A teammate that outlives Byzantium may join too.
-    let mut team = s.clone();
-    team.player_mut(THIRD).team = byz;
-    assert_eq!(shown(&team, SELLER).joiners, [byz]);
     // An ally of the conqueror can't.
     let mut friends = s.clone();
     ally(&mut friends, SELLER, THIRD);
     assert!(!shown(&friends, SELLER).joiners.contains(&third));
+}
+
+/// The forecast works out reach from the cities each empire holds after the fall, so it agrees
+/// with the next turn's position.
+#[test]
+fn who_may_unite_is_counted_from_the_cities_held_after_the_fall() {
+    use legatum_core::diplomacy::pact::reach_percent;
+    let moved = |s: &mut GameState, id: CityId, at: Hex| {
+        s.cities.get_mut(&id).unwrap().pos = at;
+    };
+    // `base` is the attacker's only city before the fall, `other` the third empire's.
+    let world = |base: Hex, other: Hex| {
+        let (mut s, cities) = collapse_world(&[]);
+        let keep = s.capital_of(SELLER).unwrap().id;
+        s.cities.retain(|id, c| c.owner != SELLER || *id == keep);
+        let third = s.capital_of(THIRD).unwrap().id;
+        moved(&mut s, keep, base);
+        moved(&mut s, third, other);
+        (s, cities)
+    };
+    let check = |s: &GameState, listed: bool, why: &str| {
+        let shown = player_view(s, SELLER).byzantine_capitals[0].joiners.clone();
+        let (next, _) = step(s, &[]);
+        assert!(!next.player(BYZ).alive, "{why}");
+        let (team, third) = (next.team_of(SELLER), next.team_of(THIRD));
+        assert_eq!(reach_percent(&next, third, team) > 0, listed, "{why}");
+        assert_eq!(shown, if listed { vec![third] } else { vec![] }, "{why}");
+    };
+    // Constantinople brings a distant attacker next to a third empire.
+    check(&world(h(21, 5), h(0, 5)).0, true, "the capital is near");
+    check(&world(h(6, 5), h(22, 5)).0, false, "all too far");
+    // A teammate that outlives Byzantium is judged by its own cities, not by the towns that burn.
+    for (at, near) in [(h(22, 5), false), (h(12, 5), true)] {
+        let (mut s, cities) = world(h(6, 5), at);
+        let byz = s.team_of(BYZ);
+        s.player_mut(THIRD).team = byz;
+        assert!(s.cities.contains_key(&cities[1]), "a Byzantine town");
+        check(&s, near, "the teammate");
+    }
+    // A city Byzantium only occupied goes home, and brings its owner into reach.
+    let (mut s, cities) = world(h(6, 5), h(22, 5));
+    let town = s.cities.get_mut(&cities[1]).unwrap();
+    (town.founder, town.occupied_from) = (THIRD, Some(THIRD));
+    check(&s, true, "the returned city");
+    // Another people's first capital goes back to its founder.
+    let (mut s, cities) = world(h(6, 5), h(22, 5));
+    let town = s.cities.get_mut(&cities[1]).unwrap();
+    (town.founder, town.original_capital) = (THIRD, true);
+    check(&s, true, "the returned capital");
+    // The Celts sack a capital that isn't an original one, so it brings them no nearer.
+    let (mut s, cities) = world(h(21, 5), h(0, 5));
+    s.player_mut(SELLER).faction = Faction::Celts;
+    s.player_mut(THIRD).faction = Faction::Athens;
+    s.cities.get_mut(&cities[0]).unwrap().original_capital = false;
+    check(&s, false, "the sacked capital");
 }

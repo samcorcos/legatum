@@ -472,7 +472,7 @@
     },
     {
      "k": "p",
-     "t": "**Camps of the fallen cities.** The camp’s first raid has three units, and the city’s garrison counts among them. The camp also has Gold to hire one more raider for each population the city had. It keeps up to 6 raiders, replaces the ones you kill, and goes on raiding the captor until it can’t pay for another. Clear the camp to stop it: you get the usual reward, and its Gold is lost."
+     "t": "**Camps of the fallen cities.** Each camp raids the captor for up to 36 turns. It sends up to three raiders of its own, and the city’s garrison counts among them. It also has Gold to hire raiders, enough for one for each population the city had, and it replaces the ones you kill while it can pay. It hires up to 6 at once. While its army is large, its own raiders still to come wait, and they never come once the raid is over. The raid ends early if every raider is dead and the camp can’t hire another. If the captor loses the city under attack, the raid moves to the captor’s nearest other city. After the raid it is an ordinary camp and keeps any Gold it has left. Clear the camp to stop it: you get the usual reward, and its Gold is lost."
     },
     {
      "k": "p",

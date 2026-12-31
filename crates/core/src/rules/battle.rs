@@ -1465,6 +1465,16 @@ pub(super) fn destroy_garrison(
     }
 }
 
+/// Whether `captor` is a Celtic empire that destroys `city` when it takes it. A city the captor
+/// founded comes home intact (designer, 2026-11-14), and original capitals cannot be razed by any
+/// empire (#2044): the Celtic sack applies to non-capital cities only.
+pub(crate) fn celts_sack(state: &GameState, captor: PlayerId, city: &crate::state::City) -> bool {
+    state.player(captor).faction == Faction::Celts
+        && !(state.setup.rule_experiments).rule_off(FactionRule::CeltsNoKeep)
+        && city.founder != captor
+        && !city.original_capital
+}
+
 /// A melee attacker took the city: it changes hands and hostile military units are destroyed.
 /// Civilians remain for movement's capture pass. What a Byzantium's capital brings down with it
 /// follows once every army has moved (`buy_city::collapse`, the fall of Constantinople).
@@ -1519,19 +1529,10 @@ pub fn capture_city(
     // An original capital's VP is held, not scored here: `scoring::vp` counts it while a rival of
     // its founder owns it, and end-of-turn scoring reports the change of hands.
     let rules = state.setup.rule_experiments;
-    // A city the captor founded comes home intact (designer, 2026-11-14), and original capitals
-    // cannot be razed by any empire (#2044): the Celtic sack applies to non-capital cities only.
-    let own_founding = state.cities.get(&city).is_some_and(|c| c.founder == captor);
-    let is_orig_cap = state.cities.get(&city).is_some_and(|c| c.original_capital);
-    if state.player(captor).faction == Faction::Celts
-        && !rules.rule_off(FactionRule::CeltsNoKeep)
-        && !own_founding
-        && !is_orig_cap
-        && !crate::limited_wars::liberates(state, city, captor)
-    {
-        let Some(victim) = state.cities.get(&city) else {
-            return;
-        };
+    let sacked = |c: &&crate::state::City| {
+        celts_sack(state, captor, c) && !crate::limited_wars::liberates(state, city, captor)
+    };
+    if let Some(victim) = state.cities.get(&city).filter(sacked) {
         let (from, at) = (victim.owner, victim.pos);
         let legal = crate::limited_wars::legal_if_occupied(state, victim);
         let takes = !rules.rule_off(FactionRule::CeltsSack);

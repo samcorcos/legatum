@@ -1166,8 +1166,9 @@ pub struct ClaimView {
 }
 
 /// What taking Byzantium's `capital` this turn would count against `me`'s team: the points its fall
-/// charges (`annex_fallen`), and who could then unite against the team. Byzantium signs no truce, so
-/// a teammate that outlives it may join too. None for Byzantium's own team.
+/// charges (`annex_fallen`), and who could then unite against the team, from the cities each holds
+/// after the fall. Byzantium signs no truce, so a teammate that outlives it may join too. None for
+/// Byzantium's own team.
 pub(crate) fn fall_points(
     state: &GameState,
     me: PlayerId,
@@ -1182,13 +1183,30 @@ pub(crate) fn fall_points(
     let held = |c: &&City| c.occupied_from == Some(byz) && state.team_of(c.owner) == team;
     let occupied: i32 = state.cities.values().filter(held).map(city_points).sum();
     // By then an army holds the capital, so it no longer counts as one nobody took.
-    let capital = 1 + i32::from(state.cities.get(&capital)?.original_capital);
-    let mut could = joiners(state, d, team, theirs, team);
-    if (state.players.iter()).any(|p| p.team == theirs && p.id != byz && p.alive) {
-        could.push(theirs);
-        could.sort();
-    }
-    Some((occupied + capital, could))
+    let taken = state.cities.get(&capital)?;
+    let points = occupied + 1 + i32::from(taken.original_capital);
+    let sacked = crate::rules::battle::celts_sack(state, me, taken);
+    // Who holds each city after the fall (`buy_city::collapse`).
+    let after = |c: &City| {
+        if c.id == capital {
+            return (!sacked).then_some(team);
+        }
+        if c.owner != byz {
+            return Some(state.team_of(c.owner));
+        }
+        if let Some(legal) = c.occupied_from {
+            return Some(state.team_of(legal));
+        }
+        let home = c.founder != byz && state.player(c.founder).alive;
+        c.original_capital
+            .then(|| if home { state.team_of(c.founder) } else { team })
+    };
+    let survives =
+        |t: TeamId| (state.players.iter()).any(|p| p.team == t && p.id != byz && p.alive);
+    let could = (state.teams().into_iter())
+        .filter(|t| *t != team && survives(*t) && may_join(state, d, *t, team, after))
+        .collect();
+    Some((points, could))
 }
 
 /// The third teams, neither `viewer` nor `enemy`, that could unite against `target`.
@@ -1207,11 +1225,24 @@ fn joiners(
                 && *t != enemy
                 && state.team_alive(*t)
                 && d.met(viewer, *t)
-                && d.relation(*t, target)
-                    .is_none_or(|r| r.state != crate::diplomacy::RelationState::Alliance)
-                && within_reach(state, *t, target)
+                && may_join(state, d, *t, target, crate::diplomacy::pact::holder(state))
         })
         .collect()
+}
+
+/// Whether `team` has met `target`, is not its ally and is in reach of it, with each city in the
+/// hands `holder` names.
+fn may_join(
+    state: &GameState,
+    d: &DiplomacyState,
+    team: TeamId,
+    target: TeamId,
+    holder: impl Fn(&City) -> Option<TeamId>,
+) -> bool {
+    d.met(team, target)
+        && d.relation(team, target)
+            .is_none_or(|r| r.state != crate::diplomacy::RelationState::Alliance)
+        && crate::diplomacy::pact::reach_with(state, team, target, holder) > 0
 }
 
 pub fn view(state: &GameState, me: PlayerId) -> Option<LimitedWarsView> {

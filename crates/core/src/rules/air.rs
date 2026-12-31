@@ -2207,7 +2207,6 @@ mod tests {
             next_spawn_turn: 100,
             rite: None,
             plunder: 0,
-            foe: None,
         });
         s.barbarians = Some(barb);
         crate::visibility::update_explored(&mut s);

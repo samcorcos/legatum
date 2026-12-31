@@ -35,8 +35,8 @@
 //!   into ([`burn_city`]) or loot a capital ([`loot_city`]), and otherwise pillage its improved
 //!   tiles out of its Walls' reach. Pillage, burning and looting fill the camp's plunder, which
 //!   buys more raiders (up to [`MAX_ARMY`]). A scattered Byzantine town's camp starts with plunder
-//!   and raids its conqueror until that is spent ([`scatter_town`]). Below [`RETREAT_HP`] a raider falls back to its camp,
-//!   the only place barbarians heal (besides pillaging a Farm or Pasture). Captured civilians
+//!   and spends it on one long raid on its conqueror ([`scatter_town`]). Below [`RETREAT_HP`] a
+//!   raider falls back to its camp, the only place barbarians heal (besides pillaging a Farm or Pasture). Captured civilians
 //!   become barbarian and walk to a camp; clearing the camp (or catching them on the way)
 //!   captures them back. Barbarians never explore ruins and never keep a city.
 //! - **Clearing**: an empire's military unit ending its move on a camp destroys it and its
@@ -94,6 +94,8 @@ pub const RAID_EDGE: i32 = 10;
 pub const RAID_PROWL: i32 = 2;
 /// Turns a raid lasts before its raiders go home.
 pub const RAID_TURNS: u32 = 12;
+/// Turns a scattered Byzantine town's camp may raid the conqueror (`scatter_town`).
+pub const SCATTER_RAID_TURNS: u32 = 3 * RAID_TURNS;
 /// Turns after a raid ends before the camp can raid again (Civ 6 throttles raids).
 pub const RAID_COOLDOWN: u32 = 30;
 /// Roamers (not raiding) keep at least this far from every city, so a camp's everyday
@@ -170,10 +172,6 @@ pub struct Camp {
     /// more raiders (`muster`).
     #[serde(default, skip_serializing_if = "is_zero")]
     pub plunder: i32,
-    /// The conqueror whose capture of Constantinople scattered the town this camp replaced. While
-    /// the camp can pay for a raider it keeps raiding this empire, with no cooldown (`muster`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub foe: Option<PlayerId>,
 }
 
 fn is_zero(n: &i32) -> bool {
@@ -188,6 +186,19 @@ pub struct Raid {
     pub next_spawn_turn: u32,
     /// The raiders go home at this turn and the camp can raid again.
     pub until_turn: u32,
+    /// The conqueror a scattered Byzantine town's camp raids (`scatter_town`). When this raid can't
+    /// go on against one of its cities it moves to the next (`muster`). `None` for any other raid.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foe: Option<PlayerId>,
+}
+
+impl Raid {
+    /// Whether its raiders may march on its city now.
+    fn on(&self, state: &GameState, looted: &BTreeMap<CityId, u32>) -> bool {
+        !looted.contains_key(&self.city)
+            && (state.cities.get(&self.city))
+                .is_some_and(|c| self.foe.is_none_or(|foe| c.owner == foe))
+    }
 }
 
 impl BarbarianState {
@@ -511,8 +522,8 @@ pub fn plan_turn(state: &mut GameState, events: &mut Vec<Event>) -> BarbarianPla
         let raid = camp
             .raid
             .as_ref()
-            .map(|r| r.city)
-            .filter(|c| !looted.contains_key(c));
+            .filter(|r| r.on(state, &looted))
+            .map(|r| r.city);
         for r in camp.raiders.clone() {
             let ctx = Raider {
                 sight: &sight,
@@ -641,6 +652,7 @@ fn scout_goto(
                         to_spawn: RAID_SIZE,
                         next_spawn_turn: state.turn,
                         until_turn: state.turn + RAID_TURNS,
+                        foe: None,
                     });
                     events.push(Event::BarbarianRaidLaunched {
                         camp: camp.id,
@@ -1143,7 +1155,6 @@ fn raise_camp(
         next_spawn_turn: state.turn + CAMP_SPAWN_INTERVAL,
         rite,
         plunder: 0,
-        foe: None,
     });
     state.barbarians = Some(barb);
     events.push(Event::BarbarianCampSpawned { camp: id, at: pos });
@@ -1166,8 +1177,9 @@ fn foe_city<'a>(
 
 /// A town the fall of Constantinople leaves behind (`buy_city::collapse`): it is destroyed, and a
 /// camp stands where it stood and raids `captor`'s nearest city. The town's garrison marches out as
-/// the first of the `RAID_SIZE` raiders. The camp starts with plunder for one more raider of the day
-/// per population. Another empire's units leave first, as they leave a city
+/// the first of the `RAID_SIZE` raiders. The camp starts with plunder for one raider of the day per
+/// population. Its raid is on the empire, not one city, and lasts at most `SCATTER_RAID_TURNS`,
+/// whatever plunder is left (`muster`). Another empire's units leave first, as they leave a city
 /// that is sold. There is no raid on an empire barbarians spare (the Celts), and no camp with
 /// barbarians off.
 pub fn scatter_town(
@@ -1217,12 +1229,13 @@ pub fn scatter_town(
             city,
             to_spawn: RAID_SIZE.saturating_sub(raiders.len() as u8),
             next_spawn_turn: state.turn,
-            until_turn: state.turn + RAID_TURNS,
+            until_turn: state.turn + SCATTER_RAID_TURNS,
+            foe: Some(captor),
         });
         let id = raise_camp(state, at, None, raiders, raid, events);
         let camps = state.barbarians.iter_mut().flat_map(|b| &mut b.camps);
         for c in camps.filter(|c| c.id == id) {
-            (c.plunder, c.foe) = (plunder, Some(captor));
+            c.plunder = plunder;
         }
         if let Some((city, pos)) = target {
             events.push(Event::BarbarianRaidLaunched {
@@ -1350,14 +1363,15 @@ pub fn add_plunder(state: &mut GameState, unit: UnitId, at: Hex, gold: i32) {
     }
 }
 
-/// A raid that took its prize ends: the raiders go home with the loot.
+/// A raid that took its prize ends: the raiders go home with the loot. A scattered town's camp
+/// looks for the conqueror's next city instead (`muster`).
 fn end_raid(state: &mut GameState, unit: UnitId, at: Hex) {
     let turn = state.turn;
     if let Some(camp) = state
         .barbarians
         .as_mut()
         .and_then(|b| camp_of(b, unit, at))
-        .filter(|c| c.raid.is_some())
+        .filter(|c| c.raid.as_ref().is_some_and(|r| r.foe.is_none()))
     {
         camp.raid = None;
         camp.next_raid_turn = turn + RAID_COOLDOWN;
@@ -1758,7 +1772,6 @@ fn spawn_camp_at(
         next_spawn_turn: state.turn + CAMP_SPAWN_INTERVAL,
         rite: None,
         plunder: 0,
-        foe: None,
     });
     events.push(Event::BarbarianCampSpawned { camp: id, at: pos });
 }
@@ -1913,6 +1926,23 @@ fn muster(state: &mut GameState, barb: &mut BarbarianState, events: &mut Vec<Eve
     let price = data::unit_stats(melee).cost;
     for camp in &mut barb.camps {
         if let Some(raid) = &mut camp.raid {
+            // A scattered town's raid moves on when its city is lost, sold or looted.
+            if let Some(foe) = raid.foe
+                && !raid.on(state, &barb.looted)
+            {
+                match foe_city(state, &barb.looted, foe, camp.pos) {
+                    Some(city) if state.turn < raid.until_turn => {
+                        raid.city = city.id;
+                        events.push(Event::BarbarianRaidLaunched {
+                            camp: camp.id,
+                            city: city.id,
+                            owner: foe,
+                            direction: direction(city.pos, camp.pos).into(),
+                        });
+                    }
+                    _ => raid.until_turn = state.turn,
+                }
+            }
             if !state.cities.contains_key(&raid.city) || state.turn >= raid.until_turn {
                 camp.raid = None;
                 camp.next_raid_turn = state.turn + RAID_COOLDOWN;
@@ -1925,28 +1955,10 @@ fn muster(state: &mut GameState, barb: &mut BarbarianState, events: &mut Vec<Eve
                         raid.next_spawn_turn = state.turn + RAID_SPAWN_INTERVAL;
                     }
                 }
-            } else if camp.raiders.is_empty() {
+            } else if camp.raiders.is_empty() && (raid.foe.is_none() || camp.plunder < price) {
                 camp.raid = None;
                 camp.next_raid_turn = state.turn + RAID_COOLDOWN;
             }
-        }
-        // A scattered town's camp raids its conqueror again for as long as it can pay a raider.
-        if camp.raid.is_none()
-            && camp.plunder >= price
-            && let Some(city) = (camp.foe).and_then(|p| foe_city(state, &barb.looted, p, camp.pos))
-        {
-            camp.raid = Some(Raid {
-                city: city.id,
-                to_spawn: 0,
-                next_spawn_turn: state.turn,
-                until_turn: state.turn + RAID_TURNS,
-            });
-            events.push(Event::BarbarianRaidLaunched {
-                camp: camp.id,
-                city: city.id,
-                owner: city.owner,
-                direction: direction(city.pos, camp.pos).into(),
-            });
         }
         // Plunder buys more raiders, up to `MAX_ARMY`: melee, with one ranged unit in the army.
         while camp.plunder >= price && camp.raiders.len() < MAX_ARMY {

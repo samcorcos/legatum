@@ -10,7 +10,8 @@
     "burnGoldPerPop": 30,
     "lootGoldPerPop": 20,
     "lootRespite": 20,
-    "retreatHp": 40
+    "retreatHp": 40,
+    "scatterRaidTurns": 36
   },
   "biplaneCityDamagePercent": 50,
   "biplaneStrikeRange": 3,
