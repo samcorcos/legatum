@@ -5,8 +5,8 @@ import { shownPlane } from './aircraftHud';
 import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, WIND_UP_MS, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { edgeOfPlan, overAt, type EdgeTimes } from './edgeOfSight';
-import { AIR_BEHIND, AIR_BESIDE, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
-import { isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
+import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
+import { gunTurn, isArmourKind, isStaticMountBase, mountFactions } from './gunKind';
 import type { RenderInput } from './render';
 import { ELEPHANT_ASIDE, elephantWithGear, unitPiece, type UnitPiece } from './unitModel';
 import { watches } from './watch';
@@ -218,7 +218,7 @@ const DIPS: Partial<Record<UnitKind, number>> = {
   EarlyTank: -0.22, Tank: -0.26, MainBattleTank: -0.26, MechanisedInfantry: -0.2, AutonomousArmour: -0.24,
 };
 /** Which way they rest (`base.rest` in their packs). */
-const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : -0.8;
+const restsAt = (kind: UnitKind) => kind === 'MechanisedInfantry' ? 2.6 : kind === 'Artillery' ? -0.55 : -0.8;
 /** The short way round. */
 const short = (angle: number) => Math.atan2(Math.sin(angle), Math.cos(angle));
 /** The most of that, for a quick march. */
@@ -651,7 +651,7 @@ const slotOffset = (m: Member, plan: CombatPlan, t: number, slot: number | undef
   slot === undefined ? { x: 0, y: 0 } : (towns.has(hexKey(whereabouts(m, plan, t))) ? townStack : pieceOffset)(slot);
 
 type Side = 'attacker' | 'defender';
-type Contact = Pt & { home: number; kind?: UnitKind };
+type Contact = Pt & { home: number; kind: UnitKind; owner: number };
 type ContactCache = Map<FxClash | FxShot, Partial<Record<Side, Contact | null>>>;
 interface FightContext { all: Member[]; allied: Allied; towns: Set<string>; small: Set<string>; giving: ReturnType<typeof givingWay>; rooms: Map<Beat, number>; places: Map<number | null, [ContactCache, ContactCache]> }
 const fightCache = new WeakMap<PlayerView, WeakMap<CombatPlan, Map<number | null, FightContext>>>();
@@ -762,7 +762,7 @@ export function contactPlace(input: Pick<RenderInput, 'view' | 'fx' | 'selectedA
   });
   const slip = input.reducedMotion ? { x: 0, y: 0 } : slipAt(member, view, plan, t, ctx.all, ctx.allied, ctx.towns, airUnit);
   const { x, y, home } = finishPlace(base, slip, member, view, plan, t, ctx.all, ctx.allied, ctx.small, ctx.giving, ctx.rooms, beatsOf(plan).get(member.unit.id) ?? []);
-  const place = { x, y, home, ...('target' in blow && { kind: member.unit.kind as UnitKind }) };
+  const place = { x, y, home, kind: member.unit.kind as UnitKind, owner: member.unit.owner };
   places[role] = place;
   return place;
 }
@@ -851,7 +851,9 @@ export function unitPoser() {
         const broken = cut && arrives;
         if (was && (was.state !== state || broken)) {
           const gap = { x: was.at.x - still.x, y: was.at.y - still.y };
-          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > HEX_SIZE * 0.95 ? { x: 0, y: 0 } : gap;
+          // An aircraft crosses most of a hex when a second unit joins its garrison.
+          const limit = HEX_SIZE * (shown!.plane === u.id ? 1.5 : 0.95);
+          m.slip = input.reducedMotion || !arrives && Math.hypot(gap.x, gap.y) > limit ? { x: 0, y: 0 } : gap;
         }
         m.enters = wait?.strike && step!.to;
         const keep = Math.exp(-Math.max(dt, went, unseen) / SLIP_MS);
@@ -875,7 +877,8 @@ export function unitPoser() {
         // In a replay it keeps its eye where it was until its own part is over, or it would turn from an enemy who is about to strike.
         const acted = own.some(b => b.to <= t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) <= t);
         const pending = death !== undefined || own.some(b => b.to > t) || !!steps?.some(s => (waits?.get(s)?.end ?? s.t1) > t);
-        const eyes = watched.get(u.id);
+        const gunOffset = water ? 0 : gunTurn(u.kind, base.piece.faction);
+        const looks = watched.get(u.id), eyes = looks === undefined ? undefined : looks + gunOffset;
         // Between two of them it stays as the last one left it.
         const eyed = was?.watch !== undefined || eyes !== undefined;
         m.watch = leaves && was ? was.watch : !fx || !was || acted && !pending ? eyes : acted && eyed && m.turn > 0 ? m.rolling?.way ?? m.facing : was.watch;
@@ -1028,14 +1031,17 @@ export function unitPoser() {
         // The board fades nobody on a march, and nobody here fades on one.
         if (veil > 0 && clip !== Clip.Walk) fade = Math.max(fade, veil);
 
-        const facing = fighting ? beat.heading : leg ? heading(leg.a, leg.b) : undefined;
+        // A winning tank straightens its gun before it starts driving into the hex.
+        const aside = gunOffset && fighting && beat === wait?.strike ? gunOffset * smooth(clamp((wait.until - t) / TURN_MS)) : gunOffset;
+        const beside = town && slot === AIR_BESIDE;
+        const facing = fighting ? beat.heading + aside : leg ? heading(leg.a, leg.b) : beside ? AIR_BESIDE_HEADING : undefined;
         // His turn runs by the clock of the fight, also over what a fast replay left out at its end.
         m.turnsIn = turning && turning.turns! - t;
         const turnsIn = m.turnsIn ?? (unseen && !input.reducedMotion ? was?.turnsIn : undefined), back = turnsIn !== undefined && turnsIn <= unseen;
         // At rest, or as he arrives, he turns to the enemy he watches, if there is one.
         const calm = back || facing === undefined, holds = leaves && !!was && calm, aim = calm && !fallen && m.watch !== undefined ? m.watch : facing;
         // Whoever strikes faces his mark by then, however little time he has: his shot leaves along that line.
-        const due = !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
+        const due = beside && !was ? 1 : !fighting || beat.clip !== Clip.Strike ? 0 : t >= beat.at ? 1 : went / (beat.at - t + went);
         if (heavy) {
           if (facing !== undefined && (!ending || fighting)) {
             if (!heavy.out) { heavy.out = true; heavy.from = m.facing = heavy.way; m.turn = 0; }

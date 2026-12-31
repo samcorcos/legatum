@@ -246,7 +246,7 @@ fn leant(p: vec3f, s: Stand) -> vec3f {
     if (way&3u) < 2u { return vec3(p.xy-s.tip*high*min(high/26.,1.),p.z); }
     return vec3(p.xy-s.tip*high,p.z+dot(s.tip,p.xy)*smoothstep(1.,7.,high));
 }
-fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+leant(turned(p*s.at.w,s.turn),s); }
+fn rides(p: vec3f, s: Stand) -> vec3f { return s.at.xyz+s.at.w*leant(turned(p,s.turn),s); }
 fn ridden(m: mat3x4f, c: Corner, s: Stand) -> Solid {
     var v = solid(rides(vec4(c.p,1.)*m,s),vec4(c.n.xyz,0.)*m,c,s);
     v.n = vec4(tipped(v.n.xyz,s.tip),v.n.w);
