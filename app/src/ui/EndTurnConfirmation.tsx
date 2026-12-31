@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
+import { useTableWait } from '../negotiation/guard';
 import { keepTurns } from '../format';
 import { connectionOver, noConnectionReason } from '../connectionWords';
 import { useGame } from '../store';
@@ -35,6 +36,7 @@ export function endTurnPrimaryLabel(first: PendingDecision | null | undefined, a
 }
 
 export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
+  const waiting = useTableWait();
   const review = useGame((s) => s.endTurnConfirmation);
   const views = useGame((s) => s.views);
   const orders = useGame((s) => s.orders);
@@ -80,7 +82,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
         close();
         if (first) useGame.getState().openDecision(first);
       }}>{go}</button>
-      <button className="btn" disabled={blocked} onClick={onConfirm}>End turn anyway</button>
+      <button className="btn" disabled={blocked || waiting} onClick={onConfirm}>End turn anyway</button>
     </div>
   </dialog>;
 }

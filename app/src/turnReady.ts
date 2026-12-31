@@ -52,7 +52,11 @@ export function confirmEndTurn() {
   const review = s.endTurnConfirmation;
   s.set({ endTurnConfirmation: null });
   // A seat change, new turn, or edited plan needs its own review.
-  if (!review || s.views?.[review.seat] !== review.view || s.orders[review.seat] !== review.orders) return;
+  if (!review) return;
+  if (s.views?.[review.seat] !== review.view || s.orders[review.seat] !== review.orders) {
+    s.set({ error: 'The turn or orders changed. Review them before ending the turn.' });
+    return;
+  }
   commitReady(review.seat);
 }
 
@@ -62,7 +66,10 @@ export function commitReady(seat: Seat) {
   const view = s.views?.[seat];
   if (!view || view.finished || s.busy || s.resolvingToEnd) return;
   // The one thing that can't be taken back: never with the press that has just closed a negotiating table.
-  if (!freshPress()) return;
+  if (!freshPress()) {
+    s.set({ error: 'Turn didn’t end. You pressed too soon after negotiations. Try again.' });
+    return;
+  }
   if (s.client?.kind === 'remote' && s.net?.conn !== 'open') return;
   const spec = seatSpectator(s.spectator, seat, s.views?.length ?? 0);
   if (isSeatEliminated(view, spec) && !canResolveToEnd(view, s.client?.kind === 'remote' ? s.net : null, spec)) {
