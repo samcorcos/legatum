@@ -3019,7 +3019,7 @@ impl Board {
                     lean::FLIES
                 } else if lean::drives(unit.kind) {
                     lean::ROLLS
-                } else if piece == "horseman" {
+                } else if matches!(piece, "horseman" | "cavalry") {
                     match (p.clip, p.steps) {
                         (Some("fall"), 1.) => lean::RIDES_LEFT,
                         _ => lean::RIDES,
@@ -3775,16 +3775,16 @@ const MOST_YARDS: usize = 256 - works::YARDS - 1;
 /// The pack of the siege gear.
 const GEAR: &str = "siege-gear";
 
-/// The fall a rider shows, by which way he faces on the screen: 1 to the left, 2 to the left and up, 0 the rest. The page
-/// says which. A pack without a fall of its own for that way plays the one before it.
+/// The fall a rider shows, by which way he faces on the screen: 1 to the left, 2 to the left and up, 3 to the right and up, 0 the
+/// rest. The page says which. A pack without a fall of its own for that way plays the next one here that it has.
 fn fell(clips: &BTreeMap<String, models::Clip>, way: f32) -> Option<&models::Clip> {
-    let falls = ["fall", "fall-left", "fall-up-left"];
-    let own = |name: &&str| clips.get(*name);
-    falls
-        .iter()
-        .take(way.clamp(0., 2.) as usize + 1)
-        .rev()
-        .find_map(own)
+    let falls: &[&str] = match way.clamp(0., 3.) as u8 {
+        0 => &["fall"],
+        1 => &["fall-left", "fall"],
+        2 => &["fall-up", "fall-up-left", "fall-left", "fall"],
+        _ => &["fall-up", "fall"],
+    };
+    falls.iter().find_map(|&name| clips.get(name))
 }
 
 fn piece(unit: &Unit, afloat: bool) -> (String, &'static str) {
@@ -3979,20 +3979,21 @@ mod tests {
     #[test]
     fn a_rider_shows_the_fall_his_pack_has_for_the_way_he_faced() {
         for (piece, falls) in [
-            ("horseman", ["fall", "fall-left", "fall-up-left"]),
-            ("cuirassier", ["fall", "fall-left", "fall-left"]),
-            ("keshig", ["fall", "fall-left", "fall-left"]),
-            ("cataphract", ["fall"; 3]),
-            ("foot", ["fall"; 3]),
+            ("horseman", ["fall", "fall-left", "fall-up-left", "fall"]),
+            ("cavalry", ["fall", "fall-left", "fall-up", "fall-up"]),
+            ("cuirassier", ["fall", "fall-left", "fall-left", "fall"]),
+            ("keshig", ["fall", "fall-left", "fall-left", "fall"]),
+            ("cataphract", ["fall"; 4]),
+            ("foot", ["fall"; 4]),
         ] {
             let pack = pack::Pack::read(&pack::files(&format!("unit-{piece}"))).unwrap();
             let clips: BTreeMap<String, models::Clip> =
                 serde_json::from_value(pack.manifest["clips"].clone()).unwrap();
-            let shown = [0., 1., 2.].map(|way| fell(&clips, way).unwrap().first);
+            let shown = [0., 1., 2., 3.].map(|way| fell(&clips, way).unwrap().first);
             assert_eq!(shown, falls.map(|name| clips[name].first), "{piece}");
             // A pose may send any number.
             let far = [-f32::MAX, f32::MAX].map(|way| fell(&clips, way).unwrap().first);
-            assert_eq!(far, [shown[0], shown[2]], "{piece}");
+            assert_eq!(far, [shown[0], shown[3]], "{piece}");
         }
     }
 

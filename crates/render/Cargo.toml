@@ -1,6 +1,6 @@
 [package]
 name = "legatum-render"
-description = "Legatum's map renderer: draws a player's view of the map with the GPU (WebGPU or WebGL in the browser; Metal, Vulkan or GL in tests)"
+description = "Legatum's map renderer: draws a player's view of the map with the GPU (WebGPU in the browser; Metal, Vulkan or GL in tests)"
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

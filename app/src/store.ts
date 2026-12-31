@@ -85,7 +85,6 @@ import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeT
 import { declaredWarTeams, unmetSeats } from './empires';
 import { colorsOf, setSeatFactions } from './theme';
 import { prepareTurnView } from './turnPrep';
-import { rustMapFlag } from './rustmap/flag';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
 import {
   createObserverState,
@@ -3008,8 +3007,7 @@ export const useGame = create<State>((set, get) => {
 
     canPin: () => {
       const s = get(), view = s.views?.[s.seat];
-      // The Rust map test does not draw pins.
-      return !!view && !view.finished && !isReadOnlyObserver(s) && !rustMapFlag();
+      return !!view && !view.finished && !isReadOnlyObserver(s);
     },
 
     setPinMode: (on) => {

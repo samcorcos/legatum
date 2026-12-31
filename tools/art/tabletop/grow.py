@@ -220,7 +220,11 @@ def lay(pool, one, held, other, other_held):
     if alone.any():
         count = np.bincount(spot[lone])
         whole = np.stack([np.bincount(spot[lone], middle[:, k]) for k in range(3)], 1) / count[:, None]
-        point = mixed(other, other_held, others, *nearest(pool, whole, tri)[:2])
+        # On the side of thin cloth that these triangles look out from, or they would take the look of the other one.
+        faces, hangs = np.zeros((len(count), 3)), np.zeros((len(count), held.shape[1]))
+        np.add.at(faces, spot[lone], turned[lone])
+        np.add.at(hangs, spot[lone], held[one['tris'][lone]].sum(1))
+        point = mixed(other, other_held, others, *nearest(pool, whole, tri, unit(faces), facing, hangs.argmax(1), limbs)[:2])
         for k in KEYS:
             there[k][alone] = point[k][-1 - on[alone]]
     # Paint and direction come from its own patch, also where the nearest place is on another.

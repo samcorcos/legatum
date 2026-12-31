@@ -49,7 +49,7 @@ def group_of(target):
         return "sim"
     if pkg in ("legatum-wasm", "legatum-archive", "legatum-analysis", "legatum-rl"):
         return "wasm"  # legatum-rl depends only on core, ai, rayon (already built here); keeps sim single-package
-    return "platform"  # client, render, map-web, painted-map-web, and any new crate
+    return "platform"  # client, render, map-web, and any new crate
 
 
 def groups():

@@ -6,7 +6,7 @@ use legatum_core::types::UnitKind;
 
 /// How it leans, in the last two bits of the third byte of its tint. From 128 up it tips whole, as a boat does. The bits between
 /// say how burnt a machine is ([`char`]). A rider leans as a man on foot does, and differs only in how his shade goes as he fades (`bending`).
-/// Only the Horseman has it yet: the other riders get new poses first.
+/// Only the Horseman and the Cavalry have it yet.
 pub const RIDES: u8 = 0;
 /// The same for a rider who fell to his left. No rider burns, so the first of the bits between is free for it.
 pub const RIDES_LEFT: u8 = 4;

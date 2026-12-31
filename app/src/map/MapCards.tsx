@@ -1,6 +1,5 @@
 import { isWaterTerrain } from '../data';
-// The cards the map shows over itself, shared by both maps (MapCanvas and the Rust map, app/src/rustmap/): the touch
-// card a tap or a long press opens (Confirm move, the forecast, the tile's actions), the Peace hint, and the hover
+// MapCanvas shows the touch card a tap or a long press opens (Confirm move, the forecast, the tile's actions), the Peace hint, and the hover
 // cards (the forecast card with a unit in hand, the tile card). `useMapPreview` works out what the selected unit would
 // do at the hovered or tapped tile; the waiting tap and the open card live in `mapTouch.ts`.
 import { useEffect, useMemo, useState, type RefObject } from 'react';

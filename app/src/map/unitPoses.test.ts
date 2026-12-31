@@ -268,7 +268,7 @@ it('lands every blow on the painted clock at the painted position', () => {
 it('lets a rider go over toward the player, whichever way the table is turned, and never changes the side as he falls', () => {
   const f = frame(plan(), 0), seen = (t: number, turn: number) => { const input = f.at(t); return { ...input, cam: { ...input.cam, table: { lean: 50, turn } } } as RenderInput; };
   // Shot from the west, he faces west. His left is toward the player, until the table is turned right round.
-  for (const [turn, left] of [[0, 1], [60, 1], [180, 0], [-130, 0]] as const) {
+  for (const [turn, left] of [[0, 1], [60, 1], [180, 0], [-130, 3]] as const) {
     const p = player();
     p.show(seen(700, turn));
     expect(p.show(seen(760, turn)).get(6)!.total, `turned ${turn}`).toBe(left);
@@ -276,7 +276,7 @@ it('lets a rider go over toward the player, whichever way the table is turned, a
   }
 });
 
-it.each(['Horseman', 'Cuirassier', 'Cataphract'])('says which way the %s faced on the screen as he fell', (kind) => {
+it.each(['Horseman', 'Cavalry', 'Cuirassier', 'Cataphract'])('says which way the %s faced on the screen as he fell', (kind) => {
   const ways = { E: 0, SE: 60, SW: 120, W: 180, NW: 240, NE: 300 };
   for (const turn of [0, 60, -120]) expect(Object.fromEntries(Object.entries(ways).map(([name, way]) => {
     // Whoever kills him stands where he faces.
@@ -285,7 +285,7 @@ it.each(['Horseman', 'Cuirassier', 'Cataphract'])('says which way the %s faced o
     shot.from = { x: shot.to.x + 80 * Math.cos(at), y: shot.to.y + 80 * Math.sin(at) };
     const input = frame(p, 760);
     return [name, one({ ...input, cam: { ...input.cam, table: { lean: 50, turn } } } as unknown as RenderInput, 6)!.total];
-  })), `table turned ${turn}`).toEqual({ E: 0, SE: 0, SW: 1, W: 1, NW: 2, NE: 0 });
+  })), `table turned ${turn}`).toEqual({ E: 0, SE: 0, SW: 1, W: 1, NW: 2, NE: 3 });
 });
 
 atEveryPace('drops the fallen when their blow lands, lets them lie, and fades them and their banner together', () => {
