@@ -12,6 +12,6 @@
 - It is still one attack a turn, and nothing carries over to the next turn (2026-09-29).
 - Other melee units, and armour from the Early Tank on, still stop when the target leaves sight.
 
-**What the player learns.** The report says that the target got out of sight and wasn't caught. It does not give the target's tile, or say that another empire destroyed or captured it, unless the player's units can see that. The horse's own path does show which way the target went.
+**What the player learns.** The report says that the horse chased the target out of sight without catching it. It names the target as the player last saw it. It does not give the target's tile, or say that it was upgraded, or that another empire destroyed or captured it, unless the player sees that. So a horse may ride on toward the last place of a target that is gone. The horse's own path does show which way the target went.
 
 **Why.** At turn 112 of a multiplayer game, a Cavalry ordered onto a Crossbowman lost sight of it, stopped, and was shot.

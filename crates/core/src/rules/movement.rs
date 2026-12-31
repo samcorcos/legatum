@@ -499,7 +499,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
         borders.reset_for_turn();
         let mut prev_seen: Option<BTreeMap<TeamId, crate::bitset::BitSet>> = None;
         loop {
-            aim_pursuits(state, &mut pursuit, &mut stopped);
+            aim_pursuits(state, &pursuit, &mut stopped, &events[first_event..]);
             let Some(seen) = movement_round_cached(
                 state,
                 round,
@@ -582,12 +582,12 @@ struct Pursuit {
     engaged: BTreeSet<UnitId>,
     /// Horse-mounted pursuers: they keep chasing a target that leaves sight (#4642).
     chases: BTreeMap<UnitId, Chase>,
-    /// Pursuers in `chases` whose target their team doesn't see at the start of this round.
-    /// No event may name that target's tile or say what became of it.
-    hidden: BTreeSet<UnitId>,
+    /// Why a pursuer in `chases` found no way on. It names the target's tile, so it is reported
+    /// only if the team sees the target when movement is over.
+    blocked: BTreeMap<UnitId, Event>,
 }
 
-/// Where a mounted pursuer set off, and its target as the player saw it then.
+/// Where a mounted pursuer set off, and its target when movement began.
 struct Chase {
     from: Hex,
     target_owner: PlayerId,
@@ -773,7 +773,8 @@ fn is_harrying_active(state: &GameState, pursuit: &Pursuit, id: UnitId) -> bool 
     let Some(u) = state.units.get(&id) else {
         return false;
     };
-    u.attack_target == Some(target) && state.units.get(&target).is_some_and(|t| t.pos != start_pos)
+    // A target that is gone counts as fled: a horse that slowed down would tell of its death.
+    u.attack_target == Some(target) && state.units.get(&target).is_none_or(|t| t.pos != start_pos)
 }
 
 fn start_pursuits(
@@ -898,24 +899,42 @@ fn start_pursuits(
     p
 }
 
+/// True when `player`'s team took part in the last battle of `target`, which is gone: they know
+/// that it fell.
+fn fell_to_team(state: &GameState, player: PlayerId, target: UnitId, events: &[Event]) -> bool {
+    events
+        .iter()
+        .rev()
+        .find_map(|e| match e {
+            Event::Battle {
+                attacker,
+                attacker_owner,
+                defender,
+                ..
+            } => {
+                let (struck, defender_owner) = match defender {
+                    crate::events::Defender::Unit { unit, owner, .. } => (Some(*unit), *owner),
+                    crate::events::Defender::City { owner, .. } => (None, *owner),
+                };
+                (struck == Some(target) || *attacker == target).then(|| {
+                    state.same_team(player, *attacker_owner)
+                        || state.same_team(player, defender_owner)
+                })
+            }
+            _ => None,
+        })
+        .unwrap_or(false)
+}
+
 /// Before each round: aim pursuers at their target's current tile. A horse keeps after a target
 /// that left its team's sight (#4642); any other pursuer stops (reported at the end).
-fn aim_pursuits(state: &mut GameState, p: &mut Pursuit, stopped: &mut BTreeSet<UnitId>) {
+fn aim_pursuits(
+    state: &mut GameState,
+    p: &Pursuit,
+    stopped: &mut BTreeSet<UnitId>,
+    events: &[Event],
+) {
     let mut sight = BTreeMap::new();
-    for &id in p.chases.keys() {
-        let Some(u) = state.units.get(&id) else {
-            continue;
-        };
-        // A target that died out of sight stays hidden: the horse rides on to its last tile.
-        let Some(t) = state.units.get(&p.chasing[&id].0) else {
-            continue;
-        };
-        if team_sees(state, &mut sight, u.owner, Some(u.pos), t.pos) {
-            p.hidden.remove(&id);
-        } else {
-            p.hidden.insert(id);
-        }
-    }
     for (&id, &(target, _)) in &p.chasing {
         let Some(u) = state.units.get(&id) else {
             continue;
@@ -942,7 +961,11 @@ fn aim_pursuits(state: &mut GameState, p: &mut Pursuit, stopped: &mut BTreeSet<U
             .filter(|t| !state.same_team(owner, t.owner))
             .map(|t| t.pos)
         {
-            None if p.hidden.contains(&id) => {}
+            // Stopping would tell the player that someone else destroyed the target: the horse
+            // rides on toward its last tile.
+            None if p.chases.contains_key(&id)
+                && !state.units.contains_key(&target)
+                && !fell_to_team(state, owner, target, events) => {}
             None => void_pursuit(state, id),
             Some(at)
                 if p.chases.contains_key(&id)
@@ -994,7 +1017,7 @@ fn finish_pursuits(
                 _ => None,
             })
         });
-        let mut report = |outcome, target_at| {
+        let report = |events: &mut Vec<Event>, outcome, target_at| {
             if let Some((target_owner, target_kind)) = who {
                 events.push(Event::AttackPursuit {
                     unit: id,
@@ -1010,15 +1033,15 @@ fn finish_pursuits(
         };
         let fought = p.fought.get(&id).copied();
         if fought.is_some() && fought != start {
-            report(PursuitOutcome::Attacked, fought);
+            report(events, PursuitOutcome::Attacked, fought);
         }
         let out_of_sight = match target_now {
             Some((_, _, pos)) => !team_sees(state, &mut sight, owner, Some(at), pos),
-            None => p.hidden.contains(&id),
+            None => !fell_to_team(state, owner, target, &events[first_event..]),
         };
         if let Some(chase) = p.chases.get(&id).filter(|_| out_of_sight) {
-            // The target is named as last seen: nothing here tells whether it was destroyed or
-            // captured out of sight.
+            // Nothing here tells whether the target was destroyed or captured out of sight. A
+            // player who does see it fall isn't told this (`event_visibility::visible_events`).
             end_pursuit(state, id);
             if fought.is_none() && !p.fought_escort.contains(&id) {
                 events.push(Event::AttackPursuit {
@@ -1037,6 +1060,9 @@ fn finish_pursuits(
                 });
             }
             continue;
+        }
+        if let Some(why) = p.blocked.get(&id) {
+            events.push(why.clone());
         }
         let Some((_, _, target_pos)) = target_now.filter(|t| !state.same_team(owner, t.0)) else {
             // Destroyed or captured: the order is complete.
@@ -1068,12 +1094,12 @@ fn finish_pursuits(
         }
         if !team_sees(state, &mut sight, owner, Some(at), target_pos) {
             end_pursuit(state, id);
-            report(PursuitOutcome::LostSight, None);
+            report(events, PursuitOutcome::LostSight, None);
             continue;
         }
         if p.awaiting.contains(&id) {
             aim_at(state, id, target_pos);
-            report(PursuitOutcome::AwaitingWar, Some(target_pos));
+            report(events, PursuitOutcome::AwaitingWar, Some(target_pos));
             continue;
         }
         // One turn, one attack (G18): the order never carries over to another turn.
@@ -1123,7 +1149,7 @@ fn finish_pursuits(
             } else {
                 PursuitOutcome::OutOfReach
             };
-            report(outcome, Some(target_pos));
+            report(events, outcome, Some(target_pos));
         }
     }
 }
@@ -2908,13 +2934,8 @@ fn movement_round_cached(
         };
         let u = &state.units[&id];
         let Some(mut to) = route.as_ref().and_then(StepRoute::first) else {
-            // No way on to a target out of sight: a block here would name its tile.
-            if pursuit.hidden.contains(&id) {
-                stopped.insert(id);
-                continue;
-            }
             let held = routing.held.contains(&id);
-            events.push(Event::MoveBlocked {
+            let why = Event::MoveBlocked {
                 unit: id,
                 owner: u.owner,
                 at: u.pos,
@@ -2927,7 +2948,12 @@ fn movement_round_cached(
                     "no route to the destination"
                 }
                 .into(),
-            });
+            };
+            if pursuit.chases.contains_key(&id) {
+                pursuit.blocked.insert(id, why);
+            } else {
+                events.push(why);
+            }
             let u = state.units.get_mut(&id).expect("unit");
             if u.path_stop_on_block || held {
                 u.needs_orders = true;

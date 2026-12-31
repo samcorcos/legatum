@@ -1662,9 +1662,12 @@ fn pursuit_outcomes_order_failed_and_fog_crossings() {
         format_one(&v, pursuit(PursuitOutcome::LostSight, None)).text,
         "Rome's Scout slipped away; your Spearman lost sight of it and needs orders"
     );
+    let mut mounted = v.clone();
+    let rider = mounted.units.iter_mut().find(|u| u.id == u_me).unwrap();
+    rider.kind = UnitKind::Horseman;
     assert_eq!(
-        format_one(&v, pursuit(PursuitOutcome::ChasedOutOfSight, None)).text,
-        "Rome's Scout got out of sight; your Spearman chased it but couldn't catch it this turn. Needs orders."
+        format_one(&mounted, pursuit(PursuitOutcome::ChasedOutOfSight, None)).text,
+        "Your Horseman chased Rome's Scout out of sight without catching it. Needs orders."
     );
     assert_eq!(
         format_one(&v, pursuit(PursuitOutcome::Attacked, Some(hex(3, 1)))).text,

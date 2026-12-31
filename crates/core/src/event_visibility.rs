@@ -2,7 +2,10 @@
 //! cities are deliberately excluded; an empire having a visible unit does not expose its
 //! private research or failed orders.
 
-use crate::{Event, GameState, Hex, PlayerId, PlayerView, UnitId, events::Defender};
+use crate::{
+    Event, GameState, Hex, PlayerId, PlayerView, UnitId,
+    events::{Defender, PursuitOutcome},
+};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -297,6 +300,34 @@ pub fn visible_events(
                         old: None,
                         why: crate::missions::Retarget::Found,
                     }));
+                }
+                // A target that got away unseen is named as the player last saw it: an upgrade or a
+                // capture out of sight stays hidden. If the player sees it fall, that is the news.
+                Event::AttackPursuit {
+                    owner,
+                    target,
+                    outcome: PursuitOutcome::LostSight | PursuitOutcome::ChasedOutOfSight,
+                    ..
+                } if teammates.contains(owner) => {
+                    let fell = events.iter().any(|e| {
+                        matches!(e, Event::UnitDestroyed { unit, owner, at: pos, .. }
+                            if unit == target && (teammates.contains(owner) || at(*pos)))
+                    });
+                    if fell {
+                        return None;
+                    }
+                    let mut told = event.clone();
+                    if let Event::AttackPursuit {
+                        target_owner,
+                        target_kind,
+                        ..
+                    } = &mut told
+                        && let Some(seen) = before.units.iter().find(|u| u.id == *target)
+                    {
+                        *target_owner = seen.owner;
+                        *target_kind = seen.kind;
+                    }
+                    return Some(VisibleEvent::Complete(told));
                 }
                 Event::MarketBought { player, rivals, .. }
                     if teammates.contains(player) && !rivals.is_empty() =>

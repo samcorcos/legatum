@@ -1042,7 +1042,7 @@
     },
     {
      "k": "p",
-     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing, even out of your sight, until it overtakes and strikes the target. It stops if the path is blocked or the target dies. If the target enters a city, the horse stops beside the city and does not attack. A target that started out of reach is chased with normal moves only. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
+     "t": "**Harrying:** a horse (Horseman to Cavalry, including a charging Keshig) pursues a fleeing target past its normal moves. The target must be visible and reachable at turn start. The horse keeps chasing, even out of your sight, until it overtakes and strikes the target. It stops if the path is blocked. If the target disappears, your horse may continue toward its last position. If the target enters a city, the horse stops beside the city and does not attack. A target that started out of reach is chased with normal moves only. Ordinary travel and Keshig ranged shots never trigger Harrying. Armour from the Early Tank on does not have it."
     },
     {
      "k": "p",
