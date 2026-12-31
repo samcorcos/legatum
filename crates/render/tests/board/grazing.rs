@@ -2,7 +2,7 @@
 use super::*;
 
 /// Horses of every kind that grazes, side by side on level land as at the normal zoom, `density` pixels to a point.
-pub fn herd<'a>(
+fn herd<'a>(
     gpu: &'a Gpu,
     ids: &'a [u32],
     density: f32,
@@ -12,15 +12,15 @@ pub fn herd<'a>(
     let shore = ([400, 280], [248, 0, 0, 0].repeat(400 * 280));
     let mut board = small_board(gpu, &land.to_string(), shore);
     let kinds = [
-        "Horseman",
-        "Cataphract",
-        "Cuirassier",
-        "Knight",
-        "Cavalry",
-        "Keshig",
+        ("Horseman", "Rome"),
+        ("Cataphract", "Rome"),
+        ("Cuirassier", "Rome"),
+        ("Cavalry", "Rome"),
+        ("Cataphract", "Mongols"),
     ];
-    let units = (ids.iter().zip(kinds.iter().cycle()))
-        .map(|(id, kind)| serde_json::json!({"id": id, "kind": kind, "color": TEAL}));
+    let units = (ids.iter().zip(kinds.iter().cycle())).map(|(id, (kind, people))| {
+        serde_json::json!({"id": id, "kind": kind, "faction": people, "color": TEAL})
+    });
     let units: Vec<_> = units.collect();
     board
         .update_units(&serde_json::json!([0, units]).to_string())
@@ -54,14 +54,14 @@ fn a_standing_horse_grazes_unless_it_is_called() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    let ids = [1, 2, 3, 4, 5, 6];
+    let ids = [1, 2, 3, 4, 5];
     let [mut free, mut called] = [(); 2].map(|()| herd(&gpu, &ids, 1.));
     let changed = |a: &image::RgbaImage, b: &image::RgbaImage| {
         let off = a.pixels().zip(b.pixels());
         off.filter(|(a, b)| (0..3).any(|k| a[k].abs_diff(b[k]) > 24))
             .count()
     };
-    let moments = (1..12).map(|n| 3. * n as f32);
+    let moments = (1..16).map(|n| 3. * n as f32);
     let most = moments
         .map(|t| changed(&free(t, &[]), &called(t, &ids)))
         .max();

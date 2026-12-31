@@ -17,8 +17,8 @@ const HEAD: usize = 3;
 /// Poses below pose zero.
 const STEPS: u16 = 12;
 /// Seconds between one meal and the next, how long one lasts, and how long the head takes down and up.
-const ROUND: f32 = 34.;
-const MEAL: f32 = 11.;
+const ROUND: f32 = 45.;
+const MEAL: f32 = 9.;
 const DOWN: f32 = 2.8;
 const UP: f32 = 2.2;
 /// The first share of the way down only brings the horse and its rider from their standing clip to pose zero.
@@ -27,20 +27,16 @@ const SETTLES: f32 = 0.2;
 const CALLED: f32 = 0.9;
 const LEAVES: f32 = 0.3;
 
-/// Which way the neck lies and the face looks at the lowest, in degrees above level. The muzzle then hangs just over the stone.
-const LIES: f32 = -46.;
-const LOOKS: f32 = -100.;
+/// Which way the neck lies and the face looks at the lowest, in degrees above level. The muzzle reaches out past the stone to the
+/// grass: seen from above, a face that hangs straight down is lost under the neck.
+const LIES: f32 = -42.;
+const LOOKS: f32 = -62.;
 
-/// Every horse with a rider. Teams in harness don't graze.
+/// Teams in harness don't graze, nor does the Knight's horse, whose cloth would hide its lowered head.
 fn grazes(name: &str) -> bool {
     matches!(
         name,
-        "unit-horseman"
-            | "unit-cataphract"
-            | "unit-cuirassier"
-            | "unit-rider"
-            | "unit-cavalry"
-            | "unit-keshig"
+        "unit-horseman" | "unit-cataphract" | "unit-cuirassier" | "unit-cavalry" | "unit-keshig"
     )
 }
 
@@ -90,9 +86,6 @@ pub fn prepare(
     clips: &mut BTreeMap<String, Clip>,
     idle: &mut Option<Idle>,
 ) -> Option<u16> {
-    if std::env::var("GRAZE_OFF").is_ok_and(|v| v == "1") {
-        return None;
-    } // SCRATCH
     let Some(Idle::Own(own)) = idle.as_mut().filter(|_| grazes(name)) else {
         return None;
     };
@@ -241,14 +234,7 @@ mod tests {
     use super::super::{cast, pack};
     use super::*;
 
-    const HORSES: [&str; 6] = [
-        "horseman",
-        "cataphract",
-        "cuirassier",
-        "rider",
-        "cavalry",
-        "keshig",
-    ];
+    const HORSES: [&str; 5] = ["horseman", "cataphract", "cuirassier", "cavalry", "keshig"];
     const DT: f32 = 1. / 60.;
 
     struct Horse {
@@ -362,7 +348,7 @@ mod tests {
             n as f32 / 60_000.
         };
         for id in 0..20 {
-            assert!((0.2..0.3).contains(&share(id)), "{id}: {}", share(id));
+            assert!((0.1..0.2).contains(&share(id)), "{id}: {}", share(id));
         }
         // Of twenty side by side, seldom more than half at once.
         let many = |t: &i32| (0..20).filter(|id| low(*id, *t as f32) > 0.5).count() > 10;
