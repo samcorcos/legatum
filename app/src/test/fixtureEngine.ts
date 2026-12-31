@@ -2,7 +2,7 @@
 import { Game, initSync, explore_step, mission_trees } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
 import { FACTIONS, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, unitStatsFor } from '../data';
-import { tileIndex } from '../hex';
+import { hexAt, tileIndex } from '../hex';
 import { missionTree } from '../missions/catalog';
 import type { Faction, GameSetup, Hex, UnitKind, PlayerView, Order, TurnResult, OrderError, AttackMode, BattleForecast, CityAssaultForecast, AlongsideAttack, ProductionItem, CityYields, BuildingKind } from '../types';
 import type { MCity, MPlayer, MState, MUnit } from './fixtureState';
@@ -35,56 +35,80 @@ export function makeStandardSetup(seed: string, f1: Faction, f2: Faction, n1: st
   return setup;
 }
 
-/** Project an actual core save into the small editable fixture shape. */
+/** Reads a save. A whole number too large for JavaScript is kept as its digits; `coreFixture` writes them back. */
+export const parseSave = (save: string): Record<string, any> => JSON.parse(save, ((_: string, v: unknown, at?: { source: string }) =>
+  typeof v === 'number' && !Number.isSafeInteger(v) && at ? { fixture_u64: at.source } : v) as (key: string, value: unknown) => unknown);
+
+/** The core's bitset as one 0 or 1 a tile. An ally's sight fills an empire's memory of a tile without exploring it, so memory can't stand in for this. */
+const bits = ({ len, words }: { len: number; words: (number | { fixture_u64: string })[] }): number[] => {
+  const exact = words.map((w) => BigInt(typeof w === 'number' ? w : w.fixture_u64));
+  return Array.from({ length: len }, (_, i) => Number(exact[Math.floor(i / 64)] >> BigInt(i % 64) & 1n));
+};
+
+/** Project an actual core save into the small editable fixture shape. What the fixture doesn't name goes along
+ *  unchanged (each `...rest` below), so an edit never drops part of the game. Only the replay archive stays behind:
+ *  the core refuses one that no longer matches the edited game. */
 export function stateFromCore(save: string): MState {
-  const raw = JSON.parse(save) as Record<string, any>;
-  const width: number = raw.map.width, height: number = raw.map.height;
-  const tiles: any[] = raw.map.tiles;
-  const units: MUnit[] = Object.values(raw.units).map((u: any) => ({
-    ...u, moves: u.moves_left, fresh: false, path: u.path ?? [],
+  const { archive: _, map, players: rawPlayers, units: rawUnits, cities: rawCities, ...raw } = parseSave(save);
+  const width: number = map.width, height: number = map.height;
+  const tiles: any[] = map.tiles;
+  const units: MUnit[] = Object.values(rawUnits).map(({ moves_left, ...u }: any) => ({
+    ...u, moves: moves_left, fresh: false, path: u.path ?? [],
   }));
-  const cities: MCity[] = Object.values(raw.cities).map((c: any) => ({
-    ...c, food: c.food_stored, prod: c.production_stored, productionQueue: c.production_queue,
-    productionBanked: c.production_banked, productionQueueNotified: c.production_queue_notified,
-    lastPurchaseTurn: c.last_purchase_turn, lastAttackedTurn: c.last_attacked_turn,
-    grownTiles: c.grown_tiles, tilesClaimed: c.tiles_claimed, isCapital: c.is_capital, originalCapital: c.original_capital,
-    foundedTurn: c.founded_turn,
+  const cities: MCity[] = Object.values(rawCities).map(({ food_stored, production_stored, production_queue, production_banked, production_queue_notified,
+    last_purchase_turn, last_attacked_turn, grown_tiles, tiles_claimed, is_capital, original_capital, founded_turn, walls_level, ...rest }: any) => ({
+    ...rest, food: food_stored, prod: production_stored, productionQueue: production_queue,
+    productionBanked: production_banked, productionQueueNotified: production_queue_notified,
+    lastPurchaseTurn: last_purchase_turn, lastAttackedTurn: last_attacked_turn,
+    grownTiles: grown_tiles, tilesClaimed: tiles_claimed, isCapital: is_capital, originalCapital: original_capital,
+    foundedTurn: founded_turn, wallsLevel: walls_level,
   }));
-  const players: MPlayer[] = raw.players.map((p: any) => ({
-    id: p.id, name: p.name, faction: p.faction, team: p.team, isHuman: p.is_human,
-    alive: p.alive, gold: p.gold, science: p.science_stored, research: p.researching,
-    research_queue: p.research_queue ?? [], techs: p.techs, settlersTrained: p.settlers_trained,
-    militaryPurchases: p.military_purchases, factionGoalDone: p.faction_goal_done,
-    missions: p.missions,
-    hallCity: p.hall_city, diwanCity: p.diwan_city, coloniaCity: p.colonia_city,
-    tombWork: p.tomb_work, tombTurns: p.tomb_turns, tombCity: p.tomb_city, freeTechsPending: p.free_techs_pending,
-    freeTechsFrom: p.free_techs_from, veteransRetired: p.veterans_retired,
-    scienceHistory: p.science_history ?? [],
-    explored: p.tile_memory.map((t: unknown) => t ? 1 : 0),
-    aggressive: !p.is_human, start: cities.find((c) => c.owner === p.id && c.isCapital)?.pos ?? { q: 0, r: 0 },
+  const players: MPlayer[] = rawPlayers.map(({ tile_memory: _memory, explored, is_human, science_stored, researching, settlers_trained, military_purchases, faction_goal_done,
+    hall_city, diwan_city, colonia_city, tomb_work, tomb_turns, tomb_city, free_techs_pending, free_techs_from, cities_bought, veterans_retired, science_history, ...rest }: any) => ({
+    ...rest, isHuman: is_human, science: science_stored, research: researching,
+    research_queue: rest.research_queue ?? [], settlersTrained: settlers_trained,
+    militaryPurchases: military_purchases, factionGoalDone: faction_goal_done,
+    hallCity: hall_city, diwanCity: diwan_city, coloniaCity: colonia_city,
+    tombWork: tomb_work, tombTurns: tomb_turns, tombCity: tomb_city, freeTechsPending: free_techs_pending,
+    freeTechsFrom: free_techs_from, citiesBought: cities_bought, veteransRetired: veterans_retired,
+    scienceHistory: science_history ?? [],
+    explored: bits(explored),
+    aggressive: !is_human, start: cities.find((c) => c.owner === rest.id && c.isCapital)?.pos ?? { q: 0, r: 0 },
     citiesNamed: 0,
-    stock: p.stock,
   }));
   const knownOwner: Record<string, number[]> = {};
   const knownTerrain: Record<string, number[]> = {};
   const knownRuins: Record<string, number[]> = {};
   const knownImproved: Record<string, number[]> = {};
+  const knownCities: NonNullable<MState['knownCities']> = {};
+  const knownRest: NonNullable<MState['knownRest']> = {};
   for (const p of players) {
-    const memory = raw.players[p.id].tile_memory as any[];
+    const memory = rawPlayers[p.id].tile_memory as any[];
+    knownRest[p.team] = memory.map((t) => { if (!t) return null; const { owner: _o, ruin: _r, improved: _i, city: _c, ...rest } = t; return rest; });
+    knownCities[p.team] = Object.fromEntries(memory.flatMap((t, i) => {
+      if (!t?.city) return [];
+      const { walls, walls_level, is_capital, ...c } = t.city;
+      return [[c.id, { ...c, pos: hexAt(i, width), buildings: walls ? ['Walls'] : [], wallsLevel: walls_level, isCapital: is_capital }]];
+    }));
     knownOwner[p.team] = memory.map((t) => t?.owner ?? -1);
     knownTerrain[p.team] = memory.map((t) => t ? 1 : 0);
     knownRuins[p.team] = memory.map((t) => t?.ruin ? 1 : 0);
     knownImproved[p.team] = memory.map((t) => t?.improved ? 1 : 0);
   }
+  const { setup: _s, turn: _t, world_age: _w, save_version: _v, next_unit_id: _u, next_city_id: _n, wonders_discovered, diplomacy: _d, barbarians: _b,
+    winner: _x, finished: _f, vp_holds: _h, fought: _g, era_firsts: _e, ...rest } = raw;
+  const { width: _mw, height: _mh, tiles: _mt, road_hub: _mr, roaded: _md, ...mapRest } = map;
   return {
-    version: 2, setup: raw.setup, turn: raw.turn, world_age: raw.world_age, width, height,
+    version: 2, rest, mapRest, setup: raw.setup, turn: raw.turn, world_age: raw.world_age, width, height,
     terrain: tiles.map((t) => t.terrain), ruin: tiles.map((t) => t.ruin ? 1 : 0),
     wonder: tiles.map((t) => t.wonder ?? null), landmark: tiles.map((t) => t.landmark ?? null), resource: tiles.map((t) => t.resource ?? null),
     improved: tiles.map((t) => t.improved ? 1 : 0), road: tiles.map((t) => t.road ?? 0),
-    roadHub: raw.map.road_hub, roaded: raw.map.roaded,
+    roadHub: map.road_hub, roaded: map.roaded,
+    land: tiles.map(({ terrain: _t, ruin: _r, wonder: _w, landmark: _l, resource: _s, improved: _i, road: _d, owner: _o, city: _c, ...land }) => land),
+    wondersDiscovered: (wonders_discovered as Hex[] | undefined)?.map((h) => tileIndex(h, width, height)),
     owner: tiles.map((t) => t.owner ?? -1), tileCity: tiles.map((t) => t.city ?? -1),
     players, cities, units, nextUnitId: raw.next_unit_id, nextCityId: raw.next_city_id,
-    knownOwner, knownTerrain, knownRuins, knownImproved,
+    knownOwner, knownTerrain, knownRuins, knownImproved, knownCities, knownRest,
     diplomacy: raw.diplomacy, barbarians: raw.barbarians,
     winner: raw.winner, finished: raw.finished, vpHolds: raw.vp_holds, fought: raw.fought, eraFirsts: raw.era_firsts,
   };
@@ -100,6 +124,15 @@ export function newDiplomacy(teams: number[]): MState['diplomacy'] {
   const setup = makeStandardSetup('1', 'Athens', 'India', 'A', 'B');
   setup.players = teams.map((team, id) => ({ ...setup.players[id % setup.players.length], name: `P${id}`, team }));
   return createState(setup).diplomacy;
+}
+
+/** Makes the whole map one terrain for an invented scene, with nothing left of the world that was generated there: no rivers or improvements,
+ *  no memory of its cities, and no record of cities founded before (an empire's first city ever is its original capital). */
+export function blankMap(s: MState, terrain: MState['terrain'][number]): void {
+  s.terrain.fill(terrain);
+  s.land = []; s.improved?.fill(0);
+  s.knownRest = {}; s.knownImproved = {}; s.knownCities = {};
+  delete s.rest?.history;
 }
 
 export const idxOf = (s: MState, h: Hex): number => tileIndex(h, s.width, s.height);

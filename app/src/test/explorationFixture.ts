@@ -1,7 +1,7 @@
 // A narrow island: several turns of safe exploration, one ruin, then a finite frontier.
 import { RULES } from '../data';
 import { fromOffset } from '../hex';
-import { makeStandardSetup, createState, keepAliveCity, spawnUnit } from './fixtureEngine';
+import { makeStandardSetup, createState, keepAliveCity, spawnUnit, blankMap } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
 
@@ -13,7 +13,7 @@ export function explorationFixture({ keepAlive = true }: { keepAlive?: boolean }
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0 }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let col = 2; col <= 15; col++) s.terrain[4 * s.width + col] = 'Plains';
   s.terrain[0] = 'Plains';
   s.ruin[4 * s.width + 8] = 1;
