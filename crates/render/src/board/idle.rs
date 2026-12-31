@@ -225,6 +225,18 @@ mod tests {
         &b.poses[at..at + 12]
     }
 
+    // A hand and its weapon may have different orientations in pose zero.
+    // They keep their grip when they move together from there.
+    fn movement(b: &Bend, row: u16, bone: usize) -> glam::Mat4 {
+        let matrix = |r| {
+            let mut m = [0.; 16];
+            m[..12].copy_from_slice(pose(b, r, bone));
+            m[15] = 1.;
+            glam::Mat4::from_cols_array(&m).transpose()
+        };
+        matrix(row) * matrix(0).inverse()
+    }
+
     /// Where a corner is in a row.
     fn place(pack: &pack::Pack, row: u16, at: usize) -> glam::Vec3 {
         let b = pack.bend.as_ref().unwrap();
@@ -250,12 +262,13 @@ mod tests {
                 }
             }
             let [mut farthest, mut step] = [0_f32; 2];
-            for (at, corner) in pack.corners.iter().enumerate() {
+            for at in 0..pack.corners.len() {
+                let rest = place(&pack, 0, at);
                 let path: Vec<_> = rows.clone().map(|row| place(&pack, row, at)).collect();
                 for (now, next) in path.iter().zip(path.iter().cycle().skip(1)) {
-                    let off = now.distance(corner.position.into());
+                    let off = now.distance(rest);
                     // Hooves and feet stand on the stone, whose top is at 2.77. The Knight's horse trails its tail to 4.8.
-                    assert!(corner.position[2] > 4.5 || off < 1e-3, "{piece}: {off}");
+                    assert!(rest.z > 4.5 || off < 1e-3, "{piece}: {off}");
                     farthest = farthest.max(off);
                     step = step.max(now.distance(*next));
                 }
@@ -318,16 +331,19 @@ mod tests {
                     assert_eq!(pose(row, foot), pose(0, foot), "{piece} row {row}");
                 }
                 for &[hand, thing] in held {
-                    assert_eq!(pose(row, hand), pose(row, thing), "{piece} row {row}");
+                    assert!(
+                        movement(b, row, hand).abs_diff_eq(movement(b, row, thing), 1e-4),
+                        "{piece} row {row} hand {hand} bone {thing}"
+                    );
                 }
-                for (at, corner) in pack.corners.iter().enumerate() {
-                    let off = place(&pack, row, at).distance(corner.position.into());
+                for at in 0..pack.corners.len() {
+                    let rest = place(&pack, 0, at);
+                    let off = place(&pack, row, at).distance(rest);
                     farthest = farthest.max(off);
                     // The stone's top is at 2.77. The foot's bone never moves, and every sole now hangs on it alone, so
                     // they give next to nothing. The bound leaves room for a sole that hangs partly on the shin: 0.28
                     // is under 0.7 pixels at the closest zoom, 2.4.
-                    let sole =
-                        feet.contains(&b.holds[at].bones[0].into()) && corner.position[2] < 3.6;
+                    let sole = feet.contains(&b.holds[at].bones[0].into()) && rest.z < 3.6;
                     assert!(!sole || off < 0.28, "{piece} row {row}: {off}");
                     assert!(b.holds[at].bones[0] != 0 || off < 1e-3);
                 }

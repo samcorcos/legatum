@@ -2423,6 +2423,18 @@ dialog.settings-modal {
   flex: 1;
   min-width: 0;
 }
+/* Drawn, not the ⓘ character: some systems have no font for it and show an empty box. */
+.info-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1.4em;
+  height: 1.4em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font: 700 0.7em/1 var(--sans);
+  text-transform: none;
+  vertical-align: 0.05em;
+}
 .tip-info {
   flex: 0 0 26px;
   display: grid;
@@ -4248,12 +4260,6 @@ dialog.gameover::backdrop {
 .cp-now-stop { display: inline-grid; place-items: center; width: 24px; height: 24px; min-width: 24px; padding: 0; margin-left: auto; border: 1px solid var(--rule-2); background: var(--panel-2); color: var(--bad); cursor: pointer; }
 .cp-now-stop:disabled { opacity: .35; cursor: default; }
 @media (hover: hover) { .cp-now-stop:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--accent); background: var(--field); } }
-/* On a build card the order badge is pinned to the card's corner, outside the flow, so queueing never reflows the card. */
-.production-choice .prod { position: relative; }
-/* It sits in the icon column, under the icon (18px wide, then the 5px gap): sized to fit it, so it never
-   reaches the effect, cost or upkeep lines that start in the next column ("×2" over "No upkeep"). */
-.production-choice .prod .queue-badge { position: absolute; left: 5px; bottom: 5px; min-width: 18px; height: 18px; padding: 0 2px; font-size: 10px; line-height: 1; }
-.production-choice .prod .queue-badge.queue-count { padding: 0 3px; }
 .left-dock:has(.city-panel) { display: flex; flex-direction: column; }
 .left-dock > .city-panel { min-height: 0; }
 .city-panel .cp-head { padding: 6px 12px 4px; }
@@ -4318,7 +4324,6 @@ dialog.gameover::backdrop {
 /* A unit's class under its name (Melee line, Ranged, Mounted): a tracked label, so the list reads by role. */
 .class-label { display: inline-block; margin-top: 1px; font: 600 var(--label-size)/1.3 var(--sans); letter-spacing: var(--label-track); text-transform: uppercase; color: var(--label-color); white-space: nowrap; }
 .production-choice .prod-name .prod-where { display: block; font: 400 11px/1.3 var(--sans); color: var(--ink-2); white-space: nowrap; }
-/* A placement card's instruction and terrain-improvement location/count wrap in narrow panels (1000x600), never colliding with Build ->. */
 .production-choice .prod-name .prod-where.place-where,
 .production-choice[data-terrain-place] .prod-name .prod-where { white-space: normal; }
 .cp-sub-note { font-weight: 400; text-transform: none; letter-spacing: 0; color: var(--ink-3, var(--muted)); }
@@ -4333,7 +4338,6 @@ dialog.gameover::backdrop {
 }
 .cp-buyline .cp-automation-inline { gap: 3px; font-size: 11px; }
 .purchase-status button { border: 0; background: none; color: var(--accent); text-decoration: underline; cursor: pointer; }
-.production-choice { display: grid; grid-template-columns: minmax(0, 1fr) 92px; background: var(--field); }
 .building-line { display: grid; gap: 2px; }
 .upgrade-nest { margin: 0 0 2px 10px; padding-left: 8px; border-left: 1px solid var(--rule-2); }
 .upgrade-line { display: flex; min-height: 28px; align-items: center; gap: 7px; color: var(--ink-2); font: 500 11px/1.25 var(--sans); }
@@ -4344,48 +4348,13 @@ dialog.gameover::backdrop {
 .upgrade-queue { flex: none; min-height: 26px; padding: 2px 6px; border: 1px solid var(--rule-2); background: var(--field); color: var(--accent); font: 600 10px/1.1 var(--sans); cursor: pointer; }
 .upgrade-reason { color: var(--ink-2); font: 500 11px/1.3 var(--sans); }
 .upgrade-queue[aria-disabled="true"], .upgrade-queue:disabled { cursor: not-allowed; color: var(--muted); border-style: dashed; background: transparent; opacity: .6; }
-.unit-better { margin: 0 0 2px 10px; padding: 4px 0 4px 8px; border-left: 1px solid var(--rule-2); }
 .upgrade-children { margin-left: 9px; padding-left: 7px; border-left: 1px solid var(--rule); }
 .upgrade-queue:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
-.production-choice > .tip-trigger { min-width: 0; }
-.production-choice .prod { min-height: 56px; height: 100%; padding: 5px 6px; gap: 2px 5px; border: 1px solid var(--rule-2); grid-template-columns: 18px minmax(0, 1fr) auto; }
-.prod-icons { position: relative; display: block; width: 20px; height: 20px; }
-/* A painted miniature is 30 px wide: the slot and its grid column match, so a wide figure (Bombard, Bomber) never runs into the name. */
-.prod-icons:has(> .item-art) { width: 30px; }
-/* A card whose miniature sits straight in the button (an unavailable building) gets the same three columns: the generic 4-column
-   template's empty arrow column would take 17 px from the name ("Walls of Constantinople" spilled at 1000x600). */
-.production-choice .prod:is(:has(> .prod-icons > .item-art), :has(> .item-art)) { grid-template-columns: 30px minmax(0, 1fr) auto; column-gap: 6px; }
-/* The ⓘ beside a card with a rich tooltip costs 26 px + 4 of a 300 px card; at 1000x600 a long word ("Roadworks") must still fit its name column whole. */
-.production-choice > .tip-trigger:has(> .tip-info) { gap: 2px; }
-.production-choice > .tip-trigger > .tip-info { flex-basis: 24px; }
 .cp-great-works .prod-list { padding-inline: 0; }
-.prod-icons > .resource-art-icon { position: absolute; right: -6px; bottom: -3px; width: 14px; height: 14px; border-radius: 50%; background: var(--field); }
-.production-choice .prod-go { grid-column: 3; grid-row: 1; font: 600 12px var(--sans); text-align: right; white-space: nowrap; }
-.production-choice .prod-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: normal; word-break: normal; font-size: 12px; }
-.production-choice .production-more .prod-effect { display: inline; font: normal 500 11px/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: break-word; text-wrap: pretty; }
-.production-choice .production-blocker { grid-column: 1 / -1; padding: 5px 8px; border-inline: 1px solid var(--rule-2); font: 600 11px/1.3 var(--sans); white-space: normal; overflow-wrap: anywhere; color: var(--ink-2); }
 .production-choice .production-blocker.prod-blocked { color: var(--bad); }
-.production-choice .production-blocker.prod-unavailable { padding: 3px 8px 1px; }
 .prod-faction-rule { margin: 4px 8px 6px; color: var(--muted); font: 500 11px/1.3 var(--sans); }
 .production-choice .production-blocker .ui-mark { margin-right: 4px; vertical-align: -1px; }
-.production-choice .production-more { grid-column: 1 / -1; border-inline: 1px solid var(--rule-2); border-bottom: 1px solid var(--rule-2); min-width: 0; }
-/* More floats right on the first line and the yield wraps around it (user, 2026-10-28: no line for one short token); a long yield wraps whole, never an ellipsis. */
-.production-choice .production-more > summary { display: flow-root; list-style: none; cursor: pointer; min-height: 24px; padding: 3px 8px; font: 500 11px/18px var(--sans); }
-.production-choice .production-more > summary::-webkit-details-marker { display: none; }
-.production-choice .production-more .more-toggle { float: right; margin-left: 8px; white-space: nowrap; color: var(--accent); font: 600 11px/18px var(--sans); text-decoration: underline; text-underline-offset: 2px; }
-.production-choice .production-more .more-toggle::before { content: '▸ '; display: inline-block; white-space: pre; text-decoration: none; }
-.production-choice .production-more[open] .more-toggle::before { content: '▾ '; }
-.production-choice .production-more > summary:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
-.production-choice .production-more .more-open { display: none; }
-.production-choice .production-more[open] .more-open { display: inline; }
-.production-choice .production-more[open] .more-closed { display: none; }
-.production-choice .production-more-text { padding: 0 8px 8px; color: var(--ink-2); font: 500 12px/1.4 var(--sans); white-space: normal; overflow-wrap: anywhere; }
-.production-choice.project-choice > .tip-trigger,
-.production-choice.no-secondary > .tip-trigger { grid-column: 1 / -1; }
-.production-choice .prod-cost { grid-column: 2; grid-row: 2; text-align: left; font-size: 10px; white-space: normal; }
-.production-choice .prod-turns { grid-column: 3; grid-row: 2; font-size: 10px; }
 /* G53: every build card shows its ongoing cost. A cost is loud (red); free or none stays quiet. */
-.production-choice .prod-upkeep { grid-column: 2 / 4; grid-row: 4; font-size: 10px; white-space: normal; }
 .prod-upkeep { text-wrap: pretty; }
 /* Raze: the idle row is the text and its button side by side; the confirm replaces it in place and lists what burns. */
 .cp-raze .raze-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
@@ -4402,7 +4371,6 @@ dialog.gameover::backdrop {
 @media (hover: hover) { .btn.danger.confirm:hover:not(:disabled) { background: var(--bad); filter: brightness(1.12); } }
 /* A wonder card is a normal build card. Its tile and what the tile gives up are short lines under the name and wrap in the narrow dock. */
 .production-choice.wonder-site .prod-name .prod-where { white-space: normal; overflow-wrap: anywhere; }
-.production-choice .production-blocker.prod-buy-why { padding: 3px 8px 1px; font-weight: 500; }
 .cp-great-works .hint { cursor: help; text-wrap: balance; }
 /* A faction piece's difference from the standard item it replaces: only the changes, green when better, the cost colour when worse. */
 .prod-vs { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-top: 2px; font: 600 12px/1.3 var(--sans); }
@@ -4416,10 +4384,6 @@ dialog.gameover::backdrop {
 .prod-upkeep.free, .prod-upkeep.none { color: var(--muted); }
 /* The empire's Gold/turn once this unit exists, when that is negative: red (--accent, as paid upkeep, for contrast) even where the unit's own upkeep is free. */
 .prod-upkeep-after { color: var(--accent); font-weight: 600; }
-.production-secondary { display: flex; flex-direction: column; justify-content: center; align-items: stretch; border: 1px solid var(--rule-2); border-left: 0; }
-.production-secondary button { border: 0; background: none; box-shadow: none; padding: 3px; min-height: 28px; height: auto; width: 100%; font-size: 11px; color: var(--accent); cursor: pointer; }
-.production-secondary .btn-buy { justify-content: center; text-decoration: underline; text-underline-offset: 3px; }
-.production-secondary button:disabled { cursor: default; color: var(--muted); text-decoration: none; }
 /* The Queue button confirms in place, same size as before and after: nothing under the pointer moves. */
 .production-secondary .queue-add { white-space: nowrap; }
 /* Queue all may name what it counts ("Queue Walls + 5 upgrades"), so it wraps inside the column. */
@@ -4429,21 +4393,16 @@ dialog.gameover::backdrop {
 .production-secondary :is(.queue-add, .queue-all).queued { color: var(--good); font-weight: 600; text-decoration: none; }
 .production-secondary :is(.queue-add, .queue-all).queued .icon { vertical-align: -1px; }
 .production-secondary .tip-trigger { display: block; }
-.production-refusal { grid-column: 1 / -1; padding: 3px 6px 5px; border-top: 1px solid var(--rule-2); color: var(--ink-2); font: 500 11px/1.25 var(--sans); }
 @media (min-width: 700px) and (max-height: 800px) {
   .city-panel .production-choose-block:has(> .cp-queue-hint) { row-gap: 1px; }
   .city-panel .cp-buyline { margin-block: 1px; }
   .city-panel .prod-list { gap: 3px; }
-  .city-panel .production-choice .prod { min-height: 50px; padding-block: 3px; row-gap: 1px; }
-  .city-panel .production-secondary button { min-height: 24px; }
 }
 @media (hover: hover) {
   .production-secondary button:hover:not(:disabled) {
     background: var(--panel-2);
   }
 }
-.unit-line summary { cursor: pointer; padding: 8px 10px; border: 1px solid var(--rule-2); color: var(--accent); background: var(--field); }
-.unit-line .production-choice { margin-left: 10px; }
 /* Per-item banking: a card shows its own progress; switching says what is kept (pillar 5). */
 .prod-progress { font-weight: 600; color: var(--ink); }
 .production-switch { margin-top: 6px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
@@ -4457,23 +4416,18 @@ dialog.gameover::backdrop {
 .queue-badge.queue-count { border-radius: 10px; padding: 0 5px; }
 /* Why the card just clicked can't be built. */
 .production-notice { grid-column: 1 / -1; padding: 4px 8px; border: 1px solid var(--rule-2); border-top: 0; font: 600 12px/1.35 var(--sans); }
-/* The refusal notice takes the grey reason's place, between the price row and the yield line: side borders only. */
-.production-choice > .production-notice { padding: 3px 8px 1px; border-width: 0 1px; font: 600 11px/1.3 var(--sans); }
 .production-notice.bad { color: var(--bad); }
 /* Greyed-out items (Civ 6): visibly unavailable before hover, with the reason on the card. */
 .production-choice.unavailable { background: transparent; }
 :root .production-choice.unavailable .prod,
 :root .prod-list.choosing .production-choice.unavailable .prod { cursor: not-allowed; border-style: dashed; border-color: var(--rule-2); background: transparent; box-shadow: none; animation: none; transform: none; }
 .production-choice.unavailable :is(.prod-name, .prod-cost, .prod-progress) { color: var(--muted); }
-.production-choice:is(.unavailable, .supply-blocked) .production-more .prod-effect { color: var(--muted); }
 .production-choice.unavailable .icon { opacity: 0.45; filter: grayscale(1); }
 /* Short of Iron or Coal (core `resource_blocker`): greyed out like an unavailable item, but it can still be queued behind other work. */
 :root .production-choice.supply-blocked .prod { border-style: dashed; border-color: var(--rule-2); background: transparent; box-shadow: none; }
 .production-choice.supply-blocked :is(.prod-name, .prod-cost, .prod-progress, .prod-turns) { color: var(--muted); }
 .production-choice.supply-blocked .prod-icons .icon, .production-choice.supply-blocked .prod-icons img { opacity: 0.5; filter: grayscale(1); }
 .production-choice.supply-blocked .prod-go { font-style: italic; font-weight: 400; color: var(--muted); }
-.production-choice.unavailable .prod-go { font-style: italic; font-weight: 400; color: var(--muted); white-space: normal; max-width: 64px; line-height: 1.15; }
-.production-choice.unavailable .production-secondary { border-style: dashed; border-left: 0; }
 .production-choice.unavailable .production-secondary button { cursor: not-allowed; color: var(--muted); text-decoration: none; }
 @media (hover: hover) {
   .production-choice.unavailable .prod:hover:not(:disabled),

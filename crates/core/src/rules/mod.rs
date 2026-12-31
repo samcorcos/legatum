@@ -16,6 +16,8 @@ use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub mod actions;
+#[cfg(test)]
+mod after_combat_tests;
 pub mod air;
 #[cfg(test)]
 mod air_promotion_tests;
@@ -135,9 +137,11 @@ pub(crate) struct PreCityUnitProjection {
     pub(crate) diplomacy_errors: Vec<OrderError>,
     pub(crate) ranged_state: Option<GameState>,
     pub(crate) after_units: Option<GameState>,
+    /// Units on the map validly ordered to disband: they leave after combat.
+    pub(crate) disbanding: Vec<UnitId>,
 }
 
-/// Validate unit-phase orders and project the pre-city `GameState` (after valid unit disbands,
+/// Validate unit-phase orders and project the pre-city `GameState` (after valid aircraft disbands,
 /// upgrades, and Siege purchases update treasury, unit roster, and strategic supply).
 /// Shared by [`validate_orders`] and [`cities::projected_raze_lost_aircraft`]. `state` is `given`
 /// carrying what the player's deals deliver (`deal_start`); proposals are checked against `given`,
@@ -223,6 +227,7 @@ pub(crate) fn project_unit_orders_before_cities(
     // `resolve_units` (including resources freed by earlier upgrades or removed Siege) so later
     // upgrades, purchases, and city builds see the exact resulting gold, supply, and unit forms.
     let mut projected: Option<GameState> = None;
+    let mut disbanding = Vec::new();
     for (index, order) in orders.iter().enumerate() {
         if units::order_unit(order).is_none() {
             if let Some(plane) = air::mission_plane(order)
@@ -248,8 +253,10 @@ pub(crate) fn project_unit_orders_before_cities(
             &mut vision,
             &mut views,
         );
-        if let Err(message) = result {
-            errors.push(OrderError { index, message });
+        match (result, order) {
+            (Err(message), _) => errors.push(OrderError { index, message }),
+            (Ok(()), Order::DisbandUnit { unit }) => disbanding.push(*unit),
+            _ => {}
         }
     }
     let after_units = projected;
@@ -258,6 +265,7 @@ pub(crate) fn project_unit_orders_before_cities(
         diplomacy_errors,
         ranged_state,
         after_units,
+        disbanding,
     }
 }
 
@@ -286,6 +294,7 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         diplomacy_errors,
         ranged_state,
         after_units,
+        ..
     } = project_unit_orders_before_cities(given, state, player, orders);
     // The city check also projects the state after the valid unit and city orders, which aircraft
     // upgrades (paid later, in the ranged phase) spend from.
@@ -471,8 +480,6 @@ pub fn resolve_turn(
     // Reserve Gold for city purchases before gifts and upkeep so a validated purchase forecast
     // holds even under negative net income; transfer and seller payout settle after diplomacy.
     let reserved_city_buys = crate::buy_city::reserve_orders(state, &mut s, &orders, &mut events);
-    // Gifts between teammates move after every purchase, so a teammate spends them next turn.
-    gifts::apply_gifts(&mut s, &orders, &mut events);
     // 2. Ranged attacks.
     let held = air::resolve_ranged_phase_with_evacuations(
         &mut s,
@@ -534,6 +541,9 @@ pub fn resolve_turn(
         }
     }
     units::check_elimination(&mut s, &mut events);
+    // What a player gives up leaves only after combat, so it cannot be used to dodge a loss.
+    units::leave_disbanded(&mut s, &plan.disband, &mut events);
+    gifts::apply_gifts(&mut s, &orders, &mut events);
     units::heal_and_fortify(&mut s);
     if s.setup.rule_experiments.campaigns {
         for p in &mut s.players {
@@ -764,6 +774,7 @@ fn tactical_phases(
     if !plan.found.is_empty() {
         let _ = units::found_city_candidates(s, &plan.found, events);
     }
+    units::leave_disbanded(s, &plan.disband, events);
     units::heal_and_fortify(s);
     units::wake_healed(s, events);
     units::finish_automation(s, &plan);
@@ -1063,6 +1074,7 @@ pub(crate) mod test_support {
         );
         occupation::return_unrelieved(&mut s, &mut events);
         let _ = units::found_city_candidates(&s, &plan.found, &mut events);
+        units::leave_disbanded(&mut s, &plan.disband, &mut events);
         units::heal_and_fortify(&mut s);
         units::wake_healed(&mut s, &mut events);
         units::finish_automation(&mut s, &plan);
