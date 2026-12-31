@@ -708,6 +708,34 @@ fn it_ends_only_when_that_empire_can_never_pay() {
     assert_eq!(fallen, Some((P1, Retarget::Fallen)));
 }
 
+/// An explored city shows its colour on the map, but a mission says nothing of an empire not yet met
+/// (#4553): it names no city of it and asks it for nothing.
+#[test]
+fn an_empire_never_met_is_neither_named_nor_asked() {
+    let mut f = arena();
+    set_war(&mut f.s, P1, None);
+    let town = f.town;
+    let named = |s: &GameState| {
+        let deed = Deed::Take {
+            aim: Aim::Nearest,
+            cities: 1,
+            terms: Terms::Return,
+        };
+        hand_made(s, town, &[deed]).0.targets.len()
+    };
+    assert_eq!(quote(&f.s, Want::Gold).unwrap().demand.payer, P1);
+    assert_eq!(named(&f.s), 2);
+    let teams = (f.s.team_of(P0), f.s.team_of(P1));
+    let contacts = f.s.diplomacy.as_mut().unwrap().contacts.as_mut().unwrap();
+    contacts.remove(&(teams.0.min(teams.1), teams.0.max(teams.1)));
+    let refused = quote(&f.s, Want::Gold).unwrap_err();
+    assert_eq!(
+        refused,
+        "Needs a rival city you have found. Explore to find one"
+    );
+    assert_eq!(named(&f.s), 0);
+}
+
 /// Whoever takes Constantinople ends Byzantium, so its capital is no city to give back for a payment.
 #[test]
 fn byzantium_pays_for_a_town_but_never_for_its_capital() {

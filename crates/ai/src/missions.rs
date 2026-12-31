@@ -1,6 +1,7 @@
 //! Mission decisions use only the engine's public slots, progress and city quotes.
 use crate::investment::{Commission, commissioned_plan};
 use crate::scripted::Planner;
+use legatum_core::experiments::FactionRule;
 use legatum_core::missions::{
     self, Deed, DeedProgress, DemandView, HOME_RANGE, MissionView, Place, Site, Slot, Status,
     TargetView, Terms,
@@ -8,7 +9,7 @@ use legatum_core::missions::{
 use legatum_core::roads;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    BuildingKind as B, CityId, FactionRule, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
+    BuildingKind as B, CityId, Faction, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
     ProductionItem as Item, Terrain, UnitKind, data,
 };
 use std::collections::{BTreeMap, BTreeSet};

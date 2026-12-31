@@ -401,6 +401,7 @@ fn a_city_sacked_as_it_is_named_does_not_count() {
             camp: None,
             ordered: false,
             occupied: false,
+            legal: None,
         };
         tend(&f.s, &mut r, &m, &[sacked]);
         assert_eq!(r.targets.iter().any(|t| t.done), done);
@@ -717,7 +718,6 @@ fn the_fall_of_constantinople_settles_the_cities_a_mission_names() {
     let news = tend(&next, &mut r, &m, &events);
     assert_eq!(names(&r), [f.far]);
     assert!(r.targets[0].done);
-    let gone: Vec<_> = news.into_iter().filter_map(|n| n.old).collect();
-    assert_eq!(gone.len(), 1);
-    assert_eq!(gone[0].1, targets::Retarget::Gone);
+    assert_eq!(news.len(), 1);
+    assert_eq!(news[0].1, Retarget::Gone);
 }
