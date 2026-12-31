@@ -281,6 +281,38 @@ fn an_empty_queue_hands_the_city_back() {
 }
 
 #[test]
+fn the_governor_skips_a_factory_when_the_player_keeps_the_steel() {
+    use crate::industry::SupplyKind::Steel;
+    let (mut s, _, rest) = empire(&[(5, 9)]);
+    s.setup.rule_experiments.industry = true;
+    let id = rest[0];
+    s.player_mut(ME).techs.extend(TechId::ALL);
+    s.player_mut(ME).stock.insert(Steel, 50);
+    let city = s.cities.get_mut(&id).unwrap();
+    city.population = 10;
+    economy::install_building(city, BuildingKind::Forge);
+    let factory = ProductionItem::Building {
+        building: BuildingKind::Factory,
+    };
+    assert!(governor::can_start(&s, &s.cities[&id], factory));
+    let (next, _) = play(
+        &s,
+        vec![Order::SetReserve {
+            kind: Steel,
+            keep: 100,
+        }],
+    );
+    let city = &next.cities[&id];
+    assert!(!governor::can_start(&next, city, factory));
+    assert_ne!(
+        city.governor_pick.expect("another build or project"),
+        factory
+    );
+    assert_eq!(city.producing, city.governor_pick);
+    assert_eq!(next.player(ME).stock[&Steel], 50);
+}
+
+#[test]
 fn the_governor_never_picks_what_is_the_players_to_order() {
     let (mut s, _, rest) = empire(&[(5, 9)]);
     for t in TechId::ALL {
