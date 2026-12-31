@@ -1067,6 +1067,17 @@ fn finish_pursuits(
             }
             continue;
         }
+        // A distant horse that left sight may have died unseen. End the order the same
+        // way in either case. visible_events drops this line if the team saw it fall.
+        if out_of_sight
+            && p.outrider.contains(&id)
+            && fought.is_none()
+            && !p.fought_escort.contains(&id)
+        {
+            end_pursuit(state, id);
+            report(events, PursuitOutcome::LostSight, None);
+            continue;
+        }
         let Some((_, _, target_pos)) = target_now.filter(|t| !state.same_team(owner, t.0)) else {
             // A missing report would tell the player the target died out of sight.
             // visible_events uses its last known identity and drops the line for a visible death.

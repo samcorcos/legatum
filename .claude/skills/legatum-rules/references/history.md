@@ -3,6 +3,8 @@
 Part of the Legatum rules reference (index: `index.md`). Answers: How did save compatibility and the rules version evolve? (version log, old compatibility notes)
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Outrider (2026-12-31, #4687).** An unseen death after a horse escapes no longer sets the attacker’s saved `needs_orders` flag. The save format is unchanged. See `units.md`.
+
 **Road crossings (2026-12-30, #4376).** The resolver counts road and Railways moves when deciding whether to cross a friendly unit or take a detour. The save format is unchanged. See `movement.md`.
 
 ## Save compatibility
