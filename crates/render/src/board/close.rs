@@ -734,6 +734,7 @@ mod tests {
             board.prepare(d, q);
             install(&mut board, d, q, PACKS[1]);
             board.prepare(d, q);
+            assert!(!board.models.has_grown());
             let frames = to_the_end(&mut board);
             (board, frames)
         });

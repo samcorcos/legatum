@@ -749,14 +749,7 @@ impl Models {
             (loaded.pack.corners, loaded.pack.indices) = Default::default();
             loaded.pack.from = vec![];
         }
-        let grows = loaded.from.is_some();
         self.put(name, loaded);
-        if grows {
-            // Now, and not in the first frame in which it grows.
-            for sun in [false, true] {
-                self.ensure_pipe(d, GROWING, sun);
-            }
-        }
         Ok(())
     }
 
