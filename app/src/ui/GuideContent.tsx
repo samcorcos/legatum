@@ -2,7 +2,8 @@ import type { Faction } from '../types';
 import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
-import { WonderHistory } from './WonderHistory';
+import { HistoryArticle, WonderHistory } from './WonderHistory';
+import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
 import { ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy } from '../data';
@@ -12,7 +13,7 @@ import { comparedItems, comparisonSentence, pieceComparison } from '../pieceComp
 import type { Resource } from '../types';
 import { buildingIndustryCosts, isIndustryMode, MACHINES_PER_FACTORY, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, STEEL_PER_FORGE, unitIndustryCosts } from '../industry';
 import { MOST_A_TURN } from '../market';
-import { RESOURCE_INFO, RESOURCES, STRATEGIC_SITE_VALUE, SUPPLY_PER_MINE, isStrategic, upgradeCosts } from '../resources';
+import { MATERIALS, RESOURCE_INFO, RESOURCES, STRATEGIC_SITE_VALUE, SUPPLY_PER_MINE, isStrategic, upgradeCosts } from '../resources';
 import { SMALL_COST, costText } from '../stockpile';
 import { FactionSeal } from '../brand/ornaments';
 import { useGame } from '../store';
@@ -115,6 +116,8 @@ export function GuideContent({ section }: { section: GuideSection }) {
     const view = s.views?.[s.seat];
     return view ? isIndustryMode(view) : true;
   });
+  const faction = useGame((s) => { const view = s.views?.[s.seat]; return view?.players?.find((p) => p.id === view.me)?.faction; });
+  const known = useGame((s) => s.views?.[s.seat]?.research?.known);
   const alliance = allianceTerms();
   // A touch screen reads Tap, and a key in brackets after an action is left out (it has no keyboard).
   const touch = useCoarsePointer();
@@ -510,6 +513,12 @@ export function GuideContent({ section }: { section: GuideSection }) {
           </section>;
         })}
       </div>
+    </>;
+    case 'history': return <>
+      <p>What the resources and goods in the game were in real history, and what each one does here.</p>
+      {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
+        <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
+      </HistoryArticle>)}
     </>;
     case 'controls': return <>
       <dl className="guide-definitions guide-controls">
