@@ -124,6 +124,9 @@ pub struct Closeup {
 
 /// This far inside its own hex a place asks no more for the roads of the next one.
 const SHORT: f32 = 12.;
+/// How many towns out of view stay laid out, for a player who looks back and forth. The Walls of each take up to 1.4 MB of graphics
+/// memory, so all the towns that were ever near would add up to more than the pack.
+const AWAY: usize = 8;
 /// How many places a step tries for what fills a town's gaps. The largest town has thirty thousand.
 const TRIES: usize = 2000;
 
@@ -227,6 +230,13 @@ impl Board {
             }
             own.seen = seen;
         }
+        // One behind its dust waits for that. Of the others the longest away go first.
+        let mut away: Vec<_> = (self.closeups.iter())
+            .filter(|(tile, own)| changed(**tile) && !own.seen && !back.contains(tile))
+            .map(|(&tile, own)| (own.clock, tile))
+            .collect();
+        away.sort_by(|a, b| b.0.total_cmp(&a.0));
+        back.extend(away.iter().skip(AWAY).map(|own| own.1));
         for tile in back {
             self.closeups.remove(&tile);
             self.models.raze(d, &built_ring(tile));
@@ -775,6 +785,78 @@ mod tests {
         board.close_units(d, &view, 2., &view.sees());
         board.close_up(d);
         board.warm_close(d, q);
+    }
+
+    /// A long pan past many walled towns: those in view stay, of the others only the last few, and one that went comes again the same.
+    #[test]
+    fn towns_long_out_of_view_give_their_walls_back() {
+        let Some((d, q)) = &graphics() else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let towns: Vec<_> = (0..12).map(|k| (98 + 4 * k, 2)).collect();
+        for spread in [true, false] {
+            let mut board = grass(d, q, None, &towns);
+            board.spread = spread;
+            install(&mut board, d, q, PACKS[0]);
+            // Each time a town comes near, it grows out of its lighter copy, and no frame does much for it.
+            let look = |board: &mut Board, tile: usize| {
+                let aim = geom::center(tile as i32 % 48, tile as i32 / 48);
+                board.set_view(aim, 4.8, 50., 0., [1440., 900.]).unwrap();
+                board.prepare(d, q);
+                let up = |board: &Board| Some(board.closeups.get(&(tile as u32))?.caught_up());
+                let mut was = up(board).unwrap_or(0.);
+                for frames in 0.. {
+                    assert!(frames < 299, "it never comes");
+                    board.drawn += 1. / 60.;
+                    frame(board, d, q);
+                    let did = board.close_work;
+                    let each = [did.tries, did.towns, did.corners, did.sent].map(|v| v > 0);
+                    let steps = each.iter().filter(|v| **v).count();
+                    assert!(!spread || steps < 2 && did.tries <= TRIES, "{did:?}");
+                    let now = up(board);
+                    assert!(
+                        (0. ..0.05).contains(&(now.unwrap_or(was) - was)),
+                        "{was} {now:?}"
+                    );
+                    was = now.unwrap_or(was);
+                    if board.packs_close() == [PACKS[1]] {
+                        install(board, d, q, PACKS[1]);
+                    } else if !board.more_to_come && was == 1. {
+                        break;
+                    }
+                }
+            };
+            let walls = |board: &Board, tile: usize| {
+                let own = board.models.find(&built_ring(tile as u32));
+                own.map_or(0, |own| own.1.bytes())
+            };
+            let all = |board: &Board, tile: usize| -> Vec<(String, [f32; 3], f32, [u8; 3])> {
+                let pieces = board.closeups[&(tile as u32)].pieces.iter();
+                (pieces.map(|p| (p.model.clone(), p.at, p.turn, p.tint))).collect()
+            };
+            look(&mut board, towns[0].0);
+            let (first, one) = (all(&board, towns[0].0), walls(&board, towns[0].0));
+            assert!((1 << 20..1_400_000).contains(&one), "{one} bytes");
+            for (k, (tile, _)) in towns.iter().enumerate() {
+                look(&mut board, *tile);
+                let seen = board.closeups.values().filter(|own| own.seen).count();
+                assert!(board.closeups[&(*tile as u32)].seen);
+                assert!(board.closeups.len() <= seen + AWAY);
+                let held: u64 = towns.iter().map(|t| walls(&board, t.0)).sum();
+                assert!(
+                    held <= (seen + AWAY) as u64 * 1_400_000 + 9999,
+                    "{held} bytes"
+                );
+                // The one just left is still there.
+                assert!(k == 0 || board.closeups.contains_key(&(towns[k - 1].0 as u32)));
+            }
+            assert!(!board.closeups.contains_key(&(towns[0].0 as u32)));
+            assert!(walls(&board, towns[0].0) < 999);
+            // Back again, it comes as it did the first time.
+            look(&mut board, towns[0].0);
+            assert_eq!(all(&board, towns[0].0), first);
+            assert_eq!(walls(&board, towns[0].0), one);
+        }
     }
 
     /// Several towns that come near at once, with their pack or later, never fill one frame. What a frame does for them is counted.

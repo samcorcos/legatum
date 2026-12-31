@@ -65,3 +65,6 @@
   One skipped picture is already 33 ms: master had 6 of them in 10 s of zooming. And master's graphics time in that scene had a p95 of
   18.4 ms where a window gave about 6. Trust a freeze that stands far out
   and the page's own time. What a change costs the chip needs `--flat-out` ([timing the parts of a picture](31-timing-parts-of-a-picture.md)).
+- **What is made for each town needs its own limit.** The pack counted against the memory budget of the finer packs, but the Walls that are
+  joined for each town did not, at 1.2 to 1.4 MB a town. Every town ever visited kept them while one town of that style was near: 39 MB
+  after 32 towns, more than the pack. Now the eight towns out of view that were seen last stay, and a test pans past twelve.

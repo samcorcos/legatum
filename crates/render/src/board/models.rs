@@ -206,6 +206,15 @@ pub struct Loaded {
 }
 
 impl Loaded {
+    /// How much graphics memory its own corners and their order take.
+    #[cfg(test)]
+    pub fn bytes(&self) -> u64 {
+        let from = self.from.iter().flatten().flatten();
+        from.chain([&self.corners, &self.order])
+            .map(Buffer::size)
+            .sum()
+    }
+
     /// Its place in [`Models::pipes`].
     pub fn way(&self) -> usize {
         match (&self.holds, self.simple) {
