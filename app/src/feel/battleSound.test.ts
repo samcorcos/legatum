@@ -145,12 +145,13 @@ describe('a shooter out of sight (#4592)', () => {
     }
   });
 
-  it('hears the engines of an air fight only in sight', () => {
-    const met = fired({ attacker_at: undefined, air_strike: true, ranged: false, damage_to_attacker: 40, attacker_hp_after: 60, at: { q: 9, r: 3 }, defender: { kind: 'Unit', unit: 9, owner: 3, unit_kind: 'JetFighter' } });
+  it('hears the engines and guns of an air fight only in sight, and a crash either way', () => {
+    const met = fired({ attacker_at: undefined, air_strike: true, ranged: false, damage_to_attacker: 100, attacker_hp_after: 0, at: { q: 9, r: 3 }, defender: { kind: 'Unit', unit: 9, owner: 3, unit_kind: 'JetFighter' } });
     const bright = view([], { era: 7 }), dark = view([], { era: 7, dark: () => true });
-    expect(sounds([met], bright, bright)).toEqual(expect.arrayContaining(['aircraft', 'jet']));
-    const unseen = sounds([met], dark, dark);
-    expect(unseen).not.toContain('aircraft');
-    expect(unseen).not.toContain('jet');
+    for (const pace of [FLAT_PACE, SOLID_PACE]) {
+      // The tile was in sight before the turn, so the report has the fight, and is not any more.
+      expect(sounds([met], bright, bright, { pace })).toEqual(['aircraft', 'jet', 'airGuns', 'airGuns', 'airGuns', 'explosion']);
+      expect(sounds([met], bright, dark, { pace })).toEqual(['explosion']);
+    }
   });
 });

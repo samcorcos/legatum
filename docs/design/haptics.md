@@ -92,7 +92,7 @@ These are heard, not felt, and are not `feel.*` events: the map schedules them i
 | Collapse | A city is razed | every one |
 | Land and sea loop (birds, wind, cold wind, waves) | The land or sea under the middle of the map view, read every 1.5 s; two readings must agree | one loop, on the Effects bus at half level |
 
-At most 10 battle sounds a turn, chosen by consequence in the order collapse, death, soldier falls, explosion, clash, gunshot, cannon, musket, shell fire, aircraft, jet, drone, stone hit, arrow hit, bow, throw, hooves. The same sound inside 160 ms is one sound. Battle sound follows the map-animation setting. The launch of a shot is heard only from a shooter in sight; its hit is heard either way (#4592).
+At most 10 battle sounds a turn, chosen by consequence in the order collapse, death, soldier falls, explosion, clash, gunshot, cannon, musket, shell fire, aircraft, jet, drone, stone hit, arrow hit, bow, throw, hooves. The same sound inside 160 ms is one sound. Battle sound follows the map-animation setting. The launch of a shot, an aircraft's engine and a Fighter's guns are heard only when the player can tell what fires; the sound of a hit plays either way (#4592).
 
 Music follows the listener's era as well as its people: tracks marked `eras` in the manifest play only then (the 0 A.D. music in eras 1 to 3, the FreeCol and Unknown Horizons music in eras 4 and 5, the Musopen and Peabody orchestral recordings in eras 6 and 7, the Warzone 2100 music in eras 8 and 9), except a people's opening track, which stays in rotation all game. A new era never cuts the track that is playing.
 

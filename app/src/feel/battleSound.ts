@@ -71,7 +71,8 @@ export function battleSoundCues(plan: CombatPlan | null | undefined, view: Playe
     if (planeSeen(plan, view, x, 'striker', x.tMeet)) add(x.t0, engine(x.striker), x.seed);
     if (x.fighter) { if (planeSeen(plan, view, x, 'fighter', x.tMeet)) add(x.tMeet - FIGHTER_CLIMB_MS, engine(x.fighter), x.seed + 1); }
     else add(x.tMeet - 120, 'shellFire', x.seed + 1);
-    INTERCEPT_BURSTS.forEach((b, i) => add(x.tMeet + b, 'airGuns', x.seed + i));
+    // A Fighter's guns are heard while it is in sight, as its tracers are seen; the Air Defence's are those of a city the report names.
+    INTERCEPT_BURSTS.forEach((b, i) => { if (!x.fighter || planeSeen(plan, view, x, 'fighter', x.tMeet + b)) add(x.tMeet + b, 'airGuns', x.seed + i); });
     if (x.strikerDown || x.fighterDown) add(x.tOut + INTERCEPT_FALL_MS, 'explosion', x.seed);
   }
   for (const c of plan.clashes) {
