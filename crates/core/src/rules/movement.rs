@@ -582,8 +582,8 @@ struct Pursuit {
     engaged: BTreeSet<UnitId>,
     /// Horse-mounted pursuers: they keep chasing a target that leaves sight (#4642).
     chases: BTreeMap<UnitId, Chase>,
-    /// Why a pursuer in `chases` found no way on. It names the target's tile, so it is reported
-    /// only if the team sees the target there when movement is over.
+    /// A blocked pursuit can name a tile seen only during movement. Hold the event until
+    /// finish_pursuits knows what the team can still see.
     blocked: BTreeMap<UnitId, Event>,
 }
 
@@ -1066,11 +1066,11 @@ fn finish_pursuits(
             void_pursuit(state, id);
             continue;
         };
-        // The way was lost toward a tile that may be hidden: a target that has moved on since is
-        // only reported as not reached. The horse sees the tiles beside it.
+        // A spotter may have moved on, even if the target stayed put. The pursuer always
+        // sees adjacent tiles. Otherwise name only the target's visible final tile.
         let (told, withheld) = match p.blocked.get(&id) {
             Some(Event::MoveBlocked { toward, .. })
-                if *toward != target_pos && at.distance(*toward) > 1 =>
+                if (out_of_sight || *toward != target_pos) && at.distance(*toward) > 1 =>
             {
                 (None, true)
             }
@@ -2987,7 +2987,7 @@ fn movement_round_cached(
                 }
                 .into(),
             };
-            if pursuit.chases.contains_key(&id) {
+            if pursuit.chasing.contains_key(&id) {
                 pursuit.blocked.insert(id, why);
             } else {
                 events.push(why);
