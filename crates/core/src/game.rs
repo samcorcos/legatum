@@ -46,8 +46,6 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             provinces: Default::default(),
             missions: Default::default(),
             mission_cities: Default::default(),
-            great_work_completed: None,
-            great_work_holder: None,
             faction_goal_done: false,
             hall_city: None,
             diwan_city: None,

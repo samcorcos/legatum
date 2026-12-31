@@ -52,8 +52,6 @@ export interface UnitHover {
   upgradeCost: number | null;
   buyCost: number | null;
   cost: number;
-  /** Why this faction cannot build it yet (core `locked_note`): the card says it in place of the Build and Buy prices. */
-  locked: string | null;
   /** How this faction piece differs from the standard unit it replaces; null for an ordinary unit. */
   piece: PieceComparison | null;
 }
@@ -72,7 +70,6 @@ export interface BuildingHover {
   minPopulation: number | null;
   cost: number;
   buyCost: number | null;
-  locked: string | null;
   rule: string;
   /** How this faction piece differs from the standard building it replaces; null for an ordinary building. */
   piece: PieceComparison | null;
@@ -155,14 +152,13 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction, indu
     era: eraName(unitEraTier(unit)),
     flavour: PIECE_LORE[name] ?? UNIT_LORE[unit],
     matchup: unitMatchup(cls, bow, unitEraTier(unit) >= RULES.triangleEndsAtEraTier),
-    supply: entry.locked ? null : unitSupplyLine(unit, industry, { canBuy: u?.buy_cost != null }),
+    supply: unitSupplyLine(unit, industry, { canBuy: u?.buy_cost != null }),
     rule,
     stats,
     replaces: prevKind ? { kind: prevKind, name: itemName({ kind: 'Unit', unit: prevKind }, faction) } : null,
     upgradeCost: u?.upgrade_cost ?? null,
     buyCost: u?.buy_cost ?? null,
     cost: u?.cost ?? effectiveUnitCost(faction, unit),
-    locked: entry.locked,
     piece: pieceComparison(faction, { kind: 'Unit', unit }),
   };
 }
@@ -183,7 +179,6 @@ function buildingHover(entry: TechCardUnlock, building: BuildingKind, faction: F
     minPopulation: u?.min_population ?? stats.minPopulation ?? null,
     cost: u?.cost ?? stats.cost,
     buyCost: u?.buy_cost ?? null,
-    locked: entry.locked,
     // Walls and the piece that replaces them differ in strength: the line carries the faction's own number.
     rule: entry.supply ? '' : building === 'Walls' ? `+${stats.cityStrength} city strength; ${WALLS_FIRE_RULE}` : missionBuilding({ kind: 'Building', building }, faction)?.blurb ?? buildingBlurb(faction, building),
     piece: pieceComparison(faction, { kind: 'Building', building }),

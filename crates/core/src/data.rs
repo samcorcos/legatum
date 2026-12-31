@@ -2804,26 +2804,6 @@ pub const GREAT_WORKS: [BuildingKind; 9] = [
     BuildingKind::Fab18,
 ];
 
-/// Shared construction slots. These limits are per empire, never per team or world.
-pub struct EmpireBuildingLimit {
-    pub buildings: &'static [BuildingKind],
-    pub max: usize,
-    /// World wonders have a permanent player completion flag, checked separately from construction slots.
-    pub includes_built: bool,
-}
-
-pub fn building_empire_limit(building: BuildingKind) -> Option<EmpireBuildingLimit> {
-    if is_great_work(building) {
-        Some(EmpireBuildingLimit {
-            buildings: &GREAT_WORKS,
-            max: 1,
-            includes_built: false,
-        })
-    } else {
-        None
-    }
-}
-
 pub fn is_great_work(building: BuildingKind) -> bool {
     GREAT_WORKS.contains(&building)
 }

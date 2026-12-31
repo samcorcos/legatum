@@ -49,8 +49,6 @@ export type TechCardUnlock = {
    * Its item's painting comes from `unlockArt.ts` (`unlockEntryArt`), looked up in the UI so this
    * module stays importable outside Vite. */
   unlock: TechUnlock | null;
-  /** Why this faction cannot build it yet (core `locked_note`): said in place of the build line, price and forecasts. */
-  locked: string | null;
   /** A world wonder: it leads the card. */
   wonder: boolean;
   /** The technology that gives it (the effect paintings are per technology). */
@@ -78,21 +76,18 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
     // The Nile: Egypt has no Production, so a building's or wonder's Production is not shown to it.
     yields: YIELD_KEYS.filter((k) => unlock.yields[k] && !(k === 'production' && faction === 'Egypt') && !(k === 'gold' && faction === 'Inca')).map((k) => [k, unlock.yields[k]]),
     unlock,
-    supply: unlock.locked_note ? null
-      : unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, industry)
+    supply: unlock.item.kind === 'Unit' ? unitSupplyLine(unlock.item.unit, industry)
       : industry && unlock.item.kind === 'Building' && industryProduct(unlock.item.building) ? `${needText(buildingIndustryCosts(unlock.item.building))}. ${industryBuildingLine(unlock.item.building, faction, research.known)}`
       : null,
     strength: unlock.unit_ranged ? `${unlock.unit_ranged} ranged` : unlock.unit_strength ? `${unlock.unit_strength} strength` : unlock.city_strength ? `+${unlock.city_strength} city strength` : null,
     upgradeFrom: null,
     notes: [],
     upgrades: [],
-    locked: unlock.locked_note ?? null,
-    // A wonder this empire can never build (core `locked_note`) does not lead the card.
-    wonder: unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && !unlock.locked_note,
+    wonder: unlock.item.kind === 'Building' && isGreatWork(unlock.item.building),
     tech,
   }));
   const effect = (label: string, extra: Partial<TechCardUnlock> = {}): TechCardUnlock =>
-    ({ label, key: null, icon: effectIcon(label), kind: 'Effect', yields: [], strength: null, upgradeFrom: null, notes: [], upgrades: [], unlock: null, locked: null, wonder: false, tech, ...extra });
+    ({ label, key: null, icon: effectIcon(label), kind: 'Effect', yields: [], strength: null, upgradeFrom: null, notes: [], upgrades: [], unlock: null, wonder: false, tech, ...extra });
   const unitRow = (unit: UnitKind) => items.find((item) => item.unlock?.item.kind === 'Unit' && item.unlock.item.unit === unit);
   const effects: TechCardUnlock[] = [];
   const lines = techCardEffectsFor(faction, tech, industry);
@@ -124,7 +119,7 @@ export function techCardUnlocks(research: ResearchView, tech: TechId, faction: F
   }
   const reveals = revealedByTech(tech, industry).map((resource): TechCardUnlock => ({
     label: `Reveals ${resource} on the map${faction === 'Germany' && resource === 'Iron' ? ' · your deposits give twice as much' : ''}`, key: null, icon: `resource-${resource.toLowerCase()}`, kind: 'Effect',
-    yields: [], strength: null, upgradeFrom: null, notes: [], upgrades: [], unlock: null, locked: null, wonder: false, tech,
+    yields: [], strength: null, upgradeFrom: null, notes: [], upgrades: [], unlock: null, wonder: false, tech,
   }));
   return [...items, ...effects, ...reveals].map((entry, index) => ({ entry, index }))
     .sort((a, b) => rank(a.entry) - rank(b.entry) || a.index - b.index).map(({ entry }) => entry);
@@ -161,7 +156,7 @@ function rank(entry: TechCardUnlock) {
 
 /** A card keeps the point of a long rule on one line; its detail card has the exact rule. */
 export function benefitLine(entry: TechCardUnlock): string {
-  const label = entry.locked ?? entry.label;
+  const { label } = entry;
   if (entry.kind !== 'Effect') return label;
   return label
     .replace(/^Reveals (.+?) on the map(?: · .*)?$/, 'Reveals $1')

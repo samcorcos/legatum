@@ -2,7 +2,7 @@
 // placing a wonder or buying a tile from the city panel, an aircraft's strike, recon or rebase target, and a city's
 // improvable tiles. Each hook returns what to draw and the tile card's words; `pickerClick` acts on a click.
 import { useEffect, useMemo } from 'react';
-import type { BattleForecast, Hex, Order, PlayerView, UnitView } from '../types';
+import type { BattleForecast, CityDetail, Hex, Order, PlayerView, ProductionItem, UnitView } from '../types';
 import type { GameClient } from '../client';
 import { IDLE_AIR, useGame } from '../store';
 import { hexEq } from '../hex';
@@ -10,7 +10,7 @@ import { costInFactionYield, itemName, theName, tileRingPercent } from '../data'
 import { givesUpText } from '../cityProgress';
 import { nileYields } from '../resources';
 import { aircraftAsUnit, airOverlayFor, pickerCandidates } from '../airWing';
-import { productionQueue, setAirOrder, toggleBuyTile } from '../orders';
+import { effectiveProduction, productionQueue, queueAfterBuild, setAirOrder, toggleBuyTile } from '../orders';
 import { heldProgress, siteOption } from '../ui/productionChoices';
 import { tilePurchasePreview } from '../ui/productionPurchases';
 import { cityAfterMission, savingWarning } from '../missions/model';
@@ -69,6 +69,17 @@ export interface PlaceOverlay {
 
 type Place = ReturnType<typeof useGame.getState>['place'];
 
+/** The tile-chosen builds being placed that the city can put up now. A tile another queued wonder will stand on is left out: the
+ * engine takes each only once. Build puts the new wonder in place of the current build, so that one's tile is free again. */
+function wonderSites(d: CityDetail, place: NonNullable<Place>, orders: Order[] | undefined) {
+  const queue = productionQueue(orders ?? [], place.city, d.producing, d.production_queue ?? []);
+  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ option: o, item: o.item }] : []);
+  if (!sites.length) return [];
+  const isThis = (x: ProductionItem) => x.kind === 'Wonder' && x.building === place.building;
+  const others = place.intent === 'build' ? queueAfterBuild(queue, effectiveProduction(orders ?? [], place.city, d.producing), sites[0]!.item).slice(1) : queue.filter((x) => !isThis(x));
+  return sites.filter(({ item }) => !others.some((x) => x.kind === 'Wonder' && hexEq(x.tile, item.tile)));
+}
+
 /** The tiles a placement offers (a wonder's site, or a tile to buy, with its price), for the selected city. */
 export function placeSitesFor(view: PlayerView | null, selection: Selection, place: Place, orders: Order[] | undefined, orderErrors: OrderErrors | undefined) {
   if (!place || selection?.kind !== 'city' || selection.id !== place.city || !view || view.finished) return null;
@@ -85,8 +96,9 @@ export function placeSitesFor(view: PlayerView | null, selection: Selection, pla
   const held = siteOption(d.options.filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building), () => false, d.producing);
   const progress = held ? heldProgress(held, d.producing) : 0;
   const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
-  const kept = held?.item.kind === 'Wonder' && progress > 0 ? { tile: held.item.tile, text: `${paid(progress)}/${paid(held.cost)}` } : null;
-  const sites = d.options.flatMap((o) => o.item.kind === 'Wonder' && o.item.building === place.building ? [{ tile: o.item.tile, lost: o.wonder ? nileYields(faction, o.wonder.lost) : null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }] : []);
+  const sites = wonderSites(d, place, orders).map(({ option: o, item }) => ({ tile: item.tile, lost: o.wonder ? nileYields(faction, o.wonder.lost) : null, price: 0, ring: 0, reason: null, base: 0, funds: 0, queued: false }));
+  const heldTile = held?.item.kind === 'Wonder' ? held.item.tile : null;
+  const kept = heldTile && progress > 0 && sites.some((x) => hexEq(x.tile, heldTile)) ? { tile: heldTile, text: `${paid(progress)}/${paid(held!.cost)}` } : null;
   return { kind: 'wonder' as const, name: itemName({ kind: 'Building', building: place.building! }, faction), city: '', intent: place.intent, faction, sites, kept };
 }
 
@@ -210,7 +222,7 @@ export function pickerClick(h: Hex): boolean {
       // A lit tile the treasury cannot pay is refused in place: the mode stays open and the tile card (still under the
       // cursor) says why.
       if (own && tag) return true;
-    } else if (!v.finished && own && cityAfterMission(v, own, s.orders[s.seat] ?? []).detail?.options.some((o) => o.item.kind === 'Wonder' && o.item.building === s.place!.building && hexEq(o.item.tile, h))) {
+    } else if (!v.finished && own && placeSitesFor(v, s.selection, s.place, s.orders[s.seat], undefined)?.sites.some((x) => hexEq(x.tile, h))) {
       s.set({ place: { ...s.place, pick: h } });
       feel.select();
       return true;

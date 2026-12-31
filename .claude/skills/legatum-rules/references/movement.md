@@ -11,7 +11,7 @@ engagements (two hostiles into the same tile, or a swap) get no terrain/fortify 
 Two hostile military claimants entering a tile held only by a hostile civilian meet as on empty
 ground. The survivor advances and captures the civilian once; a city or military holder still
 defends its tile (`rules/movement.rs::movement_round`, meeting claimants and capture pass).
-At 0 HP a hostile city can be captured by a melee claimant when its garrison steps out in the
+At 0 HP a hostile city can be captured by a melee claimant when its garrison steps out, or attacks out and wins, in the
 same round. The departing garrison is a movement dependency; if it remains, the claimant stays
 out. The owner's own units stepping in that round are its supporters instead (§4, "Supported defence"). Among friendly claimants, only one that can advance is selected to capture, with another
 eligible claimant taking over in the same round if the preferred one is blocked

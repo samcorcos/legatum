@@ -83,7 +83,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   const changedPay = !!offer && pays && !sameConcession(theirPay, d.concession);
   const offered = () => {
     const a = d.concession?.resource, b = theirPay?.resource;
-    if (a && b && a.resource === b.resource && !!d.concession!.at_once === !!theirPay!.at_once && (d.concession!.gold ?? 0) === (theirPay!.gold ?? 0)) return `You offer ${concessionText({ ...d.concession!, gold: 0 }).replace(/ for 30 turns$/, '')} instead of ${b.amount}.`;
+    if (a && b && a.resource === b.resource && !!d.concession!.at_once === !!theirPay!.at_once && sameConcession({ ...d.concession!, resource: b }, theirPay)) return `You offer ${concessionText({ ...d.concession!, gold: 0, gold_per_turn: 0 }).replace(/ for 30 turns$/, '')} instead of ${b.amount}.`;
     return d.concession ? `You offer ${concessionText(d.concession)}.` : 'You offer no payment.';
   };
   const says = (): { tone?: 'yes' | 'no'; head: ReactNode; text?: ReactNode } | null => {

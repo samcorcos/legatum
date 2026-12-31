@@ -1390,7 +1390,8 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                 if let Some(reason) = crate::concessions::no_room(state, &c) {
                     return Err(reason);
                 }
-                afford_concession(state, player, &c)?;
+                // The Gold each turn that others ask is collected as far as it goes.
+                afford_concession(state, player, p.from, &c, false)?;
             }
             if accept && p.gold < 0 {
                 afford(state, player, -p.gold, "Accepting this offer")?;
@@ -1619,9 +1620,9 @@ fn validate_treaty_orders(
                     };
                     return Err(message.into());
                 }
-                let (out_gold, for_cities) = gold_out(state, player, o);
+                let (out_gold, gives_for_cities) = gold_out(state, player, o);
                 // Two promises of the same Gold would leave one Peace unpaid.
-                if (pays_for_cities || for_cities) && out_gold > 0 {
+                if (pays_for_cities || gives_for_cities) && out_gold > 0 {
                     let total = gold_committed.saturating_add(out_gold);
                     let free = crate::concessions::uncommitted_gold(state, player);
                     if total > free {
@@ -1644,6 +1645,15 @@ fn validate_treaty_orders(
                         .and_then(|d| d.proposals.iter().find(|p| p.id == *proposal))
                         .map_or(0, |p| (-p.gold_per_turn).max(0)),
                     _ => 0,
+                };
+                // A Peace we offer also ends that War's weariness. One we accept is collected as far
+                // as it goes.
+                let (out_gpt, gpt_cap) = match (o, promise) {
+                    (Order::ProposeSettlement { to, .. }, Some(c)) if c.gold_per_turn > 0 => (
+                        c.gold_per_turn,
+                        crate::concessions::gold_rate_free(state, player, *to),
+                    ),
+                    _ => (out_gpt, gpt_cap),
                 };
                 if out_gpt > 0 {
                     let next_gpt = gpt_committed.saturating_add(out_gpt);
@@ -1695,7 +1705,7 @@ fn validate_treaty_orders(
                     _ => {}
                 }
                 gold_committed = gold_committed.saturating_add(out_gold);
-                pays_for_cities |= for_cities;
+                pays_for_cities |= gives_for_cities;
                 if let Some((false, term)) = term {
                     *rates_committed.entry(term.resource).or_default() += term.amount;
                 }
@@ -4030,10 +4040,11 @@ fn begin_concession(
         imposed: s.imposed,
         gold_paid,
         paid,
-        ended: (terms.rate() == 0).then_some(turn),
+        gold_each: Vec::new(),
+        ended: (terms.rate() == 0 && terms.gold_per_turn == 0).then_some(turn),
     };
-    // A payment each turn is told with its first delivery (`concessions::record`).
-    if record.ended.is_some() {
+    // A payment each turn is told with its first delivery (`concessions::record`, `record_gold`).
+    if terms.gold > 0 && terms.rate() == 0 || terms.at_once {
         events.push(Event::ConcessionDelivered {
             proposal: p.id,
             from: terms.payer,
@@ -4074,9 +4085,15 @@ fn deal_gpt_payment(p: &PeaceProposal, accepter: PlayerId) -> Option<(PlayerId, 
 
 /// Available positive net Gold per turn an empire can commit to new GPT diplomatic deals.
 pub fn available_gpt(state: &GameState, player: PlayerId) -> i32 {
-    gpt_capacity(state, player, true)
+    gpt_capacity(state, player, true, |_| 0)
 }
-fn gpt_capacity(state: &GameState, player: PlayerId, visible: bool) -> i32 {
+/// The same with the `more` that something else would add to its income.
+pub(crate) fn gpt_capacity(
+    state: &GameState,
+    player: PlayerId,
+    visible: bool,
+    more: impl Fn(&crate::economy::PlayerIncome) -> i32,
+) -> i32 {
     // A temporary interruption frees cash this turn but does not release the promise.
     let suspended = state.diplomacy.as_ref().map_or(0, |d| {
         d.gpt_deals
@@ -4098,7 +4115,10 @@ fn gpt_capacity(state: &GameState, player: PlayerId, visible: bool) -> i32 {
     } else {
         crate::economy::player_income(state, player)
     };
-    income.gold.total.saturating_sub(suspended).max(0)
+    (income.gold.total)
+        .saturating_add(more(&income))
+        .saturating_sub(suspended)
+        .max(0)
 }
 
 /// Refuse a diplomatic GPT commitment exceeding the empire's positive net Gold per turn.
@@ -4152,7 +4172,7 @@ fn deal_short(
 fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);
-    (!p.alive || gpt_capacity(state, payer, false) < n).then(|| {
+    (!p.alive || gpt_capacity(state, payer, false, |_| 0) < n).then(|| {
         format!(
             "{} could not commit {n} Gold/turn",
             crate::data::faction_name(p.faction)
@@ -4804,7 +4824,7 @@ pub fn check_payment(
     }
     // Treasuries and stocks are public. What the payer has promised elsewhere is not.
     if c.payer == player {
-        return afford_concession(state, player, c);
+        return afford_concession(state, player, to, c, true);
     }
     if let Some(reason) = lump_beyond(state, c) {
         return Err(reason);
@@ -4821,17 +4841,28 @@ pub fn check_payment(
 }
 
 /// Refuse Gold or a resource at once, in a Peace that returns cities, beyond what the empire has not
-/// promised already.
+/// promised already, and Gold each turn beyond its own income in an `offer` of its own.
 fn afford_concession(
     state: &GameState,
     player: PlayerId,
+    enemy: TeamId,
     c: &crate::concessions::Concession,
+    offer: bool,
 ) -> Result<(), String> {
     let (gold, free) = (c.gold, crate::concessions::uncommitted_gold(state, player));
     if gold > 0 && gold > free {
         return Err(format!(
             "This Peace costs you {gold} Gold; you have {free} free"
         ));
+    }
+    if offer && c.gold_per_turn > 0 {
+        let free = crate::concessions::gold_rate_free(state, player, enemy);
+        if c.gold_per_turn > free {
+            return Err(format!(
+                "This Peace costs you {} Gold a turn; you have {free} to spare",
+                c.gold_per_turn
+            ));
+        }
     }
     if let Some(t) = c.resource.filter(|_| c.at_once).and_then(|t| t.lump()) {
         let free = available_resource_for_new_deal(state, player, t.resource);

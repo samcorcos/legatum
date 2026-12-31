@@ -79,9 +79,6 @@
   .era-unlock:not(.effect) .era-unlock-label { font-size: 11px; }
 }
 
-/* An unlock the faction lists but cannot build yet says so in place of its name and gain (core `locked_note`). */
-.era-unlock.locked .era-unlock-label { font: 500 13px/1.25 var(--sans); }
-.research-locked { color: var(--ink); }
 /* The post-tree Science choice, above the finished tree: three equal cards, one selected. Many cities scroll inside it. */
 .science-conversion { flex: none; max-height: 45%; padding: 12px 24px; overflow-y: auto; }
 .science-conversion h3 { margin: 0 0 4px; }

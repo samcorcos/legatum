@@ -1,19 +1,7 @@
-// The one-per-empire builds: the world wonder under way in another city, and the Mongols' Yam Relay Station. Shown
-// by the city panel (ui/CityPanel.tsx). No JSX.
-import { isGreatWork } from './data';
-import type { BuildingKind, CityView, PlayerView, ProductionItem } from './types';
+// The Mongols' Yam Relay Station, one per empire: why a city offers none. Shown by the city panel (ui/CityPanel.tsx). No JSX.
+import type { CityView, PlayerView, ProductionItem } from './types';
 
 const madeIn = (c: CityView): (ProductionItem | null)[] => [c.detail?.producing ?? null, ...(c.detail?.production_queue ?? [])];
-
-/** Your other city already building or queueing a world wonder (one at a time per empire), and which. */
-export function otherWonderSite(view: PlayerView, city: CityView): { city: CityView; building: BuildingKind; now: boolean } | null {
-  for (const c of view.cities) {
-    if (c.owner !== view.me || c.id === city.id || !c.detail) continue;
-    const item = madeIn(c).find((i): i is Extract<ProductionItem, { kind: 'Wonder' }> => i?.kind === 'Wonder' && isGreatWork(i.building));
-    if (item) return { city: c, building: item.building, now: c.detail.producing?.kind === 'Wonder' && c.detail.producing.building === item.building };
-  }
-  return null;
-}
 
 /**
  * Why a Mongol city offers no Yam Relay Station to place: it stands already (here, elsewhere, or in a rival's hands),
