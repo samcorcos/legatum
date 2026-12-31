@@ -1,0 +1,7 @@
+## 2026-12-31: Playwright's trace recording can decide where the advisor stands
+
+- Two browser tests failed on master after the advisor moved to the bottom right (#4359, ticket #4812). Pull request CI does not run either of them, so nobody saw it when that change merged.
+- `live-feedback.spec.ts` still expected his card within 120 px of the top. He now speaks from a bubble at the bottom right, so a plain "the card and the pill don't overlap" check would pass even if the advisor ignored the pill. The test now drags the selected unit to where he stands, which sends his card to the top, and checks that it sits 8 px under the pill.
+- The turn-117 test in `first-run-advisor.spec.ts` demanded the short strip at 960x600 with a unit selected. His full bubble now fits there and covers nothing. He takes the strip only if the map is still moving when he chooses, and then keeps it. The test accepts either at 960 and still demands the strip in narrower windows.
+- The failure looked like a machine-load problem. It was Playwright's trace recording, which `playwright.config.ts` turns on: on the same EC2 workers with four tests at once, 14 of 16 failed with it and 0 of 24 of a copy of the test without it. Repeat a flaky test with the config's own settings before calling it fixed: `--trace off` hid this one.
+- After a selection the map moves by itself to show what was selected. A test that sets the camera directly competes with that. A mouse drag from open map stops it, as it does for a player.

@@ -477,6 +477,8 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
   const card = page.getByTestId('advisor'), why = card.getByRole('button', { name: 'Why?' });
   for (const [width, height] of [[720, 600], [800, 600], [860, 600], [900, 600], [960, 600], [720, 900]]) {
     await page.setViewportSize({ width, height });
+    // The map takes its new size a frame later. Placed before that, the city lands beside the gap.
+    await expect.poll(() => page.evaluate(() => document.querySelector('[data-game-map]')!.clientWidth === innerWidth && document.querySelector('[data-game-map]')!.clientHeight === innerHeight)).toBe(true);
     for (const kind of ['unit', 'city', null] as const) {
       await page.evaluate((kind) => {
         const w = window as unknown as GameWindow & { legatumMap: { camera: { x: number; y: number; zoom: number }; redraw(): void } };
@@ -499,7 +501,10 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
         continue;
       }
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
-      await expect(why).toBeVisible();
+      // At 960 his bubble has room beside him, with every word in it. He still takes the strip there when the map was
+      // moving as he chose. Narrower, only the strip fits.
+      if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
+      else await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
       await page.waitForTimeout(400);
       const sample = () => card.evaluate((el) => {
@@ -509,10 +514,14 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
             const b = e.getBoundingClientRect();
             return b.width && b.height && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
           }).map((e) => e.className);
-        return { x: r.x, y: r.y, h: r.height, strip: el.classList.contains('dock-foot'), covered, id: el.getAttribute('data-advisor-id') };
+        return { x: r.x, y: r.y, h: r.height, strip: el.classList.contains('dock-foot'), beside: el.classList.contains('beside'), covered, id: el.getAttribute('data-advisor-id') };
       });
       const first = await sample();
       expect(first.covered).toEqual([]);
+      if (width === 960 && first.beside) {
+        await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
+        continue;
+      }
       expect(first.strip).toBe(true);
       expect(first.h).toBeLessThanOrEqual(64);
       if (kind === 'unit' && width <= 800 && height === 600) {
