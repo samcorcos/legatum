@@ -1,13 +1,17 @@
 //! What the world market screen asks before an order (TS `app/src/market.ts`): the Gold for an amount, what a limit
-//! buys, and what a standing sale sells. Every price comes from `legatum_core::market`. These are figures "if nobody
+//! buys, what a standing sale sells, and what an army costs. Every price comes from `legatum_core::market`. These are figures "if nobody
 //! else trades": other empires' orders this turn are hidden, so the screen says so.
 
+use legatum_core::data;
+use legatum_core::economy;
+use legatum_core::experiments::FactionRuleSet;
 use legatum_core::industry::SupplyKind;
 use legatum_core::market::{DOUBLING, MAX_Q, buy_price, buy_total, sell_price, sell_total};
 use legatum_core::validation::MAX_STORED;
+use legatum_core::{Faction, UnitKind};
 use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 #[serde(tag = "ask", rename_all = "snake_case")]
 pub enum MarketAsk {
     /// Buying or selling `amount` by hand. `limit`: the most Gold a purchase may cost.
@@ -23,6 +27,13 @@ pub enum MarketAsk {
         q: i64,
         by_hand: i32,
         offered: i32,
+    },
+    /// What an army of `units` costs its empire. Units that pay no upkeep may be among them.
+    Upkeep {
+        faction: Faction,
+        #[serde(default)]
+        faction_rules_off: FactionRuleSet,
+        units: Vec<UnitKind>,
     },
 }
 
@@ -44,6 +55,9 @@ pub enum MarketAnswer {
         sold: i32,
         /// For what the rule sells, beside the hand sale.
         gold: i32,
+    },
+    Upkeep {
+        gold_per_turn: i32,
     },
 }
 
@@ -100,6 +114,16 @@ pub fn answer(ask: MarketAsk) -> MarketAnswer {
             MarketAnswer::Standing {
                 sold,
                 gold: sell_total(kind, q, by_hand + sold) - sell_total(kind, q, by_hand),
+            }
+        }
+        MarketAsk::Upkeep {
+            faction,
+            faction_rules_off,
+            units,
+        } => {
+            let paying = units.into_iter().filter(|&u| data::pays_upkeep(u)).count() as i32;
+            MarketAnswer::Upkeep {
+                gold_per_turn: economy::army_upkeep(faction_rules_off, faction, paying),
             }
         }
     }
@@ -169,5 +193,27 @@ mod tests {
             offered: 500,
         });
         assert!(matches!(after, MarketAnswer::Standing { sold: n, .. } if n == sold - 30));
+    }
+
+    #[test]
+    fn an_army_costs_what_the_engine_charges_past_the_free_units() {
+        let cost = |faction, spearmen: usize| {
+            let mut units = vec![UnitKind::Spearman; spearmen];
+            units.extend([UnitKind::Scout, UnitKind::Settler, UnitKind::Bomber]);
+            let ask = MarketAsk::Upkeep {
+                faction,
+                faction_rules_off: FactionRuleSet::EMPTY,
+                units,
+            };
+            let MarketAnswer::Upkeep { gold_per_turn } = answer(ask) else {
+                panic!("an upkeep");
+            };
+            gold_per_turn
+        };
+        let free = data::FREE_MILITARY_UNITS as usize;
+        assert_eq!((cost(Faction::Rome, 0), cost(Faction::Rome, free)), (0, 0));
+        assert_eq!(cost(Faction::Rome, free + 2), 2 * data::UPKEEP_PER_UNIT);
+        assert_eq!(cost(Faction::Switzerland, free + 2), 6);
+        assert_eq!(cost(Faction::Inca, free + 2), 0);
     }
 }

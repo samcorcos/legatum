@@ -1,7 +1,7 @@
 //! City and empire yields, with breakdowns. Shared by resolution, views and scoring.
 
 use crate::data::{self, *};
-use crate::experiments::FactionRule;
+use crate::experiments::{FactionRule, FactionRuleSet};
 use crate::hex::Hex;
 use crate::state::{City, GameState};
 use crate::types::*;
@@ -1578,6 +1578,12 @@ pub fn warband_feed_label(camps: i32) -> String {
     )
 }
 
+/// Gold a turn for `units` military units that pay upkeep (`data::pays_upkeep`), the free ones
+/// included. `off`: faction rules switched off.
+pub fn army_upkeep(off: FactionRuleSet, faction: Faction, units: i32) -> i32 {
+    data::paid_military_upkeep_rules(off, faction, (units - FREE_MILITARY_UNITS).max(0))
+}
+
 /// Military upkeep, treaty upkeep and city upkeep.
 pub fn upkeep(state: &GameState, p: PlayerId) -> i32 {
     upkeep_breakdown(state, p).total
@@ -1617,10 +1623,10 @@ pub(crate) fn upkeep_breakdown_with_military(
     );
     b.add(
         "Faction",
-        data::paid_military_upkeep_rules(
+        army_upkeep(
             state.setup.rule_experiments.faction_rules_off,
             state.player(p).faction,
-            paid,
+            military,
         ) - paid * UPKEEP_PER_UNIT,
     );
     b.add("Treaties", treaty_upkeep(state, p).total);
