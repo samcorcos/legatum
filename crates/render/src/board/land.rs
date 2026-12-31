@@ -458,7 +458,8 @@ impl Land {
         if !fits(x, w, size[0]) || !fits(y, h, size[1]) || bytes.len() != w * h * 4 {
             return Err("Invalid shore rectangle");
         }
-        if self.shores.size != size {
+        let fresh = self.shores.size != size;
+        if fresh {
             if [x, y, w, h] != [0, 0, size[0], size[1]] {
                 return Err("A new map needs all its shores");
             }
@@ -481,9 +482,24 @@ impl Land {
             (x + w + reach).min(size[0]) - left,
             (y + h + reach).min(size[1]) - top,
         ];
-        let new = shoreline::run(&self.page.texels, size, place);
+        let mut new = shoreline::run(&self.page.texels, size, place);
         for bay in self.bays.values_mut() {
             bay.told(place, &new);
+        }
+        let mut place = place;
+        if !fresh {
+            // Far from what is new hardly any of the line moves. Only what did is drawn again.
+            let old = self.shores.read(place);
+            let moved = (0..new.len()).filter(|&n| new[n] != old[n]);
+            let ends = moved.fold([usize::MAX, usize::MAX, 0, 0], |e, n| {
+                let [i, j] = [n % place[2], n / place[2]];
+                [e[0].min(i), e[1].min(j), e[2].max(i + 1), e[3].max(j + 1)]
+            });
+            let [x0, y0, x1, y1] = if ends[2] == 0 { [0, 0, 1, 1] } else { ends };
+            new = (y0..y1)
+                .flat_map(|j| new[j * place[2] + x0..j * place[2] + x1].iter().copied())
+                .collect();
+            place = [place[0] + x0, place[1] + y0, x1 - x0, y1 - y0];
         }
         self.shores.write(place, &new);
         let part = shore_part(place);
@@ -1409,8 +1425,8 @@ mod tests {
             .sum();
         assert_eq!(land.at(0., 0.), SEA);
         assert_eq!(land.at(400., 200.), far);
-        // The patch is 120 units wide, and moves the line for 40 more (`shoreline::REACH`).
-        assert!(squares < 200 * 200, "{squares}");
+        // The patch is 120 units wide, and only what moved round it is redone.
+        assert!(squares < 180 * 180, "{squares}");
     }
 
     /// A river beside a bay still runs the way the page says, and none of its bearings is taken for a depth.

@@ -444,7 +444,10 @@ fn grounds_at(p0: vec2f, scale: f32) -> Grounds {
             raised_ += own;
         }
     }
-    let w = pow(out.biome/max(all_,1e-9),vec4(1.4));
+    // Where two grounds meet they lie in patches and tongues, snow in the hollows and sand in drifts, rather than fade evenly.
+    // At the middle of a hex its own ground outweighs any other a hundred times, so no patch reaches there.
+    let ragged = clamp(2.6*grain(p0+vec2(57.,31.),.017,scale)+2.2*grain(p0+vec2(17.,203.),.045,scale)+1.4*grain(p0.yx+vec2(91.,5.),.13,scale),-1.3,1.3);
+    let w = pow(out.biome/max(all_,1e-9)*exp(ragged*vec4(-.6,-.6,.9,1.)),vec4(1.9));
     // A spit of land in the sea, with no known land near it, is dry plains. Without a ground it would be black.
     out.biome = select(w/max(dot(w,vec4(1.)),1e-9),vec4(1.,0.,0.,0.),all_ == 0.);
     out.wood = smoothstep(.35,.75,out.wood/max(all_,1e-9));
@@ -664,7 +667,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     let dir = half_turn(way);
     let b = here.biome;
     let bare = 1.-rock;
-    let size = mix(vec2(3.1,.85)*b.x+vec2(3.4,1.2)*b.y+vec2(5.8,1.5)*b.z+vec2(5.2,1.25)*b.w,vec2(3.1,.8),max(rock,.6*farm.cover));
+    let size = mix(vec2(3.1,.85)*b.x+vec2(3.4,1.2)*b.y+vec2(4.0,1.35)*b.z+vec2(2.7,1.6)*b.w,vec2(3.1,.8),max(rock,.6*farm.cover));
     // On bare rock the strokes that lie under the others hardly show.
     var under: Stroke;
     if rock < 1. { under = brushed_on(p,dir,size*vec2(1.,1.35),.15,1u,scale); }
@@ -691,11 +694,11 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
             // between the fields of them the sand lies bare, so that no two hexes have the same.
             let phase = fract(dot(q,vec2(.91309,-.40776))/27.+2.6*grain(q,.012,scale)+1.1*grain(q,.031,scale));
             let field_ = smoothstep(-.14,.12,grain(q.yx+vec2(23.,91.),.0135,scale));
-            let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(208.,191.,152.),1.);
+            let sand = toned(q,2,scale,vec3(.909,.829,.636),vec3(216.,205.,174.),1.);
             let lee = smoothstep(.74,.80,phase)*(1.-smoothstep(.90,1.,phase));
             let crest = smoothstep(.50,.74,phase)*step(phase,.74);
             let floor_ = parched(sand,q,field_*max(lee,crest),lumps,scale);
-            c += g.biome.z*mix(mix(floor_,vec3(182.,150.,108.)/255.,.60*lee*field_),vec3(224.,206.,166.)/255.,.55*crest*field_);
+            c += g.biome.z*mix(mix(floor_,vec3(190.,166.,128.)/255.,.60*lee*field_),vec3(224.,206.,166.)/255.,.55*crest*field_);
         }
         if g.biome.w > 0. {
             let frost = smoothstep(.02,.24,grain(q,.066,scale)+.4*grain(q,.14,scale));
@@ -707,7 +710,12 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
             let crest = smoothstep(.25,.66,phase)*(1.-smoothstep(.66,.74,phase));
             let lee = smoothstep(.66,.78,phase)*(1.-smoothstep(.80,1.,phase));
             let frozen = mix(mix(cold,vec3(204.,211.,205.)/255.,.40*frost),vec3(158.,164.,142.)/255.,.38*moss);
-            c += g.biome.w*mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
+            let snow = mix(mix(frozen,vec3(224.,228.,222.)/255.,some*crest),vec3(146.,160.,168.)/255.,some*lee);
+            // Round its edge the snow thins to brown and green heath, so that one cold hex lies in the land and not on it.
+            let heath = mix(vec3(150.,148.,112.),vec3(130.,140.,108.),smoothstep(-.2,.2,grain(q,.05,scale)))/255.*(1.+.2*lumps.fine);
+            let thin = 1.-smoothstep(.75,.9995,g.biome.w-.10*frost*(1.-g.biome.w));
+            let bared = max(thin*smoothstep(-.30,.12,grain(q,.09,scale)+.5*grain(q,.24,scale)+.55*(thin-.4)),.5*moss*smoothstep(.0,.3,grain(q,.03,scale)));
+            c += g.biome.w*mix(snow,heath,bared);
         }
     }
     let facing = dot(lie.xyz,board.sun);
@@ -741,7 +749,7 @@ fn land(p: vec2f, hex: vec2i, info: vec4u, lie: vec4f, scale: f32) -> vec4f {
     if farmland { c = mix(c,farm.color,farm.cover); }
     if field == 3u {
         let grazed = 1.-smoothstep(20.,29.,distance(p,middle(hex))+14.*grain(p,.07,scale));
-        c = mix(c,vec3(156.,170.,100.)/255.,.45*grazed);
+        c = mix(c,vec3(150.,168.,112.)/255.,.45*grazed);
     }
     let shade = facing+.24*grain(q,.27,scale)+.12*grain(q,.8,scale);
     if rock > 0. {

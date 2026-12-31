@@ -8,14 +8,22 @@ use super::{geom, land::CLEAR_OF_SEA};
 /// Units to a texel.
 const PITCH: f32 = 2.;
 /// How far off, in texels, what the page tells can move the line.
-pub const REACH: usize = 20;
-/// How many texels each pass of the blur takes in to either side.
-const SOFT: usize = 4;
+pub const REACH: usize = 34;
+/// How many texels each pass of the blur takes in to either side, and how many passes there are. Together they are wider than
+/// a hex's own edge, or a straight coast keeps one scallop to a hex.
+const SOFT: usize = 8;
+const PASSES: usize = 3;
 /// The land and the water round a hex's middle that no bay or headland takes, in map units.
-const LAND: f32 = 25.;
+const LAND: f32 = 23.5;
 const WATER: f32 = 21.;
 /// Where the page's line is told as far off the shore as it can be.
 const FULL: f32 = 15.5;
+
+/// The greater of two, passing from one to the other on a curve, so that a hex's guard leaves no arc of its own in the line.
+fn over(a: f32, b: f32) -> f32 {
+    let k = (1. - (a - b).abs() / 9.).max(0.);
+    a.max(b) + k * k * 9. / 4.
+}
 
 /// A blur along the rows, then along the columns.
 fn soften(field: &mut Vec<f32>, w: usize, h: usize) {
@@ -52,9 +60,11 @@ pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<
     let mut river: Vec<f32> = every()
         .map(|(i, j)| f32::from(u8::from(told(i, j)[3] > 0)))
         .collect();
-    for _ in 0..2 {
+    for pass in 0..PASSES {
         soften(&mut line, wide, high);
-        soften(&mut river, wide, high);
+        if pass == 0 {
+            soften(&mut river, wide, high);
+        }
     }
     let sample = |u: f32, v: f32| {
         let u = (u - x0 as f32).clamp(0., wide as f32 - 1.001);
@@ -80,7 +90,7 @@ pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<
         };
         let out_ = 11. * swell(px / 117., py / 117., 895) + 4. * swell(px / 41., py / 41., 896);
         let mut new =
-            sample(i as f32 + bend(891) / PITCH, j as f32 + bend(893) / PITCH) * 1.15 + out_;
+            sample(i as f32 + bend(891) / PITCH, j as f32 + bend(893) / PITCH) * 1.35 + out_;
         // The middles of the hexes near by, and what the page says lies on them.
         let row = (py / geom::ROW_H).round() as i32;
         for r in row - 1..=row + 1 {
@@ -102,9 +112,9 @@ pub fn run(page: &[[u8; 4]], size: [usize; 2], [x, y, w, h]: [usize; 4]) -> Vec<
                 continue;
             }
             new = if told(u, v)[0] >= 128 {
-                new.max(LAND - off)
+                over(new, LAND - off)
             } else {
-                new.min(off - WATER)
+                -over(-new, WATER - off)
             };
         }
         let old = inland(*t);

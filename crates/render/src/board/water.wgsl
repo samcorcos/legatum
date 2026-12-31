@@ -60,13 +60,11 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
     let long = brushed_on(p*.3,way,vec2(5.8,.8),.12,53u,scale/.3);
     let short = brushed_on(p*.8,way,vec2(4.6,.62),.2,59u,scale/.8);
     let out = -here.inland+2.4*large+1.1*mid+.5*short.shade;
-    let shelf = smoothstep(.12,.95,here.shallow+.5*far+.3*broad+.06*long.shade);
+    let shelf = smoothstep(.10,.80,here.shallow+.12*far+.10*broad+.04*long.shade);
     // Over the shelf the bottom falls away from the shore, so a pond of one hex is dark in the middle too.
     let floor = mix(pigment(134.,174.,169.),pigment(118.,159.,161.),smoothstep(6.,15.5,out));
-    // Out on the deep, cold blue water and green water lie beside each other in long tongues, over banks that pale it.
-    let tongue = smoothstep(-.20,.24,far+.55*broad+.12*long.shade);
-    let bank = smoothstep(.16,.40,grain(p+vec2(211.,31.),.017,scale)+.4*broad);
-    let open_ = mix(pigment(54.,86.,114.),pigment(72.,113.,130.),tongue)*(1.+.30*far+.22*broad+.16*bank);
+    // The deep is one cold blue. It only pales a little here and there: patches of it would look like the shadows of clouds.
+    let open_ = pigment(79.,112.,131.)*(1.+.16*far+.12*broad);
     var water = mix(open_,floor,shelf);
     // Weed and rock on the bottom, seen through the shallows.
     let q = vec2(.8*p.x-.6*p.y,.6*p.x+.8*p.y)+26.*vec2(grain(p,.037,scale),grain(p.yx+vec2(43.,7.),.041,scale));

@@ -38,7 +38,7 @@ fn sward(t: f32) -> vec3f {
     let k = min(i32(at),3);
     return mix(SWARD[k],SWARD[k+1],smoothstep(0.,1.,at-f32(k)))/255.;
 }
-const SWARD = array<vec3f,5>(vec3(186.,150.,100.),vec3(196.,168.,108.),vec3(167.,163.,96.),vec3(131.,146.,82.),vec3(96.,120.,68.));
+const SWARD = array<vec3f,5>(vec3(177.,157.,107.),vec3(194.,177.,117.),vec3(170.,171.,115.),vec3(137.,155.,105.),vec3(107.,131.,90.));
 
 // Small round things in one cell of so many units each, `share` of the cells having one: its cover, the light on it, and its luck.
 fn dotted(p: vec2f, cell: f32, share: f32, size: f32, salt: u32, scale: f32) -> vec3f {
@@ -75,12 +75,12 @@ fn covered(q: vec2f, g: Grounds, wet: f32, steep: f32, l: Lumps, scale: f32) -> 
     let edge = mix(.13,.47,green)+.25*wet+.12*g.wood-.16*smoothstep(.25,.8,steep)*g.hills+.12*region;
     let soil = smoothstep(edge,edge+.09,raw);
     if soil > 0. {
-        var earth = mix(vec3(168.,133.,88.),vec3(136.,111.,77.),clamp(.55*green+.5*wet+.5*patch_,0.,1.))/255.;
+        var earth = mix(vec3(164.,142.,104.),vec3(138.,120.,90.),clamp(.55*green+.5*wet+.5*patch_,0.,1.))/255.;
         // In the grass it is damp and dull, or a player would take it for Plains.
-        earth = mix(earth,vec3(126.,122.,80.)/255.,.7*green)*(1.+.16*l.fine);
+        earth = mix(earth,vec3(130.,131.,93.)/255.,.7*green)*(1.+.16*l.fine);
         let stone = dotted(q,2.6,.34,.20,61u,scale);
         earth = mix(earth,mix(vec3(138.,128.,110.),vec3(196.,186.,164.),stone.z)/255.*(1.+.25*stone.y),stone.x);
-        c = mix(c,earth,mix(.86,.62,green)*soil);
+        c = mix(c,earth,mix(.66,.55,green)*soil);
     }
     // Turf stands a little over the earth and darkens it along its edge.
     c *= 1.-.17*smoothstep(edge-.07,edge,raw)*(1.-soil);
@@ -107,9 +107,17 @@ fn weathered(hill: vec3f, q: vec2f, down: vec2f, steep: f32, b: vec4f, l: Lumps,
     let bent = q+3.*vec2(grain(q,.07,scale),grain(q.yx,.071,scale));
     let gully = smoothstep(.02,.34,grain(vec2(dot(bent,across)*.21,dot(bent,down)*.05)+vec2(19.,3.),1.,scale*.2)+.12*l.fine);
     var h = hill*(1.-.20*gully*slope);
-    let slid = grain(q+vec2(29.,101.),.043,scale)+.55*grain(TURN*q,.13,scale)+.18*l.fine;
+    // Rain has worn the turf off the slopes in ragged runs, down to the earth of its own land: more of it in dry country.
+    let worn = smoothstep(.04,.20,grain(vec2(dot(bent,across)*.10,dot(bent,down)*.045)+vec2(61.,7.),1.,scale*.1)+.45*grain(q,.11,scale)
+        +.07+.13*b.x+.14*l.fine)*smoothstep(.05,.17,steep)*(b.x+b.y);
+    let bared = mix(vec3(124.,115.,78.),vec3(143.,114.,80.),b.x/max(b.x+b.y,.01))/255.;
+    h = mix(h,bared*(1.-.25*gully*slope+.22*l.fine),mix(.58,.78,b.x)*worn);
+    // Low stones lie loose in it.
+    let loose = dotted(q,4.2,.50*worn,.26,97u,scale);
+    h = mix(h,mix(vec3(134.,125.,106.),vec3(188.,178.,156.),loose.z)/255.*(1.+.28*loose.y),.85*loose.x);
+    let slid = .10*b.x+grain(q+vec2(29.,101.),.043,scale)+.55*grain(TURN*q,.13,scale)+.18*l.fine;
     // Only streaks of it, high on the steepest side.
-    let scar = smoothstep(.27,.34,slid)*smoothstep(.34,.60,steep)*(1.-.65*b.z);
+    let scar = smoothstep(.21,.28,slid)*smoothstep(.20,.38,steep)*(1.-.65*b.z);
     if scar > 0. {
         // Beds of stone lie level across it, one paler than the next.
         let bed = grain(vec2(height_at(q)*1.1+.5*l.high,q.x*.04+q.y*.03),1.,scale*.9);
@@ -120,7 +128,7 @@ fn weathered(hill: vec3f, q: vec2f, down: vec2f, steep: f32, b: vec4f, l: Lumps,
         h = mix(h,stone,.55*scar);
         // The turf over it throws a thin shadow.
     }
-    return h*(1.-.20*smoothstep(.20,.27,slid)*(1.-smoothstep(.27,.32,slid))*smoothstep(.34,.60,steep));
+    return h*(1.-.20*smoothstep(.14,.21,slid)*(1.-smoothstep(.21,.26,slid))*smoothstep(.20,.38,steep));
 }
 
 // Desert at `q`, over the sand of its own painting: pale drifts and red ground over a region, and between the dunes a pavement of
