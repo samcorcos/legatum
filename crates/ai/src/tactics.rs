@@ -72,7 +72,7 @@ impl Planner<'_> {
         attack: i32,
         roll: i32,
     ) -> i32 {
-        let tier = u8::from(city.walls) + city.fort_tier();
+        let tier = city.wall_defense().tier;
         let covered = if data::built_in_siege(e.kind) {
             data::unit_era_tier(e.kind)
         } else if e.siege {
@@ -88,7 +88,7 @@ impl Planner<'_> {
             self.view().rule_experiments,
             self.faction,
             city.population,
-            tier,
+            city.wall_defense(),
             covered,
             city.hp,
             self.view().era_of(city.owner),
@@ -798,7 +798,7 @@ impl Planner<'_> {
                 v.rule_experiments,
                 v.faction_of(c.owner),
                 c.population,
-                u8::from(c.walls) + c.fort_tier(),
+                c.wall_defense(),
                 0,
                 c.hp,
                 v.era_of(c.owner),
@@ -824,7 +824,7 @@ impl Planner<'_> {
                         self.view().rule_experiments,
                         self.view().faction_of(c.owner),
                         c.population,
-                        u8::from(c.walls) + c.fort_tier(),
+                        c.wall_defense(),
                         0,
                         c.hp,
                         self.view().era_of(c.owner),

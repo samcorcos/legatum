@@ -17,6 +17,54 @@ use crate::types::*;
 use crate::visibility;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const WALLS: ProductionItem = ProductionItem::Building {
+    building: BuildingKind::Walls,
+};
+
+/// The bar itself records all spent Production, even when another item is selected.
+/// Only the fraction smaller than one health point needs separate storage.
+fn work_on_walls(state: &mut GameState, id: CityId, events: &mut Vec<Event>) -> bool {
+    let c = &state.cities[&id];
+    let price = economy::production_cost(state, c.owner, WALLS);
+    let level = era_walls_level(state, c.owner);
+    let remaining = economy::city_production_cost(state, c, WALLS);
+    let c = state.cities.get_mut(&id).unwrap();
+    let reinforcing = c.walls_complete();
+    if reinforcing && c.walls_damage == 0 {
+        // No damage landed. Bank this turn's output as if the city were idle.
+        c.production_stored = c.production_stored.min(IDLE_PRODUCTION_CAP);
+        return true;
+    }
+    let spent = c.production_stored.min(remaining);
+    if spent <= 0 {
+        return false;
+    }
+    c.production_stored -= spent;
+    if c.wall_tier() == 0 {
+        c.walls_level = level;
+        c.walls_damage = c.walls_max_hp();
+    }
+    let work = spent * c.walls_max_hp() + c.walls_fraction;
+    c.walls_damage = (c.walls_damage - work / price).max(0);
+    c.walls_fraction = work % price;
+    if c.walls_damage > 0 {
+        return false;
+    }
+    c.walls_fraction = 0;
+    if reinforcing {
+        c.production_stored = c.production_stored.min(IDLE_PRODUCTION_CAP);
+    } else {
+        economy::install_building(c, BuildingKind::Walls);
+        c.walls_breached_by = None;
+        events.push(Event::ProductionCompleted {
+            city: id,
+            owner: c.owner,
+            item: WALLS,
+        });
+    }
+    true
+}
+
 /// Validate and install one queue entry for the next entry's prerequisite checks.
 /// Only the actual head pays start costs, checked separately on the original city.
 pub(crate) fn project_queue_item(
@@ -1348,6 +1396,7 @@ pub(crate) fn found_city_at(
             bought: None,
             production_queue: Vec::new(),
             production_banked: Vec::new(),
+            walls_fraction: 0,
             production_queue_notified: Default::default(),
             last_purchase_turn: None,
             buildings: KindSet::new(),
@@ -1630,7 +1679,7 @@ impl<'a> BuildForecast<'a> {
 }
 
 /// Complete the build of city `id` in a copy of the game, for a forecast. False, and still building,
-/// when something stops it: no room for the unit, or Walls under attack.
+/// when something stops it: no room for the unit, or a Walls upgrade under attack.
 pub(crate) fn complete_build(state: &mut GameState, id: CityId) -> bool {
     let Some(item) = state.cities[&id].producing else {
         return false;
@@ -1911,7 +1960,7 @@ fn repair_walls(state: &mut GameState) {
         .values()
         .filter(|c| {
             !c.has_constantinople_walls()
-                && c.wall_tier() > 0
+                && c.walls_complete()
                 && c.walls_damage > 0
                 && walls_repair_quiet(state, c)
                 && !heal_blocked_by_adjacent_enemy(state, c)
@@ -1921,6 +1970,9 @@ fn repair_walls(state: &mut GameState) {
     for id in ids {
         let c = state.cities.get_mut(&id).expect("city exists");
         c.walls_damage = (c.walls_damage - crate::combat::WALLS_REPAIR_PER_TURN).max(0);
+        if c.walls_damage == 0 {
+            c.walls_fraction = 0;
+        }
     }
 }
 
@@ -2193,17 +2245,18 @@ fn complete_item(
             let era_level = era_walls_level(state, owner);
             let city = state.cities.get_mut(&id).expect("city exists");
             city.walls_level = city.wall_tier().max(era_level);
-            // Below the fortification cap it adds +10% Walls HP; at the cap it repairs (Repair Walls).
+            // Each upgrade adds 10% and repairs the bar.
             if city.walls_upgrades < data::MAX_WALL_UPGRADES {
                 city.walls_upgrades += 1;
             }
             city.walls_damage = 0;
+            city.walls_fraction = 0;
             city.walls_breached_by = None;
             city.buildings.remove(&BuildingKind::Castle);
             city.buildings.remove(&BuildingKind::StarFort);
         }
         ProductionItem::Building {
-            building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople,
+            building: BuildingKind::WallsOfConstantinople,
         } if walls_work_blocked(state, &state.cities[&id]) => return false,
         ProductionItem::Building {
             building: BuildingKind::WallsOfConstantinople,
@@ -2217,6 +2270,7 @@ fn complete_item(
             city.buildings.remove(&BuildingKind::Castle);
             city.buildings.remove(&BuildingKind::StarFort);
             city.walls_damage = 0;
+            city.walls_fraction = 0;
             city.walls_breached_by = None;
         }
         ProductionItem::Building { building } | ProductionItem::Wonder { building, .. } => {
@@ -2225,8 +2279,8 @@ fn complete_item(
             if building == BuildingKind::Walls {
                 let city = state.cities.get_mut(&id).expect("city exists");
                 city.walls_level = era_level;
-                city.walls_upgrades = 0;
                 city.walls_damage = 0;
+                city.walls_fraction = 0;
                 city.walls_breached_by = None;
             }
             if let ProductionItem::Wonder { tile, .. } = item {
@@ -2370,7 +2424,12 @@ fn produce_with_planning(
     }
     c.production_stored = crate::validation::add_stored(c.production_stored, production);
     let cost = economy::city_production_cost(state, &state.cities[&id], item);
-    if state.cities[&id].production_stored < cost || !complete_item(state, id, item, events) {
+    if item == WALLS {
+        if !work_on_walls(state, id, events) {
+            return;
+        }
+    } else if state.cities[&id].production_stored < cost || !complete_item(state, id, item, events)
+    {
         return;
     }
     crate::stockpile::pay_item(state, state.cities[&id].owner, item);
@@ -2378,7 +2437,7 @@ fn produce_with_planning(
     let c = state.cities.get_mut(&id).expect("city exists");
     if egypt {
         c.production_stored = 0; // Food construction never overflows to the next item.
-    } else {
+    } else if item != WALLS {
         c.production_stored -= cost;
     }
     c.producing = None;
@@ -2419,15 +2478,13 @@ pub(crate) fn bankruptcy_victim(state: &GameState, p: PlayerId) -> Option<UnitId
         .map(|u| u.id)
 }
 
-/// Walls cannot be built, upgraded, repaired or bought while the city is under attack (breakable
-/// Walls, 2026-11-25): it was hit this turn or last turn, or an at-war military unit stands
-/// next to it ([`heal_blocked_by_adjacent_enemy`]). Production toward them waits.
+/// Siege blocks upgrades and the wonder. Ordinary Walls work continues.
 pub fn walls_work_blocked(state: &GameState, c: &City) -> bool {
     c.last_attacked_turn.is_some_and(|t| t + 1 >= state.turn)
         || heal_blocked_by_adjacent_enemy(state, c)
 }
 
-/// The refusal for Walls work under attack ([`walls_work_blocked`]).
+/// The refusal for upgrades under attack ([`walls_work_blocked`]).
 pub const WALLS_UNDER_ATTACK: &str = "Not while the city is under attack.";
 
 /// True when an at-war military unit stands next to the city: it regains no HP while one does.

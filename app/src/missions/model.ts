@@ -279,8 +279,8 @@ export function giftLeft(node: MissionNode): number {
 export const pursuingGift = (view: PlayerView, orders: readonly Order[]): boolean =>
   !view.finished && !!view.missions?.length && ownNodes(view, orders).some((node) => giftLeft(node) > 0);
 
-export function missionSummary(view: PlayerView, orders: readonly Order[] = []): MissionSummary {
-  const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders) === 'now');
+export function missionSummary(view: PlayerView, orders: readonly Order[] = [], live = orders): MissionSummary {
+  const nodes = ownNodes(view, orders), waits = (n: MissionNode) => Number(wonderToChoose(view, n, orders, live) === 'now');
   return {
     active: nodes.filter((n) => n.state === 'active').sort((a, b) => waits(b) - waits(a) || b.percent - a.percent || a.chapter - b.chapter || a.route - b.route),
     ready: nodes.filter((n) => (n.state === 'available' || n.state === 'lost') && !n.order && cityChoices(view, n, orders).some((c) => !c.blocker)),
@@ -390,10 +390,11 @@ export function chosenMissionBuild(view: PlayerView, node: MissionNode, orders: 
 }
 
 /** A mission of yours under way still waits for you to start its world wonder. `none`: the city can build none yet. */
-export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[]): 'now' | 'none' | null {
+export function wonderToChoose(view: PlayerView, node: MissionNode, orders: readonly Order[], live = orders): 'now' | 'none' | null {
   const at = node.text.wonder, city = view.cities.find((c) => c.id === node.view?.city), d = city?.detail;
   if (at === undefined || node.state !== 'active' || node.view?.player !== view.me || !d || node.view.deeds?.[at]?.done) return null;
-  if (chosenMissionBuild(view, node, orders)) return null;
+  // A refused pick holds the wonder's place. A refused switch also leaves the previous wonder in production.
+  if (chosenMissionBuild(view, node, orders) || (live !== orders && chosenMissionBuild(view, node, live))) return null;
   if (cityAfterMission(view, city!, orders).detail!.options.some((o) => o.item.kind === 'Wonder' && isGreatWork(o.item.building))) return 'now';
   return 'none';
 }
@@ -590,8 +591,8 @@ export function stateWords(node: MissionNode, mine: boolean): string {
   }
 }
 /** The same for the tree and the card, which must agree: one of yours that is open but cannot begin says why, and one that waits for its world wonder says so. */
-export function standWords(view: PlayerView, node: MissionNode, mine: boolean, orders: readonly Order[] = []): string {
-  if (mine && wonderToChoose(view, node, orders) === 'now') return 'Start the wonder';
+export function standWords(view: PlayerView, node: MissionNode, mine: boolean, orders: readonly Order[] = [], live = orders): string {
+  if (mine && wonderToChoose(view, node, orders, live) === 'now') return 'Start the wonder';
   const why = mine && !node.order && (node.state === 'available' || node.state === 'lost') ? cannotBegin(view, node, orders) : null;
   if (!why) return stateWords(node, mine);
   const short = why === HANDS_FULL ? `${MAX_UNDER_WAY} missions already under way` : node.view?.blocker ? node.text.concession !== undefined ? 'Nobody to ask yet' : 'No city to take yet' : 'No city fits yet';

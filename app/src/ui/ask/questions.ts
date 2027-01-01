@@ -73,10 +73,11 @@ function where(v: PlayerView, u: UnitView): string {
   return unitName(v, u) + (home ? (distance(home.pos, u.pos) ? ' near ' : ' in ') + home.name : '');
 }
 /** Why a unit's card offers no Siege, Heal or Upgrade, so no answer points at one. `saved`: an upgrade survives city fire. */
-function noOrders({ view: v, orders }: AskContext, u: UnitView, saved = false): string | null {
+function noOrders(c: AskContext, u: UnitView, saved = false): string | null {
+  const v = c.view;
   const held = occupationRefusal(v, u);
   if (held) return `${held}.`;
-  return !saved && cityFireIsLethal(cityFireView(v, orders), u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
+  return !saved && cityFireIsLethal(cityFireView(v, accepted(c)), u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
 }
 /** Why this is no city to choose builds in, so no answer points at one. */
 function noBuilds({ view: v, orders }: AskContext, city: CityView): string | null {
@@ -188,7 +189,7 @@ function capture({ view: v }: AskContext): Answer {
   text.push(factionOf(v) === 'Celts' ? 'You burn captured cities, except original capitals and cities you founded.'
     : 'A city loses half its people the first time it falls in a War. You occupy it until Peace settles who owns it, and it makes nothing until then. One you founded keeps its people.');
   const foes = v.cities.filter((c) => c.owner !== v.me && c.visible && atWar(v, c.owner)).sort((x, y) => x.hp - y.hp || x.id - y.id);
-  if (foes[0]) text.push(`You are at War with the owner of ${foes[0].name}. It has ${foes[0].hp} health${foes[0].walls ? ' and Walls' : ' and no Walls'}.`);
+  if (foes[0]) text.push(`You are at War with the owner of ${foes[0].name}. It has ${foes[0].hp} health${foes[0].walls ? ' and Walls' : foes[0].walls_hp ? ' and unfinished Walls' : ' and no Walls'}.`);
   return { text, show: foes[0] && openCity(foes[0]), next: ['siege', 'war', 'heal'] };
 }
 
@@ -279,7 +280,7 @@ function upgrade(c: AskContext): Answer {
       if (u.id === chosen) text.push(why); else blocked ??= why;
     }
     if (!check || check.blocker || check.cost == null) continue;
-    const why = noOrders(c, u, upgradeSaves(cityFireView(v, orders), u, check.to));
+    const why = noOrders(c, u, upgradeSaves(cityFireView(v, given), u, check.to));
     if (why) { if (u.id === chosen) text.push(why); else held ??= why; continue; }
     text.push(`Your ${where(v, u)} can become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} now${inca ? '' : ` for ${thousands(check.cost)} Gold`}.`);
     const saving = !inca && check.cost > 0 ? savingWarning(v, orders) : null;
@@ -333,11 +334,11 @@ function defend(c: AskContext): Answer {
   const next = ['heal', 'upgrade', 'war'];
   if (faction === 'Mongols') return { text: ['Keep a unit in each city that is close to a rival. The Mongols never build Walls.'], next };
   const name = itemName(wallsItem, faction);
-  const text = [`Build ${name} and keep a unit inside. A city with ${name} shoots at enemies in range. One without can’t.`];
+  const text = [`Build ${name} and keep a unit inside. Work continues after combat. Even unfinished defenses absorb hits. The city fires only when construction finishes. Choose Reinforce ${name} to repair damage after combat.`];
   if (!v.research.known.includes('Masonry')) return { text: [...text, `Research ${techName('Masonry', isIndustryMode(v))} first to build ${name}.`], show: tech('Masonry'), next };
   const open = ownCities(v).filter((x) => !x.walls && !isOccupied(x) && !onTheWay(c, x, wallsItem));
-  const can = open.find((x) => !x.detail!.walls_blocked && startable(c, x).some((o) => sameItem(o.item, wallsItem)));
-  text.push(open.length ? `${counted(open.length, 'city', 'cities')} of yours ${open.length === 1 ? 'has' : 'have'} none: ${list(open.length > 4 ? [...open.slice(0, 3).map((c) => c.name), `${open.length - 3} more`] : open.map((c) => c.name))}.`
+  const can = open.find((x) => startable(c, x).some((o) => sameItem(o.item, wallsItem)));
+  text.push(open.length ? `${counted(open.length, 'city', 'cities')} of yours ${open.length === 1 ? 'needs' : 'need'} to finish ${name}: ${list(open.length > 4 ? [...open.slice(0, 3).map((c) => c.name), `${open.length - 3} more`] : open.map((c) => c.name))}.`
     : `All your cities have ${name}, or have them on the way.`);
   return { text, show: can && openCity(can, { kind: 'control', name: 'build', value: itemKey(wallsItem) }), next };
 }

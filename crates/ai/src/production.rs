@@ -470,8 +470,7 @@ const GARRISON_FLOOR_VALUE: i32 = 2200;
 /// every other city's build, because its fall ends the capitals victory race for us.
 const CAPITAL_PRESSED_VALUE: i32 = 4000;
 
-/// Walls, their higher tiers, an upgrade or repair, and the Walls of Constantinople: work that
-/// core holds while the city is under attack (`rules::cities::walls_work_blocked`).
+/// Leave fortification during a siege to the defense plan, which checks the garrison.
 fn is_walls_work(item: ProductionItem) -> bool {
     matches!(item, ProductionItem::Building { building }
         if data::building_family(building) == BuildingKind::Walls
@@ -3421,7 +3420,7 @@ impl Planner<'_> {
             return None;
         }
         let d = c.detail.as_ref()?;
-        // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`).
+        // During a siege the defense plan decides whether to build Walls.
         if d.walls_blocked || item_is_settler(d.producing) {
             return None;
         }
@@ -3740,8 +3739,7 @@ impl Planner<'_> {
             // city shields it), then Walls, which end the rush era. On Normal, Walls already
             // under way are finished and a shooter two hexes out counts.
             let walls_kept = self.normal_defense();
-            // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`):
-            // build something that can finish instead.
+            // Leave siege construction to the defense plan.
             let walls_blocked = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
             if walls_kept
                 && !walls_blocked
@@ -4062,10 +4060,8 @@ impl Planner<'_> {
                 self.record_option_gate(opt.item, "routine production skips Projects");
                 continue;
             }
-            // Walls work cannot complete while the city is under attack
-            // (`rules::cities::walls_work_blocked`); its Production would only wait.
             if d.walls_blocked && is_walls_work(opt.item) {
-                self.record_option_gate(opt.item, "Walls work waits while under attack");
+                self.record_option_gate(opt.item, "siege construction belongs to the defense plan");
                 continue;
             }
             if let ProductionItem::Unit { unit } = opt.item
@@ -9802,7 +9798,7 @@ mod aztecs_tests {
         assert!(!walls_ordered(&frontier, Some(&stock)));
         // Twenty hexes off it is not a frontier.
         assert!(!walls_ordered(&view(off(25, 5)), Some(&params)));
-        // Under attack, Walls work is paused: the frontier city builds something else.
+        // The frontier plan leaves a city under attack to the defense plan.
         let mut blocked = view(off(12, 5));
         let d = blocked.cities[0].detail.as_mut().unwrap();
         d.walls_blocked = true;

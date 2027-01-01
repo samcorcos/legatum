@@ -1,3 +1,8 @@
+/** The first refusal or warning above the build list, in display order. */
+export function firstProductionWarning(scroller: HTMLElement): HTMLElement | null {
+  return scroller.querySelector<HTMLElement>('.production-refused, .production-warning');
+}
+
 /** Bring an idle city's production choices into view when fewer than three whole cards fit. */
 export function revealIdleProductionPicker(scroller: HTMLElement, minVisibleCards = 3): boolean {
   const title = scroller.querySelector<HTMLElement>('.cp-choose-title');
@@ -24,9 +29,11 @@ export function revealIdleProductionPicker(scroller: HTMLElement, minVisibleCard
   // Nor the warning that an empty city at 0 health loses population to every hit (rules 141).
   const exposed = scroller.querySelector<HTMLElement>('.cp-exposed');
   if (exposed) delta = Math.min(delta, exposed.getBoundingClientRect().top - edge);
-  // Nor the red production warning ("No economic build is available"): it is the reason for the choice.
-  const warning = scroller.querySelector<HTMLElement>('.production-warning');
+  // Keep the reason for a refused purchase or a production warning above the choices.
+  const warning = firstProductionWarning(scroller);
   if (warning) delta = Math.min(delta, warning.getBoundingClientRect().top - edge);
+  const defense = scroller.querySelector<HTMLElement>('[data-wall-recommendation]');
+  if (defense) delta = Math.min(delta, defense.getBoundingClientRect().top - edge);
   if (Math.abs(delta) < 1) return false;
   scroller.scrollTop += delta;
   return true;

@@ -21,6 +21,11 @@ describe('the parts of a city\'s strength', () => {
     });
   });
 
+  it.each([[1, 50], [3, 100]])('includes half the strength of unfinished level %i Walls', (walls_level, walls_hp) => {
+    const result = cityStrengthParts(view('India'), city({ walls_level, walls_hp, walls_max_hp: walls_hp * 2, strength: 17 }));
+    expect(result).toEqual({ total: 17, parts: [['City', 10], ['1 population', 2], ['Walls', 5]] });
+  });
+
   it('leaves out Walls and damage the city does not have, and Walls upgrades, which add to the Walls bar', () => {
     expect(cityStrengthParts(view('Rome'), city({ population: 3 })).parts).toEqual([['City', 10], ['3 population', 6]]);
     const at = (walls_level: number) => cityStrengthParts(view('Rome'), city({ walls: true, walls_level }));

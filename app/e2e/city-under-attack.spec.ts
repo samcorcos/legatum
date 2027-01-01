@@ -53,6 +53,34 @@ const cityHex = (page: Page, id: number) => page.evaluate((id) => {
 for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
 
+  for (const complete of [false, true]) test(`wall defense under attack, complete=${complete}`, async ({ page }) => {
+    const setup = siegeFixture({ fresh: !complete });
+    setup.fixture.players[0].techs.push('Masonry');
+    const town = setup.fixture.cities.find((c) => c.id === setup.own)!;
+    town.wallsLevel = 1;
+    Object.assign(town, { walls_damage: complete ? 0 : 50 });
+    town.prod = 0;
+    await openGame(page, coreFixture(setup.fixture), { turn: 2 });
+    await page.evaluate((id) => {
+      const game = (window as unknown as GameWindow).legatum.getState();
+      game.jumpTo(game.views![game.seat].cities.find((c) => c.id === id)!.pos);
+      game.set({ selection: { kind: 'city', id }, techOpen: false });
+    }, setup.own);
+    const action = page.getByTestId('defend-walls');
+    await expect(action).toContainText(complete ? 'Reinforce Walls' : 'Build Walls');
+    if (!complete) {
+      await expect(page.locator('.city-panel .city-meter.unfinished')).toHaveAttribute('aria-valuenow', '50');
+      await expect(page.locator('.city-panel')).toContainText('Finish Walls to fire');
+    }
+    await expect(action).toBeInViewport({ ratio: 1 });
+    expect(await action.evaluate((el) => el.getBoundingClientRect().top >= document.querySelector('.city-panel .cp-head')!.getBoundingClientRect().bottom - 1)).toBe(true);
+    await shot(page, size.name, complete ? 'reinforce' : 'partial');
+    await action.click();
+    expect(await page.locator('.cp-now-turns').evaluate((el) => el.getBoundingClientRect().right <= el.closest('.city-panel')!.getBoundingClientRect().right)).toBe(true);
+    await shot(page, size.name, complete ? 'repairing' : 'building');
+    await expect.poll(() => page.evaluate(() => JSON.stringify((window as unknown as GameWindow).legatum.getState().orders))).toContain('"Walls"');
+  });
+
   test('This Turn leads with the city, the banner is alarmed, then the report leads with the attack', async ({ page }) => {
     test.setTimeout(120_000);
     const setup = await start(page);

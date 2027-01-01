@@ -30,6 +30,29 @@ Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
 
 Engine builds are heavy, so analysis waits while the Mac is on battery (`--force` overrides).
 
+## The nightly deep review
+
+`daily_games.py` prepares games for the [daily game analysis](../../docs/ops/loops/game-analysis.md), which gives each
+one its own strong reviewer. It runs on the maintainer's server and reads the bucket with that machine's own Cloudflare
+sign-in, so `wrangler` must be installed and signed in there. Its ledger and files are in `~/LegatumData/game-reviews`, apart from the Mac job's.
+
+```sh
+python3 tools/games/daily_games.py prepare --dry-run   # which games are new
+python3 tools/games/daily_games.py prepare             # replay them and write games/<game id>/
+python3 tools/games/daily_games.py finish <game id>    # after its review is written to the path `prepare` gave
+```
+
+These reviewers have tools, so no text from an upload may reach the files they read:
+
+- The engine reads the orders and writes them back (`crates/sim/examples/tape_orders.rs`), so only what it knows is left. Names
+  a player typed and the reasons attached to diplomatic answers are dropped.
+- Every other field taken from the record is named in `safe_record` and is a number, a date or a word from a fixed list.
+- A game counts only if the engine accepts the recording and the replay matches it on every turn.
+- The engine's own names and sentences stay, except any that contain a name typed in that game. Players can rename units.
+- Spoken and typed notes go to a model with every tool and connector off. The reviewer sees its summary, marked untrusted.
+- Raw records stay in `private/`, readable only by this user, and are deleted after 30 days.
+- At most 30 games a night, newest first, so junk uploads cannot use up the budget.
+
 ## Measuring turn workload
 
 Run this from the repository root with one save per game. It reads files locally, including compressed game records.

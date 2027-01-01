@@ -639,13 +639,13 @@ fn the_outlook_finishes_a_build_at_once_only_if_the_turn_does() {
             false,
             [0, 0, 0, 10],
         ),
-        // The Walls can't be finished under attack, so the Munitions Works doesn't start.
+        // Even under attack the Walls finish, so the Munitions Works takes its materials.
         (
             [20, 40, 10, 0],
             vec![knight, WALLS, munitions],
             0,
             true,
-            [20, 40, 10, 0],
+            [0, 0, 10, 0],
         ),
     ] {
         let (mut s, a) = works(&[]);

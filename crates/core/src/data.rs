@@ -2753,7 +2753,6 @@ pub fn tech_era(tech: TechId) -> &'static str {
 
 /// Production for the next stackable `UpgradeWalls` fortification (+10% Walls HP, up to
 /// `MAX_WALL_UPGRADES`): upgrade `k` (0-indexed) costs `80 * (k + 3)` (240, 320, 400, 480, 560).
-/// Repairing at cap uses the top upgrade cost (560).
 pub fn upgrade_walls_cost(upgrades: u8) -> i32 {
     80 * (i32::from(upgrades.min(MAX_WALL_UPGRADES.saturating_sub(1))) + 3)
 }

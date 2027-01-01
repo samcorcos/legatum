@@ -315,11 +315,7 @@ fn building(b: B) -> Item {
 fn required(d: Deed, c: &CityView) -> Option<Item> {
     Some(match d {
         Deed::Build(b) => building(b),
-        Deed::Fortify(_) => building(if c.walls_level > 0 {
-            B::UpgradeWalls
-        } else {
-            B::Walls
-        }),
+        Deed::Fortify(_) => building(if c.walls { B::UpgradeWalls } else { B::Walls }),
         Deed::Road | Deed::Link(_) => building(B::Roadworks),
         Deed::Work(project, _) => Item::Project { project },
         Deed::Found(_) => Item::Unit {

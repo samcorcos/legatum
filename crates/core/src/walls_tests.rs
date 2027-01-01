@@ -1,8 +1,7 @@
 //! Breakable Walls (2026-11-25; rules 62) with passive repair for standing Walls (rules 105,
 //! #863): the Walls bar takes hits before the city's HP, standing Walls passively repair
 //! `WALLS_REPAIR_PER_TURN` (20) HP/turn after `WALLS_QUIET_TURNS` (5) quiet turns with no adjacent
-//! at-war military unit, while breached Walls stay down and are rebuilt only with Production while
-//! not under attack.
+//! at-war military unit, while breached Walls stay down and are rebuilt only with Production, including under attack.
 use crate::rules::battle::{self, FightKind, Target};
 use crate::rules::test_support::{city, game as fixture, hex, unit};
 use crate::{combat, economy, events::Event, rules::cities, *};
@@ -300,32 +299,166 @@ fn siege_gap_repairs_standing_walls_while_adjacent_siege_hold_pauses_repair() {
 }
 
 #[test]
-fn walls_are_not_rebuilt_or_repaired_while_the_city_is_under_attack() {
+fn unfinished_walls_protect_even_when_switched_and_damage_is_not_banked() {
     let mut s = fixture(&[0, 1]);
+    s.player_mut(P1).faction = Faction::India;
     s.player_mut(P1).techs.insert(TechId::Masonry);
     let c = city(&mut s, 1, hex(5, 3), 3);
-    let cost = economy::city_production_cost(&s, &s.cities[&c], walls(0));
-    s.cities.get_mut(&c).unwrap().producing = Some(walls(0));
-    s.cities.get_mut(&c).unwrap().last_attacked_turn = Some(s.turn);
-    cities::produce(&mut s, c, cost, &mut Vec::new());
-    assert_eq!(s.cities[&c].wall_tier(), 0, "no Walls while under attack");
-    assert!(
-        s.cities[&c].production_stored >= cost,
-        "the Production waits"
-    );
-    // An at-war unit next to it blocks it too.
-    s.cities.get_mut(&c).unwrap().last_attacked_turn = None;
-    let enemy = unit(&mut s, 0, UnitKind::Spearman, hex(4, 3));
-    cities::produce(&mut s, c, 0, &mut Vec::new());
-    assert_eq!(s.cities[&c].wall_tier(), 0, "an enemy is next to the city");
-    s.units.remove(&enemy);
-    cities::produce(&mut s, c, 0, &mut Vec::new());
-    assert_eq!(s.cities[&c].wall_tier(), 1, "built once the attack is over");
-    assert_eq!(s.cities[&c].walls_hp(), 100);
+    let a = unit(&mut s, 0, UnitKind::Horseman, hex(4, 3));
+    let town = s.cities.get_mut(&c).unwrap();
+    town.production_stored = 60;
+    town.switch_production(Some(walls(0)));
+    assert_eq!(town.walls_hp(), 0);
+    cities::produce(&mut s, c, 0, &mut vec![]);
+    let town = s.cities.get_mut(&c).unwrap();
+    assert_eq!(town.walls_hp(), 60);
+    assert!(!town.walls_complete());
+    town.switch_production(Some(ProductionItem::Building {
+        building: BuildingKind::Granary,
+    }));
+    let mut hit = battle::plan_fight(&s, a, Target::City(c), FightKind::Melee);
+    hit.damage_to_defender = 20;
+    battle::apply_fights(&mut s, &[hit], &mut vec![]);
+    assert_eq!(s.cities[&c].walls_hp(), 50);
+    assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
+    s.cities
+        .get_mut(&c)
+        .unwrap()
+        .switch_production(Some(walls(0)));
+    for expected in [60, 70, 80, 90, 100] {
+        cities::produce(&mut s, c, 10, &mut vec![]);
+        assert_eq!(s.cities[&c].walls_hp(), expected);
+        assert_eq!(s.cities[&c].walls_complete(), expected == 100);
+    }
 }
 
 #[test]
-fn upgrade_walls_repairs_the_bar_and_repairs_at_the_era_cap() {
+fn the_first_turn_of_walls_comes_after_the_attack() {
+    use std::collections::BTreeMap;
+    let mut s = fixture(&[0, 1]);
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    city(&mut s, 0, hex(1, 1), 3);
+    let to = hex(5, 3);
+    let c = city(&mut s, 1, to, 3);
+    let horse = unit(&mut s, 0, UnitKind::Horseman, hex(4, 3));
+    let mut orders = BTreeMap::from([(P0, vec![Order::MoveUnit { unit: horse, to }])]);
+    let (bare, _) = rules::resolve_turn(&s, &orders);
+    orders.insert(
+        P1,
+        vec![Order::SetProduction {
+            city: c,
+            item: walls(0),
+        }],
+    );
+    let (next, _) = rules::resolve_turn(&s, &orders);
+    assert!(next.cities[&c].hp < data::CITY_HP);
+    assert_eq!(next.cities[&c].hp, bare.cities[&c].hp);
+    assert!(next.cities[&c].walls_hp() > 0);
+    assert!(!next.cities[&c].walls_complete());
+}
+
+#[test]
+fn food_construction_matches_the_preview_and_mongols_cannot_build() {
+    let mut s = fixture(&[0, 1]);
+    let id = city(&mut s, 1, hex(5, 3), 3);
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    s.player_mut(P1).faction = Faction::Mongols;
+    assert!(!economy::can_produce(&s, &s.cities[&id], walls(0)));
+    s.player_mut(P1).faction = Faction::Egypt;
+    // Exercise both the Nile and the earlier Food construction rule.
+    for earlier in [false, true] {
+        let mut s = s.clone();
+        if earlier {
+            s.setup
+                .rule_experiments
+                .faction_rules_off
+                .insert(crate::experiments::FactionRule::EgyptNile);
+        }
+        let c = s.cities.get_mut(&id).unwrap();
+        c.production_stored = 0;
+        c.producing = Some(walls(0));
+        c.last_attacked_turn = Some(s.turn);
+        let view = crate::view::player_view(&s, P1);
+        let detail = view
+            .cities
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        let forecast = detail.wall_work.unwrap();
+        assert!(forecast > 0);
+        assert_eq!(
+            cities::egypt_building(&s, &s.cities[&id], walls(0)),
+            earlier
+        );
+        quiet_turn(&mut s);
+        assert_eq!(s.cities[&id].walls_hp(), forecast);
+    }
+}
+
+#[test]
+fn no_free_recovery_or_capture_of_unfinished_walls() {
+    let mut s = fixture(&[0, 1]);
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    let c = city(&mut s, 1, hex(5, 3), 3);
+    let town = s.cities.get_mut(&c).unwrap();
+    town.production_stored = 0;
+    town.producing = Some(walls(0));
+    cities::produce(&mut s, c, 61, &mut vec![]);
+    s.cities.get_mut(&c).unwrap().switch_production(None);
+    for _ in 0..6 {
+        quiet_turn(&mut s);
+    }
+    assert_eq!(s.cities[&c].walls_hp(), 50);
+    battle::capture_city(&mut s, c, P0, &mut vec![]);
+    assert_eq!(s.cities[&c].wall_tier(), 0);
+    assert_eq!(s.cities[&c].walls_fraction, 0);
+}
+
+#[test]
+fn unused_reinforcement_keeps_the_normal_idle_bank() {
+    for (damage, stored, expected) in [(0, 60, 60), (1, 60, 60), (0, 20, 30), (1, 20, 29)] {
+        let mut s = fixture(&[0, 1]);
+        s.player_mut(P1).faction = Faction::India;
+        s.player_mut(P1).techs.insert(TechId::Masonry);
+        let c = walled(&mut s, 1);
+        let town = s.cities.get_mut(&c).unwrap();
+        town.walls_damage = damage;
+        town.production_stored = stored;
+        town.producing = Some(walls(0));
+        cities::produce(&mut s, c, 10, &mut vec![]);
+        let town = &s.cities[&c];
+        assert_eq!(town.production_stored, expected);
+        assert_eq!(town.walls_hp(), 100);
+        assert!(town.producing.is_none());
+    }
+}
+
+#[test]
+fn reinforce_after_combat_or_restart_after_a_breach() {
+    let mut s = fixture(&[0, 1]);
+    s.player_mut(P1).faction = Faction::India;
+    s.player_mut(P1).techs.insert(TechId::Masonry);
+    let c = walled(&mut s, 1);
+    let a = unit(&mut s, 0, UnitKind::Horseman, hex(4, 3));
+    let town = s.cities.get_mut(&c).unwrap();
+    town.production_stored = 0;
+    town.switch_production(Some(walls(0)));
+    for (damage, after) in [(100, 60), (120, 10)] {
+        let mut hit = battle::plan_fight(&s, a, Target::City(c), FightKind::Melee);
+        hit.damage_to_defender = damage;
+        hit.damage_to_attacker = 0;
+        battle::apply_fights(&mut s, &[hit], &mut vec![]);
+        cities::produce(&mut s, c, 10, &mut vec![]);
+        assert_eq!(s.cities[&c].walls_hp(), after);
+        assert_eq!(s.cities[&c].walls_complete(), after == 60);
+    }
+}
+
+#[test]
+fn upgrade_repairs_below_the_cap_and_reinforcement_works_at_the_cap() {
     let mut s = fixture(&[0, 1]);
     s.player_mut(P1).techs.insert(TechId::Masonry);
     let c = walled(&mut s, 1);
@@ -342,10 +475,10 @@ fn upgrade_walls_repairs_the_bar_and_repairs_at_the_era_cap() {
     s.cities.get_mut(&c).unwrap().walls_upgrades = data::MAX_WALL_UPGRADES;
     assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
     s.cities.get_mut(&c).unwrap().walls_damage = 50;
-    assert!(economy::can_produce(&s, &s.cities[&c], walls(1)));
-    let cap_cost = economy::city_production_cost(&s, &s.cities[&c], walls(1));
-    s.cities.get_mut(&c).unwrap().producing = Some(walls(1));
-    cities::produce(&mut s, c, cap_cost, &mut Vec::new());
+    assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
+    assert!(economy::can_produce(&s, &s.cities[&c], walls(0)));
+    s.cities.get_mut(&c).unwrap().producing = Some(walls(0));
+    cities::produce(&mut s, c, 120, &mut vec![]);
     assert_eq!(s.cities[&c].walls_upgrades, data::MAX_WALL_UPGRADES);
     assert_eq!(s.cities[&c].walls_hp(), 150);
     assert!(!economy::can_produce(&s, &s.cities[&c], walls(1)));
@@ -449,5 +582,153 @@ fn buying_one_queued_walls_upgrade_keeps_the_other_copies() {
             if active_upgrade { 2 } else { 1 },
             "active upgrade {active_upgrade}: {plan:?}"
         );
+    }
+}
+
+// Same ground and incoming orders. Vary the investment already made when the army arrives.
+#[test]
+fn early_rushes() {
+    use crate::rules::test_support::{resolve_fights, war_game};
+    use std::collections::BTreeMap;
+    for (faction, kind) in [
+        (Faction::Mongols, UnitKind::Horseman),
+        (Faction::Sparta, UnitKind::Spearman),
+        (Faction::Rome, UnitKind::Spearman),
+    ] {
+        for attackers in [3, 4, 6] {
+            for (guard, work) in [
+                (0, -1),
+                (0, 0),
+                (0, 50),
+                (0, 90),
+                (1, 0),
+                (1, 50),
+                (1, 90),
+                (1, 100),
+                (2, -1),
+                (2, 0),
+                (2, 50),
+                (2, 90),
+                (2, 100),
+            ] {
+                let mut s = war_game(7, 12, 10, &[(faction, 0), (Faction::India, 1)]);
+                let to = hex(5, 4);
+                let c = city(&mut s, 1, to, 3);
+                if work >= 0 {
+                    s.player_mut(P1).techs.insert(TechId::Masonry);
+                }
+                let town = s.cities.get_mut(&c).unwrap();
+                town.production_stored = 0;
+                if work < 0 && guard == 0 {
+                    town.producing = Some(ProductionItem::Building {
+                        building: BuildingKind::Granary,
+                    });
+                    town.production_queue.push(ProductionItem::Unit {
+                        unit: UnitKind::Settler,
+                    });
+                    for _ in 0..12 {
+                        cities::produce(&mut s, c, 10, &mut vec![]);
+                    }
+                    assert!(s.cities[&c].buildings.contains(&BuildingKind::Granary));
+                    assert!(s.units.values().any(|u| u.kind == UnitKind::Settler));
+                } else if work >= 0 {
+                    town.producing = Some(walls(0));
+                    cities::produce(&mut s, c, work, &mut vec![]);
+                    if work == 100 {
+                        s.cities.get_mut(&c).unwrap().producing = Some(walls(0));
+                    }
+                }
+                let extra = (guard == 2).then(|| unit(&mut s, 1, UnitKind::Archer, hex(5, 6)));
+                let g = (guard > 0).then(|| unit(&mut s, 1, UnitKind::Archer, to));
+                let army: Vec<_> = to
+                    .neighbors()
+                    .into_iter()
+                    .take(attackers)
+                    .map(|at| unit(&mut s, 0, kind, at))
+                    .collect();
+                let mut result = "held".to_string();
+                for turn in 1..=12 {
+                    let Some(target) = army
+                        .iter()
+                        .filter_map(|id| s.units.get(id))
+                        .min_by_key(|u| (u.hp, u.id))
+                        .map(|u| u.pos)
+                    else {
+                        break;
+                    };
+                    let mut orders = BTreeMap::from([(
+                        P0,
+                        army.iter()
+                            .filter(|u| s.units.contains_key(*u))
+                            .map(|&unit| Order::MoveUnit { unit, to })
+                            .collect(),
+                    )]);
+                    if let Some(unit) = g.filter(|u| s.units.contains_key(u)) {
+                        orders.insert(P1, vec![Order::RangedAttack { unit, target }]);
+                    }
+                    if let Some(unit) = extra
+                        && let Some(target) = army
+                            .iter()
+                            .filter_map(|id| s.units.get(id))
+                            .filter(|u| u.pos.distance(s.units[&unit].pos) <= 2)
+                            .min_by_key(|u| (u.hp, u.id))
+                            .map(|u| u.pos)
+                    {
+                        orders
+                            .entry(P1)
+                            .or_default()
+                            .push(Order::RangedAttack { unit, target });
+                    }
+                    s = resolve_fights(&s, &orders);
+                    if s.cities[&c].owner != P1 {
+                        result = format!("fell {turn}");
+                        break;
+                    }
+                    if work >= 0 {
+                        cities::produce(&mut s, c, 10, &mut vec![]);
+                    }
+                    s.turn += 1;
+                }
+                if guard == 0 && work < 0 || attackers == 6 {
+                    assert_ne!(s.cities[&c].owner, P1);
+                }
+                if guard == 2
+                    && attackers == 3
+                    && (work == 100 || (work == 50 && faction != Faction::Sparta))
+                {
+                    assert_eq!(s.cities[&c].owner, P1);
+                    assert!(army.iter().all(|id| !s.units.contains_key(id)));
+                }
+                println!(
+                    "{faction:?} {attackers} guard={guard} work={work} {result} hp={} wall={} attackers={}",
+                    s.cities[&c].hp,
+                    s.cities[&c].walls_hp(),
+                    army.iter().filter(|id| s.units.contains_key(*id)).count()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn reinforcement_uses_all_output_at_every_wall_level() {
+    for level in [1, 3, 5, 9] {
+        let mut s = fixture(&[0, 1]);
+        s.player_mut(P1).techs.insert(TechId::Masonry);
+        let c = walled(&mut s, level);
+        let full = s.cities[&c].walls_max_hp();
+        let town = s.cities.get_mut(&c).unwrap();
+        town.walls_damage = full / 2;
+        town.production_stored = 0;
+        town.producing = Some(walls(0));
+        town.last_attacked_turn = Some(s.turn);
+        for _ in 0..12 {
+            cities::produce(&mut s, c, 1, &mut vec![]);
+        }
+        assert_eq!(s.cities[&c].walls_hp(), full * 6 / 10);
+        // 48 of the Swiss price of 120 restores the entire missing 40% in one turn.
+        cities::produce(&mut s, c, 48, &mut vec![]);
+        assert_eq!(s.cities[&c].walls_hp(), full);
+        assert_eq!(s.cities[&c].walls_upgrades, 0);
     }
 }

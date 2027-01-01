@@ -1,7 +1,7 @@
 import { isOccupied } from '../limitedWars';
 import { missionsLaid } from '../missions/model';
 import type { GameClient } from '../client';
-import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, isWallsWork, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
+import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, waitsUnderAttack, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
 import { isAircraft } from '../airText';
 import { hexEq, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
@@ -397,7 +397,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   /** What each city completes at the end of this turn (core `rules::cities::finishing`). */
   const finishing = (c: CityView): ProductionItem | null => {
     const item = effectiveProducing.get(c.id);
-    if (!item || item.kind === 'Project' || (c.detail!.walls_blocked && isWallsWork(item))) return null;
+    if (!item || item.kind === 'Project' || (c.detail!.walls_blocked && waitsUnderAttack(item))) return null;
     const turns = sameItem(item, c.detail!.producing ?? null) ? c.detail!.turns_to_complete : c.detail!.options.find((o) => sameItem(o.item, item))?.turns;
     return turns === 1 ? item : null;
   };
@@ -431,7 +431,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
       if (idle) {
         next.forEach((n, i) => {
           const q = all[i]!;
-          if (n.start !== 'Ready' || option(q)?.turns !== 1 || (c.detail!.walls_blocked && isWallsWork(q))) return;
+          if (n.start !== 'Ready' || option(q)?.turns !== 1 || (c.detail!.walls_blocked && waitsUnderAttack(q))) return;
           n.then = withBuilt(q, () => all.filter((_, j) => j > i || (j < i && next[j]!.start !== 'Never')).map(queued));
         });
       }

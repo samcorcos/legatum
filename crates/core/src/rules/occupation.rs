@@ -92,7 +92,7 @@ pub(super) fn give_back(
     );
     let c = state.cities.get_mut(&city).expect("returned city");
     c.walls_breached_by = None;
-    if slight {
+    if slight || !c.walls_complete() {
         super::battle::destroy_walls(c);
     }
     events.push(Event::CityLiberated {
