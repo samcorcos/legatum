@@ -36,10 +36,10 @@ export function EmpirePanel({ view }: { view: PlayerView }) {
   const needy = useMemo(() => needyCities(view, orders, decisions, alarms), [view, orders, decisions, alarms]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
-      {SECTIONS.map(({ name }) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{name === 'Cities' && needy > 0 && <> <b className="ep-count" aria-label={`${needy} ${needy === 1 ? 'needs' : 'need'} you`}>{needy}</b></>}</button>)}
-      <LastTurnButton />
+      {SECTIONS.map(({ name }) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{name === 'Cities' && needy > 0 && <b className="ep-count" aria-label={`${needy} ${needy === 1 ? 'needs' : 'need'} you`}>{needy}</b>}</button>)}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
+    <LastTurnButton className="ep-report" />
   </>;
 }
 

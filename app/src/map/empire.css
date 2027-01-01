@@ -7,13 +7,17 @@
 .empire-switch button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
 /* Under the turn dock, which stays where it is, and under the resource bar. */
 .game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: var(--ep-w, 352px); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
-.ep-nav { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 16px 0 8px; border-bottom: 1px solid var(--ink); }
-.ep-nav > button:not(.last-turn) { padding: 6px 8px 5px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink); font: 700 17px var(--display); cursor: pointer; }
-.ep-nav > button:not(.last-turn):hover { background: var(--panel-2); }
+.ep-nav { flex: none; display: flex; padding: 0 4px 0 12px; border-bottom: 1px solid var(--ink); }
+/* Room for five names, each with its count, in the narrow panel. */
+.ep-nav > button { flex: none; display: flex; align-items: flex-start; gap: 1px; padding: 7px 4px 5px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink); font: 700 15px/20px var(--display); white-space: nowrap; cursor: pointer; }
+.ep-nav > button:hover { background: var(--panel-2); }
 .ep-nav > button[aria-current] { border-bottom-color: var(--ink); }
-.ep-nav .last-turn { margin-left: auto; padding: 0; min-height: 24px; gap: 4px; font-size: 11px; }
-.ep-nav .last-turn-of { display: none; }
-.ep-nav > button { flex: none; white-space: nowrap; }
+/* The turn report stands beside the turn button, in every section. */
+.empire-panel > .ep-report { position: absolute; left: 8px; bottom: 12px; width: 80px; min-height: 44px; padding: 4px 2px 4px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 3px; text-align: left; white-space: normal; font-size: 11px; line-height: 1.2; }
+.ep-report .last-turn-counts { gap: 3px; letter-spacing: 0; }
+.ep-report .last-turn-label { flex-basis: 100%; }
+.ep-report .kbd { margin: 0; }
+.ep-report .last-turn-of { display: none; }
 .ep-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 10px; border-bottom: 1px solid var(--rule); font-size: 13px; }
 .ep-body > section + section { margin-top: 12px; }
 .ep-body h3 { margin: 0; font: 700 16px/1.25 var(--display); font-variant-numeric: lining-nums; }
@@ -43,7 +47,7 @@
 .empire-panel .sidebar-turn-more { margin-top: 12px; }
 .empire-panel .sidebar-turn-more > summary { cursor: pointer; font-size: 12px; }
 /* A section's count of rows that need the player. */
-.ep-count { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--accent); color: var(--tip-bg); font: 700 11px/1 var(--sans); font-variant-numeric: lining-nums; vertical-align: 2px; }
+.ep-count { display: inline-grid; place-items: center; min-width: 14px; height: 14px; margin-top: -2px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--accent); color: var(--tip-bg); font: 700 10.5px/1 var(--sans); font-variant-numeric: lining-nums; }
 /* Cities: one table, its head kept in sight. */
 .ec-count { display: flex; align-items: baseline; justify-content: space-between; margin: 0; color: var(--ink-2); }
 .ec-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
