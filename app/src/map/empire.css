@@ -261,8 +261,9 @@
   .ep-needs .spare button > span { height: 18px; line-height: 18px; gap: 0 4px; overflow: hidden; }
   .ep-needs .spare b { margin-right: 4px; }
   .ep-needs .spare small { display: contents; white-space: nowrap; }
-  .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 19px; }
+  .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 18px; }
   .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts { display: none; }
+  @media (pointer: fine) { .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-needs li button { min-height: 24px; padding-block: 0; } }
   .ep-race .leader-ribbon { top: -5px; margin-top: -5px; margin-bottom: 5px; padding-block: 2px; }
   /* One line for each mission; the ledger has the rest. */
   .ep-body .ms-side:not(:has(.ms-side-row, .ms-side-ready, .goal-chip)), .ep-body .ms-side > header, .ep-body .ms-side .ms-pips { display: none; }
