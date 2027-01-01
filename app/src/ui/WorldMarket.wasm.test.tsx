@@ -89,7 +89,7 @@ describe('buying', () => {
     const cost = purchaseCost(before, 'Machines', 40)!;
     const name = `Buy 40 Machines for ${cost.toLocaleString('en-US')} Gold`;
     expect(button(name)).toBeTruthy();
-    expect(text()).toContain('Arrives next turn.');
+    expect(text()).toContain('Arrives next turn, even if no empire sells any.');
     expect(host.querySelectorAll('.btn.primary')).toHaveLength(1);
     submit();
     expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 40 }]);
