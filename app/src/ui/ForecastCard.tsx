@@ -354,7 +354,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
   // The same line as the card, which leaves it out when your attacks break the Walls together.
   const wallsNote = f.walls && f.walls.covered > 0 ? forecastLines(f, m, view, unit, target, { ranged }).notes.find((x) => x.key === 'walls') : undefined;
   const hold = m.city && !m.sacked && !ranged && attacksInMelee(unit.kind) ? captureHoldLine(view, m.city, compact) : null;
-  const brief = compact && hold;
+  const brief = compact && hold, unhurt = brief && !!garrison && garrison.after === garrison.hp;
   const warnings = <>
     {m.lockWarning && <div className="forecast-summary-shield" data-testid="forecast-occupation-lock">{m.lockWarning}</div>}
     {m.rebelWarning && <div className="forecast-summary-shield" data-testid="forecast-last-city">{m.rebelWarning}</div>}
@@ -367,13 +367,13 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
         <b className={`forecast-summary-verdict ${m.tone}`}>{m.headline.title}</b>
         <span>Your {!brief && <><RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: </>}health <b>{m.loss >= 100 ? `${f.attacker_hp} → lost` : m.hpAfter === f.attacker_hp ? f.attacker_hp : `${f.attacker_hp} → ${m.hpAfter}`}</b></span>
         {!m.interceptedWithCombined && (
-          <span>{brief ? (m.defUnit ? 'Garrison ' : 'City ') : <><RankMark level={m.defUnit?.level ?? 0} faction={factionIfMet(view, m.defOwner)} compact />{m.defName}: </>}health <b>{m.wallsTakeAll || m.defAfter === f.defender_hp ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b></span>
+          <span>{brief ? (m.defUnit ? 'Garrison ' : 'City ') : <><RankMark level={m.defUnit?.level ?? 0} faction={factionIfMet(view, m.defOwner)} compact />{m.defName}: </>}health <b>{m.wallsTakeAll || m.defAfter === f.defender_hp ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b>{unhurt && !m.fire && ', garrison unhurt'}</span>
         )}
-        {/* The shortest card has room for a garrison only when it is hurt. */}
-        {garrison && !(brief && garrison.after === garrison.hp) && <span>Garrison: {garrison.after === garrison.hp ? <b>no damage</b> : <>health <b>{garrison.hp} → {garrison.after}</b></>}</span>}
+        {/* On the shortest card an unhurt garrison shares another line (`unhurt`). */}
+        {garrison && !unhurt && <span>Garrison: {garrison.after === garrison.hp ? <b>no damage</b> : <>health <b>{garrison.hp} → {garrison.after}</b></>}</span>}
       </div>
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
-      {m.fire && m.city && <div className="forecast-summary-fire bad">{brief ? 'City' : `City fire: ${m.city.name}`} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
+      {m.fire && m.city && <div className="forecast-summary-fire bad">{brief ? 'City' : `City fire: ${m.city.name}`} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health{unhurt && <span className="forecast-summary-unhurt"> · garrison unhurt</span>}</div>}
       {m.otherFire && <div className="forecast-summary-fire bad">{m.otherFire}</div>}
       {hold && <div className="forecast-vp forecast-countdown" data-testid="forecast-hold">{hold}</div>}
       {hold && warnings}

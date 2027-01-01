@@ -14,10 +14,12 @@ import './tradeAlerts.css';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [], NO_TEAMS: TeamId[] = [];
 
-/** Each War your orders declare, with its Cancel, for as long as it can be cancelled. */
+/** Each War your orders declare, with its Cancel, for as long as it can be cancelled. An open city of theirs has its own. */
 export function QueuedWars({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
-  const teams = view.finished ? [] : declaredWarTeams(orders, errors);
+  const open = useGame((s) => (s.selection?.kind === 'city' ? s.selection.id : null)), owner = view.cities.find((c) => c.id === open)?.owner;
+  const here = view.players.find((p) => p.id === owner)?.team;
+  const teams = view.finished ? [] : declaredWarTeams(orders, errors).filter((team) => team !== here);
   if (!teams.length) return null;
   const rival = coalitionTarget(view)?.team;
   return <div className="trade-alerts war-queued" role="region" aria-label="War declared this turn" data-testid="war-queued">
@@ -33,7 +35,7 @@ export function QueuedWars({ view }: { view: PlayerView }) {
 
 /** The last free city of an enemy fell this turn. Shown that turn only, so a player can leave it. */
 export function ImposeAlerts({ view }: { view: PlayerView }) {
-  const fell = useGame((s) => s.report?.imposable?.[s.seat]) ?? NO_TEAMS, orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
+  const fell = useGame((s) => s.imposable[s.seat]) ?? NO_TEAMS, orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
   const settled = (team: TeamId) => [...orders, ...(view.diplomacy.queued ?? []).map((q) => q.order)].some((o) => o.type === 'ProposeSettlement' && o.to === team);
   const teams = view.finished ? [] : fell.filter((team) => canImpose(view, team) && !settled(team));
   if (!teams.length) return null;

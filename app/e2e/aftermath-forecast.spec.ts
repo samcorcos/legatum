@@ -272,7 +272,7 @@ test.describe('strike card height', () => {
         return card.isVisible();
       }, { intervals: [500, 1000, 1000, 2000] }).toBe(true);
 
-      await expect(card).toContainText('Spearman garrison');
+      await expect(card).toContainText('Garrison no damage');
       await expect(card).toContainText("Thessalonica's Walls lose");
       await page.waitForTimeout(200);
       const out = 'test-results/strike-card-height';
@@ -365,8 +365,9 @@ test.describe('strike card height', () => {
           const hold = summary.getByTestId('forecast-hold');
           await expect(hold).toContainText(/1 VP.*9 of 10.*countdown resets unless they score this turn/);
           await expect(summary.locator('.forecast-summary-verdict')).toContainText('Thessalonica');
-          // Yours, the city's and the garrison's; the shortest card leaves out a garrison the Walls keep safe (#5029).
+          // Yours, the city's and the garrison's; the shortest card says beside the city's fire that the Walls keep a garrison safe (#5029).
           await expect(summary.locator('.forecast-summary-line > span > b')).toHaveCount(height === 600 && edge === 'top' && key === 'walled' ? 2 : 3);
+          if (height === 600 && edge === 'top' && key === 'walled') await expect(summary).toContainText('garrison unhurt');
           if (key === 'walled') await expect(summary.locator('.forecast-summary-fire')).toContainText(/fires first, −\d+ health/);
           if (pooled) await expect(card.locator('.forecast-assault')).toHaveAttribute('data-attacks', key === 'walled' ? '4' : '2');
           const [line, foot] = [(await hold.boundingBox())!, (await card.locator('.touch-card-foot').boundingBox())!];

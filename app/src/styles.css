@@ -3480,6 +3480,7 @@ dialog.settings-modal {
   font-size: 12px;
   color: var(--bad);
 }
+.forecast-summary-unhurt { color: var(--ink-2); font-weight: 400; }
 
 /* ---------- Modals ---------- */
 @keyframes fade {

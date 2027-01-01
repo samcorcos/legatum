@@ -19,13 +19,12 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
   return {
     forecast: (unit, at, mode, pending) => {
       let f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
+      // Over a garrison the card shows two health bars, so it needs the whole fight, even for one strike (#5029).
       if (f && client.assault && view.aircraft?.some((a) => a.id === unit)
-        && view.units.some((u) => u.occupation_lock != null && hexEq(u.pos, at))) {
+        && view.cities.some((c) => hexEq(c.pos, at)) && view.units.some((u) => u.military && hexEq(u.pos, at))) {
         const queue = assaultAlongside(view, unit, at, orders, errors);
-        if (queue.some((a) => a.unit !== unit)) {
-          const pooled = wars.length > 0 ? client.assault(view.me, unit, at, mode, queue, pending, wars) : client.assault(view.me, unit, at, mode, queue, pending);
-          if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
-        }
+        const pooled = wars.length > 0 ? client.assault(view.me, unit, at, mode, queue, pending, wars) : client.assault(view.me, unit, at, mode, queue, pending);
+        if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
       }
       if (!f) return f;
       // Shots and strikes already ordered on an empty fallen city leave this one fewer people to hit (#4380).

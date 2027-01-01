@@ -16,7 +16,7 @@ export const limitedWars = (view: PlayerView): LimitedWarsView | undefined => vi
 export const warFront = (view: PlayerView, enemy: TeamId): WarFront | undefined => limitedWars(view)?.wars?.find((w) => w.enemy === enemy);
 /** You can end the War with `team` on your terms: they have no free city. */
 export const canImpose = (view: PlayerView, team: TeamId): boolean => !!warFront(view, team)?.impose;
-/** The enemies you could not impose Peace on before this turn and now can. A game loaded on that turn has no `before`, so it names none. */
+/** The enemies you could not impose Peace on before this turn and now can. */
 export const newlyImposable = (before: PlayerView | null, after: PlayerView): TeamId[] =>
   (before ? (limitedWars(after)?.wars ?? []).filter((w) => w.impose && !canImpose(before, w.enemy)).map((w) => w.enemy) : []);
 /** The action as you may use it now: an open Peace offer doesn't stop an imposed Peace. */
@@ -298,11 +298,11 @@ export function offerBacklash(view: PlayerView, p: Pick<PeaceProposal, 'settleme
 
 /** What is paid once, and what is paid each turn. */
 const lumpSum = (c: Concession) => !!(c.gold || (c.resource && c.at_once)), eachTurn = (c: Concession) => !!(c.gold_per_turn || (c.resource && !c.at_once));
-/** "200 Gold", "40 Iron at once", "3 Iron a turn for 30 turns", and both joined: "5 Gold and 3 Iron a turn for 30 turns". */
+/** "521 Gold and 20 Niter", "5 Gold and 3 Iron a turn for 30 turns", "200 Gold at once and 3 Iron a turn for 30 turns". */
 export function concessionText(c: Concession): string {
-  const coins = c.gold_per_turn ? `${c.gold_per_turn} Gold${c.resource && !c.at_once ? '' : ` a turn for ${CONCESSION_TURNS} turns`}` : c.gold ? `${c.gold} Gold` : '';
-  const goods = c.resource && `${c.resource.amount} ${RESOURCE_INFO[c.resource.resource].name} ${c.at_once ? 'at once' : `a turn for ${CONCESSION_TURNS} turns`}`;
-  return [coins, goods || ''].filter(Boolean).join(' and ');
+  const goods = c.resource ? `${thousands(c.resource.amount)} ${RESOURCE_INFO[c.resource.resource].name}` : '', join = (...parts: string[]) => parts.filter(Boolean).join(' and ');
+  const once = join(c.gold ? `${thousands(c.gold)} Gold` : '', c.at_once ? goods : ''), each = join(c.gold_per_turn ? `${c.gold_per_turn} Gold` : '', c.at_once ? '' : goods);
+  return join(once && each ? `${once} at once` : once, each && `${each} a turn for ${CONCESSION_TURNS} turns`);
 }
 /** Who pays it, as the viewer's gain or cost. */
 export function concessionTerm(view: PlayerView, c: Concession, imposed = false): ForYou {
@@ -314,27 +314,23 @@ export function concessionTerm(view: PlayerView, c: Concession, imposed = false)
   return { tone: ours(view, c.payer) ? 'cost' : ours(view, c.recipient) ? 'gain' : 'note', text: `${upperFirst(name(c.payer))} ${verbFor(empireOfPlayer(view, c.payer), 'pay')} ${name(c.recipient)} ${text}.${cut}` };
 }
 
-/** Their Peace offer in plain words, what you lose before what you get: "You pay 521 Gold and 20 Niter. Memphis returns to you." Empty when it only ends the War. */
+/** Their Peace offer in one sentence, a cost and what it brings: "You pay 521 Gold and 20 Niter to get Memphis back." The rows
+ *  below it say what happens to each city. Empty when the offer only ends the War. */
 export function dealText(view: PlayerView, p: Pick<PeaceProposal, 'settlement' | 'from' | 'to'>): string {
-  const s = p.settlement, claims = offerClaims(view, p), pay = s?.concession, who = (id: PlayerId) => (id === view.me ? 'you' : withThe(empireOfPlayer(view, id)));
-  const named = (ids: CityId[]) => (ids.length > 3 ? `${ids.length} cities` : list(ids.map((id) => claims.find((c) => c.city === id)!.name)));
-  const cities = (test: (mine: boolean, held: boolean, taken: boolean) => boolean) => claims.filter((c) => test(ours(view, c.legal), c.holder !== c.legal, s!.cities.includes(c.city)));
-  const verb = (text: string, test: Parameters<typeof cities>[0]) => { const ids = cities(test).map((c) => c.city); return ids.length ? `${text} ${named(ids)}.` : ''; };
-  const home = cities((mine, held, taken) => mine && held && !taken), owners = [...new Set(home.map((c) => c.legal))];
-  const payment = pay && `${pay.payer === view.me ? 'You pay' : pay.recipient === view.me && !ours(view, pay.payer) ? 'They pay you' : `${upperFirst(who(pay.payer))} ${verbFor(empireOfPlayer(view, pay.payer), 'pay')} ${who(pay.recipient)}`} ${sumText(pay)}.`;
-  const cost = !!pay && ours(view, pay.payer);
-  return [
-    cost && payment, verb('You give up', (mine, held, taken) => mine && !held && taken), verb('They keep', (mine, held, taken) => mine && held && taken), verb('You give back', (mine, held, taken) => !mine && held && !taken),
-    !cost && payment,
-    ...owners.map((id) => { const ids = home.filter((c) => c.legal === id).map((c) => c.city); return `${upperFirst(named(ids))} ${ids.length === 1 ? 'returns' : 'return'} to ${who(id)}.`; }),
-    verb('You keep', (mine, held, taken) => !mine && held && taken), verb('You get', (mine, held, taken) => !mine && !held && taken),
-  ].filter(Boolean).join(' ');
-}
-/** "521 Gold and 20 Niter": "at once" only beside a part paid each turn. */
-function sumText(c: Concession): string {
-  const goods = c.resource ? `${thousands(c.resource.amount)} ${RESOURCE_INFO[c.resource.resource].name}` : '';
-  const once = [c.gold ? `${thousands(c.gold)} Gold` : '', c.at_once ? goods : ''].filter(Boolean).join(' and '), each = [c.gold_per_turn ? `${c.gold_per_turn} Gold` : '', c.at_once ? '' : goods].filter(Boolean).join(' and ');
-  return [once && each ? `${once} at once` : once, each && `${each} a turn for ${CONCESSION_TURNS} turns`].filter(Boolean).join(' and ');
+  const s = p.settlement, claims = offerClaims(view, p), pay = s?.concession, mine = !!pay && ours(view, pay.payer);
+  const named = (cs: ClaimView[]) => cs.length && (cs.length > 3 ? `${cs.length} cities` : list(cs.map((c) => c.name)));
+  const cities = (my: boolean, held: boolean, taken: boolean) => claims.filter((c) => ours(view, c.legal) === my && (c.holder !== c.legal) === held && s!.cities.includes(c.city) === taken);
+  const who = (id: PlayerId) => withThe(empireOfPlayer(view, id)), pays = (c: Concession) => `${who(c.payer)} ${verbFor(empireOfPlayer(view, c.payer), 'pay')} ${who(c.recipient)} ${concessionText(c)}`;
+  const up = named(cities(true, false, true)), back = named(cities(false, true, false)), kept = named(cities(true, true, true));
+  const cost = mine ? (pay.payer === view.me ? `You pay ${concessionText(pay)}${up ? ` and give up ${up}` : ''}` : upperFirst(pays(pay))) : up ? `You give up ${up}` : back ? `You give back ${back}` : '';
+  const home = cities(true, true, false), owners = [...new Set(home.map((c) => c.legal))], own = owners.length === 1 && owners[0] === (mine ? pay.payer : view.me);
+  const got = named(cities(false, false, true)), held = named(cities(false, true, true));
+  // What you get, or what happens when it goes to someone else.
+  const gain = own ? `get ${named(home)} back` : !home.length && got ? `get ${got}` : !home.length && held ? `keep ${held}` : !home.length && pay && !mine && pay.recipient === view.me ? `get ${concessionText(pay)}` : '';
+  const other = gain ? '' : home.length ? `${named(home)} ${home.length === 1 ? 'returns' : 'return'} to ${owners.length === 1 ? (owners[0] === view.me ? 'you' : who(owners[0]!)) : 'your team'}` : pay && !mine ? pays(pay) : '';
+  const brings = gain ? `You ${gain}` : upperFirst(other);
+  const text = !cost ? [brings, kept && `${brings ? 'they' : 'They'} keep ${kept}`].filter(Boolean).join(', and ') : gain ? `${cost} to ${gain}` : [cost, other].filter(Boolean).join(', and ');
+  return text && `${text}.`;
 }
 
 /** A Peace offer's cities as the viewer's gains and costs. Nothing for an offer without occupied or asked-for cities. */
@@ -463,7 +459,7 @@ export function lastCityWarning(view: PlayerView, held: readonly CityView[]): { 
 }
 
 /** A queued settlement in a line: what it does to the occupied cities. */
-/** The payment in a queued Peace: "200 Gold and 3 Iron a turn for 30 turns from Germany". */
+/** The payment in a queued Peace: "200 Gold at once and 3 Iron a turn for 30 turns from Germany". */
 export const paidText = (view: PlayerView, c: Concession, imposed = false) =>
   `${imposed && lumpSum(c) ? 'up to ' : ''}${concessionText(c)} from ${c.payer === view.me ? 'you' : withThe(empireOfPlayer(view, c.payer))}`;
 export const settledCount = (n: number) => (n === 0 ? 'no city changes hands' : `${n === 1 ? '1 city changes' : `${n} cities change`} hands`);

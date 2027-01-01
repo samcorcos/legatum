@@ -12,8 +12,8 @@
 **Decided.**
 
 - The forecast shows a bar for the city and another for its garrison, each with its name and its loss. The one the attack doesn't hurt says "no damage".
-- A War declared this turn stays in This Turn with a Cancel War button until the turn ends. Their cities have the same button. Cancelling also drops the attacks and moves that only the War allowed, and Undo brings them back.
-- On the turn a rival's last free city falls, This Turn offers Impose Peace. It is a card, not a dialog. The player can ignore it, and it does not come back the next turn. Diplomacy still has the button.
-- An offer that settles cities starts with the whole deal in one sentence, what you give first: "You pay 521 Gold and 20 Niter. Memphis returns to you." A city "returns to you"; it no longer "comes home".
+- A War declared this turn stays in This Turn with a Cancel War button until the turn ends. Their cities have the same button. Cancelling also drops the attacks and moves that only the War allowed, and Undo brings them back. Every other way to cancel it does the same.
+- On the turn a rival's last free city falls, This Turn offers Impose Peace. It is a card, not a dialog. The player can ignore it, and it does not come back the next turn. Opening the saved game again on that turn still shows it. Diplomacy still has the button.
+- An offer that settles cities starts with one sentence, what it costs and what it brings: "You pay 521 Gold and 20 Niter to get Memphis back." The list below says what happens to each city. There a city "returns to you"; it no longer "comes home".
 
 The rules are unchanged.

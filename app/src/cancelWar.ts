@@ -1,27 +1,59 @@
 // Taking back a War declared this turn. Every Cancel for one uses this.
-import { canEnter, peacefulAt, queuedWarTeams, withQueuedWars } from './diplomacy';
+import { peacefulAt, warDeclaration } from './diplomacy';
 import { nameIfMet } from './empires';
-import { tileIndex } from './hex';
 import { answerDecision } from './notice';
 import { counted } from './plural';
 import { withThe } from './resources';
 import { useGame } from './store';
-import type { Hex, Order, PlayerView, TeamId } from './types';
+import type { Hex, Order, OrderError, PlayerView, TeamId } from './types';
 
+type Check = (orders: Order[]) => OrderError[];
 const aim = (o: Order): Hex | null => (o.type === 'RangedAttack' || o.type === 'AirStrike' ? o.target : o.type === 'MoveUnit' || o.type === 'MoveUnitPath' ? o.to : null);
 
-/** The orders without the War on `team`, and without the attacks and moves that only that War allows. */
-export function withoutWar(view: PlayerView, orders: Order[], team: TeamId): Order[] {
+/** Everyone a declaration on `team` puts you at War with, whether it starts this turn or the next. */
+function warsOf(view: PlayerView, team: TeamId): TeamId[] {
+  const war = warDeclaration(view, team);
+  return [team, ...('action' in war ? war.action.new_wars ?? [] : []).filter((w) => w.enemy === view.team).map((w) => w.team)];
+}
+
+/** `orders` without those the engine refuses now and did not refuse before (`was`). */
+function withoutRefused(orders: Order[], check: Check, was: readonly Order[]): Order[] {
+  for (;;) {
+    const bad = check(orders), kept = orders.filter((o, i) => was.includes(o) || !bad.some((e) => e.index === i));
+    if (kept.length === orders.length) return orders;
+    orders = kept;
+  }
+}
+
+/** The orders without the War on `team`, its attacks, and whatever the engine (`check`) then refuses. */
+export function withoutWar(view: PlayerView, orders: Order[], team: TeamId, check: Check): Order[] {
   const rest = orders.filter((o) => !(o.type === 'DeclareWar' && o.against === team));
-  const war = withQueuedWars(view, queuedWarTeams(view, orders)), peace = withQueuedWars(view, queuedWarTeams(view, rest));
-  const open = (v: PlayerView, h: Hex) => !peacefulAt(v, h) && canEnter(v, 'Scout', v.tiles[tileIndex(h, v.width, v.height)]?.owner ?? null);
-  return rest.filter((o) => { const at = aim(o); return !at || open(peace, at) || !open(war, at); });
+  const still = rest.flatMap((o) => (o.type === 'DeclareWar' ? warsOf(view, o.against) : []));
+  const over = warsOf(view, team).filter((t) => !still.includes(t));
+  const before = check(orders), was = orders.filter((_, i) => before.some((e) => e.index === i));
+  // The engine lets a unit walk up to an ally, so an attack planned on one is found here.
+  return withoutRefused(rest.filter((o) => { const at = aim(o), them = at && peacefulAt(view, at); return !them || !over.includes(them.team); }), check, was);
 }
 
 /** Cancels it, confirmed over the map with Undo. */
 export function cancelWar(team: TeamId): void {
-  const s = useGame.getState(), view = s.views?.[s.seat], orders = s.orders[s.seat] ?? [];
-  if (!view) return;
-  const dropped = orders.length - withoutWar(view, orders, team).length - 1;
-  answerDecision(`War on ${withThe(nameIfMet(view, team))} cancelled${dropped > 0 ? `, with ${counted(dropped, 'order')} that needed it` : ''}`, (os) => withoutWar(view, os, team));
+  const s = useGame.getState(), { client, seat } = s, view = s.views?.[seat], before = s.orders[seat] ?? [];
+  if (!view || !client) return;
+  const refused = before.filter((_, i) => s.errors[seat]?.some((e) => e.index === i));
+  const text = (left: Order[]) => {
+    const dropped = before.length - left.length - 1;
+    return `War on ${withThe(nameIfMet(view, team))} cancelled${dropped > 0 ? `, with ${counted(dropped, 'order')} that needed it` : ''}`;
+  };
+  const left = withoutWar(view, before, team, (orders) => client.validate(view.me, orders));
+  if (!answerDecision(text(left), () => left) || client.kind !== 'remote') return;
+  // Online, the host checks the orders: its answer arrives a moment later, and the same Undo covers what it refuses.
+  let errors = useGame.getState().errors;
+  const stop = useGame.subscribe((now) => {
+    if (now.client !== client || now.orders[seat] !== left) return stop();
+    if (now.errors === errors) return;
+    stop();
+    errors = now.errors;
+    const kept = withoutRefused(left, (orders) => (orders === left ? errors[seat] ?? [] : []), refused);
+    if (kept !== left && answerDecision(text(kept), () => kept)) useGame.setState((n) => ({ notice: n.notice && { ...n.notice, before } }));
+  });
 }

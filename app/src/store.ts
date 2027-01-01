@@ -8,6 +8,7 @@ import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
 import { hitsForTurn, type CityHit } from './siege';
+import { onlineImposable } from './imposeMemory';
 import { lastCitiesOccupied, newlyImposable } from './limitedWars';
 // UI state: which seat is commanding, each seat's pending orders and Ready flag, selection,
 // the last turn report and the unit-slide animation. The game itself lives in the GameClient.
@@ -144,8 +145,6 @@ export interface TurnReport {
   hits?: CityHit[][];
   /** Per seat: that seat's units the occupation lock released this turn; each asks for orders once. */
   released?: ReleasedUnit[][];
-  /** Per seat: the enemies whose last free city fell this turn, so Peace can be imposed on them (`limitedWars.ts`). */
-  imposable?: TeamId[][];
   hash: string;
 }
 
@@ -219,6 +218,8 @@ export interface SaveFile {
   rewinds?: Rewind[];
   /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
   pendingOrders?: Order[][];
+  /** Per seat: `State.imposable` on this turn. The engine can't say when a city fell. Absent in older saves or when empty. */
+  imposable?: TeamId[][];
 }
 
 /** Old local saves with several human empires must be resumed through an online room. */
@@ -297,6 +298,8 @@ export interface State {
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
   unlockReopen: TechId | null;
+  /** Per seat: the enemies whose last free city fell this turn, so Peace can now be imposed on them (`limitedWars.ts`). */
+  imposable: TeamId[][];
   /** Counts reopen requests, so asking for the same card twice shows it twice. */
   unlockReopenSeq: number;
   /** Your own era-up whose takeover was reopened from its turn-report line (null: none). Shares `unlockReopenSeq`. */
@@ -714,6 +717,7 @@ export function resetSessionUi(): Partial<State> {
     sessionResets: ++sessionResets,
     ...resetTransientOverlays(),
     report: null,
+    imposable: [],
     reportHistory: [],
     reportTurn: null,
     fights: null,
@@ -842,6 +846,7 @@ export function saveFile(client: GameClient, views: PlayerView[], opts?: { inclu
     ...(includeLiveFeedback && state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
     ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
     ...(pendingOrders ? { pendingOrders } : {}),
+    ...(client === state.client && state.imposable.some((teams) => teams.length) ? { imposable: state.imposable } : {}),
   };
 }
 
@@ -1348,7 +1353,7 @@ export const useGame = create<State>((set, get) => {
       if (!resume && !watched) claimNewCampaignIfSignedIn(campaign);
       // A loaded turn may already have taken work before this session.
       workloadFor(get())?.markPartial();
-      set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
+      set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros), ...(Array.isArray(save.imposable) && save.imposable.every(Array.isArray) ? { imposable: save.imposable } : {}) });
       // Never auto-enable the mic or import notes from external save files (resume === null).
       // On rewind, preserve the current game's notes and toggle; on autosave resume, restore and sanitize.
       if (rewind) {
@@ -1611,7 +1616,6 @@ export const useGame = create<State>((set, get) => {
       moments: [[]],
       alarms: [[]],
       released: [releasedGarrison(before, next)],
-      imposable: [newlyImposable(before, next)],
       hits: [hitsForTurn(events, before, next)],
     };
   };
@@ -1696,7 +1700,6 @@ export const useGame = create<State>((set, get) => {
     const report: TurnReport = { turn: result.turn, lines, events, hash: result.hash, moments: next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : [...momentsForTurn(events[i] ?? [], v.me, prev[i] ?? null, v), ...unitIntroMoments(events[i] ?? [], prev[i] ?? null, v, unitIntros), ...namingMoments(events[i] ?? [], v)]),
       alarms,
       released: next.map((v, i) => releasedGarrison(prev[i] ?? null, v)),
-      imposable: next.map((v, i) => newlyImposable(prev[i] ?? null, v)),
       hits: next.map((v, i) => hitsForTurn(events[i] ?? [], prev[i] ?? null, v)) };
     /** Whether what it read still stands: the same turn for the same seat, player's or observer's eyes and history. */
     const current = (p: PlayerView[], n: PlayerView[]) => {
@@ -1716,8 +1719,14 @@ export const useGame = create<State>((set, get) => {
     const { seat, obs, spec, isRemote, seatView, readOnly, paths, edge, plan, glide, duration, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
-    if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
+    const imposable = next.map((v, i) => newlyImposable(prev[i] ?? null, v));
+    if (isRemote && remote) {
+      const player = seatPlayerId(seatView, specFor(seat));
+      onlineUnitIntros(remote.gameId, player, unitIntros);
+      onlineImposable(remote.gameId, player, seatView.turn, imposable[seat]);
+    }
     set({
+      imposable,
       views: next,
       airHeld: settleHealing(get().airHeld, next, prev),
       unitIntros,
@@ -2060,6 +2069,7 @@ export const useGame = create<State>((set, get) => {
           && !isSeatEliminated(old, prevSpec) && !isSeatEliminated(view, nextSpectator);
         const before = missed && old.turn + 1 === view.turn ? old : null;
         const recovered = restored ? snapshotReport(restored, restored.events, view, nextSpectator.watching, before) : null;
+        const imposable = [before ? newlyImposable(before, view) : onlineImposable(rc.gameId, seatPlayer, view.turn)];
         const reportState = recovered ? {
           report: recovered,
           reportHistory: [recovered],
@@ -2078,6 +2088,7 @@ export const useGame = create<State>((set, get) => {
           set({
             ...resetSessionUi(),
             ...reportState,
+            imposable,
             ...hostFeedbackState(),
             airHeld: restoredAir,
             client: rc,
@@ -2117,6 +2128,7 @@ export const useGame = create<State>((set, get) => {
           set({
             ...resetSessionUi(),
             ...reportState,
+            imposable,
             ...hostFeedbackState(),
             airHeld: restoredAir,
             unitIntros,
@@ -2400,6 +2412,7 @@ export const useGame = create<State>((set, get) => {
     unlockReopen: null,
       eraReopen: null,
     unlockReopenSeq: 0,
+    imposable: [],
     report: null,
     reportHistory: [],
     reportTurn: null,

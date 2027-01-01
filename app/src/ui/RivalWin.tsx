@@ -6,7 +6,6 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
 import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
-import { counted } from '../plural';
 import { withThe } from '../resources';
 import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareBlockedLine, declareWithAlliesHint, joinButtonLabel, PACT_UNKNOWN_LEADER, PACT_UNKNOWN_MEMBER, pactAgainst, pactBetrayal, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { cancelWar } from '../cancelWar';
@@ -119,7 +118,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
   const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
-  // A short window folds two or more queued lines into a count, and its link leads to every Cancel.
+  // A short window folds two or more queued lines into one: the War's own Cancel, and a link to the rest.
   const given = (declared ? 1 + rival.offers.filter((o) => offered(o.team)).length : 0) + (pledge ? 1 : 0);
   const folds = !!onDetails && given > 1;
   const offers = !declared && !canDeclare && rival.offers.length > 0;
@@ -159,8 +158,8 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
         {declareLabel}
       </button>}
       {offers && <AllianceOffers view={view} offers={rival.offers} />}
-      {folds && <span className="rv-coalition-given">{counted(given, 'order')} given.</span>}
-      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? 'See or cancel' : offers ? 'Details and offers' : 'Full details'}</button>}
+      {folds && <button type="button" className="link rv-coalition-given" onClick={() => cancelWar(rival.team)}>Cancel War</button>}
+      {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? `See all ${given} orders` : offers ? 'Details and offers' : 'Full details'}</button>}
     </div>}
   </div>;
 }

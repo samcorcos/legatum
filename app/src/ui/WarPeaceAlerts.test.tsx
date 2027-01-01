@@ -49,10 +49,9 @@ it('offers to impose Peace on the turn their last free city falls, and not again
   const war = (impose: boolean): PlayerView => ({ ...view, diplomacy: { ...view.diplomacy, limited: { wars: [{ enemy: 1, impose, cities: [] }] } } }) as never;
   expect(newlyImposable(war(false), war(true))).toEqual([1]);
   expect(newlyImposable(war(true), war(true))).toEqual([]);
-  expect(newlyImposable(null, war(true))).toEqual([]);
   view = war(true);
-  const report = (imposable: number[][]) => ({ report: { turn: 1, hash: '', lines: [[]], events: [[]], imposable } });
-  play((v) => <ImposeAlerts view={v} />, report([[1]]));
+  const fell = (teams: number[]) => ({ imposable: [teams] });
+  play((v) => <ImposeAlerts view={v} />, fell([1]));
   expect(host.textContent).toContain('no free city left');
   expect(host.textContent).toContain('You can end the War on your terms. They can’t refuse.');
   act(() => button()!.click());
@@ -60,6 +59,6 @@ it('offers to impose Peace on the turn their last free city falls, and not again
   // Your terms are on their way: nothing is left to offer.
   act(() => useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: 1, cities: [], impose: true }]] }));
   expect(host.textContent).toBe('');
-  play((v) => <ImposeAlerts view={v} />, report([[]]));
+  play((v) => <ImposeAlerts view={v} />, fell([]));
   expect(host.textContent).toBe('');
 });

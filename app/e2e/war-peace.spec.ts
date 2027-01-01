@@ -2,7 +2,7 @@
 // Real engine, on a save laid over with a war. LEGATUM_SHOTS=<dir> keeps the screenshots.
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
-import { openGame, readSaveFile } from './autosave';
+import { newestAutosave, openGame, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { PAY_WAR, paymentWar } from './limitedWarSave';
 import { SIZES } from './tour/helpers';
@@ -41,6 +41,10 @@ for (const { name, width, height } of SIZES) {
     await expect(there).toBeInViewport({ ratio: 1 });
     await expect(card).toBeHidden();
     await picture(page, `cancel-war-city-${name}`);
+    // Any other open city leaves it in This Turn.
+    await page.evaluate(() => { const s = (window as unknown as Store).legatum.getState(), v = s.views![s.seat]!; s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id }, true); });
+    await expect(cancel).toBeInViewport({ ratio: 1 });
+    await picture(page, `cancel-war-own-city-${name}`);
     await page.keyboard.press('Escape');
     await cancel.click();
     await expect(page.locator('.decision-notice')).toContainText(/War on .+ cancelled, with 1 order that needed it/);
@@ -81,6 +85,12 @@ for (const { name, width, height } of SIZES) {
     }).toPass({ timeout: 30_000 });
     await expect(card).toContainText('Germany has no free city left');
     await picture(page, `impose-peace-${name}`);
+    // It is still there when the game is opened again from its save.
+    await expect.poll(async () => (await newestAutosave(page))?.turn).toBe(turn + 1);
+    const saved = await newestAutosave(page);
+    await page.evaluate(async (save) => { const s = (window as unknown as Store).legatum.getState(); await s.loadSave(save as never); }, saved);
+    await expect(page.getByTestId('turn-number')).toContainText(String(turn + 1));
+    await expect(button).toBeInViewport({ ratio: 1 });
     await button.click();
     await expect(page.locator('dialog.nt')).toContainText('They can’t refuse');
     await picture(page, `impose-peace-table-${name}`);

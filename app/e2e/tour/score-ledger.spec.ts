@@ -246,6 +246,9 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     return await orders() - before;
   };
   const cancelsInDetails = async (page: Page, given: number) => {
+    // A declared War is taken back from the card itself, however many orders are folded (#5029).
+    const declared = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat].some((o) => o.type === 'DeclareWar'); });
+    if (declared) await page.locator('.lr-coalition-card').getByRole('button', { name: /^Cancel( War)?$/ }).first().click({ trial: true });
     await page.locator('.lr-coalition-card').getByTestId('coalition-details').click();
     const cancels = page.getByTestId('leader-ribbon-popover').getByTestId('coalition-strip').getByRole('button', { name: 'Cancel', exact: true });
     await expect(cancels).toHaveCount(given);
