@@ -421,12 +421,37 @@ describe('a double click on the Empire map', () => {
     pause(400);
     expect(chosen()).toEqual(unit);
     expect(useGame.getState().mode).toBe('move');
-    act(() => useGame.getState().select(null)); pause(400);
-    // Another unit chosen between the two clicks is not swapped for the first one.
-    act(() => useGame.getState().select(unit));
-    tap(p); act(() => useGame.getState().select({ kind: 'unit', id: other.id })); pause(150); tap(p);
-    expect(chosen()).toEqual({ kind: 'unit', id: other.id });
-    downAt({ q: 6, r: 10 });
+  });
+
+  const pressPanel = () => act(() => { document.body.dispatchEvent(Object.defineProperty(new PointerEvent('pointerdown', { clientX: 40, clientY: 90, button: 0, bubbles: true }), 'timeStamp', { value: now })); });
+  const set = (to: Partial<ReturnType<typeof useGame.getState>>) => act(() => useGame.setState(to));
+  it.each<[string, () => void]>([
+    ['the turn ends', () => { const v = useGame.getState().views![0]; set({ views: [{ ...v, turn: v.turn + 1 }] }); }],
+    ['another seat takes over', () => { const v = useGame.getState().views![0]; set({ views: [v, { ...v }], orders: [[], []], seat: 1 }); }],
+    ['an order is given', () => set({ orders: [[{ type: 'Fortify', unit: own.id } as never]] })],
+    ['a right click', () => { press('pointerdown', 500, 90, { button: 2 }); press('contextmenu', 500, 90, { button: 2 }); press('pointerup', 500, 90, { button: 2 }); }],
+    ['Escape', () => key('keydown', 'Escape')],
+    ['another key', () => key('keydown', 'f')],
+    ['a press on a panel', pressPanel],
+    ['the wheel', () => wheel(at, 20)],
+    ['another unit is chosen and let go of', () => { key('keydown', '.'); act(() => useGame.getState().select({ kind: 'unit', id: other.id })); key('keydown', 'Escape'); act(() => useGame.getState().select(null)); }],
+    ['another unit is chosen', () => act(() => useGame.getState().select({ kind: 'unit', id: other.id }))],
+  ])('two quick clicks with something between them are two clicks: %s', (_, between) => {
+    for (const more of [{}, touch]) {
+      act(() => useGame.setState({ selection: null }));
+      // On empty land the first click lets go of a city, which no tap sends anywhere.
+      act(() => useGame.getState().select({ kind: 'city', id: useGame.getState().views![0].cities.find((c) => hexEq(c.pos, town))!.id }));
+      const p = hook().toScreen({ q: 6, r: 10 });
+      tap(p, more); expect(chosen()).toBeNull();
+      pause(50); between(); pause(50); tap(p, more);
+      for (let i = 0; i < 200; i++) frame();
+      // Another seat's map may still be opening.
+      expect(hook().camera.table?.empire ?? 1).toBe(1);
+      expect(chosen()?.kind).not.toBe('city');
+      pause(1000);
+      if (useGame.getState().seat) break;
+      set({ orders: [[]] });
+    }
   });
 
   it.each([

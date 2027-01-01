@@ -7,6 +7,7 @@
 - **A double click on empty land keeps what was selected.** The first click lets go of it at once, as everywhere else in the game, and the second takes it up again. So the player can send a selected unit to the place they zoom in to.
 - **A double tap never gives an order.** With a unit selected, the first tap shows the route as always. A quick second tap zooms in and takes the route away again, and a slower one gives the order.
 - **While the player picks a target, a tile or a city for an order, each click is a pick.** It is never half of a double click, not even right after a click that wasn't a pick.
+- **Only two clicks with nothing between them are a double click.** A press anywhere else, a key, the wheel, an order, another selection, a new turn or another seat makes them two single clicks.
 - **The sea and unknown land work the same way**, and nothing is revealed.
 
 It works only where the Empire map does, behind the same switch.

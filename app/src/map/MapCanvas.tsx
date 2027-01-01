@@ -378,8 +378,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<Tap | null>(null);
-  /** The last click or tap on the Empire map, and its tile: a second one zooms in there. `was`: what it let go of, which the second one takes up again. */
-  const empireTap = useRef<Tap & { hex: Hex; was?: ReturnType<typeof useGame.getState>['selection'] } | null>(null);
+  /** The last click or tap on the Empire map, and its tile: a second one zooms in there, if nothing else has happened since. `was`: what it let go of, which the
+   *  second one takes up again. `left`: the game as it left it. */
+  const empireTap = useRef<Tap & { hex: Hex; was?: ReturnType<typeof useGame.getState>['selection']; left?: readonly unknown[] } | null>(null);
   /** When the browser took in the last release, in ms: a page that is busy with the first click handles the second one late. */
   const releasedAt = useRef(0);
   const lastPointerType = useRef('mouse');
@@ -2318,14 +2319,16 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
    * Whether this click or tap is the second of a double click on the Empire map, which then zooms in to the tile of the first: what
    * the player saw there when they aimed. The first has done all that a click does, so that none waits. The second gives no order and
    * leaves none half given, and what was selected stays selected. A click that means something else, such as a target, is neither of the two.
+   * Nor are two clicks with anything between them: another press or key (the listeners below), or a change of the game without one.
    */
+  const gameNow = () => { const s = useGame.getState(); return [s.seat, s.views?.[s.seat], s.orders[s.seat], s.selection] as const; };
   const secondClick = (point: Point, hex: Hex): boolean => {
     const first = empireTap.current, tap = { point, time: releasedAt.current }, s = useGame.getState();
     const free = s.mode === 'normal' && !s.pingMode && !pinning && !pickerOpen() && !useMissionsUi.getState().live;
     empireTap.current = null;
-    if (free && first && isDoubleTap(first, tap)) {
+    if (free && first && isDoubleTap(first, tap) && gameNow().every((v, i) => v === first.left?.[i])) {
       clearTouch();
-      if (first.was && !s.selection) s.select(first.was);
+      if (first.was) s.select(first.was);
       const goal = zoomGoal(), c = cam.current;
       // The map may have come all the way in since the first click.
       if (c.table?.empire || goal && goal / c.zoom > 1.05) crossNow.current(false, hexToPixel(first.hex, HEX_SIZE));
@@ -2337,28 +2340,34 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   };
 
   // The first click may open a panel under the pointer, and the second one then lands on it. It is still the second of a double
-  // click: it zooms in, and presses nothing there.
-  const overPanel = useRef<(e: PointerEvent) => boolean>(() => false);
-  overPanel.current = (e) => {
+  // click: it zooms in, and presses nothing there. Every other press, key or wheel forgets the first.
+  const pressed = useRef<(e: PointerEvent) => boolean>(() => false);
+  pressed.current = (e) => {
     const first = empireTap.current, canvas = canvasRef.current;
-    if (!first || !canvas || e.button || e.target === canvas) return false;
+    if (!first || !canvas) return false;
     const r = canvas.getBoundingClientRect(), point = { x: e.clientX - r.left, y: e.clientY - r.top };
-    if (!isDoubleTap(first, { point, time: e.timeStamp })) return false;
+    const second = !e.button && isDoubleTap(first, { point, time: e.timeStamp });
+    // On the map itself it counts once it is let go of.
+    if (second && e.target === canvas) return false;
     releasedAt.current = e.timeStamp;
-    return secondClick(point, first.hex);
+    const taken = second && secondClick(point, first.hex);
+    empireTap.current = null;
+    return taken;
   };
   useEffect(() => {
     let taken = false;
     const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
-    const down = (e: PointerEvent) => { taken = overPanel.current(e); if (taken) stop(e); };
+    const down = (e: PointerEvent) => { taken = pressed.current(e); if (taken) stop(e); };
     // Its click is the last of it. A press let go of elsewhere has none, so a key ends it too.
     const rest = (e: Event) => { if (!taken) return; stop(e); if (e.type === 'click') taken = false; };
-    const key = () => { taken = false; };
+    const forget = () => { empireTap.current = null; };
+    const key = () => { taken = false; forget(); };
     window.addEventListener('keydown', key, true);
+    for (const type of ['wheel', 'contextmenu'] as const) window.addEventListener(type, forget, { capture: true, passive: true });
     window.addEventListener('pointerdown', down, true);
     const after = ['mousedown', 'pointerup', 'mouseup', 'click'] as const;
     for (const type of after) window.addEventListener(type, rest, true);
-    return () => { window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); for (const type of after) window.removeEventListener(type, rest, true); };
+    return () => { for (const type of ['wheel', 'contextmenu'] as const) window.removeEventListener(type, forget, true); window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); for (const type of after) window.removeEventListener(type, rest, true); };
   }, []);
 
   const clickHex = (h: Hex, allowRanged = true, unit?: number) => {
@@ -2452,7 +2461,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     const tap = { point, time: performance.now() };
     // While a tile is being placed or bought, a second tap on the tile confirms it (tilePickers.ts): it never zooms.
-    if (!context && !s.place && isDoubleTap(lastTap.current, tap)) {
+    // On the Empire map `secondClick` alone says what a double tap is.
+    if (!context && !s.place && !visibleCamera().table?.empire && isDoubleTap(lastTap.current, tap)) {
       zoomAt(point.x, point.y, 1.5);
       clearTouch();
       lastTap.current = null;
@@ -2531,6 +2541,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         clickHex(hex, true, badgeAt(intent.point.x, intent.point.y)?.id);
       }
     } else touchHex(intent.point, false);
+    if (empireTap.current) empireTap.current.left = gameNow();
   };
 
   // An Option press leans and turns the 3D table and nothing else. Every pointer handler asks this first.
