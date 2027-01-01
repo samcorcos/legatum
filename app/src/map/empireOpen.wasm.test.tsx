@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Every way from the rest of the game into Trade and Diplomacy (#4798, #5068): in the Empire view, and beside the 2D map or the close 3D map.
-// The old window opens only in God view, whose panel has no such section, and in a page without the Empire view.
+// The old window opens only in a page without the Empire view.
 import { readdirSync, readFileSync } from 'node:fs';
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -45,7 +45,7 @@ const press = (name: string | RegExp) => {
 const command = (label: string) => () => act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); });
 const line = (more: object) => act(() => useGame.setState({ reportOpen: true, report: { turn: 119, hash: '1', events: [[]], lines: [[{ icon: 'city', tone: 'neutral', text: 'News', details: [], players: [0, 1], weight: 9, category: 'diplomacy', ...more }]] } as never }));
 
-interface Way { from: string; section: SectionName; go(): void; /** The empire it opens. */ team?: number; /** Nobody who only watches is shown it. */ player?: true; /** The panel doesn’t have it. */ closeMap?: true }
+interface Way { from: string; section: SectionName; go(): void; /** The empire it opens. */ team?: number; /** Nobody who only watches is shown it. */ player?: true; /** The panel doesn’t have it. */ closeMap?: true; /** What one empire orders: God view has no such row. */ own?: true }
 /** `file`: where it is. One that is missing here fails the last test. */
 const WAYS: Record<string, Way[]> = {
   'openPayment.ts': [{ from: 'a payment that came short', section: 'Diplomacy', team: 1, go: () => act(() => openShortPayment({ team: 1, paying: false, good: 'Gold' } as never)) }],
@@ -55,18 +55,18 @@ const WAYS: Record<string, Way[]> = {
     act(() => { [...host.querySelectorAll<HTMLElement>('.tip-trigger, button')].find((x) => /Iron/.test(x.getAttribute('aria-label') ?? x.textContent!))!.click(); });
     act(() => { document.querySelector<HTMLElement>('[data-testid="stockpile-buy-Iron"]')!.click(); });
   } }],
-  'ui/ask/questions.ts': [{ from: 'an answer about War', section: 'Diplomacy', go: () => act(() => QUESTIONS.find((q) => q.id === 'war')!.answer({ view: view(), orders: [], errors: [], state: state() } as never).show!.go(state())) }],
+  'ui/ask/questions.ts': [{ from: 'an answer about War', section: 'Diplomacy', player: true, go: () => act(() => QUESTIONS.find((q) => q.id === 'war')!.answer({ view: view(), orders: [], errors: [], state: state() } as never).show!.go(state())) }],
   'ui/commandDestinations.ts': [
-    { from: 'the command bar, Diplomacy', section: 'Diplomacy', go: command('Diplomacy') },
-    { from: 'the command bar, an empire chosen by name', section: 'Diplomacy', team: 1, go: () => command(empireTitle(view(), 1))() },
-    { from: 'the command bar, Quick deals', section: 'Diplomacy', go: command('Quick deals') },
-    { from: 'the command bar, World market', section: 'Trade', go: command('World market') },
+    { from: 'the command bar, Diplomacy', section: 'Diplomacy', player: true, go: command('Diplomacy') },
+    { from: 'the command bar, an empire chosen by name', section: 'Diplomacy', team: 1, player: true, go: () => command(empireTitle(view(), 1))() },
+    { from: 'the command bar, Quick deals', section: 'Diplomacy', player: true, go: command('Quick deals') },
+    { from: 'the command bar, World market', section: 'Trade', player: true, go: command('World market') },
     // The section says materials, and the old window says resources.
-    ...['Buy', 'Sell'].map((side) => ({ from: `the command bar, ${side}`, section: 'Trade' as const, go: () => command(`${side} ${page.on ? 'materials' : 'resources'}`)() })),
+    ...['Buy', 'Sell'].map((side) => ({ from: `the command bar, ${side}`, section: 'Trade' as const, player: true as const, go: () => command(`${side} ${page.on ? 'materials' : 'resources'}`)() })),
   ],
   'ui/TurnReport.tsx': [
-    { from: 'an offer in the turn report', section: 'Diplomacy', team: 1, go: () => { line({ openInboxTeam: 1 }); show(<TurnReport />); press('Open Diplomacy'); } },
-    { from: 'a shortage in the turn report', section: 'Trade', go: () => { line({ findResource: 'Oil' }); show(<TurnReport />); press('Find Oil'); } },
+    { from: 'an offer in the turn report', section: 'Diplomacy', team: 1, player: true, go: () => { line({ openInboxTeam: 1 }); show(<TurnReport />); press('Open Diplomacy'); } },
+    { from: 'a shortage in the turn report', section: 'Trade', player: true, go: () => { line({ findResource: 'Oil' }); show(<TurnReport />); press('Find Oil'); } },
   ],
   'ui/VpTrack.tsx': [
     { from: 'a rival in the Victory race', section: 'Diplomacy', team: 1, player: true, go: () => { race(); act(() => [...host.querySelectorAll<HTMLElement>(useEmpirePanel.getState().shown ? '.lr-medallion' : '.rv-row')].find((b) => /Rome/.test(b.getAttribute('aria-label') ?? b.textContent!))!.click()); } },
@@ -92,7 +92,7 @@ const ALL = Object.values(WAYS).flat().map((w) => [w.from, w] as const), IN_PANE
 /** What is on the screen: the 2D map, the close 3D map, or the Empire view with its panel. */
 type Map = '2D' | '3D' | 'Empire view';
 /** A game in this Age on that map, for a player or someone who only watches. */
-function game(world_age: number, map: Map, observer?: 'god' | number) {
+function game(world_age: number, map: Map, observer?: number) {
   const client = new FixtureClient();
   client.load(coreFixture(marketState()));
   const first = useGame.getInitialState();
@@ -163,12 +163,6 @@ describe('for someone who only watches, in any Age', () => {
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0, window: false });
   });
-  it.each(WATCHED)('%s opens the window in God view', (_, way) => {
-    game(1, 'Empire view', 'god');
-    way.go();
-    if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
-    expect(where()).toEqual(OLD_WINDOW);
-  });
 });
 describe('in a page without the Empire view', () => {
   it.each(ALL)('%s opens the window', (_, way) => {
@@ -180,9 +174,9 @@ describe('in a page without the Empire view', () => {
   });
 });
 
-it.each([['in God view', true, 'god'], ['in a page without the Empire view', false, undefined]] as const)('changes nothing while it says no, %s', (_, on, observer) => {
-  page.on = on;
-  game(EMPIRE_AGE, '3D', observer);
+it('changes nothing while it says no, in a page without the Empire view', () => {
+  page.on = false;
+  game(EMPIRE_AGE, '3D');
   const before = state(), panel = useEmpirePanel.getState();
   expect([showGood('Iron', 'buy'), showTrade(), showEmpire(1), showEmpire(null), showRelations()]).toEqual([false, false, false, false, false]);
   expect(state()).toBe(before);

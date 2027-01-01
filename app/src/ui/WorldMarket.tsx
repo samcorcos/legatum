@@ -3,12 +3,14 @@
 // price paid, and every order is filled. News lists who traded what.
 import { useEffect, useState, type ReactNode } from 'react';
 import { empireOfPlayer } from '../empires';
-import { buyRule, freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { buyRule, freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, refusedRules, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
 import { acceptedOrders, heldOrder } from '../orders';
+import { upperFirst } from '../plural';
+import { withThe } from '../resources';
 import { thousands } from '../score';
 import { isReadOnlyObserver, useGame } from '../store';
 import { YIELD_COLORS } from '../theme';
-import type { BuyRule, MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
+import type { BuyRule, MarketNews, MarketView, Order, OrderError, PlayerView, SupplyKind } from '../types';
 import { loadWasmModule } from '../wasmClient';
 import { useAdvisor } from './advisorModel';
 import { Amounts } from './Amounts';
@@ -42,7 +44,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
   const rows = view.market ?? [];
   const open = rows.filter((r) => !r.blocked);
   const chosen = open.find((r) => r.kind === draft?.kind) ?? open[0];
-  const stock = pendingSpend(view, orders, errors).forecast(), live = acceptedOrders(orders, errors);
+  const stock = pendingSpend(view, orders, errors).forecast();
   const [news, setNews] = useState(false);
   const pick = (kind: SupplyKind) => kind !== chosen?.kind && useGame.getState().set({ marketDraft: { kind } });
   return <div className="market-tab">
@@ -61,17 +63,14 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
           <th scope="row"><span className="market-name"><SupplyIcon resource={row.kind} size={24} />{row.kind}</span></th>
           <td colSpan={3}>{row.blocked}</td>
         </tr>;
-        const hand = heldOrder(orders, errors, isHandOrder(row.kind)), order = hand?.order, refused = hand?.refused;
-        const mark = order ? handText(order, refused) : ruleMarks(row, live)[0];
-        const income = stock.find((s) => s.kind === row.kind)?.income.total ?? 0, last = row.news?.[0];
-        const moved = last && last.turn === view.turn - 1 ? last.to - last.from : 0;
+        const income = stock.find((s) => s.kind === row.kind)?.income.total ?? 0;
         return <tr key={row.kind} className={row === chosen ? 'on' : undefined} data-testid={`market-row-${row.kind}`} onClick={() => pick(row.kind)}>
           <th scope="row"><button type="button" className="market-name" aria-pressed={row === chosen}>
-            <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small className={refused ? 'bad' : undefined}>{mark}</small>}</span>
+            <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{rowMarks(row, orders, errors).map((m) => <small key={m.text} className={m.bad ? 'bad' : undefined}>{m.text}</small>)}</span>
           </button></th>
           <td>{thousands(freeNow(view, orders, errors, row.kind, stock))}</td>
           <td>{signed(income)}</td>
-          <td className="market-price">{moved !== 0 && <span className="market-moved" role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}{price(row.buy_price)}</td>
+          <td className="market-price"><Price row={row} turn={view.turn} /></td>
         </tr>;
       })}</tbody>
     </table>
@@ -85,29 +84,43 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
   </div>;
 }
 
+const turnName = (view: PlayerView, turn: number) => (turn === view.turn - 1 ? 'Last turn' : `Turn ${turn}`);
+/** What a turn's trades did to the price of a material, and who made them, the largest first. `watching`: nobody is "you". */
+function told(view: PlayerView, kind: SupplyKind, n: MarketNews, watching: boolean): { price: string; trades: string } {
+  const from = price(n.from), to = price(n.to), direction = n.to > n.from ? 'rose' : 'fell';
+  const name = (id: number | null) => (id === null ? watching ? 'An empire not met yet' : 'An empire you have not met' : id === view.me && !watching ? 'You' : upperFirst(withThe(empireOfPlayer(view, id))));
+  return {
+    price: n.from === n.to ? `${kind} still costs ${to} Gold.` : from === to ? `${kind} ${direction} slightly, to ${to} Gold.` : `${kind} ${direction} from ${from} to ${to} Gold.`,
+    trades: [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([id, amount]) => `${name(id)} ${amount > 0 ? 'bought' : 'sold'} ${Math.abs(amount)}.`).join(' '),
+  };
+}
+
 /** Who traded what, and what it did to the price: newest turn first, and the largest trades first within one. */
-function News({ view, rows }: { view: PlayerView; rows: MarketView[] }) {
-  const all = rows.flatMap((row) => (row.news ?? []).map((n) => ({ ...n, kind: row.kind, units: n.trades.reduce((sum, [, amount]) => sum + Math.abs(amount), 0) })));
-  const turns = [...new Set(all.map((n) => n.turn))].sort((a, b) => b - a);
-  const name = (id: number | null) => (id === null ? 'An empire you have not met' : id === view.me ? 'You' : empireOfPlayer(view, id));
+export function News({ view, rows }: { view: PlayerView; rows: readonly MarketView[] }) {
+  const watching = useGame(isReadOnlyObserver);
+  const all = rows.flatMap((row) => (row.news ?? []).map((n) => ({ n, kind: row.kind, units: n.trades.reduce((sum, [, amount]) => sum + Math.abs(amount), 0) })));
+  const turns = [...new Set(all.map(({ n }) => n.turn))].sort((a, b) => b - a);
   return <div className="market-news" data-testid="market-news">
     {!turns.length && <p className="market-none">Nobody has traded at the world market lately.</p>}
     {turns.map((turn) => <section key={turn}>
-      <h3>{turn === view.turn - 1 ? 'Last turn' : `Turn ${turn}`}</h3>
-      <ul>{all.filter((n) => n.turn === turn).sort((a, b) => b.units - a.units).map((n) => {
-        const from = price(n.from), to = price(n.to);
-        const direction = n.to > n.from ? 'rose' : 'fell';
-        const headline = n.from === n.to ? `${n.kind} still costs ${to} Gold.`
-          : from === to ? `${n.kind} ${direction} slightly, to ${to} Gold.`
-          : `${n.kind} ${direction} from ${from} to ${to} Gold.`;
-        return <li key={n.kind}><SupplyIcon resource={n.kind} size={24} /><div>
-          <strong>{headline}</strong>
-          <p>{[...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([id, amount]) => `${name(id)} ${amount > 0 ? 'bought' : 'sold'} ${Math.abs(amount)}.`).join(' ')}</p>
-        </div></li>;
+      <h3>{turnName(view, turn)}</h3>
+      <ul>{all.filter(({ n }) => n.turn === turn).sort((a, b) => b.units - a.units).map(({ n, kind }) => {
+        const line = told(view, kind, n, watching);
+        return <li key={kind}><SupplyIcon resource={kind} size={24} /><div><strong>{line.price}</strong><p>{line.trades}</p></div></li>;
       })}</ul>
     </section>)}
   </div>;
 }
+
+/** The last turns a material was traded in, on its own page. */
+export function LatestTrades({ view, row }: { view: PlayerView; row: MarketView }) {
+  const watching = useGame(isReadOnlyObserver);
+  if (!row.news?.length) return null;
+  return <section className="market-latest" aria-label="Latest trades" data-testid="market-latest"><h4>Latest trades</h4>
+    {row.news.slice(0, LATEST).map((n) => { const line = told(view, row.kind, n, watching); return <p key={n.turn}><b>{turnName(view, n.turn)}.</b> {line.price} {line.trades}</p>; })}
+  </section>;
+}
+const LATEST = 3;
 
 /** A number for each time something asks for the market's form: asked again, the form opens as asked, whatever the player chose in it since. */
 export const requestKey = (draft: object | null): number => {
@@ -205,11 +218,25 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
 
 const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn, even if no empire sells any.' : 'The Gold arrives next turn.'}</p>;
 
-/** The rules in force for a material, in the words its row shows. */
-export const ruleMarks = (row: MarketView, live: readonly Order[]): string[] => {
-  const keep = buyRule(row, live), above = sellsAbove(row, live);
-  return [...(keep ? [`Keeps at least ${thousands(keep.keep)}`] : []), ...(above !== null ? [`Sells above ${thousands(above)}`] : [])];
+export interface Mark { text: string; bad?: boolean }
+/** What its row says of a material in either list: the order by hand, and each standing rule. What was refused is in red, and a rule refused this turn leaves the one before it in force. */
+export const rowMarks = (row: MarketView, orders: readonly Order[], errors: readonly OrderError[]): Mark[] => {
+  const live = acceptedOrders(orders, errors), hand = heldOrder(orders, errors, isHandOrder(row.kind)), keep = buyRule(row, live), above = sellsAbove(row, live);
+  const refused = (type: Order['type']) => refusedRules(orders, errors, row.kind).filter((r) => r.order.type === type).map(({ text }) => ({ text, bad: true }));
+  return [
+    ...(hand ? [{ text: handText(hand.order, hand.refused), bad: !!hand.refused }] : []),
+    ...refused('SetStandingBuy'),
+    ...(keep ? [{ text: `Keeps at least ${thousands(keep.keep)}` }] : []),
+    ...refused('SetSellAbove'),
+    ...(above !== null ? [{ text: `Sells above ${thousands(above)}` }] : []),
+  ];
 };
+
+/** What one costs, with an arrow when last turn's trades moved it. */
+export function Price({ row, turn }: { row: MarketView; turn: number }) {
+  const last = row.news?.[0], moved = last && last.turn === turn - 1 ? last.to - last.from : 0;
+  return <>{moved !== 0 && <span className="market-moved" role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}{price(row.buy_price)}</>;
+}
 
 /** The rules that trade the material every turn, apart from the order above. `side`: in the Empire view, only the one that trades that way. */
 export function Standing({ view, row, orders, errors, readOnly, side }: { view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side }) {

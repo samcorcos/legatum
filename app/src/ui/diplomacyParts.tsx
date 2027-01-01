@@ -244,7 +244,7 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
 }
 
 export function RelationsView({ view, watching = false }: { view: PlayerView; watching?: boolean }) {
-  const model = publicRelationsModel(view);
+  const model = publicRelationsModel(view, watching);
   const mark = (team: number) => model.empires.find((e) => e.team === team)?.known
     ? <EmpireMark view={view} team={team} size={24} />
     : <span className="relations-unknown" aria-hidden="true">?</span>;
@@ -266,7 +266,7 @@ export function RelationsView({ view, watching = false }: { view: PlayerView; wa
         </tr>)}</tbody>
       </table>
     </div>
-    <p className="muted relations-note">{view.ai_alliances && 'In this game the AI empires started allied in pairs. '}Wars and Alliances are public.{!watching && ' Unknown empires are hidden until you meet them.'}{model.empires.length > 4 && ' Scroll sideways to see every empire.'}</p>
+    <p className="muted relations-note">{view.ai_alliances && 'In this game the AI empires started allied in pairs. '}Wars and Alliances are public.{!watching && ' Unknown empires are hidden until you meet them.'}{model.empires.length > 4 && <span className="relations-wide">{' Scroll sideways to see every empire.'}</span>}</p>
   </section>;
 }
 
