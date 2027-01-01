@@ -8,7 +8,26 @@ pub const PAINT: u32 = 512;
 /// How much of the map the scan covers: `CLIFF` in crag.wgsl.
 const SIZE: f32 = 90.;
 const SIDE: usize = 128;
-static OUT: &[u8; SIDE * SIDE] = include_bytes!("cliff.u8");
+static OUT: &[u8; SIDE * SIDE] = texels(include_bytes!("cliff.u8"));
+
+/// The heights in a file that begins with `RISE`, then how many there are across and down. Any other file fails the build.
+const fn texels(file: &[u8]) -> &[u8; SIDE * SIDE] {
+    let Some((&[b'R', b'I', b'S', b'E', a, b, c, d, e, f, g, h], heights)) =
+        file.split_first_chunk::<12>()
+    else {
+        panic!("cliff.u8 does not begin with RISE and its size");
+    };
+    let [across, down] = [[a, b, c, d], [e, f, g, h]];
+    assert!(
+        u32::from_le_bytes(across) as usize == SIDE && u32::from_le_bytes(down) as usize == SIDE,
+        "cliff.u8 has another size"
+    );
+    assert!(
+        heights.len() == SIDE * SIDE,
+        "cliff.u8 is cut short or too long"
+    );
+    heights.first_chunk().unwrap()
+}
 
 /// How far the stone stands out at a place on the scan, from 0 to 1.
 fn at(x: f32, y: f32) -> f32 {

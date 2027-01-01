@@ -9,6 +9,7 @@ fast the stone rises to the right and upward, blue how far it stands out, and al
 import hashlib
 import io
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -61,7 +62,9 @@ def main(folder):
     manifest = {'format': 1, 'paint': {'size': [PAINT, PAINT]}, 'sha256': {'paint.webp': hashlib.sha256(held.getvalue()).hexdigest()}}
     (pack / 'manifest.json').write_text(json.dumps(manifest) + '\n')
     shape = np.clip(smaller(soft(out, 9), SHAPE), 0, 1)
-    (ROOT / 'crates/render/src/board/cliff.u8').write_bytes((shape * 255).round().astype(np.uint8).tobytes())
+    # Git takes a file without a zero byte for text, and this one's size has some.
+    head = b'RISE' + struct.pack('<2I', SHAPE, SHAPE)
+    (ROOT / 'crates/render/src/board/cliff.u8').write_bytes(head + (shape * 255).round().astype(np.uint8).tobytes())
     print(len(held.getvalue()), 'bytes of paint')
 
 
