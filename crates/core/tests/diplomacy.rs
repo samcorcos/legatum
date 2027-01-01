@@ -4053,7 +4053,9 @@ fn only_the_side_that_is_outside_can_declare() {
 #[test]
 fn ending_open_borders_requires_a_walk_on_the_next_turn() {
     let mut s = game(&[0, 1]);
-    open_both_ways(&mut s, 0, 1);
+    s.setup.deals = true;
+    let mut s = open_borders(&s, 0, 1);
+    assert!(s.borders_open(PlayerId(0), PlayerId(1)));
     hold_land(&mut s, 1, h(6, 5));
     let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
     let end = Order::BreakTreaty {
