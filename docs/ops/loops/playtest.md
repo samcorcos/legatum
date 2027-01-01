@@ -8,7 +8,7 @@ Play the desktop web game at `1000×600` and `1440×900`.
 
 ## Running the human gameplay loop
 
-“Run the human gameplay loop” means keep playing, fix confirmed defects and check the fixes in play. Run one session only when explicitly asked. The [daily analysis of uploaded games](game-analysis.md) runs separately.
+“Run the human gameplay loop” means keep playing, fix confirmed defects and check the fixes in play. Run one session only when explicitly asked. The [daily analysis of players' games](game-analysis.md) is its own loop, with its own report.
 
 - **Lead.** Start now. Check for an existing lead and timer first. In T3 Code, set or reuse one [hourly check-in](check-in.md) in the lead thread. In the timer goal, name this section, the runner notes and any agent limit. Read both files from fresh `origin/master` on each wake. The finish line is a maintainer stop request unless they specified another. Workers and reviewers set no timers. Respect the requested concurrency limit across play, implementation and review.
 - **Keep playing.** A session ending, a milestone or a filed issue leaves the loop running. On handoff or check-in, leave healthy sessions alone and resume missing ones from their latest verified saves using the runner's recovery rules. Give fixes and reviews priority over starting more games. Honor stop requests and the pause rules in step 2b and the check-in. Healthy sessions and fixes in progress count as active work. A full agent limit does not count toward three idle check-ins. A discovery plateau pauses new play while the lead follows outstanding fixes through verification.

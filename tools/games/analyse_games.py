@@ -1105,7 +1105,7 @@ ADVICE_KINDS = frozenset((
     "pillage", "renameVeteran", "rivers", "alpinePasses", "breachWalls", "harrying", "coalition",
     "waypoints", "stockpiles", "works", "peacePayment", "recursiveAiAgain", "market", "keepStock", "marketNews",
     *(f"tip:{k}" for k in ("aid", "airDefense", "ally", "army", "buy", "defender", "food", "garrison", "gold",
-                           "heal", "mission", "missionRest", "missionWonder", "peace", "resource",
+                           "heal", "mission", "missionDeed", "missionRest", "missionWonder", "peace", "resource",
                            "siege", "support", "upgrade", "war")),
     *(f"moment:{k}" for k in ("falls", "rival", "war", "win"))))
 
@@ -1474,8 +1474,9 @@ def review(game_dir: Path, log, words: str = "") -> str:
     raise RuntimeError("the review failed")
 
 
-def claude_command() -> list[str]:
-    return ["claude", "-p", "--model", "haiku", "--tools", "",
+def claude_command(model: str = "haiku") -> list[str]:
+    # --tools "" turns off only the built-in tools; --strict-mcp-config turns off the account's connectors too.
+    return ["claude", "-p", "--model", model, "--tools", "", "--strict-mcp-config",
             "--disallowedTools", "Bash,Edit,Write,Read,Grep,Glob,WebFetch,WebSearch,NotebookEdit"]
 
 
