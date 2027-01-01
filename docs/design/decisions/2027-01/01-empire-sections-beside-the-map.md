@@ -36,6 +36,7 @@ God view is the first empire's view with the whole map revealed. So the old wind
 - Going from one empire's cities or army to God view opens the Overview.
 - Beside the 2D map, God view has no button for the panel. It is there after opening it through one empire's eyes. On the 3D map the Empire view shows it.
 - A way to pick an empire inside Cities and Army was considered and left out: Spectating already does it.
+- The market's news names every trader in God view (`view.rs::observer_view_for`), as the map there already shows every empire. A player still reads only the names of empires they have met. One empire's eyes see what that empire may. Saves and replays are unchanged.
 - What each empire has free to sell is left out, because the view only knows what the first empire may see.
 
 **What is left before the switch goes on for everyone** (the next pull request on #5068):
