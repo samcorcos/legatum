@@ -121,6 +121,9 @@ describe('detail levels', () => {
   });
 });
 
+/** How far from the middle of its hex a work stands and how far it goes from there: a Lumber Mill, a Mine or a Quarry, and a Pasture's barn. */
+const WORKS = [[21, 17], [16.6, 16.6], [24, 7.7]] as const;
+
 describe('drawResourceIcons', () => {
   afterEach(() => vi.unstubAllGlobals());
   const recorder = () => {
@@ -210,14 +213,14 @@ describe('drawResourceIcons', () => {
     for (const t of v.tiles) t.resource = null;
     for (const i of [18, 19]) Object.assign(v.tiles[i]!, { terrain: 'Hills', resource: 'Coal', ground, improvement: { kind: 'Mine' } });
     const apart = (a: Cover, b: Cover) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h;
-    for (const zoom of [0.9, 1.25, 2.4]) for (const turn of [0, 40]) for (let side = 0; side < 6; side++) {
+    for (const [out, reach] of WORKS) for (const zoom of [0.9, 1.25, 2.4]) for (const turn of [0, 40]) for (let side = 0; side < 6; side++) {
       const cam: Camera = { x: centerX(18, 8), y: centerY(18, 8), zoom, table: { board, lean: 50, turn } };
       board.look(cam, 1000, 600);
-      const a = side * Math.PI / 3, works = new Map([18, 19].map((i) => [i, { x: 21 * Math.cos(a), y: 21 * Math.sin(a), reach: 17 }])), drawn: Cover[] = [];
+      const a = side * Math.PI / 3, works = new Map([18, 19].map((i) => [i, { x: out * Math.cos(a), y: out * Math.sin(a), reach }])), drawn: Cover[] = [];
       const { ctx } = recorder();
       Object.defineProperty(ctx, 'measureText', { value: () => ({ width: 12 }) });
       drawResourceIcons(ctx, v, cam, 1000, 600, 2, 'atlas', [], [], works, [], undefined, drawn);
-      const label = `zoom ${zoom}, turned ${turn}, side ${side}`;
+      const label = `zoom ${zoom}, turned ${turn}, side ${side}, ${out} out`;
       expect(drawn, label).toHaveLength(2);
       expect(apart(drawn[0]!, drawn[1]!), label).toBe(true);
       [18, 19].forEach((i, k) => {
@@ -233,8 +236,8 @@ describe('drawResourceIcons', () => {
     const board = new Board(tableStandIn(8, 6, 0, () => 0, true));
     let bare = 0, all = 0;
     // Two worked deposits side by side, and with one above them that has no work.
-    for (const tiles of [[18, 19], [10, 18, 19]]) for (const size of ['Medium', 'Vast']) for (const lean of [20, 35, 50, 90]) for (const zoom of [0.9, 1.25, 2.4]) for (const turn of [0, 40]) for (const off of [0, 300]) for (let sides = 0; sides < 36; sides++) {
-      const v = view(), works = new Map([18, 19].map((i, k) => { const a = (k ? sides % 6 : Math.floor(sides / 6)) * Math.PI / 3; return [i, { x: 21 * Math.cos(a), y: 21 * Math.sin(a), reach: 17 }]; }));
+    for (const [out, reach] of WORKS) for (const tiles of [[18, 19], [10, 18, 19]]) for (const size of ['Medium', 'Vast']) for (const lean of [20, 35, 50, 90]) for (const zoom of [0.9, 1.25, 2.4]) for (const turn of [0, 40]) for (const off of [0, 300]) for (let sides = 0; sides < 36; sides++) {
+      const v = view(), works = new Map([18, 19].map((i, k) => { const a = (k ? sides % 6 : Math.floor(sides / 6)) * Math.PI / 3; return [i, { x: out * Math.cos(a), y: out * Math.sin(a), reach }]; }));
       for (const t of v.tiles) t.resource = null;
       for (const i of tiles) Object.assign(v.tiles[i]!, { terrain: 'Hills', resource: 'Coal', ground: { size, left: 90 }, improvement: works.has(i) ? { kind: 'Mine' } : null });
       const cam: Camera = { x: centerX(18, 8), y: centerY(18, 8) + off / zoom, zoom, table: { board, lean, turn } }, drawn: Cover[] = [], { ctx, calls } = recorder();
@@ -259,12 +262,12 @@ describe('drawResourceIcons', () => {
   it('gives a lone deposit its full size and its number, whichever side its mine stands on', () => {
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => recorder().ctx }) });
     const board = new Board(tableStandIn(8, 6, 0, () => 0, true));
-    for (const [size, scale] of [['Medium', 1], ['Large', 1.25], ['Vast', 1.55]] as const) for (const reach of [17, 24]) for (const zoom of [1.25, 2]) for (let side = 0; side < 6; side++) {
+    for (const [size, scale] of [['Medium', 1], ['Large', 1.25], ['Vast', 1.55]] as const) for (const [out, reach] of [...WORKS, [21, 24]] as const) for (const zoom of [1.25, 2]) for (let side = 0; side < 6; side++) {
       const v = view(), a = side * Math.PI / 3, cam: Camera = { x: centerX(18, 8), y: centerY(18, 8), zoom, table: { board, lean: 50, turn: 0 } }, drawn: Cover[] = [], { ctx, calls } = recorder();
       for (const t of v.tiles) t.resource = null;
       Object.assign(v.tiles[18]!, { terrain: 'Hills', resource: 'Coal', ground: { size, left: 90 }, improvement: { kind: 'Mine' } });
       Object.defineProperty(ctx, 'measureText', { value: () => ({ width: 14 }) });
-      drawResourceIcons(ctx, v, cam, 1000, 600, 2, 'atlas', [], [], new Map([[18, { x: 21 * Math.cos(a), y: 21 * Math.sin(a), reach }]]), [], undefined, drawn);
+      drawResourceIcons(ctx, v, cam, 1000, 600, 2, 'atlas', [], [], new Map([[18, { x: out * Math.cos(a), y: out * Math.sin(a), reach }]]), [], undefined, drawn);
       const label = `${size}, zoom ${zoom}, side ${side}, reach ${reach}`;
       expect(calls.filter((c) => c.name === 'strokeRect'), label).toHaveLength(1);
       expect(drawn[0]!.w / (2 * 0.21 * HEX_SIZE * zoom * scale), label).toBeGreaterThan(0.99);

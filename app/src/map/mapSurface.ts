@@ -746,8 +746,8 @@ export async function createMapSurface(
       const hold = input.moments?.hold.sig ?? '';
       if (fresh || hold !== claims) {
         const sides = borders(input), packet = String(sides);
-        // The marks page moves the line in this same frame.
-        if (sent.packets.get('update_borders') !== packet) { map.update_borders(sides); sent.packets.set('update_borders', packet); ready = false; }
+        // The marks page moves the line in this same frame. A mine or a quarry may turn to keep off it.
+        if (sent.packets.get('update_borders') !== packet) { map.update_borders(sides); sent.packets.set('update_borders', packet); ready = false; moved = true; }
         claims = hold;
       }
       const cast = poser.cast(input);
