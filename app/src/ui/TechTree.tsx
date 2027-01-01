@@ -341,7 +341,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     const gate = branching ? era - 2 : era > r.era ? era - 1 : -1;
     const open = gate < 0 || catalog.every((t) => t.era > gate || r.known.includes(t.tech));
     return <div className="tree-era-head">
-      <b>{eraName(era)}</b><Tip hoverOnly placement="right" className="tree-era-pips" content={count}><Pips on={known} total={col.length} label={count} /></Tip>
+      <span className="tree-era-name"><b>{eraName(era)}</b><Tip hoverOnly placement="right" className="tree-era-pips" content={count}><Pips on={known} total={col.length} label={count} /></Tip></span>
       {!open && <Tip hoverOnly className="tree-era-gate" content={`Needs every ${eraName(gate)} technology`}><Icon name="mark-lock" size={13} label={`Needs every ${eraName(gate)} technology`} /><span aria-hidden="true">All {eraName(gate)}</span></Tip>}
     </div>;
   };

@@ -225,6 +225,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-era-head { position: sticky; top: 0; z-index: 2; box-sizing: border-box; height: 36px; padding: 0 16px; display: flex; align-items: center; gap: 9px; background: var(--panel); border-bottom: 1px solid var(--rule); white-space: nowrap; }
 .tree-era.current .tree-era-head { border-bottom: 2px solid var(--gilt); }
 .tree-era-head b { font: 600 21px/1 var(--display); }
+.tree-era-name { position: sticky; left: 16px; display: flex; align-items: center; gap: 9px; } /* stays in view for as long as its era does */
 .tree-era-head .tip-trigger { pointer-events: auto; } /* the era band ignores the pointer; its tips must not */
 .tree-era-pips .vh-pips { --pip: 7px; --pip-gap: 3px; }
 .tree-era.current .tree-era-pips .vh-pips i.on { background: var(--gilt); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 70%, var(--ink)); }

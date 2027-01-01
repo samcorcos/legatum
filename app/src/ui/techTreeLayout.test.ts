@@ -67,9 +67,10 @@ it('draws nothing to a technology the people skip', () => {
 });
 
 it('fits any visible height down to a readable floor, without scrolling', () => {
-  for (const visible of [420, 480, 760]) {
+  // 400 is the finished tree at 1000x600, with the choice for your Science above it.
+  for (const visible of [400, 480, 760]) {
     const m = treeMetrics(visible);
     expect(techTreeLayout(tree(true), m).height, `at ${visible}`).toBeLessThanOrEqual(visible);
-    expect(m.cardHeight).toBeGreaterThanOrEqual(60);
+    expect(m.cardHeight).toBeGreaterThanOrEqual(58);
   }
 });

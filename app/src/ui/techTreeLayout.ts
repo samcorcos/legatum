@@ -10,7 +10,7 @@ const PAD = 24;
 export interface TreeMetrics { scale: number; laneStep: number; cardHeight: number; gap: number }
 /** Five lanes fill the tree's visible height. No height known (tests): full size. */
 export function treeMetrics(visibleHeight: number): TreeMetrics {
-  const laneStep = visibleHeight ? Math.max(75, Math.min(146, Math.floor((visibleHeight - TREE_HEAD - 6) / TREE_LANES))) : 132;
+  const laneStep = visibleHeight ? Math.max(70, Math.min(146, Math.floor((visibleHeight - TREE_HEAD - 6) / TREE_LANES))) : 132;
   const scale = laneStep / 132;
   return { scale, laneStep, cardHeight: Math.round(laneStep - 22 * scale), gap: Math.max(52, Math.round(76 * scale)) };
 }
