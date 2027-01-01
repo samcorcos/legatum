@@ -16,7 +16,7 @@ players.
 - `rules` is the game's rules version (the build-time count from `app/rules-version.mjs`). An earlier build, kept so that a
   saved game can be finished, may differ from the live Guide: it gets 409 before anything is counted or asked, and the bar
   shows its closest written answer, if one is close.
-- The model gets the Guide (`app/public/guide/phone.json`, an old name for the ordinary Guide, without the credits), then the facts, then the
+- The model gets the Guide (`app/public/guide/phone.json`, an old name for the ordinary Guide, without the credits and the history articles), then the facts, then the
   question. The Guide and instructions are the same for everyone, so they are read from the prompt cache.
 - Claude can cite only the ids of real facts and Guide sections: the reply's schema lists them. A section's id is made from its
   title, because Claude mixed up numbered ones.
