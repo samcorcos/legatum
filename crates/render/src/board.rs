@@ -1540,7 +1540,7 @@ impl Board {
         Ok(())
     }
 
-    /// Where the seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. After the roads.
+    /// Where the seat's goods travel this turn: `[seat, [{path, load, era, scholar}, ...]]`. After the roads.
     pub fn update_caravans(&mut self, json: &str) -> Result<(), String> {
         self.caravans.set(caravans::read(
             json,
@@ -1737,7 +1737,8 @@ impl Board {
             names.insert("wonders".into());
         }
         if !self.caravans.is_empty() {
-            names.extend([caravans::PACK, caravans::GATES].map(String::from));
+            names.extend(self.caravans.packs().map(String::from));
+            names.insert(caravans::GATES.into());
         }
         names.extend(self.landmarks.iter().map(Landmark::pack));
         names.retain(|n| self.models.find(n).is_none());
@@ -3259,7 +3260,7 @@ impl Board {
         }
         // Without the gateways one would end in a flat cut in the open, so nobody shows before they are here.
         let hidden = models.find(caravans::GATES).is_some();
-        if let Some((pack, loaded)) = models.find(caravans::PACK).filter(|_| hidden) {
+        if hidden && self.caravans.packs().any(|p| models.find(p).is_some()) {
             let on_view = |tile: u32| {
                 let w = land.width();
                 let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
@@ -3286,11 +3287,16 @@ impl Board {
                 if c.share == 0. || !live(tile) {
                     continue;
                 }
+                let own = c.scholar.map_or(caravans::PACK, |_| caravans::SCHOLARS);
+                let Some((pack, loaded)) = models.find(own) else {
+                    continue;
+                };
                 let model = &loaded.pack.models[c.model];
                 let size = caravans::size(c.model);
                 let (rows, part) = (loaded.clips.get(c.model))
                     .map_or(([0; 2], 0), |clip| clip.at(c.rolled / (clip.stride * size)));
                 let [r, g, b, _] = Stand::new([0.; 3], 0., true).owner;
+                let [r, g, b] = c.scholar.unwrap_or([r, g, b]);
                 let body = Stand {
                     rows,
                     scale: size,

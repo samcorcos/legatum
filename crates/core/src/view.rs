@@ -1858,6 +1858,9 @@ pub struct PlayerView {
     /// Own deliveries and passing traffic in sight, for the 3D map (`caravans`). Only in the `Full` view.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub caravans: Vec<crate::caravans::Caravan>,
+    /// Who brings the technology under research along the roads in sight, for the 3D map. Only in the `Full` view.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scholars: Vec<crate::caravans::Scholar>,
     /// Your team's aircraft, each in one city's hangar (`rules::air`); nobody else's are visible.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub aircraft: Vec<AircraftView>,
@@ -2115,6 +2118,7 @@ impl PlayerView {
             royal_tombs: Vec::new(),
             tomb_sites: Vec::new(),
             caravans: Vec::new(),
+            scholars: Vec::new(),
             aircraft: self.aircraft.clone(),
             air_sightings: Vec::new(),
             air_contacts: Vec::new(),
@@ -3821,6 +3825,7 @@ fn build_player_view(
             cities_bought: 0,
             byzantine_capitals,
             caravans: Vec::new(),
+            scholars: Vec::new(),
             great_works: Vec::new(),
             standings: Default::default(),
             winner: state.winner,
@@ -4048,6 +4053,13 @@ fn build_player_view(
     } else {
         Vec::new()
     };
+    let scholars = (player.researching.filter(|_| full && again.is_none()))
+        .map(|tech| {
+            let from = teachers_of(tech);
+            let percent = economy::diffusion_percent(from.len() as i32, has_education);
+            crate::caravans::scholars(given, me, &from, percent, |i| visible.get(i))
+        })
+        .unwrap_or_default();
     PlayerView {
         campaigns: state.player(me).campaigns.clone(),
         rule_experiments: state.setup.rule_experiments,
@@ -4106,6 +4118,7 @@ fn build_player_view(
         royal_tombs,
         tomb_sites,
         caravans,
+        scholars,
         aircraft: aircraft_views(state, team),
         air_sightings: state
             .aircraft
@@ -4236,6 +4249,8 @@ pub fn observer_view(state: &GameState) -> PlayerView {
 pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView {
     let public = public_view(state);
     let mut view = player_view_with(state, perspective, &public);
+    // Whoever only watches researches nothing.
+    view.scholars.clear();
     if let Some(traffic) = public.traffic.get() {
         view.caravans = traffic.visible(perspective, |_| true);
     }

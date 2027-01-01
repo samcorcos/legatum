@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { neighbors, tileIndex } from '../hex';
 import { leaks } from '../test/surfaceAudit';
 import type { PlayerView } from '../types';
+import { ownerColor } from './unitModel';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 
 const kinds = ['Farm', 'Pasture', 'Mine', 'Quarry', 'LumberMill', 'SaltpetreWorks', 'OilWell', 'QuartzMine'];
@@ -128,4 +129,22 @@ it('sends a caravan only along roads the view has, and the audit catches any oth
   view.tiles[1].road = 1 << 3;
   expect(told([road])).not.toEqual([]);
   expect(caravanPacket(view), 'not laid yet').toEqual([]);
+});
+
+it('sends a scholar in the colour of his empire while goods go by horse, and the audit catches any other', () => {
+  const view = land(), way = { path: [0, 1], era: 4 };
+  view.tiles.forEach((t) => { t.road = 0; });
+  view.tiles[0].road = 1; view.tiles[1].road = 1 << 3;
+  view.players = [0, 1].map((id) => ({ id, team: id, name: '', alive: true, faction: id ? 'Rome' : 'Athens' })) as unknown as PlayerView['players'];
+  view.scholars = [{ ...way, from: 1, percent: 10 }];
+  const told = (rows: unknown[]) => leaks(view, 'update_caravans', [JSON.stringify([0, rows])]);
+  const row = { ...way, load: 1, scholar: ownerColor(view, 1) };
+  expect(caravanPacket(view)).toEqual([row]);
+  expect(told([row])).toEqual([]);
+  expect(told([{ ...row, percent: 10 }]), 'more than his road and colour').toHaveLength(1);
+  expect(told([{ ...way, load: 1 }]), 'goods that nobody sends').toHaveLength(1);
+  view.diplomacy = { met: [], relations: [] } as unknown as PlayerView['diplomacy'];
+  expect(told([row]), 'an empire not met').toHaveLength(1);
+  view.scholars[0].era = 5;
+  expect(caravanPacket(view), 'an age of lorries').toEqual([]);
 });

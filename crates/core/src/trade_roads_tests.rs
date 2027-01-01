@@ -4,7 +4,7 @@ use crate::experiments::RuleExperiments;
 use crate::roads::TradeRoads;
 use crate::rules::test_support::{city, hex, join_by_road, unit, war_game};
 use crate::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const P0: PlayerId = PlayerId(0);
 const P1: PlayerId = PlayerId(1);
@@ -240,4 +240,82 @@ fn a_hidden_blocker_shows_only_in_the_price() {
     // Orders tried out are checked, never priced, so none can move the discount this turn.
     let queue = Order::SetResearchQueue { techs: vec![TECH] };
     assert!(validate_orders(&s, P0, &[queue]).is_empty());
+}
+
+/// Everyone who makes the current research cheaper sends a scholar by the open road, and nobody else does.
+#[test]
+fn a_scholar_comes_from_each_empire_that_makes_the_research_cheaper() {
+    let sent = |s: &GameState| {
+        let view = player_view(s, P0);
+        for scholar in &view.scholars {
+            let sees = |&i: &u32| view.tiles[i as usize].visible;
+            assert!(scholar.path.iter().all(sees), "a road out of sight");
+            let hex = |i: u32| s.map.hex_at(i as usize);
+            let steps = scholar.path.windows(2);
+            assert!({ steps }.all(|w| roads::linked(&s.map, hex(w[0]), hex(w[1]))));
+        }
+        view.scholars
+    };
+    let look_everywhere = |s: &mut GameState| {
+        for x in (1..24).step_by(3) {
+            for y in [3, 8, 13] {
+                unit(s, 0, UnitKind::Scout, hex(x, y));
+            }
+        }
+    };
+    let at = |s: &GameState, x, y| s.map.index(hex(x, y)).unwrap() as u32;
+
+    let mut s = world();
+    look_everywhere(&mut s);
+    let one = sent(&s);
+    assert_eq!(one.len(), 1);
+    assert_eq!((one[0].from, one[0].percent), (P1, 10));
+    let ends = |s: &view::PlayerView| s.scholars[0].path.clone();
+    assert_eq!(one[0].path[0], at(&s, 19, 5), "from their capital");
+    assert_eq!(one[0].path.last(), Some(&at(&s, 3, 5)), "to the viewer's");
+
+    // Where the capital has no part in the road, the city that has it sends him.
+    let mut other = s.clone();
+    let far = city(&mut other, 1, hex(21, 12), 3);
+    other.cities.values_mut().for_each(|c| {
+        if c.owner == P1 {
+            c.is_capital = c.id == far;
+        }
+    });
+    assert_eq!(ends(&player_view(&other, P0))[0], at(&s, 19, 5));
+
+    // Both empires that know it, at the price Research shows. Education takes off its part.
+    join_by_road(&mut s);
+    s.player_mut(P0).techs.insert(TechId::Education);
+    let from: BTreeSet<_> = sent(&s).iter().map(|x| (x.from, x.percent)).collect();
+    assert_eq!(from, BTreeSet::from([(P1, 25), (P2, 25)]));
+    let (off, who) = shown(&s, P0);
+    assert_eq!((off, who), (25, vec![P1, P2]));
+
+    // Nobody for a technology that nobody teaches, for none at all, or once the empires are unmet.
+    let mut none = s.clone();
+    none.player_mut(P0).researching = Some(TechId::Masonry);
+    assert!(sent(&none).is_empty());
+    none.player_mut(P0).researching = None;
+    assert!(sent(&none).is_empty());
+    none.player_mut(P0).researching = Some(TECH);
+    assert_eq!(sent(&none).len(), sent(&s).len());
+    none.diplomacy.as_mut().unwrap().contacts = Some(Default::default());
+    assert!(sent(&none).is_empty());
+    relate(&mut s, P0, P1, RelationState::War);
+    assert!(sent(&s).iter().all(|x| x.from == P2), "a War stops them");
+}
+
+/// Of a road that leaves the land in sight, only the stretches in sight are told.
+#[test]
+fn a_scholar_gives_away_no_road_out_of_sight() {
+    let s = world();
+    let view = player_view(&s, P0);
+    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    let known: Vec<_> = view.scholars.iter().flat_map(|x| &x.path).collect();
+    assert!(!known.is_empty() && known.len() < 16, "{known:?}");
+    assert!(known.iter().all(|&&i| view.tiles[i as usize].visible));
+    // The AI has no map to look at.
+    let ai = player_view_detail(&s, P0, &public_view(&s), ViewDetail::Decisions);
+    assert!(ai.scholars.is_empty());
 }

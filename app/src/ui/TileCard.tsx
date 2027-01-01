@@ -20,6 +20,8 @@ import { growThenText, productionProgress, projectRate, yieldsText } from '../ci
 import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
+import { useMapDisplay } from '../platform/mapDisplay';
+import { scholarLine } from '../scholars';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { emptyCampLine, guardedCampLine } from '../campPrize';
 import { emptyCampAt } from '../rangedTargets';
@@ -56,6 +58,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const watching = useGame(isReadOnlyObserver);
+  const solid = useMapDisplay((s) => s.solid);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
   // The end of the game names everyone, as on the map: without a record of who was met, every empire counts as met (`unmetTeam`).
@@ -103,6 +106,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       ? `Road · costs 1 move (${viewerMoveCost(view, t.terrain)} off road)`
       : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`;
   const def = defenseBonus(t.terrain);
+  const scholar = solid && !givesUp ? scholarLine(view, hex) : null;
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
   // Fogged land shows its owner now, so that can be an empire you have not met: the card never says who (`unmetTeam`), even once you queue War on it (#4553).
   const unmetOwner = !!owner && unmetPlayer(view, owner.id);
@@ -219,6 +223,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
         {!givesUp && movesLine}
         {!givesUp && def > 0 && ' · '}{def > 0 && tileDefenceText(def)}
       </div>}
+      {scholar && <div className="tilecard-row" data-testid="tile-scholar">{scholar}</div>}
       {!!t.river && (
         <div className="tilecard-row" data-testid="tile-river">
           {city

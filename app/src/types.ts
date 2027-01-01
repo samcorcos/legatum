@@ -1537,6 +1537,8 @@ export interface PlayerView {
   tomb_sites?: GoalCityView[];
   /** 3D road traffic in travel order. Own deliveries have the full known path and load. Other traffic has only visible stretches and a coarse rate. The sender’s era is 0-based. */
   caravans?: { path: number[]; load: number; era: number }[];
+  /** The stretches in sight of the roads by which each empire that makes the current research cheaper sends its scholar, in travel order. `percent` is what they take off together. */
+  scholars?: { from: PlayerId; path: number[]; era: number; percent: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];
   /** Rival aircraft currently visible in a city's hangar; no private health. */

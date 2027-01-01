@@ -25,6 +25,18 @@ pub struct Caravan {
     pub era: u8,
 }
 
+/// One stretch in sight of the road that a scholar takes to the viewer from an empire whose knowledge makes the viewer's
+/// current research cheaper.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Scholar {
+    pub from: PlayerId,
+    pub path: Vec<u32>,
+    /// The sender's era, 0-based. Public.
+    pub era: u8,
+    /// What everyone who teaches the technology takes off its price together, in percent.
+    pub percent: i32,
+}
+
 /// The parties are needed to count a shipment once. They never enter a player view.
 #[derive(Debug)]
 pub(crate) struct Shipment {
@@ -170,6 +182,53 @@ fn path(seen: &[Option<(usize, u32)>], to: usize) -> Vec<u32> {
     }
     path.reverse();
     path
+}
+
+/// The way of a scholar from each of the `teachers` (`economy::tech_teachers`), by the roads that give the discount: from capital to
+/// capital, or where a capital has no part in them, from or to the nearest city that has. Only what `sees` covers is told.
+pub(crate) fn scholars(
+    state: &GameState,
+    viewer: PlayerId,
+    teachers: &[PlayerId],
+    percent: i32,
+    sees: impl Fn(usize) -> bool,
+) -> Vec<Scholar> {
+    let sight = CommercialSight::default();
+    let mut out = Vec::new();
+    for &from in teachers {
+        let open = sight.components(state, viewer, from);
+        let ends = |p: PlayerId| -> Vec<(bool, usize)> {
+            let place = |c: &crate::state::City| Some((!c.is_capital, state.map.index(c.pos)?));
+            (state.cities_of(p))
+                .filter_map(|c| {
+                    place(c).filter(|&(_, i)| open[i].is_some() && sight.endpoint(state, c, i))
+                })
+                .collect()
+        };
+        let theirs = ends(from);
+        // A capital first, theirs before the viewer's, then the shortest way.
+        let best = (ends(viewer).into_iter())
+            .filter_map(|(minor, to)| {
+                let seen = reach(state, &open, to);
+                (theirs.iter())
+                    .filter_map(|&(theirs, i)| Some((theirs, minor, seen[i]?.1, i, to)))
+                    .min()
+                    .map(|best| (best, path(&seen, best.3)))
+            })
+            .min();
+        let Some((_, mut road)) = best else {
+            continue;
+        };
+        road.reverse();
+        let runs = road.split(|&i| !sees(i as usize)).filter(|r| r.len() > 1);
+        out.extend(runs.map(|run| Scholar {
+            from,
+            path: run.to_vec(),
+            era: crate::eras::era_of(state, from),
+            percent,
+        }));
+    }
+    out
 }
 
 /// `flows` are the viewer's own cities on the roads, and `known` every city it knows.

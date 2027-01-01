@@ -248,6 +248,13 @@ One pack holds the four models (`assets/tabletop/caravans`): the packhorse to th
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
 the legs of the Horseman's march, at the stride their speed asks for.
 
+A scholar with a donkey cart comes along the same roads from each empire that makes the seat's current research cheaper (#4757,
+`caravans::scholars`, `PlayerView::scholars`): from capital to capital, only on land in sight. `caravanPacket` sends him in the same rows,
+with his empire's colour in `scholar`, while that empire's goods still go by horse. He goes at 3 units a second to the horses' 3.5, and an
+empire never has two out. His pack is `assets/tabletop/scholars` (`tools/art/caravans/scholar.py`), wanted only while there is one. Four strides of
+the donkey turn the wheels exactly twice, so they don't slip. The cloth on the cart takes the owner's colour as a unit's paint does. The words
+on the tile card come from `app/src/scholars.ts`.
+
 ## Fish
 
 A small school swims just below the surface of each Fish hex in sight (`crates/render/src/board/fish.rs`, `fish.wgsl`). The

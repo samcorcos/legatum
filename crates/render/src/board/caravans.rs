@@ -10,6 +10,8 @@ use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const PACK: &str = "caravans";
+/// The travelling scholar and his donkey cart (`tools/art/caravans/scholar.py`).
+pub const SCHOLARS: &str = "scholars";
 /// How often a second they ask to be drawn. At the normal zoom that is about a point each time, and twice as often cost
 /// a small graphics card too much for a map nobody touches.
 pub const RATE: u8 = 12;
@@ -79,11 +81,17 @@ pub struct Route {
     pub load: i32,
     /// The sender's, 0 Ancient.
     pub era: u8,
+    /// The sender's colour, for the cloth on a scholar's cart. Goods have none.
+    #[serde(default)]
+    pub scholar: Option<[u8; 3]>,
 }
 
 impl Route {
     /// Its model, how many units it goes in a second, and half its length.
     pub fn kind(&self) -> (&'static str, f32, f32) {
+        if self.scholar.is_some() {
+            return ("scholar", 3., 3.);
+        }
         match self.era {
             0..=2 => ("packhorse", 3.5, 2.),
             3..=4 => ("wagon", 3.5, 4.6),
@@ -96,7 +104,7 @@ impl Route {
 /// How large each stands, always and everywhere: just low enough for the gateways, which are 3 high.
 pub fn size(model: &str) -> f32 {
     match model {
-        "packhorse" => 0.28,
+        "packhorse" | "scholar" => 0.28,
         "wagon" => 0.35,
         "lorry" => 0.31,
         _ => 0.285,
@@ -291,6 +299,7 @@ impl Way {
 /// Rear wheel offset behind the load's centre (`tools/art/caravans`), in tabletop units.
 fn trail(model: &str) -> f32 {
     let own = match model {
+        "scholar" => 6.02,
         "wagon" => 2.24 * 4.4,
         "lorry" => 1.45 * 4.4,
         "semi" => 3. * 3.9,
@@ -329,6 +338,8 @@ pub struct Shown {
     /// Radians clockwise from the east.
     pub turn: f32,
     pub model: &'static str,
+    /// As in [`Route::scholar`].
+    pub scholar: Option<[u8; 3]>,
     /// Units it has gone since it set off.
     pub rolled: f32,
     /// How much of it is out of the towns: from so far behind its middle to so far before it.
@@ -360,6 +371,15 @@ impl Caravans {
         self.routes.is_empty()
     }
 
+    /// Which of the two packs its travellers need.
+    pub fn packs(&self) -> impl Iterator<Item = &'static str> + '_ {
+        let any = |scholar| self.routes.iter().any(|r| r.scholar.is_some() == scholar);
+        [(PACK, false), (SCHOLARS, true)]
+            .into_iter()
+            .filter(move |p| any(p.1))
+            .map(|p| p.0)
+    }
+
     pub fn set(&mut self, routes: Vec<Route>) {
         if self.routes.iter().filter(|r| r.load > 0).eq(&routes) {
             return;
@@ -368,15 +388,20 @@ impl Caravans {
         let next = std::mem::take(&mut self.next);
         let mut ways = std::mem::take(&mut self.ways);
         // Whoever is on a road that goods still take goes on as before. In a new era the old kind leaves no more, and
-        // those on their way end their trip as they are.
+        // those on their way end their trip as they are. So does a scholar whose empire still sends one, by whatever road.
         let place: Vec<Option<usize>> = (old.iter().enumerate())
             .map(|(k, o)| {
-                let same = |r: &Route| r.path == o.path && r.kind() == o.kind();
+                let same =
+                    |r: &Route| r.path == o.path && r.kind() == o.kind() && r.scholar == o.scholar;
                 if let Some(n) = self.routes.iter().position(same) {
                     return Some(n);
                 }
                 let out = self.out.iter().any(|w| w.route == k && w.gone >= 0.);
-                (out && self.routes.iter().any(|r| r.path == o.path)).then(|| {
+                let sends = |r: &Route| match o.scholar {
+                    Some(_) => r.scholar == o.scholar,
+                    None => r.path == o.path,
+                };
+                (out && self.routes.iter().any(sends)).then(|| {
                     self.routes.push(Route {
                         load: 0,
                         ..o.clone()
@@ -505,9 +530,11 @@ impl Caravans {
             }
         }
         self.fronts = self.fronts();
-        self.every = (self.routes.iter())
-            .map(|r| match r.load {
+        self.every = (self.routes.iter().zip(&self.ways))
+            .map(|(r, w)| match r.load {
                 0 => f32::INFINITY,
+                // The next scholar sets off when the last is there.
+                _ if r.scholar.is_some() => (w.long / r.kind().1).max(SELDOM),
                 load => (OFTEN / load as f32).min(SELDOM),
             })
             .collect();
@@ -543,6 +570,9 @@ impl Caravans {
         if !self.begun {
             past.sort_by(|a, b| a.0.total_cmp(&b.0));
             for (at, k) in past {
+                if self.sent(k) {
+                    continue;
+                }
                 let wait = self.clear(k, at);
                 if wait < 0. {
                     self.book(k, wait);
@@ -627,6 +657,12 @@ impl Caravans {
                 return wait;
             }
         }
+    }
+
+    /// Whether this is the road of a scholar whose empire has one out already. It never has two.
+    fn sent(&self, k: usize) -> bool {
+        let from = self.routes[k].scholar;
+        from.is_some() && (self.out.iter()).any(|w| self.routes[w.route].scholar == from)
     }
 
     fn book(&mut self, k: usize, wait: f32) {
@@ -727,6 +763,9 @@ impl Caravans {
             .collect();
         due.sort_by(|&a, &b| self.next[a].total_cmp(&self.next[b]));
         for k in due {
+            if self.sent(k) {
+                continue;
+            }
             self.book(k, self.clear(k, 0.));
             // One held up makes good the time, but never more than one round of it.
             self.next[k] = (self.next[k] + self.every[k]).max(-self.every[k]);
@@ -846,6 +885,7 @@ impl Caravans {
                 at,
                 turn: direction[1].atan2(direction[0]),
                 model,
+                scholar: route.scholar,
                 rolled: w.gone,
                 ends,
                 share,
@@ -896,7 +936,12 @@ mod tests {
         } else {
             (to..=from).rev().collect()
         };
-        Route { path, load, era }
+        Route {
+            path,
+            load,
+            era,
+            scholar: None,
+        }
     }
 
     fn sent(c: &mut Caravans, seconds: f32) -> Vec<usize> {
@@ -944,6 +989,7 @@ mod tests {
                     path,
                     load: load(k),
                     era,
+                    scholar: None,
                 };
                 let mut c = Caravans::default();
                 c.set(vec![
@@ -975,6 +1021,7 @@ mod tests {
                     path: path.to_vec(),
                     load,
                     era: eras,
+                    scholar: None,
                 })
                 .collect(),
         );
@@ -1088,6 +1135,7 @@ mod tests {
                         path,
                         load: 1 + roll(30) as i32,
                         era,
+                        scholar: None,
                     });
                 }
             }
@@ -1466,6 +1514,73 @@ mod tests {
             }
             last = Some(now);
         }
+    }
+
+    const RED: Option<[u8; 3]> = Some([200, 40, 40]);
+
+    fn scholar(from: u32, to: u32, scholar: Option<[u8; 3]>) -> Route {
+        Route {
+            scholar,
+            ..route(from, to, 1, 0)
+        }
+    }
+
+    /// An empire never has two scholars out, on however many stretches its road is seen. The faster horses behind one leave
+    /// the town later and never catch up.
+    #[test]
+    fn an_empire_has_one_scholar_out_and_no_horse_waits_behind_him() {
+        let mut c = Caravans::default();
+        let blue = Some([40, 60, 160]);
+        c.set(vec![
+            scholar(0, 3, RED),
+            scholar(5, 9, RED),
+            scholar(100, 106, blue),
+            route(0, 9, 30, 0),
+        ]);
+        c.lay(course, |_, _| None, |_| true);
+        assert_eq!(c.packs().collect::<Vec<_>>(), [PACK, SCHOLARS]);
+        let mut sent = [0; 4];
+        let mut far = f32::MAX;
+        for k in 1..(900 * RATE as usize) {
+            c.go(k as f32 / RATE as f32);
+            for w in &c.out {
+                let step = c.routes[w.route].kind().1 / RATE as f32;
+                sent[w.route] += usize::from(w.gone > 0. && w.gone <= step * 1.001);
+            }
+            let routes = &c.routes;
+            let of = |own| (c.out.iter()).filter(move |w| routes[w.route].scholar == own);
+            assert!(of(RED).count() <= 1 && of(blue).count() <= 1);
+            // Inside the gates nobody shows.
+            let seen = |w: &&Walker| w.gone.min(c.ways[w.route].long - w.gone) > SHUT + STEP;
+            for a in of(RED).filter(seen) {
+                let horses = of(None).filter(seen).map(|b| apart(a.at, b.at));
+                far = horses.fold(far, f32::min);
+            }
+        }
+        assert!(sent[..3].iter().all(|&n| n >= 3), "{sent:?}");
+        assert!(sent[3] > 120, "{sent:?}");
+        assert!(far > 0.9 * (2. + 3.), "{far}");
+    }
+
+    /// Sight of his road changes: he goes on as he is while his empire sends one. Then he is gone.
+    #[test]
+    fn a_scholar_ends_his_trip_while_his_empire_sends_one() {
+        let mut c = Caravans::default();
+        let mut set = |routes: Vec<Route>| {
+            c.set(routes);
+            c.lay(course, |_, _| None, |_| true);
+            c.go(c.clock + 0.1);
+            c.shown(&[]).map(|s| (s.at, s.scholar)).collect::<Vec<_>>()
+        };
+        let first = set(vec![scholar(0, 6, RED)]);
+        let then = set(vec![scholar(0, 5, RED)]);
+        assert_eq!([first.len(), then.len()], [1, 1]);
+        assert!(apart(first[0].0, then[0].0) < 0.5);
+        assert!(
+            set(vec![scholar(0, 5, Some([1; 3]))])
+                .iter()
+                .all(|s| s.1 != RED)
+        );
     }
 
     #[test]
