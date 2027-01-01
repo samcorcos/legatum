@@ -2793,14 +2793,16 @@ impl Board {
             if tilled {
                 // A hedge stops at a road, at the sand of a beach, at a river and at a border's line.
                 let strays = self.strays(i);
+                let sandy = |i: usize| sight.tile(i as u32).is_some_and(|t| t.0 == Terrain::Desert);
+                let next = |e| noise::neighbor_index(i, e, sight.size[0], sight.size[1]);
+                let desert = sandy(i) || (0..6).filter_map(next).any(sandy);
                 let open = |at: [f32; 2]| {
                     let own = [at[0] - mx, at[1] - my];
                     from_work(i, own) > 1.
                         && scatter::from_road(own, self.roads[i], strays) > scatter::ROAD + 1.5
                         && scatter::from_border(own, self.borders[i]) > 1.
                         && self.land.river_from(at[0], at[1]) > 2.5
-                        // The beach fades by 4.7 on a field. Leave room for the hedge.
-                        && self.land.inland(at[0], at[1]) > 4.7 + 1.5
+                        && self.land.off_sand(at[0], at[1], desert) > 1.5
                 };
                 let beside = |e: &usize| {
                     noise::neighbor_index(i, *e, sight.size[0], sight.size[1]).is_some_and(farm)

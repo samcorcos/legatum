@@ -933,9 +933,12 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     let here = shore_at(p);
     // A chipped ice shelf changes only the painted waterline, within
     // the wet margin. The shore read by boats and works stays put.
+    var frost = 0.;
+    if here.inland > -15.9 && here.inland < 15.75 && wonder_of(n.hex) == 0u {
+        frost = frozen_bank(p);
+    }
     var chip = 0.;
-    if abs(here.inland) < 3. && wonder_of(n.hex) == 0u {
-        let frost = smoothstep(.45,.9,grounds_at(p,scale).biome.w);
+    if abs(here.inland) < 3. {
         chip = frost*(1.-smoothstep(0.,.25,here.half_width))*(1.-smoothstep(1.5,3.,abs(here.inland)))*(2.4*grain(p,.13,scale)+.6*grain(p,.4,scale));
     }
     let wet = clamp(.7-(here.inland+chip)/4.2,0.,1.);
@@ -986,31 +989,13 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     var water = sea;
     // A wonder's own ground is no beach.
     if sea < 1. {
-        // Keep the dry sand short where it would run into fields or a yard.
-        var free = 1.;
-        if here.inland > 3. && here.inland < 15.75 {
-            // Fade toward nearby fields from either side, including at a three-way corner.
-            let row_ = i32(floor(p.y/DOWN));
-            var room = 54.;
-            for (var r = row_; r <= row_+1; r++) {
-                let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
-                for (var c = col; c <= col+1; c++) {
-                    let t = vec2(c,r);
-                    let h = hex_at(t);
-                    if (h.z&12u) != 0u || (h.w>>8u) != 0u || (h.w&TOWN) != 0u {
-                        room = min(room,distance(p,middle(t)));
-                    }
-                }
-            }
-            free -= (1.-smoothstep(38.,46.,room+4.*grain(p,.09,scale)))*smoothstep(3.,4.7,here.inland);
-        }
-        base = beached(base,p,here,(1.-river.wet)*(1.-bare)*(1.-held)*(1.-road.a)*free,scale);
+        base = beached(base,p,here,(1.-river.wet)*(1.-bare)*(1.-held)*(1.-road.a),frost,scale);
     }
     if sea > 0. {
         // A river runs on past the shore and spreads out thin.
         let out = max(-here.inland,0.);
         let mouth = (1.-smoothstep(-.3-1.6*out,.3+.4*out,river.far))*(1.-smoothstep(.5,8.,out));
-        base = mix(base,mix(sea_at(p,here,scale),pow(river.water,vec3(2.2)),mouth),sea);
+        base = mix(base,mix(sea_at(p,here,frost,scale),pow(river.water,vec3(2.2)),mouth),sea);
         if wonder == REEF || wonder == BAY || wonder == CAUSEWAY {
             base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea);
             // An isle or a headland in it is no water.
@@ -1241,7 +1226,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
         let mouth = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
         if here.inland < 3.6 && here.inland > -15.9 && mouth > 0. {
             let bank = bank_at(p);
-            let open = mouth*smoothstep(0.,.25,bank.sand)*(1.-smoothstep(.0,.25,max(bank.crag,bank.ice)));
+            let open = mouth*smoothstep(0.,.06,bank.sand)*(1.-smoothstep(.0,.25,max(bank.crag,bank.ice)));
             if open > 0. {
                 var surf = surf_at(p,here,live,zoom);
                 // It goes round a wonder's isles.
