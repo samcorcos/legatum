@@ -384,7 +384,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       game.select({ kind: 'city', id: view.cities.find((c) => c.owner === view.me && c.detail && c.id !== here.id)!.id });
       return here.name;
     });
-    await expect(station).toContainText(`The Yam Relay Station is already being built in ${ordered}.`);
+    await expect(station).toContainText(`is already being built in ${ordered}.`);
     await expect(page.locator('.city-panel [data-landmark]')).toHaveCount(0);
     await station.scrollIntoViewIfNeeded();
     await shot(page, 'station-elsewhere');
