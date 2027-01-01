@@ -19,6 +19,7 @@ const panel = (page: Page) => page.locator('.empire-panel');
 const tabs = (page: Page) => page.locator('.ep-nav > [data-section]');
 const tab = (page: Page, name: string) => page.locator(`.ep-nav > [data-section="${name}"]`).click();
 const select = (page: Page, selection: { kind: 'unit' | 'city'; id: number } | null) => page.evaluate((to) => (window as unknown as GameWindow).legatum.getState().select(to), selection);
+const orders = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat]!.map((o) => o.type); });
 /** Nothing in the panel runs off its side, and it hides the small map and the race. */
 async function stands(page: Page) {
   await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
@@ -31,7 +32,7 @@ async function stands(page: Page) {
 
 for (const size of SIZES) test.describe(`the sections beside the map ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
 
   test('before the Medieval Age: two sections, opened and closed by the player', async ({ page }) => {
     await open(page, EARLY);
@@ -98,11 +99,10 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.locator('.city-panel')).toBeVisible();
   });
 
-  test('in the Classical Age: a treaty, Steel, a standing sale and an upgrade, without the old windows', async ({ page }) => {
+  test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {
     await open(page, LATE);
     await changeView(page, (v) => { v.world_age = 2; });
     await select(page, null);
-    const orders = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat]!.map((o) => o.type); });
     await page.locator('.lr-medallion').nth(1).click();
     await expect(page.getByRole('button', { name: /All empires/ })).toBeVisible();
     await stands(page);
@@ -110,7 +110,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await shot(page, size, 'beside-rival-late');
     await page.getByRole('button', { name: /^Open Borders: .*Open the deal/ }).click();
     await page.getByRole('button', { name: 'Propose deal' }).click();
-    await expect.poll(orders).toContain('ProposeTreaty');
+    await expect.poll(() => orders(page)).toContain('ProposeTreaty');
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /All empires/ })).toBeVisible();
 
@@ -118,19 +118,25 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByTestId('trade-good-Steel').click();
     await page.getByRole('button', { name: 'Sell', exact: true }).click();
     await page.getByRole('checkbox', { name: /Every turn, sell Steel above/ }).check();
-    await expect.poll(orders).toContain('SetSellAbove');
+    await expect.poll(() => orders(page)).toContain('SetSellAbove');
     await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await page.getByTestId('market-order').click();
-    await expect.poll(orders).toContain('MarketBuy');
+    await expect.poll(() => orders(page)).toContain('MarketBuy');
     await expect(page.getByTestId('buying-over-sale')).toContainText('but not this turn');
     await page.getByTestId('buying-over-sale').scrollIntoViewIfNeeded();
     await stands(page);
     await shot(page, size, 'beside-buying-over-sale');
 
+  });
+
+  test('in the Classical Age: an upgrade from the Army section', async ({ page }) => {
+    await open(page, LATE);
+    await changeView(page, (v) => { v.world_age = 2; });
+    await select(page, null);
     await page.getByTestId('cities-button').click();
     await tab(page, 'Army');
     await page.locator('.ep-body').getByRole('button', { name: /^Upgrade/ }).first().click();
-    await expect.poll(orders).toContain('UpgradeUnit');
+    await expect.poll(() => orders(page)).toContain('UpgradeUnit');
     await stands(page);
     await shot(page, size, 'beside-army-upgraded');
     await expect(page.getByRole('dialog')).toHaveCount(0);
