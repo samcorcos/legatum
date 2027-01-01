@@ -1252,16 +1252,16 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                 return Err(crate::data::INCA_NO_GOLD_REASON.into());
             }
             if !(-MAX_DEAL_GOLD..=MAX_DEAL_GOLD).contains(gold) {
-                return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold"));
+                return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold."));
             }
             if !(-MAX_DEAL_GPT..=MAX_DEAL_GPT).contains(gold_per_turn) {
                 return Err(format!(
-                    "An offer can carry at most {MAX_DEAL_GPT} Gold/turn"
+                    "An offer can carry at most {MAX_DEAL_GPT} Gold a turn."
                 ));
             }
             if !(-MAX_DEAL_FOOD..=MAX_DEAL_FOOD).contains(food_per_turn) {
                 return Err(format!(
-                    "An offer can carry at most {MAX_DEAL_FOOD} Food/turn"
+                    "An offer can carry at most {MAX_DEAL_FOOD} Food a turn."
                 ));
             }
             if *kind == TreatyKind::Trade
@@ -4519,7 +4519,7 @@ fn check_resource_terms_propose(
         }
         if !(-MAX_DEAL_RESOURCE..=MAX_DEAL_RESOURCE).contains(&term.amount) {
             return Err(format!(
-                "An offer can hold at most {MAX_DEAL_RESOURCE} of each resource"
+                "An offer can hold at most {MAX_DEAL_RESOURCE} of each resource."
             ));
         }
         if !seen.insert(term.resource) {

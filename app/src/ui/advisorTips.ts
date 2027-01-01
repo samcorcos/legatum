@@ -254,7 +254,7 @@ const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind
  * as far as they strike, and Air Defence intercepts one strike per turn on its city (rules, air). When a city was
  * struck, only a Fighter or Air Defence that covers it counts; one on order in any city still quiets the tip.
  */
-function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], events: readonly Event[]): Tip | null {
+function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], events: readonly Event[]): Tip | null {
   const cities = buildCities(v).filter((c) => c.occupation_lock == null);
   if (!cities.length) return null;
   const strikeEvent = events.find((e) => e.type === 'Battle' && e.air_strike
@@ -278,8 +278,8 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const queuedOrBuilding = cities.some((c) => {
     const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
     return queue.some(isDefence);
-  }) || orders.some((o) => (o.type === 'BuyItem' && isDefence(o.item))
-    || (o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter')));
+  }) || orders.some((o) => o.type === 'BuyItem' && isDefence(o.item))
+    || held.some((o) => o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter'));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;
   const empire = empireOfPlayer(v, attackerId);
   const people = upperFirst(withThe(empire));
@@ -352,7 +352,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
  * Mathematics, a unit to equip, Iron, or a unit back in your territory. Iron comes before the trip home: a unit is
  * sent back only when there is enough Iron.
  */
-function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
+function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[]): Tip | null {
   const mine = v.units.filter((u) => u.owner === v.me && landMilitary(u) && u.hp > 0);
   if (!mine.length) return null;
   const cities = ownCities(v);
@@ -363,7 +363,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const target = [...walled].sort((a, b) => near(a) - near(b) || a.id - b.id)[0];
   if (!target) return null;
   // A unit that already breaks Walls, or one ordered to equip Siege this turn, means the player knows.
-  if (mine.some(hasSiege) || orders.some((o) => o.type === 'UpgradeSiege')) return null;
+  if (mine.some(hasSiege) || held.some((o) => o.type === 'UpgradeSiege')) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   const level = target.walls_level ?? 1;
   // The target's Walls under its owner's name ("Bern has Alpine Redoubt II."); Walls are plural, a single fort is not.
@@ -528,7 +528,7 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
  * and supports the city that same turn without an order (rules 95); a built one appears after combat. The support tip
  * takes over once it stands there.
  */
-function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], plan: readonly Order[] | null): Tip | null {
   for (const city of buildCities(v)) {
     if (city.occupation_lock != null || !garrisoned(v, city)) continue;
     const enemies = strikers(v, city, 3);
@@ -538,7 +538,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
       && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
     if (bought && meleeOption(bought)) {
-      if (orders.some((o) => o.type === 'BuyItem' && o.city === city.id)) continue;
+      if (held.some((o) => o.type === 'BuyItem' && o.city === city.id)) continue;
       const name = itemName(bought, v.players.find((p) => p.id === v.me)?.faction);
       return { key: `defender:${city.id}`, kind: 'defender', title: `Buy a defender for ${city.name}`,
         why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A melee unit bought there supports it this turn.`,
@@ -592,7 +592,7 @@ function firstUser(v: PlayerView, cities: readonly CityView[], r: Resource): { n
   return users(cities.flatMap((c) => c.detail?.options ?? []).map((o) => o.item))[0] ?? users(every)[0] ?? null;
 }
 
-function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], placingTile: number | null): Tip | null {
+function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], placingTile: number | null): Tip | null {
   const cities = buildCities(v);
   if (!cities.length) return null;
   for (const r of STRATEGIC_RESOURCES) {
@@ -607,7 +607,7 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
-    const tileBought = orders.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
+    const tileBought = held.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
     if (tileBought) continue;
     // Gold a purchase or an offer already promises is not for spending twice.
     const gold = Math.min(v.economy.gold, freeGold(v, [...orders]));
@@ -644,11 +644,11 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   return null;
 }
 
-function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], plan: readonly Order[] | null): Tip | null {
   const gold = v.economy.gold;
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
   if (v.turn < 10 || gold < 250 || isNoGoldPlayer(v) || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
-  if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'MarketBuy')) return null;
+  if (orders.some((o) => o.type === 'MarketBuy') || held.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) return null;
   // A mission under way asks for this Gold to be saved.
   if (savingFor(v, orders)) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
@@ -680,8 +680,8 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
  * The AI's plan upgrades one of your units and you can afford it now (core `rules::units::upgrade`). The upgrade
  * button sits in the unit's Improve section, so players who never select an old unit never see it.
  */
-function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
-  const planned = (plan ?? []).flatMap((o) => (o.type === 'UpgradeUnit' && !orders.some((q) => 'unit' in q && q.unit === o.unit) ? [o.unit] : []));
+function upgradeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const planned = (plan ?? []).flatMap((o) => (o.type === 'UpgradeUnit' && !orders.some((q) => 'unit' in q && q.unit === o.unit) && !held.some((q) => q.type === 'UpgradeUnit' && q.unit === o.unit) ? [o.unit] : []));
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   // What this turn's orders leave, as on the unit's card.
   const spend = pendingSpend(v, [...orders], []);
@@ -773,7 +773,7 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[],
     steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 
-/** An order to `team` is queued this turn. */
+/** An order to `team` is queued this turn. Pass every queued order: a refused one still takes its place. */
 const ordered = (v: PlayerView, orders: readonly Order[], team: TeamId) =>
   orders.some((o) => ((o.type === 'ProposeTreaty' || o.type === 'ProposeSettlement') && o.to === team) || (o.type === 'DeclareWar' && o.against === team)
     || (o.type === 'GiveGold' && v.players.find((p) => p.id === o.to)?.team === team));
@@ -809,11 +809,11 @@ const goldAsked = (price: number | 'refused' | null) => (typeof price === 'numbe
 const thenAct = (act: string) => act.charAt(0).toLowerCase() + act.slice(1).replace(/\.$/, '');
 
 /** The AI's plan offers Peace to an empire you are at War with (core `diplomacy`; AI `wants_peace`). */
-function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
+function peaceTip(v: PlayerView, touch: boolean, held: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> => (o.type === 'ProposeSettlement' || (o.type === 'ProposeTreaty' && o.kind === 'Peace'))
     && relationWith(v, o.to)?.state === 'War'
     // An imposed Peace replaces any open offer.
-    && !(o.type === 'ProposeSettlement' && o.impose ? ordered : talking)(v, orders, o.to) && (!!settlementFront(v, o.to) || dealPrice(o.to, 'Peace') !== 'refused'));
+    && !(o.type === 'ProposeSettlement' && o.impose ? ordered : talking)(v, held, o.to) && (!!settlementFront(v, o.to) || dealPrice(o.to, 'Peace') !== 'refused'));
   if (!offer) return null;
   const name = withThe(empireTitle(v, offer.to)), limited = !!settlementFront(v, offer.to);
   const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
@@ -834,23 +834,24 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
 }
 
 /** The AI's plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
-function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
+function allyTip(v: PlayerView, touch: boolean, held: readonly Order[], plan: readonly Order[] | null, dealPrice: DealPrice = unknownPrice): Tip | null {
   // The AI's plan declares War on the race panel's coalition target and offers an Alliance to one of its enemies: that
   // is the strip's Join the coalition, one confirm for both (`RivalWin.tsx`).
-  const coalition = coalitionTarget(v);
-  if (coalition && !v.finished && !v.continued_after_victory && coalition.declare && 'action' in coalition.declare && coalition.offers.length > 0
+  // With every ally's place taken by an order from you, its button declares War alone.
+  const coalition = coalitionTarget(v), allies = coalition ? unqueuedTeams(v, [...held], coalition.offers.map((o) => o.team)) : [];
+  if (coalition && !v.finished && !v.continued_after_victory && coalition.declare && 'action' in coalition.declare
     && (plan ?? []).some((o) => o.type === 'DeclareWar' && o.against === coalition.team)
     && (plan ?? []).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && coalition.offers.some((x) => x.team === o.to))
-    && !talking(v, orders, coalition.team)) {
+    && !talking(v, held, coalition.team) && allies.length > 0) {
     // Name the button the strip really shows (`joinButtonLabel`): Declare War and join only when the click adds you to the pact.
-    const label = joinButtonLabel(v, coalition.team, unqueuedTeams(v, [...orders], coalition.offers.map((o) => o.team)), orders);
+    const label = joinButtonLabel(v, coalition.team, allies, held);
     const joins = label === DECLARE_AND_JOIN;
     return { key: `ally:coalition:${coalition.team}`, kind: 'ally', title: joins ? `Join the coalition against ${headNameIfMet(v, coalition.team)}` : `Declare War on ${headNameIfMet(v, coalition.team)} with allies`,
       why: `${coalitionLine(v, coalition)} ${joins ? 'Joining' : 'This'} declares War on them and offers an Alliance to others already fighting them.`,
       steps: [{ instruction: `${click(touch)} ${label} under their row in the Victory race.`, target: { kind: 'control', name: 'coalition' } }] };
   }
   const offer = (plan ?? []).find((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.kind === 'Alliance'
-    && relationWith(v, o.to)?.state === 'Peace' && !talking(v, orders, o.to) && dealPrice(o.to, 'Alliance') !== 'refused');
+    && relationWith(v, o.to)?.state === 'Peace' && !talking(v, held, o.to) && dealPrice(o.to, 'Alliance') !== 'refused');
   if (!offer) return null;
   const name = withThe(empireTitle(v, offer.to));
   const leader = raceLeader(v);
@@ -869,7 +870,7 @@ function allyTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: 
 const teamsAtWar = (v: PlayerView, a: TeamId, b: TeamId) => !!v.diplomacy?.relations.some((r) => ((r.a === a && r.b === b) || (r.a === b && r.b === a)) && r.state === 'War');
 
 /** The AI's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */
-function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
+function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], held: readonly Order[], plan: readonly Order[] | null): Tip | null {
   const leader = raceLeader(v);
   if (!leader) return null;
   for (const o of plan ?? []) {
@@ -877,7 +878,7 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
     // The plan does not say whether this is military aid or a mission gift.
     if (pursuingGift(v, orders)) return null;
     const team = v.players.find((p) => p.id === o.to && p.alive)?.team;
-    if (team === undefined || team === v.team || team === leader.team || !teamsAtWar(v, team, leader.team) || talking(v, orders, team)) continue;
+    if (team === undefined || team === v.team || team === leader.team || !teamsAtWar(v, team, leader.team) || talking(v, held, team)) continue;
     const name = withThe(empireTitle(v, team));
     return { key: 'aid', kind: 'aid', title: `Give Gold to ${name}`,
       why: `${leads(v, leader)} ${thousands(o.amount)} Gold helps ${name} keep fighting ${withThe(empireTitle(v, leader.team))}.`, detail: spendingNote(v, orders),
@@ -887,9 +888,11 @@ function aidTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan: r
 }
 
 /** Byzantium: a rival city it can buy now with the Gold it has (core `buy_city`), cheapest first. */
-function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
+function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[]): Tip | null {
   if (queuedBuy(orders)) return null;
-  const best = (v.city_buys ?? []).filter((b) => b.buyer === v.me && !b.blocker && b.price <= goldForCity(v, orders))
+  // A refused one still stands in its city's panel, in the button's place.
+  const refused = queuedBuy(held)?.city;
+  const best = (v.city_buys ?? []).filter((b) => b.buyer === v.me && !b.blocker && b.city !== refused && b.price <= goldForCity(v, orders))
     .sort((a, b) => a.price - b.price || a.city - b.city)[0];
   const city = best && v.cities.find((c) => c.id === best.city);
   if (!best || !city) return null;
@@ -910,8 +913,9 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
   return tip && { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };
 }
 
-/** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it. */
-export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice): Suggestion | null {
+/** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it.
+ *  `orders` are the accepted ones, for what you can afford; `held` adds the refused ones, which still take their places. */
+export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice, held: readonly Order[] = orders): Suggestion | null {
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log = effectiveTipLog(saved, view.turn);
@@ -920,7 +924,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, held, events), defenderTip(view, touch, selection, orders, held, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders, held), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

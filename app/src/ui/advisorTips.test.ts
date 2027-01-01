@@ -15,7 +15,10 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PeaceProposal, PlayerView, ProductionItem } from '../types';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
-import { advisorSuggestion } from './advisorModel';
+import { advisorSuggestion, type AdvisorContext } from './advisorModel';
+import { DISCOVERY_IDS } from './advisorDiscovery';
+import { unqueuedTeams } from '../diplomacy';
+import { joinButtonLabel } from '../rivalWin';
 import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
 import { ownerName } from '../barbarians';
 import * as cityFire from '../cityFire';
@@ -33,6 +36,17 @@ async function game(turn = 20): Promise<PlayerView> {
 }
 const mine = (v: PlayerView) => v.cities.find((c) => c.owner === v.me)!;
 const rival = (v: PlayerView) => v.players.find((p) => p.id !== v.me && p.team !== v.team)!;
+
+/** What the advisor says once "Not now" has passed each decision, a refused order among them. `refused` are queued, and the game refuses them all. */
+function pastDecisions(view: PlayerView, refused: Order[], plan: Order[]) {
+  const ctx: AdvisorContext = { view, orders: refused, errors: refused.map((_, index) => ({ index, message: 'Refused' })), plan, selection: null, humans: 1, touch: false };
+  const skipped: string[] = [];
+  for (;;) {
+    const s = advisorSuggestion(ctx, ['welcome', 'report', 'howToWin', ...DISCOVERY_IDS], skipped);
+    if (!s?.id.startsWith('answer:') || skipped.includes(s.id)) return s;
+    skipped.push(s.id);
+  }
+}
 
 describe('situational tips', () => {
   it('warns about a war declared on the team and an exposed city, using a military build from the AI\'s plan', async () => {
@@ -426,6 +440,9 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})!.why).toMatch(/Mongols[^.]* get the Gold/);
     // A queued purchase, or a refusal, ends it.
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyCity', city: 7002 }])?.id).not.toBe('tip:buy');
+    // Refused, it is still in the city's panel with its Cancel, in the button's place (#5077).
+    expect(pastDecisions(v, [], [])?.id).toBe('tip:buy');
+    expect(pastDecisions(v, [{ type: 'BuyCity', city: 7002 }], [])?.id).not.toBe('tip:buy');
     v.city_buys = [{ city: 7002, buyer: v.me, price: 400, breakdown, blocker: 'One city purchase per turn' }];
     expect(strategyTip(v, {})?.id).not.toBe('tip:buy');
   });
@@ -497,6 +514,10 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})?.title).toBe('Found a city near the Iron');
     v.economy.gold = 200;
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyTile', city: city.id, tile: spot.pos }])).toBeNull();
+    // A click on a tile whose purchase is refused only takes the order back (#5077).
+    expect(strategyTip(v, {})?.title).toBe(`Buy the Iron tile near ${city.name}`);
+    expect(pastDecisions(v, [], [])?.id).toBe('tip:resource:Iron');
+    expect(pastDecisions(v, [{ type: 'BuyTile', city: city.id, tile: spot.pos }], [])?.id).not.toBe('tip:resource:Iron');
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } }])?.title).toBe('Found a city near the Iron');
     city.detail = { ...city.detail!, buy_tile_blocker: 'Bought already this turn' };
     expect(strategyTip(v, {})?.title).toBe('Found a city near the Iron');
@@ -649,6 +670,8 @@ describe('siege tip', () => {
     expect(strategyTip(v, {})!.why).toBe('Walledton has Walls II. Siege lets a unit do full damage to them.');
     // Ordered this turn, or already equipped: the player knows.
     expect(strategyTip(v, {}, false, null, [{ type: 'UpgradeSiege', unit: unit.id }])?.id).not.toBe(`tip:siege:${walled.owner}`);
+    expect(pastDecisions(v, [], [])?.id).toBe(`tip:siege:${walled.owner}`);
+    expect(pastDecisions(v, [{ type: 'UpgradeSiege', unit: unit.id }], [])?.id, 'refused (#5077)').not.toBe(`tip:siege:${walled.owner}`);
     unit.siege = true;
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
   });
@@ -816,6 +839,9 @@ describe('upgrade and buy tips follow the AI\'s plan', () => {
     // Not without the plan, not when already ordered, not when short of Gold.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:upgrade');
+    // Nor when that order is refused: a click on Upgrade would only take it back (#5077).
+    expect(pastDecisions(v, [], plan)?.id).toBe('tip:upgrade');
+    expect(pastDecisions(v, plan, plan)?.id).not.toBe('tip:upgrade');
     v.economy = { ...v.economy, gold: 50 };
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:upgrade');
   });
@@ -840,6 +866,9 @@ describe('upgrade and buy tips follow the AI\'s plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])).toMatchObject({ id: 'tip:gold', steps: [{}, { instruction: 'Buy what the city needs most.' }] });
     // A purchase already ordered this turn: nothing to nag about.
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:gold');
+    // Nor when that purchase is refused: a click on Buy would only take it back (#5077).
+    expect(pastDecisions(v, [], plan)?.id).toBe('tip:gold');
+    expect(pastDecisions(v, plan, plan)?.id).not.toBe('tip:gold');
   });
 });
 
@@ -952,6 +981,19 @@ describe('diplomacy tips from the AI\'s plan', () => {
     lead(v, leader, 5);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
   });
+
+  it('repeats no gift, Peace or Alliance that is queued and refused (#5077)', async () => {
+    const v = await game();
+    const [friend, leader] = others(v), to = v.players.find((p) => p.team === friend)!.id;
+    lead(v, leader, 14);
+    setRelation(v, leader, 'War', friend);
+    const gift: Order = { type: 'GiveGold', to, amount: 30 }, peace: Order = { type: 'ProposeTreaty', to: friend, kind: 'Peace' }, alliance: Order = { type: 'ProposeTreaty', to: friend, kind: 'Alliance' };
+    for (const [order, state, id] of [[gift, 'Alliance', 'tip:aid'], [peace, 'War', `tip:peace:${friend}`], [alliance, 'Peace', `tip:ally:${friend}`]] as const) {
+      setRelation(v, friend, state);
+      expect(pastDecisions(v, [], [order])?.id).toBe(id);
+      expect(pastDecisions(v, [order], [order])?.id, `${id} refused`).not.toBe(id);
+    }
+  });
 });
 
 describe('a people in a tip (#2883)', () => {
@@ -1017,6 +1059,31 @@ describe('coalition tip', () => {
     v.diplomacy.met = seen;
     // The plan only allies: the ordinary Alliance tip, on the friend's row.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan.slice(1))?.id).toBe(`tip:ally:${friend}`);
+  });
+
+  it('recommends no War with allies while the only possible ally still holds a refused Alliance offer (#5077)', async () => {
+    const v = await game();
+    const teams = [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
+    const [leader, friend] = teams;
+    v.diplomacy.met = [...new Set([...(v.diplomacy.met ?? []), ...teams])];
+    v.standings = v.standings.map((s) => ({ ...s, vp: s.team === leader ? 6 : 2, target: 10 }));
+    const base = v.diplomacy.relations[0];
+    const rel = (a: number, b: number, state: 'War' | 'Peace') => ({ ...base, a, b, state, security: null, guarantee_until: 0 });
+    v.diplomacy.relations = [rel(v.team, leader, 'Peace'), rel(v.team, friend, 'Peace'), rel(leader, friend, 'War')];
+    const act = (order: Order) => ({ order, effective_turn: v.turn + 1, cost: 0, blocked_reason: null });
+    const war: Order = { type: 'DeclareWar', against: leader }, offer: Order = { type: 'ProposeTreaty', to: friend, kind: 'Alliance' };
+    v.diplomacy.actions = [act(war), act(offer)];
+    const plan = [war, offer];
+    expect(pastDecisions(v, [], plan)).toMatchObject({ id: `tip:ally:coalition:${leader}`, steps: [{ instruction: 'Click Declare War and offer an Alliance under their row in the Victory race.' }] });
+    // Refused, it still holds that empire's place: the button there declares War alone.
+    expect(joinButtonLabel(v, leader, unqueuedTeams(v, [offer], [friend]), [offer])).toMatch(/^Declare War on /);
+    expect(pastDecisions(v, [offer], plan)?.id).not.toMatch(/^tip:ally/);
+    // The War itself refused: the Victory race holds it with its Cancel, in the button's place.
+    expect(pastDecisions(v, [war], plan)?.id).not.toBe(`tip:ally:coalition:${leader}`);
+    // A refused pledge holds the coalition's place too, so the button offers the Alliance only.
+    v.diplomacy.pact = { target: leader, members: [friend], strength: 0, target_strength: 900, launch_percent: 100 };
+    expect(pastDecisions(v, [], plan)!.steps[0].instruction).toBe('Click Declare War and join under their row in the Victory race.');
+    expect(pastDecisions(v, [{ type: 'Coalition', against: leader, join: true }], plan)!.steps[0].instruction).toBe('Click Declare War and offer an Alliance under their row in the Victory race.');
   });
 
   it('describes Inca upgrades as free instead of 0 Gold and never suggests spending Gold', async () => {
@@ -1155,6 +1222,8 @@ describe('coalition tip', () => {
     v.stockpiles = [stockRow('Silicon', 10)];
     expect(tip()!.id).toBe(id);
     expect(tip()!.title).toBe('Upgrade your Jet Fighter');
+    // Queued but refused: a click on Upgrade would only take it back (#5077).
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [], undefined, [{ type: 'UpgradeAircraft', plane: 99 }])?.id).not.toBe(id);
     expect(tip()!.current).toBe(0);
     expect(tip()!.steps[0].target).toEqual({ kind: 'tile', hex: city.pos });
     expect(tip()!.steps[1]).toEqual({ instruction: 'Click Upgrade to Stealth Fighter.', target: { kind: 'control', name: 'upgrade' } });

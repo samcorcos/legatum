@@ -187,6 +187,8 @@ describe('advisor: supporting a city', () => {
     ]);
     // Already bought this turn: quiet.
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyItem', city: city.id, item: option.item }], null, {}, [], plan)?.id).not.toBe(`tip:defender:${city.id}`);
+    // Queued but refused: no accepted order, yet a click on Buy would only take it back (#5077).
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan, undefined, [{ type: 'BuyItem', city: city.id, item: option.item }])?.id).not.toBe(`tip:defender:${city.id}`);
   });
 
   it('names a support move as advice in the unit suggestion and the map note', async () => {

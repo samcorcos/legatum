@@ -427,6 +427,10 @@ describe('feature discovery', () => {
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketSell', kind: 'Iron', amount: 15 }] }, others, [], {})).toBeNull();
     expect(discoveriesUsed([{ type: 'MarketSell', kind: 'Iron', amount: 15 }])).toEqual(['market']);
     expect(discoveriesUsed([{ type: 'SetSellAbove', kind: 'Iron', above: 50 }])).toEqual(['market']);
+    // Nor while a refused sale or purchase of it stands in the market's form (#5077).
+    for (const type of ['MarketSell', 'MarketBuy'] as const) {
+      expect(discoverySuggestion({ ...ctx, orders: [{ type, kind: 'Iron', amount: 15 }], errors: [{ index: 0, message: 'Refused' }] }, others, [], {})?.id).not.toBe('market');
+    }
     // Nor what you are buying this turn.
     expect(discoverySuggestion({ ...ctx, orders: [{ type: 'MarketBuy', kind: 'Iron', amount: 15 }] }, others, [], {})?.id).not.toBe('market');
     // Never while a build is short of it: the stockpiles lesson says to keep less of it, not to sell it.
@@ -805,6 +809,17 @@ describe('feature discovery', () => {
     ctx.orders = [{ type: 'DeclareWar', against: leader }];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('coalition');
     ctx.orders = [];
+    // A refused Alliance offer or War still holds its place, so the button isn't there either (#5077).
+    const refused = { errors: [{ index: 0, message: 'Refused' }] };
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('coalition');
+    expect(discoverySuggestion({ ...ctx, ...refused, orders: [{ type: 'DeclareWar', against: leader }] }, seen, [], {})?.id).not.toBe('coalition');
+    // With that ally's place taken the strip offers the pledge alone, and the lesson names that button.
+    const offer: Order = { type: 'ProposeTreaty', to: enemy, kind: 'Alliance' }, all = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'coalition')];
+    for (const advice of [discoverySuggestion({ ...ctx, ...refused, orders: [offer] }, seen, [], {}), advisorSuggestion({ ...ctx, ...refused, orders: [offer] }, all, ['answer:order:0'])]) {
+      expect(advice).toMatchObject({ id: 'coalition', steps: [{ instruction: 'Click Join the coalition under their row in the Victory race.' }] });
+    }
+    // A refused pledge holds that place too.
+    expect(discoverySuggestion({ ...ctx, orders: [offer, { type: 'Coalition', against: leader, join: true }], errors: [0, 1].map((index) => ({ index, message: 'Refused' })) }, seen, [], {})?.id).not.toBe('coalition');
   });
 
   it('with nobody to ally with, points at Join the coalition as a pledge to the pact, until joined', async () => {
@@ -1088,6 +1103,8 @@ describe('feature discovery', () => {
     expect(lesson(at({}, null, [], rival.id), known.filter((id) => id !== 'deals'))?.why).toBe('Offer Peace and choose who keeps each city. You can pay to get one back.');
     const terms = { type: 'ProposeSettlement' as const, to: rival.team, cities: [] };
     expect(lesson({ ...at(), orders: [terms] })).toBeNull();
+    // Nor while the game refuses that order: it still holds the place (#5077).
+    expect(lesson({ ...at(), orders: [terms], errors: [{ index: 0, message: 'Refused' }] })).toBeNull();
     // With an empty treasury and no resource to give, it can still promise Gold each turn. The Inca use no Gold.
     rival.gold = 0;
     expect(lesson(at())?.id).toBe('peacePayment');
@@ -1574,6 +1591,8 @@ describe('feature discovery', () => {
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { target: { kind: 'control', name: 'joinProvince' } }] });
     expect(discoveriesUsed([{ type: 'JoinProvince', city: city.id }])).toContain('joinProvince');
     expect(discoverySuggestion(ctx, later, ['joinProvince'], {})?.id).not.toBe('joinProvince');
+    // Refused, the city's panel has Undo in the button's place (#5077).
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'JoinProvince', city: city.id }], errors: [{ index: 0, message: 'Refused' }] }, later, [], {})?.id).not.toBe('joinProvince');
     view.turn = 120;
   });
 });

@@ -90,6 +90,9 @@ export function paymentFrom(v: PlayerView, orders: readonly Order[]): TeamId | u
 export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice): Suggestion | null {
   const v = ctx.view;
   if (ctx.discoveryTurn === v.turn || v.finished || ctx.techOpen || ctx.placingTile != null || (ctx.mode && ctx.mode !== 'normal')) return null;
+  // A refused order stays queued until it is cancelled: nothing comes of it, but it still takes its place.
+  const held = ctx.orders;
+  ctx = { ...ctx, orders: acceptedOrders(held, ctx.errors), errors: [] };
   const used = discoveriesUsed(ctx.orders);
   // A newly used feature ends optional teaching for this turn, before the React persistence effect runs.
   if (used.some((id) => !seen.includes(id))) return null;
@@ -104,7 +107,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const cities = v.cities.filter((c) => c.owner === v.me);
   const cityOrder = (id: number) => ctx.orders.some((o) => 'city' in o && o.city === id && (o.type === 'SetProduction' || o.type === 'SetProductionQueue'));
   // A payment can be asked only while the city is still occupied, so this comes before lessons that can wait.
-  const payer = !ctx.selection && !ctx.placingBuild && available('peacePayment') ? paymentFrom(v, ctx.orders) : undefined;
+  const payer = !ctx.selection && !ctx.placingBuild && available('peacePayment') ? paymentFrom(v, held) : undefined;
   if (payer !== undefined) {
     const name = withThe(empireTitle(v, payer));
     return lesson('peacePayment', `Ask ${name} to pay for a city`,
@@ -122,9 +125,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     // Only while the strip shows Declare War and join: no War on them queued yet, and some ally has no diplomacy order from
     // you. Only while that button reads so (`joinButtonLabel`): a member, one already pledged or blocked from joining sees
     // Declare War and offer an Alliance there instead, so this lesson waits.
-    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)), ctx.orders) === DECLARE_AND_JOIN;
-    if (rival && joinLabel && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
-      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
+    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, held, rival.offers.map((o) => o.team)), held) === DECLARE_AND_JOIN;
+    if (rival && joinLabel && rival.declare && 'action' in rival.declare && !held.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
+      && unqueuedTeams(v, held, rival.offers.map((o) => o.team)).length > 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
         `${pactAgainst(v, rival.team)?.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Declare War and join: it declares War on them, offers an Alliance to others already fighting them, and joins the coalition.`,
@@ -133,8 +136,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
     const pact = rival ? pactAgainst(v, rival.team) : null;
     if (rival && pact && !pact.members.includes(v.team) && !pact.join_blocked && pact.launched === undefined
-      && !ctx.orders.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))
-      && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length === 0) {
+      && !held.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))
+      && unqueuedTeams(v, held, rival.offers.map((o) => o.team)).length === 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
         `${pact.conquest != null ? coalitionLine(v, rival) : `${people} are pulling ahead.`} Joining is free. Members who can declare War do so together when the coalition’s nearby army points match theirs.`,
@@ -217,7 +220,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     ctx.selection?.kind === 'city' && ctx.selection.id === governed.id ? 1 : 0);
   // The Industrial era: the cities the player has run since the start may join provinces too.
   const giving = !ctx.placingBuild && available('joinProvince') && cities.find((c) => mayJoinProvince(v, c.id) && c.detail?.resistance === 0 && c.occupation_lock == null && !isOccupied(c)
-    && !movesThisTurn(ctx.orders, 'JoinProvince', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
+    && !movesThisTurn(held, 'JoinProvince', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (giving) return lesson('joinProvince', 'Your own cities can join provinces',
     'A governor then chooses what the city builds. You can take the city back later.',
     [
@@ -284,7 +287,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const chips = v.research.again?.gain ? v.research.again.microchips : 0;
     // Nor what a build on offer costs.
     const offered = cities.flatMap((c) => c.detail?.options ?? []).map((o) => itemCosts(v, o.item));
-    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && handOrder(acceptedOrders(ctx.orders, ctx.errors), m.kind)?.type !== 'MarketBuy' && m.sell_price >= 100 && !waits.includes(m.kind))
+    const spare = (v.market ?? []).filter((m) => canTrade(v, m.kind) && !m.standing && !handOrder(held, m.kind) && m.sell_price >= 100 && !waits.includes(m.kind))
       .map((m) => ({ kind: m.kind, n: sellable(v, ctx.orders, ctx.errors ?? [], m) - Math.max(m.kind === 'Microchips' ? chips : 0, ...offered.map((costs) => amountOf(costs, m.kind))) }))
       .filter((s) => s.n >= SPARE).sort((a, b) => b.n - a.n)[0];
     if (spare) return lesson('market', `Sell extra ${spare.kind}`,
