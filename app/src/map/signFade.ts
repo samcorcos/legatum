@@ -36,6 +36,9 @@ function spansOf(plan: CombatPlan): Map<number, Span[]> {
 
 const smooth = (k: number) => { const c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c); };
 
+/** Whether this unit fights in these fights. */
+export const fightsIn = (plan: CombatPlan, unit: number): boolean => spansOf(plan).has(unit);
+
 /** How far a sign over this unit has cleared for its fight at `t`: 0 not at all, 1 fully. */
 export const fightShare = (plan: CombatPlan, unit: number, t: number): number =>
   Math.max(0, ...(spansOf(plan).get(unit) ?? []).map(({ from, to }) => smooth(Math.min((t - from + OUT_MS) / OUT_MS, (to + BACK_MS - t) / BACK_MS))));

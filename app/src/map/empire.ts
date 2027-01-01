@@ -5,7 +5,7 @@ import { create } from 'zustand';
 import { FIT_MIN_ZOOM } from './gestures';
 import { centerX, centerY, HEX_SIZE } from './grid';
 import type { PlayerView } from '../types';
-import { stage } from './empireStages';
+import { nearZoom, shareAt, stage } from './empireStages';
 import type { Point, Size } from './view';
 
 let asked: boolean | undefined;
@@ -51,12 +51,34 @@ export function farZoom(view: PlayerView, { w, h }: Size, turn = 0): number {
   return Math.max(FIT_MIN_ZOOM, Math.min(0.45, (w - PANEL_W - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
 }
 
+/** The zoom `far` at which the change is complete in use, which is not always the one that fits the land (`want`). */
+export interface Range { far: number; want: number; /** It may not be closer than this. */ cap: number; /** `want` changed on the way between the two maps. */ held?: boolean; /** The land outgrew the Empire map, which goes on out to show it all. */ grown?: boolean }
+/**
+ * The range once the land is to fit at `want`, with the map at `zoom`. A turned map, another window or newly found land fits at another
+ * zoom, but none of them is a zoom by the player: a 3D map stays one, and a map on its way goes on as it began.
+ */
+export function rangeFor(was: Range | null, want: number, zoom: number): Range {
+  if (!was) return { far: want, want, cap: Infinity };
+  const e = shareAt(zoom, was.far);
+  if (e > 0 && e < 1) return want === was.want || was.held ? was : { ...was, held: true };
+  if (e === 0) {
+    const clear = zoom >= nearZoom(want);
+    if (want === was.want && !was.held && !(clear && was.cap < Infinity)) return was;
+    // A hair farther off, so that rounding never puts the map inside it.
+    const cap = clear ? Infinity : zoom / 1.6 * (1 - 1e-9);
+    return { far: Math.min(want, cap), want, cap };
+  }
+  if (want === was.want && !was.held) return was.grown ? { ...was, grown: false } : was;
+  const cap = was.held ? was.far : was.cap, far = Math.min(want, cap);
+  return { far, want, cap, grown: far < was.far };
+}
+
 /** `p`, where a zoom would take the view with the ground held under the pointer, brought evenly to where the known land stands in
  *  the middle of the open map. All of the way out from the share `began` takes part in it, so that no frame moves far. From the zoom
  *  alone, so the way back is the same. */
-export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e: number, began: number, turn = 0): Point {
+export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e: number, began: number, far: number, turn = 0): Point {
   if (e <= began) return p;
-  const land = knownLand(view, turn), far = farZoom(view, { w, h }, turn), left = 1 - stage(e, began, 1);
+  const land = knownLand(view, turn), left = 1 - stage(e, began, 1);
   // Land too large for the open map may stand off its middle, as long as it fills it.
   const x = Math.max(0, land.w - (w - PANEL_W) / far) / 2, y = Math.max(0, land.h - (h - TOP) / far) / 2;
   const ease = (off: number, room: number) => { const end = Math.max(-room, Math.min(room, off)); return end + (off - end) * left; };

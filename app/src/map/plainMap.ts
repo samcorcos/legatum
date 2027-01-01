@@ -12,7 +12,7 @@ import { sitesOf } from './constructionSites';
 import { CORNERS, centerX, centerY, HEX_SIZE, hexPath, isFar, neighborIndex, tilesInRect } from './grid';
 import { landmarksOf } from './landmarks';
 import { buildRiverNetwork, type RiverNetwork } from './riverArt';
-import { cached, canvas } from './sprites';
+import { cached, canvas, FONTS } from './sprites';
 import { mapBorderColor, mapPlayerColor } from './style';
 import { tombPieces } from './tombLandmark';
 import { symbolInk } from './unitStandard';
@@ -40,6 +40,19 @@ export function borderCorner(k: number, inset: number, round: boolean, after: bo
   if (round) return [x * (HEX_SIZE - d), y * (HEX_SIZE - d)];
   const [tx, ty] = CORNERS[(k + (after ? 1 : 5)) % 6]!;
   return [x * HEX_SIZE + (tx - x) * d, y * HEX_SIZE + (ty - y) * d];
+}
+
+/** The outer sides of some hexes, `inset` inside them. */
+export function borderPath(own: readonly number[], outside: (neighbour: number) => boolean, inset: number, W: number, H: number): Path2D {
+  const p = new Path2D();
+  for (const i of own) {
+    const cx = centerX(i, W), cy = centerY(i, W), out = [0, 1, 2, 3, 4, 5].map((e) => outside(neighborIndex(i, e, W, H)));
+    for (let e = 0; e < 6; e++) if (out[e]) {
+      const a = borderCorner(e, inset, out[(e + 5) % 6]!, false), b = borderCorner((e + 1) % 6, inset, out[(e + 1) % 6]!, true);
+      p.moveTo(cx + a[0], cy + a[1]); p.lineTo(cx + b[0], cy + b[1]);
+    }
+  }
+  return p;
 }
 
 /** A hex's colour: its terrain's, tinted with its empire's, and paler out of sight, so what is in sight stands out. */
@@ -184,23 +197,13 @@ export class PlainGround {
       for (const c of rivers.curves) if (c.maxX >= x0 && c.minX <= x1) { g.moveTo(c.p0.x, c.p0.y); g.quadraticCurveTo(c.pc.x, c.pc.y, c.p1.x, c.p1.y); }
       g.stroke();
     }
-    const edges = (own: readonly number[], outside: (nb: number) => boolean, inset: number) => {
-      const p = new Path2D();
-      for (const i of own) {
-        const cx = centerX(i, W), cy = centerY(i, W), out = [0, 1, 2, 3, 4, 5].map((e) => outside(neighborIndex(i, e, W, H)));
-        for (let e = 0; e < 6; e++) if (out[e]) {
-          const a = borderCorner(e, inset, out[(e + 5) % 6]!, false), b = borderCorner((e + 1) % 6, inset, out[(e + 1) % 6]!, true);
-          p.moveTo(cx + a[0], cy + a[1]); p.lineTo(cx + b[0], cy + b[1]);
-        }
-      }
-      return p;
-    };
+    const edges = (own: readonly number[], outside: (nb: number) => boolean, inset: number) => borderPath(own, outside, inset, W, H);
     g.lineCap = 'round';
     g.strokeStyle = ground.coast; g.lineWidth = ground.coastPx * px;
     g.stroke(edges(tiles.filter((i) => !water(i)), (nb) => nb >= 0 && tile(nb).explored && water(nb), 0));
     // Each empire's line lies on its own side, so neighbours' lines run side by side.
     for (const [owner, own] of owners) {
-      const line = Math.max((owner === view.me ? empire.ownLine : empire.line) * R, empire.linePx * px), pale = 1.2 * px;
+      const line = owner === view.me ? Math.max(empire.ownLine * R, empire.ownLinePx * px) : Math.max(empire.line * R, empire.linePx * px), pale = 1.2 * px;
       const outside = (nb: number) => nb < 0 || !tile(nb).explored || ownerOf(nb) !== owner, dashed = unmet.has(owner);
       // An empire not met yet has a dashed line, like its "?".
       if (dashed) { g.lineCap = 'butt'; g.setLineDash([R / 4, R / 4]); g.lineDashOffset = R / 8; }
@@ -329,27 +332,16 @@ export class PlainGround {
   }
 
   private city(g: G, view: PlayerView, c: PlayerView['cities'][number], owner: number, x: number, y: number, px: number, dpr: number, rising: boolean) {
-    const R = HEX_SIZE, tier = wallTierOf(c), { r, wall, ring } = cityShape(c.population, tier, px), color = mapPlayerColor(owner);
+    const R = HEX_SIZE, tier = wallTierOf(c), { r, wall } = cityShape(c.population, tier, px), color = mapPlayerColor(owner);
     g.save();
     g.globalAlpha = c.visible || c.owner === view.me ? 1 : 0.8;
-    if (tier) {
-      // Walls: a ring of stone with its towers, thicker as they grow.
-      g.strokeStyle = C.walls; g.lineWidth = wall;
-      g.beginPath(); hexPath(g, x, y, ring); g.stroke();
-      g.fillStyle = C.walls;
-      for (const [a, b] of CORNERS) { g.beginPath(); g.arc(x + a * ring, y + b * ring, wall * 0.95, 0, Math.PI * 2); g.fill(); }
-    }
-    if (rising) {
-      // Walls being built: the ring they will stand on, dashed, or a second one outside those that stand.
-      g.strokeStyle = C.walls; g.lineWidth = Math.max(0.05 * R, 1.5 * px); g.setLineDash([0.16 * R, 0.12 * R]);
-      g.beginPath(); hexPath(g, x, y, tier ? ring + wall / 2 + 2.5 * g.lineWidth : ring); g.stroke(); g.setLineDash([]);
-    }
+    drawWallsRing(g, x, y, r, wall, px, tier, rising);
     g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2);
     g.fillStyle = color; g.fill();
     g.strokeStyle = C.edge; g.lineWidth = Math.max(0.06 * R, 1.5 * px); g.stroke();
     g.beginPath(); g.arc(x, y, r + g.lineWidth / 2, 0, Math.PI * 2);
     g.strokeStyle = rgba(C.ink, 0.6); g.lineWidth = px; g.stroke();
-    this.icon(g, 'city', symbolInk(color), x, y, r * 1.25, px, dpr);
+    if (c.visible) drawPopulation(g, c.population, x, y, r, symbolInk(color)); else this.icon(g, 'city', symbolInk(color), x, y, r * 1.25, px, dpr);
     g.restore();
   }
 
@@ -369,10 +361,40 @@ export function plainTownCovers(view: PlayerView, toScreen: (p: { x: number; y: 
   });
 }
 
+/** The Walls' thickness round a city's disc on a map seen from far off, in px. */
+export const FAR_WALL = C.farWallPx;
+/** Where the Walls stand round a disc of radius `r`. `px`: one px of the screen. */
+export const wallsRing = (r: number, wall: number, px: number) => (r + wall / 2 + 1.5 * px) * 1.08;
+
+/** Walls round a city's disc: a ring of stone with its towers. Walls being built are the ring they will stand on, dashed, or a second one outside those that stand. */
+export function drawWallsRing(g: G, x: number, y: number, r: number, wall: number, px: number, tier: number, rising: boolean) {
+  const ring = wallsRing(r, wall, px);
+  g.save();
+  g.strokeStyle = g.fillStyle = C.walls;
+  if (tier) {
+    g.lineWidth = wall;
+    g.beginPath(); hexPath(g, x, y, ring); g.stroke();
+    for (const [a, b] of CORNERS) { g.beginPath(); g.arc(x + a * ring, y + b * ring, wall * 0.95, 0, Math.PI * 2); g.fill(); }
+  }
+  if (rising) {
+    g.lineWidth = Math.max(wall * 0.7, 1.5 * px); g.setLineDash([2.7 * wall, 2 * wall]);
+    g.beginPath(); hexPath(g, x, y, tier ? ring + wall / 2 + 2.5 * g.lineWidth : ring); g.stroke(); g.setLineDash([]);
+  }
+  g.restore();
+}
+
+/** A city's population in the middle of its disc of radius `r`. */
+export function drawPopulation(g: G, population: number, x: number, y: number, r: number, ink: string, size = r * C.number) {
+  g.fillStyle = ink;
+  g.font = `700 ${size.toFixed(1)}px ${FONTS.atlas.sans}`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillText(String(population), x, y + size * 0.05);
+}
+
 /** A city's disc, its Walls' thickness and the ring they stand on, in world px. */
 export function cityShape(population: number, tier: number, px: number) {
   const r = (C.small + (C.radius - C.small) * Math.min(1, population / 12)) * HEX_SIZE, wall = Math.max((0.06 + 0.012 * tier) * HEX_SIZE, 1.5 * px);
-  return { r, wall, ring: (r + wall / 2 + 1.5 * px) * 1.08 };
+  return { r, wall, ring: wallsRing(r, wall, px) };
 }
 
 /**
