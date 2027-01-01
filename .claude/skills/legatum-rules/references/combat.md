@@ -302,11 +302,11 @@ function decides what an attack on a hostile city's tile damages:
     selected beside your own garrisoned city and an enemy within 3 tiles, the tile card says what
     support does (`forecastWarnings.ts::reinforcementNote`). For a longer march, the note says
     support depends on reaching the last step in time, and only appears if the route can reach
-    the city this turn. The report says "supported <city> from
-    beside it" (`CITY_HELD`) and, on a quiet turn, "stayed beside <city>: nobody attacked it"; the
-    second quiet turn's stop (`MOVE_BLOCKED_STOP_TURNS`) is one line ending "Needs orders"
-    (`format.ts`). A regular order continues while the unit supports its city. Each turn of support
-    resets the count, so it takes two consecutive quiet turns to stop the order (#5126).
+    the city this turn. The report says "supported <city> from beside it" (`CITY_HELD`)
+    or "stayed beside <city> and gave no support". A regular order stops after two turns in a row
+    without support (#5126). The second report ends with "Needs orders" (`MOVE_BLOCKED_STOP_TURNS`
+    in `rules/movement.rs`). Giving support resets the count. Ranged fire alone against a garrisoned city
+    and a turn when attacks on the helper cut off all its support both count as turns without support.
     A confirmed route set to stop on a block still asks for orders straight away.
     The advisor suggests support when the AI plans to move a military unit
     from one tile away into its own garrisoned city and an enemy military unit is within 2 tiles
