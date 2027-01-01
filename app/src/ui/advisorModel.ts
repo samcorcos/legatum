@@ -17,7 +17,7 @@ import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
-import { pendingDecisions } from '../turnFlow';
+import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
@@ -40,7 +40,7 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 /** The percent war weariness costs (`wearinessPercent`) that is worth a first explanation. */
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
-export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
+export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'SetStandingBuy']);
 export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade'; value?: string;
   /** On that empire's page in the Empire view: the very button or line the step is about. */ part?: 'deal' | 'weariness' } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
@@ -134,7 +134,7 @@ function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orde
   if (move.type !== 'MoveUnit' && move.type !== 'MoveUnitPath') return false;
   const { view: v } = ctx;
   const { to } = move;
-  if (enemyAt(v, to) || v.cities.some((c) => hexEq(c.pos, to) && otherSide(v, c.owner)) || supportedCity(v, unit, to)) return false;
+  if (enemyAt(v, to) || v.cities.some((c) => hexEq(c.pos, to) && otherSide(v, c.owner)) || threatenedGarrison(v, unit, to)) return false;
   return ownUnits(v).some((other) => {
     if (other.id === unit.id || other.military !== unit.military) return false;
     const action = pendingUnitOrder(orders, other.id);
@@ -175,15 +175,19 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   return `${label} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;
 }
 const nearestCity = (v: PlayerView, at: Hex) => ownCities(v).sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
-/**
- * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, and an enemy can reach it this turn. A support move is advice, never a routine step.
- */
-export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
+/** A march to a threatened garrison keeps its destination even when another defender is heading there. */
+function threatenedGarrison(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
   if (!unit.military || hexEq(unit.pos, to)) return null;
   const city = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, to));
   if (!city || !view.units.some((u) => u.owner === view.me && u.military && u.id !== unit.id && hexEq(u.pos, to))) return null;
   return view.units.some((u) => u.military && isThreat(view, u.owner) && otherSide(view, u.owner) && distance(u.pos, to) <= 2) ? city : null;
 }
+
+/** Only a unit beside the city can support against an attack in the first movement round. */
+export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
+  return distance(unit.pos, to) === 1 ? threatenedGarrison(view, unit, to) : null;
+}
+
 /**
  * Routine steps (moving a unit, Fortify, Skip, Auto-explore, End turn, Close Research) are taught only until the
  * player has done each on PRACTICE_TURNS different turns; after that the advisor stays quiet about them (user, 2026-11-25:
@@ -449,11 +453,11 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     if (ranged) return { ...base, title: `Attack with your ${name}`, current: !selected(ctx, 'unit', unit.id) ? 0 : ctx.mode === 'ranged' ? 2 : 1,
       steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} Ranged Attack.`, key: ctx.touch ? undefined : 'R', target: control('ranged') },
         { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${targetLabel}.`, target: tile(at) }] };
-    const supported = !enemy && !targetCity ? supportedCity(ctx.view, unit, at) : null;
-    return { ...base, title: supported ? `Support ${supported.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
-      steps: [first, { instruction: supported
+    const garrison = !enemy && !targetCity ? threatenedGarrison(ctx.view, unit, at) : null;
+    return { ...base, title: garrison && distance(unit.pos, at) === 1 ? `Support ${garrison.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
+      steps: [first, { instruction: garrison
         // A tap on a tile that holds your own unit selects it; Move or attack makes the tap an order.
-        ? ctx.touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${supported.name}.` : `Right-click ${supported.name}. On a trackpad, click with two fingers.`
+        ? ctx.touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${garrison.name}.` : `Right-click ${garrison.name}. On a trackpad, click with two fingers.`
         : ctx.touch ? `Tap ${targetLabel}, then tap it again.` : `Right-click ${targetLabel}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
@@ -567,7 +571,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const rawPlan = ctx.plan === undefined ? advisorOrders(began) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
-  const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
+  // Match SeatBar. Error indexes refer to the original orders, including any that need fixing.
+  const decisions = pendingDecisions(v, ctx.orders, ctx.errors, ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
   const era = newEraSuggestion(ctx, plan);
   if (era && !seen.includes(era.id) && !ctx.techOpen && !ctx.selection && !urgentDecision) return era;
@@ -608,13 +613,18 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
-  const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research' || kind === 'promotion';
-  const firstHandled = decisions.findIndex((d) => handled(d.kind));
-  const firstUnanswered = decisions.findIndex((d, i) => !handled(d.kind) && (firstHandled < 0 || i < firstHandled) && !skipped.includes(`answer:${d.kind}:${'id' in d ? d.id : ''}`));
-  const unanswered = firstUnanswered >= 0 ? decisions[firstUnanswered] : undefined;
+  // Not now skips the advice, but the turn button still opens the same decision.
+  const { selection } = ctx;
+  const { next } = nextStep(decisions, selection && (selection.kind === 'unit' || selection.kind === 'air' || selection.kind === 'city')
+    ? { kind: selection.kind, id: selection.id } : null, v);
+  const opens = (d: PendingDecision) => next?.kind === d.kind && (!('id' in d) || ('id' in next && next.id === d.id));
+  const answerId = (d: PendingDecision) => `answer:${d.kind}:${'id' in d ? d.id : ''}`;
+  const firstHandled = decisions.findIndex((d) => d.kind === 'city' || d.kind === 'unit' || d.kind === 'research' || d.kind === 'promotion');
+  const unanswered = decisions.find((d, i) => (firstHandled < 0 || i < firstHandled) && opens(d) && !skipped.includes(answerId(d)));
   if (unanswered) {
-    const d = unanswered, id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
-    if (d.kind === 'air' && ctx.selection?.kind === 'air' && ctx.selection.id === d.id) {
+    const d = unanswered, id = answerId(d);
+    // The lesson uses the selected aircraft's controls even when Next goes to another plane.
+    if (d.kind === 'air' && selection?.kind === 'air') {
       const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
       if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
@@ -721,7 +731,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (!unit) continue;
       // A held garrison can't be clicked on the map: the turn button opens its promotion, and only while it comes first.
       if (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id)) {
-        if (decisions[0] !== d) continue;
+        if (!opens(d)) continue;
         return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: `It can still take a promotion while garrisoning ${occupiedCityName(v, unit)}. Promoting is free.`, current: 0,
           steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
       }

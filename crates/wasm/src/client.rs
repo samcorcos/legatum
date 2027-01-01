@@ -15,7 +15,7 @@ enum Request {
     Market(legatum_client::market::MarketAsk),
     /// The forecast of every stockpile for a plan the app has changed by this turn's orders. Needs no view.
     Stock {
-        plan: legatum_core::stockpile::StockPlan,
+        plan: Box<legatum_core::stockpile::StockPlan>,
     },
 }
 

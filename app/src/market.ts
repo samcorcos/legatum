@@ -1,16 +1,20 @@
 // The world market (#4202, #4641, core `market.rs`): what the screen asks before an order. Prices come from the engine
 // (`crates/client/src/market.rs`). They hold for the whole turn, whatever other empires trade.
 import { isNoGoldPlayer } from './data';
-import { dealsOn, freeGold, promisedResources } from './deals';
+import { dealsOn, freeGold, promisedGold, promisedGpt, promisedResources } from './deals';
 import { acceptedOrders } from './orders';
 import rules from './rules.generated.json' with { type: 'json' };
-import { freeStock, looseStock, pendingOutgoingResources } from './stockpile';
-import type { Breakdown, Cost, MarketView, Order, OrderError, PlayerView, Resource, StockForecast, StockpileView, StockPlan, SupplyKind } from './types';
-import { pendingSpend } from './ui/productionPurchases';
+import { freeStock, looseStock, peacePaidBy, pendingOutgoingResources } from './stockpile';
+import type { Breakdown, BuyRule, Cost, GoldPlan, MarketView, Order, OrderError, PlayerView, Resource, StockForecast, StockpileView, StockPlan, SupplyKind } from './types';
+import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
 
 /** The most of one material an empire buys or sells in a turn (core `market::MOST_A_TURN`). */
 export const MOST_A_TURN: number = rules.supply.marketMost;
+/** How many turns of trades the News lists (core `market::NEWS_TURNS`). */
+export const MARKET_NEWS_TURNS: number = rules.supply.marketNewsTurns;
+/** How many turns of upkeep and payments the "keep a stock" rule leaves in the treasury (core `market::RESERVE_TURNS`). */
+export const RESERVE_TURNS: number = rules.supply.marketReserveTurns;
 /** The most a standing sale can keep (core `validation::MAX_STORED`). */
 export const MAX_KEPT = 1_000_000;
 
@@ -18,6 +22,8 @@ export interface TradeQuote {
   /** The Gold for all of it; null when nobody could pay it. */
   cost: number | null;
   receipt: number;
+  /** The price of one unit now, in hundredths of Gold. */
+  price: number;
 }
 /** Null until the engine has loaded. */
 export const tradeQuote = (row: Pick<MarketView, 'kind' | 'q'>, amount: number): TradeQuote | null =>
@@ -76,6 +82,16 @@ export function setSellAbove(orders: readonly Order[], row: MarketView, above: n
   return above === (row.standing?.above ?? null) ? rest : [...rest, { type: 'SetSellAbove', kind: row.kind, above }];
 }
 
+/** The "keep at least" rule in force, with this turn's change. */
+export function buyRule(row: MarketView, orders: readonly Order[]): BuyRule | null {
+  const queued = orders.find((o) => o.type === 'SetStandingBuy' && o.kind === row.kind);
+  return queued?.type === 'SetStandingBuy' ? queued.rule : row.standing_buy ?? null;
+}
+export function setBuyRule(orders: readonly Order[], row: MarketView, rule: BuyRule | null): Order[] {
+  const rest = orders.filter((o) => o.type !== 'SetStandingBuy' || o.kind !== row.kind), now = row.standing_buy ?? null;
+  return rule?.keep === now?.keep && rule?.price === now?.price ? rest : [...rest, { type: 'SetStandingBuy', kind: row.kind, rule }];
+}
+
 export interface StandingQuote { offered: number; sold: number; gold: number }
 /** What the rule sells this turn after a sale of `byHand`; null until the engine has loaded. */
 export function standingQuote(row: MarketView, free: number, byHand: number, above: number): StandingQuote | null {
@@ -87,7 +103,45 @@ export function standingQuote(row: MarketView, free: number, byHand: number, abo
 /** What the rule sells of a material this turn, beside any sale by hand; null when no rule is in force. Buying the material pauses its rule. */
 export function ruleSale(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView): StandingQuote | null {
   const valid = acceptedOrders(orders, errors), above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
-  return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, above);
+  // It never sells what the other rule would buy back.
+  return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, Math.max(above, buyRule(row, valid)?.keep ?? 0));
+}
+
+/** The engine's `GoldPlan` with this turn's orders written in (core `market::Pledge`). */
+function goldPlan(view: PlayerView, valid: Order[]): GoldPlan | null {
+  const plan = view.stock_plan?.gold;
+  if (!plan) return null;
+  const cities = promisedGold(view, valid.filter((o) => o.type === 'BuyCity'));
+  const promised = { gold: plan.promised.gold + promisedGold(view, valid) - cities, a_turn: plan.promised.a_turn + promisedGpt(view, valid) };
+  for (const o of valid) {
+    if (o.type === 'RespondToProposal') promised.a_turn += peacePaidBy(view, o)?.gold_per_turn ?? 0;
+    const offer = o.type === 'WithdrawProposal' ? view.diplomacy.proposals.find((x) => x.id === o.proposal && x.proposer === view.me) : undefined;
+    if (!offer) continue;
+    const peace = peacePaidBy(view, offer);
+    promised.gold -= Math.max(0, offer.gold ?? 0) + (peace?.gold ?? 0);
+    promised.a_turn -= Math.max(0, offer.gold_per_turn ?? 0) + (peace?.gold_per_turn ?? 0);
+  }
+  return { ...plan, start: goldAfterPurchases(view, valid) - cities, promised };
+}
+
+export interface RulePurchase { missing: number; bought: number; gold: number; /** The Gold it could spend. */ spare: number; /** Why `spare` is 0: the Gold needed for upkeep, or an offer that interest may have to pay for (core `GoldPlan::spare`). */ reserve: number | null; interest: boolean; /** The Gold for a single unit. */ one: number | null }
+/** What the "keep at least" rules buy this turn, in the order they are served. A rule rests in a turn you trade its material by hand. */
+export function rulePurchases(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Map<SupplyKind, RulePurchase> {
+  const valid = acceptedOrders(orders, errors), out = new Map<SupplyKind, RulePurchase>();
+  const rules = (view.market ?? []).flatMap((row) => { const rule = row.blocked || handOrder(valid, row.kind) ? null : buyRule(row, valid); return rule ? [{ row, rule }] : []; });
+  const plan = rules.length ? goldPlan(view, valid) : null;
+  const interest = !!plan?.interest && plan.promised.a_turn > 0, reserve = plan && plan.start <= plan.reserve ? plan.reserve : null;
+  let spare = plan && !interest ? Math.max(0, plan.start - plan.promised.gold - RESERVE_TURNS * plan.promised.a_turn - plan.reserve) : 0;
+  const stock = rules.length ? pendingSpend(view, orders, errors).stock : [];
+  for (const { row, rule } of rules) {
+    const held = stock.find((x) => x.kind === row.kind)?.held ?? 0;
+    const missing = Math.max(0, Math.min(rule.keep - sellable(view, orders, errors, row), MAX_KEPT - held));
+    const quote = clientCall<Pick<RulePurchase, 'bought' | 'gold' | 'one'>>({}, { m: 'market', ask: 'standing_buy', kind: row.kind, q: row.q, missing, price: rule.price, gold: spare });
+    if (!quote) continue;
+    out.set(row.kind, { missing, ...quote, spare, reserve, interest });
+    spare -= quote.gold;
+  }
+  return out;
 }
 
 /**
@@ -102,14 +156,14 @@ export function stockForecast(view: PlayerView, orders: readonly Order[], errors
   const each = (amount: (s: StockpileView) => number) => Object.fromEntries(stock.map((s) => [s.kind, amount(s)]));
   const saved = each((s) => next.reduce((n, c) => n + (c.kind === s.kind ? c.amount : 0), 0));
   const bought = (kind: SupplyKind) => { const o = handOrder(valid, kind); return o?.type === 'MarketBuy' ? o.amount : 0; };
-  const sales = (view.market ?? []).flatMap((row): StockPlan['sales'] => {
-    const above = row.blocked ? null : sellAbove(row, valid), by_hand = sellingNow(orders, errors, row.kind);
-    if (above === null && !by_hand) return [];
+  const trades = (view.market ?? []).flatMap((row): StockPlan['trades'] => {
+    const above = row.blocked ? null : sellAbove(row, valid), buy = row.blocked ? null : buyRule(row, valid), by_hand = sellingNow(orders, errors, row.kind);
+    if (above === null && !buy && !by_hand) return [];
     const own = view.stockpiles?.find((s) => s.kind === row.kind);
     const promised = Math.max(0, (own ? freeStock(own) : 0) - row.can_sell) + promisedResources(view, withoutHandOrder(valid, row.kind), row.kind);
-    return [{ kind: row.kind, q: row.q, by_hand, above, promised, paused: bought(row.kind) > 0 }];
+    return [{ kind: row.kind, q: row.q, by_hand, above, buy, promised }];
   });
-  const after = clientCall<Record<SupplyKind, StockForecast>>({}, { m: 'stock', plan: { ...plan, loose: each(looseStock), saved, arriving: each((s) => bought(s.kind)), cities, sales } });
+  const after = clientCall<Record<SupplyKind, StockForecast>>({}, { m: 'stock', plan: { ...plan, loose: each(looseStock), saved, arriving: each((s) => bought(s.kind)), cities, trades, gold: goldPlan(view, valid) } });
   if (!after) return stock;
   return stock.map((s) => {
     const { income, coming, used, saved, works, hint } = after[s.kind];
@@ -118,10 +172,10 @@ export function stockForecast(view: PlayerView, orders: readonly Order[], errors
 }
 
 /**
- * The Gold breakdown the player reads: the engine's income, plus what each "sell everything above" rule sells this turn.
- * Offers and forecasts for later turns still count only the engine's figure (`gold_per_turn`): the rule sells only while there is stock.
+ * The Gold breakdown the player reads: the engine's income, plus what the standing rules sell and buy this turn.
+ * Offers and forecasts for later turns still count only the engine's figure (`gold_per_turn`): the rules trade only while there is something to sell or buy.
  */
-export function goldLedger(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown & { sales: number } {
+export function goldLedger(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown & { sales: number; purchases: number } {
   const { total, parts } = view.economy.gold_per_turn;
   const rows: Breakdown['parts'] = [];
   for (const row of hasMarket(view) && !view.finished ? view.market! : []) {
@@ -129,7 +183,9 @@ export function goldLedger(view: PlayerView, orders: readonly Order[], errors: r
     if (gold > 0) rows.push([`${row.kind} sales`, gold]);
   }
   const sales = rows.reduce((n, [, gold]) => n + gold, 0);
-  return { total: total + sales, parts: [...parts, ...rows], sales };
+  const bought = hasMarket(view) && !view.finished ? [...rulePurchases(view, orders, errors)].filter(([, p]) => p.gold > 0) : [];
+  const purchases = bought.reduce((n, [, p]) => n + p.gold, 0);
+  return { total: total + sales - purchases, parts: [...parts, ...rows, ...bought.map(([kind, p]): [string, number] => [`${kind} purchases`, -p.gold])], sales, purchases };
 }
 
 /** Whether this player has a world market at all. */

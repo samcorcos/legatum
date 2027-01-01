@@ -6,7 +6,7 @@ const ORDER_KINDS = new Set<Order['type']>([
   'SetAutomation', 'SetAutoFire', 'MoveUnit', 'MoveUnitPath', 'SleepUnit', 'SkipUnit', 'FoundCity',
   'DisbandUnit', 'SetProduction', 'SetProductionQueue', 'BuyItem', 'BuyTile',
   'PursueMission', 'SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge',
-  'SetResearch', 'SetResearchQueue', 'SetResearchGoal', 'SetScienceConversion', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'RangedAttack', 'AirStrike', 'AirHeal', 'AirRecon', 'Rebase', 'UpgradeAircraft',
+  'SetResearch', 'SetResearchQueue', 'SetResearchGoal', 'SetScienceConversion', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'SetStandingBuy', 'RangedAttack', 'AirStrike', 'AirHeal', 'AirRecon', 'Rebase', 'UpgradeAircraft',
   'UpgradeUnit', 'UpgradeSiege', 'RemoveSiege', 'PromoteUnit', 'RenameUnit', 'Pillage', 'Raze', 'Action', 'GiveGold', 'BuyCity', 'Coalition',
 ]);
 
@@ -32,6 +32,9 @@ export function decodeOrders(value: unknown): Order[] {
       console.warn(`Dropped unknown order kind: ${String(order.type)}`);
       return [];
     }
+    // The engine leaves out the rule of an order that clears one.
+    if (type === 'SetStandingBuy') return [{ ...order, type, rule: order.rule ?? null } as Order];
+    if (type === 'SetSellAbove') return [{ ...order, type, above: order.above ?? null } as Order];
     return [{ ...order, type } as Order];
   });
 }

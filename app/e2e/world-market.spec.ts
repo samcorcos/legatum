@@ -1,4 +1,4 @@
-// The world market at both window sizes: a purchase at the price shown, a sale, the standing rule and the report.
+// The world market at both window sizes: a purchase at the price shown, a sale, the two standing rules, the report and the news.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
@@ -13,7 +13,7 @@ const LESSONS_BEFORE_MARKET = [
   'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView',
   'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion',
   'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works',
-  'recursiveAiAgain',
+  'recursiveAiAgain', 'keepStock', 'marketNews',
 ];
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
@@ -52,9 +52,17 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await panel.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Sell' }).click();
     await panel.getByRole('spinbutton', { name: 'Iron to sell' }).fill('30');
     await panel.getByRole('button', { name: /^Sell 30 Iron for/ }).click();
-    await panel.getByRole('checkbox', { name: 'Every turn, sell Iron above' }).check();
+    await panel.getByRole('checkbox', { name: 'Sell extra' }).check();
     await expect(panel.getByTestId('market-standing-forecast')).toContainText('This turn:');
     await shot(page, 'sell-and-rule');
+
+    // The rule that keeps a stock says what it buys this turn.
+    await panel.getByTestId('market-row-Coal').click();
+    await panel.getByRole('checkbox', { name: 'Keep a stock' }).check();
+    await panel.getByRole('spinbutton', { name: 'Keep at least this much Coal' }).fill('100');
+    await expect(panel.getByTestId('market-keep-forecast')).toContainText(/This turn:\s+\d+\s+Coal/);
+    await expect(panel.getByTestId('market-keep-forecast')).toBeInViewport({ ratio: 1 });
+    await shot(page, 'keep-rule');
     await page.keyboard.press('Escape');
 
     // The material's chip names both sales, and only the one by hand comes off what is free.
@@ -80,6 +88,15 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const report = await shownReport(page);
     await expect(report).toContainText(new RegExp(`You bought\\s+50\\s+Machines\\s+for\\s+${paid}\\s+Gold`), { timeout: 60_000 });
     await shot(page, 'report');
+
+    // The news names who traded what; an empire you have not met has no name.
+    await dismissInterstitials(page);
+    await page.evaluate(() => (window as unknown as { legatum: { getState(): { set(s: object): void } } }).legatum.getState().set({ diplomacyOpen: true, diplomacyTab: 'market' }));
+    await shot(page, 'after-trades');
+    await panel.getByRole('button', { name: 'News' }).click();
+    await expect(panel.getByTestId('market-news')).toContainText(/Machines rose from [\d.]+ to [\d.]+ Gold\./);
+    await expect(panel.getByTestId('market-news')).toContainText('You bought 50.');
+    await shot(page, 'news');
   });
 }
 

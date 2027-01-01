@@ -75,6 +75,7 @@ const ORDERS: Record<string, [Order | (() => Order), ((v: PlayerView) => void)?]
   'buy at the market': [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }],
   'sell at the market': [{ type: 'MarketSell', kind: 'Iron', amount: 10 }],
   'sell every turn': [{ type: 'SetSellAbove', kind: 'Iron', above: 50 }],
+  'keep a stock': [{ type: 'SetStandingBuy', kind: 'Iron', rule: { keep: 200, price: 90 } }],
 };
 
 /** Every screen that words one of them. */
@@ -120,6 +121,7 @@ const WHERE: Record<string, string[]> = {
   'buy at the market': [TRADE, BUY, 'World market', TURN],
   'sell at the market': [TRADE, SELL, 'World market', TURN],
   'sell every turn': [SELL, 'World market', TURN],
+  'keep a stock': [BUY, 'World market', TURN],
 };
 
 /** Every piece of text on the screen, and its check marks. */
@@ -151,7 +153,7 @@ it.each(Object.keys(ORDERS))('a refused order to %s promises nothing, gives its 
     if (promise.length) wrong.push(`${where} promises: ${promise.join(' | ')}`);
     if (refused.checks > before.checks) wrong.push(`${where} shows a check mark`);
     if (reasons !== 1) wrong.push(`${where} gives the reason ${reasons} times: ${says.join(' | ')}`);
-    const cancels = [...host.querySelectorAll('button, input[type=checkbox]:checked')].filter((b) => /^(Cancel|Keep the offer|Every turn)/.test(b.getAttribute('aria-label') ?? (b.textContent || b.closest('label')?.textContent || '').trim()));
+    const cancels = [...host.querySelectorAll('button, input[type=checkbox]:checked')].filter((b) => /^(Cancel|Keep the offer|Sell extra|Keep a stock)/.test(b.getAttribute('aria-label') ?? (b.textContent || b.closest('label')?.textContent || '').trim()));
     if (!cancels.some((b) => { act(() => (b as HTMLElement).click()); return useGame.getState().orders[0]!.length === 0; })) wrong.push(`${where} has no way to take it back`);
   }
   expect(wrong).toEqual([]);
@@ -181,9 +183,10 @@ it('calls an order by its whole name, without its terms', () => {
       "Join the coalition against the Romans · Leonidas",
       "Leave the coalition against the Romans · Leonidas",
       "Give 50 Gold to Rome · Leonidas",
-      "Buy 10 Iron for 61 Gold",
+      "Buy 10 Iron for 47 Gold",
       "Sell 10 Iron at the world market",
       "Sell all Iron above 50 every turn",
+      "Keep at least 200 Iron, for up to 90 Gold each",
     ]
   `);
 });

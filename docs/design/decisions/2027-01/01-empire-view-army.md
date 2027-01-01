@@ -33,7 +33,7 @@ What the Army window does, and where it is here:
 | Status of each unit | The same words |
 | Upgrade with its price, materials and what blocks it | For the whole type, and for one unit |
 | Two choices for some aircraft | A line for each |
-| A newer unit that lacks a material | Under the type, when it is open. So is an upgrade that only lacks a technology |
+| A newer unit that lacks a material | Under the type, when it is open. So is an upgrade that lacks only a technology, a place or a free unit |
 | Free upgrades for a people without Gold | "No cost", because "Free" in this panel is what is left of a material |
 | Watching: no orders | The same |
 | "You have no units." | The same, with where they come from |

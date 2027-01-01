@@ -34,7 +34,7 @@ import { airOrderPlane, extendsQueue, nextUnitNeedingOrders, pendingAirOrder } f
 import { peacefulRangedAt } from './diplomacy';
 import type { AskedForges } from './governorAsk';
 import { topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
-import { aircraftNeedingOrders, effectiveRange, holdAfterEdit, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, effectiveRange, holdAfterEdit, isFighter, restedWithout, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { crossingsOf, edgeWalks, type EdgeTimes } from './map/edgeOfSight';
@@ -533,6 +533,8 @@ export interface State {
   holdAir(plane: number): void;
   /** Keep a Fighter patrolling until damaged or a Bomber waiting until enemies come within reach. */
   sleepAir(plane: number): void;
+  /** The same for several aircraft at once, or an end to it. The selection stays. `button`: by the rest button, whose Undo may wake them again. */
+  restAir(planes: readonly number[], asleep: boolean, button?: boolean): void;
   /** Heal (H): rest a damaged aircraft in its hangar until full health; again to stop. */
   healAir(plane: number): void;
   toggleReady(seat?: Seat): Promise<void>;
@@ -3182,22 +3184,28 @@ export const useGame = create<State>((set, get) => {
       const currentHold = airHeld[v.me];
       const held = currentHold?.turn === v.turn ? currentHold.planes : [];
       if (held.includes(plane)) return;
-      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], before: currentHold?.before, asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], before: currentHold?.before, rested: restedWithout(currentHold, [plane]), asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
       get().airAnswered(plane);
     },
 
     sleepAir: (plane) => {
+      const s = get(), view = s.views?.[s.seat];
+      if (isReadOnlyObserver(s) || !view) return;
+      s.restAir([plane], !s.airHeld[view.me]?.asleep?.includes(plane));
+      get().airAnswered(plane);
+    },
+
+    restAir: (planes, asleep, button = false) => {
       const s = get();
       if (isReadOnlyObserver(s)) return;
       const { views, seat, airHeld } = s;
       const v = views?.[seat];
       if (!v) return;
-      const now = airHeld[v.me];
-      const asleep = now?.asleep ?? [];
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: (now?.planes ?? []).filter((id) => id !== plane), asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      const now = airHeld[v.me], others = (ids: readonly number[] = []) => ids.filter((id) => !planes.includes(id));
+      const earlier = restedWithout(now, planes), rested = asleep && button ? { turn: v.turn, planes: [...(earlier?.turn === v.turn ? earlier.planes : []), ...planes] } : earlier;
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, rested, planes: others(now?.planes), asleep: [...others(now?.asleep), ...(asleep ? planes : [])], healing: now?.healing && others(now.healing) } }, air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
-      get().airAnswered(plane);
     },
 
     healAir: (plane) => {
@@ -3214,7 +3222,7 @@ export const useGame = create<State>((set, get) => {
         set({ error: 'Already at full health: nothing to heal.' });
         return;
       }
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: (now?.planes ?? []).filter((id) => id !== plane),
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, rested: restedWithout(now, [plane]), planes: (now?.planes ?? []).filter((id) => id !== plane),
         asleep: now?.asleep?.filter((id) => id !== plane), healing: stopping ? healing.filter((id) => id !== plane) : [...healing.filter((id) => id !== plane), plane] } },
         air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);

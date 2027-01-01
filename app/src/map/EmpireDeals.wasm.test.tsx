@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { goldNextTurn, materialRow, offersWaiting, uncounted } from '../empireOverview';
 import { useDealDraft } from '../dealDraft';
 import { goldToOffer } from '../deals';
-import { freeNow, marketPrice } from '../market';
+import { freeNow, marketPrice, rulePurchases } from '../market';
 import { buildResourceTradeRows, foodLeft } from '../quickTrade';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
@@ -76,6 +76,46 @@ it('counts a standing sale in the stock and Gold of next turn, and an offer in n
   expect(goldNextTurn(view(), offer, []).total).toBe(before);
   expect(sureTrades(view(), offer, [])).toEqual([]);
   expect(waitingTrades(view(), offer, [])).toMatchObject([{ team: 1, when: 'Sent when you end the turn.' }]);
+});
+
+it('counts a rule that keeps a stock wherever a standing sale counts, and every screen says the same', () => {
+  open(EmpireTrade, { change: (s) => { s.players[0]!.stock = { Coal: 30, Iron: 160 }; } });
+  act(() => useEmpirePanel.setState({ shown: true }));
+  const keep: Order = { type: 'SetStandingBuy', kind: 'Coal', rule: { keep: 100, price: 9 } }, sell: Order = { type: 'SetSellAbove', kind: 'Iron', above: 150 };
+  const goldBefore = goldNextTurn(view(), [], []).total, was = materialRow(view(), [], [], 'Coal');
+  act(() => useGame.setState({ orders: [[keep, sell]] }));
+  const { bought, gold } = rulePurchases(view(), orders(), []).get('Coal')!, sold = goldNextTurn(view(), [sell], []).total - goldBefore;
+  expect(bought).toBe(50);
+  // The list: the window's own mark, the trade among the certain ones, and a way to change the rule.
+  expect(text(at('trade-good-Coal'))).toContain('Keeps at least 100');
+  expect(text(at('sure-trades'))).toContain(`Buying 50 Coal for ${gold} GoldKeeps at least 100, for up to 9 Gold each.`);
+  const row = materialRow(view(), orders(), [], 'Coal'), free = freeNow(view(), orders(), [], 'Coal'), next = goldNextTurn(view(), orders(), []);
+  expect(row).toMatchObject({ now: was.now, trades: 50, later: 50, next: was.next + 50 });
+  expect(next.total).toBe(goldBefore + sold - gold);
+  // What is bought arrives next turn: the same is free in the section, in the top bar and in the window.
+  const figures = [...at('trade-good-Coal')!.querySelectorAll('td')].map((d) => d.textContent);
+  expect(figures.slice(0, 2)).toEqual([String(free), String(row.next)]);
+  const chip = stockpileChips(view(), orders()).find((c) => c.kind === 'Coal')!;
+  expect(chip.free).toBe(free);
+  click(button(/^Change the rule that buys Coal/));
+  expect(state().marketDraft).toEqual({ kind: 'Coal', side: 'buy' });
+  const forecast = text(at('market-keep-forecast'));
+  expect(forecast).toBe(`This turn: 50 Coal for ${gold} Gold.`);
+  expect(at('market-sell')).toBeNull();
+  act(() => root.render(<><WorldMarket view={view()} orders={orders()} errors={[]} /><div id="chip">{chip.tip}</div></>));
+  expect(text(at('market-row-Coal'))).toContain('Keeps at least 100');
+  expect(at('market-row-Coal')!.querySelector('td')!.textContent).toBe(String(free));
+  expect(text(at('market-keep-forecast'))).toBe(forecast);
+  expect(text(at('stockpile-rule-purchase'))).toBe('Your market rule will buy50');
+  // Refused, the rule buys nothing anywhere.
+  const errors: OrderError[] = [{ index: 0, message: 'Not now.' }];
+  expect(sureTrades(view(), [keep], errors)).toEqual([]);
+  expect(materialRow(view(), [keep], errors, 'Coal')).toEqual(was);
+  expect(goldNextTurn(view(), [keep], errors).total).toBe(goldBefore);
+  // And the turn does what they say.
+  client.endTurn({ 0: orders(), 1: [], 2: [] });
+  expect(freeStock(client.view(0).stockpiles!.find((s) => s.kind === 'Coal')!)).toBe(row.next);
+  expect(client.view(0).economy.gold).toBe(next.total);
 });
 
 it('offers a material to an empire at its price, apart from what is certain, or opens the table on those terms', () => {
@@ -194,9 +234,10 @@ it('opens a row that names a buyer on that sale', () => {
   click(at('trade-good-Steel')!);
   expect(state().marketDraft).toEqual({ kind: 'Steel', side: 'sell', amount: 10 });
   expect(text(at('best-offer'))).toMatch(/Rome pays/);
-  expect(at('market-standing')).not.toBeNull();
+  // Each side has the rule that trades that way.
+  expect([at('market-sell'), at('market-keep')].map(Boolean)).toEqual([true, false]);
   click(button(/^Buy$/));
-  expect(at('market-standing')).toBeNull();
+  expect([at('market-sell'), at('market-keep')].map(Boolean)).toEqual([false, true]);
 });
 
 it('shows what an empire has free only while it can trade with you', () => {
