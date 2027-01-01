@@ -71,7 +71,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(container.querySelector('[data-testid="air-wing"]')).toBeNull();
   });
 
-  it.each([['not seen', false], ['seen', true]])('the target list names an enemy Fighter that can stop the strike: %s', (_, seen) => {
+  it.each([['not seen', false], ['seen', true]])('the target list names an enemy Fighter that could intercept the strike: %s', (_, seen) => {
     render((view) => {
       const foe = view.cities.find((c) => c.owner !== view.me)!;
       foe.visible = false;
@@ -81,7 +81,28 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     expect(container.querySelector('.air-target')).not.toBeNull();
     const lines = [...container.querySelectorAll('[data-testid="air-known-fighter"]')];
     expect(lines.length > 0).toBe(seen);
-    for (const line of lines) expect(line.textContent).toMatch(/^\S+ Jet Fighter seen at .+ on turn 1 can stop this strike$/);
+    for (const line of lines) expect(line.textContent).toMatch(/^\S+ Jet Fighter seen at .+ on turn 1 could intercept if still on guard$/);
+  });
+
+  it('warns of no Fighter on a target that cannot be struck', () => {
+    const { view } = render((v) => {
+      const foe = v.cities.find((c) => c.owner !== v.me)!;
+      foe.visible = false;
+      v.air_contacts = [{ owner: foe.owner, kind: 'JetFighter', turn: 1, city: foe.id }];
+      const other = v.players.find((p) => p.team !== v.team && p.id !== foe.owner)!;
+      const city = { ...foe, id: 4243, owner: other.id, name: 'Quiet', pos: v.units.find((u) => u.owner === foe.owner)!.pos, visible: true };
+      v.units = v.units.filter((u) => !hexEq(u.pos, city.pos));
+      v.cities.push(city);
+      v.diplomacy = { ...v.diplomacy, legacy: false, relations: v.players.filter((p) => p.team !== v.team).map((p) => (
+        { a: v.team, b: p.team, state: p.id === other.id ? 'Peace' : 'War', guarantee_until: p.id === other.id ? 30 : 0 })) } as never;
+    });
+    expect(view.turn).toBeLessThan(30);
+    act(() => button(/^Strike/, card(900)).click());
+    const rows = [...container.querySelectorAll('.air-target')];
+    const quietRow = rows.find((r) => r.textContent!.includes('Quiet'))!;
+    expect(quietRow.textContent).toContain('No War before turn 30');
+    expect(quietRow.querySelector('[data-testid="air-known-fighter"]')).toBeNull();
+    expect(container.querySelector('[data-testid="air-known-fighter"]')).not.toBeNull();
   });
 
   it('disbands a selected aircraft in place of its strike, and cancels from the card or keyboard', () => {

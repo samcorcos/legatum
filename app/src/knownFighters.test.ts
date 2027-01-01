@@ -7,7 +7,7 @@ import type { AirContactView, CityView, PlayerView } from './types';
 let v: PlayerView, base: CityView;
 const at = (away: number) => ({ q: base.pos.q + away, r: base.pos.r });
 const saw = (...contacts: Partial<AirContactView>[]) => { v.air_contacts = contacts.map((c) => ({ owner: 2, kind: 'Fighter', turn: 172, city: base.id, ...c })); };
-const LINE = 'Celtic Fighter seen at Lugdunum on turn 172 can stop this strike';
+const LINE = 'Celtic Fighter seen at Lugdunum on turn 172 could intercept if still on guard';
 
 beforeEach(async () => {
   v = await arenaView('Sparta');
@@ -18,7 +18,7 @@ beforeEach(async () => {
   saw({});
 });
 
-describe('the known Fighter that can stop a strike', () => {
+describe('the known Fighter that could intercept a strike', () => {
   it('names one whose guard reaches the target, for a Bomber and a Fighter alike', () => {
     expect(knownFighterWarning(v, 'Bomber', at(5))).toBe(LINE);
     expect(knownFighterWarning(v, 'Fighter', at(5))).toBe(LINE);
@@ -43,27 +43,27 @@ describe('the known Fighter that can stop a strike', () => {
     expect(knownFighterWarning(v, 'Bomber', at(0))).toBe(LINE);
   });
 
-  it('lets only a Stealth Fighter stop a Stealth Bomber', () => {
+  it('lets only a Stealth Fighter intercept a Stealth Bomber', () => {
     saw({}, { kind: 'JetFighter' });
     expect(knownFighterWarning(v, 'StealthBomber', at(0))).toBeNull();
     saw({}, { kind: 'StealthFighter', turn: 160 });
-    expect(knownFighterWarning(v, 'StealthBomber', at(7))).toBe('Celtic Stealth Fighter seen at Lugdunum on turn 160 can stop this strike');
+    expect(knownFighterWarning(v, 'StealthBomber', at(7))).toBe('Celtic Stealth Fighter seen at Lugdunum on turn 160 could intercept if still on guard');
   });
 
   it('of several names the one seen last, then the nearest', () => {
     const near = addCity(v, 2, 'Bibracte', at(3));
     near.visible = false;
     saw({ turn: 150, city: near.id }, { kind: 'JetFighter', turn: 171 });
-    expect(knownFighterWarning(v, 'Bomber', at(3))).toBe('Celtic Jet Fighter seen at Lugdunum on turn 171 can stop this strike');
+    expect(knownFighterWarning(v, 'Bomber', at(3))).toBe('Celtic Jet Fighter seen at Lugdunum on turn 171 could intercept if still on guard');
     saw({ kind: 'JetFighter' }, { city: near.id });
-    expect(knownFighterWarning(v, 'Bomber', at(3))).toBe('Celtic Fighter seen at Bibracte on turn 172 can stop this strike');
+    expect(knownFighterWarning(v, 'Bomber', at(3))).toBe('Celtic Fighter seen at Bibracte on turn 172 could intercept if still on guard');
   });
 
   it('drops a Fighter the player can see has gone, and dates one in view to this turn', () => {
     base.visible = true;
     expect(knownFighterWarning(v, 'Bomber', at(0))).toBeNull();
     v.air_sightings = [{ owner: 2, kind: 'Fighter', city: base.id }];
-    expect(knownFighterWarning(v, 'Bomber', at(0))).toBe('Celtic Fighter seen at Lugdunum on turn 180 can stop this strike');
+    expect(knownFighterWarning(v, 'Bomber', at(0))).toBe('Celtic Fighter seen at Lugdunum on turn 180 could intercept if still on guard');
     base.owner = 0;
     expect(knownFighterWarning(v, 'Bomber', at(0))).toBeNull();
   });

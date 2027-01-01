@@ -76,10 +76,10 @@ describe('an air strike on a walled city', () => {
     const line = () => container.querySelector('[data-testid="forecast-known-fighter"]')?.textContent;
     const show = (f: BattleForecast) => render(<ForecastCard forecast={f} ranged view={v} unit={bomber} target={city.pos} />);
     show(strike);
-    expect(line()).toMatch(/^\S+ Fighter seen at Nicaea on turn 1 can stop this strike\.$/);
+    expect(line()).toMatch(/^\S+ Fighter seen at Nicaea on turn 1 could intercept if still on guard\.$/);
     expect(container.querySelector('[data-testid="forecast-air-superiority"]')).toBeNull();
     show({ ...strike, defender_hp: 0, bombard: { population: 3, population_lost: 1, camp: false } });
-    expect(line()).toContain('can stop this strike.');
+    expect(line()).toContain('could intercept if still on guard.');
     show({ ...strike, air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } });
     expect(line()).toBeUndefined();
   });

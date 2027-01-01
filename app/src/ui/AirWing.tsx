@@ -37,11 +37,13 @@ import { needText, withThe } from '../resources';
 
 /** Opening a picker scrolls it into view, so a long dock card never hides the list it just opened (8.9.25 UI review: the rebase list was clipped at 1000x600). */
 const revealPicker = (el: HTMLElement | null) => el?.scrollIntoView?.({ block: 'nearest' });
-/** The same for the strike list, but a long one never scrolls the card's own Strike button out of view (#5238). */
+/** The same for the strike list, which keeps the card's own Strike button in view too when the first target still fits (#5238). */
 const revealStrikes = (el: HTMLElement | null) => {
   revealPicker(el);
-  const body = el?.closest('.unit-panel-body'), strike = body?.querySelector('[aria-keyshortcuts="S"]');
-  if (body && strike) body.scrollTop -= Math.max(0, body.getBoundingClientRect().top - strike.getBoundingClientRect().top);
+  const body = el?.closest('.unit-panel-body'), strike = body?.querySelector('[aria-keyshortcuts="S"]'), first = el?.firstElementChild;
+  if (!body || !strike || !first) return;
+  const view = body.getBoundingClientRect(), hidden = view.top - strike.getBoundingClientRect().top;
+  if (hidden > 0 && first.getBoundingClientRect().bottom + hidden <= view.bottom) body.scrollTop -= hidden;
 };
 
 /**
@@ -233,7 +235,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           const promote = pendingPromote ? [{ unit: plane.id, perk: pendingPromote.perk }] : undefined;
           const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => w.forecast(plane.id, at, 'Ranged', promote))
             .map((t) => ({ ...t, relation: t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War' as const,
-              fighter: t.forecast?.air_defence && !t.forecast.air_defence_teammate ? null : knownFighterWarning(wars, plane.kind, t.at) }));
+              fighter: t.forecast && (!t.forecast.air_defence || t.forecast.air_defence_teammate) ? knownFighterWarning(wars, plane.kind, t.at) : null }));
           return targets.length === 0
             ? <li className="hint">{noTarget}</li>
             : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>

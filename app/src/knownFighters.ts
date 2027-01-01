@@ -6,7 +6,7 @@ import { distance } from './hex';
 import type { Hex, PlayerView, UnitKind } from './types';
 
 /**
- * The enemy Fighter your team has seen that could stop this strike, in one sentence without its full stop, or null.
+ * The enemy Fighter your team has seen that could intercept this strike, in one sentence without its full stop, or null.
  * Of several it names the one seen last, then the one based nearest the target. Hangars are hidden, so it reads only
  * what was seen, and follows core `rules::air::superiority::covering` for who may intercept. `view` has this turn's
  * declared wars in force (`withQueuedWars`).
@@ -22,5 +22,5 @@ export function knownFighterWarning(view: PlayerView, striker: UnitKind, target:
     const away = distance(base.pos, target);
     return away > guardRange(kind) ? [] : [{ name: ownedName(FACTION_ADJECTIVE[faction], itemName({ kind: 'Unit', unit: kind }, faction)), base, turn, away }];
   }).sort((a, b) => b.turn - a.turn || a.away - b.away)[0];
-  return seen ? `${seen.name} seen at ${seen.base.name} on turn ${seen.turn} can stop this strike` : null;
+  return seen ? `${seen.name} seen at ${seen.base.name} on turn ${seen.turn} could intercept if still on guard` : null;
 }
