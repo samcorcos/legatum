@@ -128,7 +128,7 @@ async function open(arm){
   await page.addInitScript(probe,flat);
   await page.addInitScript(game=>{
     localStorage.setItem('legatum.autosave.v1',game);
-    localStorage.setItem('legatum.first-game-hints.v2',JSON.stringify({enabled:false,seen:[]}));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
   },game);
   await page.goto('/?client=wasm');
   await page.getByRole('button',{name:/^Continue/}).click();

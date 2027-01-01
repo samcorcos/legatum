@@ -118,7 +118,7 @@ test('the desktop app plays offline: opening film, sounds and turns from its own
   expect(await page.evaluate(() => (window as unknown as { legatumDesktop?: { platform: string } }).legatumDesktop?.platform)).toBe(process.platform);
   // The page gets no Node, opens no windows and cannot navigate off the app (web links go to the system browser).
   expect(await page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined');
-  await page.evaluate(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+  await page.evaluate(() => { Object.assign(globalThis, { __legatumAdvisorEnabled: false }); });
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
   stage('main menu');
   await expect(page.getByText('Runs best in Chrome')).toHaveCount(0);

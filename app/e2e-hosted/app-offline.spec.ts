@@ -30,7 +30,7 @@ test('the desktop app plays a game offline: opening film, music and turns from i
   page.on('response', (response) => { if (response.status() >= 400) problems.push(`HTTP ${response.status()}: ${response.url()}`); });
   await page.addInitScript(() => {
     (window as unknown as { legatumDesktop: unknown }).legatumDesktop = { platform: 'win32' };
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
   });
 
   await page.goto('/');

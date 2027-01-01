@@ -318,7 +318,7 @@ export function GameMenu({ openRail }: { openRail?: (page: 'turn' | 'race') => v
         </div>
       )}
       {openDialog === 'endGame' && !finished && <EndGameDialog everyone={kind === 'remote'} onCancel={() => setOpenDialog('none')} onEnd={() => { setOpenDialog('none'); useGame.getState().endGame(); }} />}
-      {openDialog === 'settings' && <SettingsDialog onClose={() => setOpenDialog('none')} />}
+      {openDialog === 'settings' && <SettingsDialog inGame onClose={() => setOpenDialog('none')} />}
       {openDialog === 'account' && <AccountDialog onClose={() => setOpenDialog('none')} />}
       {openDialog === 'feedback' && <FeedbackDialog onClose={() => setOpenDialog('none')} />}
     </div>

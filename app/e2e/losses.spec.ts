@@ -1,5 +1,5 @@
 import { expect, test } from './devServer';
-import { openSave, readSaveFile } from './autosave';
+import { disableHints, openSave, readSaveFile } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
@@ -86,9 +86,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test(`${width}: the story card waits for the fights`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height });
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
-    });
+    await disableHints(page, ['welcome']);
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
     await mkdir(art, { recursive: true });
@@ -166,9 +164,7 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
   test(`${width}: the Losses card and the turn report stay clear of the race sidebar`, async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width, height });
-    await page.addInitScript(() => {
-      if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
-    });
+    await disableHints(page, ['welcome']);
     await page.goto('/?client=wasm');
     await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
     await mkdir(art, { recursive: true });
@@ -291,9 +287,7 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
 test('1000: a double click on Skip, or one Esc, leaves the turn report open', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 1000, height: 600 });
-  await page.addInitScript(() => {
-    if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
-  });
+  await disableHints(page, ['welcome']);
   await page.goto('/?client=wasm');
   await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
   await inject(page);

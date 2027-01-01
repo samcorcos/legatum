@@ -141,7 +141,7 @@ async function watch(page: Page, baseURL: string, chosen = true) {
   await page.route('**/*', route => [new URL(baseURL).origin, E2E_RELAY].includes(new URL(route.request().url()).origin)
     ? route.continue() : route.abort('internetdisconnected'));
   await page.addInitScript(() => {
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     document.addEventListener('securitypolicyviolation', e => {
       if (/\/(legatum_map|map-gpu\/)/.test(e.blockedURI) || e.blockedURI.startsWith('blob')) throw Error(e.blockedURI);
     });
