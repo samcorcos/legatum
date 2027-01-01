@@ -37,9 +37,9 @@ export function reveal(slot: Slot, smooth = true) {
  * What to do now in one row: each mission under way by name, one waiting for its world wonder first, then how many can
  * begin, and what the tree builds to. It suggests none of the open ones: the tree lights them all.
  */
-export function TreeTodo({ view, tree, rows, orders, onPick }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; onPick(slot: Slot): void }) {
+export function TreeTodo({ view, tree, rows, orders, live = orders, onPick }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; live?: readonly Order[]; onPick(slot: Slot): void }) {
   const now = rows.flat().filter((n) => isYourMove(view, n, orders)), goal = rows.flat().find(isFinish)!;
-  const waits = (n: MissionNode) => wonderToChoose(view, n, orders) === 'now', under = now.filter((n) => n.state === 'active');
+  const waits = (n: MissionNode) => wonderToChoose(view, n, orders, live) === 'now', under = now.filter((n) => n.state === 'active');
   const ready = now.filter((n) => n.state !== 'active'), first = ready[0];
   return <div className="ms-todo" data-testid="mission-todo">
     <h3>To do now</h3>
@@ -60,7 +60,7 @@ export function TreeTodo({ view, tree, rows, orders, onPick }: { view: PlayerVie
   </div>;
 }
 
-export function MissionTree({ view, tree, rows, orders, mine, selected, onSelect }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; mine: boolean; selected: Slot | null; onSelect(slot: Slot): void }) {
+export function MissionTree({ view, tree, rows, orders, live = orders, mine, selected, onSelect }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; live?: readonly Order[]; mine: boolean; selected: Slot | null; onSelect(slot: Slot): void }) {
   const faction: Faction = tree.faction;
   const back = missionPainting(faction, rows.length, 2);
   return <div className="ms-tree" role="group" aria-label={tree.title} data-testid="mission-tree">
@@ -73,7 +73,7 @@ export function MissionTree({ view, tree, rows, orders, mine, selected, onSelect
         {last && <Fork way={wayDown(rows[i - 1]!)} />}
         {row.map((node) => {
           const finish = isFinish(node), on = !!selected && sameSlot(selected, node), { prize } = node.text, won = !!node.view?.prize_given, now = mine ? isYourMove(view, node, orders) : node.state === 'active';
-          const words = standWords(view, node, mine, orders);
+          const words = standWords(view, node, mine, orders, live);
           const city = node.state === 'active' || node.state === 'scored' ? cityOf(view, node.view) : null;
           const left = node.state === 'active' ? deedsLeft(node, mine) : null;
           return <button key={node.route} type="button" className={`ms-node ${node.state}${now ? ' now' : ''}${on ? ' on' : ''}${finish ? ' finish' : ''}`} aria-pressed={on} data-testid={`mission-${node.chapter}-${node.route}`} data-state={node.state} data-at={`${finish ? i + 1 : i}-${node.route}`}

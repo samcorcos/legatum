@@ -157,6 +157,7 @@
 .ms-targets .done b { color: var(--ink-2); }
 .ms-site { display: flex; flex-wrap: wrap; margin: 0 0 0 -16px; padding: 0; list-style: none; clip-path: inset(0 0 0 16px); }
 .ms-site li::before { content: '·'; display: inline-block; width: 16px; text-align: center; }
+.ms-card-text > .order-error { margin: 10px 0 0; }
 .ms-keep { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 .ms-deeds { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
 .ms-deeds li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; }

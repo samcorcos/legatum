@@ -16,7 +16,7 @@ import { openMissions } from './state';
 const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' }, bank: ProductionItem = { kind: 'Building', building: 'Bank' };
 
 // Zürich's Bank holds the only 10 Niter. Stopping it lets Thun train a Musketman.
-function position(faction: Faction = 'Mongols') {
+function position(faction: Faction = 'Mongols', automatic?: 'wonder' | 'landmark') {
   const setup = makeStandardSetup('171', faction, 'Sparta', 'Ada', 'Rival');
   setup.width = 36; setup.height = 22;
   setup.players = [{ ...setup.players[0], faction, team: 0, is_human: true }];
@@ -39,6 +39,13 @@ function position(faction: Faction = 'Mongols') {
   p.gold = 1200; p.stock = { Niter: 10 }; p.explored.fill(1);
   if (faction === 'Mongols') beginGreatDeed(s, 0, home.id);
   if (faction === 'Byzantium') beginWonder(s, 0, home.id);
+  if (automatic) {
+    home.producing = null;
+    p.stock = { Iron: 200, Coal: 200 };
+    if (automatic === 'wonder') beginWonder(s, 0, home.id);
+    else beginGreatDeed(s, 0, home.id);
+    for (const mission of Object.values(p.missions!)) Object.assign(mission, { auto: true });
+  }
   if (faction === 'Russia') {
     // Win the fur trade automatically builds a Market in its city.
     other.buildings = [];
@@ -84,10 +91,11 @@ it.each(['accepted', 'refused', 'station alone', 'cancelled', 'Niter freed again
   expect(errors).toEqual(step === 'refused' ? [{ index: 1, message: expect.stringContaining('Needs 10 Niter') }] : []);
   show(client, view, orders, errors, thun.id);
   const training = step === 'accepted' || step === 'Niter freed again';
+  expect(screen.getByTestId('mission-work').classList.contains('order-error')).toBe(step === 'refused');
   if (step === 'refused') {
-    expect(work()).toContain(errors[0].message);
+    expect(work()).toBe("Can’t queue the Yam Relay Station in Thun. Musketman can't start: Needs 10 Niter.");
     expect(work()).not.toMatch(/finishes|starts|in its queue/);
-    expect(screen.getByTestId('production-refused').textContent).toContain('Needs 10 Niter');
+    expect(screen.getByTestId('production-refused').textContent).toContain(errors[0].message);
   } else {
     expect(screen.queryByTestId('production-refused')).toBeNull();
     expect(work()).toBe(training ? 'Thun finishes Musketman first. Also in its queue: Yam Relay Station.'
@@ -118,6 +126,35 @@ it('keeps the real time left when a refused queue would replace the Station', ()
   openCity(thun.name, thun.id);
   client.endTurn({ 0: orders });
   expect(client.view(0).cities.find((c) => c.id === thun.id)!.detail!.producing).toEqual(yam);
+});
+
+it.each([
+  ['India', 'wonder', 'zurich', 'Zürich finishes Marib Dam first, then Workshop for this mission.'],
+  ['Sparta', 'wonder', 'zurich', 'Zürich finishes Marib Dam first, then Walls for this mission.'],
+  ['India', 'landmark', 'zurich', 'Zürich finishes Imperial Diwan first, then Roadworks for this mission.'],
+  ['India', 'landmark', 'thun', 'Zürich works on: Roadworks.'],
+] as const)('%s keeps its %s in %s alongside automatic work after a refused switch', (faction, kind, where, forecast) => {
+  const game = position(faction, kind), { client, zurich } = game, host = game[where];
+  const item = host.detail!.options.find(({ item }) => kind === 'landmark' ? isDeedBuild(item) : item.kind === 'Wonder' && item.building === 'MaribDam')!.item;
+  const start = setProductionQueue([], host.id, [item]);
+  expect(client.validate(0, start)).toEqual([]);
+  client.endTurn({ 0: start });
+  const view = client.view(0), orders = setProductionQueue([], host.id, [musket]), errors = client.validate(0, orders);
+  expect(view.cities.find((c) => c.id === host.id)!.detail!.producing).toEqual(item);
+  expect(view.missions!.find((m) => m.player === 0 && m.status === 'active')!.next).toBeDefined();
+  expect(errors).toEqual([{ index: 0, message: expect.stringContaining('Needs 10 Niter') }]);
+  show(client, view, [], [], host.id);
+  expect(work()).toBe(forecast);
+  expect(screen.getByTestId('mission-show').textContent).toBe('Show city');
+  act(() => useGame.setState({ orders: [orders], errors: [errors] }));
+  expect(work()).toBe(forecast);
+  for (const id of ['mission-card', 'mission-todo', 'mission-tree']) {
+    expect(screen.getByTestId(id).textContent).not.toContain('Start the wonder');
+  }
+  fireEvent.click(screen.getByTestId('mission-show'));
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: zurich.id });
+  client.endTurn({ 0: orders });
+  expect(client.view(0).cities.find((c) => c.id === host.id)!.detail!.producing).toEqual(item);
 });
 
 it('shows a later accepted order after a refusal in the same city', () => {
