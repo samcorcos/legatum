@@ -81,3 +81,12 @@ it('keeps unseen-city risk in the hover and click-through heading', () => {
   expect(clickThrough.host.querySelector('[data-settle-band]')?.textContent).toMatch(/^Great spot for a city \(unconfirmed\):/);
   clickThrough.unmount();
 });
+
+it('shows what a wonder adds to a city that owns it from the start, and the percentage for one it must grow to', () => {
+  const near = { ...site, wonders: [{ wonder: 'VictoriaFalls', distance: 1, value: 9 }, { wonder: 'Uluru', distance: 3, value: 3 }], founding: { wonders: [['VictoriaFalls', { food: 2, production: 0, gold: 0, science: 0 }]] } } as unknown as SettlementSite;
+  const { host, unmount } = mount(<SettlementDetails site={near} />);
+  const rows = [...host.querySelectorAll('[data-testid="settle-wonders"] li')].map((li) => li.textContent!.trim());
+  expect(rows[0]).toBe('Victoria Falls 1 tile away: +2 Food, more later (+25%)');
+  expect(rows[1]).toBe('Uluru 3 tiles away: the owning city gets +25% Gold');
+  unmount();
+});

@@ -1,5 +1,5 @@
 import type { Hex, PlayerView, SettlementSite, SiteBlocker, UnitView } from '../types';
-import { RULES, WORK_RADIUS, minCityGap, unitStatsFor } from '../data';
+import { INDIA_NETWORK_RADIUS, RULES, WORK_RADIUS, minCityGap, unitStatsFor } from '../data';
 import { RESOURCE_INFO, STRATEGIC_SITE_VALUE, isStrategic } from '../resources';
 import { WONDER_INFO } from '../wonders';
 import { empireIfMet } from '../empires';
@@ -73,14 +73,26 @@ export function siteVerdict(site: Pick<SettlementSite, 'band' | 'potential_yield
   return { head: `${site.band} spot for a city${site.border_risk ? ' (unconfirmed)' : ''}`, rest: `${joinWords(parts)}.` };
 }
 
+/** What an effect does to the new city's first turn. A city at 1 population gains and loses least, so it says more comes later. */
+const firstTurn = (amounts: string, later: string) => (amounts ? `${amounts}, more later` : `nothing yet, later ${later}`);
+
+/** India: what the cities close by and the distance to the capital do to the new city, in the engine's numbers. */
+function foundingLines(founding: SettlementSite['founding']): QualityLine[] {
+  const lines: QualityLine[] = [], { network, corruption } = founding ?? {};
+  if (network) lines.push({ id: 'network', text: `${network.count === 1 ? '1 city' : `${network.count} cities`} within ${tiles(INDIA_NETWORK_RADIUS)}: ${firstTurn(yieldPhrase(network.yields), `+${network.percent}% Food and Production`)}` });
+  if (corruption) lines.push({ id: 'corruption', text: `Corruption ${tiles(corruption.count)} from the capital: ${firstTurn(yieldPhrase(corruption.yields).replaceAll('+', '−'), `−${corruption.percent}% of all yields`)}` });
+  return lines;
+}
+
 /** The key numbers under the sentence, in plain words: what the land gives, then what is missing or risky. */
-export interface QualityLine { id: 'land' | 'resources' | 'foreign' | 'unknown' | 'risk'; text: string }
+export interface QualityLine { id: 'land' | 'resources' | 'network' | 'corruption' | 'foreign' | 'unknown' | 'risk'; text: string }
 export function qualityLines(site: SettlementSite): QualityLine[] {
   const lines: QualityLine[] = [];
   const land = yieldPhrase(site.potential_yields);
   lines.push({ id: 'land', text: land ? `Nearby land: ${land}` : 'Nearby land: no Food, Production or Gold' });
   const more = nearestFirst(site).slice(NAMED_RESOURCES);
   if (more.length) lines.push({ id: 'resources', text: `Also nearby: ${more.map((r) => `${RESOURCE_INFO[r.resource].name} ${away(r.distance)}`).join(', ')}` });
+  lines.push(...foundingLines(site.founding));
   if (site.foreign_tiles) lines.push({ id: 'foreign', text: `${tiles(site.foreign_tiles)} nearby ${site.foreign_tiles === 1 ? 'belongs' : 'belong'} to another empire and add${site.foreign_tiles === 1 ? 's' : ''} nothing` });
   if (site.unknown_tiles) lines.push({ id: 'unknown', text: `${tiles(site.unknown_tiles)} nearby ${site.unknown_tiles === 1 ? 'is' : 'are'} not explored yet, so this spot may be better than it looks` });
   if (site.border_risk) lines.push({ id: 'risk', text: 'A foreign city may stand unseen nearby, so founding here could fail until you scout it' });

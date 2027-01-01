@@ -1,0 +1,54 @@
+// Screen tour, the amounts shown before a choice (#4879): a site for a city, a natural wonder, and technologies that add a percentage.
+// Shots land in test-results/screen-tour/<size>/real-amounts/.
+import { expect, test } from '../fixtures';
+import { coreFixture } from '../../src/test/coreFixture';
+import { realAmounts } from '../../src/test/realAmountsFixture';
+import { SIZES, aim, loadFixture, parkMouse, selectThing, shot } from './helpers';
+
+test.describe.configure({ mode: 'parallel' });
+
+const setup = realAmounts();
+for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+
+  test('a site says what the network adds and what corruption takes', async ({ page }) => {
+    await loadFixture(page, coreFixture(setup.fixture), 2);
+    await selectThing(page, 'unit', setup.settler);
+    const card = page.locator('.settlement-card');
+    await aim(page, setup.near, card);
+    await expect(card.locator('[data-settle-line="network"]')).toContainText(/within 5 tiles: \+1 /);
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await shot(page, size, '01-site-in-the-network');
+    await parkMouse(page);
+    await aim(page, setup.far, card);
+    await expect(card.locator('[data-settle-line="corruption"]')).toHaveText(/^Corruption \d+ tiles from the capital: −.+, more later$/);
+    await expect(card.getByTestId('settle-wonders')).toContainText(', more later (+25%)');
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await shot(page, size, '02-site-far-away-with-a-wonder');
+  });
+
+  test('a natural wonder says which city would gain what', async ({ page }) => {
+    await loadFixture(page, coreFixture(setup.fixture), 2);
+    await page.evaluate((hex) => (window as unknown as { legatum: { getState(): { select(x: null): void; jumpTo(h: unknown): void } } }).legatum.getState().jumpTo(hex), setup.wonder);
+    const card = page.locator('.tilecard');
+    await aim(page, setup.wonder, card);
+    await expect(card.getByTestId('wonder-owner')).toHaveText(/ would get \+\d+ Food each turn\.$/);
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await shot(page, size, '03-wonder-tile');
+  });
+
+  test('a percentage technology says what it adds with today’s cities', async ({ page }) => {
+    await loadFixture(page, coreFixture(setup.fixture), 2);
+    await page.locator('.topbar .research-chip').click();
+    for (const [tech, text, name] of [['ScientificMethod', 'Science', '04-scientific-method'], ['RecursiveAi', 'Production', '05-recursive-ai']] as const) {
+      const node = page.locator(`dialog.tech-modal[open] .tree-node[data-tech="${tech}"]`);
+      await node.scrollIntoViewIfNeeded();
+      await node.click();
+      const today = page.locator(`.tree-inspector[data-tech="${tech}"]`).getByTestId('effect-today');
+      await expect(today).toHaveText(new RegExp(`^\\+\\d+ ${text} a turn with today’s cities$`));
+      await expect(today).toBeInViewport({ ratio: 1 });
+      await page.mouse.move(2, 2);
+      await shot(page, size, name);
+    }
+  });
+});

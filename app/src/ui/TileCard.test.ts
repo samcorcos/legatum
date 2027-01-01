@@ -135,6 +135,17 @@ it('shows a painted natural wonder, its bonus in plain words and the open discov
   await act(async () => root.unmount());
 });
 
+it('names the city that would gain most from an unclaimed wonder, in the engine’s amount', async () => {
+  const science = (n: number) => ({ food: 0, production: 0, gold: 0, science: n });
+  const near = (id: number, name: string, n: number) => ({ id, owner: 0, name, pos: { q: 2 + id, r: 2 }, visible: true, detail: { territory: [], yields: { total: science(9), sources: [] }, buyable_tiles: [{ tile: { q: 1, r: 1 }, ring: 2, price: 50, wonder_gain: science(n) }] } }) as never;
+  const some = await wonderCard((v) => { v.cities = [near(1, 'Agra', 2), near(2, 'Delhi', 4)]; });
+  expect(some.text).toContain("Unclaimed: grow a city's borders over it to own it. Delhi would get +4 Science each turn.");
+  await act(async () => some.root.unmount());
+  const none = await wonderCard((v) => { v.cities = [near(1, 'Agra', 0)]; });
+  expect(none.text).not.toContain('would get');
+  await act(async () => none.root.unmount());
+});
+
 it('says who holds the wonder, and what it adds to your own city', async () => {
   const mine = await wonderCard((v) => {
     v.tiles[tileIndex({ q: 1, r: 1 }, v.width, v.height)].owner = 0;

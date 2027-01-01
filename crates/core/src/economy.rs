@@ -596,6 +596,19 @@ impl<'a> CorruptCity<'a> {
     }
 }
 
+/// What the unowned natural wonder on `tile` would add to `city` each turn if the city owned the
+/// tile: the city's yields with the wonder there, less its yields with the same tile without one.
+/// It copies the state, so ask only about a tile the city can take now.
+pub(crate) fn wonder_gain(state: &GameState, city: &City, tile: Hex) -> Option<Yields> {
+    state.map.get(tile)?.wonder?;
+    let mut owned = state.clone();
+    let t = owned.map.get_mut(tile)?;
+    (t.owner, t.city) = (Some(city.owner), Some(city.id));
+    let with = city_totals(&owned, city);
+    owned.map.get_mut(tile)?.wonder = None;
+    Some(with - city_totals(&owned, city))
+}
+
 /// `city_yields_squatted`, or with `full` false only what decisions read: totals, worked
 /// tiles and focus, without the labelled sources and the focus reason (`ViewDetail`).
 pub(crate) fn city_yields_mode_with_wonders(

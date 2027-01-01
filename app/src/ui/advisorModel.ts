@@ -21,7 +21,7 @@ import { pendingDecisions } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
-import { techCardUnlocks } from './techCardUnlocks';
+import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
@@ -136,7 +136,10 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   if (tech === view.research.ocean_tech) return `With Sailing and ${label}, cross the Ocean to the east. Found a city there and it manages its own Production.`;
   if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
   // Explain technologies that have no buildings or units to unlock.
-  if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
+  if (tech === 'ScientificMethod') {
+    const today = todayText(view.research, tech, factionOf(view));
+    return `${label} adds 10% Science in cities with a University${today ? `: ${today.replace('Nothing', 'nothing')}` : ''}.`;
+  }
   if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
   const unlock = unlocks.find((u) => u.kind !== 'Effect');
   if (!unlock) return RESEARCH_FALLBACK;

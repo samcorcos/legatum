@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FACTIONS, TECHS, UNIT_NAME, itemName, techHasBenefit, treeTechs, unitStatsFor } from '../data';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { eraResource } from '../resources';
-import type { Faction, ResearchView, TechUnlock, UnitKind } from '../types';
+import type { Faction, ResearchView, TechId, TechUnlock, UnitKind } from '../types';
 import { benefitLine, techCardLine, techCardUnlocks } from './techCardUnlocks';
 import { parseUpgradeEffect, unlockHover } from './unlockCardModel';
 import RULES from '../rules.generated.json';
@@ -216,5 +216,22 @@ describe('research card wording', () => {
     expect(techCardLine(entry('Mines upgrade: Deep Mine (+1 Production)'))).toBe('Mines +1 Production');
     expect(techCardLine(entry('Can build Fishing Boats (+1 Food)'))).toBe('Fishing Boats +1 Food');
     expect(benefitLine(entry('Library', 'Building'))).toBe('Library');
+  });
+});
+
+describe('a percentage in today’s amounts', () => {
+  const y = (production: number, science: number) => ({ food: 0, production, gold: 0, science });
+  const research = (tech: TechId, changes: ReturnType<typeof y>[], known: TechId[] = []) =>
+    ({ known, unlocks: [], catalog: [{ tech, income_change: changes.map((yields, i) => ({ label: `City ${i}`, yields })) }] }) as unknown as ResearchView;
+  const today = (tech: TechId, faction: Faction, r: ResearchView) => techCardUnlocks(r, tech, faction, true).map((u) => u.today).filter((t) => t !== undefined);
+
+  it('adds up what every city would gain, on the row that names the percentage only', () => {
+    expect(today('ScientificMethod', 'Athens', research('ScientificMethod', [y(0, 2), y(0, 4)]))).toEqual(['+6 Science a turn with today’s cities']);
+    expect(today('RecursiveAi', 'Athens', research('RecursiveAi', [y(3, 0), y(5, 0)]))).toEqual(['+8 Production a turn with today’s cities']);
+    expect(today('RecursiveAi', 'Egypt', research('RecursiveAi', [y(3, 0)]))).toEqual(['+3 build progress a turn with today’s cities']);
+  });
+  it('says when it adds nothing yet, and says nothing once it is known', () => {
+    expect(today('ScientificMethod', 'Athens', research('ScientificMethod', []))).toEqual(['Nothing yet with today’s cities']);
+    expect(today('ScientificMethod', 'Athens', research('ScientificMethod', [], ['ScientificMethod']))).toEqual([null]);
   });
 });

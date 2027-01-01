@@ -767,6 +767,30 @@ pub struct SiteWonder {
     pub value: i32,
 }
 
+/// What cities close by, or corruption, change in a city founded here, in its yields on its first turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundingChange {
+    /// Cities that link to this one (the network), or tiles from the capital (corruption).
+    pub count: i32,
+    /// `count` as a percentage of the city's yields, which keeps growing with the city.
+    pub percent: i32,
+    /// Yields gained (the network) or lost (corruption); zero while the city is too small.
+    pub yields: Yields,
+}
+
+/// What a city founded here would gain or lose on its first turn, from what the viewer knows today.
+/// The client works it out for one site at a time (`legatum_client::founding`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteFounding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<FoundingChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corruption: Option<FoundingChange>,
+    /// Natural wonders the city would own from its first turn, with what each adds.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wonders: Vec<(Wonder, Yields)>,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SettlementSite {
     pub pos: Hex,
@@ -798,6 +822,9 @@ pub struct SettlementSite {
     pub travel_turns: Option<i32>,
     pub threats: u32,
     pub rank: Option<u8>,
+    /// Set by the client for the one site a player points at; None when a tile it needs is unexplored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub founding: Option<SiteFounding>,
 }
 
 /// Work-radius potential, also used when the AI decides whether to build another settler.
@@ -1734,6 +1761,7 @@ fn analyze_sites_with_travel(
                 travel_turns: turns,
                 threats: threats[i],
                 rank: None,
+                founding: None,
             })
         })
         .collect()

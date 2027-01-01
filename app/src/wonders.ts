@@ -87,6 +87,15 @@ export function holdingCity(view: Pick<PlayerView, 'cities'>, hex: Hex): CityVie
   return view.cities.find((c) => c.detail?.territory.some((h) => hexEq(h, hex))) ?? null;
 }
 
+/** The viewer's city that can take this unowned wonder tile now and would gain most from it, with the engine's amount. */
+export function wonderOffer(view: Pick<PlayerView, 'cities'>, hex: Hex): { city: CityView; gain: Yields } | null {
+  const sum = (y: Yields) => y.food + y.production + y.gold + y.science;
+  return view.cities.flatMap((city) => {
+    const gain = city.detail?.buyable_tiles?.find((b) => hexEq(b.tile, hex))?.wonder_gain;
+    return gain && sum(gain) > 0 ? [{ city, gain }] : [];
+  }).sort((a, b) => sum(b.gain) - sum(a.gain))[0] ?? null;
+}
+
 /** The wonder art's alpha: strong in the default view, quieter under every lens (the lens reads first), and a little quieter with the Yields overlay on so its icons read over the painting. */
 export function wonderArtAlpha(visible: boolean, lens: string | undefined, yieldsOn = false): number {
   const base = visible ? 0.95 : 0.68;

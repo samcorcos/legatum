@@ -1,4 +1,4 @@
-import type { SettlementSite } from '../types';
+import type { SettlementSite, Wonder } from '../types';
 import { WONDER_INFO, WONDER_PERCENT, wonderYieldWord } from '../wonders';
 import { useState } from 'react';
 import type { Yields } from '../types';
@@ -8,14 +8,17 @@ import { scrollToTopWithin } from '../diplomacyTerms';
 import { COLONIA_SITE_LEAD } from '../goalCities';
 import { counted } from '../plural';
 import { usePlacedCard, type CardAnchor } from '../ui/usePlacedCard';
-import { bandRange, bandTitle, qualityLines, qualityParts, settleSummary, siteVerdict, SETTLE_BANDS } from './settleAdvice';
+import { bandRange, bandTitle, qualityLines, qualityParts, settleSummary, siteVerdict, yieldPhrase, SETTLE_BANDS } from './settleAdvice';
 
-/** Unclaimed natural wonders a city here could own: each with its bonus, as a block of its own under the quality lines. */
+/** Unclaimed natural wonders a city here could own, as a block of its own under the quality lines: what each adds to a city that owns it from its first turn, else its bonus. */
 function NearbyWonders({ site }: { site: SettlementSite }) {
   const near = site.wonders;
   if (!near.length) return null;
+  const gain = (wonder: Wonder) => { const found = site.founding?.wonders?.find(([w]) => w === wonder); return found ? yieldPhrase(found[1]) : ''; };
   return <ul className="settlement-wonders" data-testid="settle-wonders">{near.map((n, i) => (
-    <li key={i}><b>{WONDER_INFO[n.wonder].name}</b> {n.distance === 0 ? 'on the site' : `${counted(n.distance, 'tile')} away`}: the city that owns it gets <b>+{WONDER_PERCENT}% {wonderYieldWord(n.wonder)}</b> <YieldIcon k={WONDER_INFO[n.wonder].yield} size={13} /></li>
+    <li key={i}><b>{WONDER_INFO[n.wonder].name}</b> {n.distance === 0 ? 'on the site' : `${counted(n.distance, 'tile')} away`}: {gain(n.wonder)
+      ? <><b><Amounts text={gain(n.wonder)} /></b>, more later (+{WONDER_PERCENT}%)</>
+      : <>the owning city gets <b>+{WONDER_PERCENT}% {wonderYieldWord(n.wonder)}</b> <YieldIcon k={WONDER_INFO[n.wonder].yield} size={13} /></>}</li>
   ))}</ul>;
 }
 

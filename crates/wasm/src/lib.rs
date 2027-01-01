@@ -1509,7 +1509,14 @@ fn settlement_site_for_view(
         .iter()
         .find(|u| u.id == UnitId(unit))
         .and_then(|u| {
-            legatum_core::settlement::settlement_site(view, u, &reserved, Hex::new(q, r))
+            let site =
+                legatum_core::settlement::settlement_site(view, u, &reserved, Hex::new(q, r))?;
+            #[cfg(feature = "browser")]
+            let site = legatum_core::settlement::SettlementSite {
+                founding: legatum_client::founding::site_founding(view, u.kind, site.pos),
+                ..site
+            };
+            Some(site)
         });
     to_json(&site)
 }

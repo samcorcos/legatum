@@ -705,6 +705,8 @@ export interface BuyableTile {
   tile: Hex;
   ring: number;
   price: number;
+  /** What the natural wonder on it would add to this city each turn, as the city is today. */
+  wonder_gain?: Yields;
 }
 
 interface ClaimPreview {
@@ -859,6 +861,7 @@ export interface TechOption {
   foundation_era?: number | null;
   /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
   missing_foundations?: TechId[];
+  /** What each city would gain now from a technology that changes yields by itself, after every other rule. */
   income_change?: YieldSource[];
   /** How many other living empires know it. Public, wherever they are: not the discount (`cheaper_from`). */
   known_by: number;
@@ -2221,4 +2224,10 @@ export interface SettlementSite extends SettlementScore {
   /** Known resources and unowned wonders within the work radius that make up the quality. */
   resources: { resource: Resource; distance: number }[];
   wonders: { wonder: Wonder; distance: number; value: number }[];
+  /** What the new city would gain and lose on its first turn. Absent when a tile that decides it is unexplored. */
+  founding?: SiteFounding;
 }
+
+/** `count`: linked cities (the network) or tiles from the capital (corruption). `yields`: gained or lost, never signed. */
+export interface FoundingChange { count: number; percent: number; yields: Yields }
+export interface SiteFounding { network?: FoundingChange; corruption?: FoundingChange; wonders?: [Wonder, Yields][] }
