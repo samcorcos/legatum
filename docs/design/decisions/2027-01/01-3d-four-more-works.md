@@ -6,7 +6,7 @@ They replace the size in the [31 December decision](../2026-12/31-3d-works-share
 At normal zoom the mill has pale log ends and a moving wheel, the well a tall derrick, the
 saltpetre works open timber vats and the quartz mine pale six-sided crystals. On sand the
 well stains its yard and sand shows through the quartz spoil. Neighbours turn a little
-to either side where there is room. For a Tank the well and the quartz mine use the same
+to either side where there is room. Beside a unit wider than a Horseman, all four works use the same
 compact arrangement as between roads. The drill and conveyor keep moving.
 
 ## References

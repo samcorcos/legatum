@@ -41,7 +41,7 @@ pub fn fires(model: &str, pillaged: bool, ground: u16) -> u16 {
 /// What multiplies its paint there, 128 for no change: a mine or a quarry is cut into the sandstone of a desert.
 pub fn stone(model: &str, ground: u16) -> [u8; 3] {
     match ground {
-        DESERT if matches!(floor(model), 2. | 3.) => [152, 132, 99],
+        DESERT if matches!(floor(model), 2. | 3.) && !workshop(model) => [152, 132, 99],
         _ => [128; 3],
     }
 }
@@ -116,16 +116,16 @@ pub fn faces_player(model: &str) -> bool {
     floor(model) >= 2.
 }
 
-/// The side tank, pump and exposed vein would stand on the ring of a heavy vehicle.
-/// Use the same narrow arrangement as between two roads, at the same scale.
-pub fn beside_tank(model: &'static str) -> &'static str {
-    match model {
-        "oil-well" | "deep-oil-well" | "quartz-mine" | "deep-quartz-mine" => close(model).unwrap(),
-        _ => model,
+/// Keep the sides of a gun or tank ring clear. Use the same layout as between roads.
+pub fn beside_wide_unit(model: &'static str) -> &'static str {
+    if workshop(model) {
+        close(model).unwrap_or(model)
+    } else {
+        model
     }
 }
 
-fn workshop(model: &str) -> bool {
+pub(super) fn workshop(model: &str) -> bool {
     floor(model) == 4.
         || matches!(
             model.trim_end_matches("-close"),
@@ -410,8 +410,6 @@ impl Feet {
             // Even a nearly symmetric saw shed should face a different way from its neighbour.
             let turns = if workshop(model) {
                 let by = if colour == 1 { SWING } else { -SWING };
-                // Keep the mill wheel behind a wide ring as it turns towards the viewer.
-                let by = if model == "lumber-mill" { by * 0.4 } else { by };
                 [by, by * 0.5]
             } else {
                 [SWING, -SWING]
@@ -774,7 +772,7 @@ mod tests {
                     (turn, mirrored(model, tile as u32, colour, placed.1))
                 });
                 if workshop(model) {
-                    assert!(stood[1].0 > 0 && stood[2].0 < 0, "{model} {stood:?}");
+                    assert!(stood[1].0 >= 130 && stood[2].0 <= -130, "{model} {stood:?}");
                 }
                 let apart = stood[0] != stood[1] && stood[1] != stood[2] && stood[2] != stood[0];
                 assert!(apart, "{model} {stood:?}");
@@ -829,16 +827,25 @@ mod tests {
     }
 
     #[test]
-    fn a_tank_keeps_the_rig_and_crystals_in_a_narrow_strip_at_the_back() {
+    fn wide_units_leave_the_work_in_a_narrow_strip_at_the_back() {
+        for name in ["mine", "deep-mine", "quarry", "deep-quarry"] {
+            assert_eq!(beside_wide_unit(name), name);
+        }
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         for name in [
+            "lumber-mill",
+            "saltpetre-works",
+            "deep-saltpetre-works",
             "oil-well",
             "deep-oil-well",
             "quartz-mine",
             "deep-quartz-mine",
         ] {
-            let model = beside_tank(name);
+            let model = beside_wide_unit(name);
             assert_eq!(Some(model), close(name));
+            assert_eq!(beside_wide_unit(model), model);
+            assert_eq!(stone(name, DESERT), [128; 3]);
+            assert_eq!(stone(model, DESERT), [128; 3]);
             let level = pack.models[model].levels[0].corners.clone();
             for c in &pack.corners[level.start as usize..level.end as usize] {
                 let [x, y, _] = c.position;

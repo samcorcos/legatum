@@ -3378,7 +3378,7 @@ impl Board {
             visible
         };
         let mut room = Vec::new();
-        let mut tanks = BTreeSet::new();
+        let mut wide_units = BTreeSet::new();
         let mut shown = Vec::new();
         for (p, ((name, piece), [x, y], gear_at)) in self.poses.iter().zip(pieces) {
             let unit = &self.units[p.unit];
@@ -3592,8 +3592,9 @@ impl Board {
                 );
                 let much = rings::shown(p.clip, p.share, p.fade);
                 if visible && much * small > 0. {
-                    if base >= 20. {
-                        tanks.insert(p.home);
+                    if base > 15.624 {
+                        // Wider than a Horseman.
+                        wide_units.insert(p.home);
                     }
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
@@ -3982,11 +3983,11 @@ impl Board {
                     },
                     false => (*work, model, z),
                 };
-                let model = if tanks.contains(&tile) {
+                let model = if wide_units.contains(&tile) {
                     loaded
                         .pack
                         .models
-                        .get(works::beside_tank(work.model))
+                        .get(works::beside_wide_unit(work.model))
                         .unwrap_or(model)
                 } else {
                     model
@@ -4233,14 +4234,24 @@ impl Board {
                     else {
                         continue;
                     };
-                    // A shrub in front can hide the ring even when its stem stands outside it.
-                    // Allow for the crown and the ground it hides at the normal camera angle.
-                    let pad = if wild.kind == growth::Kind::Shrub {
-                        2. + wild.scale * (model.radius + scatter::NORMAL * model.high)
-                    } else {
-                        2.
-                    };
-                    if size <= 0. || covered_by_stand(near_room, [x, y], pad) {
+                    if size <= 0. || covered_by_stand(near_room, [x, y], 2.) {
+                        continue;
+                    }
+                    // A change of workshop can expose shrubs in front of the ring.
+                    if !near_room.is_empty()
+                        && wild.kind == growth::Kind::Shrub
+                        && self
+                            .works
+                            .get(&wild.tile)
+                            .is_some_and(|w| works::workshop(w.model))
+                        && shrub_over_ring(
+                            near_room,
+                            [x, y, *z],
+                            view.camera(),
+                            model.radius * wild.scale * size,
+                            model.high * wild.scale * size,
+                        )
+                    {
                         continue;
                     }
                     let seen = Stand::new([x, y, *z], wild.turn, live(wild.tile));
@@ -4393,6 +4404,18 @@ fn reshaped(land: &mut land::Land) -> Vec<land::Rect> {
         .into_iter()
         .map(hex)
         .collect()
+}
+
+/// Project the shrub crown onto the ground along the camera ray.
+fn shrub_over_ring(
+    room: &[scatter::Stand],
+    [x, y, z]: [f32; 3],
+    [cx, cy, cz]: [f32; 3],
+    radius: f32,
+    high: f32,
+) -> bool {
+    let k = high / (cz - z - high).max(1.);
+    covered_by_stand(room, [x + (x - cx) * k, y + (y - cy) * k], radius + 1.)
 }
 
 /// Whether a unit stand covers `[x, y]` within `s.base + pad`, using an exact bounding-box reject before `hypot`.
@@ -7231,6 +7254,19 @@ mod tests {
         assert_eq!(first.len(), 30);
         assert_ne!(first, fresh, "the rivers turn nothing here");
         assert_eq!(send(&mut board, 1, false), fresh);
+    }
+
+    #[test]
+    fn only_a_shrub_in_front_reaches_over_the_ring() {
+        let room = [scatter::Stand {
+            at: [0., 0.],
+            base: 15.624,
+            high: 33.,
+        }];
+        let hides = |y| shrub_over_ring(&room, [0., y, 0.], [0., 500., 600.], 2.5, 3.);
+        assert!(hides(20.));
+        assert!(!hides(-20.));
+        assert!(!hides(24.));
     }
 
     #[test]
