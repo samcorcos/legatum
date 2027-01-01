@@ -322,6 +322,8 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await build.scrollIntoViewIfNeeded();
     await build.click();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null)).toBe(building);
+    // The instruction wraps beside the buttons: "Click the ringed tile." was cut to "Click the ring".
+    expect(await card.locator('.advisor-step').evaluate((el) => el.scrollWidth - el.clientWidth), 'the whole step shows').toBeLessThanOrEqual(1);
     await picture(page, 'wonder-2-tile');
   });
 });
