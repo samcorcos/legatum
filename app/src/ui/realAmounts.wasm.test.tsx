@@ -125,7 +125,7 @@ describe('an amount shown before a choice is what the played turn adds', () => {
     const split = minus(yields(next), yields(bare));
     expect(gain).toEqual({ ...ZERO, food: 4 });
     expect(split).toEqual({ ...ZERO, food: 1, production: 3 });
-    expect(textOf(<TileCard view={view} hex={tile} />, '[data-testid="wonder-offer"]')).toBe(`${city.name} would get +${gain.food} Food from it each turn. Surplus Food builds.`);
+    expect(textOf(<TileCard view={view} hex={tile} />, '[data-testid="wonder-owner"]')).toBe(`Grow a city's borders over this unclaimed tile: ${city.name} would get +${gain.food} Food from it each turn. Surplus Food builds.`);
   });
 
   it('two Settlers founding this turn: the network keeps its percentage, and a Settler that only moves changes nothing', () => {
@@ -186,6 +186,6 @@ describe('an amount shown before a choice is what the played turn adds', () => {
     expect(cityAt(next, pos).population).toBe(city.population);
     const gain = effect(next, pos, noWonder);
     expect(gain).toEqual({ ...ZERO, production: gain.production });
-    expect(textOf(<TileCard view={view} hex={tile} />, '[data-testid="wonder-offer"]')).toBe(`${city.name} would get +${gain.production} Production from it each turn.`);
+    expect(textOf(<TileCard view={view} hex={tile} />, '[data-testid="wonder-owner"]')).toBe(`Grow a city's borders over this unclaimed tile: ${city.name} would get +${gain.production} Production from it each turn.`);
   });
 });

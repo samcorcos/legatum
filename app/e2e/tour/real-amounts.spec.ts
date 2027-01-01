@@ -1,11 +1,18 @@
 // Screen tour, the amounts shown before a choice (#4879): a site for a city, a natural wonder, and technologies that add a percentage.
 // Shots land in test-results/screen-tour/<size>/real-amounts/.
+import type { Locator } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { crowdedSite, realAmounts } from '../../src/test/realAmountsFixture';
 import { SIZES, aim, loadFixture, parkMouse, selectThing, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
+
+/** The card covers no part of `other`. */
+async function keepsOff(card: Locator, other: Locator) {
+  const [a, b] = [(await card.boundingBox())!, (await other.boundingBox())!];
+  expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height, JSON.stringify([a, b])).toBe(false);
+}
 
 const setup = realAmounts(), crowded = crowdedSite();
 for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
@@ -47,8 +54,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     // The Settler may found a city where it stands: the card keeps off that button.
     const button = page.locator('.unit-panel').getByRole('button', { name: /^Found City/ });
     await expect(button).toBeEnabled();
-    const [a, b] = [(await card.boundingBox())!, (await button.boundingBox())!];
-    expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height, JSON.stringify([a, b])).toBe(false);
+    await keepsOff(card, button);
     await shot(page, size, '06-site-with-every-line');
   });
 
@@ -57,8 +63,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate((hex) => (window as unknown as { legatum: { getState(): { select(x: null): void; jumpTo(h: unknown): void } } }).legatum.getState().jumpTo(hex), setup.wonder);
     const card = page.locator('.tilecard');
     await aim(page, setup.wonder, card);
-    await expect(card.getByTestId('wonder-offer')).toHaveText(/ would get \+\d+ Food from it each turn\.$/);
+    await expect(card.getByTestId('wonder-owner')).toHaveText(/ would get \+\d+ Food from it each turn\.$/);
     await expect(card).toBeInViewport({ ratio: 1 });
+    await keepsOff(card, page.locator('.unit-panel'));
     await shot(page, size, '03-wonder-tile');
   });
 

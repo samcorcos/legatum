@@ -384,11 +384,11 @@ function WonderLead({ view, hex, t, watching }: { view: PlayerView; hex: Hex; wa
       <ul className="tilecard-benefits">
         <li data-testid="wonder-bonus">{wonderBonusParts(wonder).lead}<b>{wonderBonusParts(wonder).amount}</b><YieldIcon k={info.yield} />.</li>
         <li data-testid="wonder-owner" className={t.owner === null ? undefined : 'good'}>
-          {t.owner === null ? watching ? 'Unclaimed.' : <>Unclaimed: grow a city's borders over it to own it.{useless && ` ${useless}.`}</>
+          {t.owner === null ? watching ? 'Unclaimed.' : offer && !useless ? <>Grow a city's borders over this unclaimed tile: {offer.city.name} would get <b><Amounts text={wonderGainText(wonder, offer.gain)} /></b> from it each turn{wonderGainNote(offer.gain, faction) || '.'}</>
+            : <>Unclaimed: grow a city's borders over it to own it.{useless && ` ${useless}.`}</>
             : holder ? <>{watching && owner ? `Held by ${empireOfPlayer(view, owner.id)} (${holder.name})` : `Held by your city ${holder.name}`}{useless ? `. ${useless}` : mine?.amount ? <>, where that bonus is <b>{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> a turn</> : ''}.</>
             : <>Held by {owner ? empireIfMet(view, owner.id) : 'another empire'}.</>}
         </li>
-        {offer && !useless && <li data-testid="wonder-offer">{offer.city.name} would get <b><Amounts text={wonderGainText(wonder, offer.gain)} /></b> from it each turn{wonderGainNote(offer.gain, faction) || '.'}</li>}
         <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found, isNoGoldPlayer(view), watching)}</li>
       </ul>
     </div>

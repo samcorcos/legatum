@@ -166,7 +166,7 @@ for (const size of SIZES) {
     const card = page.locator('.tilecard');
     await expect(card).toBeVisible();
     await expect(card.getByTestId('wonder-bonus')).toContainText(/The city that owns this tile gets \+25% (Science|Production|Food|Gold)\./);
-    await expect(card.getByTestId('wonder-owner')).toContainText(/Unclaimed|Held by/);
+    await expect(card.getByTestId('wonder-owner')).toContainText(/unclaimed|Held by/i);
     await expect(card.getByTestId('wonder-discovery')).toContainText(/Earn \d+ (Science|Gold) if your unit or city sees it first\.|Discovery reward already paid\./);
     const r = (await card.boundingBox())!;
     expect(r.x).toBeGreaterThanOrEqual(0); expect(r.y).toBeGreaterThanOrEqual(0);
