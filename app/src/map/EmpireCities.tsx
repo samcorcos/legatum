@@ -45,10 +45,10 @@ export function EmpireCities({ view }: { view: PlayerView }) {
     <p className="ec-count"><span>{cities(rows.length)}</span>{fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Fewer columns' : 'All columns'}</button>}</p>
     <table className={`ec-table${wide && fits ? ' all' : ''}`} aria-label="Your cities">
       <thead><tr>{keys.map((key) => {
-        const c = COLUMNS.find((x) => x.key === key)!, active = by.key === key;
+        const c = COLUMNS.find((x) => x.key === key)!, people = key === 'population', active = by.key === key;
         return <th key={key} scope="col" className={`ec-${key}`} aria-sort={active ? (by.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-          <button type="button" title={c.hint} aria-label={c.label} data-sort={key} onClick={() => sortBy(key)}>
-            {c.yield ? <YieldIcon k={c.yield} size={15} /> : key === 'population' ? 'People' : c.label}
+          <button type="button" title={people ? `People. ${c.hint}` : c.hint} aria-label={people ? 'People' : c.label} data-sort={key} onClick={() => sortBy(key)}>
+            {c.yield ? <YieldIcon k={c.yield} size={15} /> : people ? <Icon name="title-most-populous" size={14} /> : c.label}
             {active && <Icon name={by.dir === 'asc' ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} />}
           </button>
         </th>;

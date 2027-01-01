@@ -57,11 +57,11 @@
 .ec-table tbody .ec-build { font-size: 12px; }
 .ec-build > .tip-trigger > :first-child, .ec-name > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ec-build > .tip-trigger > :first-child { min-width: 0; }
-.ec-build b { display: inline-flex; align-items: center; gap: 4px; }
+.ec-build b { word-spacing: .16em; display: inline-flex; align-items: center; gap: 4px; }
 .ec-build small { flex: none; min-width: 16px; text-align: right; }
 .ec-table thead :is(.ec-build, .ec-name) { text-align: left; }
 .ec-name > button { max-width: 100%; }
-.ec-table thead .ec-population { width: 42px; }
+.ec-table thead .ec-population { width: 30px; }
 .ec-table thead :is(.ec-food, .ec-production, .ec-gold, .ec-science) { width: 32px; }
 .ec-table thead .ec-production { width: 37px; }
 .ec-table thead .ec-defence { width: 58px; }
