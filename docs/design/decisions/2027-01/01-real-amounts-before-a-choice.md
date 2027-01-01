@@ -7,7 +7,7 @@
 - **What players see now:**
   1. India, choosing a city site: what corruption would take, and what cities within 5 tiles would add, on the city's first
      turn. "Corruption 13 tiles from the capital: −11 Food, −6 Production, −1 Gold or more."
-  2. A natural wonder the new city would own at once: "Victoria Falls 1 tile away: +25% Food (+1 Food or more)".
+  2. A natural wonder the new city would own at once: "Victoria Falls 1 tile away: +25% Food, +1 Food or more".
   3. A natural wonder one of your cities could buy or grow over: "Agra would get +4 Food each turn."
   4. Scientific Method and Recursive AI: "+6 Science a turn with today's cities". The advisor says it for Scientific Method too.
 - **Where the numbers come from:** the engine's city yields, worked out with and without the effect, from what the player can

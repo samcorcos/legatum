@@ -86,7 +86,7 @@ it('shows what a wonder adds to a city that owns it from the start, and the perc
   const near = { ...site, wonders: [{ wonder: 'VictoriaFalls', distance: 1, value: 9 }, { wonder: 'Uluru', distance: 3, value: 3 }], founding: { wonders: [['VictoriaFalls', { food: 2, production: 0, gold: 0, science: 0 }]] } } as unknown as SettlementSite;
   const { host, unmount } = mount(<SettlementDetails site={near} />);
   const rows = [...host.querySelectorAll('[data-testid="settle-wonders"] li')].map((li) => li.textContent!.trim());
-  expect(rows[0]).toBe('Victoria Falls 1 tile away: +25% Food (+2 Food or more)');
+  expect(rows[0]).toBe('Victoria Falls 1 tile away: +25% Food, +2 Food or more');
   expect(rows[1]).toBe('Uluru 3 tiles away: the owning city gets +25% Gold');
   unmount();
 });
