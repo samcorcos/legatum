@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { auditLayout, type LayoutIssue } from './layoutAudit';
+import { auditLayout, blocking } from './layoutAudit';
 import { FACTIONS, FACTION_INFO } from '../src/data';
 import { coreFixture } from '../src/test/coreFixture';
 import { citiesFixture } from '../src/test/citiesFixture';
@@ -30,10 +30,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);
   });
 }
-
-/** Problems that mean something can't be seen or reached. */
-const BLOCKING: LayoutIssue['kind'][] = ['offscreen', 'clipped', 'h-overflow', 'text-clipped'];
-const blocking = (issues: LayoutIssue[]) => issues.filter((i) => BLOCKING.includes(i.kind));
 
 async function openTitle(page: Page) {
   await page.goto('/?client=wasm');

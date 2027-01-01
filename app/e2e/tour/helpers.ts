@@ -7,7 +7,7 @@ import type { useGame } from '../../src/store';
 import type { Hex } from '../../src/types';
 import { test, expect } from '../fixtures';
 import { seedGame } from '../autosave';
-import { auditLayout, auditOverlaySlots, visibleTextBlocks, type LayoutIssue } from '../layoutAudit';
+import { auditLayout, auditOverlaySlots, blocking, expectAllInView, visibleTextBlocks, type LayoutIssue } from '../layoutAudit';
 import { auditBlocks } from '../../src/test/textArtifacts';
 import { coreFixture } from '../../src/test/coreFixture';
 import { hallFixture, type HallMode } from '../../src/test/hallFixture';
@@ -36,8 +36,11 @@ export async function expectReasonsFit(page: Page) {
 // LEGATUM_TOUR_OUT moves the shots (the release check runs Chromium and WebKit side by side and each wipes its own output directory).
 const outRoot = process.env.LEGATUM_TOUR_OUT ? `${process.env.LEGATUM_TOUR_OUT.replace(/\/$/, '')}/` : fileURLToPath(new URL('../../test-results/screen-tour/', import.meta.url));
 
-/** Save one numbered screen, plus its layout-audit findings (recorded, never asserted). Its visible text is asserted artifact-free. */
-export async function shot(page: Page, size: Size, name: string) {
+/**
+ * Save one numbered screen, plus its layout-audit findings. Nothing on it may be covered or cut off, and its visible text is artifact-free.
+ * `known` matches the findings of a fault that has an open ticket: name the ticket beside it, and delete it with the fix.
+ */
+export async function shot(page: Page, size: Size, name: string, known?: RegExp) {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   // Let entrance transitions and camera glides finish; screenshots also freeze CSS animations.
   await page.waitForTimeout(400);
@@ -54,6 +57,7 @@ export async function shot(page: Page, size: Size, name: string) {
   }
   const file = `${dir}${name}.audit.json`;
   await writeFile(file, JSON.stringify(issues, null, 2));
+  if (blocking(issues).length) await expectAllInView(page, `${size.name}/${name}`, (i) => known?.test(`${i.where} ${i.detail}`) ?? false);
   // The artifact guard (legatum-ui: build UI text from structured data): no screen prints a stray join like ",." or "undefined".
   const artifacts = auditBlocks(`${size.name}/${name}`, await visibleTextBlocks(page));
   expect.soft(artifacts, artifacts.join('\n')).toEqual([]);

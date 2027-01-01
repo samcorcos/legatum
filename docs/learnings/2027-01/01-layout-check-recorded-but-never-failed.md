@@ -1,0 +1,9 @@
+## 2027-01-01: The layout check recorded covered screens and never failed on them
+
+- **Why covered and cut-off parts kept reaching players (#5258).** Two reasons explain most of the fixes merged since 18 December. The screen tours wrote what `auditLayout` found to a file beside each picture, and nothing read those files. And the check compared only buttons with buttons, so a notice, a legend or the advisor lying over a button or over words was not a finding. Red nightly runs explain only three of them.
+- **Evidence.** One nightly run had recorded the advisor over the minimap's buttons in 13 screens before #4821 fixed it, among 11,571 recorded overlaps.
+- **What changed.** `auditLayout` has a new kind, `covered`: it asks the browser what is on top at 15 points of every control and text. The tours' `shot()` now fails on anything covered, cut off or outside the window that is still there after the screen settles. `settle-lens.spec.ts` and `losses.spec.ts` run the same check on their narrow and hover screens.
+- **Proof on the code just before old fixes.** It finds #4821, #4943, #2551 and #2856. It does not find #3986, #4014 or #5067. By its rules it cannot find a covered hover card (#4485), a drawn ring or focus edge (#5006, #4015), a 7 px overhang (#4716) or anything drawn on the map (#4299). Of the 12 real faults fixed in the last two weeks it is shown to find two.
+- **The cost** is about 20 ms a screen, under a minute for the whole tour.
+- **Limits to keep in mind.** It sees only screens a test visits. A dialog, hover card, story card or wait card may cover the rest. Something cut by a box that scrolls counts as reachable.
+- **Using it.** In a new test call `shot()` or `expectAllInView()`. Scroll a list with `scrollTop`, not `scrollIntoView`: that also moves a whole dialog, its title out of the window.
