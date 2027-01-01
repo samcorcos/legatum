@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react';
 import type { Faction, UnitKind, UnitView } from '../types';
 import { unitIconName } from '../data';
 import { unitCardUrl } from '../unitArt';
-import { playerColor } from '../theme';
+import { onPlayer, playerColor } from '../theme';
 import { Icon, Kbd, Tip } from './index';
 
 /** The unit card's compact order button (shared by the ground-unit card and the aircraft card). */
@@ -74,7 +74,7 @@ export function UnitBadge({ unit, size = 48, faction }: { unit: Pick<UnitView, '
     <span className={`unit-badge ${unit.military ? '' : 'civ'}${art ? ' painted' : ''}${unit.kind === 'Phalangite' ? ' phalangite' : ''}`} style={{ width: size, height: size, ['--pc' as string]: playerColor(unit.owner) }}>
       {art
         ? <img src={art} alt="" width={size} height={size} draggable={false} />
-        : <Icon name={unitIconName(unit.kind as UnitKind, faction)} size={Math.round(size * 0.54)} color={civ ? 'var(--ink)' : 'var(--on-player)'} />}
+        : <Icon name={unitIconName(unit.kind as UnitKind, faction)} size={Math.round(size * 0.54)} color={civ ? 'var(--ink)' : onPlayer(unit.owner)} />}
     </span>
   );
 }

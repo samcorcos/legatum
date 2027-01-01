@@ -35,9 +35,9 @@ All altered or introduced color tokens are covered below. The opaque panel color
 | Azure `#4aa8ff` | 2.52 | 2.34 | 7.55 |
 | Jade `#3fd6a4` | 1.85 | 1.71 | 10.29 |
 | Crimson `#e5534b` | 3.70 | 3.43 | 5.14 |
-| Amber `#f2a63b` | 2.04 | 1.89 | 9.32 |
-| Violet `#a97ff0` | 3.01 | 2.79 | 6.32 |
-| Rose `#e86fb8` | 2.84 | 2.63 | 6.70 |
+| Amber `#f2a63b` (`#dc9610` since 2027-01-01) | 2.04 | 1.89 | 9.32 (7.62) |
+| Violet `#a97ff0` (`#8a3aac` since 2027-01-01, with pale ink: `onPlayer` in `theme.ts`) | 3.01 | 2.79 | 6.32 (5.3) |
+| Rose `#e86fb8` (`#fb7ecc` since 2027-01-01) | 2.84 | 2.63 | 6.70 (8.11) |
 | Lime `#b9d24a` | 1.70 | 1.57 | 11.21 |
 | Steel `#d8dde3` | 1.37 | 1.27 | 13.92 |
 

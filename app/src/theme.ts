@@ -7,19 +7,21 @@ import type { Faction, PlayerPublic } from './types';
  * colours are faint against the paper (steel 1.1:1, lime 1.4:1, jade 1.5:1, amber 1.7:1), so each
  * ink keeps its hue recognisable at 3:1 or better on --panel, and none sits within 20 degrees of
  * the gilt (#8f6f1c), which is reserved for "yours". Fills and tints keep the bright colour itself.
+ * A unit on the 3D map has only its colour to say whose it is, so every pair keeps apart as the map draws it, for
+ * colour-blind players too (`map/seatColors.test.ts`). Run that test after changing any of them.
  */
 export const FACTION_PALETTE: Record<Faction, { color: string; ink: string }> = {
   Sparta: { color: '#e5534b', ink: '#cf3d35' }, // crimson
   Athens: { color: '#4aa8ff', ink: '#1b6fb8' }, // azure
-  Byzantium: { color: '#a97ff0', ink: '#7c4fd0' }, // violet, the imperial purple
+  Byzantium: { color: '#8a3aac', ink: '#7c4fd0' }, // violet, the imperial purple
   Celts: { color: '#3fd6a4', ink: '#168a63' }, // jade
-  Mongols: { color: '#f2a63b', ink: '#c4571a' }, // amber, its ink shifted toward orange so it never reads as the gilt that means "yours"
-  India: { color: '#e86fb8', ink: '#c23f92' }, // rose
+  Mongols: { color: '#dc9610', ink: '#c4571a' }, // amber, its ink shifted toward orange so it never reads as the gilt that means "yours"
+  India: { color: '#fb7ecc', ink: '#c23f92' }, // rose
   Aztecs: { color: '#b9d24a', ink: '#6b8a1f' }, // lime
   Germany: { color: '#d8dde3', ink: '#5f6b7a' }, // steel
   Switzerland: { color: '#1fa3a8', ink: '#12858c' }, // deep teal
-  Egypt: { color: '#3aa774', ink: '#1e6549' }, // Nile green
-  Rome: { color: '#b87f67', ink: '#84462d' }, // terracotta
+  Egypt: { color: '#048d32', ink: '#1e6549' }, // Nile green, darker than the Celts' jade and well clear of Switzerland's teal
+  Rome: { color: '#b68d75', ink: '#84462d' }, // terracotta
   Russia: { color: '#5c70e6', ink: '#3043b2' }, // imperial cobalt
   Inca: { color: '#c43b78', ink: '#8f1f52' }, // Andean cochineal plum
 };
@@ -69,6 +71,12 @@ export const factionColor = (f: Faction) => FACTION_PALETTE[f].color;
 export const playerColor = (id: number | null | undefined) => {
   const f = seatColorFaction(id);
   return id === 255 ? BARBARIAN_COLOR : f ? factionColor(f) : '#888';
+};
+
+/** The ink for a number or glyph on an empire's own colour: dark, but pale on the darkest ones. */
+export const onPlayer = (id: number | null | undefined): string => {
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(playerColor(id).slice(i, i + 2), 16) / 255) ** 2.2);
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! <= 0.18 ? 'var(--panel)' : 'var(--on-player)';
 };
 
 /** The parchment-safe shade of a faction's colour (see FACTION_PALETTE). */
