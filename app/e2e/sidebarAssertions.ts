@@ -5,12 +5,13 @@ import { openRivals } from './rivalsDrawer';
 /** A visible control is whole, in the column, and receives clicks at both edges. */
 async function whole(control: Locator) {
   await expect(control).toBeVisible();
-  expect(await control.evaluate(el => {
+  // Polled: a list that has just opened still moves its neighbours for a moment.
+  await expect.poll(() => control.evaluate(el => {
     const b = el.getBoundingClientRect();
     // A disabled control lets the pointer through to its Tip wrapper (styles.css, `.tip-trigger button:disabled`), which is the hover and focus target.
     const on = (y: number) => { const hit = document.elementFromPoint(b.x + b.width / 2, y); return hit === el || (hit && (el.contains(hit) || (hit.classList.contains('tip-trigger') && hit.contains(el)))); };
     return b.left >= 0 && b.right <= innerWidth + 1 && b.top >= 0 && b.bottom <= innerHeight + 1 && on(b.top + 2) && on(b.bottom - 2);
-  }), `${await control.textContent()} is whole and unobscured`).toBe(true);
+  }), { message: `${await control.textContent()} is whole and unobscured`, timeout: 5_000 }).toBe(true);
 }
 
 export async function expectSidebarGlance(page: Page) {
