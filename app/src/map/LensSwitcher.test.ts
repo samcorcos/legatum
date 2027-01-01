@@ -167,6 +167,17 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
   } finally { act(() => root.unmount()); host.remove(); }
 });
 
+it('marks the docked bar while a selected unit can found a city, whatever the lens', () => {
+  const marked = (props: Parameters<typeof mount>[0]) => {
+    const m = mount({ docked: true, collapsed: true, ...props });
+    try { return m.host.querySelector('.map-lenses')!.hasAttribute('data-founder'); } finally { m.done(); }
+  };
+  expect(marked({ founderInHand: true, settlerId: 7 })).toBe(true);
+  expect(marked({ founderInHand: true, settlerId: 7, lens: 'settle' })).toBe(true);
+  expect(marked({ founderInHand: false, settlerId: 7, lens: 'settle' })).toBe(false);
+  expect(marked({ settlerId: null })).toBe(false);
+});
+
 it('docked mode keeps the compact single-row strip open with no popover, puts the Yields legend in tooltip, and shows Settle legend', () => {
   const media = Object.assign(new EventTarget(), { matches: false }) as MediaQueryList;
   const matchMedia = vi.spyOn(window, 'matchMedia').mockReturnValue(media);

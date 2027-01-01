@@ -72,9 +72,9 @@ it('says what each shortage is for, the worst first', () => {
   const view = game(), city = view.cities.find((c) => c.owner === view.me)!;
   const forge = { kind: 'Building', building: 'Forge' } as const;
   city.detail = { ...city.detail!, producing: null, production_queue: [forge], options: [{ ...city.detail!.options[0]!, item: forge, resource_blocker: 'Needs 18 Steel: you have 10.' }] };
-  const orders: Order[] = [{ type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Knight' } } as Order];
+  const orders: Order[] = [{ type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Scout' } } as Order];
   const errors = [{ index: 0, message: 'Needs 20 Steel: you have 10.' }];
   expect(shortFor(view, orders, errors, 'Steel')).toEqual([
-    { what: `${city.name}: buy Knight`, needs: 20, short: 10 }, { what: `${city.name}: build Forge`, needs: 18, short: 8 }]);
+    { what: `${city.name}: buy Scout`, needs: 20, short: 10 }, { what: `${city.name}: build Forge`, needs: 18, short: 8 }]);
   expect(shortFor(view, orders, errors, 'Iron')).toEqual([]);
 });

@@ -109,7 +109,7 @@ function Materials({ view, orders, errors }: Turn) {
         const m = materialRow(view, orders, errors, c.kind), lacks = shortFor(view, orders, errors, c.kind), short = Math.max(0, ...lacks.map((l) => l.short));
         return <tr key={c.kind} className={c.blocked ? 'short' : undefined} data-material={c.kind}>
           <th scope="row"><Tip rich placement="left" summary={c.summary}
-            content={<>{lacks.length > 0 && <ul className="ep-lacks">{lacks.map((l) => <li key={l.what}>{l.what}: needs {l.needs} {c.kind}, {l.short} short</li>)}</ul>}{chipDetails(c)}</>}><SupplyIcon resource={c.kind} size={16} />{c.kind}{c.blocked && (short ? <b>{short} short</b> : <Icon name="ui-alert" size={13} className="ui-mark" label={`Not enough ${c.kind}`} />)}</Tip></th>
+            content={<>{lacks.length > 0 && <ul className="ep-lacks">{lacks.map((l) => <li key={l.what}>{l.what} · needs {l.needs} {c.kind}, {l.short} short</li>)}</ul>}{chipDetails(c)}</>}><SupplyIcon resource={c.kind} size={16} />{c.kind}{c.blocked && (short ? <b>{short} short</b> : <Icon name="ui-alert" size={13} className="ui-mark" label={`Not enough ${c.kind}`} />)}</Tip></th>
           <td>{thousands(m.now)}</td><td>{tip(m.income)}</td><td>{tip(m.trades)}</td><td><b>{thousands(m.next)}</b></td><td className="ep-go" aria-hidden="true">›</td>
         </tr>;
       })}</tbody>
