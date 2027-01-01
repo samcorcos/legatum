@@ -172,6 +172,11 @@ it('a price opens the deal table filled in with it, and Propose deal queues that
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeTreaty', to: 1, kind: 'Alliance', gold: 60 }]);
   // The cell now shows the queued offer, with its own Cancel.
   expect(cellOf(1, 'Alliance').dataset.status).toBe('queued');
+  // Refused, it says so and why, and no longer looks accepted.
+  act(() => useGame.setState({ errors: [[{ index: 0, message: 'Not enough Gold.' }]] }));
+  expect(cellOf(1, 'Alliance').classList).toContain('refused');
+  expect(cellOf(1, 'Alliance').textContent).toMatch(/Can’t be sent.*Not enough Gold\.$/);
+  expect(cellOf(1, 'Alliance').textContent).not.toContain('✓');
   act(() => cellOf(1, 'Alliance').querySelector<HTMLButtonElement>('button')!.click());
   expect(useGame.getState().orders[0]).toEqual([]);
 });

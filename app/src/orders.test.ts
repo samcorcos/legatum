@@ -15,6 +15,8 @@ import {
   toggleBuyTile,
   pendingTile,
   unitsNeedingOrders,
+  acceptedOrders,
+  heldOrder,
 } from './orders';
 
 const unit = (id: number, over: Partial<UnitView> = {}): UnitView => ({
@@ -264,6 +266,14 @@ describe('errors, pruning, descriptions', () => {
     const errs = [{ index: 1, message: 'Not enough Gold' }];
     expect(errorsWhere(o, errs, (x) => x.type === 'BuyItem')).toEqual(['Not enough Gold']);
     expect(errorsWhere(o, errs, (x) => x.type === 'SleepUnit')).toEqual([]);
+  });
+
+  it('a refused order will not happen, but still holds its place', () => {
+    const o: Order[] = [{ type: 'BuyCity', city: 3 }, { type: 'SleepUnit', unit: 1 }], errs = [{ index: 0, message: 'Not enough Gold' }];
+    expect(acceptedOrders(o, errs)).toEqual([o[1]]);
+    expect(heldOrder(o, errs, (x) => x.type === 'BuyCity')).toEqual({ order: o[0], refused: 'Not enough Gold' });
+    expect(heldOrder(o, errs, (x) => x.type === 'SleepUnit')).toEqual({ order: o[1], refused: undefined });
+    expect(heldOrder(o, errs, (x) => x.type === 'BuyItem')).toBeUndefined();
   });
 
   it('describes orders in plain words', () => {

@@ -2,7 +2,7 @@
 // This Turn is part of it here, and the turn button keeps its place below (`ui/SeatBar.tsx`).
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNoGoldPlayer } from '../data';
-import { goldNextTurn, goldParts, materialRow, offersWaiting } from '../empireOverview';
+import { goldNextTurn, goldParts, materialRow, uncounted } from '../empireOverview';
 import { waitingUnits } from '../empireArmy';
 import { needyCities } from '../empireCities';
 import { goldLedger } from '../market';
@@ -30,12 +30,18 @@ import { EmpireArmy } from './EmpireArmy';
 import { EmpireCities } from './EmpireCities';
 import { Needs } from './EmpireNeeds';
 import { openSection, useEmpirePanel, type SectionName } from './empirePanelShown';
+import { DiplomacySection, TradeSection } from './EmpireSections';
 import { useDecisions } from './useDecisions';
 
-const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode }[] = [
+/** What a section's count is worked out from. */
+interface Told { view: PlayerView; orders: Order[]; decisions: ReturnType<typeof useDecisions>; alarms: ReturnType<typeof useCityAlarms>; watching: boolean }
+/** `count`: how many of the section's rows need the player. */
+const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode; count?: (told: Told) => number }[] = [
   { name: 'Overview', Body: Overview },
-  { name: 'Cities', Body: EmpireCities },
-  { name: 'Army', Body: EmpireArmy },
+  { name: 'Cities', Body: EmpireCities, count: (t) => needyCities(t.view, t.orders, t.decisions, t.alarms, t.watching) },
+  { name: 'Army', Body: EmpireArmy, count: (t) => (t.watching ? 0 : waitingUnits(t.decisions)) },
+  { name: 'Trade', Body: TradeSection },
+  { name: 'Diplomacy', Body: DiplomacySection, count: (t) => (t.watching || t.view.finished ? 0 : t.decisions.filter((d) => d.kind === 'diplomacy').length) },
 ];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
@@ -44,14 +50,16 @@ export function EmpirePanel({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
   const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS, god = useGame(isGodView);
   const observing = useGame((s) => s.observer.active), watching = useGame(isReadOnlyObserver);
-  // Nobody's cities or units are open to someone who sees the whole map, as in the top bar.
+  // Nobody's cities, units, trade or treaties are open to someone who sees the whole map, as in the top bar.
   const sections = god ? SECTIONS.filter((x) => x.name === 'Overview') : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0]!;
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
-  const needy = useMemo(() => needyCities(view, acceptedOrders(orders, errors), decisions, alarms, watching), [view, orders, errors, decisions, alarms, watching]);
-  const counts: Partial<Record<SectionName, number>> = { Cities: needy, Army: watching ? 0 : waitingUnits(decisions) };
+  const counts = useMemo(() => {
+    const told = { view, orders: acceptedOrders(orders, errors), decisions, alarms, watching };
+    return new Map(SECTIONS.map((x) => [x.name, x.count?.(told) ?? 0]));
+  }, [view, orders, errors, decisions, alarms, watching]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
-      {sections.map(({ name }) => { const n = counts[name] ?? 0; return <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{n > 0 && <b className="ep-count" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you`}>{n}</b>}</button>; })}
+      {sections.map(({ name }) => { const n = counts.get(name)!; return <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{n > 0 && <b className="ep-count" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you`}>{n}</b>}</button>; })}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
     {/* Someone who only watches has it in the turn button's place (`ui/SeatBar.tsx`). */}
@@ -96,7 +104,7 @@ function Gold({ view, orders, errors }: Turn) {
     <h3>
       <Tip content={<BreakdownTable b={ledger} title="Gold per turn" />} summary={`${parts.map(([label, n]) => `${label} ${signed(n)}`).join(' · ')}. ${every}`}>Gold <span className={ledger.total < 0 ? 'neg' : 'pos'}>{signed(ledger.total)}</span> a turn</Tip>
       <Tip className="ep-next" summary={`Gold next turn: ${thousands(next.total)}. ${every}`} content={<><BreakdownTable b={next} title="Gold next turn" />
-        {offersWaiting(orders, errors) && <div className="bd-note">Offers you make this turn are not counted until they are answered.</div>}
+        {uncounted(orders, errors) && <div className="bd-note">{uncounted(orders, errors)}</div>}
         <div className="bd-note">{FORECAST_ASSUMPTIONS}</div></>}>Next turn <b className={next.total < 0 ? 'neg' : undefined}>{next.total < 0 ? signed(next.total) : thousands(next.total)}</b></Tip>
     </h3>
     <p className="ep-parts">{parts.map(([label, n]) => <span key={label}>{label} <b className={n < 0 ? 'neg' : undefined}>{signed(n)}</b></span>)}</p>
@@ -115,7 +123,7 @@ function Materials({ view, orders, errors }: Turn) {
         return <tr key={c.kind} className={c.blocked ? 'short' : undefined} data-material={c.kind}>
           <th scope="row"><Tip rich placement="left" summary={c.summary}
             content={<>{lacks.length > 0 && <ul className="ep-lacks">{lacks.map((l, i) => <li key={`${i}-${l.what}`}>{l.what} · needs {l.needs} {c.kind}, {l.short} short</li>)}</ul>}{chipDetails(c)}</>}><SupplyIcon resource={c.kind} size={16} />{c.kind}{c.blocked && (short ? <b>{short} short</b> : <Icon name="ui-alert" size={13} className="ui-mark" label={`Not enough ${c.kind}`} />)}</Tip></th>
-          <td>{thousands(m.now)}</td><td>{tip(m.income)}</td><td>{tip(m.trades)}</td><td><b>{thousands(m.next)}</b></td><td className="ep-go" aria-hidden="true">›</td>
+          <td>{thousands(c.free)}</td><td>{tip(m.income)}</td><td>{tip(m.later)}</td><td><b>{thousands(m.next)}</b></td><td className="ep-go" aria-hidden="true">›</td>
         </tr>;
       })}</tbody>
     </table>

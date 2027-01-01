@@ -2878,7 +2878,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       {starting && <p className="map-starting" role="status">Starting the 3D map</p>}
       {previewEnabled && <MapStopped room={() => ({ w: wrapRef.current!.clientWidth, panels: panelFaces.current, plates: bannerHits.current.map((b) => b.cover) })} />}
       <MapLensBar view={view} ownSel={ownSel} lens={mapLens} desk={desk} onInspect={() => setHover(null)} />
-      <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
+      <MapCards preview={preview} view={view} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady && !underEmpire}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} pinClick={pinning && hover ? (pinAt(hover.hex) ? 'remove' : 'add') : undefined} canPing={canPing}
         placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}

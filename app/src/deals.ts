@@ -176,6 +176,18 @@ export function freeGold(view: PlayerView, orders: Order[]): number {
   return goldAfterPurchases(view, orders) - promisedGold(view, orders);
 }
 
+/** Your unanswered offers from earlier turns that promise Gold, and how much (core `concessions::uncommitted_gold`). */
+export const openGoldOffers = (view: PlayerView): { id: number; to: TeamId; gold: number }[] => (view.diplomacy?.proposals ?? []).filter((p) => p.proposer === view.me)
+  .map((p) => ({ id: p.id, to: p.to, gold: Math.max(0, p.gold ?? 0) + (peacePaidBy(view, p)?.gold ?? 0) })).filter((p) => p.gold > 0);
+/** Whether an order of yours pays for cities coming back (core `diplomacy::gold_out`). */
+const paysForCities = (view: PlayerView, o: Order) => (o.type === 'ProposeSettlement' ? !!peacePaidBy(view, o) : (peacePaidBy(view, o)?.gold ?? 0) > 0);
+
+/** The Gold a new offer can promise. The engine counts Gold in earlier offers only for a Peace that pays for cities (`forCities`) and for
+ *  an offer beside one. It takes any other offer. Gold is paid when an offer is accepted, so whichever is accepted once the Gold is gone lapses.
+ *  This turn's other offers are always left out: the engine would take those too, but nobody should promise the same Gold twice in one turn. */
+export const goldToOffer = (view: PlayerView, orders: Order[], forCities = false): number =>
+  freeGold(view, orders) - (forCities || orders.some((o) => paysForCities(view, o)) ? openGoldOffers(view).reduce((n, p) => n + p.gold, 0) : 0);
+
 /**
  * Leaving an Alliance early, or declaring War on the ally, when this turn's other `orders` leave too little Gold for its price:
  * the action blocked, with the reason. The view checks only the treasury. An order to the same team is replaced, so it takes nothing.
@@ -210,7 +222,7 @@ export type DealForecast = { tone: 'cost' | 'gain'; text: string; error?: string
 export function offerGoldForecast(view: PlayerView, gold: number, orders: Order[]): DealForecast | null {
   const g = clampDealGold(gold);
   if (g === 0) return null;
-  const have = freeGold(view, orders);
+  const have = goldToOffer(view, orders);
   if (g > 0) return {
     tone: 'cost', text: `You pay ${n(g)} Gold when they accept.`,
     ...(g > have ? { error: `You have ${n(Math.max(0, have))} Gold, so offer at most ${n(Math.max(0, have))}.` } : {}),
@@ -336,7 +348,7 @@ export function resourcesForViewer(
 /** What moves once first, then what runs each turn: "40 Gold and 20 Iron and 5 Gold a turn for 30 turns". */
 function formatTerms(lump: number, gpt: number, food: number, resources: { resource: string; amount: number }[] = []): string {
   const parts: string[] = [];
-  if (lump > 0) parts.push(`${lump} Gold`);
+  if (lump > 0) parts.push(`${n(lump)} Gold`);
   for (const r of resources) {
     if (r.amount > 0) parts.push(`${r.amount} ${r.resource}`);
   }
@@ -347,7 +359,7 @@ function formatTerms(lump: number, gpt: number, food: number, resources: { resou
 
 /**
  * An incoming offer's headline with its Gold, Gold a turn and materials: "The Mongols offer Peace and 40 Gold.",
- * "Sparta asks 10 Gold a turn for 30 turns for Peace.", or "Sparta offers 20 Iron for 5 Gold a turn for 30 turns".
+ * "Sparta offers Peace and asks for 10 Gold a turn for 30 turns", or "Sparta offers 20 Iron for 5 Gold a turn for 30 turns".
  */
 export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'food_per_turn' | 'resources' | 'kind'>): string {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0, what = treatyNoun(p.kind);
@@ -355,25 +367,29 @@ export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'go
   const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), p.food_per_turn ?? 0, res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), -(p.food_per_turn ?? 0), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
   const who = upperFirst(withThe(empire)), offer = verbFor(empire, 'offer'), ask = verbFor(empire, 'ask');
+  // "For" already counts the turns of a payment that runs.
+  const runs = (terms: string) => terms.includes(' a turn for ');
   if (p.kind === 'Trade') {
+    if (offers && asks && runs(offers)) return `${who} ${offer} ${offers} and ${ask} for ${asks}`;
     if (offers && asks) return `${who} ${offer} ${offers} for ${asks}`;
     if (offers) return `${who} ${offer} ${offers}`;
     if (asks) return `${who} ${ask} ${asks}`;
     return `${who} ${offer} ${what}`;
   }
-  if (offers && asks) return `${who} ${offer} ${what} and ${offers} for ${asks}`;
+  if (offers && asks) return `${who} ${offer} ${what} and ${offers}${runs(offers) ? `, and ${ask} for ` : ' for '}${asks}`;
   if (offers) return `${who} ${offer} ${what} and ${offers}`;
-  if (asks) return `${who} ${ask} ${asks} for ${what}`;
+  if (asks) return runs(asks) ? `${who} ${offer} ${what} and ${ask} for ${asks}` : `${who} ${ask} ${asks} for ${what}`;
   return `${who} ${offer} ${what}`;
 }
 
-/** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept."), or null without extra terms. */
+/** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept.", "You give 20 Iron for 60 Gold."), or null without extra terms. */
 export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'food_per_turn' | 'resources'>): string | null {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0;
   const res = p.resources ?? [];
   const pays = formatTerms(Math.max(0, g), Math.max(0, gpt), p.food_per_turn ?? 0, res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), -(p.food_per_turn ?? 0), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
-  if (pays && asks) return `You pay ${pays} and ask them for ${asks} if they accept.`;
+  // "For" already counts the turns of a payment that runs.
+  if (pays && asks) return pays.includes(' a turn for ') ? `You give ${pays}, and get ${asks}.` : `You give ${pays} for ${asks}.`;
   if (pays) return `You pay ${pays} if they accept.`;
   if (asks) return `You ask them for ${asks}.`;
   return null;

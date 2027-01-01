@@ -36,9 +36,9 @@ export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
 
 const sentence = (why: string) => `${why.replace(/\.$/, '')}.`;
 
-/** What an order leaves of each material it costs, after the orders before it: "Iron: 10 → 0." Nothing for one it is short of, which the refusal names. */
+/** What an order leaves free of each material it costs, after the orders before it: "Iron: 10 → 0." It may use what an open offer promises. Nothing for one it is short of, which the refusal names. */
 function MaterialsAfter({ costs, stock }: { costs: readonly Cost[]; stock: Stock }) {
-  const paid = costs.flatMap(({ kind, amount }) => stock.filter((s) => s.kind === kind && freeStock(s) >= amount).map((s) => `${kind}: ${freeStock(s)} → ${freeStock(s) - amount}.`));
+  const paid = costs.flatMap(({ kind, amount }) => stock.filter((s) => s.kind === kind && freeStock(s) >= amount).map((s) => { const free = freeStock(s) - (s.in_offers ?? 0); return free >= amount ? `${kind}: ${free} → ${free - amount}.` : `Uses ${kind} you promised in an offer.`; }));
   return <>{paid.length > 0 && <p>{paid.join(' ')}</p>}{costs.map(({ kind }) => <OrdersKeep key={kind} amount={stock.find((s) => s.kind === kind)?.promised} of={kind} />)}</>;
 }
 

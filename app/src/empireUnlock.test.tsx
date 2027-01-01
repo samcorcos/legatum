@@ -107,7 +107,7 @@ describe('the introduction', () => {
     change({ world_age: 3, turn: view.turn + 1 });
     wait(900);
     expect(talk()!.textContent).toContain('You can now use the Empire view');
-    expect(talk()!.textContent).toMatch(/Manage your cities.* in the panel beside it\./);
+    expect(talk()!.textContent).toContain('Manage your cities, army, trade and diplomacy in the panel beside it.');
     // In a small window he stands over the small map, which hides.
     expect(talk()!.classList.contains('over-map')).toBe(true);
     expect(talk()!.textContent).toContain('click Empire');

@@ -1,9 +1,10 @@
 // An offer or a call to arms in Diplomacy's list, in one line: who offers what, by when to answer, and Answer, which
 // opens it full screen (negotiation/DealTable.tsx). Once answered it is a ready line with Cancel.
-import { counterTo, incomingCalls, offerEnding, plannedByTeammate, proposalCounterparty, sameDiplomaticAction } from '../diplomacy';
+import { counterTo, incomingCalls, isOffer, offerEnding, plannedByTeammate, proposalCounterparty, sameDiplomaticAction } from '../diplomacy';
 import { callHeadline, callOutlook, endingText, offerHeadline, queuedCallText, treatyName } from '../diplomacyTerms';
 import { empireMembers, empireTitle } from '../empires';
 import { demandName, queuedOffer } from '../limitedWars';
+import { heldOrder } from '../orders';
 import { useGame } from '../store';
 import { playerInk } from '../theme';
 import type { Order, PlayerView } from '../types';
@@ -22,6 +23,7 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
   const reply = view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)))?.order;
   const counter = p && counterTo(view, orders.map((order) => ({ order })), p);
   const queued = reply ?? counter;
+  const errors = useGame((s) => s.errors[s.seat]), refused = queued && heldOrder(orders, errors, (o) => sameDiplomaticAction(o, queued))?.refused;
   const just = useJustQueued(!!queued);
   if (!p && !call) return null;
   const team = call ? call.ally : proposalCounterparty(view, p!, view.team);
@@ -37,7 +39,7 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
     <EmpireMark view={view} team={call ? team : p!.from} size={30} />
     <div className="answer-row-text">
       <h4 id={`offer-${id}`}>{call ? <Icon name="unit-spearman" size={18} /> : <TreatyEmblem kind={p!.kind ?? 'Peace'} size={18} />}{call ? callHeadline(call, view) : offerHeadline(p!, view)}</h4>
-      {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses} onCancel={cancel}>
+      {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses} refused={refused} offer={!reply && !!counter && isOffer(counter)} onCancel={cancel}>
         {lapses ? 'won’t happen.' : counter && !reply ? `${queuedOffer(view, counter, true).when.replace(/\.$/, '')}. Their offer then ends.` : 'when you end the turn.'}
       </QueuedDiplomacyLine>
         : <p role={ended ? 'status' : undefined}>{ended ?? `${outlook?.line ? `${outlook.line} ` : ''}Answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}

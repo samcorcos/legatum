@@ -85,6 +85,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Era | Tech | Cost | What differs in Industry |
 |---|---|---:|---|
 | Ancient | **Mining** (`Mining`) | 28 | Reveals Iron |
+| Ancient | Currency | 28 | |
+| Classical | Code of Laws | 50 | |
 | Classical | Iron Working (also needs Mining) | 56 | Reveals Coal, not Iron |
 | Renaissance | Gunpowder | 200 | Reveals Niter and unlocks Munitions Works |
 | Renaissance | **Pike and Shot** (`PikeAndShot`, needs Gunpowder) | 204 | Musketman; Arquebusier |
@@ -94,15 +96,15 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Renaissance | **Scientific Method** (`ScientificMethod`, needs Printing Press) | 220 | +10% Science in cities with a University (`data::SCIENTIFIC_METHOD_PERCENT`). The technology's details show this and Recursive AI as an amount with today's cities and nothing being built (`TechOption.income_change`, #4879); Egypt's Recursive AI keeps its percentage |
 | Industrial | Rifling, Ballistics | 344, 356 | Need Pike and Shot, not Gunpowder |
 | Industrial | Industrialization | 368 | Factory and Fertilizer Works. Coal is already visible. |
-| Industrial | Steam Power | | Iron and Coal deposits give 1 more a turn |
+| Industrial | Steam Power | 340 | Iron and Coal deposits give 1 more a turn |
 | Industrial | Railways | 376 | Needs only Steam Power |
 | Machine Age | Replaceable Parts | 455 | No healing line |
-| Machine Age | Combustion | 460 | Reveals Oil; Oil Wells +1 Gold; no Early Tank |
+| Machine Age | Combustion (also needs Steam Power) | 460 | Reveals Oil; Oil Wells +1 Gold; no Early Tank |
 | Machine Age | **Automobile** (`Automobile`, needs Combustion and Military Science) | 468 | Early Tank |
-| Machine Age | Steel, Assembly Line, Flight, Electricity | 474, 480, 488, 495 | Electricity: every improved strategic deposit gives 1 more a turn |
+| Machine Age | Steel, Assembly Line, Flight, Electricity | 474, 480, 488, 495 | Flight needs Automobile and Engineering. Electricity: every improved strategic deposit gives 1 more a turn |
 | World War | Mass Mobilisation (also needs Steel) | 680 | Also unlocks Artillery; its healing line is aircraft only |
 | World War | **Penicillin** (`Penicillin`, needs Scientific Method and Electricity) | 700 | Resting land units heal 10 more in your territory and 5 more outside it (`data::home_heal_tech`, `data::field_heal_tech`) |
-| World War | Armoured Warfare | 720 | Needs Automobile and Steel |
+| World War | Armoured Warfare | 660 | Needs Automobile and Steel |
 | Modern | **Semiconductors** (`Semiconductors`, needs Electronics) | 860 | Reveals Silicon and unlocks the Chip Fab |
 | Modern | Guided Missiles (needs Mass Mobilisation and Semiconductors) | 880 | |
 | Modern | Jet Engines (also needs Semiconductors) | 900 | |

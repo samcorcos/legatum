@@ -352,7 +352,7 @@ export interface State {
   citiesTab: 'cities' | 'army';
   diplomacyTab: 'inbox' | 'trade' | 'market' | 'relations';
   /** What the world market opens on, or null for its first material. */
-  marketDraft: { kind: import('./types').SupplyKind; side?: 'buy' | 'sell'; amount?: number } | null;
+  marketDraft: { kind: import('./types').SupplyKind | 'Food'; side?: 'buy' | 'sell'; amount?: number } | null;
   dealsTab: 'treaties' | 'sell' | 'buy';
   /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
   dealsResource: import('./types').Resource | null;
@@ -731,6 +731,8 @@ export const PLAN_CHANGED = 'The turn or orders changed. Review them before endi
 export const CHECKING_ORDERS = 'Checking your orders…';
 const HOST_CHECK_MS = 5000;
 const NOT_CHECKED = 'The host hasn’t checked your orders yet. Press Ready again.';
+/** The second time in a row. The notice then has a Reconnect button. */
+export const HOST_SILENT = 'The host isn’t answering.';
 /** Resets all game-scoped UI, overlays, map tools, reports, animations, and per-game tracking flags. */
 export function resetSessionUi(): Partial<State> {
   return {
@@ -1980,7 +1982,8 @@ export const useGame = create<State>((set, get) => {
         // In a running game the reason moves into the banner that offers Rejoin; the Join screen keeps its notice.
         const over = conn === 'closed' && get().screen === 'game';
         setNet({ conn, closedReason: over ? get().error : null, ...(conn === 'open' ? { credentialRejected: false } : {}) });
-        if (over) set({ error: null });
+        // The banner says it is reconnecting, so an offer to reconnect goes too.
+        if (over || (conn !== 'open' && get().error === HOST_SILENT)) set({ error: null });
         if (conn === 'open') readyObserver();
       },
       // In online play this browser has exactly one local seat (index 0).
@@ -2030,7 +2033,11 @@ export const useGame = create<State>((set, get) => {
           orderFeedback('purchase', errs, pending.changed);
         }
       },
-      judged: (errors, orders) => { if (active()) hostAnswered(orders, errors); },
+      judged: (errors, orders, next, latest) => {
+        if (!active()) return;
+        hostAnswered(orders, errors, next, latest);
+        if (!hostChecking(get()) && [HOST_SILENT, NOT_CHECKED].includes(get().error ?? '')) set({ error: null });
+      },
       forecast: () => active() && set({ forecastTick: get().forecastTick + 1 }),
       error: (message, code) => {
         if (!live()) return;
@@ -3319,7 +3326,7 @@ export const useGame = create<State>((set, get) => {
         // Another game, seat or turn, or no connection: there is nothing left to end.
         if (now.client !== was.client || now.sessionResets !== was.sessionResets || now.views?.[0]?.turn !== was.views?.[0]?.turn || now.net?.conn !== 'open') return;
         const same = JSON.stringify(now.orders) === JSON.stringify(was.orders) && !now.errors[0]?.length;
-        if (!answered || !same) { set({ error: answered ? PLAN_CHANGED : NOT_CHECKED }); return; }
+        if (!answered || !same) { set({ error: answered ? PLAN_CHANGED : ++was.client.unanswered > 1 ? HOST_SILENT : NOT_CHECKED }); return; }
       }
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0]?.finished) return;

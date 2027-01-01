@@ -78,8 +78,7 @@ it('describes both sides of queued shipments and recurring payments', () => {
   const line = describeOrder({ type: 'ProposeTreaty', to: 1, kind: 'Trade', food_per_turn: -3,
     gold_per_turn: 4, resources: [{ resource: 'Iron', amount: 1 }] }, v);
   expect(line).toContain('4 Gold a turn for 30 turns');
-  expect(line).toContain('1 Iron and 4 Gold a turn for 30 turns');
-  expect(line).toContain('ask them for 3 Food a turn for 30 turns');
+  expect(line).toContain('You give 1 Iron and 4 Gold a turn for 30 turns, and get 3 Food a turn for 30 turns.');
 });
 
 describe('deal Gold', () => {
@@ -115,6 +114,7 @@ describe('deal Gold', () => {
     expect(goldForViewer(view(0), { ...p, gold: 40 })).toBe(40);
     expect(goldForViewer(view(0), { from: 0, gold: 40 })).toBe(-40);
     expect(sentOfferGold({ gold: 40 })).toBe('You pay 40 Gold if they accept.');
+    expect(sentOfferGold({ gold: -6150, resources: [{ resource: 'Iron', amount: 20 }] })).toBe('You give 20 Iron for 6,150 Gold.');
     expect(sentOfferGold({ gold: -40 })).toBe('You ask them for 40 Gold.');
     expect(sentOfferGold({})).toBeNull();
   });
@@ -234,8 +234,13 @@ describe('deal Gold per turn (GPT)', () => {
 
   it('formats incoming and sent offer headlines with GPT terms', () => {
     expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: 10 })).toBe('Sparta offers Peace and 10 Gold a turn for 30 turns');
-    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: -10 })).toBe('Sparta asks 10 Gold a turn for 30 turns for Peace');
+    expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold_per_turn: -10 })).toBe('Sparta offers Peace and asks for 10 Gold a turn for 30 turns');
     expect(incomingOfferHeadline('Sparta', { kind: 'Peace', gold: 50, gold_per_turn: 5 })).toBe('Sparta offers Peace and 50 Gold and 5 Gold a turn for 30 turns');
+    // A payment that runs is never followed by a second "for".
+    const machines = [{ resource: 'Machines' as const, amount: -10 }];
+    expect(incomingOfferHeadline('Rome', { kind: 'Trade', gold_per_turn: 6, resources: machines })).toBe('Rome offers 6 Gold a turn for 30 turns and asks for 10 Machines');
+    expect(incomingOfferHeadline('Mongols', { kind: 'Peace', gold_per_turn: 6, resources: machines })).toBe('The Mongols offer Peace and 6 Gold a turn for 30 turns, and ask for 10 Machines');
+    expect(incomingOfferHeadline('Rome', { kind: 'Trade', gold: 60, resources: machines })).toBe('Rome offers 60 Gold for 10 Machines');
     expect(gptForViewer(view(0), { from: 1, gold_per_turn: 10 })).toBe(10);
     expect(gptForViewer(view(0), { from: 0, gold_per_turn: 10 })).toBe(-10);
     expect(sentOfferGold({ gold_per_turn: 5 })).toBe('You pay 5 Gold a turn for 30 turns if they accept.');

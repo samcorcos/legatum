@@ -424,6 +424,8 @@ export interface StockpileView {
   peace_reserve?: number;
   /** Never from the core: what the app took off `held` because other orders pay with it later this turn (`pendingSpend`'s `available`). */
   promised?: number;
+  /** Never from the core: the part of what is left that open offers promise, where `promised` has not counted it. An order may still use it; the offer then lapses. */
+  in_offers?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How much more than now can be spent after each of the next 60 turns, once the works have used theirs: add it to `freeStock`, never to `held`. */
@@ -594,7 +596,7 @@ export interface UpkeepPreview {
 /** Core `economy::BuyBlock`, serialized snake_case. */
 export type BuyBlock = 'already_bought' | 'resistance' | 'settler_population' | 'not_buyable' | 'walls_need_production' | 'no_spawn_tile' | 'resource' | 'not_enough_gold' | 'egypt_buildings_need_food' | 'under_threat';
 
-/** Core `economy::BuildingGain`: what a building changes in its city, with nothing being built and before Food is shared by road. */
+/** Core `economy::BuildingGain`: what a building or improvement changes in its city, with nothing being built and before Food is shared by road. */
 export interface BuildingGain {
   total: Yields;
   /** The part of `total` that is corruption no longer taken; negative where corruption takes a share of what it makes. */
@@ -643,7 +645,7 @@ export interface ProductionOption {
   buy_block?: BuyBlock;
   buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
-  /** What a building changes once it stands. Absent where the engine can't promise it: the listed yields stand. */
+  /** What a building or improvement changes once finished. Absent where the engine can't promise it: the listed yields stand. */
   gain?: BuildingGain;
   turns: number;
   /** The strategic resource the item costs. */

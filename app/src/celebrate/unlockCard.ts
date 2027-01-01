@@ -1,7 +1,7 @@
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
 import { isIndustryMode } from '../industry';
-import { missionTree } from '../missions/catalog';
-import { ageName, BUILDING_STATS, FACTION_PIECES, buildingCardStats, buildingMinPopulation, nileWonder, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { deedMission } from '../missions/catalog';
+import { BUILDING_STATS, FACTION_PIECES, buildingCardStats, buildingMinPopulation, nileWonder, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -92,12 +92,6 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
   const [needs, count] = req;
   const name = itemName({ kind: 'Building', building: needs }, faction);
   return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
-}
-
-/** These buildings require a mission even after the technology is researched. */
-function deedMission(faction: Faction): string {
-  const mission = missionTree(faction)?.missions.find((m) => m.great_deed !== undefined);
-  return mission ? `the ${ageName(mission.age_name)} mission “${mission.name}”` : 'the mission that asks for it';
 }
 
 function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, industry = false): string {
