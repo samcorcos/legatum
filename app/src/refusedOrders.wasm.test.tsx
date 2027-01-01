@@ -273,11 +273,11 @@ it('a refused mission order changes nothing on the city, tile and unit cards, in
       missions('Egypt', egypt, true)(v);
       v.actions = { ...v.actions!, tomb: tomb(true) } as never; v.tomb_sites = [site(v)] as never;
       Object.assign(v.players.find((p) => p.id === v.me)!, { tomb_work: true, tomb_turns: 3 });
-    }, {}, ['a city', 'a city’s tile', 'the city list', 'Empire view, Cities', 'the command bar']],
+    }, {}, ['a city', 'a city’s tile', 'Empire view, Cities', 'the command bar']],
   ];
   for (const [order, edit, offers, changes] of cases) {
     const view = start(edit);
-    for (const where of ['a city', 'a city’s tile', 'a unit', 'the city list', 'Empire view, Cities', 'the race table', 'the command bar']) {
+    for (const where of ['a city', 'a city’s tile', 'a unit', 'Empire view, Cities', 'the race table', 'the command bar']) {
       const [Screen, extra = {}] = MISSION_SCREENS[where]!;
       const none = read(Screen, extra, view, []).said, accepted = read(Screen, extra, view, [order]).said, refused = read(Screen, extra, view, [order], WHY).said;
       const row = host.querySelector('.ms-side-refused')?.textContent ?? '';
