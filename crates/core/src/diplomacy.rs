@@ -1261,16 +1261,16 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                 return Err(crate::data::INCA_NO_GOLD_REASON.into());
             }
             if !(-MAX_DEAL_GOLD..=MAX_DEAL_GOLD).contains(gold) {
-                return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold"));
+                return Err(format!("An offer can carry at most {MAX_DEAL_GOLD} Gold."));
             }
             if !(-MAX_DEAL_GPT..=MAX_DEAL_GPT).contains(gold_per_turn) {
                 return Err(format!(
-                    "An offer can carry at most {MAX_DEAL_GPT} Gold/turn"
+                    "An offer can carry at most {MAX_DEAL_GPT} Gold a turn."
                 ));
             }
             if !(-MAX_DEAL_FOOD..=MAX_DEAL_FOOD).contains(food_per_turn) {
                 return Err(format!(
-                    "An offer can carry at most {MAX_DEAL_FOOD} Food/turn"
+                    "An offer can carry at most {MAX_DEAL_FOOD} Food a turn."
                 ));
             }
             if *kind == TreatyKind::Trade
@@ -1279,9 +1279,7 @@ fn check_terms(state: &GameState, player: PlayerId, order: &Order) -> Result<(),
                 && *gold_per_turn == 0
                 && resources.is_empty()
             {
-                return Err(
-                    "A trade offer needs Gold, Gold a turn, Food or a strategic resource".into(),
-                );
+                return Err("A trade offer needs Gold, Gold a turn, Food or a material".into());
             }
             check_kind_in(d, r, *kind)?;
             if *kind == TreatyKind::Peace
@@ -4194,13 +4192,13 @@ fn deal_short(
     })
 }
 
-/// Why a deal's GPT commitment can't be honoured now: "<Empire> could not commit N Gold/turn".
+/// Why a deal's GPT commitment can't be honoured now: "<Empire> could not commit N Gold a turn".
 fn deal_gpt_short(state: &GameState, deal: Option<(PlayerId, PlayerId, i32)>) -> Option<String> {
     let (payer, _, n) = deal?;
     let p = state.player(payer);
     (!p.alive || gpt_capacity(state, payer, false, |_| 0) < n).then(|| {
         format!(
-            "{} could not commit {n} Gold/turn",
+            "{} could not commit {n} Gold a turn",
             crate::data::faction_name(p.faction)
         )
     })
@@ -4479,7 +4477,7 @@ fn check_trade_route(
     Err(if matched {
         "Insufficient connected Food surplus to supply this offer"
     } else if connected {
-        "No single empire can give these resources over a connected road"
+        "No single empire can give these materials over a connected road"
     } else {
         NO_TRADE_ROUTE
     }
@@ -4528,7 +4526,7 @@ fn check_resource_terms_propose(
         }
         if !(-MAX_DEAL_RESOURCE..=MAX_DEAL_RESOURCE).contains(&term.amount) {
             return Err(format!(
-                "An offer can hold at most {MAX_DEAL_RESOURCE} of each resource"
+                "An offer can carry at most {MAX_DEAL_RESOURCE} of each material."
             ));
         }
         if !seen.insert(term.resource) {
@@ -4588,7 +4586,7 @@ fn check_resource_terms_propose(
         .collect();
     if eligible.is_empty() {
         return Err(format!(
-            "No single empire on {} can give all these resources: ask for fewer",
+            "No single empire on {} can give all these materials: ask for fewer",
             them()
         ));
     }

@@ -414,10 +414,12 @@ it('counts the second wave from two tiles away in the adjacent attacker’s fore
   expect(forecast.defAfter).toBe(hp(garrison));
 });
 
-it.each(['MoveUnit', 'MoveUnitPath', 'saved'] as const)('checks field arrivals with %s (#5138)', (mode) => {
-  const target = { q: 9, r: 6 };
-  const ring = neighbors(target);
+it.each((['MoveUnit', 'MoveUnitPath', 'saved'] as const).flatMap((mode) =>
+  ['field', 'city'].map((position) => ({ mode, position })),
+))('checks $position arrivals with $mode (#5138, #5157)', ({ mode, position }) => {
   const base = assaultFixture();
+  const target = position === 'city' ? base.open.pos : { q: 9, r: 6 };
+  const ring = neighbors(target);
   // Replay three draws from seed 5138. They cover separate approaches, two routes
   // through the front attacker, and a detour that claims the other unit's first step.
   for (const start of [3627096990, 2274068714, 3614311422]) {
@@ -455,6 +457,12 @@ it.each(['MoveUnit', 'MoveUnitPath', 'saved'] as const)('checks field arrivals w
     const hover = card(front.id, orders.slice(0, -1));
     const rearCard = card(pick(others).id, orders);
     const { hp } = play(orders);
+    if (position === 'city') {
+      for (const forecast of [model, hover, rearCard]) {
+        expect(forecast.assault?.garrison?.hp_after, `seed ${start}`).toBe(hp(garrison));
+      }
+      continue;
+    }
     expect(hover.defAfter).toBe(hp(garrison));
     expect(rearCard.defAfter).toBe(hp(garrison));
     expect([model.defAfter, model.hpAfter], `seed ${start}`).toEqual([hp(garrison), hp(front.id)]);
@@ -486,4 +494,41 @@ it.each([false, true])('reserves the approach of a hovered attacker that arrives
   const path = previewPath(view, selected.pos, target, orders, selected.id, { avoidEnemyReach: true })!;
   const { hp } = play([...orders, { type: 'MoveUnitPath', unit: selected.id, to: target, path }]);
   expect(model.defAfter).toBe(hp(garrison));
+});
+
+it.each([false, true])('excludes the selected late city charge behind a friend (queued %s, #5157)', (queued) => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = open.pos;
+  const rear = fixture.units.find((u) => u.id === open.first)!;
+  rear.pos = { q: 8, r: 9 };
+  fixture.units.find((u) => u.id === open.second)!.pos = { q: 9, r: 8 };
+  const { view, preview, play } = battle(game, target);
+  const orders: Order[] = [{ type: 'MoveUnitPath', unit: open.second, to: target, path: [target], stop_on_block: true }];
+  const path = previewPath(view, rear.pos, target, orders, rear.id, { avoidEnemyReach: true })!;
+  expect(path).toHaveLength(3);
+  const played: Order[] = [...orders, queued ? { type: 'MoveUnit', unit: rear.id, to: target }
+    : { type: 'MoveUnitPath', unit: rear.id, to: target, path }];
+  const { assault } = preview(rear.id, queued ? played : orders);
+  const { hp, city } = play(played);
+  expect(hp(garrison)).toBe(96);
+  expect(assault).toMatchObject({ attacks: 1, city_hp_after: city.hp, garrison: { hp_after: hp(garrison) } });
+});
+
+it('reserves the detour of an earlier saved charge when planning the next city approach (#5157)', () => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = open.pos;
+  const front = fixture.units.find((u) => u.id === open.second)!;
+  front.pos = { q: 9, r: 7 };
+  const shared = { q: 9, r: 8 };
+  Object.assign(fixture.units.find((u) => u.id === open.first)!, {
+    pos: { q: 8, r: 8 }, goto: target, path: [front.pos, target],
+  });
+  const last = spawnUnit(fixture, 0, 'Spearman', { q: 9, r: 9 }, false);
+  Object.assign(last, { goto: target, path: [shared, target] });
+  const { preview, play } = battle(game, target);
+  const { assault } = preview(front.id, []);
+  const { hp } = play([{ type: 'MoveUnit', unit: front.id, to: target }]);
+  expect(assault).toMatchObject({ attacks: 3, garrison: { hp_after: hp(garrison) } });
 });

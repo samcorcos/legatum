@@ -104,3 +104,48 @@ fn no_range_changes_while_it_shows_and_only_a_high_one_has_the_rock() {
     late.look_away();
     assert_eq!(apart(&see(&gpu, &mut late, VIEW), &low, everywhere), 0);
 }
+
+#[test]
+fn a_hill_far_from_mountains_keeps_its_stone_when_the_pack_arrives() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let [x, y] = middle(LONE_HILL);
+    let view = [x, y, 4.8, 50., 0.];
+    let mut bare = lone_hill_bare(&gpu, "Desert");
+    let before = see(&gpu, &mut bare, view);
+    gpu.install(&mut bare, &[CLIFF.into()]);
+    assert_eq!(
+        apart(&before, &see(&gpu, &mut bare, view), [0..1440, 0..900]),
+        0
+    );
+    // A second board starts with no cached pages. The comparison must also
+    // hold when the whole face is painted with the pack already present.
+    let mut fresh = lone_hill_bare(&gpu, "Desert");
+    gpu.install(&mut fresh, &[CLIFF.into()]);
+    assert_eq!(
+        apart(&before, &see(&gpu, &mut fresh, view), [0..1440, 0..900]),
+        0
+    );
+}
+
+#[test]
+fn only_dry_hills_show_the_scanned_stone() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let [x, y] = middle(LONE_HILL);
+    let view = [x, y, 4.8, 50., 0.];
+    let changed = ["Desert", "Plains", "Grassland", "Tundra"].map(|land| {
+        let mut board = lone_hill_bare(&gpu, land);
+        let before = see(&gpu, &mut board, view);
+        board.flatten_hill_stone(&gpu.queue);
+        let after = see(&gpu, &mut board, view);
+        apart(&before, &after, [480..960, 210..690])
+    });
+    let [sand, plains, grass, snow] = changed;
+    assert!(
+        sand > 100 && plains > 100 && grass == 0 && snow == 0,
+        "{changed:?}"
+    );
+}

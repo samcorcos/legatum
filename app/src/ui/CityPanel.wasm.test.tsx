@@ -9,7 +9,7 @@ import { useGame } from '../store';
 import { CityPanel } from './CityPanel';
 import { TECHS } from '../data';
 import { neighbors, tileIndex } from '../hex';
-import type { Faction } from '../types';
+import type { Faction, Order } from '../types';
 import { withoutArchive } from '../test/saveFixture';
 import { coreFixture } from '../test/coreFixture';
 import { wallsFixture } from '../test/wallsFixture';
@@ -356,5 +356,30 @@ describe.skipIf(!available)('production controls on the Rust engine', () => {
     act(() => tankRemoves()[0]!.click());
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProductionQueue', city: cityBusy.id, queue: [spear, scout] }]);
     expect(clientBusy.validate(0, useGame.getState().orders[0])).toEqual([]);
+  });
+
+  it('a unit bought with the last Iron leaves none for the same unit in the queue, while a bought Forge needs no more (#5098)', () => {
+    const pikeman = { kind: 'Unit', unit: 'Pikeman' } as const, forge = { kind: 'Building', building: 'Forge' } as const, scout = { kind: 'Unit', unit: 'Scout' } as const;
+    for (const [item, name, moves] of [[pikeman, 'Pikeman', false], [forge, 'Forge', true]] as const) {
+      const { fixture, own } = wallsFixture(), me = fixture.players[0]!;
+      Object.assign(me, { techs: [...TECHS], gold: 20_000, stock: { Iron: 10 } });
+      Object.assign(fixture.cities.find((c) => c.id === own)!, { population: 8, buildings: ['Granary', 'Workshop'], producing: null, prod: 0, productionQueue: [scout, item] });
+      const client = makeClient();
+      client.load(coreFixture(fixture));
+      const view = client.view(0), city = view.cities.find((c) => c.id === own)!, buy = { type: 'BuyItem', city: own, item } as const;
+      expect(client.validate(0, [buy])).toEqual([]);
+      const show = (errors: { index: number; message: string }[]) => {
+        act(() => useGame.setState({ client, humans: [0], views: [view], seat: 0, orders: [[buy]], errors: [errors], ready: [false] }));
+        act(() => root.render(<CityPanel city={city} view={view} />));
+        return button(`Move ${name} up`);
+      };
+      // The engine takes the new order of the queue exactly when the button does.
+      const moved: Order = { type: 'SetProductionQueue', city: own, queue: [item, scout] };
+      expect(client.validate(0, [moved, buy]).length === 0).toBe(moves);
+      expect(show([]).getAttribute('aria-disabled')).toBe(moves ? null : 'true');
+      act(() => button(`Move ${name} up`).click());
+      expect(useGame.getState().orders[0]).toEqual(moves ? [moved, buy] : [buy]);
+      if (!moves) expect(container.querySelector('[data-testid="queue-edit-notice"]')!.textContent).toMatch(/^Pikeman can’t start yet: needs 10 Iron/);
+    }
   });
 });

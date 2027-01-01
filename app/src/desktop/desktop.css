@@ -1,6 +1,7 @@
 /* The desktop-native frame (docs/design/desktop-native/02-spec.md): the strip, the console and the rail. Chrome is
    the same pixel size at every window size; the map gets all the extra room. No width or height media queries. */
-.d-shell { display: contents; --d-strip: 32px; --d-console: 104px; --d-mini: 172px; --d-turn: 196px; --d-rail: 284px; }
+.desk-game { --d-console: 104px; }
+.d-shell { display: contents; --d-strip: 32px; --d-mini: 172px; --d-turn: 196px; --d-rail: 284px; }
 .d-shell button { font-family: inherit; color: inherit; cursor: pointer; }
 .d-shell button:disabled { cursor: default; }
 .d-shell button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
@@ -108,6 +109,9 @@
 
 /* ── Rail ── */
 .d-rail { position: absolute; top: var(--d-strip); right: 0; bottom: var(--d-console); width: var(--d-rail); z-index: 4; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--ink); color: var(--ink); }
+/* The panel of sections stands above the console, which has the turn report's button. */
+.game.desk-game .empire-panel { bottom: var(--d-console); padding-bottom: 0; }
+.desk-game .empire-panel > .ep-report { display: none; }
 .d-rail > header { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 12px 6px; border-bottom: 1px solid var(--rule); }
 .d-rail h3 { margin: 0; font: 600 20px/1 var(--display); }
 .d-rail-body { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 12px; }

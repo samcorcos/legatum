@@ -34,7 +34,7 @@ export const cantWait = (d: PendingDecision): boolean => d.kind === 'diplomacy' 
 
 export const empireIntro = (touch: boolean): Suggestion => ({
   id: EMPIRE_INTRO, title: 'You can now use the Empire view', current: 0, steps: [], next: [],
-  why: `It shows all the land you have explored on a flat map. Manage your ${joinWords(managed())} in the panel beside it.`,
+  why: `It shows all the land you have explored on a flat map. The panel beside it has an overview of your empire, and your ${joinWords(managed())}.`,
   detail: `Zoom all the way out to go there, or ${touch ? 'tap' : 'click'} Empire. Zoom in or ${touch ? 'tap' : 'click'} Tactical to come back.`,
   show: { label: 'Go to the Empire view', go: () => goTo(true) },
 });

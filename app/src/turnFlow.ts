@@ -1,10 +1,10 @@
 import { actHeadline } from './limitedWars';
-import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
+import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView } from './types';
 import { goldForViewer } from './deals';
 import { UNIT_ACTIONS, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
-import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
+import { idleCitiesNeedingProduction, waitingBuild, type WaitingBuild } from './ui/forecastWarnings';
 import { incomingCalls, incomingOffers, joinLapse, offerSettledBy, proposalCounterparty, teamName, withLocalDiplomacy } from './diplomacy';
 import { peaceScope } from './peaceScope';
 import { itemName, sameItem } from './data';
@@ -20,6 +20,7 @@ import { lastCitiesOccupied, lastCityWarning, warFront } from './limitedWars';
 import { empireMembers } from './empires';
 import { foundCityUnitBlocker } from './settlement';
 import { newForgeAsks, type AskedForges } from './governorAsk';
+import { pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import { FORGE } from './provinces';
 
 export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
@@ -43,8 +44,7 @@ export type PendingDecision = DecisionTarget & { label: string; issue?: string; 
  * for room, and drops one the city can no longer build. Null when nothing blocks it: it starts by itself
  * when the turn ends (#2045).
  */
-function waitingReason(city: CityView, item: ProductionItem, faction?: Faction): string | null {
-  const block = city.detail ? queueHeadBlock(city.detail, item) : { kind: 'gone' as const };
+function waitingReason(city: CityView, { item, block }: WaitingBuild, faction?: Faction): string | null {
   const short = block?.kind === 'resource' ? block.why.match(/^[^:(.]+/)?.[0].trim() : undefined;
   const why = item.kind === 'Unit' && item.unit === 'Settler' && city.population < 2 ? 'it needs population 2'
     : !block ? null
@@ -60,8 +60,8 @@ export const WONDER_CHOICE = 'Start the wonder';
  * An idle city chooses a build; a waiting queue says what it waits for. Null when its queue starts by
  * itself: nothing to decide.
  */
-function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[]): string | null {
-  const waiting = productionQueue(orders, city.id, city.detail?.producing ?? null, city.detail?.production_queue)[0];
+function cityDecisionLabel(view: PlayerView, city: CityView, orders: Order[], spend: () => PendingSpend): string | null {
+  const waiting = city.detail?.production_queue?.length ? waitingBuild(view, city, spend()) : null;
   // Its mission gives it work by itself.
   if (!waiting && missionWork(view, city.id, orders)) return null;
   const faction = view.players.find((p) => p.id === city.owner)?.faction;
@@ -162,6 +162,8 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  let spent: PendingSpend | undefined;
+  const spend = () => (spent ??= pendingSpend(view, valid));
   const failedActions = new Map<number, OrderError>();
   for (const error of errors) {
     const order = orders[error.index];
@@ -174,7 +176,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       // A build the engine refused leaves the city idle: say why, or the player sees their pick and a prompt that ignores it.
       const refusal = productionRefusal(orders, errors, c.id);
       const refused = (refusal && shortRefusal(refusal)) || undefined;
-      const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid);
+      const label = refused ? `${c.name}: ${refused}` : cityDecisionLabel(view, c, valid, spend);
       return label ? [{ kind: 'city', id: c.id, label, ...(refused ? { refused } : {}) }] : [];
     });
   const planned = view.diplomacy ? withLocalDiplomacy(view, local?.humans ?? [view.me], local?.orders ?? [valid], local?.errors) : view;

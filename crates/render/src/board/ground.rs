@@ -50,6 +50,7 @@ pub struct Ground {
     wonders: Texture,
     yards: Texture,
     cliff: Texture,
+    ledges: Texture,
     pub store: Texture,
     ready: Texture,
     sheet: Texture,
@@ -156,6 +157,22 @@ pub fn wgsl() -> String {
     .join("\n")
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl super::Board {
+    /// Replace the scan with level stone after drawing, to test where it shows.
+    #[doc(hidden)]
+    pub fn flatten_hill_stone(&mut self, q: &Queue) {
+        let side = cliff::LEDGE as u32;
+        gpu::write(
+            q,
+            &self.ground.ledges,
+            [0, 0, side, side],
+            &vec![128; 4 * cliff::LEDGE * cliff::LEDGE],
+        );
+        self.pages.change([f32::MIN, f32::MIN, f32::MAX, f32::MAX]);
+    }
+}
+
 impl Ground {
     pub fn new(d: &Device, light: &BindGroupLayout, blind: &BindGroupLayout) -> Self {
         use TextureViewDimension::{D2, D2Array};
@@ -196,7 +213,7 @@ impl Ground {
                 ],
             ),
         ];
-        let rock = gpu::layout(d, &[gpu::float(D2)]);
+        let rock = gpu::layout(d, &[gpu::float(D2), gpu::float(D2)]);
         let crops = Crops::new(d, SHEET, PAGE_LEVELS);
         let code = wgsl();
         let module = gpu::module(d, "ground", &[&code]);
@@ -294,6 +311,12 @@ impl Ground {
             wonders: small("wonders", TextureFormat::Rgba8UnormSrgb),
             yards: small("yards", TextureFormat::Rgba8Unorm),
             cliff: small("cliff", plain),
+            ledges: paint(
+                "hill ledges",
+                [cliff::LEDGE as u32, cliff::LEDGE as u32, 1],
+                1,
+                plain,
+            ),
             store: paint("stored ground", [1, 1, 1], 1, plain),
             ready: small("page table", TextureFormat::Rgba8Uint),
             sheet: sheet.make(d),
@@ -354,6 +377,13 @@ impl Ground {
     /// Send the land that has changed, at most so many squares of it, and give back its rectangles.
     pub fn lay(&mut self, d: &Device, q: &Queue, land: &mut Land, most: usize) -> Vec<Rect> {
         if std::mem::take(&mut self.blank) {
+            let side = cliff::LEDGE as u32;
+            gpu::write(
+                q,
+                &self.ledges,
+                [0, 0, side, side],
+                bytemuck::cast_slice(&cliff::ledges()),
+            );
             // Level ground where nothing is known, so that no slope shows from far off where the known land ends.
             let mut encoder = d.create_command_encoder(&Default::default());
             for level in 0..self.lay.mip_level_count() {
@@ -646,6 +676,7 @@ impl Ground {
             [&self.heights, &self.lay, &self.hexes, &self.shore].map(view);
         let [ready, marks, lines] = [&self.ready, &self.marks, &self.lines].map(view);
         let cliff = view(&self.cliff);
+        let ledges = view(&self.ledges);
         let [grounds, wonders, yards, store] =
             [&self.grounds, &self.wonders, &self.yards, &self.store].map(gpu::layers);
         use BindingResource::{Sampler, TextureView};
@@ -670,7 +701,11 @@ impl Ground {
             gpu::bind(d, &self.layouts[0], &land),
             gpu::bind(d, &self.layouts[1], &store),
         ]);
-        self.rock.1 = Some(gpu::bind(d, &self.rock.0, &[TextureView(&cliff)]));
+        self.rock.1 = Some(gpu::bind(
+            d,
+            &self.rock.0,
+            &[TextureView(&cliff), TextureView(&ledges)],
+        ));
     }
 
     /// Paint one page of nothing with every shader that paints pages. A graphics chip may finish a shader only when it is first

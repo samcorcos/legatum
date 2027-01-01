@@ -6,7 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { heldMoment, momentsForTurn } from '../celebrate/moments';
-import { ageName, FACTIONS, itemCardText, itemDescription, itemSummary, UNIT_STATS } from '../data';
+import { ageName, FACTIONS, itemCardText, itemDescription, itemName, itemSummary, UNIT_STATS } from '../data';
 import { COLONIA_RING_KEY } from '../goalCities';
 import { HALL_CARD_TEXT } from '../ui/goalText';
 import { contextFromViews, formatEvents, nearRule } from '../format';
@@ -507,6 +507,11 @@ describe('the great deed', () => {
       actions: { ...view.actions!, wild: { blocker: null, sites: [], with_camp: 0, cities: 1 } } });
     expect(goalRow(celts('available'), [])).toBeNull();
     expect(goalRow(celts('active'), [])).toMatchObject({ kind: 'CallTheWild' });
+    // Nor does the advisor ask for it while the mission's start is refused (#5077).
+    const offered = { ...stand({ [`${asks.chapter}.${asks.route}`]: ['available', { cities: [{ city: home, deeds: asks.deeds.map(() => deed(0, 1)) }] }] }, celts('available')), turn: 30 };
+    const begin: Order[] = [{ type: 'PursueMission', chapter: asks.chapter, route: asks.route, city: home }], key = `tip:missionDeed:${asks.chapter}-${asks.route}`;
+    expect(strategyTip(offered, {}, false, null, begin)?.id).toBe(key);
+    expect(strategyTip(offered, {}, false, null, [], null, {}, [], null, undefined, begin)?.id).not.toBe(key);
     expect(describeOrder({ type: 'Action', action: { action: 'Broadcast' } }, view)).not.toContain('VP');
   });
 });
@@ -595,6 +600,9 @@ describe('the advisor', () => {
   const tip = (v: PlayerView) => strategyTip({ ...v, turn: 30 }, {})?.id;
   it('offers a first mission, and is quiet once one is under way', () => {
     expect(tip(stand({ '1.1': ['available', open()] }))).toBe('tip:mission:begin');
+    // Refused, the line beside the map still reads it as begun, with its Cancel (#5077).
+    const refused: Order[] = [{ type: 'PursueMission', chapter: 1, route: 1, city: home }];
+    expect(strategyTip({ ...stand({ '1.1': ['available', open()] }), turn: 30 }, {}, false, null, [], null, {}, [], null, undefined, refused)?.id).not.toBe('tip:mission:begin');
     expect(tip(stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)] }], '1.2': ['available', open()] }))).not.toBe('tip:mission:begin');
     expect(strategyTip({ ...stand({ '1.1': ['available', open()] }), turn: 30 }, {})?.detail).toContain('move or stop one from its card');
   });
@@ -629,6 +637,11 @@ describe('the advisor', () => {
     const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] }, base), key = `tip:missionWonder:${m.chapter}-${m.route}`;
     expect(strategyTip(v, {})).toMatchObject({ id: key, title: `Start the wonder for “${m.name}”`, steps: [{}, { target: { kind: 'control', name: 'wonders' } }] });
     expect(strategyTip(v, {}, false, null, [{ type: 'SetProduction', city: home, item: wonder }])?.id).not.toBe(key);
+    // A mission whose start was refused isn't under way, so its wonder isn't asked for (#5077).
+    const offered = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)), wonders: [{ option: { ...base.cities.find((c) => c.id === home)!.detail!.options[0]!, item: wonder }, other_sites: [] }] }] }] }, base);
+    const begin: Order[] = [{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: home }];
+    expect(strategyTip(offered, {}, false, null, begin)?.id).toBe(key);
+    expect(strategyTip(offered, {}, false, null, [], null, {}, [], null, undefined, begin)?.id).not.toBe(key);
     // The tip is resting: an idle city's own advice still asks for the wonder, as the turn button does, and never for another build.
     const idle = { ...v, units: [], cities: v.cities.map((c) => (c.id === home ? { ...c, detail: { ...c.detail!, producing: null, production_queue: [] } } : c)) };
     const advice = (x: PlayerView, tips: Record<string, number>, skipped: string[] = []) => advisorSuggestion({ view: x, orders: [], selection: null, humans: 1, touch: false,
@@ -662,6 +675,9 @@ describe('the advisor', () => {
       { ...view, turn: 30, players: view.players.map((p) => (p.id === 0 ? { ...p, faction: f } : p)) });
     expect(wonderToChoose(v, missionNode(v, 0, m), [])).toBe('none');
     expect(strategyTip(v, {})?.id).toBe(`tip:missionRest:${m.chapter}-${m.route}`);
+    const wonder: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: v.cities.find((c) => c.id === home)!.pos };
+    const orders: Order[] = [{ type: 'SetProduction', city: home, item: wonder }];
+    expect(strategyTip(v, {}, false, null, orders)?.id).not.toBe(`tip:missionRest:${m.chapter}-${m.route}`);
   });
   it('never puts the Food project in front of a mission', () => {
     const food: ProductionItem = { kind: 'Project', project: 'Food' };
@@ -968,6 +984,47 @@ describe('the screens', () => {
     expect(by('mission-todo')).toBeNull();
     useGame.setState({ observer });
   });
+  it.each(['landmark', 'wonder'] as const)('shows a chosen %s on the mission card (#5168)', async (kind) => {
+    const tree = missionTree('Byzantium')!, city = view.cities.find((c) => c.id === home)!;
+    const m = tree.missions.find((row) => (kind === 'landmark' ? row.great_deed : row.wonder) !== undefined)!;
+    const item: ProductionItem = kind === 'landmark' ? { kind: 'Building', building: 'WallsOfConstantinople' }
+      : { kind: 'Wonder', building: 'GreatLibrary', tile: city.pos };
+    const name = itemName(item, 'Byzantium'), settler: ProductionItem = { kind: 'Unit', unit: 'Settler' };
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] },
+      { ...view, turn: 30, players: view.players.map((p) => p.id === 0 ? { ...p, faction: 'Byzantium' } : p) });
+    const check = async (queue: ProductionItem[], producing: ProductionItem | null, turns: number | null, next?: ProductionItem) => {
+      const current = { ...v, cities: [{ ...city, detail: { ...city.detail!, producing, turns_to_complete: turns } }] };
+      const orders: Order[] = [{ type: 'SetProductionQueue', city: home, queue }];
+      const node = missionNode(current, 0, m, orders);
+      if (next) node.view = { ...node.view!, next };
+      await show(<MissionCardBody view={current} node={node} tree={tree} mine orders={orders} />);
+      return by('mission-work')!.textContent;
+    };
+    expect(await check([item], settler, 3)).toBe(`${city.name} starts the ${name} when the turn ends.`);
+    expect(await check([item, settler], item, 21)).toBe(`${city.name} is building the ${name}: 21 turns left.`);
+    expect(await check([item], item, 1)).toContain('1 turn left.');
+    expect(await check([item], item, null)).toBe(`${city.name} is building the ${name}.`);
+    expect(await check([settler, item], item, 7)).toBe(`${city.name} finishes Settler first. Also in its queue: ${name}.`);
+    expect(await check([{ kind: 'Project', project: 'Gold' }, item], null, null)).toContain('This mission waits.');
+    expect(await check([item], item, 7, settler)).toContain('then Settler for this mission.');
+  });
+
+  it('opens the city buying the landmark even when the mission is elsewhere (#5168)', async () => {
+    const tree = missionTree('India')!, m = tree.missions.find((row) => row.great_deed !== undefined)!;
+    const v = stand({ [`${m.chapter}.${m.route}`]: ['active', { city: home, deeds: m.deeds.map(() => deed(0, 1)) }] },
+      { ...view, players: view.players.map((p) => p.id === 0 ? { ...p, faction: 'India' } : p),
+        cities: [...view.cities, { ...view.cities.find((c) => c.id === home)!, id: 901, name: 'Agra' }] });
+    const orders: Order[] = [{ type: 'BuyItem', city: 901, item: { kind: 'Building', building: 'ImperialDiwan' } }];
+    const node = missionNode(v, 0, m, orders);
+    load(v);
+    await show(<><MissionCardBody view={v} node={node} tree={tree} mine orders={orders} />
+      <MissionActions view={v} node={node} orders={orders} onOpen={() => {}} /></>);
+    expect(by('mission-work')!.textContent).toBe('You are buying the Imperial Diwan in Agra.');
+    expect(by('mission-landmark')!.textContent).toBe('Open Agra');
+    await act(async () => by('mission-landmark')!.click());
+    expect(useGame.getState().selection).toEqual({ kind: 'city', id: 901 });
+  });
+
   it('a world wonder is yours to choose: the bar and the card say so until one is in the city’s queue', async () => {
     const [f, m] = FACTIONS.flatMap((x) => missionTree(x)!.missions.filter((y) => y.wonder !== undefined).map((y) => [x, y] as const))[0]!;
     const site = view.cities.find((c) => c.id === home)!.pos, wonder: ProductionItem = { kind: 'Wonder', building: 'GreatLibrary', tile: site };

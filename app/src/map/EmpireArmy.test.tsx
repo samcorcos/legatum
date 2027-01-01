@@ -152,9 +152,16 @@ it.each([false, true])('a refused rest stays a failed order in closed land (boxe
   expect(host.querySelector('.order-item.bad .order-error')!.textContent).toBe(errors[0]!.message);
   const decisions = pendingDecisions(view, plan, errors);
   expect(nextStep(decisions, null, view).next).toMatchObject({ kind: 'unit', id: scout, issue: errors[0]!.message });
-  const tip = advisorSuggestion({ view, orders: plan, errors, humans: 1, selection, touch: false, plan: [] }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
-  if (boxed) expect(tip?.id).not.toBe(`unit:${scout}`);
-  else expect(tip?.title).toContain('out of closed land');
+  const advice = (orders: Order[]) => advisorSuggestion({ view, orders, errors: client.validate(0, orders), humans: 1, selection, touch: false, plan: [] }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+  if (boxed) expect(advice(plan)?.id).not.toBe(`unit:${scout}`);
+  else {
+    expect(advice(plan)?.title).toContain('out of closed land');
+    // A refused march already points at this exit. Do not ring the same tile again.
+    const to = unit.exit_path!.at(-1)!;
+    const march: Order[] = [{ type: 'MoveUnitPath', unit: scout, to, path: [unit.pos, ...unit.exit_path!] }];
+    expect(client.validate(0, march)).toHaveLength(1);
+    expect(advice(march)?.id).not.toBe(`unit:${scout}`);
+  }
 });
 
 it('marks exactly the units Return goes through, and counts them on the section button', () => {

@@ -77,7 +77,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await citiesButton.click();
     await expect(sheet).toBeVisible();
 
-    await expect(page.getByTestId('cities-count')).toHaveText('5 cities · 1 idle');
+    await expect(page.getByTestId('cities-count')).toHaveText('5 cities · 1 needs a build');
     await expect(page.getByTestId('city-row')).toHaveCount(5);
     for (const heading of ['City', 'Population', 'Food', 'Production', 'Gold', 'Science', 'Strength', 'Building']) await expect(sheet.getByRole('columnheader', { name: heading })).toBeVisible();
 

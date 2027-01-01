@@ -3,7 +3,7 @@
 // aside, and where the income comes from, or how to start earning it. The numbers, the source lines and the hint come
 // from the core's `StockpileView`; the orders queued this turn are already taken off.
 import { Fragment, type ReactNode } from 'react';
-import { itemName, sameItem } from '../data';
+import { itemName } from '../data';
 import { canTrade, freeNow, offered, rulePurchases, ruleSale, sellable, sellingNow } from '../market';
 import { showGood } from '../map/empireOpen';
 import { RECIPES } from '../industry';
@@ -12,12 +12,13 @@ import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow, waitingWorks } from '../resources';
 import { SMALL_COST, freeStock, needAmount, peaceReserve, shortAmount, shortKind } from '../stockpile';
 import { orderTitle } from '../orders';
-import type { CityView, DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
+import type { CityView, DepositView, Order, OrderError, PlayerView, ProductionItem, Resource, StockpileView, SupplyKind } from '../types';
 import { RESOURCE_HISTORY } from '../resourceHistory';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
 import { Tip } from './index';
-import { pendingSpend } from './productionPurchases';
+import { pendingSpend, type PendingSpend } from './productionPurchases';
+import { waitingBuild } from './forecastWarnings';
 import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 import { HistoryLink } from './WonderHistory';
 
@@ -46,26 +47,26 @@ export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[]
 }
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
-export const blockingKinds = (view: PlayerView, errors: readonly OrderError[]): Set<SupplyKind> =>
-  new Set([...errors.map((e) => e.message), ...waitingBuilds(view).map((o) => o.resource_blocker!)].map(shortKind).filter((k) => k !== null));
+const blockingKinds = (view: PlayerView, errors: readonly OrderError[], spend: PendingSpend): Set<SupplyKind> =>
+  new Set([...errors.map((e) => e.message), ...waitingBuilds(view, spend).map((o) => o.resource_blocker)].map(shortKind).filter((k) => k !== null));
 
 /** What the player chose that lacks this material, the one that lacks most first: how much it needs and how much is missing. */
 export function shortFor(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): { what: string; needs: number; short: number }[] {
-  const me = view.players.find((p) => p.id === view.me)?.faction;
+  const me = view.players.find((p) => p.id === view.me)?.faction, spend = pendingSpend(view, orders, errors);
   const chosen = [
     ...errors.flatMap((e) => (orders[e.index] ? [[orderTitle(orders[e.index]!, view), e.message] as const] : [])),
-    ...view.cities.flatMap((c) => { const o = waitingBuild(view, c); return o ? [[`${c.name}: build ${itemName(o.item, me)}`, o.resource_blocker!] as const] : []; }),
+    ...view.cities.flatMap((c) => { const o = lackingBuild(view, c, spend); return o ? [[`${c.name}: build ${itemName(o.item, me)}`, o.resource_blocker!] as const] : []; }),
   ];
   return chosen.filter(([, why]) => shortKind(why) === kind).map(([what, why]) => ({ what, needs: needAmount(why), short: shortAmount(why) })).sort((a, b) => b.short - a.short);
 }
 
-/** The next build of a city with nothing under way, where a material it needs is short. */
-function waitingBuild(view: PlayerView, c: CityView): ProductionOption | null {
-  const next = c.owner === view.me && !c.detail?.producing ? c.detail?.production_queue?.[0] : undefined;
-  const option = next && c.detail!.options.find((o) => sameItem(o.item, next));
-  return option?.resource_blocker ? option : null;
+/** The next build of a city with nothing under way, where a material it needs will be short when the turn ends, after this turn's orders. */
+function lackingBuild(view: PlayerView, c: CityView, spend: PendingSpend): LackingBuild | null {
+  const next = waitingBuild(view, c, spend);
+  return next?.block?.kind === 'resource' ? { item: next.item, resource_blocker: next.block.why } : null;
 }
-export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.cities.flatMap((c) => waitingBuild(view, c) ?? []);
+type LackingBuild = { item: ProductionItem; resource_blocker: string };
+export const waitingBuilds = (view: PlayerView, spend: PendingSpend): LackingBuild[] => view.cities.flatMap((c) => lackingBuild(view, c, spend) ?? []);
 
 /** One click from a material's chip to the form that buys it, or sells it while there is some to sell. */
 function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
@@ -144,8 +145,9 @@ export const useIdle = (view: PlayerView) => useGame(isReadOnlyObserver) || !!vi
 
 /** Every chip as the top bar shows it, after the orders queued this turn. `idle`: see `useIdle`. */
 export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = [], idle = false) {
-  const blocked = idle ? new Set<SupplyKind>() : blockingKinds(view, errors);
-  const stock = pendingSpend(view, orders, errors).forecast(), bought = rulePurchases(view, orders, errors);
+  const spend = pendingSpend(view, orders, errors), stock = spend.forecast();
+  const blocked = idle ? new Set<SupplyKind>() : blockingKinds(view, errors, spend);
+  const bought = rulePurchases(view, orders, errors);
   return chipStockpiles(view, stock).map((s) => {
     const selling = sellingNow(orders, errors, s.kind);
     const free = freeNow(view, orders, errors, s.kind, stock), promised = offered(view, orders, errors, s.kind);

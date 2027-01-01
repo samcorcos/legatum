@@ -849,7 +849,7 @@ pub struct ProductionOption {
     pub buy_quote: Option<economy::BuyQuote>,
     /// Income with this item's automatic tile priorities, at the current population.
     pub yields: CityYields,
-    /// What this building changes in this city. Full views only; None for other items, and where the
+    /// What this building or improvement changes in this city. Full views only; None for other items, and where the
     /// engine can't promise a number (`building_gains`), so the listed yields stand.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gain: Option<Box<economy::BuildingGain>>,
@@ -3780,6 +3780,7 @@ fn build_player_view(
             .any(|d| matches!(d, crate::missions::Deed::Wonder(_)))
     });
     let mut roads = None;
+    let mut improved = None;
     let mut cities: Vec<CityView> = state
         .cities
         .values()
@@ -3837,6 +3838,7 @@ fn build_player_view(
                         &stockpiles,
                         cache.as_deref_mut().expect("city detail needs cache"),
                         (mode == BuildMode::Full).then_some(&mut roads),
+                        &mut improved,
                     ))
                 } else if tactical {
                     Some(tactical_city_detail(state, c))
@@ -4483,6 +4485,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
     }
     let snapshot = crate::rules::cities::city_snapshot(state);
     let mut owner_ctx = BTreeMap::new();
+    let mut improved = None;
     let mut cities: Vec<CityView> = state
         .cities
         .values()
@@ -4520,6 +4523,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                     stockpiles,
                     cache,
                     Some(roads),
+                    &mut improved,
                 )),
                 state.player(c.owner).faction,
                 state.setup.rule_experiments,
@@ -4789,7 +4793,7 @@ fn worded(
 /// What each building this city hasn't got would change here (`ProductionOption::gain`). Left out, so
 /// that the listed yields stand: a building whose lower tier is missing, since the two would be
 /// counted together, and every building that makes yields in a city that doesn't pay its owner
-/// (`pays`), is being razed, is held by an occupation, or gives its yields to the Royal Tomb.
+/// (no idle baseline), is being razed, is held by an occupation, or gives its yields to the Royal Tomb.
 fn building_gains(
     state: &GameState,
     c: &City,
@@ -4797,7 +4801,7 @@ fn building_gains(
     corrupt: Option<&economy::CorruptCity>,
     road_food: crate::food::Flow,
     roads: &mut Option<crate::food::RoadForecast>,
-    pays: bool,
+    idle: Option<Yields>,
 ) -> Vec<(BuildingKind, economy::BuildingGain)> {
     let owner = state.player(c.owner);
     let mut gains = Vec::new();
@@ -4815,13 +4819,9 @@ fn building_gains(
         };
         gains.push((BuildingKind::UpgradeWalls, gain));
     }
-    let frozen = || crate::rules::occupation::city_freeze(state, c).is_some();
-    if !pays || c.razing || owner.tomb_work || frozen() {
-        return gains;
-    }
+    let Some(idle) = idle else { return gains };
     let rules = state.setup.rule_experiments;
     let own = |total| economy::before_conversion(owner, total);
-    let idle = own(cached.yields(state, c, None, true).total);
     for building in BuildingKind::ALL {
         let item = ProductionItem::Building { building };
         if matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls)
@@ -4894,8 +4894,9 @@ fn city_detail(
     detail: ViewDetail,
     stockpiles: &[crate::stockpile::StockpileView],
     cache: &mut crate::yields_cache::ViewCache,
-    // None leaves out what each building would change.
+    // None leaves out what buildings and improvements would change.
     roads: Option<&mut Option<crate::food::RoadForecast>>,
+    improved: &mut Option<GameState>,
 ) -> CityDetail {
     let shared_food = road_food.net();
     let production_cost = if matches!(c.producing, Some(ProductionItem::Project { .. })) {
@@ -4939,11 +4940,41 @@ fn city_detail(
             economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, idle, shares)
         })
         .flatten();
+    let owner = state.player(c.owner);
+    let idle = (full
+        && roads.is_some()
+        && pays
+        && !c.razing
+        && !owner.tomb_work
+        && crate::rules::occupation::city_freeze(state, c).is_none())
+    .then(|| economy::before_conversion(owner, cached.yields(state, c, None, true).total));
     let gains = if let Some(roads) = roads.filter(|_| full) {
         let corrupt = corrupt.as_ref();
-        building_gains(state, c, &mut cached, corrupt, road_food, roads, pays)
+        building_gains(state, c, &mut cached, corrupt, road_food, roads, idle)
     } else {
         Vec::new()
+    };
+    let mut wonders = None;
+    let mut improvement_gain = |tile, improvement| {
+        let before = idle?;
+        // One scratch state per view. Completing the actual tile accounts for repairs
+        // and for a resource improvement replacing an existing terrain improvement.
+        let built = improved.get_or_insert_with(|| state.clone());
+        crate::improvements::complete_kind(built, tile, improvement);
+        let after = economy::city_totals_squatted_with_wonders(
+            built,
+            c,
+            None,
+            None,
+            cached.squatted(),
+            Some(wonders.get_or_insert_with(|| cached.wonders(state))),
+        );
+        *built.map.get_mut(tile)? = state.map.get(tile)?.clone();
+        Some(Box::new(economy::BuildingGain {
+            total: economy::before_conversion(owner, after) - before,
+            shares_food: road_food.shares,
+            ..Default::default()
+        }))
     };
     let gain_of = |item: ProductionItem| match item {
         ProductionItem::Building { building } => {
@@ -4952,7 +4983,6 @@ fn city_detail(
         }
         _ => None,
     };
-    cache.put(c.id, cached);
     let apply_food = |y: &mut economy::CityYields, item: Option<ProductionItem>| {
         // A switch away from Grow must not turn imports into build progress.
         if item.is_some_and(|i| {
@@ -5217,7 +5247,12 @@ fn city_detail(
                 turns_needed(cost - stored, rate).unwrap_or(-1)
             },
             yields: preview,
-            gain: gain_of(item),
+            gain: match item {
+                ProductionItem::Improvement { tile, improvement } => {
+                    improvement_gain(tile, improvement)
+                }
+                _ => gain_of(item),
+            },
             supply_need,
             supply_needs,
             no_room: !buy_cache.has_spawn_room(state, c, item),
@@ -5407,6 +5442,7 @@ fn city_detail(
             });
         }
     }
+    cache.put(c.id, cached);
     let idle_yields = Some(yields_for(None));
     let building_rate = {
         let walls = ProductionItem::Building {
@@ -5607,6 +5643,84 @@ pub(crate) mod tests {
 
     fn city(view: &PlayerView, id: CityId) -> Option<&CityView> {
         view.cities.iter().find(|c| c.id == id)
+    }
+
+    #[test]
+    fn improvement_promises_match_the_finished_tiles() {
+        use crate::resources::{Resource, stats};
+        // Give every people the same land. No growth, roads, research or changes of ownership.
+        let mut start = test_state(24, 16);
+        add_city(&mut start, P0, at(14, 5), 3);
+        let pos = at(5, 5);
+        let id = add_city(&mut start, P0, pos, 6);
+        add_city(&mut start, P2, at(18, 10), 3);
+        let c = start.cities.get_mut(&id).unwrap();
+        c.food_stored = data::growth_threshold(c.population) / 2;
+        c.producing = Some(ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        });
+        start.players[0].techs = TechId::ALL.iter().copied().collect();
+        start.players[0].gold = 10000;
+        let resources = Resource::ALL.map(|r| (stats(r).terrains[0], Some(r)));
+        let terrain = [
+            Terrain::Grassland,
+            Terrain::Hills,
+            Terrain::Forest,
+            Terrain::Coast,
+        ];
+        for (h, (land, resource)) in pos
+            .within(2)
+            .into_iter()
+            .filter(|h| *h != pos)
+            .zip(resources.into_iter().chain(terrain.map(|t| (t, None))))
+        {
+            let t = start.map.get_mut(h).unwrap();
+            t.terrain = land;
+            t.resource = resource;
+            t.city = Some(id);
+            t.owner = Some(P0);
+        }
+        visibility::update_explored(&mut start);
+        for faction in Faction::ALL {
+            start.players[0].faction = faction;
+            let view = player_view(&start, P0);
+            let ai = ai_view(&start, P0);
+            let detail = city(&view, id).unwrap().detail.as_ref().unwrap();
+            if faction == Faction::India {
+                let corruption = detail.corruption.as_ref().unwrap();
+                assert_eq!(corruption.distance, 9);
+                assert!(corruption.lost.food > 0);
+            }
+            let options = &detail.options;
+            let decisions = &city(&ai, id).unwrap().detail.as_ref().unwrap().options;
+            let output = |s: &GameState| economy::city_yield_totals(s, &s.cities[&id], None, None);
+            let baseline = output(&crate::resolve_turn(&start, &BTreeMap::new()).0);
+            let mut checked = 0;
+            for o in options {
+                let ProductionItem::Improvement { tile, improvement } = o.item else {
+                    continue;
+                };
+                let choice = decisions.iter().find(|a| a.item == o.item).unwrap();
+                assert!(choice.gain.is_none());
+                assert_eq!(
+                    choice.improvement.as_ref().unwrap().gain,
+                    o.improvement.as_ref().unwrap().gain
+                );
+                let mut built = start.clone();
+                crate::improvements::complete_kind(&mut built, tile, improvement);
+                let after = crate::resolve_turn(&built, &BTreeMap::new()).0;
+                let gain = o.gain.as_ref().unwrap().total;
+                assert_eq!(
+                    output(&built) - output(&start),
+                    gain,
+                    "{faction:?} {:?}",
+                    o.item
+                );
+                assert_eq!(output(&after) - baseline, gain, "{faction:?} {:?}", o.item);
+                checked += 1;
+            }
+            assert!(checked > 0, "{faction:?}");
+        }
     }
 
     #[test]

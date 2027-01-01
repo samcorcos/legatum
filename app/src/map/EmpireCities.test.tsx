@@ -16,7 +16,12 @@ import { panelWidth, shareShown, useEmpire } from './empire';
 import { EmpireCities } from './EmpireCities';
 import { EmpirePanel } from './EmpirePanel';
 import { EmpireView } from './EmpireView';
-import { inCities, showCities, toggleCities, useEmpirePanel } from './empirePanelShown';
+import { showEmpire, showGood } from './empireOpen';
+import { inCities, resetPanel, showCities, toggleCities, useEmpirePanel } from './empirePanelShown';
+
+/** Whether the page has the Empire view at all (`?empirezoom=1`). */
+const page = vi.hoisted(() => ({ on: false }));
+vi.mock('../empireUnlock', async (original) => ({ ...(await original<object>()), empireSwitchOn: () => page.on }));
 
 let root: Root, host: HTMLDivElement, view: PlayerView;
 const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
@@ -43,8 +48,9 @@ beforeEach(async () => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
-  useEmpire.setState({ empire: false });
-  useEmpirePanel.setState({ shown: false, section: 'Overview', wide: false });
+  useEmpire.setState({ ready: false, empire: false });
+  resetPanel();
+  page.on = false;
   vi.unstubAllGlobals();
 });
 const draw = () => act(() => root.render(<EmpireCities view={view} />));
@@ -251,8 +257,9 @@ it('names the top bar’s button after what it opens', () => {
   act(() => root.render(<CitiesButton />));
   const b = () => host.querySelector('button')!;
   expect([b().title, b().getAttribute('aria-haspopup')]).toEqual(['Every city of yours, plus your army and upgrades (C)', 'dialog']);
+  page.on = true;
   act(() => useEmpire.setState({ empire: true }));
-  expect([b().title, b().getAttribute('aria-haspopup'), b().getAttribute('aria-expanded')]).toEqual(['Every city of yours (C)', null, 'false']);
+  expect([b().title, b().getAttribute('aria-haspopup'), b().getAttribute('aria-expanded')]).toEqual(['Your cities and army (C)', null, 'false']);
   act(() => b().click());
   expect(b().getAttribute('aria-expanded')).toBe('true');
   expect(b().getAttribute('aria-keyshortcuts')).toBe('C');
@@ -270,8 +277,9 @@ it('calls no city yours to someone who watches through an empire’s eyes, and n
   view = { ...view, provinces: { hand_run: mine().slice(0, 5).map((c) => c.id), provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: mine().slice(5).map((c) => c.id) }], next_name: null, replacements: [], offer: false } } as PlayerView;
   act(() => useGame.setState({ views: [view] }));
   expect([...host.querySelectorAll('.co-group b')].map((h) => h.textContent)).toEqual(['Run by hand', 'Bihar']);
+  page.on = true;
   act(() => useEmpire.setState({ empire: true }));
-  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire', null]);
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army', null]);
 });
 
 it('says who runs each group in plain words to someone who only watches, with nothing to press', () => {
@@ -333,7 +341,10 @@ it('opens the section in the Empire view, and the window on the close map', () =
   expect(useGame.getState().citiesOpen).toBe(true);
   toggleCities();
   expect(useGame.getState().citiesOpen).toBe(false);
-  useEmpire.setState({ empire: true });
+  expect([showGood('Iron', 'buy'), showEmpire(1), useGame.getState().marketDraft, useGame.getState().diplomacyTeam]).toEqual([false, false, null, null]);
+  page.on = true;
+  useEmpire.setState({ ready: true, empire: true });
+  useGame.setState({ views: [{ ...view, world_age: 3 }] });
   showCities();
   expect([inCities(), useGame.getState().citiesOpen]).toEqual([true, false]);
   toggleCities();

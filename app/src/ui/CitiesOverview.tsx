@@ -22,6 +22,7 @@ import { growThenText } from '../cityProgress';
 import { tombCities, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { missionsLaid } from '../missions/model';
 import './citiesOverview.css';
+import { empireSwitchOn } from '../empireUnlock';
 import { useEmpire } from '../map/empire';
 import { toggleCities, useEmpirePanel } from '../map/empirePanelShown';
 import { ArmyOverview } from './ArmyOverview';
@@ -49,7 +50,7 @@ export const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'produ
   { key: 'gold', label: 'Gold', yield: 'gold', hint: 'Sort by Gold' },
   { key: 'science', label: 'Science', yield: 'science', hint: 'Sort by Science' },
   { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
-  { key: 'build', label: 'Building', hint: 'Sort by what needs a choice: idle cities first, then the nearest to finishing' },
+  { key: 'build', label: 'Building', hint: 'Sort by what needs you most: cities that need a build first, then the nearest to finishing' },
 ];
 
 export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
@@ -62,6 +63,9 @@ export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Fact
   if (row.occupied) return <span className="co-building" data-testid="city-held"><b>Occupied</b><span className="co-sub">until Peace settles who owns it</span></span>;
   if (row.runsItself && !row.build) {
     return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'The governor'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'picks at turn end'}</span></span>;
+  }
+  if (row.waits) {
+    return <span className="co-building" data-testid="city-waits"><span className="co-build-top"><ItemArt item={row.waits.item} faction={faction} size={16} /><span className="co-build-name">{row.waits.name}</span></span><span className={`co-sub${row.waits.stuck ? ' bad' : ''}`}>{row.waits.tag}</span></span>;
   }
   if (row.idle || !row.build) {
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b>{!watching && <span className="co-sub">choose what it builds</span>}</span>;
@@ -143,7 +147,7 @@ export function CitiesOverview() {
           <span className="co-kick"><Star size={8} /> {watching ? 'Empire' : 'Your empire'} · turn {endTurn(view)}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
-        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
+        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} {idle === 1 ? 'needs' : 'need'} a build</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
         <nav className="co-tabs" aria-label="Empire overview">
           <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => set({ citiesTab: 'cities' })}>Cities</button>
           <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => set({ citiesTab: 'army' })}>Army</button>
@@ -210,11 +214,11 @@ export function CitiesOverview() {
 
 /** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C, for someone who plays. */
 export function CitiesButton() {
-  const empire = useEmpire((s) => s.empire), section = useEmpirePanel((s) => s.section === 'Cities');
-  const windowOpen = useGame((s) => s.citiesOpen), open = empire ? section : windowOpen, watching = useGame(isReadOnlyObserver);
+  const empire = useEmpire((s) => s.empire), panel = useEmpirePanel((s) => s.beside && s.section === 'Cities'), section = useEmpirePanel((s) => s.section === 'Cities'), inPanel = empireSwitchOn();
+  const windowOpen = useGame((s) => s.citiesOpen), open = panel || (empire ? section : windowOpen), watching = useGame(isReadOnlyObserver);
   return (
-    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={empire ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
-      title={watching ? `Every city of this empire${empire ? '' : ', plus its army and upgrades'}` : empire ? 'Every city of yours (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
+    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={inPanel ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
+      title={inPanel ? (watching ? 'This empire’s cities and army' : 'Your cities and army (C)') : watching ? 'Every city of this empire, plus its army and upgrades' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );
