@@ -4,7 +4,7 @@
 import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
-import { thirdPartyBetrayalLine, warLines } from './diplomacyTerms';
+import { surpriseWarText, thirdPartyBetrayalLine, warLines } from './diplomacyTerms';
 import { empireMembers, empireTitle, headNameIfMet, isTeamAlive, titleIfMet, unmetTeam } from './empires';
 import { laterAttackText } from './forecastModel';
 import { declarationArrival } from './movePreview';
@@ -94,7 +94,7 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
   const ok = !!action && !action.blocked_reason;
   const thirdPartyBetrayal = ok ? thirdPartyBetrayalLine(action, view) : null;
   const lines = ok ? [
-    attackText ?? (action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn.' : `War starts turn ${action.effective_turn}.`),
+    attackText ?? (action.effective_turn === view.turn ? surpriseWarText : `War starts turn ${action.effective_turn}.`),
     ...warLines(action, view).map((line) => line.text),
     ...(action.cost > 0 ? [`Breaking the Alliance costs ${action.cost} Gold.`] : []),
     ...(action.cost === 0 ? [allies.length ? 'The war costs no Gold.' : 'Costs no Gold.'] : []),

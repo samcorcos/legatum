@@ -663,7 +663,11 @@ describe('event formatting', () => {
     const lines = formatEvents([{ type: 'WarDeclared', relation }, captured], victim);
     expect(lines[0]).toMatchObject({ category: 'diplomacy', tone: 'bad', text: 'Switzerland declared war and captured your Settler at this tile' });
     const declarer = { ...victim, teamId: 2, teamName: (t: number) => (t === 2 ? 'you' : `Team ${t}`) };
-    expect(formatEvents([{ type: 'WarDeclared', relation }], declarer)[0].text).toBe('War: Team 0 and you · started this turn');
+    const report = formatEvents([{ type: 'WarDeclared', relation }], declarer)[0];
+    expect(report.text).toBe('War: Team 0 and you · started this turn');
+    expect(report.details).toContain('No treaty stood between you, so the war began at once.');
+    expect(formatEvents([{ type: 'WarDeclared', relation }], { ...declarer, teamId: 3 })[0].details)
+      .toContain('No treaty stood between them, so the war began at once.');
     // A breach still takes effect next turn.
     expect(formatEvents([{ type: 'WarDeclared', relation: { ...relation, effective_turn: 13 } }], declarer)[0].text).toContain('begins turn 13');
   });

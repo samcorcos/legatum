@@ -156,6 +156,8 @@ function agreeLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   return [{ tone: 'note', text: [scope.title + '.', scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ') }];
 }
 
+export const surpriseWarText = 'War starts now. Your units can attack this turn if they can reach the target.';
+
 /** The plain consequences of an empire-row action, shown beside its button (never collapsed). */
 export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const o = action.order;
@@ -182,11 +184,11 @@ export function actionLines(action: DiplomaticAction, view: PlayerView): ForYou[
               text: allied
                 ? `War starts turn ${action.effective_turn}; the Alliance ends`
                 : action.effective_turn === view.turn
-                  ? 'War starts now: attacks you order this turn happen this turn; active deals end'
+                  ? `${surpriseWarText} Active deals end.`
                   : `War starts turn ${action.effective_turn}; active deals end`,
             },
           ]
-        : [...warLines(action, view), { tone: 'note', text: action.effective_turn === view.turn ? 'War starts now: attacks you order this turn happen this turn' : `War starts turn ${action.effective_turn}` }];
+        : [...warLines(action, view), { tone: 'note', text: action.effective_turn === view.turn ? surpriseWarText : `War starts turn ${action.effective_turn}` }];
     }
     default:
       return [];

@@ -16,7 +16,7 @@ beforeAll(async () => { await loadWasmModule(); });
 afterEach(() => { cleanup(); useGame.setState(useGame.getInitialState(), true); });
 
 // The same two steps, with a hill or flat ground between the Spearman and the target.
-function approach(kind: 'city' | 'unit', terrain: 'Hills' | 'Plains' | 'Ocean', { promote = false, ally = false, adjacent = false } = {}) {
+function approach(kind: 'city' | 'unit', terrain: 'Hills' | 'Plains' | 'Ocean', { promote = false, ally = false, adjacent = false, friend = false } = {}) {
   const s = stateFromCore(warPromptCoreSave());
   const spear = s.units.find((u) => u.owner === 0)!;
   const target = kind === 'city' ? s.cities[1].pos : fromOffset(13, 8);
@@ -24,6 +24,7 @@ function approach(kind: 'city' | 'unit', terrain: 'Hills' | 'Plains' | 'Ocean', 
   spear.pos = adjacent ? mid : { ...mid, q: mid.q - 1 };
   s.units.find((u) => u.kind === 'Scout')!.pos = kind === 'unit' ? target : fromOffset(5, 6);
   s.terrain[idxOf(s, mid)] = terrain;
+  if (friend) spawnUnit(s, 0, 'Spearman', mid, false); // Neutral ground. The attacker must go around to attack the Scout.
   if (kind === 'unit') spawnUnit(s, 0, 'Scout', { ...target, r: target.r - 1 }, false); // See the target beyond the hill.
   if (terrain === 'Ocean') for (let r = 0; r < s.height; r++) s.terrain[idxOf(s, fromOffset(12, r))] = terrain;
   if (promote) { spear.xp = 90; spear.promotions = ['Bulwark', 'HoldTheLine']; }
@@ -47,7 +48,8 @@ function approach(kind: 'city' | 'unit', terrain: 'Hills' | 'Plains' | 'Ocean', 
   expect(orders[0]).toEqual([...prior, expect.objectContaining({ type: 'DeclareWar', against: 1 }), { type: 'MoveUnit', unit, to: target }]);
   const preview = renderHook(() => useMapPreview({ view, client, ownSel: view.units.find((u) => u.id === unit)!, seat: 0, mode: 'normal',
     orders: orders[0], orderErrors: undefined, forecastTick: 0, pingMode: false, hover: { hex: target }, dragTarget: null })).result.current;
-  return { text, notice: notice?.text, turns: preview.reachTurnsAt(target), client, unit, mid, orders: orders[0] };
+  const stop = preview.pathInfo?.steps?.find((step) => step.endsTurn)?.hex;
+  return { text, notice: notice?.text, turns: preview.reachTurnsAt(target), stop, client, unit, mid, orders: orders[0] };
 }
 
 it('War starts now, but crossing the hill delays the city attack until next turn', () => {
@@ -62,14 +64,18 @@ it('War starts now, but crossing the hill delays the city attack until next turn
   expect(client.endTurn({}).events.filter((e) => e.type === 'Battle' && e.attacker === unit)).toHaveLength(1);
 });
 
-it('a pursuit out of reach ends after the approach', () => {
-  const { text, notice, turns, client, orders, unit, mid } = approach('unit', 'Hills');
+it.each(['hill', 'friend'])('a pursuit delayed by a %s ends after the approach', (obstacle) => {
+  const { text, notice, turns, stop, client, orders, unit, mid } = obstacle === 'hill'
+    ? approach('unit', 'Hills') : approach('unit', 'Plains', { friend: true });
   expect(text).toContain("War starts now. Your Spearman can't reach their Scout this turn. It moves closer, then needs a new order.");
   expect(text).not.toContain('If the Scout moves');
   expect(notice).toBe('War declared on Switzerland; your Spearman only moves this turn');
   expect(turns).toBe(2);
-  client.endTurn({ 0: orders });
-  expect(client.view(0).units.find((u) => u.id === unit)).toMatchObject({ pos: mid, goto: null });
+  const first = client.endTurn({ 0: orders }).events;
+  expect(first.some((e) => e.type === 'Battle')).toBe(false);
+  if (obstacle === 'friend') expect(stop).not.toEqual(mid);
+  else expect(stop).toEqual(mid);
+  expect(client.view(0).units.find((u) => u.id === unit)).toMatchObject({ pos: stop, goto: null });
 });
 
 it.each([false, true])('two steps within reach still promise an attack this turn (Vanguard: %s)', (promote) => {
@@ -81,7 +87,7 @@ it.each([false, true])('two steps within reach still promise an attack this turn
 
 it('without a known route only the War is dated', () => {
   const { text, notice } = approach('unit', 'Ocean');
-  expect(text).toContain('War starts now: attacks you order this turn happen this turn.');
+  expect(text).toContain('War starts now. Your units can attack this turn if they can reach the target.');
   expect(notice).toBe('War declared on Switzerland; it starts this turn');
 });
 
