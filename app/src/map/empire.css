@@ -98,7 +98,8 @@
 .ec-more { max-width: 260px; }
 .ec-more p { margin: 0 0 6px; }
 /* Army: the Cities table's look, a type to a row, with what it can upgrade to under it. */
-.ea-rivals { display: flex; flex-wrap: wrap; gap: 0 12px; margin: 0 0 4px; color: var(--ink-2); font-variant-numeric: lining-nums; }
+/* One line: what has no room in it is left to the list on hover. */
+.ea-rivals { display: flex; flex-wrap: wrap; gap: 0 12px; height: 18px; line-height: 18px; overflow: hidden; margin: 0 0 4px; color: var(--ink-2); font-variant-numeric: lining-nums; }
 .ea-rivals b { color: var(--ink); font-weight: 600; }
 .ea-rivals b.neg, .ea-armies b.neg { color: var(--bad); }
 .ea-rivals > span { white-space: nowrap; }
@@ -109,7 +110,9 @@
 .ea-table thead .ea-name button { padding-left: 6px; }
 .ea-table thead .ea-count { width: 44px; }
 .ea-table thead .ea-waiting { width: 58px; }
-.ea-table thead .ea-worst { width: 52px; }
+.ea-table thead .ea-worst { width: 60px; }
+.ea-table tbody > tr > * { vertical-align: middle; }
+.ea-table .ec-name button { vertical-align: middle; }
 .ea-table thead :is(.ea-class, .ea-era) { width: 96px; }
 .ea-table tbody :is(.ea-class, .ea-era, .ea-why) { padding-left: 14px; text-align: left; }
 .ea-table thead :is(.ea-class, .ea-era) button { padding-left: 14px; }
@@ -121,6 +124,7 @@
 .ea-up > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ea-up p { margin: 0; }
 .ea-up small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.ea-up small:first-child, .ea-table.all .ea-up small { display: inline; margin-left: 8px; }
 .ea-up .btn { flex: none; min-height: 24px; padding: 2px 8px; font-size: 12px; }
 .ea-up .ui-mark { color: var(--good); }
 .ea-price { white-space: normal; }

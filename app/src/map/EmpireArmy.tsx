@@ -1,7 +1,7 @@
 // The Army section of the Empire view's side panel (issue 4798): what waits for orders, then your units by type, with one button that
 // upgrades every unit of a type. A type opens to its units, and a unit opens on the close map, where it gets its orders.
 import { useMemo, useState, type MouseEvent } from 'react';
-import { armyDecisions, armyTypes, compareArmies, DEFAULT_ARMY_SORT, nextArmySort, sortTypes, undoUpgrades, upgradeType, type ArmySort, type ArmySortKey, type ArmyType, type ArmyUnit, type TypeUpgrade } from '../empireArmy';
+import { armyDecisions, armyTypes, compareArmies, DEFAULT_ARMY_SORT, nextArmySort, sortTypes, undoUpgrades, upgradeType, type ArmyRival, type ArmySort, type ArmySortKey, type ArmyType, type ArmyUnit, type TypeUpgrade } from '../empireArmy';
 import { withUpgrade, type ArmyOffer } from '../armyUpgrades';
 import { eraName, isNoGoldPlayer, unitIconName } from '../data';
 import { feel } from '../feel';
@@ -21,9 +21,9 @@ import { useDecisions } from './useDecisions';
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 const COLUMNS: { key: ArmySortKey; label: string; hint: string; wide?: true }[] = [
   { key: 'name', label: 'Unit', hint: 'Sort by name' },
-  { key: 'count', label: 'Count', hint: 'How many you have' },
+  { key: 'count', label: 'Count', hint: 'Sort by count' },
   { key: 'waiting', label: 'Waiting', hint: 'How many wait for orders or a promotion' },
-  { key: 'worst', label: 'Health', hint: 'The health of the most damaged one, of 100' },
+  { key: 'worst', label: 'Health', hint: 'From the most damaged to the healthiest, of 100' },
   { key: 'class', label: 'Class', hint: 'Sort by class', wide: true },
   { key: 'era', label: 'Era', hint: 'Sort by era', wide: true },
 ];
@@ -64,40 +64,43 @@ function TypeRows({ t, view, chips, noGold, locked, wide, span, open, onToggle }
   const shown = t.upgrades.filter((u) => !u.locked || open || wide);
   return <tbody className={open ? 'open' : undefined}>
     <tr data-testid="empire-type" data-type={t.key} className={t.waiting ? 'needs' : undefined} onClick={onToggle}>
-      <th scope="row" className="ec-name ea-name"><button type="button" aria-expanded={open} title={t.name} onClick={(e) => { e.stopPropagation(); onToggle(); }}>
+      <th scope="row" className="ec-name ea-name"><button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }}>
         <Icon name={unitIconName(t.kind, faction)} size={16} /><span>{t.name}</span><Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} /></button></th>
       <td>{t.units.length}</td>
       <td className="ea-waiting">{t.waiting > 0 && <b>{t.waiting}</b>}</td>
-      <td><Health hp={t.worst} danger={t.danger} /></td>
+      <td><Health hp={t.worst} best={Math.max(...t.units.map((u) => u.hp))} danger={t.danger} /></td>
       {wide && <><td className="ea-class">{t.class}</td><td className="ea-era">{eraName(t.era)}</td></>}
     </tr>
     {t.queued && <tr className="ea-up done"><td colSpan={span}><div>
       <p><Icon name="ui-check" size={13} className="ui-mark" /> {counted(t.queued.count, 'upgrade')}{t.queued.to.length > 0 && ` to ${t.queued.to.join(', ')}`} <Price gold={t.queued.gold} needs={t.queued.needs} noGold={noGold} /></p>
       {!locked && <button type="button" className="btn" onClick={once(() => undo(t.units))}>Undo</button>}
     </div></td></tr>}
-    {shown.map((u) => <tr key={u.to} className="ea-up"><td colSpan={span}><UpgradeLine u={u} chips={chips} noGold={noGold} locked={locked} onUpgrade={() => all(u.to)} /></td></tr>)}
+    {shown.map((u) => <tr key={u.to} className="ea-up"><td colSpan={span}><UpgradeLine u={u} chips={chips} noGold={noGold} locked={locked} open={open} onUpgrade={() => all(u.to)} /></td></tr>)}
     {(open || wide) && t.heldBack.map((text) => <tr key={text} className="ea-up"><td colSpan={span}><small><Amounts text={text} /></small></td></tr>)}
     {open && t.units.map((u) => <UnitRow key={u.id} u={u} type={t} locked={locked} noGold={noGold} wide={wide} onUndo={() => undo([u])} />)}
   </tbody>;
 }
 
+/** A name too long for its column is whole under the pointer; one that fits says nothing twice. */
+const titleIfCut = ({ currentTarget: b }: { currentTarget: HTMLElement }) => { b.title = b.scrollWidth > b.clientWidth ? b.textContent! : ''; };
 const seatErrors = (): OrderError[] => { const s = useGame.getState(); return s.errors[s.seat] ?? []; };
 
-function UpgradeLine({ u, chips, noGold, locked, onUpgrade }: { u: TypeUpgrade; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
-  const n = u.offers.length;
+function UpgradeLine({ u, chips, noGold, locked, open, onUpgrade }: { open: boolean; u: TypeUpgrade; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
+  const n = u.offers.length, priceOf = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold);
   return <div>
-    <p>To {u.to}{n > 0 && <> <Price gold={u.gold} needs={u.needs} noGold={noGold} /></>}
+    <div>To {u.to}{n > 0 && <> <Price gold={u.gold} needs={u.needs} noGold={noGold} /></>}
       {u.gaps.map((g) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return <small key={g.text}>{g.kind ? <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}</> : <Amounts text={g.text} />}</small>; })}
-      {n > 0 && n < u.of && <small>The highest level goes first.</small>}</p>
+      {open && n > 1 && u.offers.every((o) => priceOf(o) === priceOf(u.offers[0]!)) && <small>Each <Amounts text={priceOf(u.offers[0]!)} /></small>}
+      {n > 0 && n < u.of && <small>The highest level goes first.</small>}</div>
     {n > 0 && !locked && <button type="button" className="btn" onClick={once(onUpgrade)}>{u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`}</button>}
   </div>;
 }
 
-const priceText = (gold: number, needs: readonly Cost[], noGold: boolean) => [...(noGold || (!gold && needs.length) ? [] : [`${thousands(gold)} Gold`]), ...needs.map((c) => `${c.amount} ${c.kind}`)].join(' · ') || 'Free';
+const priceText = (gold: number, needs: readonly Cost[], noGold: boolean) => [...(noGold || (!gold && needs.length) ? [] : [`${thousands(gold)} Gold`]), ...needs.map((c) => `${c.amount} ${c.kind}`)].join(' · ') || 'No cost';
 const Price = (p: { gold: number; needs: readonly Cost[]; noGold: boolean }) => <span className="ea-price"><Amounts text={priceText(p.gold, p.needs, p.noGold)} /></span>;
 
-function Health({ hp, danger }: { hp: number; danger: boolean }) {
-  return <span className={danger || hp < 60 ? 'neg' : hp === 100 ? 'ea-full' : undefined}>{danger && <Icon name="ui-alert" size={12} label="Badly hurt, an enemy is near" />}{hp}</span>;
+function Health({ hp, best = hp, danger }: { hp: number; best?: number; danger: boolean }) {
+  return <><span className={danger || hp < 60 ? 'neg' : hp === 100 ? 'ea-full' : undefined}>{danger && <Icon name="ui-alert" size={12} label="Badly hurt, an enemy is near" />}{hp}</span>{best > hp && `–${best}`}</>;
 }
 
 function UnitRow({ u, type, locked, noGold, wide, onUndo }: { u: ArmyUnit; type: ArmyType; locked: boolean; noGold: boolean; wide: boolean; onUndo: () => void }) {
@@ -111,7 +114,7 @@ function UnitRow({ u, type, locked, noGold, wide, onUndo }: { u: ArmyUnit; type:
   const ordered = u.status === 'Upgrade queued', place = [u.own, u.place].filter(Boolean).join(', ') || type.name, open = u.offers.filter((o) => !o.blocker);
   const status = u.waits ? (u.waits.kind === 'promotion' ? 'Promotion' : 'issue' in u.waits && u.waits.issue ? 'Order failed' : 'Needs orders') : u.status;
   return <tr className={`ea-unit${u.waits ? ' needs' : ''}`} data-testid="empire-unit" data-unit={u.id} onClick={show}>
-    <th scope="row" className="ec-name"><div><button type="button" title={place} aria-label={`Show ${type.name} ${place} on the map`} onClick={(e) => { e.stopPropagation(); show(); }}><span>{place.charAt(0).toUpperCase() + place.slice(1)}</span></button>
+    <th scope="row" className="ec-name"><div><button type="button" onPointerEnter={titleIfCut} aria-label={`Show ${type.name} ${place} on the map`} onClick={(e) => { e.stopPropagation(); show(); }}><span>{place.charAt(0).toUpperCase() + place.slice(1)}</span></button>
       {!locked && (ordered ? <button type="button" className="link" onClick={once(onUndo)}>Undo</button>
         : open.map((o) => <button key={o.name} type="button" className="link" title={`Upgrade to ${o.name}: ${priceText(o.cost ?? 0, o.needs, noGold)}`} onClick={once(() => upgrade(o))}>{u.offers.length > 1 ? o.name : 'Upgrade'}</button>))}</div></th>
     <td colSpan={2} className="ea-status">{u.waits ? <b>{status}</b> : status}</td>
@@ -125,10 +128,10 @@ function Rivals({ view }: { view: PlayerView }) {
   const watching = useGame(isReadOnlyObserver), god = useGame(isGodView);
   const c = useMemo(() => compareArmies(view, buildVpModel(view, { neutral: watching })), [view, watching]);
   if (god) return null;
-  const [first, ...rest] = c.rivals, other = rest.reduce<typeof first>((top, r) => (!top || r.army > top.army ? r : top), undefined);
+  const [first, ...rest] = c.rivals, other = rest.reduce<ArmyRival | undefined>((top, r) => (!top || r.army > top.army ? r : top), undefined);
   const line = (r: (typeof c.rivals)[number]) => <>{r.name} <b className={r.strong ? 'neg' : undefined}>{thousands(r.army)}</b>{r.war && ' (War)'}</>;
-  return <p className="ea-rivals"><Tip rich placement="left" summary="Army points of the empires you have met" content={<div className="ea-armies">
+  return <div className="ea-rivals"><Tip rich placement="left" summary="Army points of the empires you have met" content={<div className="ea-armies">
     <b>Army points</b><p>The fighting strength of all units. Red: one and a half times yours or more.</p>
     <ul>{c.rivals.map((r) => <li key={r.name}>{line(r)}</li>)}</ul>{c.unmet > 0 && <p>{counted(c.unmet, 'empire')} not met yet.</p>}</div>}>Army points</Tip>
-    <span>{watching ? '' : c.team ? 'Your team ' : 'You '}<b>{thousands(c.mine)}</b></span>{[first, other].map((r) => r && <span key={r.name}>{line(r)}</span>)}</p>;
+    <span>{watching ? '' : c.team ? 'Your team ' : 'You '}<b>{thousands(c.mine)}</b></span>{[first, other].map((r) => r && <span key={r.name}>{line(r)}</span>)}</div>;
 }

@@ -27,9 +27,9 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
         const r = Math.floor(i / v.width), pos = { q: i % v.width - Math.floor(r / 2), r };
         return t.owner === v.me && !['Ocean', 'Coast', 'Mountain'].includes(t.terrain as string) && !taken.has(`${pos.q},${pos.r}`) ? [pos] : [];
       });
-      (['Musketman', 'Rifleman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const).forEach((kind, k) => {
+      (['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const).forEach((kind, k) => {
         for (let i = 0; i < 5; i++) v.units.push({ ...structuredClone(like), id: 9000 + k * 10 + i, kind, pos: free[k * 5 + i] ?? cities[i % cities.length]!.pos, hp: 100 - ((k * 7 + i * 13) % 60), level: i,
-          standing_order: 'Sleep', needs_orders: false, promotion_choices: null, upgrade_to: k ? null : 'Infantry', upgrade_steps: k ? [] : ['Infantry'], upgrade_cost: k ? null : 85,
+          standing_order: 'Sleep', needs_orders: false, promotion_choices: null, upgrade_to: k ? null : 'Rifleman', upgrade_steps: k ? [] : ['Rifleman'], upgrade_cost: k ? null : 85,
           upgrade_breakdown: k ? null : { total: 85, parts: [['Base upgrade Gold', 85]] }, upgrade_supply_needs: k ? [] : [{ kind: 'Munitions', amount: 10 }], upgrade_supply_blocker: null, upgrade_held_back: null });
       });
       v.stockpiles!.find((p) => p.kind === 'Munitions')!.held = 25;
