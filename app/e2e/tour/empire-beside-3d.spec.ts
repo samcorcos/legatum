@@ -19,8 +19,9 @@ async function mapView(page: Page, mode: '2D' | '3D') {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: /^Settings/ }).click();
   await page.getByRole('group', { name: 'Map view' }).getByRole('button', { name: mode }).click();
+  // One Escape: it closes Settings, and a second would close the panel beside the map.
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog[open]')).toHaveCount(0);
   await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', mode.toLowerCase(), { timeout: 60_000 });
 }
 
