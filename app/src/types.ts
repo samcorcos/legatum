@@ -111,6 +111,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** This hit counted toward the garrison kill. */
+  garrison_kill?: boolean;
   /** Population killed by this hit. Omitted at zero or on older hosts. */
   population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
@@ -2070,6 +2072,8 @@ export type Event =
 // ---- forecast.rs ----
 
 export interface BattleForecast {
+  /** City that gains 1 population if this unit survives and helps kill the defender. */
+  flower_wars_city?: CityId;
   /** City forecast including other accepted strikes, attached by warForecast for the air picker. */
   air_assault?: CityAssaultForecast;
   liberated_to?: PlayerId;
