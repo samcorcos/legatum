@@ -12,6 +12,13 @@
 @keyframes empire-new { from { box-shadow: 0 0 0 3px var(--accent); opacity: 0.9; } to { box-shadow: 0 0 0 18px var(--accent); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .empire-switch button[data-new]::after { animation: none; } }
 .empire-switch :is(button, .empire-locked):focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+/* Beside an open unit or city the lens bar stands where a narrow window has these two buttons (minimap.css, unitPanel.css): there it goes above them. An observer's bar already lifts it. */
+@media (min-width: 961px) and (max-width: 1326px) {
+  .game:not(.desk-game, :has(.observer-bar:not(.clean))):has(.empire-switch):has(.left-dock > :is(.city-panel, .unit-panel)) .minimap:has(.lens-legend) { bottom: 62px; }
+  @media (max-height: 1120px) {
+    .game:not(.desk-game, :has(.observer-bar:not(.clean))):has(.empire-switch):has(.left-dock > .unit-panel) .minimap:has([data-founder]) { bottom: 62px; }
+  }
+}
 /* Under the turn dock, which stays where it is, and under the resource bar. */
 .game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: var(--ep-w, 352px); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
 .ep-nav { flex: none; display: flex; padding: 0 4px 0 12px; border-bottom: 1px solid var(--ink); }
