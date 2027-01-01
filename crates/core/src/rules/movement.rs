@@ -536,10 +536,8 @@ pub(crate) fn resolve_movement_with_standby_dirty(
             round += 1;
         }
     });
-    for (id, (_, step, reason)) in support.waiting {
-        if state.units.contains_key(&id) {
-            events.push(step.blocked(reason));
-        }
+    for (_, step, reason) in support.waiting.into_values() {
+        events.push(step.blocked(reason));
     }
     // Held shots whose city nobody came in to defend land on it as before.
     battle::release_held_shots(state, &held, events);
@@ -2969,6 +2967,19 @@ fn movement_round_cached(
         }
     }
     super::occupation::make_way(state, stopped, events);
+    // Drop the deferred report on entry, death or city loss, including after
+    // the last round. A failed sortie can clear the order for next turn
+    // without invalidating the step already declared this turn.
+    support.waiting.retain(|id, (city, step, _)| {
+        state
+            .units
+            .get(id)
+            .is_some_and(|u| u.owner == step.owner && u.pos == step.from)
+            && state
+                .cities
+                .get(city)
+                .is_some_and(|c| c.owner == step.owner && c.pos == step.to)
+    });
     // `state.units` iterates in ascending `UnitId` order, so `movers` is sorted.
     rs.movers.clear();
     rs.movers.extend(
@@ -3425,24 +3436,11 @@ fn movement_round_cached(
     // garrison falls or steps out, and the city falls only when all of them are dead.
     // Waiting never declares a new move or reserves a route. Only an assault
     // brings the step back, including when a simultaneous hit cuts support.
-    support.waiting.retain(|id, (city, step, _)| {
-        if !state
-            .units
-            .get(id)
-            .is_some_and(|u| u.owner == step.owner && u.pos == step.from)
-            || !state
-                .cities
-                .get(city)
-                .is_some_and(|c| c.owner == step.owner && c.pos == step.to)
-        {
-            return false;
-        }
+    for (&id, (_, step, _)) in &support.waiting {
         if besieged(state, step, intents, held) {
-            intents.insert(*id, *step);
-            return false;
+            intents.insert(id, *step);
         }
-        true
-    });
+    }
     // A unit bought this turn beside its garrisoned city stands by as if ordered to step in;
     // `reserves` keeps it only when an enemy attacks the city this round.
     let mut standing_by: BTreeSet<UnitId> = BTreeSet::new();
@@ -4484,11 +4482,12 @@ fn movement_round_cached(
             continue;
         }
         // Check the actual garrison after swaps and other friendly traffic.
+        let previous = support.waiting.remove(&i.unit);
         let waiting_city = at(i.to).city.filter(|city| {
             i.military
                 && i.step == Step::Move
                 && i.from.distance(i.to) == 1
-                && state.units[&i.unit].goto == Some(i.to)
+                && (previous.is_some() || state.units[&i.unit].goto == Some(i.to))
                 && state.cities.get(city).is_some_and(|c| c.owner == i.owner)
                 && state
                     .units_at(i.to)
@@ -4504,6 +4503,14 @@ fn movement_round_cached(
             u.path_stop_on_block = false;
             u.attack_target = None;
             u.needs_orders = true;
+        }
+        // A failed backfill or a cut in a later wave cannot undo support
+        // already given. Only a quiet turn counts toward stopping the order.
+        if waiting_city.is_some()
+            && (relief_units.contains(&i.unit)
+                || previous.is_some_and(|(_, _, reason)| reason == CITY_HELD))
+        {
+            reasons.insert(i.unit, CITY_HELD.into());
         }
         match reasons.get(&i.unit) {
             Some(r) if r.starts_with("bounced") => bounces.entry(i.to).or_default().push(i.unit),

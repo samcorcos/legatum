@@ -752,6 +752,57 @@ fn delayed_relief_locks_one_replacement_by_soak_then_id() {
 }
 
 #[test]
+fn a_failed_sortie_does_not_end_relief_between_two_later_waves() {
+    let siege = supported(70, &[100], 0);
+    let mut s = siege.s;
+    let at = s.cities[&siege.city].pos;
+    let friend = siege.supporters[0];
+    unit(&mut s, 0, UnitKind::Spearman, at.neighbor(5));
+    goto(&mut s, siege.garrison, at.neighbor(5));
+    crate::roads::connect(&mut s.map, hex(2, 4), &[at]);
+    for start in [at.neighbor(4).neighbor(4), hex(2, 4)] {
+        let enemy = unit(&mut s, 0, UnitKind::Spearman, start);
+        goto(&mut s, enemy, at);
+    }
+
+    let (next, events) = resolve_units(&s, &no_orders());
+    assert!(!next.units.contains_key(&siege.garrison));
+    assert_eq!(next.cities[&siege.city].owner, PlayerId(1));
+    assert_eq!(next.units[&friend].pos, at);
+    assert!(next.units[&friend].hp < 85);
+    assert_eq!(reinforced(&events), [(friend, siege.city)]);
+    assert!(blocked_reasons(&events, friend).is_empty());
+}
+
+#[test]
+fn a_later_cut_preserves_the_first_waves_support_and_resets_the_quiet_turn_count() {
+    for (hp, guard) in [(0, 100), (150, 100), (0, 25)] {
+        let (mut siege, cutter) = cut_off(2);
+        let s = &mut siege.s;
+        let at = s.cities[&siege.city].pos;
+        let friend = siege.supporters[0];
+        s.cities.get_mut(&siege.city).unwrap().hp = hp;
+        s.units.get_mut(&siege.garrison).unwrap().hp = guard;
+        s.units.get_mut(&siege.attackers[1]).unwrap().pos = at.neighbor(4).neighbor(4);
+        s.units.get_mut(&cutter).unwrap().pos = hex(8, 4);
+
+        let (next, events) = resolve_units(s, &no_orders());
+        assert!(damage_taken(&events, siege.attackers[0]) > 30);
+        assert!(next.units[&friend].hp < 100);
+        if guard == 25 {
+            assert_eq!(next.cities[&siege.city].owner, PlayerId(0));
+            assert_eq!(blocked_reasons(&events, friend), [SUPPORT_CUT]);
+            continue;
+        }
+        assert_eq!(blocked_reasons(&events, friend), [CITY_HELD]);
+        assert_eq!(next.units[&friend].blocked_turns, 0);
+        let (quiet, _) = resolve_units(&next, &no_orders());
+        assert_eq!(quiet.units[&friend].blocked_turns, 1);
+        assert_eq!(quiet.units[&friend].goto, Some(at));
+    }
+}
+
+#[test]
 fn the_second_wave_still_hurts_the_supporter_but_gets_no_second_reply() {
     let siege = supported(25, &[100], 2);
     let mut s = siege.s;
@@ -1324,6 +1375,8 @@ fn a_garrison_that_cannot_advance_is_not_reported_as_relieved() {
     let (next, events) = resolve_units(&s, &no_orders());
     assert_eq!(next.units[&garrison].pos, hex(5, 4), "{events:#?}");
     assert_eq!(next.cities[&c].owner, PlayerId(1));
+    assert!(next.units[&supporter].hp < 100);
+    assert_eq!(blocked_reasons(&events, supporter), [CITY_HELD]);
     assert_eq!(reinforced(&events), vec![]);
     assert!(
         !blocked_reasons(&events, captor).contains(&CITY_REINFORCED.to_string()),
