@@ -84,6 +84,8 @@ enum CombatProjection {
         faction: Faction,
         population: i32,
         tier: u8,
+        #[serde(default)]
+        unfinished_hp: Option<u16>,
         covered: u8,
         hp: i32,
         era: u8,
@@ -233,6 +235,7 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             faction,
             population,
             tier,
+            unfinished_hp,
             covered,
             hp,
             era,
@@ -245,8 +248,17 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
                     "combat projection era out of range (0..=20): {era}"
                 ));
             }
+            let walls = match unfinished_hp {
+                Some(health) => combat::WallDefense {
+                    tier,
+                    complete: false,
+                    hp: i32::from(health).min(combat::walls_max_hp(tier)),
+                    max: combat::walls_max_hp(tier),
+                },
+                None => tier.into(),
+            };
             serde_json::json!(combat::city_defense_vs(
-                *rules, faction, population, tier, covered, hp, era
+                *rules, faction, population, walls, covered, hp, era
             ))
         }
         CombatProjection::ExactOdds {

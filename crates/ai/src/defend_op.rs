@@ -1188,10 +1188,14 @@ impl<'a> Planner<'a> {
                 .min()
                 .unwrap_or(6);
             let committed = d.producing == Some(walls_item);
-            let build = !city.walls
-                && (committed || opt.turns <= arrival.max(1) + 1 || has_garrison_or_bought);
-            let reinforce = city.walls && d.walls_blocked && has_garrison_or_bought;
-            if build || reinforce {
+            // Walls alone cannot remove attackers. Get a defender first during a rush.
+            let use_walls = if d.walls_blocked {
+                has_garrison_or_bought && (!city.walls || city.walls_hp < city.walls_max_hp)
+            } else {
+                !city.walls
+                    && (committed || has_garrison_or_bought || opt.turns <= arrival.max(1) + 1)
+            };
+            if use_walls {
                 if !committed {
                     self.orders.push(Order::SetProduction {
                         city: city.id,
@@ -2134,6 +2138,26 @@ mod tests {
         let mut p2 = defend_planner(&v, CityId(1), 0, 6);
         p2.defend_city_production();
         assert!(p2.orders.is_empty(), "keep building Walls");
+
+        // A parked enemy must not lock a full city into repeated standby.
+        let mut intact = v.clone();
+        intact.cities[0].walls = true;
+        intact.cities[0].walls_max_hp = 100;
+        intact.cities[0].walls_hp = 100;
+        intact.cities[0].detail.as_mut().unwrap().producing = None;
+        let mut full = defend_planner(&intact, CityId(1), 0, 6);
+        full.defend_city_production();
+        assert!(full.orders.iter().any(|o| matches!(
+            o, Order::SetProduction { city: CityId(1), item } if crate::production::is_military_unit(*item)
+        )));
+
+        // The same city without its garrison should get a defender first.
+        v.units.retain(|u| u.owner != ME);
+        let mut empty = defend_planner(&v, CityId(1), 0, 6);
+        empty.defend_city_production();
+        assert!(empty.orders.iter().any(|o| matches!(
+            o, Order::SetProduction { city: CityId(1), item } if crate::production::is_military_unit(*item)
+        )));
     }
 
     #[test]

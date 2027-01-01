@@ -92,6 +92,7 @@ function growthText(g: GrowthProgress | null, taken: string | undefined): string
 }
 
 function fortName(city: CityView, faction: Faction | undefined): string | null {
+  if (!city.walls && city.walls_hp) return `Unfinished ${itemName({ kind: 'Building', building: 'Walls' }, faction)}`;
   const level = city.walls_level ?? Number(city.walls);
   return level ? `${itemName({ kind: 'Building', building: 'Walls' }, faction)}${level > 1 ? ` ${['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX'][level]}` : ''}` : null;
 }

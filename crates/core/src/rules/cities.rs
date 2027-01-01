@@ -31,8 +31,8 @@ fn work_on_walls(state: &mut GameState, id: CityId, events: &mut Vec<Event>) -> 
     let c = state.cities.get_mut(&id).unwrap();
     let reinforcing = c.walls_complete();
     if reinforcing && c.walls_damage == 0 {
-        // A quiet turn spent on standby cannot stockpile repairs.
-        c.production_stored = 0;
+        // No damage landed. Bank this turn's output as if the city were idle.
+        c.production_stored = c.production_stored.min(IDLE_PRODUCTION_CAP);
         return true;
     }
     let spent = c.production_stored.min(remaining);
@@ -51,7 +51,9 @@ fn work_on_walls(state: &mut GameState, id: CityId, events: &mut Vec<Event>) -> 
         return false;
     }
     c.walls_fraction = 0;
-    if !reinforcing {
+    if reinforcing {
+        c.production_stored = c.production_stored.min(IDLE_PRODUCTION_CAP);
+    } else {
         economy::install_building(c, BuildingKind::Walls);
         c.walls_breached_by = None;
         events.push(Event::ProductionCompleted {

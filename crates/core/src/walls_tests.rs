@@ -365,17 +365,37 @@ fn food_construction_matches_the_preview_and_mongols_cannot_build() {
     s.player_mut(P1).faction = Faction::Mongols;
     assert!(!economy::can_produce(&s, &s.cities[&id], walls(0)));
     s.player_mut(P1).faction = Faction::Egypt;
-    let c = s.cities.get_mut(&id).unwrap();
-    c.production_stored = 0;
-    c.producing = Some(walls(0));
-    c.last_attacked_turn = Some(s.turn);
-    let view = crate::view::player_view(&s, P1);
-    let detail = view.cities.iter().find(|c| c.id == id).unwrap().detail.as_ref().unwrap();
-    let forecast = detail.wall_work.unwrap();
-    assert!(forecast > 0);
-    assert!(cities::egypt_building(&s, &s.cities[&id], walls(0)));
-    quiet_turn(&mut s);
-    assert_eq!(s.cities[&id].walls_hp(), forecast);
+    // Exercise both the Nile and the earlier Food construction rule.
+    for earlier in [false, true] {
+        let mut s = s.clone();
+        if earlier {
+            s.setup
+                .rule_experiments
+                .faction_rules_off
+                .insert(crate::experiments::FactionRule::EgyptNile);
+        }
+        let c = s.cities.get_mut(&id).unwrap();
+        c.production_stored = 0;
+        c.producing = Some(walls(0));
+        c.last_attacked_turn = Some(s.turn);
+        let view = crate::view::player_view(&s, P1);
+        let detail = view
+            .cities
+            .iter()
+            .find(|c| c.id == id)
+            .unwrap()
+            .detail
+            .as_ref()
+            .unwrap();
+        let forecast = detail.wall_work.unwrap();
+        assert!(forecast > 0);
+        assert_eq!(
+            cities::egypt_building(&s, &s.cities[&id], walls(0)),
+            earlier
+        );
+        quiet_turn(&mut s);
+        assert_eq!(s.cities[&id].walls_hp(), forecast);
+    }
 }
 
 #[test]
@@ -395,6 +415,25 @@ fn no_free_recovery_or_capture_of_unfinished_walls() {
     battle::capture_city(&mut s, c, P0, &mut vec![]);
     assert_eq!(s.cities[&c].wall_tier(), 0);
     assert_eq!(s.cities[&c].walls_fraction, 0);
+}
+
+#[test]
+fn unused_reinforcement_keeps_the_normal_idle_bank() {
+    for (damage, stored, expected) in [(0, 60, 60), (1, 60, 60), (0, 20, 30), (1, 20, 29)] {
+        let mut s = fixture(&[0, 1]);
+        s.player_mut(P1).faction = Faction::India;
+        s.player_mut(P1).techs.insert(TechId::Masonry);
+        let c = walled(&mut s, 1);
+        let town = s.cities.get_mut(&c).unwrap();
+        town.walls_damage = damage;
+        town.production_stored = stored;
+        town.producing = Some(walls(0));
+        cities::produce(&mut s, c, 10, &mut vec![]);
+        let town = &s.cities[&c];
+        assert_eq!(town.production_stored, expected);
+        assert_eq!(town.walls_hp(), 100);
+        assert!(town.producing.is_none());
+    }
 }
 
 #[test]
@@ -653,7 +692,10 @@ fn early_rushes() {
                 if guard == 0 && work < 0 || attackers == 6 {
                     assert_ne!(s.cities[&c].owner, P1);
                 }
-                if guard == 2 && work == 100 && attackers == 3 {
+                if guard == 2
+                    && attackers == 3
+                    && (work == 100 || (work == 50 && faction != Faction::Sparta))
+                {
                     assert_eq!(s.cities[&c].owner, P1);
                     assert!(army.iter().all(|id| !s.units.contains_key(id)));
                 }

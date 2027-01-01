@@ -658,6 +658,7 @@ fn returns_resolve_in_city_order_and_preserve_the_surviving_city() {
     let c = s.cities.get_mut(&id).unwrap();
     c.razing = true;
     c.hp = 8;
+    c.buildings.insert(crate::BuildingKind::Walls);
     c.walls_level = 2;
     c.walls_damage = 50;
     c.walls_breached_by = Some(PlayerId(0));

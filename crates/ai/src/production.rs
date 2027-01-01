@@ -3734,29 +3734,31 @@ impl Planner<'_> {
                     return None;
                 }
             }
-            // A garrisoned shooter first (it fires every turn without retaliation and the
-            // city shields it), then Walls, which end the rush era. On Normal, Walls already
-            // under way are finished and a shooter two hexes out counts.
+            // Get a shooter first if fighting has started. Walls alone only buy time.
             let walls_kept = self.normal_defense();
-            if walls_kept
-                && let Some(item @ ProductionItem::Building { building }) =
-                    c.detail.as_ref().and_then(|d| d.producing)
-                && data::building_family(building) == BuildingKind::Walls
-            {
-                return self.early_choice(item, "anticipatory defense: finish Walls under way");
-            }
             let reach = if walls_kept { 2 } else { 1 };
             let shooter_here = self
                 .ctx
                 .own_units
                 .iter()
                 .any(|u| u.ranged > 0 && u.pos.distance(c.pos) <= reach);
+            let under_attack = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
+            if walls_kept
+                && (!under_attack || shooter_here)
+                && let Some(item @ ProductionItem::Building { building }) =
+                    c.detail.as_ref().and_then(|d| d.producing)
+                && data::building_family(building) == BuildingKind::Walls
+            {
+                return self.early_choice(item, "anticipatory defense: finish Walls under way");
+            }
             let walls = ProductionItem::Building {
                 building: BuildingKind::Walls,
             };
             // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
             // actually comes (`buy_emergency_defender`, door defense).
-            let first = if shooter_here || self.walls_beat_arrival(c) || self.redoubt_garrison() {
+            let first = if shooter_here
+                || (!under_attack && (self.walls_beat_arrival(c) || self.redoubt_garrison()))
+            {
                 None
             } else {
                 composition::RANGED_LADDER
@@ -4051,16 +4053,6 @@ impl Planner<'_> {
             }
             if matches!(opt.item, ProductionItem::Project { .. }) {
                 self.record_option_gate(opt.item, "routine production skips Projects");
-                continue;
-            }
-            if c.walls
-                && opt.item
-                    == (ProductionItem::Building {
-                        building: BuildingKind::Walls,
-                    })
-                && !d.walls_blocked
-            {
-                // Standing guard spends the whole turn. Save it for a siege.
                 continue;
             }
             if d.walls_blocked && is_walls_work(opt.item) {
