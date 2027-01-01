@@ -14,8 +14,9 @@ import { openGuide } from '../ui/guideState';
 import { SettingsDialog } from '../ui/SettingsDialog';
 import { JOIN_CODE_MAX, joinCodeProblem, typedJoinCode } from '../net/joinCode';
 import { retryLine, retryWouldFail } from '../net/browserHost';
-import { DEFAULT_PLAYER_NAME, MAX_PLAYER_NAME, rememberPlayerName, savedPlayerName } from '../platform/online';
+import { DEFAULT_PLAYER_NAME, MAX_PLAYER_NAME, rememberPlayerName, RULES_VERSION, savedPlayerName } from '../platform/online';
 import { TitleArt } from './TitleArt';
+import { useMapWarmUp } from './mapWarmUp';
 import { buildLabel } from '../buildLabel';
 import { buildTime } from '../buildTime';
 import { browserNote } from '../platform/browser';
@@ -230,6 +231,8 @@ function MainMenu({ signIn, onMultiplayer, onHostSave }: { signIn: RefObject<HTM
   })();
   // An expired sign-in can leave Continue with nothing to open: signing in is then the way on.
   const canContinue = !!newestCloud || (!!auto && !olderAuto && !autoBlocked);
+  // Not for a save that opens in another build, nor one that goes to the host's seats first: that screen gets the map ready itself.
+  useMapWarmUp(!views && (newestCloud ? newestCloud.rulesVersion === RULES_VERSION : canContinue && !elsewhere && !autoNeedsHost));
   useFocusAfterWait(loadingCloud, canContinue ? continueRef : session ? newGameRef : signIn);
   const continueCloud = async (summary: CloudSaveSummary) => {
     const download = opening.current = {};

@@ -225,7 +225,11 @@ pub fn works(age: usize, walls: u8, roads: u8) -> impl Iterator<Item = (&'static
     (0..6)
         .flat_map(move |side| {
             let gate = gates(roads) >> side & 1 == 1;
-            let first = begun[if gate { 3 } else { side % 3 }];
+            let first = match age {
+                0 => ["begun-mud", "begun-mud-gate"][usize::from(gate)],
+                1 => ["begun-stone", "begun-stone-gate"][usize::from(gate)],
+                _ => begun[if gate { 3 } else { side % 3 }],
+            };
             [
                 matches!(walls, 5..=8).then_some(first),
                 outer.map(|o| o[usize::from(gate)]),
@@ -233,6 +237,30 @@ pub fn works(age: usize, walls: u8, roads: u8) -> impl Iterator<Item = (&'static
             .map(|name| name.map(|name| (name, side)))
         })
         .flatten()
+}
+
+/// Join raised sections and their timber staging to the low courses in the same mesh.
+pub fn works_at(
+    tile: u32,
+    age: usize,
+    walls: u8,
+    roads: u8,
+) -> impl Iterator<Item = (&'static str, usize)> {
+    // Each pattern has three or four scaffolds. The road opening falls between
+    // the two possible positions on each stretch, so it never displaces one.
+    let layout = (crate::noise::rnd(tile as i64, 0, 5060) * 48.) as usize;
+    let pattern = [0b010101, 0b011011, 0b100101, 0b101110][layout % 4];
+    let staging = if age == 0 {
+        ["scaffold-mud-b", "scaffold-mud-c"]
+    } else {
+        ["scaffold-stone-b", "scaffold-stone-c"]
+    };
+    let sides = (0..6).filter_map(move |side| {
+        let k = (side + layout / 4) % 6;
+        (age < 2 && matches!(walls, 5..=8) && pattern >> k & 1 != 0)
+            .then_some((staging[(k + layout / 24) % 2], side))
+    });
+    works(age, walls, roads).chain(sides)
 }
 
 #[cfg(test)]
@@ -320,6 +348,43 @@ mod tests {
     }
 
     #[test]
+    fn roads_leave_scaffolds_in_place_and_the_opening_clear() {
+        let pack = read(WORKS);
+        for age in 0..2 {
+            for tile in 0..48 {
+                let staged = |roads| works_at(tile, age, 5, roads).skip(6).collect::<Vec<_>>();
+                let fixed = staged(0);
+                assert!((3..=4).contains(&fixed.len()));
+                for roads in 0..64 {
+                    assert_eq!(fixed, staged(roads));
+                }
+            }
+        }
+        // Even a triangle whose corners are clear could bridge the road.
+        for (name, model) in &pack.models {
+            if !matches!(name.as_str(), "begun-mud-gate" | "begun-stone-gate")
+                && !name.starts_with("scaffold-")
+            {
+                continue;
+            }
+            for level in &model.levels {
+                let points =
+                    &pack.corners[level.corners.start as usize..level.corners.end as usize];
+                let indices =
+                    &pack.indices[level.indices.start as usize..level.indices.end as usize];
+                for triangle in indices.as_chunks::<3>().0 {
+                    let along = |i: u16| {
+                        let [x, y, _] = points[usize::from(i)].position;
+                        y.atan2(x) * 20.5
+                    };
+                    let sign = along(triangle[0]).signum();
+                    assert!(triangle.iter().all(|&i| along(i) * sign >= 2.19), "{name}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn a_ring_shows_what_stands_and_what_is_being_built() {
         let kinds = |age, walls| {
             let mut kinds: Vec<_> = works(age, walls, 0)
@@ -385,7 +450,7 @@ mod tests {
         for (age, walls, roads) in (0..9)
             .flat_map(|age| (0..=12).flat_map(move |walls| (0..64).map(move |r| (age, walls, r))))
         {
-            let ring: Vec<_> = works(age, walls, roads)
+            let ring: Vec<_> = works_at(0, age, walls, roads)
                 .map(|(name, _)| &pack.models[name])
                 .collect();
             let [near, far] = [0, 1]

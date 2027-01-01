@@ -161,7 +161,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const stopResolving = useGame((s) => s.stopResolving);
   const [showOrders, setShowOrders] = useState(false);
   // In the Empire view This Turn is part of the side panel (map/EmpirePanel.tsx).
-  const inPanel = useEmpirePanel((s) => s.shown), openEmpire = useGame((s) => s.diplomacyTeam), inDiplomacy = useEmpirePanel((s) => s.shown && s.section === 'Diplomacy');
+  const inPanel = useEmpirePanel((s) => s.shown), beside = useEmpirePanel((s) => s.beside), openEmpire = useGame((s) => s.diplomacyTeam), inDiplomacy = useEmpirePanel((s) => s.shown && s.section === 'Diplomacy');
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
@@ -372,7 +372,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
           <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ' cta-production' : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             {cta.sub && <span className="cta-sub">
-              <span><Amounts text={keepTurns(cta.sub)} />{cta.forecast && <span className="cta-forecast"> · {keepTurns(cta.forecast)}</span>}</span> {!cta.act && !touch && !returnOwned && !askLeads && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}
+              <span><Amounts text={keepTurns(cta.sub)} />{cta.forecast && <span className="cta-forecast"> · {keepTurns(cta.forecast)}</span>}</span> {!cta.act && !touch && !returnOwned && !askLeads && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected && !beside)) && <Kbd>Return</Kbd>}
             </span>}
             {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !askLeads && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>

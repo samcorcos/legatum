@@ -23,6 +23,6 @@ drawn smaller to make it fit.
 **Why.** Beside the new houses the old barns, cattle and carts looked too small, and at normal zoom a Mine and a Quarry were hard to tell
 apart. Two judges who did not know which picture was new each preferred the new works in 13 of 13 pairs.
 
-The [next four works](01-3d-four-more-works.md) follow the same scale. Only the irrigated Farm and fishing places still have the old size.
+The [next four works](01-3d-four-more-works.md) follow the same scale. So do [irrigated Farms and fishing places](01-3d-irrigated-farms-and-fishing.md).
 
 **Not changed.** Units, caravans, camps, Ancient Ruins, tombs and wonders.

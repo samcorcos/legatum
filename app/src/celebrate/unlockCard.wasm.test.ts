@@ -10,6 +10,8 @@ import type { Faction, PlayerView, TechId } from '../types';
 import { momentsForTurn } from './moments';
 import { contextFromViews, formatEvent } from '../format';
 import { unlockCardFor } from './unlockCard';
+import { techCardUnlocks } from '../ui/techCardUnlocks';
+import { unlockHover } from '../ui/unlockCardModel';
 import { queueSchedule } from '../ui/eraResearch';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -46,6 +48,20 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
         } else expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it for a mission, on a chosen tile: .+)/);
       }
     }
+  });
+
+  it.each([
+    ['Byzantium', 'Engineering', 'WallsOfConstantinople', 'first capital'],
+    ['India', 'Currency', 'ImperialDiwan', 'Revenue Office'],
+  ] as const)('names the required mission in the %s research hover', (faction, tech, building, condition) => {
+    const mission = missionTree(faction)!.missions.find((m) => m.great_deed !== undefined)!;
+    const entry = techCardUnlocks(views.get(faction)!.research, tech, faction).find((e) => e.key === `b:${building}`)!;
+    const hover = unlockHover(entry, faction);
+    expect(hover).toMatchObject({
+      type: 'building',
+      rule: expect.stringContaining(condition),
+      why: `You need it for the ${ageName(mission.age_name)} mission “${mission.name}” and can build it only during that mission.`,
+    });
   });
 
   it('says what the unlock does in real numbers, in the faction’s own words', () => {

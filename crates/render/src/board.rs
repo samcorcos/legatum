@@ -72,10 +72,10 @@ use wgpu::{
 
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
-/// A work's model, whether its hex was sea, the roads it was turned for and the borders if it minds them ([`works::swings`]).
+/// A work's model, whether its hex was sea, its roads, the borders it minds ([`works::swings`]) and its river sides.
 /// Then the towns next door with their size then, and how it stands.
 type Turned = (
-    (&'static str, bool, Way, u8),
+    (&'static str, bool, Way, u8, u8),
     Vec<(u32, f32)>,
     works::Placed,
 );
@@ -1089,10 +1089,10 @@ impl Board {
         let improved = self.improvements.iter().filter_map(|i| {
             let (_, _, rivers) = sight.tile(i.tile)?;
             let model = works::model(i.kind, i.upgraded, rivers);
-            let model = if model == "aquaculture" {
-                works::pens(i.tile, sight.size[0] as u32)
-            } else {
-                model
+            let model = match model {
+                "aquaculture" => works::pens(i.tile, sight.size[0] as u32),
+                "fishing-boats" => works::boats(i.tile, sight.size[0] as u32),
+                _ => model,
             };
             Some((i.tile, (model, i.pillaged)))
         });
@@ -1128,7 +1128,7 @@ impl Board {
         let before = std::mem::take(&mut self.works);
         let stood = std::mem::take(&mut self.work_z);
         for (tile, (model, pillaged)) in works {
-            let (Some(feet), Some((terrain, ..))) = (&self.feet, sight.tile(tile)) else {
+            let (Some(feet), Some((terrain, _, rivers))) = (&self.feet, sight.tile(tile)) else {
                 continue;
             };
             let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
@@ -1143,7 +1143,7 @@ impl Board {
                 true => self.borders[tile as usize],
                 false => 0,
             };
-            let same = (model, afloat, way, edge);
+            let same = (model, afloat, way, edge, rivers);
             let placed = match self.turns.get(&tile) {
                 Some((of, near, placed)) if *of == same && *near == towns => *placed,
                 _ => {
@@ -1151,11 +1151,11 @@ impl Board {
                     let taken = |[a, b]: [f32; 2]| {
                         let [x, y] = [x + a, y + b];
                         // The sea is shallow for a little way out, and boulders lie in it. Nothing stands within 2.5 units of
-                        // the shore, and 4.2 is better.
+                        // the shore. Leave nine where possible for the surf and the skiff moving along the pens.
                         let water = match afloat {
                             true => {
                                 let out = -self.land.inland(x, y);
-                                [self.land.river_from(x, y).min(out + 0.7), out - 1.]
+                                [self.land.river_from(x, y).min(out + 0.7), out - 5.8]
                             }
                             false => [self.land.dry(x, y), f32::MAX],
                         };
@@ -1165,7 +1165,8 @@ impl Board {
                             [now.min(far - t.1), later.min(far - towns::MOST)]
                         })
                     };
-                    let placed = feet.place(model, (tile as usize, colour), way, edge, taken);
+                    let placed =
+                        feet.place(model, (tile as usize, colour), way, edge, rivers, taken);
                     self.turns.insert(tile, (same, towns, placed));
                     placed
                 }
@@ -1460,7 +1461,7 @@ impl Board {
             let spots = flags::spots(tile, &from, &houses, ringed, (scale, many), &mesh);
             self.flags.set(tile, spots);
             own.roofs = towns::roofs(&houses, lots, scale, &ground);
-            let more: Vec<_> = towns::works(age, walled, roads).collect();
+            let more: Vec<_> = towns::works_at(tile, age, walled, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
             } else {
@@ -2900,7 +2901,20 @@ impl Board {
                     && (land.works)(i, at) > 2.
                     && road(at) > scatter::ROAD + 1.
             };
-            let tufts = growth::tufts(sight, i as u32, clear).into_iter();
+            // Only hills on plains or desert have exposed ledges.
+            let ledges = matches!(sight.tile(i as u32), Some((Terrain::Hills, ..)))
+                && matches!(land::open_ground(sight, i as u32), Some(0 | 2));
+            let tufts = growth::tufts(sight, i as u32, clear)
+                .into_iter()
+                .filter(|t| {
+                    if !ledges {
+                        return true;
+                    }
+                    let [x, y] = t.at;
+                    let dx = self.land.at(x + 1., y) - self.land.at(x - 1., y);
+                    let dy = self.land.at(x, y + 1.) - self.land.at(x, y - 1.);
+                    dx * dx + dy * dy < 1.1 * 1.1
+                });
             let reeds = growth::reeds(sight, i as u32, river).into_iter();
             // A river runs on into the sea, and its reeds do not.
             let open = |t: &growth::Tuft| {
@@ -7065,14 +7079,17 @@ mod tests {
                     if upgraded {
                         layouts.insert(work.model);
                         let preferred = works::pens(t, w as u32);
-                        assert!(work.model == preferred || work.model == "aquaculture");
+                        assert!(
+                            work.model == preferred
+                                || matches!(work.model, "aquaculture" | "fish-inlet")
+                        );
                         for other in (0..6).filter_map(|e| board.beside(t, e)) {
                             if board
                                 .works
                                 .get(&other)
                                 .is_some_and(|n| n.model == work.model)
                             {
-                                assert_eq!(work.model, "aquaculture");
+                                assert!(matches!(work.model, "aquaculture" | "fish-inlet"));
                                 assert!(
                                     preferred != work.model
                                         || works::pens(other, w as u32) != work.model
@@ -7099,7 +7116,7 @@ mod tests {
         }
         assert_eq!(
             layouts,
-            BTreeSet::from(["aquaculture", "fish-jetty", "fish-floats"])
+            BTreeSet::from(["aquaculture", "fish-inlet", "fish-jetty", "fish-floats"])
         );
         // Land on nearly every choice of its six sides.
         assert!(sides.len() > 50, "{}", sides.len());

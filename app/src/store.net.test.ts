@@ -195,10 +195,10 @@ describe('online order reconciliation in the store', () => {
     expect(useGame.getState().ready[0]).toBe(false);
     expect(sockets[1].types()).toEqual(['join']);
     sockets[1].push({ type: 'view', view: view(5) });
-    expect(sockets[1].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, orders: [] });
+    expect(sockets[1].sent.at(-1)).toEqual({ type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [] });
     useGame.getState().toggleReady();
     expect(sockets[1].sent.slice(1)).toEqual([
-      { type: 'orders', game_id: 'g1', turn: 5, orders: [] },
+      { type: 'orders', game_id: 'g1', turn: 5, revision: expect.any(Number), orders: [] },
       { type: 'ready', game_id: 'g1', turn: 5, ready: true },
     ]);
     expect(useGame.getState().orders).toEqual([[]]);

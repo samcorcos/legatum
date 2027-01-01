@@ -38,7 +38,7 @@ pub struct SeatRecord {
     pub first_roman_foundation_turn: Option<u32>,
     /// First turn a Roman melee unit earned promotion level 1.
     pub first_roman_promotion_turn: Option<u32>,
-    /// Turns on which this seat founded cities, including its capital.
+    /// CityFounded events during play, excluding any preplaced capital.
     pub city_founding_turns: Vec<u32>,
     pub wars_declared: u32,
     pub cities_captured: u32,
@@ -191,26 +191,21 @@ impl SeatRecord {
                     self.first_roman_foundation_turn.get_or_insert(turn);
                 }
             }
-            if matches!(event,
-                Event::ProductionCompleted { owner, item: legatum_core::ProductionItem::Building { .. }, .. }
-                | Event::ItemBought { owner, item: legatum_core::ProductionItem::Building { .. }, .. }
-                if *owner == seat
-            ) {
-                self.buildings_completed += 1;
-            }
             match event {
+                // A purchase emits both ItemBought and ProductionCompleted.
                 Event::ProductionCompleted {
                     owner,
                     item: legatum_core::ProductionItem::Building { building },
                     ..
-                } if *owner == seat
-                    && data::has_building(
+                } if *owner == seat => {
+                    self.buildings_completed += 1;
+                    if data::has_building(
                         &std::collections::BTreeSet::from([*building]),
                         legatum_core::BuildingKind::Walls,
-                    ) =>
-                {
-                    self.first_walls_turn.get_or_insert(turn);
-                    self.walls_completed_turns.push(turn);
+                    ) {
+                        self.first_walls_turn.get_or_insert(turn);
+                        self.walls_completed_turns.push(turn);
+                    }
                 }
                 Event::TreatyActivated { relation, .. }
                     if (relation.a == team || relation.b == team)
@@ -376,6 +371,53 @@ mod tests {
             found_city(&mut state, settler, &mut Vec::new()).unwrap();
         }
         state
+    }
+
+    #[test]
+    fn counts_bought_and_constructed_buildings_once_each_for_the_owner() {
+        use legatum_core::{BuildingKind, ProductionItem};
+        let s = duel();
+        let owner = PlayerId(0);
+        let city = s.cities_of(owner).next().unwrap().id;
+        let item = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let events = [
+            Event::ItemBought {
+                city,
+                owner,
+                item,
+                gold: 100,
+            },
+            Event::ProductionCompleted { city, owner, item },
+            Event::ProductionCompleted {
+                city,
+                owner,
+                item: ProductionItem::Unit {
+                    unit: UnitKind::Scout,
+                },
+            },
+        ];
+        let mut r = SeatRecord::default();
+        r.observe(owner, 5, &s, &events);
+        assert_eq!(r.buildings_completed, 1);
+        assert_eq!(r.walls_completed_turns, [5]);
+        r.observe(
+            owner,
+            6,
+            &s,
+            &[Event::ProductionCompleted {
+                city,
+                owner,
+                item: ProductionItem::Building {
+                    building: BuildingKind::Granary,
+                },
+            }],
+        );
+        assert_eq!(r.buildings_completed, 2);
+        let mut other = SeatRecord::default();
+        other.observe(PlayerId(1), 5, &s, &events);
+        assert_eq!(other.buildings_completed, 0);
     }
 
     #[test]

@@ -21,8 +21,7 @@ export type FoodLater = 'research' | 'researching' | 'road' | null;
 const isFoodProject = (item: ProductionItem | null | undefined) => item?.kind === 'Project' && item.project === 'Food';
 
 /**
- * Null in a city that loses nothing to corruption. `food`: its Food with this turn's orders. An improvement is never named,
- * since its gain here isn't known.
+ * Null in a city that loses nothing to corruption. `food`: its Food with this turn's orders. This advice considers buildings only.
  */
 export function foodHelp(v: PlayerView, city: CityView, orders: readonly Order[], errors: readonly OrderError[], food: number): (FoodHelp & { later: FoodLater }) | null {
   const d = city.detail;

@@ -14,7 +14,7 @@ Run Legatum Loop 6 (Graphics performance ratchet) for samcorcos/legatum as <gemi
 
 ```text
 Use six players in total with every AI on Normal when starting or replaying a game.
-Run Loop 6's Graphics Performance Ratchet on samcorcos/legatum until the target frame-time budgets in `docs/ops/loops/perf-supervisor.md` are met (`p95 <= 17 ms`, `p99 <= 20 ms` on dense 3D late-game boards at `2880x1800` warmed 60 s), the plateau auto-pause rule triggers (5 consecutive non-winning candidates or 7 days without a confirmed gain), or the maintainer tells you to pause or stop. Your stub names your agent family (gemini, claude, or chatgpt); follow AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, and docs/ops/loops/README.md.
+Run Loop 6's Graphics Performance Ratchet on samcorcos/legatum until the target frame-time budgets in `docs/ops/loops/perf-supervisor.md` are met (`p95 <= 17 ms`, `p99 <= 20 ms` on dense 3D late-game boards at `2880x1800` warmed 60 s), shared rule 5 in `docs/ops/loops/README.md` calls for a pause, or the maintainer tells you to pause or stop. Your stub names your agent family (gemini, claude, or chatgpt); follow AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, and docs/ops/loops/README.md.
 
 1. Scope, tracking, and multi-model consensus RFC (before changing shaders or architecture)
 - Check open issues under the `Performance` milestone (starting with #3820) and open `status:handoff` graphics-perf PRs before starting a new cycle. Resume unowned handoffs first.
@@ -56,10 +56,11 @@ Run Loop 6's Graphics Performance Ratchet on samcorcos/legatum until the target 
 - Address review findings promptly, re-verify on the updated head, and re-dispatch independent review until the PR is `MERGED` on `master`.
 - After each merge, remove scratch scenes, temporary captures, `target*` build output, and merged extra worktrees (plain `git worktree remove`, never forced).
 - Re-measure `origin/master` after each landed optimization (or small batch of exact wins) to update the remaining `ms/s` bottleneck ranking before choosing the next PR.
-- **Explicit finish line & auto-pause:** once all target budgets in `docs/ops/loops/perf-supervisor.md` pass (or after 5 consecutive non-winning candidates / 7 days without a confirmed gain), post a concise before/after summary table on the tracking issue, record durable lessons in `docs/learnings/YYYY-MM/<DD>-<slug>.md`, update `docs/status/perf-surface.md`, release any active claim, and pause active optimization so only the nightly regression alarm runs.
+- **When progress stops:** after 5 consecutive non-winning candidates or 7 days without a confirmed gain, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`).
+- **Finish line and pause:** once all target budgets in `docs/ops/loops/perf-supervisor.md` pass, or shared rule 5 calls for a pause, post a concise before/after summary table on the tracking issue, record durable lessons in `docs/learnings/YYYY-MM/<DD>-<slug>.md`, update `docs/status/perf-surface.md`, release any active claim, and pause active optimization so only the nightly regression alarm runs.
 ```
 
 ## Health and stopping
 
 - **Healthy:** While an active cycle is running, Phase 0 hardware measurements are pinned to a current `origin/master` commit on an idle GPU, each optimization lands as a small parity-verified PR with interleaved before/after numbers and independent peer review, and merged worktrees/build outputs are cleaned up as the loop advances.
-- **Stop:** Pause automatically once all budgets pass or on plateau, or immediately when the maintainer tells the thread or scheduler to pause or stop.
+- **Stop:** Pause automatically once all budgets pass or shared rule 5 calls for a pause, or immediately when the maintainer tells the thread or scheduler to pause or stop.
