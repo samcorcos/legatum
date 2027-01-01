@@ -1,7 +1,10 @@
-import { useGame, type State } from './store';
+import { isReadOnlyObserver, useGame, type State } from './store';
 import { useGuide } from './ui/guideState';
 import { tipOpen } from './ui/Tip';
 import { fightsLeft } from './observer';
+import { noteTab, usingTab } from './lastInput';
+import { closePanel, useEmpirePanel } from './map/empirePanelShown';
+import { pendingDecisions } from './turnFlow';
 
 const PAN_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
 /** Keys a plain button has no native use for: panning, and Escape to hand focus back to the map. */
@@ -58,7 +61,7 @@ export function gameplayKeyAllowed(e: KeyboardEvent): boolean {
  * Shared between capture-phase `handleOverlayKey` and bubble-phase `handleGameKey` so Escape always
  * peels overlays in one canonical order across normal, observer, and spectator modes.
  */
-export type DismissibleOverlay = 'guide' | 'research' | 'cities' | 'diplomacy' | 'victory' | 'report';
+export type DismissibleOverlay = 'guide' | 'research' | 'cities' | 'diplomacy' | 'victory' | 'report' | 'panel';
 
 export const OVERLAY_DISMISS_ORDER: readonly DismissibleOverlay[] = [
   'guide',
@@ -67,6 +70,7 @@ export const OVERLAY_DISMISS_ORDER: readonly DismissibleOverlay[] = [
   'diplomacy',
   'victory',
   'report',
+  'panel',
 ];
 
 export function closeDismissibleOverlay(name: DismissibleOverlay): void {
@@ -77,6 +81,7 @@ export function closeDismissibleOverlay(name: DismissibleOverlay): void {
     case 'diplomacy': useGame.getState().set({ diplomacyOpen: false }); return;
     case 'victory': useGame.getState().set({ vpExpanded: false }); return;
     case 'report': useGame.getState().set({ reportOpen: false }); return;
+    case 'panel': closePanel(); return;
   }
 }
 
@@ -92,6 +97,7 @@ export function topOpenOverlay(
     if (name === 'diplomacy' && s.diplomacyOpen) return name;
     if (name === 'victory' && s.vpExpanded) return name;
     if (name === 'report' && s.reportOpen && s.report) return name;
+    if (name === 'panel' && useEmpirePanel.getState().beside) return name;
   }
   return null;
 }
@@ -104,9 +110,13 @@ export function topDismissible(doc: Document): DismissibleOverlay | null {
   ) ?? null;
 }
 
-/** Focus last moved with Tab: Return then presses the focused control, as keyboard users expect. */
-let tabbed = false;
-export function notePointerDown(): void { tabbed = false; }
+export { notePointerDown } from './lastInput';
+
+/** Whether Return has something to go to next. */
+function decisionWaits(): boolean {
+  const s = useGame.getState(), view = s.views?.[s.seat];
+  return !!view && !view.finished && !isReadOnlyObserver(s) && !s.ready[s.seat] && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).length > 0;
+}
 
 /**
  * G15: while something covers the map, the first Return or Escape closes the top surface and is
@@ -117,7 +127,7 @@ export function notePointerDown(): void { tabbed = false; }
  * Return defers to text entry and to a control the player reached with Tab.
  */
 export function handleOverlayKey(e: KeyboardEvent): void {
-  if (e.key === 'Tab') { tabbed = true; return; }
+  if (e.key === 'Tab') { noteTab(); return; }
   if ((e.key !== 'Enter' && e.key !== 'Escape') || e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
   const target = e.target as HTMLElement | null;
   const doc = target?.ownerDocument ?? document;
@@ -134,8 +144,10 @@ export function handleOverlayKey(e: KeyboardEvent): void {
   if (e.key === 'Enter' && target && target !== doc.body) {
     // A focused target that acts on Return itself (a tech card: Return researches it) keeps it.
     if (ownsKeys(target) || target.closest('[data-enter-activates]')) return;
-    if (tabbed && target.closest('button, a[href], summary, [role="button"], [role="option"], [role="tab"], [role="checkbox"], [role="switch"]')) return;
+    if (usingTab() && target.closest('button, a[href], summary, [role="button"], [role="option"], [role="tab"], [role="checkbox"], [role="switch"]')) return;
   }
+  // The panel beside the map leaves Return to the next decision. With none left it closes first, so that Return never ends the turn by accident.
+  if (e.key === 'Enter' && name === 'panel' && (target?.closest('.empire-panel button, .empire-panel summary') || decisionWaits())) return;
   e.preventDefault();
   e.stopPropagation();
   closeDismissibleOverlay(name);

@@ -18,7 +18,7 @@ import type { GameClient } from '../client';
 import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
-import { useEmpirePanel } from '../map/empirePanelShown';
+import { quietly, useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
 import { bigMoment, momentShown } from './ask/moments';
 import { useEmpireIntro } from './empireIntro';
@@ -444,7 +444,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const waited = performance.now() - askedAt;
       if (target.kind === 'tile' && !next && !jumped && waited > 800 && waited < 1500 && tileInWindow(target.hex)) {
         jumped = true;
-        useGame.getState().jumpTo(target.hex, true);
+        quietly(() => useGame.getState().jumpTo(target.hex, true));
       }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
       if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }

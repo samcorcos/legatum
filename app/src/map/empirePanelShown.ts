@@ -1,26 +1,105 @@
+// The one side panel of sections: part of the Empire view, or beside the close 3D map or the 2D map, where the player opens and closes it.
 import { useSyncExternalStore } from 'react';
 import { create } from 'zustand';
-import { useGame } from '../store';
+import { empireOpenIn, empireSwitchOn } from '../empireUnlock';
+import { usingTab } from '../lastInput';
+import { useMissionsUi } from '../missions/state';
+import { isGodView, useGame } from '../store';
 import type { PendingDecision } from '../turnFlow';
-import { useEmpire } from './empire';
+import { closeTips } from '../ui/Tip';
+import { goTo, useEmpire } from './empire';
+import { hexEq } from '../hex';
 
 export type SectionName = 'Overview' | 'Cities' | 'Army' | 'Trade' | 'Diplomacy';
-/** The Empire view's side panel. `shown`: any of it is on the screen; This Turn is drawn there then, and beside the turn button otherwise. `section`: the one that is open.
- *  `wide`: the player asked for every column of the Cities or the Army table. */
-export const useEmpirePanel = create<{ shown: boolean; section: SectionName; wide: boolean }>(() => ({ shown: false, section: 'Overview', wide: false }));
+/** `shown`: any of it is on the screen; This Turn is drawn there then, and beside the turn button otherwise. `section`: the one that is open.
+ *  `beside`: the player opened it beside the close or the 2D map. The Empire view has it without that.
+ *  `wide`: the player asked for every column of the Cities or the Army table.
+ *  `side`: a material opens on this side from the list. `relations`: the table of wars and Alliances is asked for. */
+export const useEmpirePanel = create<{ shown: boolean; beside: boolean; section: SectionName; wide: boolean; side?: 'buy' | 'sell'; relations?: boolean }>(() => ({ shown: false, beside: false, section: 'Overview', wide: false }));
+/** How far it is out beside a map, 0 to 1. The Empire view's own way in follows its zoom (`EmpireView.tsx`). */
+export const slide = { k: 0 };
 
-/** Opens a section of the panel, from anywhere. */
-export const openSection = (section: SectionName) => useEmpirePanel.setState({ section });
+/** Changes the section of the panel that is on the screen. */
+export const openSection = (section: SectionName) => useEmpirePanel.setState({ section, side: undefined, relations: undefined });
+
+const PAIRS: readonly (readonly SectionName[])[] = [['Cities', 'Army'], ['Diplomacy', 'Trade']];
+/** The sections beside a map before the Empire view opens: the one asked for and the one that goes with it. */
+export const pairOf = (section: SectionName): readonly SectionName[] => PAIRS.find((p) => p.includes(section)) ?? [];
+
+/** What the keyboard opened it from, for the way back. */
+let opener: HTMLElement | null = null;
+/** Closes what would lie over the panel: the pinned breakdown the link stood in, and any window. */
+const CLEAR = { diplomacyOpen: false, citiesOpen: false, vpExpanded: false, reportOpen: false, techOpen: false };
+/**
+ * Opens a section, asked for by the player's click or key. On the 3D map the Empire view has it once that is open: the map zooms out to
+ * it. Everywhere else it stands beside the map. False where there is no such panel: the old windows open then.
+ */
+export function openPanel(section: SectionName): boolean {
+  const s = useGame.getState(), { beside } = useEmpirePanel.getState(), { ready, empire } = useEmpire.getState();
+  if (!empireSwitchOn() || isGodView(s) || !s.views?.[s.seat]) return false;
+  closeTips();
+  s.set(CLEAR);
+  if (ready && empireOpenIn(s) && !beside) {
+    openSection(section);
+    if (!empire) goTo(true);
+    return true;
+  }
+  if (!beside) {
+    const from = document.activeElement;
+    opener = usingTab() && from instanceof HTMLElement && from !== document.body && !from.matches('[data-game-map]') ? from : null;
+    // The keyboard goes into the panel it opened. A mouse leaves it with the map, where Return goes on with the turn.
+    if (opener) requestAnimationFrame(() => document.querySelector<HTMLElement>('.ep-nav [aria-current]')?.focus({ preventScroll: true }));
+  }
+  useEmpirePanel.setState({ beside: true });
+  openSection(section);
+  return true;
+}
+/** Closes the panel beside the map. The keyboard goes back to what opened it, or to the map. */
+export function closePanel() {
+  if (!useEmpirePanel.getState().beside) return;
+  const at = document.activeElement, inside = !at || at === document.body || !!at.closest('.empire-panel');
+  useEmpirePanel.setState({ beside: false });
+  if (inside) (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-game-map]'))?.focus({ preventScroll: true });
+  opener = null;
+}
+let quiet = false;
+/** Runs a camera move the game makes by itself, which leaves the panel open. */
+export function quietly(move: () => void) { quiet = true; move(); quiet = false; }
+/** What the player does on the map beside it closes the panel: choosing a unit, Show on map, and picking a tile or a mission's city. */
+export function watchTheMap(): () => void {
+  const picks = (s: ReturnType<typeof useGame.getState>) => !!s.place || !!s.air.what || s.mode !== 'normal';
+  const games = useGame.subscribe((s, was) => {
+    if (!useEmpirePanel.getState().beside) return;
+    const unit = s.selection !== was.selection && (s.selection?.kind === 'unit' || s.selection?.kind === 'air');
+    const city = s.selection?.kind === 'city' ? s.views?.[s.seat]?.cities.find((c) => c.id === s.selection!.id)?.pos : undefined;
+    const shown = s.focus !== was.focus && !!s.focus?.clear && !quiet && !(city && hexEq(city, s.focus.hex));
+    if (unit || shown || (picks(s) && !picks(was))) closePanel();
+  });
+  const missions = useMissionsUi.subscribe((s) => { if (s.picking) closePanel(); });
+  return () => { games(); missions(); };
+}
+/** The 3D map goes away under the Empire view, for the 2D map: what the player has open there stays, beside that map. */
+export function keepPanel() {
+  if (!useEmpirePanel.getState().shown || !useEmpire.getState().empire) return;
+  slide.k = 1;
+  useEmpirePanel.setState({ beside: true });
+}
+/** The Empire view has come in under the panel beside the map, and takes it over. */
+export function handOver() {
+  slide.k = 0;
+  opener = null;
+  useEmpirePanel.setState({ beside: false });
+}
 
 /** Whether a window this wide has room for the wide panel beside the map, and beside a city's own panel when one is open. */
 export const wideFits = (cityOpen: boolean): boolean => window.innerWidth >= (cityOpen ? 1280 : 960);
 const onResize = (change: () => void) => { window.addEventListener('resize', change); return () => window.removeEventListener('resize', change); };
 export const useWideFits = (cityOpen: boolean): boolean => useSyncExternalStore(onResize, () => wideFits(cityOpen));
 /** The panel as a new game finds it. */
-export const resetPanel = () => useEmpirePanel.setState({ shown: false, section: 'Overview', wide: false });
+export const resetPanel = () => { slide.k = 0; opener = null; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, side: undefined, relations: undefined }); };
 
-/** Whether the player is in the Empire view's list of cities. */
-export const inCities = (): boolean => useEmpire.getState().empire && useEmpirePanel.getState().section === 'Cities';
+/** Whether the player is in the panel's list of cities. */
+export const inCities = (): boolean => { const p = useEmpirePanel.getState(); return (p.beside || useEmpire.getState().empire) && p.section === 'Cities'; };
 /** A choice made going down that list: the next city of `pending` opens, and nothing else takes the player away. False anywhere else. */
 export function nextInCities(pending: readonly PendingDecision[]): boolean {
   if (!inCities()) return false;
@@ -28,14 +107,14 @@ export function nextInCities(pending: readonly PendingDecision[]): boolean {
   if (next) s.openDecision(next); else s.select(null);
   return true;
 }
-/** The list of your cities: the Cities section in the Empire view, the Cities window on the close map. */
+/** The list of your cities: the Cities section, or the Cities window in a page without it. */
 export function showCities() {
-  if (useEmpire.getState().empire) openSection('Cities');
-  else useGame.getState().set({ citiesOpen: true });
+  if (!openPanel('Cities')) useGame.getState().set({ citiesOpen: true });
 }
 /** Opens that list, or closes it. */
 export function toggleCities() {
   const s = useGame.getState();
-  if (useEmpire.getState().empire) openSection(inCities() ? 'Overview' : 'Cities');
-  else s.set({ citiesOpen: !s.citiesOpen });
+  if (!inCities()) { if (!openPanel('Cities')) s.set({ citiesOpen: !s.citiesOpen }); }
+  else if (useEmpirePanel.getState().beside) closePanel();
+  else openSection('Overview');
 }

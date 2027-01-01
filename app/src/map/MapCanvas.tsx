@@ -85,6 +85,7 @@ import { createCameraDriver, notifyMapCamera, onMapCamera, noteMapTaken, registe
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glidePlace, glideShare, type Pull, pulled, NOTCH_RATE, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
+import { keepPanel } from './empirePanelShown';
 import { empireZoomOn, farZoom, kept, knownLand, nearZoom, onGo, onRefit, openMiddle, panelWidth, rangeFor, risen, shareAt, shareShown, SHUT, stage, STAGES, useEmpire, zoomOnItsWay, type Range } from './empire';
 import { drawEmpire, planAhead, planWaits } from './empireMap';
 import { setOneTier } from './grid';
@@ -565,6 +566,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       leaning.current = null;
       turning = undefined;
       setOneTier(false);
+      keepPanel();
       shareShown(0);
       useEmpire.setState({ ready: false });
       if (canvas) canvas.style.opacity = '';

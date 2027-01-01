@@ -160,7 +160,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     victory: [row('Victory race', 'Missions', 'vp points goals', () => s.set({ vpExpanded: true }))],
     report: s.report ? [row('Turn report', 'Last turn', 'history events battles log', report(null))] : [],
     guide: [row('How to Play', 'Guide', 'help rules guide tutorial', () => useGuide.getState().show())],
-  } satisfies Record<DismissibleOverlay, Destination[]>;
+  } satisfies Record<Exclude<DismissibleOverlay, 'panel'>, Destination[]>;
   const rows = Object.values(screens).flat();
   rows.push(
     row('This Turn', 'Pending orders', 'orders decisions tasks', () => sidebar('turn')),

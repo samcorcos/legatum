@@ -44,13 +44,14 @@ const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => Reac
 ];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
-export function EmpirePanel({ view }: { view: PlayerView }) {
+export function EmpirePanel({ view, only, onClose }: { view: PlayerView; /** Beside a map before the Empire view opens: the few sections that go with this one. */ only?: (section: SectionName) => readonly SectionName[]; /** Beside a map it can be closed. */ onClose?: () => void }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
   const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS, god = useGame(isGodView);
   const observing = useGame((s) => s.observer.active), watching = useGame(isReadOnlyObserver);
   // Nobody's cities, units, trade or treaties are open to someone who sees the whole map, as in the top bar.
-  const sections = god ? SECTIONS.filter((x) => x.name === 'Overview') : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0]!;
+  const sections = god ? SECTIONS.filter((x) => x.name === 'Overview') : only ? only(section).map((name) => SECTIONS.find((x) => x.name === name)!) : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0] ?? SECTIONS[0]!;
+  const touch = useCoarsePointer();
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
   const counts = useMemo(() => {
     const told = { view, orders: acceptedOrders(orders, errors), decisions, alarms, watching };
@@ -59,6 +60,7 @@ export function EmpirePanel({ view }: { view: PlayerView }) {
   return <>
     <nav className="ep-nav" aria-label="Sections">
       {sections.map(({ name }) => { const n = counts.get(name)!; return <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{n > 0 && <b className="ep-count" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you`}>{n}</b>}</button>; })}
+      {onClose && <button type="button" className="ep-close" aria-label="Close" title={touch ? undefined : 'Close (Esc)'} onClick={onClose}>×</button>}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
     {/* Someone who only watches has it in the turn button's place (`ui/SeatBar.tsx`). */}

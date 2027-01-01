@@ -19,6 +19,12 @@
 .ep-nav > button { flex: none; display: flex; align-items: flex-start; gap: 1px; padding: 7px 4px 5px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink); font: 700 15px/20px var(--display); white-space: nowrap; cursor: pointer; }
 .ep-nav > button:hover { background: var(--panel-2); }
 .ep-nav > button[aria-current] { border-bottom-color: var(--ink); }
+/* Beside a map the player closes it. Five names and the × are one line in the narrow panel. */
+.ep-nav > .ep-close { align-items: center; justify-content: center; width: 28px; margin-left: auto; padding: 0; font: 400 22px/1 var(--sans); }
+.ep-nav:has(> .ep-close) { padding: 0 2px 0 8px; }
+.ep-nav:has(> .ep-close) > button:not(.ep-close) { padding-inline: 3px; font-size: 14px; }
+.ep-nav:not(:has(> :nth-child(4))):has(> .ep-close) > button:not(.ep-close) { padding-inline: 8px; font-size: 16px; }
+.game:has(.empire-panel[data-beside]) .minimap { visibility: hidden; }
 /* The turn report stands beside the turn button, in every section. */
 .empire-panel > .ep-report { position: absolute; left: 8px; bottom: 12px; width: 80px; min-height: 44px; padding: 4px 2px 4px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 3px; text-align: left; white-space: normal; font-size: 11px; line-height: 1.2; letter-spacing: 0; }
 .ep-report .last-turn-counts { gap: 3px; letter-spacing: 0; }

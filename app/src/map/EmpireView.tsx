@@ -1,5 +1,6 @@
 // The page's part of the Empire map (`empire.ts`), an experiment: the two buttons, which never move, and the side panel, which
 // slides in last. The panel follows the zoom itself, so it is moved by the map's own frame and not by a clock.
+// The same panel stands beside the close and the 2D map, where the player opens and closes it (`empirePanelShown.ts`).
 import { useEffect, useRef } from 'react';
 import { empireLockText, useEmpireOpen } from '../empireUnlock';
 import { useCombatFx } from '../feel';
@@ -9,7 +10,7 @@ import { useEmpireNew, useIntroducing } from '../ui/empireIntro';
 import { Tip } from '../ui/Tip';
 import { followShare, goTo, PANEL_W, panelWidth, setPanelWidth, useEmpire, WIDE_W } from './empire';
 import { EmpirePanel } from './EmpirePanel';
-import { resetPanel, useEmpirePanel, useWideFits } from './empirePanelShown';
+import { closePanel, handOver, pairOf, resetPanel, slide, useEmpirePanel, useWideFits, watchTheMap } from './empirePanelShown';
 import { stage, STAGES } from './empireStages';
 import './empire.css';
 
@@ -21,23 +22,48 @@ export function EmpireView() {
   const shown = useEmpirePanel((s) => s.shown);
   const view = useGame((s) => s.views?.[s.seat] ?? null), watching = useGame(isReadOnlyObserver);
   const panel = useRef<HTMLElement>(null), drawn = useRef(0);
-  useEffect(() => followShare((e) => {
-    const node = panel.current, game = node?.closest<HTMLElement>('.game');
-    if (!node || !game) return;
-    const k = stage(e, ...STAGES.panel);
-    node.style.transform = `translate3d(${((1 - k) * (panelWidth() + 16)).toFixed(2)}px, 0, 0)`;
-    node.style.visibility = k ? 'visible' : 'hidden';
-    drawn.current = k;
-    placeButtons(game, k);
-    if (useEmpirePanel.getState().shown !== k > 0) useEmpirePanel.setState({ shown: k > 0 });
-    // What only the 3D map needs makes room: the small map, the race under which the panel comes in, and This Turn, which is part of the panel.
-    const less = 1 - stage(e, 0.5, STAGES.panel[0]);
-    for (const part of game.querySelectorAll<HTMLElement>('.minimap, .right-sidebar .vp, .right-sidebar .turn-details')) {
-      part.style.opacity = e ? String(less) : '';
-      part.style.visibility = less ? '' : 'hidden';
-    }
-    // `shown`: This Turn has just been drawn again beside the turn button.
-  }), [ready, shown, !!view]);
+  const draw = useRef<() => void>(() => {});
+  useEffect(() => {
+    let share = 0;
+    const paint = () => {
+      const node = panel.current, game = node?.closest<HTMLElement>('.game');
+      if (!node || !game) return;
+      const k = Math.max(stage(share, ...STAGES.panel), slide.k);
+      node.style.transform = `translate3d(${((1 - k) * (panelWidth() + 16)).toFixed(2)}px, 0, 0)`;
+      node.style.visibility = k ? 'visible' : 'hidden';
+      drawn.current = k;
+      placeButtons(game, k);
+      if (useEmpirePanel.getState().shown !== k > 0) useEmpirePanel.setState({ shown: k > 0 });
+      // What only the map needs makes room: the small map, the race under which the panel comes in, and This Turn, which is part of the panel.
+      const less = 1 - Math.max(stage(share, 0.5, STAGES.panel[0]), slide.k);
+      for (const part of game.querySelectorAll<HTMLElement>('.minimap, .right-sidebar .vp, .right-sidebar .turn-details')) {
+        part.style.opacity = share || slide.k ? String(less) : '';
+        part.style.visibility = less ? '' : 'hidden';
+      }
+      // `shown`: This Turn has just been drawn again beside the turn button.
+    };
+    draw.current = paint;
+    return followShare((e) => {
+      share = e;
+      if (e === 1 && useEmpirePanel.getState().beside) handOver();
+      paint();
+    });
+  }, [ready, shown, !!view]);
+  // Beside a map it comes in and goes by itself.
+  const beside = useEmpirePanel((s) => s.beside);
+  useEffect(() => {
+    const from = slide.k, to = beside ? 1 : 0, began = performance.now(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let frame = 0;
+    const step = (t: number) => {
+      const k = still ? 1 : Math.max(0, Math.min(1, (t - began) / 180));
+      slide.k = from + (to - from) * k * k * (3 - 2 * k);
+      draw.current();
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    if (from !== to) step(began); else draw.current();
+    return () => cancelAnimationFrame(frame);
+  }, [beside]);
+  useEffect(watchTheMap, []);
   // Another game starts with the panel as it first was.
   const client = useGame((s) => s.client);
   useEffect(() => () => { resetPanel(); setPanelWidth(PANEL_W); }, [client]);
@@ -74,19 +100,22 @@ export function EmpireView() {
     if (picking && empire && at) s.jumpTo(at);
   }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = useEmpireOpen(), fresh = useEmpireNew(), introducing = useIntroducing(), moves = useCombatFx((s) => s.enabled);
-  if (!ready || !view) return null;
+  // Nobody's sections are open to someone who sees the whole map, and a game gone back to an earlier Age has no Overview beside its map.
+  const gone = beside && (god || (!open && useEmpirePanel.getState().section === 'Overview'));
+  useEffect(() => { if (gone) closePanel(); }, [gone]);
+  if (!view) return null;
   return (
     <>
-      <div className="empire-switch" role="group" aria-label="Map view" data-tip-avoid>
+      {ready && <div className="empire-switch" role="group" aria-label="Map view" data-tip-avoid>
         <button type="button" aria-pressed={!empire} onClick={() => goTo(false)}>Tactical</button>
         {open ? <button type="button" aria-pressed={empire} data-new={fresh || introducing ? moves ? 'moves' : 'still' : undefined} onClick={() => goTo(true)}>Empire</button>
           : <Tip className="empire-locked" placement="top" content={empireLockText(view)}>
             <svg width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M3.5 5V3.5a2.5 2.5 0 0 1 5 0V5" fill="none" stroke="currentColor" strokeWidth="1.3" /><rect x="2" y="5" width="8" height="6" rx="0.8" fill="currentColor" /></svg>
             Empire<span className="sr-only">, locked</span>
           </Tip>}
-      </div>
-      <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire}>
-        {shown && <EmpirePanel view={view} />}
+      </div>}
+      <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire && !beside} data-beside={beside || undefined} data-dismissible={beside ? 'panel' : undefined}>
+        {shown && <EmpirePanel view={view} only={beside && !open ? pairOf : undefined} onClose={beside ? closePanel : undefined} />}
       </aside>
     </>
   );
