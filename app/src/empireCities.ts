@@ -49,7 +49,9 @@ export const needyCities = (view: PlayerView, orders: Order[], decisions: Waitin
 export function sectionGroups(view: PlayerView, orders: Order[], decisions: Waiting, alarms: readonly CityAlarm[], sort: CitySort): SectionGroup[] {
   const rows = sortRows(cityRows(view, orders), sort), needs = needsOf(view, orders, rows, decisions, alarms);
   const groups = cityGroups(view, rows), faction = view.players.find((p) => p.id === view.me)?.faction;
-  const first = rows.filter((r) => needs.has(r.id)).map((r) => ({ ...r, need: needs.get(r.id)!, of: groups.find((g) => g.province && g.rows.some((x) => x.id === r.id))?.title ?? undefined })).sort((a, b) => Number(!!b.need.siege) - Number(!!a.need.siege));
+  // The city in most danger first, as on the turn button.
+  const danger = (r: { id: number; need: CityNeed }) => (r.need.siege ? alarms.findIndex((a) => a.cityId === r.id) : alarms.length);
+  const first = rows.filter((r) => needs.has(r.id)).map((r) => ({ ...r, need: needs.get(r.id)!, of: groups.find((g) => g.province && g.rows.some((x) => x.id === r.id))?.title ?? undefined })).sort((a, b) => danger(a) - danger(b));
   const rest = groups.map((g) => ({ ...g, size: g.rows.length, rows: g.rows.filter((r) => !needs.has(r.id)).map((r) => { const item = nextUp(view, r); return { ...r, need: null, next: item && shortBuild(item, itemName(item, faction)) }; }) }));
   // A province stays listed even when all of its cities stand first: its focus is set there.
   return [...(first.length ? [{ key: 'first', title: null, province: null, size: first.length, rows: first }] : []), ...rest.filter((g) => g.rows.length || g.province)];

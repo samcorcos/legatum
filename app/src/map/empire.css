@@ -12,6 +12,8 @@
 .ep-nav > button:not(.last-turn):hover { background: var(--panel-2); }
 .ep-nav > button[aria-current] { border-bottom-color: var(--ink); }
 .ep-nav .last-turn { margin-left: auto; padding: 0; min-height: 24px; gap: 4px; font-size: 11px; }
+.ep-nav .last-turn-of { display: none; }
+.ep-nav > button { flex: none; white-space: nowrap; }
 .ep-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 10px; border-bottom: 1px solid var(--rule); font-size: 13px; }
 .ep-body > section + section { margin-top: 12px; }
 .ep-body h3 { margin: 0; font: 700 16px/1.25 var(--display); font-variant-numeric: lining-nums; }

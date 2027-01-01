@@ -66,6 +66,8 @@ it('puts a city an enemy can take before those that build nothing, with its own 
   const alarm = (cityId: number, level: string) => ({ kind: 'attack', cityId, forecast: { level, text: 'May fall in about 4 turns' } }) as unknown as CityAlarm;
   const groups = sectionGroups(view, [], [], [alarm(taken!.id, 'holding'), alarm(calm!.id, 'quiet')], { key: 'name', dir: 'asc' });
   expect(groups[0]!.rows.map((r) => [r.id, r.need!.text])).toEqual([[taken!.id, 'Under attack'], [idle!.id, 'Nothing']]);
+  // The most endangered city leads, whatever the table is sorted by.
+  for (const two of [[taken!, calm!], [calm!, taken!]]) expect(sectionGroups(view, [], [], two.map((c) => alarm(c.id, 'holding')), { key: 'name', dir: 'asc' })[0]!.rows.map((r) => r.id)).toEqual([...two.map((c) => c.id), idle!.id]);
 });
 
 it('keeps a governor’s question about a Forge in the top group until it is answered', () => {

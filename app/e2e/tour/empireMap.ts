@@ -4,11 +4,15 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { openSaveFile } from '../autosave';
+import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../chromiumGpu';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
 import type { GameWindow } from './helpers';
 
 type MapWindow = GameWindow & { legatumMap: { camera: { zoom: number; table?: { empire?: number } } } };
+
+/** What Chromium needs to draw the 3D map. */
+export const MAP_ARGS = mergeChromiumArgs(['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'], hasLinuxHardwareGpu() ? LINUX_HARDWARE_GPU_ARGS : []);
 
 /** Skips a spec where the 3D map can't run. */
 export function needsTheMap() {
