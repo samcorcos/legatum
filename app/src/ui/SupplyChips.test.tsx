@@ -75,6 +75,15 @@ it('the tooltip buys the material, and sells it only while there is some to sell
   expect(links(20, [{ type: 'MarketSell', kind: 'Iron', amount: 20 }])).toEqual(['Buy Iron', 'Sell Iron']);
 });
 
+it('offers no trade and marks no shortage once nobody can give orders', () => {
+  const option = { item: pikeman, cost: 60, resource_blocker: 'Needs 10 Iron: you have 4.' } as unknown as ProductionOption;
+  const v = { ...view(2, [stockRow('Iron', 4)], { options: [option], production_queue: [pikeman] }), market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 4 }] } as PlayerView;
+  const shown = (idle: boolean) => { const c = stockpileChips(v, [], [], idle)[0]!; return [c.blocked, dom(renderToStaticMarkup(c.tip)).querySelectorAll('.market-links button').length]; };
+  expect([shown(false), shown(true)]).toEqual([[true, 2], [false, 0]]);
+  const short = (finished: boolean) => dom(renderToStaticMarkup(<SupplyChips view={{ ...v, finished } as PlayerView} />)).querySelector('.supply-alert') !== null;
+  expect([short(false), short(true)]).toEqual([true, false]);
+});
+
 it('the tooltip says what you have, what is set aside and one line per source', () => {
   const s = stockRow('Iron', 26, { aside: 10, income: [['Iron near Lugano, with a Mine', 3], ['Made into Steel', -1]], hint: 'Bring an Iron deposit inside your borders.' });
   const lines = [...dom(renderToStaticMarkup(<StockpileTip s={s} view={view(2, [s])} />)).querySelectorAll('.bd-title, .bd-row, .bd-note')].map((e) => e.textContent);

@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { empireLockText, useEmpireOpen } from '../empireUnlock';
 import { useCombatFx } from '../feel';
-import { isGodView, useGame } from '../store';
+import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { decisionHex } from '../turnFlow';
 import { useEmpireNew, useIntroducing } from '../ui/empireIntro';
 import { Tip } from '../ui/Tip';
@@ -19,7 +19,7 @@ const placeButtons = (game: HTMLElement, k: number) => game.style.setProperty('-
 export function EmpireView() {
   const { ready, empire } = useEmpire();
   const shown = useEmpirePanel((s) => s.shown);
-  const view = useGame((s) => s.views?.[s.seat] ?? null);
+  const view = useGame((s) => s.views?.[s.seat] ?? null), watching = useGame(isReadOnlyObserver);
   const panel = useRef<HTMLElement>(null), drawn = useRef(0);
   useEffect(() => followShare((e) => {
     const node = panel.current, game = node?.closest<HTMLElement>('.game');
@@ -85,7 +85,7 @@ export function EmpireView() {
             Empire<span className="sr-only">, locked</span>
           </Tip>}
       </div>
-      <aside ref={panel} className="empire-panel" aria-label="Your empire" aria-hidden={!empire}>
+      <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire}>
         {shown && <EmpirePanel view={view} />}
       </aside>
     </>

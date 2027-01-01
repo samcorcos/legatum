@@ -47,19 +47,22 @@ export function useEmpireNew(): boolean {
   return empireSwitchOn() && ready && open && !watching && !finished && !!key && !seen.includes(key);
 }
 
-/** The introduction, when nothing that can't wait is in front of it. */
+/** The introduction, when nothing that can't wait is in front of it and no unit's or city's panel is open, which he would cover. */
 export function useEmpireIntro(view: PlayerView | undefined, touch: boolean): Suggestion | null {
   const due = useEmpireNew(), busy = useGame((s) => {
     const v = due && s.views?.[s.seat];
     return !!v && pendingDecisions(v, s.orders[s.seat] ?? [], s.errors[s.seat], s).some(cantWait);
-  }), free = useGame((s) => s.mode === 'normal' && !s.air.what && !s.pingMode);
+  }), free = useGame((s) => !s.selection && s.mode === 'normal' && !s.air.what && !s.pingMode);
   const empire = useEmpire((s) => s.empire), introducing = useIntroducing();
   // Found without him, it needs no introduction.
   useEffect(() => { if (due && empire) markIntroduced(pinKey(useGame.getState())); }, [due, empire]);
   useEffect(() => {
     if (!introducing) return;
-    const key = pinKey(useGame.getState()), timer = setTimeout(() => markIntroduced(key), READ_MS);
-    return () => clearTimeout(timer);
+    const key = pinKey(useGame.getState()), step = 250;
+    let left = READ_MS;
+    // Time in a hidden browser tab does not count.
+    const timer = setInterval(() => { if (!document.hidden && (left -= step) <= 0) markIntroduced(key); }, step);
+    return () => clearInterval(timer);
   }, [introducing]);
   return view && due && !busy && free && !empire ? empireIntro(touch) : null;
 }
@@ -68,7 +71,7 @@ export function useIntroducing(): boolean {
   const audience = useAsk((s) => s.talking === 'audience'), about = useChat((s) => s.advice?.id);
   return audience && about === EMPIRE_INTRO;
 }
-/** The player closed the conversation themselves, rather than the turn going on without it. */
+/** Every way the player closes the conversation themselves, rather than the turn going on without it. */
 export function conversationClosed() {
   if (useAsk.getState().talking === 'audience' && useChat.getState().advice?.id === EMPIRE_INTRO) markIntroduced(pinKey(useGame.getState()));
 }

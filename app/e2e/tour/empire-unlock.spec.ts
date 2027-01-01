@@ -53,4 +53,24 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
     await page.waitForTimeout(1500);
     await expect(talk).toHaveCount(0);
   });
+
+  test('waits while a city is open, and comes once it is closed', async ({ page }) => {
+    await openMap(page, 'p892-alliance-loop-t20', 20);
+    await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+    await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
+    });
+    const panel = page.locator('.left-dock > *').first(), talk = page.getByTestId('advisor-talk');
+    await expect(panel).toBeVisible();
+    await parkMouse(page);
+    await beginMedievalAge(page);
+    await expect(page.getByRole('button', { name: 'Empire', exact: true })).toBeVisible();
+    await page.waitForTimeout(2500);
+    await expect(talk).toHaveCount(0);
+    await expect(panel).toBeVisible();
+    await shot(page, size, 'empire-waits-for-city');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(talk).toContainText('The Empire view is open');
+  });
 });

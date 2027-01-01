@@ -996,6 +996,19 @@ it('shows all four city yields outside Tiles, keeps their source tips, and opens
   expect(useGame.getState().citiesOpen).toBe(true);
 });
 
+it('offers Compare cities for your own city only, with its key only where the key works', async () => {
+  const { view } = await renderCity();
+  const link = () => container.querySelector('.cp-compare')?.textContent ?? null, { observer, spectator } = useGame.getState();
+  expect(link()).toBe('Compare cities C');
+  // Nobody's list is open to someone who sees the whole map.
+  act(() => useGame.setState({ observer: { ...observer, active: true, perspective: 'god' } }));
+  expect(link()).toBeNull();
+  act(() => useGame.setState({ observer, spectator: { ...spectator, unlocked: true, watching: true, perspective: 'god', seatPlayer: view.me } }));
+  expect(link()).toBeNull();
+  act(() => useGame.setState({ spectator, observer: { ...observer, active: true, perspective: view.me } }));
+  expect(link()).toBe('Compare cities');
+});
+
 it('a city that neither eats nor makes Food shows 0 and no meal: in resistance, or occupied by any empire', async () => {
   const { city, view } = await renderCity('Switzerland', undefined, 3);
   const zero = { food: 0, production: 0, gold: 0, science: 0 };

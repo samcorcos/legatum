@@ -13,7 +13,10 @@ import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
 import { EMPIRE_AGE, empireOpenIn, empireSwitchOn } from '../empireUnlock';
-import { empireZoomOn, goTo } from './empire';
+import { empireZoomOn, goTo, useEmpire } from './empire';
+import { NO_CHAT, useAsk, useChat } from '../ui/ask/askState';
+import { destinations } from '../ui/commandDestinations';
+import { EMPIRE_INTRO } from '../ui/empireIntro';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
 import { buildCombatPlan } from './combatFx';
@@ -407,6 +410,73 @@ it('stays the 3D map until the Medieval Age, opens without starting the zoom its
   expect(share()).toBe(0);
   vi.mocked(empireSwitchOn).mockReturnValue(false);
   vi.mocked(empireZoomOn).mockReset().mockReturnValue(false);
+});
+
+describe('the lock of the Empire view', () => {
+  const share = () => hook().camera.table?.empire ?? 0;
+  const age = (world_age: number) => { act(() => useGame.setState((s) => ({ views: s.views!.map((v) => ({ ...v, world_age })) }))); rest(); };
+  beforeEach(() => {
+    vi.mocked(empireSwitchOn).mockReturnValue(true);
+    vi.mocked(empireZoomOn).mockImplementation(() => empireOpenIn(useGame.getState()));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas), createElement(MapControls))));
+    map = document.querySelector('canvas.map-canvas')!;
+    act(() => forgetWholeMap());
+  });
+  afterEach(() => { vi.mocked(empireSwitchOn).mockReturnValue(false); vi.mocked(empireZoomOn).mockReset().mockReturnValue(false); });
+
+  it('leaves nothing of the later turn on the screen when an earlier one is loaded from the Empire view', async () => {
+    const wiped = vi.fn(), paper = document.querySelector<HTMLCanvasElement>('canvas.empire-layer')!;
+    paper.getContext = (() => ({ save() {}, restore() {}, resetTransform() {}, clearRect: wiped })) as never;
+    age(EMPIRE_AGE);
+    act(() => goTo(true)); rest();
+    expect(share()).toBe(1);
+    const far = hook().camera.zoom;
+    wiped.mockClear();
+    // As loading does: another client, and its own view.
+    const s = useGame.getState(), client = new FixtureClient();
+    act(() => useGame.setState({ client, views: s.views!.map((v) => ({ ...v, world_age: EMPIRE_AGE - 1, turn: v.turn - 1 })) }));
+    expect(wiped).toHaveBeenCalled();
+    await vi.waitFor(() => { frame(); expect(map.dataset.mapMode).toBe('3d'); });
+    rest();
+    expect([share(), useEmpire.getState().empire, useEmpire.getState().under, map.style.opacity]).toEqual([0, false, false, '']);
+    expect(hook().camera.zoom).toBeGreaterThan(far);
+  });
+  it.each(['the button', 'M', 'the command bar'])('goes back with %s from a whole map shown before it opened', (how) => {
+    age(EMPIRE_AGE - 1);
+    act(() => toggleWholeMap()); rest();
+    const left = useWholeMap.getState().home!;
+    expect(hook().camera.zoom).not.toBeCloseTo(left.zoom);
+    age(EMPIRE_AGE);
+    act(() => {
+      if (how === 'the button') document.querySelector<HTMLButtonElement>('.whole-map')!.click();
+      else if (how === 'M') toggleWholeMap();
+      else destinations(useGame.getState(), () => {}, () => {}).find((r) => r.label === 'Go back on the map')!.go();
+    });
+    rest();
+    expect(share()).toBe(0);
+    expect(hook().camera).toMatchObject(left);
+    // The next press has nowhere to go back to.
+    act(() => toggleWholeMap()); rest();
+    expect(share()).toBe(1);
+    act(() => toggleWholeMap()); rest();
+    expect(share()).toBe(0);
+  });
+  it('puts the card of the tile under the mouse away for the introduction, and for no other big moment', async () => {
+    act(() => useGame.setState({ selection: null }));
+    vi.mocked(empireSwitchOn).mockReturnValue(false);
+    vi.mocked(empireZoomOn).mockReturnValue(false);
+    const p = hook().toScreen(own.pos);
+    press('pointermove', p.x, p.y);
+    const card = () => document.querySelector('.tilecard');
+    await vi.waitFor(() => { frame(); expect(card()).not.toBeNull(); }, { timeout: 3000 });
+    const says = (id: string) => act(() => { useChat.setState({ advice: { id } as never }); useAsk.setState({ talking: 'audience' }); });
+    says('moment:war');
+    expect(card()).not.toBeNull();
+    act(() => useAsk.setState({ talking: null }));
+    says(EMPIRE_INTRO);
+    expect(card()).toBeNull();
+    act(() => { useAsk.setState({ talking: null }); useChat.setState(NO_CHAT); });
+  });
 });
 
 it('a drag takes over from a zoom and a turn at once, and holds the ground', () => {

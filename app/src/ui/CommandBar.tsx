@@ -44,6 +44,8 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
     const here = !!screen && !!stageLayout(moment ? 'audience' : 'talk', screen).figure;
     // A big moment is his to bring up beside the map, never the bar's.
     if (moment && !here) return;
+    // Asking something else puts it away too.
+    if (!moment) conversationClosed();
     openMenu('none');
     setSeat(available);
     setAsk(QUESTIONS.find((q) => q.id === id)?.id ?? null);
@@ -60,7 +62,7 @@ export function useCommandBar(openMenu: (page: MenuPage | 'none') => void) {
         (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')))) return;
       e.preventDefault();
       e.stopPropagation();
-      if (!e.repeat) { if (seat === null) open(); else close(); }
+      if (!e.repeat) { if (seat === null) open(); else { conversationClosed(); close(); } }
     };
     window.addEventListener('keydown', key, true);
     window.addEventListener(ASK_EVENT, link);

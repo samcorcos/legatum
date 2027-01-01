@@ -142,6 +142,36 @@ describe('the introduction', () => {
     wait(900);
     expect(talk()).toBeNull();
   });
+  it.each([{ ctrlKey: true }, { metaKey: true }])('closed with the command bar’s key (%o), it does not return', (held) => {
+    start();
+    fireEvent.keyDown(window, { key: 'k', ...held });
+    expect(talk()).toBeNull();
+    expect(useEmpireIntroduced.getState().seen).toEqual([KEY]);
+    change({ turn: view.turn + 1 });
+    wait(900);
+    expect(talk()).toBeNull();
+  });
+  it.each(['city', 'unit'] as const)('waits while a %s’s panel is open, and comes once it is closed', (kind) => {
+    const id = kind === 'city' ? view.cities.find((c) => c.owner === view.me)!.id : view.units.find((u) => u.owner === view.me)!.id;
+    start({ world_age: 2 });
+    act(() => useGame.setState({ selection: { kind, id } }));
+    change({ world_age: 3, turn: view.turn + 1 });
+    wait(3000);
+    expect(talk()).toBeNull();
+    expect(empire()!.dataset.new).toBe('moves');
+    act(() => useGame.setState({ selection: null }));
+    wait(900);
+    expect(talk()).not.toBeNull();
+  });
+  it('does not count as seen in a browser tab nobody looks at', () => {
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    start();
+    wait(READ_MS * 3);
+    expect(useEmpireIntroduced.getState().seen).toEqual([]);
+    hidden.mockRestore();
+    wait(READ_MS);
+    expect(useEmpireIntroduced.getState().seen).toEqual([KEY]);
+  });
   it('comes to a game saved after the Age that never showed it', () => {
     start({ world_age: 6, turn: 180 });
     expect(talk()).not.toBeNull();

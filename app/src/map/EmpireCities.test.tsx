@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { needyCities, sectionColumns, sectionGroups } from '../empireCities';
 import type { CityAlarm } from '../siege';
 import { useGame } from '../store';
+import { stockRow } from '../test/stockFixture';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Order, PlayerView } from '../types';
 import { answerForge } from '../governorAnswer';
@@ -120,6 +121,20 @@ it('asks someone who only watches for nothing', () => {
   const tabs = () => { act(() => root.render(<EmpirePanel view={view} />)); return [...host.querySelectorAll('.ep-nav button')].map((b) => b.textContent); };
   act(() => useEmpirePanel.setState({ section: 'Cities' }));
   expect([tabs(), host.querySelectorAll('.last-turn').length]).toEqual([['Overview', 'Cities'], 0]);
+  // Nor does a material: no shortage is marked, whatever a city waits for.
+  const first = mine()[0]!.detail!, item = first.options.find((o) => JSON.stringify(o.item) === JSON.stringify(spearman))!;
+  Object.assign(first, { producing: null, production_queue: [item.item] });
+  item.resource_blocker = 'Needs 10 Iron: you have 4.';
+  view.stockpiles = [stockRow('Iron', 4)];
+  const shortages = () => { act(() => root.render(<EmpirePanel view={view} />)); return host.querySelectorAll('.ep-materials .short').length; };
+  act(() => useEmpirePanel.setState({ section: 'Overview' }));
+  expect(shortages()).toBe(0);
+  act(() => useGame.setState({ observer }));
+  expect(shortages()).toBe(1);
+  view = { ...view, finished: true } as PlayerView;
+  expect(shortages()).toBe(0);
+  view = { ...view, finished: false } as PlayerView;
+  act(() => useEmpirePanel.setState({ section: 'Cities' }));
   // God view is nobody's, as in the top bar.
   act(() => useGame.setState({ observer: { ...observer, active: true, perspective: 'god' } }));
   expect([tabs(), ids()]).toEqual([['Overview'], []]);
