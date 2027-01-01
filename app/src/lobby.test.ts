@@ -29,6 +29,7 @@ import {
   teams,
   trimSeatName,
 } from './lobby';
+import type { Faction } from './types';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -306,25 +307,27 @@ describe('lobby', () => {
     expect(new Set(l.slots.map((s) => s.team)).size).toBe(6);
   });
 
-  /** Every faction 80 all-Random tables of eight draw. */
+  /** Every faction that 80 all-Random tables of eight draw: in the lobby's own preview, and in the game it starts. */
   const drawn = () => {
-    const seen = new Set<string>();
+    const shown = new Set<Faction>(), started = new Set<Faction>();
     for (let seed = 1; seed <= 80; seed++) {
       let full = addSlot(addSlot(newLobby('solo', String(seed))));
       for (let i = 0; i < full.slots.length; i++) full = setSlot(full, i, { faction: 'Random' });
-      for (const p of buildSetup(full, EVERYTHING).players) seen.add(p.faction);
+      for (const f of slotColorFactions(full, EVERYTHING)) if (f) shown.add(f);
+      for (const p of buildSetup(full, EVERYTHING).players) started.add(p.faction);
     }
-    return seen;
+    return { shown: [...shown].sort(), started: [...started].sort() };
   };
 
   it('Random can draw every faction', () => {
-    expect([...drawn()].sort()).toEqual([...FACTIONS].sort());
+    const all = [...FACTIONS].sort();
+    expect(drawn()).toEqual({ shown: all, started: all });
   });
 
-  it('Random skips a beta faction', () => {
+  it('the lobby preview skips a beta faction', () => {
     FACTION_SHEETS.Athens.beta = true;
     try {
-      expect([...drawn()].sort()).toEqual(FACTIONS.filter((f) => f !== 'Athens').sort());
+      expect(drawn().shown).toEqual(FACTIONS.filter((f) => f !== 'Athens').sort());
     } finally {
       delete FACTION_SHEETS.Athens.beta;
     }

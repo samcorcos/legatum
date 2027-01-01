@@ -696,6 +696,9 @@
   .fs-gallery:has(> .fs-group-head) {
     gap: 0;
   }
+  .fs-random-seals {
+    row-gap: 6px; /* five rows of empires fit without scrolling */
+  }
 }
 
 /* Full desktop (e.g. 1440x900): generous proportions, large framed portrait & art showcases. */
