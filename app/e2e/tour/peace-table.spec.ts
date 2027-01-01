@@ -213,7 +213,7 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
       offer.settlement.claims = [...offer.settlement.claims, { city: 9, legal: winner, holder: loser }].sort((a, b) => (a as { city: number }).city - (b as { city: number }).city);
       offer.settlement.concession = { payer: winner, recipient: loser, gold: 180 };
     } }, { mode: 'offer', id: 901 });
-    await expect(t.id('offer-deal')).toHaveText(/^You give back \w+ to get \w+ back, plus 180 Gold\.$/);
+    await expect(t.id('offer-deal')).toHaveText(/^You give back \w+ to get \w+ back and receive 180 Gold\.$/);
     await expect(t.id('answer-accept')).toBeEnabled();
     for (const part of ['.pt-pay', '.pt-risk', '.pt-foot']) await expect(t.at.locator(part)).toBeInViewport({ ratio: 1 });
     await shot(page, size, '07d-a-city-back-and-a-payment');

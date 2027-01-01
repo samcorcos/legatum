@@ -327,7 +327,7 @@ export function dealText(view: PlayerView, p: Pick<PeaceProposal, 'settlement' |
   const got = named(cities(false, false, true)), held = named(cities(false, true, true)), paid = pay?.recipient === view.me ? concessionText(pay) : '';
   // What you get, and what happens when it goes to someone else.
   const city = own ? `get ${named(home)} back` : !home.length && got ? `get ${got}` : !home.length && held ? `keep ${held}` : '';
-  const gain = city ? `${city}${paid && `, plus ${paid}`}` : paid && `get ${paid}`;
+  const gain = city ? `${city}${paid && ` and receive ${paid}`}` : paid && `get ${paid}`;
   const rest = [
     !city && home.length ? `${named(home)} ${home.length === 1 ? 'returns' : 'return'} to ${owners.length === 1 ? (owners[0] === view.me ? 'you' : who(owners[0]!)) : 'your team'}` : '',
     pay && !mine && !paid ? pays(pay) : '', !cost && kept ? `they keep ${kept}` : '',

@@ -428,9 +428,9 @@ it('says in one line what signing their offer gives and gets (#5029)', () => {
   expect(read(2, [], { ...me, gold_per_turn: 5, ...niter(4) })).toBe('You pay 5 Gold and 4 Niter a turn for 30 turns to get City 12 and City 14 back.');
   expect(read(1, [], { ...me, gold: 1200, ...niter(4) })).toBe('You pay 1,200 Gold at once and 4 Niter a turn for 30 turns to get City 12 back.');
   // One cost, one benefit and the payment, however much is in the offer: the rows say what happens to each city.
-  expect(read(4, [14, 15], { ...them, gold: 90 })).toBe('You give up City 15 to get City 12 back, plus 90 Gold.');
-  expect(read(1, [], { ...them, gold: 90, ...niter(4) })).toBe('You get City 12 back, plus 90 Gold at once and 4 Niter a turn for 30 turns.');
-  expect(read(3, [], { ...them, gold: 90 })).toBe('You give back City 10 to get City 12 and City 14 back, plus 90 Gold.');
+  expect(read(4, [14, 15], { ...them, gold: 90 })).toBe('You give up City 15 to get City 12 back and receive 90 Gold.');
+  expect(read(1, [], { ...them, gold: 90, ...niter(4) })).toBe('You get City 12 back and receive 90 Gold at once and 4 Niter a turn for 30 turns.');
+  expect(read(3, [], { ...them, gold: 90 })).toBe('You give back City 10 to get City 12 and City 14 back and receive 90 Gold.');
   expect(read(4, [15], { ...me, gold: 90 })).toBe('You pay 90 Gold and give up City 15 to get City 12 and City 14 back.');
   expect(read(3, [10])).toBe('You get City 12 and City 14 back.');
   expect(read(2, [14])).toBe('You get City 12 back, and they keep City 14.');
