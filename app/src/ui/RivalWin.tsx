@@ -135,10 +135,10 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
   const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!pledge?.order.join;
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
-  // A short window folds two or more queued lines into a count, and its link leads to every Cancel.
-  const lines = [...(war ? [war, ...offered] : []), ...(pledge ? [pledge] : [])], given = lines.length, failed = lines.filter((l) => l.refused).length;
-  const folds = !!onDetails && given > 1;
+  // A short window folds two or more queued lines, or a refused one with its reason, into a count, and its link leads to every Cancel.
   const offers = !declared && !canDeclare && rival.offers.length > 0;
+  const lines = [...(war ? [war, ...offered] : offers ? offered.filter((o) => o.refused) : []), ...(pledge ? [pledge] : [])], given = lines.length, failed = lines.filter((l) => l.refused).length;
+  const folds = !!onDetails && (given > 1 || failed > 0);
   const idle = !given && !pledgeOffered && !canDeclare;
   const holding = !!view.standings.find((s) => s.team === rival.team)?.victory_hold;
   const details = useRef<HTMLButtonElement>(null);
@@ -171,7 +171,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
         {declareLabel}
       </button>}
       {offers && <AllianceOffers view={view} offers={rival.offers} />}
-      {folds && <span className={`rv-coalition-given${failed ? ' bad' : ''}`}>{counted(given, 'order')}{failed ? `, ${failed} not possible` : ' given'}.</span>}
+      {folds && <span className={`rv-coalition-given${failed ? ' bad' : ''}`}>{counted(given, 'order')}{!failed ? ' given' : given > 1 ? `, ${failed} not possible` : ' not possible'}.</span>}
       {onDetails && <button ref={details} type="button" className="link rv-coalition-details" data-testid="coalition-details" onClick={onDetails}>{folds ? 'See or cancel' : offers ? 'Details and offers' : 'Full details'}</button>}
     </div>}
   </div>;

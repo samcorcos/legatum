@@ -8,6 +8,7 @@ import { openLateRace } from '../lateRaceSave';
 import { active, key } from '../missionSave';
 import { openRace, SEAT, type RaceTurn } from '../raceHolds';
 import { stageHoldings } from '../vpStage';
+import type { Order } from '../../src/types';
 import { SIZES, loadFixture, meetEveryone, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -345,6 +346,29 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await wholeBesideAlert(page, `${name}, with ${given} orders given,`);
     await cancelsInDetails(page, given);
     await shot(page, size, `80k-race-${name}-orders-given`);
+  });
+
+  // A refused order comes with its reason, so the card folds even a single one (#4798).
+  for (const given of ['War', 'an Alliance, already at War'] as const) test(`a city under attack and a refused offer of ${given}: every mission control stays`, async ({ page }) => {
+    const missions = { ...Object.fromEntries([1, 2, 3].map((c) => [key(c, 1), { city: PIRAEUS[0], city_name: PIRAEUS[1], started: 30 * c + 10, base_population: 2, done: 30 * c + 35, scoring: true as const, counts: [] }])),
+      ...Object.fromEntries(celts.cities.map(([id, city], i) => [key(4, i + 1), { ...active(id, city, 2, [0, 0, 0]), started: 270 }])) };
+    await openRace(page, 285, SEAT.athens, { faction: 'Celts', missions });
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await page.evaluate((war) => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]), d = v.diplomacy!, leader = d.pact!.target;
+      const pair = (r: { a: number; b: number }, team: number) => r.a === team ? r.b : r.b === team ? r.a : null, declares = (o: Order) => o.type === 'DeclareWar' && o.against === leader;
+      const order = d.actions.map((x) => x.order).find((o) => war ? declares(o) : o.type === 'ProposeTreaty' && o.kind === 'Alliance' && d.relations.some((r) => r.state === 'War' && pair(r, leader) === o.to))!;
+      if (!war) { d.relations = d.relations.map((r) => pair(r, leader) === v.team ? { ...r, state: 'War' as const } : r); d.actions = d.actions.filter((x) => !declares(x.order)); }
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x), orders: s.orders.map((x, i) => i === s.seat ? [order] : x), errors: s.errors.map((x, i) => i === s.seat ? [{ index: 0, message: 'This Alliance would start a War that can’t begin yet.' }] : x) });
+    }, given === 'War');
+    const strip = page.locator('.lr-coalition-card').getByTestId('coalition-strip'), card = page.getByTestId('sidebar-missions');
+    await expect(strip).toContainText('1 order not possible.');
+    await expect(strip.locator('.diplomacy-queued:visible')).toHaveCount(0);
+    await wholeBesideAlert(page, `a refused offer of ${given}`);
+    for (const id of ['open-missions', 'side-mission-4-1', 'side-mission-4-2']) await card.getByTestId(id).click({ trial: true });
+    await page.mouse.move(4, 300);
+    await shot(page, size, `80q-race-refused-${given === 'War' ? 'war' : 'alliance'}`);
+    await cancelsInDetails(page, 1);
   });
 
   // The longest pact line (#4683): the leader is known, one member is not.

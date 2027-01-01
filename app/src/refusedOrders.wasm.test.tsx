@@ -5,7 +5,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { sameDiplomaticAction } from './diplomacy';
+import { otherTeam, sameDiplomaticAction } from './diplomacy';
 import EmpireDiplomacy from './map/EmpireDiplomacy';
 import EmpireTrade from './map/EmpireTrade';
 import { describeOrder, orderTitle } from './orders';
@@ -58,6 +58,9 @@ const ORDERS: Record<string, [Order | (() => Order), ((v: PlayerView) => void)?]
   'offer Open Borders': [{ type: 'ProposeTreaty', to: TO, kind: 'OpenBorders', gold: 30 }],
   'offer a trade': [{ type: 'ProposeTreaty', to: TO, kind: 'Trade', gold: 30, resources: [{ resource: 'Iron', amount: -10 }] }],
   'make a counter-offer': [{ type: 'ProposeTreaty', to: FROM, kind: 'Trade', gold: 30, resources: [{ resource: 'Iron', amount: -10 }] }, incoming],
+  'answer with an Alliance': [{ type: 'ProposeTreaty', to: FROM, kind: 'Alliance' }, incoming],
+  'answer with Open Borders': [{ type: 'ProposeTreaty', to: FROM, kind: 'OpenBorders', gold: 30 }, incoming],
+  'answer by imposing a Peace': [{ type: 'ProposeSettlement', to: FROM, cities: [], impose: true, concession: { payer: FROM, recipient: 0, gold: 70 } } as Order, incoming],
   'impose a Peace': [{ type: 'ProposeSettlement', to: TO, cities: [], impose: true, concession: { payer: TO, recipient: 0, gold: 70 } } as Order],
   'accept a trade': [{ type: 'RespondToProposal', proposal: 901, accept: true }, incoming],
   'decline a trade': [{ type: 'RespondToProposal', proposal: 901, accept: false }, incoming],
@@ -99,12 +102,15 @@ const WHERE: Record<string, string[]> = {
   'offer an Alliance': [LIST, PAGE, WINDOW, 'Quick deals', TURN],
   'offer Open Borders': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
   'offer a trade': [TRADE, SELL, BUY, LIST, PAGE, WINDOW, TURN],
-  'make a counter-offer': [TRADE, SELL, BUY, LIST, WINDOW, TURN],
+  'make a counter-offer': [TRADE, SELL, BUY, LIST, PAGE, WINDOW, TURN],
+  'answer with an Alliance': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
+  'answer with Open Borders': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
+  'answer by imposing a Peace': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
   'impose a Peace': [TRADE, LIST, PAGE, WINDOW, 'Quick deals', TURN],
-  'accept a trade': [TRADE, LIST, WINDOW, TURN],
-  'decline a trade': [TRADE, LIST, WINDOW, TURN],
-  'join a War': [LIST, WINDOW, TURN],
-  'decline a call to arms': [LIST, WINDOW, TURN],
+  'accept a trade': [TRADE, LIST, PAGE, WINDOW, TURN],
+  'decline a trade': [TRADE, LIST, PAGE, WINDOW, TURN],
+  'join a War': [LIST, PAGE, WINDOW, TURN],
+  'decline a call to arms': [LIST, PAGE, WINDOW, TURN],
   'withdraw an offer': [TRADE, LIST, PAGE, WINDOW, TURN],
   'join the coalition': [TURN, 'Victory race', 'the alarm'],
   'leave the coalition': [TURN, 'Victory race', 'the alarm'],
@@ -120,22 +126,24 @@ function read(Screen: () => ReactNode, extra: object, view: PlayerView, list: Or
   act(() => { useGame.setState({ ...useGame.getInitialState(), client, views: [view], humans: [0], orders: [list], errors: [why ? [{ index: 0, message: why }] : []], ready: [false], seat: 0, ...extra }); });
   act(() => root.render(<Screen />));
   const said: string[] = [], walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
-  while (walk.nextNode()) { const t = walk.currentNode.textContent!.replace(/\u00a0/g, ' ').trim(); if (t) said.push(t); }
+  // The World market's own note and button about an order the form would replace: true of a refused one too.
+  const replaces = (n: Node) => n.textContent === 'Keep the old order' || !!n.parentElement!.closest('[data-testid=market-replaces]');
+  while (walk.nextNode()) { if (replaces(walk.currentNode)) continue; const t = walk.currentNode.textContent!.replace(/\u00a0/g, ' ').trim(); if (t) said.push(t); }
   return { said, checks: (host.textContent!.match(/✓/g) ?? []).length + host.querySelectorAll('.diplomacy-queued-check').length };
 }
 /** What `after` says more often than `before`. */
 const added = (before: string[], after: string[]) => { const left = [...before]; return after.filter((t) => { const i = left.indexOf(t); if (i >= 0) left.splice(i, 1); return i < 0; }); };
 const PROMISE = /when (you end )?the turn|next turn|this turn|\bturn \d|\bstarts?\b|\bbegins?\b|\barrives?\b|takes effect|\bbecomes?\b|^(?:Buying|Selling|Accepting)\b|Takes effect|Your units can/i;
-
 it.each(Object.keys(ORDERS))('a refused order to %s promises nothing, gives its reason and can be cancelled, on every screen that shows it', (name) => {
   const [given, edit] = ORDERS[name]!, order = typeof given === 'function' ? given() : given, view = start(edit);
-  // Accepted, it is worded on the same screens, so none drops a refused order.
-  const shown: string[] = [], wrong: string[] = [];
-  for (const [where, [Screen, extra = {}]] of Object.entries(SCREENS)) {
-    const before = read(Screen, extra, view, []), refused = read(Screen, extra, view, [order], WHY);
-    const says = added(before.said, refused.said);
-    // Silent, or a form that says which order it would replace.
-    if (!says.length || says.some((t) => t.startsWith('This replaces your order'))) continue;
+  // Accepted, no screen calls it refused.
+  const shown: string[] = [], wrong: string[] = [], about = otherTeam(view, order) ?? TO;
+  for (const [where, [Screen, screen = {}]] of Object.entries(SCREENS)) {
+    const extra = 'diplomacyTeam' in screen ? { ...screen, diplomacyTeam: about } : screen;
+    const before = read(Screen, extra, view, []), accepted = read(Screen, extra, view, [order]), refused = read(Screen, extra, view, [order], WHY);
+    const says = added(before.said, refused.said), no = added(before.said, accepted.said).filter((t) => /not possible|can’t be sent|can’t buy|can’t sell/i.test(t));
+    if (no.length) wrong.push(`${where}, accepted, says: ${no.join(' | ')}`);
+    if (!says.length) continue;
     shown.push(where);
     const promise = says.filter((t) => t !== 'Trades this turn' && PROMISE.test(t)), reasons = says.filter((t) => t.includes(WHY)).length;
     if (promise.length) wrong.push(`${where} promises: ${promise.join(' | ')}`);
@@ -159,6 +167,9 @@ it('calls an order by its whole name, without its terms', () => {
       "Offer Open Borders to Rome · Leonidas",
       "Offer Trade to Rome · Leonidas",
       "Offer Trade to Rome · Bo",
+      "Offer Alliance to Rome · Bo",
+      "Offer Open Borders to Rome · Bo",
+      "Impose Peace on Rome · Bo",
       "Impose Peace on Rome · Leonidas",
       "Accept Trade offer from Rome · Bo",
       "Decline Trade offer from Rome · Bo",

@@ -2,7 +2,7 @@
 // offers to answer, what stands between you and an empire, and what you can do with it.
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useGame } from '../store';
-import { acceptedOrders, describeOrder, heldOrder, orderTitle, refusalLine } from '../orders';
+import { acceptedOrders, describeOrder, heldOrder, orderTitle, refusalLine, refusalOf } from '../orders';
 import { betrayalsBy, blockedByContact, counterTo, endsCall, endsOffers, incomingCalls, incomingOffers, isOffer, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
 import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, goldToOffer, freeGpt, fundedExit, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import { tradeRoadLines } from '../undelivered';
@@ -143,12 +143,14 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting, pan
   const agree = TRADE_TREATIES.filter((k) => (k !== 'OpenBorders' || dealsOn(view)) && !(k === 'Peace' && act !== 'offer'))
     .flatMap((k) => { const row = rows.get(k)?.find((r) => r.team === team);
       // A treaty that can't be offered now is left out: the "Not now" line above says why.
-      return row && row.status !== 'unavailable' ? [[k, row] as const] : []; });
+      // So is a refused counter-offer, which the inbox has.
+      const counter = row?.queuedOrder && refusalOf(orders, errors, row.queuedOrder) && answersOffer(view, row.queuedOrder, orders);
+      return row && row.status !== 'unavailable' && !counter ? [[k, row] as const] : []; });
   // In the panel a human player's two "ask them" boxes are one line, and the deal is no first choice where every answer is no.
   const people = panel && agree.some(([, r]) => r.status === 'human'), shown = people ? agree.filter(([, r]) => r.status !== 'human') : agree;
   const quiet = waiting || (!!panel && agree.length > 0 && agree.every(([, r]) => r.status === 'refused'));
   return <>
-    {terms?.type === 'ProposeSettlement' && act !== 'offer' && <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
+    {terms?.type === 'ProposeSettlement' && act !== 'offer' && !(heldTerms?.refused && answersOffer(view, terms, orders)) && <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
       refused={heldTerms?.refused} offer={isOffer(terms)} onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>}
     {people && <p data-testid="human-rival">{upperFirst(withThe(name))} {pluralName(name) ? 'are' : 'is'} {name.includes(' & ') ? 'human players' : 'a human player'}. Make a deal to ask.</p>}
     {shown.length > 0 && <section className="leader-agree" aria-label={people ? 'Your offer' : `What ${withThe(name)} would agree to now`} data-testid="leader-agree">
@@ -267,12 +269,15 @@ export function RelationsView({ view, watching = false }: { view: PlayerView; wa
   </section>;
 }
 
+/** Whether the order answers an offer of theirs: the inbox has it beside that offer, with its reason and its Cancel. */
+const answersOffer = (view: PlayerView, o: Order, orders: readonly Order[]) => incomingOffers(view).some((p) => counterTo(view, orders.map((order) => ({ order })), p) === o);
+
 /** Whether the order's own row says why it is refused, so the list of refusals leaves it out: a reply, a counter-offer or a withdrawal beside
  *  the offer, and on the empire's page (`page`) the rest: in `Action`, in the line of the terms, or beside the agreement (`TradeCell`). */
 function saidInPlace(view: PlayerView, o: Order, orders: readonly Order[], page: TeamId | null | undefined): boolean {
   const action = view.diplomacy.actions.find((a) => sameDiplomaticAction(a.order, o));
   if ('proposal' in o) return !!action;
-  if (incomingOffers(view).some((p) => counterTo(view, orders.map((order) => ({ order })), p) === o)) return true;
+  if (answersOffer(view, o, orders)) return true;
   if (otherTeam(view, o) !== page) return false;
   return o.type === 'ProposeSettlement' || (o.type === 'ProposeTreaty' ? TRADE_TREATIES.includes(o.kind) && (o.kind !== 'OpenBorders' || dealsOn(view))
     : o.type === 'DeclareWar' ? !!action : !!action && !action.blocked_reason);

@@ -332,14 +332,14 @@
 }
 /* Beside a city alert and a coalition card, the missions take less height and keep every control: a mission that can
    begin shares the heading's line, and one under way is a line of its own. The coalition card leaves who is at War, why
-   you can't act now, Alliance offers and two or more queued orders to the race table, which its link opens (#4234). */
+   you can't act now, Alliance offers and two or more queued orders, or a refused one, to the race table, which its link opens (#4234). */
 .right-sidebar :is(.rv-coalition-details, .rv-coalition-given) { display: none; }
 .right-sidebar .rv-coalition-given { font-size: 13px; }
 .right-sidebar .rv-coalition:focus { outline: none; }
 @media (max-height: 1400px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-details, .rv-coalition-given) { display: inline; }
   /* Join or Declare War stays here. Alliance offers, with their costs, and two or more orders to cancel are in the race table. */
-  .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rival-offer, .rival-waiver, .rv-coalition-folds > .diplomacy-queued) { display: none; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rival-offer, .rival-waiver, .rv-coalition-folds .diplomacy-queued) { display: none; }
 }
 @media (max-height: 880px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-wars, .rv-coalition-blocked) { display: none; }

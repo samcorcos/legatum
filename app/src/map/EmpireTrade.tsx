@@ -138,7 +138,7 @@ const watched = (terms: string) => terms.replace('You give', 'Gives').replace(',
 function ThisTurn({ view, orders, errors, readOnly }: Turn) {
   // A refused answer to an offer has its reason and its Cancel beside that offer, above.
   const above = new Set(readOnly ? [] : incomingOffers(view).filter((p) => p.kind === 'Trade').flatMap((p) => [`accept-${p.id}`, `to-${p.from}`])), here = (t: { key: string; refused?: string }) => !t.refused || !above.has(t.key);
-  const sure = sureTrades(view, orders, errors).filter(here), waiting = waitingTrades(view, orders, errors).filter(here), imposed = imposedPeace(view, orders, errors);
+  const sure = sureTrades(view, orders, errors).filter(here), waiting = waitingTrades(view, orders, errors).filter(here), imposed = imposedPeace(view, orders, errors).filter(here);
   const offer = (t: WaitingTrade) => {
     const withdraw = t.proposal === undefined ? undefined : view.diplomacy.actions.find((a) => a.order.type === 'WithdrawProposal' && a.order.proposal === t.proposal)?.order;
     const queued = withdraw && heldOrder(orders, errors, (o) => sameDiplomaticAction(o, withdraw)), leaving = !!queued, them = withThe(empireTitle(view, t.team)), why = t.refused ?? queued?.refused;
