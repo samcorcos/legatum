@@ -8,7 +8,7 @@ test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`people intro ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   // Every people at the laptop size (their text differs in length); the longest and shortest at the large one.
-  const ALL = ['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome'];
+  const ALL = ['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Aztecs', 'Egypt', 'Rome', 'Russia', 'Inca'];
   for (const people of size.height <= 640 ? ALL : ['Switzerland', 'Egypt', 'Aztecs', 'Rome']) test(`${people}: introduced, then Begin opens turn 1`, async ({ page }) => {
     // The fixtures start every other test without the introduction; this one is about it.
     await page.addInitScript(() => localStorage.setItem('legatum.intro.v1', 'on'));
