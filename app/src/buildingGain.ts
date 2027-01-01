@@ -131,9 +131,12 @@ export function corruptionRule(corruption: CityCorruption, office: boolean): str
   const rule = `Corruption takes ${RULES.indiaYieldPercentPerHex}% per tile beyond ${RULES.indiaCapitalRadius} from the capital${corruption.at_limit ? ', up to 100%' : ''}${corruption.at_minimum ? ', leaving at least 3 Production' : ''}. ${office ? 'The Revenue Office here' : 'A Revenue Office'} halves that rate.`;
   const lines = [rule];
   for (const k of YIELD_KEYS) {
-    const less = (corruption.reduced ?? []).filter((s) => s.yields[k] > 0).map(({ label, yields }) => {
+    const less = (corruption.reduced ?? []).filter((s) => s.yields[k] > 0).map(({ label, yields, conversion }) => {
       const name = label.split(' (')[0]!;
-      return `${yields[k]} less from ${name.endsWith(' project') ? 'the ' : ''}${name}`;
+      const source = conversion ? 'converting Science'
+        : name === 'Governor' ? 'the governor'
+        : name.endsWith(' project') ? `the ${name}` : name;
+      return `${yields[k]} less from ${source}`;
     });
     if (less.length) lines.push(`The ${corruption.lost[k]} ${YIELD_LABEL[k]} includes ${andList(less)}.`);
   }

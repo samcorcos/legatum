@@ -64,6 +64,19 @@ describe('what a building gives a city that loses yields to corruption', () => {
       'The 4 Gold includes 1 less from Uluru and 1 less from the Gold project.',
     ]);
   });
+
+  it('names the governor and the conversion without repeating the converted yield', () => {
+    const governor = { label: 'Governor (+10%)', yields: y(0, 1) };
+    const food = { label: 'Science conversion: Food (50%)', conversion: true, yields: y(1) };
+    const production = { label: 'Science conversion: Production (50%)', conversion: true, yields: y(0, 1) };
+    expect(corruptionRule({ ...far, lost: y(2, 3), reduced: [governor, food] }, false).slice(1)).toEqual([
+      'The 2 Food includes 1 less from converting Science.',
+      'The 3 Production includes 1 less from the governor.',
+    ]);
+    expect(corruptionRule({ ...far, lost: y(0, 3), reduced: [governor, production] }, false).slice(1)).toEqual([
+      'The 3 Production includes 1 less from the governor and 1 less from converting Science.',
+    ]);
+  });
 });
 
 describe('what a building gives any other city', () => {
