@@ -1,0 +1,246 @@
+// The sections beside the map (issue 5068): two of them before the Medieval Age, all five on the 2D map after it, and the same for someone who watches.
+// On the 2D map, so it needs no graphics card. `empire-beside-3d.spec.ts` has the 3D map.
+import type { Page } from '@playwright/test';
+import { test, expect } from '../fixtures';
+import { startOnline } from '../startOnline';
+import { openSaveFile } from '../autosave';
+import { clearOverlays } from '../../e2e-hosted/clearOverlays';
+import type { PlayerView } from '../../src/types';
+import { beginMedievalAge, changeView } from './empireMap';
+import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
+
+const url = '/?client=wasm&empirezoom=1';
+const EARLY = ['p892-alliance-loop-t20', 20] as const, LATE = ['trade-t120', 120] as const;
+async function open(page: Page, [save, turn]: readonly [string, number], more = '') {
+  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: url + more });
+  await clearOverlays(page);
+}
+const panel = (page: Page) => page.locator('.empire-panel');
+const tabs = (page: Page) => page.locator('.ep-nav > [data-section]');
+const tab = (page: Page, name: string) => page.locator(`.ep-nav > [data-section="${name}"]`).click();
+const select = (page: Page, selection: { kind: 'unit' | 'city'; id: number } | null) => page.evaluate((to) => (window as unknown as GameWindow).legatum.getState().select(to), selection);
+const orders = (page: Page) => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.orders[s.seat]!.map((o) => o.type); });
+/** Nothing in the panel runs off its side, and it hides the small map and the race. */
+async function stands(page: Page) {
+  await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+  expect(await page.locator('.ep-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+  expect(await page.locator('.ep-nav').evaluate((n) => n.scrollWidth - n.clientWidth)).toBe(0);
+  await expect(page.locator('.minimap')).toBeHidden();
+  await expect(page.locator('.leader-ribbon-dock')).toHaveCount(0);
+  await expect(page.locator('.turn-action-dock .cta')).toBeVisible();
+}
+
+for (const size of SIZES) test.describe(`the sections beside the map ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+  test.setTimeout(300_000);
+
+  test('before the Medieval Age: two sections, opened and closed by the player', async ({ page }) => {
+    await open(page, EARLY);
+    await changeView(page, (v) => { v.world_age = 2; });
+    await select(page, null);
+    await page.getByTestId('cities-button').click();
+    await expect(tabs(page)).toHaveText([/^Cities/, /^Army/]);
+    await stands(page);
+    await parkMouse(page);
+    await shot(page, size, 'beside-cities-early');
+    await tab(page, 'Army');
+    await stands(page);
+    await shot(page, size, 'beside-army-early');
+
+    // Choosing a unit there closes it.
+    await page.locator('tbody .ea-name button').first().click();
+    await page.locator('.ea-unit .ec-name > div > button').first().click();
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator('.unit-panel')).toBeVisible();
+    await select(page, null);
+
+    // A rival’s face opens it in Diplomacy.
+    await page.locator('.lr-medallion[data-team]:not([data-mine]), .lr-medallion').nth(1).click();
+    await expect(tabs(page)).toHaveText([/^Diplomacy/, /^Trade/]);
+    await stands(page);
+    await parkMouse(page);
+    await shot(page, size, 'beside-rival-early');
+    await page.getByRole('button', { name: /All empires/ }).click();
+    await shot(page, size, 'beside-diplomacy-early');
+    await tab(page, 'Trade');
+    await stands(page);
+    await shot(page, size, 'beside-trade-early');
+
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator('.minimap')).toBeVisible();
+    await expect(page.locator('.leader-ribbon-dock')).toBeVisible();
+  });
+
+  test('on the 2D map from the Medieval Age: all five', async ({ page }) => {
+    await open(page, LATE);
+    await beginMedievalAge(page);
+    await select(page, null);
+    await page.keyboard.press('c');
+    await expect(tabs(page)).toHaveText([/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
+    await stands(page);
+    for (const name of ['Cities', 'Overview', 'Army', 'Trade', 'Diplomacy']) {
+      await tab(page, name);
+      await stands(page);
+      await parkMouse(page);
+      await shot(page, size, `beside-${name.toLowerCase()}-late`);
+    }
+    await tab(page, 'Trade');
+    await page.getByTestId('trade-good-Machines').click();
+    await stands(page);
+    await shot(page, size, 'beside-material-late');
+    await tab(page, 'Cities');
+    await page.getByTestId('empire-city').first().locator('button').first().click();
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await expect(panel(page)).toBeVisible();
+    await shot(page, size, 'beside-city-open-late');
+    await page.keyboard.press('Escape');
+    await expect(panel(page)).toBeHidden();
+    await expect(page.locator('.city-panel')).toBeVisible();
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+    test('five sections with a large mark on each fit beside the close button', async ({ page }) => {
+      await open(page, LATE);
+      await beginMedievalAge(page);
+      await select(page, null);
+      await page.getByTestId('cities-button').click();
+      await expect(tabs(page)).toHaveCount(5);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      await tabs(page).evaluateAll((all) => all.forEach((b) => {
+        const n = { Cities: '12', Army: '24', Diplomacy: '3' }[(b as HTMLElement).dataset.section!];
+        b.querySelector('.ep-count')?.remove();
+        if (n) b.append(Object.assign(document.createElement('b'), { className: 'ep-count', textContent: n }));
+      }));
+      await stands(page);
+      const [nav, close] = await Promise.all([page.locator('.ep-nav').boundingBox(), page.locator('.ep-close').boundingBox()]);
+      expect(close!.x + close!.width).toBeLessThanOrEqual(nav!.x + nav!.width);
+      await shot(page, size, 'beside-five-touch');
+    });
+  });
+
+  test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {
+    await open(page, LATE);
+    await changeView(page, (v) => { v.world_age = 2; });
+    await select(page, null);
+    await page.locator('.lr-medallion').nth(1).click();
+    await expect(page.getByRole('button', { name: /All empires/ })).toBeVisible();
+    await stands(page);
+    await parkMouse(page);
+    await shot(page, size, 'beside-rival-late');
+    await page.getByRole('button', { name: /^Open Borders: .*Open the deal/ }).click();
+    await page.getByRole('button', { name: 'Propose deal' }).click();
+    await expect.poll(() => orders(page)).toContain('ProposeTreaty');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /All empires/ })).toBeVisible();
+
+    await tab(page, 'Trade');
+    await page.getByTestId('trade-good-Steel').click();
+    await page.getByRole('button', { name: 'Sell', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Sell extra' }).check();
+    await expect.poll(() => orders(page)).toContain('SetSellAbove');
+    await page.getByRole('button', { name: 'Buy', exact: true }).click();
+    await page.getByTestId('market-order').click();
+    await expect.poll(() => orders(page)).toContain('MarketBuy');
+    await expect(page.getByTestId('buying-over-sale')).toContainText('but not this turn');
+    await page.getByTestId('buying-over-sale').scrollIntoViewIfNeeded();
+    await stands(page);
+    await shot(page, size, 'beside-buying-over-sale');
+
+  });
+
+  test('in the Classical Age: an upgrade from the Army section', async ({ page }) => {
+    await open(page, LATE);
+    await changeView(page, (v) => { v.world_age = 2; });
+    await select(page, null);
+    await page.getByTestId('cities-button').click();
+    await tab(page, 'Army');
+    await page.locator('.ep-body').getByRole('button', { name: /^Upgrade/ }).first().click();
+    await expect.poll(() => orders(page)).toContain('UpgradeUnit');
+    await stands(page);
+    await shot(page, size, 'beside-army-upgraded');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  });
+
+  test('for someone who only watches: every section, and nothing to order', async ({ page }) => {
+    await open(page, LATE);
+    await changeView(page, (v) => { v.world_age = 2; });
+    await page.evaluate(() => {
+      const game = (window as unknown as { legatum: { getState(): { observer: object; views: PlayerView[]; seat: number }; setState(s: object): void } }).legatum, s = game.getState();
+      game.setState({ selection: null, observer: { ...s.observer, active: true, perspective: s.views[s.seat]!.me } });
+    });
+    await page.getByTestId('cities-button').click();
+    await expect(tabs(page)).toHaveCount(5);
+    for (const name of ['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']) {
+      await tab(page, name);
+      await expect(page.locator('.ep-body')).not.toContainText(/\byou(rs?)?\b/i);
+      await expect(page.locator('.ep-body').getByRole('button', { name: /^(Buy|Sell|Offer|Upgrade|Declare|Make)/ })).toHaveCount(0);
+      await parkMouse(page);
+      await shot(page, size, `beside-watching-${name.toLowerCase()}`);
+    }
+  });
+
+  test('the desktop frame shows the panel or its rail, never both', async ({ page }) => {
+    await open(page, LATE, '&desk=1');
+    await select(page, null);
+    const rail = page.getByTestId('desk-rail');
+    await page.getByTestId('desk-this-turn').click();
+    await expect(rail).toBeVisible();
+    await page.getByTestId('cities-button').click();
+    await expect(rail).toHaveCount(0);
+    await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    // Its last row stays clear of the console.
+    const foot = (await page.locator('.ep-body').boundingBox())!, top = (await page.locator('.d-console').boundingBox())!.y;
+    expect(foot.y + foot.height).toBeLessThanOrEqual(top + 1);
+    await parkMouse(page);
+    await shot(page, size, 'beside-desk-cities');
+    // The turn report, a notice and the connection banner have the map's part to themselves, however wide the panel is.
+    await page.evaluate(() => {
+      const game = (window as unknown as { legatum: { getState(): { views: unknown[] }; setState(s: object): void } }).legatum, each = () => game.getState().views.map(() => []);
+      game.setState({ report: { turn: 119, hash: '', events: each(), lines: each() } });
+    });
+    await page.keyboard.press('l');
+    const report = page.locator('.report'), clear = async () => {
+      const [r, p] = [(await report.boundingBox())!, (await panel(page).boundingBox())!];
+      expect(r.width).toBeGreaterThan(270);
+      expect(r.x + r.width).toBeLessThanOrEqual(p.x);
+      expect(parseFloat(await page.locator('.game').evaluate((g) => { const b = g.appendChild(document.createElement('i')); b.style.cssText = 'position:absolute;width:var(--conn-right)'; const w = getComputedStyle(b).width; b.remove(); return w; }))).toBe(Math.round(p.width));
+    };
+    await expect(report).toBeVisible();
+    await clear();
+    await shot(page, size, 'beside-desk-report');
+    await page.getByRole('button', { name: 'All columns' }).click();
+    await expect(panel(page)).toHaveCSS('width', '560px');
+    await clear();
+    await shot(page, size, 'beside-desk-report-wide');
+    await page.getByRole('button', { name: 'Fewer columns' }).click();
+    await page.keyboard.press('Escape');
+    await expect(report).toHaveCount(0);
+    await page.getByTestId('desk-this-turn').click();
+    await expect(panel(page)).toBeHidden();
+    await expect(rail).toBeVisible();
+    await parkMouse(page);
+    await shot(page, size, 'beside-desk-rail');
+  });
+
+  test('a guest in an online game has the same, and keeps it into the next turn', async ({ page: host, guestPage: guest, relay }) => {
+    expect(relay).toBeTruthy();
+    for (const p of [host, guest]) await p.addInitScript(() => {
+      localStorage.setItem('legatum.intro.v1', 'off');
+      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    });
+    await startOnline(host, guest, undefined, '&empirezoom=1');
+    await select(guest, null);
+    await guest.getByTestId('cities-button').click();
+    await expect(tabs(guest)).toHaveText([/^Cities/, /^Army/]);
+    await stands(guest);
+    await expect(guest.getByTestId('empire-city')).toHaveCount(1);
+    await parkMouse(guest);
+    await shot(guest, size, 'beside-online-guest');
+    for (const p of [host, guest]) expect(await p.evaluate(() => (window as unknown as { legatum: { getState(): { client: { setReady(r: boolean): boolean } } } }).legatum.getState().client.setReady(true))).toBe(true);
+    await expect(guest.getByTestId('turn-number')).toHaveText('2', { timeout: 30_000 });
+    await expect(tabs(guest)).toHaveCount(2);
+    await expect(guest.getByTestId('empire-city')).toHaveCount(1);
+  });
+});

@@ -32,8 +32,10 @@ import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
 import { laterAttackText } from '../forecastModel';
 import { assaultAlongside, reachesThisTurn } from '../map/battlePreview';
+import { cityAdvised, pendingSpend } from './productionPurchases';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
+import type { SectionName } from '../map/empirePanelShown';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
@@ -82,8 +84,10 @@ export interface AdvisorContext {
   openChip?: string | null;
   /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
   tableView?: 'normal' | 'moved';
-  /** The Empire view's side panel is open: This Turn and the small map's buttons are away. */
-  empirePanel?: boolean;
+  /** Diplomacy and Trade open as sections of the side panel, in place of the old windows. */
+  panel?: boolean;
+  /** The sections of that panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
+  sections?: readonly SectionName[];
   touch: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
   touchQueue?: boolean;
@@ -491,6 +495,12 @@ export function howToWin(v: PlayerView): Suggestion {
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
 }
 
+/** The plan predates this turn's orders: whether they leave too little for a build it picked, or something else needs its materials. */
+function lacksMaterials(ctx: AdvisorContext, id: number, item: ProductionItem | undefined): boolean {
+  const { view: v } = ctx, orders = validOrders(ctx), city = item ? v.cities.find((c) => c.id === id) : undefined;
+  return !!city && !!cityAdvised(v, city, pendingSpend(v, orders)).detail?.options.find((o) => itemKey(o.item) === itemKey(item!))?.resource_blocker;
+}
+
 /** A new era's most useful choices, read from the AI's plan and the view's own unlocks. */
 function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion | null {
   const { view: v, eraUp } = ctx;
@@ -503,6 +513,7 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
     // A city at work for its mission is left to it.
     if ('city' in order && typeof order.city === 'number' && missionWork(v, order.city, ctx.orders)) return false;
     const item = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
+    if (item && 'city' in order && typeof order.city === 'number' && lacksMaterials(ctx, order.city, item)) return false;
     return item && newlyKnown.some((unlock) => itemKey(unlock.item) === itemKey(item));
   }) ?? [];
   const build = builds[0];
@@ -561,7 +572,22 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
   return undefined;
 }
 
+/** The section of the side panel that has what a step points at. */
+const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade' };
+
+/** What to suggest now. Before the Medieval Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
+  const waiting: string[] = [];
+  for (;;) {
+    const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks), target = s?.steps[s.current]?.target;
+    const needs = target?.kind === 'control' ? SECTION_OF[target.name] : undefined;
+    if (!s || !needs || !ctx.sections || ctx.sections.includes(needs)) return s;
+    if (waiting.includes(s.id)) return null;
+    waiting.push(s.id);
+  }
+}
+
+function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice, tips: TipLog, locks: LockLog): Suggestion | null {
   const began = ctx.view, v = missionsLaid(began, validOrders(ctx));
   ctx = { ...ctx, view: v };
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
@@ -575,7 +601,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // It names the map's controls, so it waits while Research covers them.
   // This Turn and the missions stand down while a city is open, so a card that points at them waits for it to close.
   const cityOpen = ctx.selection?.kind === 'city';
-  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen && !(ctx.touch && cityOpen)) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? ctx.empirePanel ? 'Tap Turn report.' : 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen && !(ctx.touch && cityOpen)) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? ctx.sections ? 'Tap Turn report.' : 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
@@ -729,7 +755,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });
       }
-      const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
+      const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' && o.city === city.id && !lacksMaterials(ctx, city.id, o.item))
+        || (o.type === 'SetProductionQueue' && o.city === city.id && !lacksMaterials(ctx, city.id, o.queue[0])));
       return withTouchPanHint(citySuggestion(ctx, city, choice));
     }
     if (d.kind === 'research') {

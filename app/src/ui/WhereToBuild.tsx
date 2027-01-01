@@ -15,8 +15,9 @@ import './whereToBuild.css';
 function useWhereToBuild(item: ProductionItem): Where | null {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
   const key = itemKey(item);
-  return useMemo(() => (view ? whereToBuild(view, item, orders ?? []) : null), [view, orders, key]);
+  return useMemo(() => (view ? whereToBuild(view, item, orders ?? [], errors) : null), [view, orders, errors, key]);
 }
 
 function siteNote(s: BuildSite, cost: number): ReactNode {

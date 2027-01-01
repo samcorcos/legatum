@@ -9,6 +9,7 @@ import { reservedSettlements, settlementScores, settlementSite } from '../../set
 import { joinWords, qualityLines, siteVerdict } from '../../map/settleAdvice';
 import type { Hex, Order, PlayerView, SettlementSite, UnitView } from '../../types';
 import type { Suggestion } from '../advisorModel';
+import { cityNow, pendingSpend } from '../productionPurchases';
 import { techCardUnlocks } from '../techCardUnlocks';
 
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction;
@@ -103,7 +104,8 @@ function lines(v: PlayerView, orders: Order[], s: Suggestion): string[] {
     const things = unlocks.filter((u) => u.kind !== 'Effect').map((u) => u.label);
     return [...own, ...(things.length ? [`It unlocks ${joinWords(things)}.`] : []), ...unlocks.filter((u) => u.kind === 'Effect').map((u) => sentence(u.label))];
   }
-  const option = v.cities.find((c) => c.id === about.city)?.detail?.options.find((o) => JSON.stringify(o.item) === JSON.stringify(about.item));
+  const city = v.cities.find((c) => c.id === about.city);
+  const option = city && cityNow(v, city, pendingSpend(v, orders)).detail?.options.find((o) => JSON.stringify(o.item) === JSON.stringify(about.item));
   // The card's reason already gives the yield that opens a building's description, and often a sentence or two of the rest.
   const card = sentence(itemDescription(about.item, faction, industry)), said = own.join(' ').toLowerCase();
   const what = (/ adds \d/.test(s.why) ? card.replace(/^\+\d+ [A-Z][a-z]+\. ?/, '') : card).split(/(?<=[.!?])\s+/).filter((t) => !said.includes(t.toLowerCase())).join(' ');
