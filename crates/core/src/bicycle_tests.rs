@@ -303,7 +303,7 @@ fn research_quotes_diffusion_at_its_cap_and_completes_with_the_leftover_science(
     for n in 1..=6u8 {
         s.player_mut(PlayerId(n)).techs.insert(TechId::Philosophy);
         let quote = economy::tech_cost(&s, P, TechId::Philosophy);
-        let percent = (10 * i32::from(n)).min(50);
+        let percent = (20 * i32::from(n)).min(50);
         assert_eq!(quote.total, base * (100 - percent) / 100);
     }
     assert!(economy::tech_available(&s, P, TechId::Philosophy));

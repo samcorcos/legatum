@@ -626,18 +626,18 @@ it('says what a scholar on the road brings, on the 3D map alone', async () => {
   const from = (ids: number[]) => { v.research = { known: [], current: 'Writing', catalog: [{ tech: 'Writing', cheaper_from: ids }] } as unknown as PlayerView['research']; };
   const comes = (id: number, percent: number, path = [here, here + 1]) => ({ from: id, path, era: 0, percent });
   from([1]);
-  v.scholars = [comes(1, 10)];
+  v.scholars = [comes(1, 20)];
   expect(await card(v)).not.toContain('Knowledge');
   useMapDisplay.setState({ solid: true });
   try {
-    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 10% cheaper.');
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 20% cheaper.');
     from([1, 2]);
-    v.scholars = [comes(1, 20), comes(2, 20)];
-    expect(await card(v)).toContain('Knowledge of Writing from the Mongols and Rome: 20% cheaper.');
+    v.scholars = [comes(1, 40), comes(2, 40)];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols and Rome: 40% cheaper.');
     from([1, 2, 3]);
-    v.scholars = [comes(1, 30), comes(2, 30, [0, 1]), comes(3, 30, [0, 1])];
-    expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 30% cheaper.');
-    v.scholars = [comes(1, 30, [0, 1])];
+    v.scholars = [comes(1, 50), comes(2, 50, [0, 1]), comes(3, 50, [0, 1])];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 50% cheaper.');
+    v.scholars = [comes(1, 50, [0, 1])];
     expect(await card(v)).not.toContain('Knowledge');
   } finally { useMapDisplay.setState({ solid: false }); }
 });

@@ -225,7 +225,7 @@ pub const GERMANY_GOAL_CITIES: i32 = 4;
 
 /// Each empire that knows a technology and is joined by an open trade road makes it this percent
 /// cheaper (`economy::tech_teachers`).
-pub const TECH_DIFFUSION_PER_EMPIRE: i32 = 10;
+pub const TECH_DIFFUSION_PER_EMPIRE: i32 = 20;
 /// The most diffusion can take off (era overhaul: raised from 30 to 50, start value).
 pub const TECH_DIFFUSION_MAX: i32 = 50;
 /// Education: a technology with any diffusion discount costs this much less again
