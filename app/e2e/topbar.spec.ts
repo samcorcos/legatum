@@ -4,9 +4,10 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
-import { openGame } from './autosave';
+import { openGame, openSaveFile } from './autosave';
 import { improvementCity } from '../src/test/improvementsFixture';
 import { coreFixture } from '../src/test/coreFixture';
+import { createState, makeStandardSetup } from '../src/test/fixtureEngine';
 import { stockRow } from '../src/test/stockFixture';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
@@ -204,14 +205,52 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       await expect.poll(() => topBarProblems(page), `turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the treasury warning`).toEqual([]);
       await expect.poll(() => researchTruncated(page), `the research text is whole on turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the warning`).toBe(false);
     }
-    // At 1440, online and with the warning showing, three materials keep their names and the research its label.
+    // At 1440, online and with the warning showing, three materials keep their names and the Cities button its word. The label "Research" goes first (#5252).
     if (size.width === 1440) {
       await stageTreasuryWarning(page);
       await stageOnline(page, 'open', true, 12);
       await stageStockpiles(page, 3);
       await expect(visibleNames).toHaveCount(3);
-      await expect(page.locator('.topbar .research-label')).toBeVisible();
+      await expect(page.getByTestId('cities-button').locator('.tb-label')).toBeVisible();
+      await expect.poll(() => researchTruncated(page)).toBe(false);
     }
     expect(errors).toEqual([]);
+  });
+});
+
+// The Guide and the advisor both say "Click Cities", so at the size most play at the word stays until the bar is truly full (#5252).
+test.describe('the word Cities at 1000x600', () => {
+  test.use({ viewport: { width: 1000, height: 600 } });
+  const word = (page: Page) => page.getByTestId('cities-button').locator('.tb-label');
+  const whole = async (page: Page) => {
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect.poll(() => topBarProblems(page)).toEqual([]);
+    await expect.poll(() => researchTruncated(page)).toBe(false);
+    expect((await page.locator('.topbar').boundingBox())!.height).toBe(52);
+  };
+  for (const [when, file] of [['turn 1', null], ['turn 20', 'p892-alliance-loop-t20'], ['turn 119, in the Medieval Age with two materials', 'sidebar-mid-t119']] as const) test(`shows on ${when}`, async ({ page }) => {
+    if (file) await openSaveFile(page, `${file}.current.legatum.gz`);
+    else await openGame(page, coreFixture(createState(makeStandardSetup('7', 'Russia', 'India', 'Ada', 'Bo'))), { turn: 1 });
+    if (when.includes('Medieval')) {
+      await page.evaluate(() => {
+        const store = (window as unknown as GameWindow).legatum, s = store.getState();
+        store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, research: { ...v.research, era: 2 } } : v)) });
+      });
+      await expect(page.getByTestId('era-chip')).toHaveAttribute('aria-label', /^Medieval/);
+      await expect(page.locator('.supply-stat')).toHaveCount(2);
+    }
+    await whole(page);
+    await expect(word(page)).toBeVisible();
+    // The brand goes before the era's count: an early bar has room for it.
+    if (!when.includes('Medieval')) await expect(page.locator('.era-chip-count')).toBeVisible();
+  });
+  test('gives way to its icon on a late save with nine materials, after the brand', async ({ page }) => {
+    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
+    await stageStockpiles(page);
+    await expect(page.locator('.supply-stat')).toHaveCount(9);
+    await whole(page);
+    await expect(page.locator('.topbar .brand')).toBeHidden();
+    await expect(word(page)).toBeHidden();
+    await expect(page.getByTestId('cities-button').locator('.icon')).toBeInViewport({ ratio: 1 });
   });
 });

@@ -1,0 +1,38 @@
+2027-01-01 (#5284). Nano Banana 3 (Antigravity built-in `generate_image`, 16:9), 1344 × 756, then local repairs. Exported with Lanczos resampling as 1920 × 1080 and 1280 × 720 JPEGs, quality 84.
+
+Reference images:
+- machine (this set)
+- modern (this set)
+
+Prompt:
+Edge-to-edge 16:9 classical historical oil painting of the Modern / Contemporary Era (today, circa 2020s), depicting the EXACT SAME harbour city from the EXACT SAME viewpoint as the reference images; keep the hills, far rocky mountain peak, shoreline, wooded headland, landmark hill, main road, upper-left tree, and lower-left terrace in the exact same positions; change only what people built, the light, the sky, and the people.
+
+FIXED GROUND PLAN (SAME PLACE, SAME VIEWPOINT — DO NOT MOVE ANY LANDMARK):
+- Exact same elevated overlook viewpoint on a high stone terrace at the lower left (occupying the lower-left corner from left edge to 33% width, stone balustrade angling diagonally down-right into the lower-left foreground, preserved historic stone colonnade monument at the far-left edge), same camera height, same wide-angle lens, horizon locked at 40% down from the top edge.
+- Exact same old leafy tree framing the far upper-left corner, arching over the top-left margin.
+- Exact same distant skyline of misty mountain ridges across the horizon, with jagged far peaks behind the left skyline and the exact same distinctive rocky-peaked mountain rising on the far right (at 90% from left) directly above the exact same wooded green headland jutting into the bay from the right.
+- Exact same wide bay and harbour filling the right half of the frame, with the exact same curving near shoreline running from the center-back inlet diagonally down-right to the lower-right edge, and the exact same narrow bay mouth between the city shore and the right headland (60% to 84% from left at horizon level).
+- Exact same landmark civic hill rising just left of center (10% to 38% from left), directly across the sloped green from the lower-left terrace.
+- Exact same single main road sweeping from the lower-center foreground curving gently left then straight up-right toward the center-back vanishing point between the left landmark hill and the right waterfront plateau.
+- Quieter, darker shadowed strip along the very bottom edge.
+
+MODERN / CONTEMPORARY ERA TRANSFORMATION (TODAY, 2020s) — UNMISTAKABLY TODAY EVEN AT THUMBNAIL SIZE:
+- LIGHTING AND SKY: Bright, crisp clear midday-to-morning contemporary daylight — luminous pale sky blue with airy wispy sunlit white clouds, sparkling crystal-clear air, shimmering sunlit blue glass reflections and bright verdant greens.
+- MAIN SUBJECT IN CENTRAL THIRD (GLASS SKYSCRAPERS): Rising behind the left civic hill and sweeping across the center skyline, a dramatic modern skyline of tall, gleaming blue-and-silver glass curtain-wall skyscrapers of varied contemporary architectural forms (tapered glass towers, shimmering glass facades) soaring high above the city!
+- SURVIVORS: On the left civic hill, the historic domed neoclassical civic hall, the old stone bell tower, and ONE surviving older limestone Art Deco setback tower remain preserved in their exact original places, now small historic landmarks nestled at the feet of the towering contemporary glass skyscrapers.
+- WATERFRONT PARK WITH JOGGERS & CYCLISTS: Completely replace the old industrial/port buildings on the right-center waterfront plateau with a lush, green contemporary waterfront park — sweeping lawns, modern curved wooden/stone promenades, shaded pedestrian/bike paths, low contemporary glass-and-timber cultural pavilion, and clearly visible modern JOGGERS in athletic wear and CYCLISTS riding bicycles along the parkway!
+- CABLE-STAYED BRIDGE & CONTAINER CRANES: Spanning the exact bay mouth crossing (60% to 84% from left, replacing the old steel truss bridge), build a sleek white modern CABLE-STAYED BRIDGE with two tall white diamond/A-frame pylons and taut diagonal cable fans. On the mid-right harbour piers across the water, tall bright orange-and-white / red-and-white shipping CONTAINER CRANES tower over stacked colorful cargo containers and a modern container ship, alongside white sailboats and sleek harbour ferries on the bay (NO ocean liner, NO steamships).
+- JET AIRLINER & MODERN CARS: One sleek white modern swept-wing twin-engine commercial JET AIRLINER cruises across the bright sky above the bay (NO propeller planes, NO biplanes). Along the curving main boulevard below the terrace, sleek contemporary 2020s sedans, silver/white/blue SUVs, compact hatchbacks, and a modern low-floor city bus travel smoothly past modern streetlamps (NO 1940s cars, NO vintage buses).
+- FOREGROUND TERRACE (BRAND NEW MODERN FIGURES): On the restored lower-left stone terrace parapet, paint a brand-new group of contemporary people in everyday modern dress — casual jackets, sweaters, jeans, backpacks, sneakers, a woman in athletic gear pausing with a water bottle, a couple leaning on the stone rail looking toward the skyline. Natural anatomy.
+
+STYLE: Refined classical oil painting by the exact same painter as the reference paintings — visible oil brushwork, thin luminous glazes, fine hatching in shadows, soft atmospheric distance. Palette of bright daylight azure, glass steel-blue, fresh park sage green, parchment ivory, terracotta accents, umber, and muted brass.
+STRICT NEGATIVES: No 1940s cars or buses, no propeller planes, no vintage ocean liners, no steamships, no brick factories or smokestacks, no flags with symbols, no text, no lettering, no signage, no signature, no watermark, no border, no photographic or 3D-render look.
+
+
+--- Repair round 1 (in-place edit from A/contemporary.png) ---
+Keep EVERYTHING in this Modern/Contemporary (2020s) painting IDENTICAL — exact same bright daylight sky, clouds, mountains, rocky peak, headland, horizon, gleaming glass skyscrapers, surviving domed hall/bell tower/Art Deco tower, white cable-stayed bridge, orange container cranes and container ship, jet airliner, white modern yachts and ferries, green waterfront park with pavilion/joggers/cyclists, modern cars and white city bus on the boulevard, upper-left tree, and lower-left terrace. Do NOT shift or alter any building, hill, shoreline, bridge, plane, or camera angle.
+
+CHANGE ONLY THESE THREE SPECIFIC SMALL LEFTOVERS:
+1. HARBOUR OLD SHIPS: In the mid-right harbour bay (below the cable-stayed bridge), replace the leftover dark-hulled vintage 1920s steamship with smokestack funnel AND the leftover dark brown wooden sailing barge moored beside the long grey pier with sleek modern white contemporary harbour ferries / modern fiberglass yachts (ZERO vintage steamships or old wooden barges).
+2. VINTAGE 1920s TRUCK IN LOWER-RIGHT PARK: On the paved park pathway in the lower-right corner (between the round fountain park and the red-brick warehouse building, right next to a cyclist), COMPLETELY REMOVE the leftover brown boxy 1920s vintage truck — replace it with clean open paved park path, a small park bench, and pedestrians/cyclists!
+3. RIGHTMOST TERRACE FIGURE: Update the rightmost man leaning on the lower-left stone balustrade (currently wearing a vintage 1920s brown coat and straw hat) into contemporary 2020s casual wear (modern dark navy casual jacket or hoodie, jeans, bare head — no vintage hat).

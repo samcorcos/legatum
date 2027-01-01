@@ -283,6 +283,7 @@ struct Town {
     /// The land under it has changed since.
     stale: bool,
     plan: plan::Plan,
+    furniture: Vec<(&'static str, plan::Place)>,
     roofs: Vec<[f32; 3]>,
     yard: Vec<[u8; 4]>,
 }
@@ -1055,7 +1056,7 @@ impl Board {
         }
         if cities != self.cities {
             // A new age that leaves a town its pack ends no dust: its houses stay, or a few change under it.
-            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, village(c), town(c));
+            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, growth_stage(c), town(c));
             let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
@@ -1244,7 +1245,7 @@ impl Board {
             };
             let roads = self.roads[city.tile as usize];
             let shut = self.shut(city);
-            let size = (city.tier.min(3), village(city));
+            let size = (city.tier.min(3), growth_stage(city));
             let of = (look, age(city), size.0, city.walls, roads, shut, size.1);
             let old = before.remove(&city.tile);
             let keeps = |old: &Town| !old.stale && (old.of == of || same_but_walls(&old.of, &of));
@@ -1282,6 +1283,9 @@ impl Board {
             });
             let plan = |city: &City| {
                 let site = site(city);
+                if classical_city(city) {
+                    return plan::classical::plan(lots, growth_stage(city).unwrap(), &site);
+                }
                 if let (Some(people), Some(layout)) = (village(city), layout) {
                     return layout.show(lots, people, towns::ground(age(city)), &site);
                 }
@@ -1314,7 +1318,7 @@ impl Board {
                     let plan = plan(city);
                     // A road that meets no house still opens a gate.
                     let same = old.as_ref().is_some_and(|o| {
-                        let paved = of.1 == towns::MEDIEVAL;
+                        let paved = of.1 == towns::MEDIEVAL || classical_city(city);
                         let walls = o.of.3 == of.3 && ((!paved && of.3 == 0) || o.of.4 == of.4);
                         walls && !o.stale && (&o.plan, &o.of.0, o.of.1) == (&plan, &of.0, of.1)
                     });
@@ -1337,6 +1341,9 @@ impl Board {
                                 Some(own) => {
                                     works::map(works::TOWN, |at| plan.village_ground(own, at))
                                 }
+                                None if classical_city(city) => {
+                                    plan::classical::yard(&plan, city.tile as _)
+                                }
                                 None if village(city).is_some() && walls.is_some() => {
                                     let (walls, dark) =
                                         (plan.walls.as_ref(), towns::ground(age(city)));
@@ -1354,7 +1361,13 @@ impl Board {
                                     |at| plan.paved(at),
                                 ),
                             };
+                            let furniture = if classical_city(city) {
+                                plan::classical::furnish(&plan, size.1.unwrap(), &site(city))
+                            } else {
+                                vec![]
+                            };
                             Town {
+                                furniture,
                                 of,
                                 stale: false,
                                 plan,
@@ -1470,7 +1483,20 @@ impl Board {
             let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
             let places = own.plan.places.iter().enumerate();
             let places = places.filter(|(k, _)| !cleared.contains(k));
-            let houses: Vec<_> = places.map(|(_, p)| (&lots[p.lot].model[..], *p)).collect();
+            let mut houses: Vec<_> = places.map(|(_, p)| (&lots[p.lot].model[..], *p)).collect();
+            let built = houses.len();
+            if age == 1 && tier >= 2 {
+                for (name, p) in &mut houses {
+                    *name = plan::classical::roof(name, p);
+                }
+                houses.extend(
+                    own.furniture
+                        .iter()
+                        .enumerate()
+                        .filter(|(k, _)| !cleared.contains(&(own.plan.places.len() + k)))
+                        .map(|(_, piece)| *piece),
+                );
+            }
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
             let ring = walls(towns::ring(walled, roads).collect());
             let scale = plan::scale(lots, towns::houses(&from));
@@ -1481,6 +1507,7 @@ impl Board {
                 self.flags.set_aside(tile);
             }
             let mesh = (self.models).build(d, &name, &from, &houses, ring, scale, &ground);
+            houses.truncate(built);
             let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(walled));
             let many = tier >= flags::CITY;
             let spots = flags::spots(tile, &from, &houses, ringed, (scale, many), &mesh);
@@ -1588,7 +1615,14 @@ impl Board {
                     room.iter().any(|t| p.under_piece(t, lots))
                 })
             };
-            let now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
+            let mut now: Vec<_> = (0..places.len()).filter(|&k| under(&places[k])).collect();
+            if let Some(town) = town {
+                for (i, (_, p)) in town.furniture.iter().enumerate() {
+                    if room.iter().any(|t| p.under(t)) {
+                        now.push(places.len() + i);
+                    }
+                }
+            }
             if self.cleared.get(&tile).map_or(&[][..], |c| c) != now {
                 self.unbuilt.insert(tile);
                 self.cleared.insert(tile, now);
@@ -4626,6 +4660,22 @@ fn population(city: &City) -> u32 {
     towns::SIZES[usize::from(city.tier).min(3)]
 }
 
+fn classical_city(city: &City) -> bool {
+    age(city) == 1 && city.tier >= 2
+}
+
+/// Only the Classical size above the last tier needs its exact population.
+fn growth_stage(city: &City) -> Option<u8> {
+    if classical_city(city) {
+        return Some(if city.tier >= 3 && city.people >= 20 {
+            20
+        } else {
+            population(city) as u8
+        });
+    }
+    village(city)
+}
+
 /// The people of a city that shows as a village. A page that does not say has the middle of its size.
 fn village(city: &City) -> Option<u8> {
     // Its size is what the rest of the board goes by.
@@ -5616,7 +5666,7 @@ mod tests {
         let size = [293u32, 252];
         let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
         let (old, new) = (
-            towns::pack(towns::look(1, 13)),
+            towns::pack(towns::look(3, 13)),
             towns::pack(towns::look(0, 13)),
         );
         let [x, y] = geom::center(4, 4);
@@ -5633,9 +5683,8 @@ mod tests {
             install(&mut board, &old);
             if !late {
                 install(&mut board, &new);
-                assert!(board.lots[&old].len() > board.lots[&new].len());
             }
-            board.update_cities(&cities(2)).unwrap();
+            board.update_cities(&cities(4)).unwrap();
             board.draw(d, q, &screen, [128, 128], 1.);
             assert!(board.towns.values().all(|t| t.of.0 == old));
             if back {
@@ -5647,6 +5696,14 @@ mod tests {
                 board.draw(d, q, &screen, [128, 128], 2.);
                 board.update(d, &land(false)).unwrap();
                 install(&mut board, &new);
+            }
+            assert!(board.lots[&old].len() > board.lots[&new].len());
+            // A rewind without the new pack clears the old towns. Otherwise
+            // force a rebuild before the old places catch up with the new era.
+            if !(back && late) {
+                let places = &board.towns[&24].plan.places;
+                assert!(places.iter().any(|p| p.lot >= board.lots[&new].len()));
+                board.put_together(d, 24);
             }
             let steps = (1..400).find(|_| board.get_ready(d, q));
             let named = format!("{back} {late} {steps:?}");

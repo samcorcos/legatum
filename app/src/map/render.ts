@@ -1456,7 +1456,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (open > 0) faded(r.id, () => drawVeteranName(ctx, layout, open));
   }
 
-  const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.has(`${h.q},${h.r}`), S2, hexPx);
+  const pinHits = drawCityPins(ctx, inp.cityPins ?? [], (h) => vc.byTile.get(`${h.q},${h.r}`)?.sorted.length ?? 0, S2, hexPx, cam.table?.lean);
 
   // Team pings sit above the tokens and under every city banner. Armed, the hovered tile shows a ghost ring.
   if (inp.pings?.length) drawPings(ctx, inp.pings, S2, hexPx, S.tone.vellum, !!inp.reducedMotion);
