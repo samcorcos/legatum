@@ -2900,7 +2900,20 @@ impl Board {
                     && (land.works)(i, at) > 2.
                     && road(at) > scatter::ROAD + 1.
             };
-            let tufts = growth::tufts(sight, i as u32, clear).into_iter();
+            // Only hills on plains or desert have exposed ledges.
+            let ledges = matches!(sight.tile(i as u32), Some((Terrain::Hills, ..)))
+                && matches!(land::open_ground(sight, i as u32), Some(0 | 2));
+            let tufts = growth::tufts(sight, i as u32, clear)
+                .into_iter()
+                .filter(|t| {
+                    if !ledges {
+                        return true;
+                    }
+                    let [x, y] = t.at;
+                    let dx = self.land.at(x + 1., y) - self.land.at(x - 1., y);
+                    let dy = self.land.at(x, y + 1.) - self.land.at(x, y - 1.);
+                    dx * dx + dy * dy < 1.1 * 1.1
+                });
             let reeds = growth::reeds(sight, i as u32, river).into_iter();
             // A river runs on into the sea, and its reeds do not.
             let open = |t: &growth::Tuft| {

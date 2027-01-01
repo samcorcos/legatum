@@ -18,11 +18,19 @@ fn sided(p: vec2f, high: f32, n: vec3f, frequency: f32, scale: f32) -> f32 {
 // level. `scanned` gives how much its breaks add to the sun here, how far its stone stands out, how much more it faces up, and
 // its own light and dark. It covers so much of the map (`SIZE` in cliff.rs, which shapes the land by it).
 const CLIFF = 90.;
-fn cliff_at(at: vec2f, x: vec2f, y: vec2f) -> vec4f {
-    let v = textureSampleGrad(cliff,repeated,at/CLIFF,x/CLIFF,y/CLIFF);
+fn cliff_at(hill: bool, at: vec2f, x: vec2f, y: vec2f) -> vec4f {
+    var v: vec4f;
+    if hill {
+        // The hill tile covers half the width. Skew it so a long straight
+        // face cuts across different blocks as it goes.
+        let skew = mat2x2f(1.,.27,0.,1.)*(2./CLIFF);
+        v = textureSampleGrad(hill_stone,repeated,skew*at,skew*x,skew*y);
+    } else {
+        v = textureSampleGrad(cliff,repeated,at/CLIFF,x/CLIFF,y/CLIFF);
+    }
     return vec4(2.*v.xy-1.,v.z,2.*v.w-1.);
 }
-fn scanned(p: vec2f, high: f32, n: vec3f, scale: f32) -> vec4f {
+fn scanned(hill: bool, p: vec2f, high: f32, n: vec3f, scale: f32) -> vec4f {
     var w = n*n*n*n;
     w.z *= .25;
     w /= w.x+w.y+w.z;
@@ -33,17 +41,17 @@ fn scanned(p: vec2f, high: f32, n: vec3f, scale: f32) -> vec4f {
     var out = vec2(0.);
     // Each is a little askew, so that no mountain shows the part that its neighbour does.
     if w.x > .02 {
-        let s = cliff_at(vec2(p.y+.37*p.x,-1.2*high-.21*p.x),vec2(.37*e,-1.2*rise.x-.21*e),vec2(e,-1.2*rise.y));
+        let s = cliff_at(hill,vec2(p.y+.37*p.x,-1.2*high-.21*p.x),vec2(.37*e,-1.2*rise.x-.21*e),vec2(e,-1.2*rise.y));
         push += w.x*vec3(0.,s.xy);
         out += w.x*s.zw;
     }
     if w.y > .02 {
-        let s = cliff_at(vec2(p.x+.43*p.y+23.,-1.2*high+.17*p.y),vec2(e,-1.2*rise.x),vec2(.43*e,-1.2*rise.y+.17*e));
+        let s = cliff_at(hill,vec2(p.x+.43*p.y+23.,-1.2*high+.17*p.y),vec2(e,-1.2*rise.x),vec2(.43*e,-1.2*rise.y+.17*e));
         push += w.y*vec3(s.x,0.,s.y);
         out += w.y*s.zw;
     }
     if w.z > .02 {
-        let s = cliff_at(vec2(.8*p.x-.6*p.y,-.6*p.x-.8*p.y),vec2(.8,-.6)*e,vec2(-.6,-.8)*e);
+        let s = cliff_at(hill,vec2(.8*p.x-.6*p.y,-.6*p.x-.8*p.y),vec2(.8,-.6)*e,vec2(-.6,-.8)*e);
         push += w.z*vec3(.8*s.x+.6*s.y,-.6*s.x+.8*s.y,0.);
         out += w.z*s.zw;
     }
@@ -78,7 +86,7 @@ fn crag(p: vec2f, lie: vec4f, facing: f32, stroke: f32, b: vec4f, ranged: f32, s
     pale = mix(pale,vec3(154.,146.,136.),grey);
     var s = mix(mix(dark,own,smoothstep(0.,.5,form)),pale,smoothstep(.5,1.,form));
     var scan = vec4(0.,.5,0.,0.);
-    if ranged > 0. { scan = mix(scan,scanned(p,high,lie.xyz,scale),ranged); }
+    if ranged > 0. { scan = mix(scan,scanned(false,p,high,lie.xyz,scale),ranged); }
     // Dark cracks, and light on the edges that turn to the sun.
     let crack = 1.-smoothstep(.05,.42,scan.y);
     s *= (1.+.5*scan.w)*(1.+clamp(1.15*scan.x,-.48,.6))*mix(vec3(1.),vec3(.58,.58,.62),crack*ranged);
@@ -115,4 +123,47 @@ fn crag(p: vec2f, lie: vec4f, facing: f32, stroke: f32, b: vec4f, ranged: f32, s
     w = mix(w,vec3(160.,184.,200.),.2*ranged*smoothstep(.01,.03,-standing(p)));
     w *= 1.+clamp(.6*scan.x,-.3,.12);
     return mix(s,w,snow)/255.;
+}
+
+// Broad blocks on the sides of dry hills. Their light and shadow come from the
+// scan, not the downhill brush strokes on the ground above them.
+fn hill_face(ground: vec3f, p: vec2f, n: vec3f, steep: f32, desert: f32, scale: f32, hill: f32, facing: f32) -> vec3f {
+    // A sharp bend over one sample on otherwise level ground is no cliff.
+    let across = 2.8*normalize(n.xy);
+    let rise = height_at(p-across)-height_at(p+across);
+    if rise < 2.4 { return ground; }
+
+    let high = height_at(p);
+    let stone = scanned(true,.84*p,.84*high,n,scale/.84);
+    let broken = stone.y-.5;
+    let split = broken+.42*stone.w;
+    let cover = smoothstep(2.4,4.2,rise)*smoothstep(.54,.78,steep+.72*split);
+    let colour = mix(vec3(153.,130.,100.),vec3(174.,149.,112.),desert)/255.;
+    // A broad lit lip and a shadow inside the joint below each block.
+    let gap = 1.-smoothstep(.17,.36,stone.y);
+    let lip = smoothstep(.55,.79,stone.y);
+    var relief = .95*stone.x+.36*stone.w+.26*lip-.36*gap;
+    if desert > .01 {
+        // Sandstone lies in nearly level beds. Breaks in the scan interrupt them.
+        let bed = fract((high+.034*p.x+1.6*split)/5.8);
+        let rim = smoothstep(.46,.79,bed)*(1.-smoothstep(.81,1.,bed));
+        let base = 1.-smoothstep(.0,.32,bed)+smoothstep(.88,1.,bed);
+        relief += desert*(.25*rim-.25*base-.10*lip);
+    }
+    // Sand reflects light into the lee side. Keep the joints legible there.
+    let bounce = .18*desert*(1.-smoothstep(-.25,.55,facing));
+    let light = (.86+bounce+.25*clamp(facing,0.,1.))*(1.+clamp(relief,-.48,.5));
+    // On sunny faces keep some of the ground's light. Otherwise a wide
+    // block can be one flat colour, or a bright bank can look like a hollow.
+    let cap = 1.5-.38*desert;
+    let luma = vec3(.30,.59,.11);
+    let base = dot(ground,luma)/dot(colour,luma);
+    let bed = base*(.94+.55*clamp(relief,-.48,.0));
+    let retain = .35*smoothstep(.15,.55,facing);
+    let lit = colour*mix(min(cap,light),min(cap,bed),retain);
+    // When the sun faces a Plains ledge head on, even a broad block has
+    // almost no shadow. Keep the dry earth visible between its joints.
+    let sunny = (1.-desert)*smoothstep(.60,.90,facing);
+    let earth = ground*(1.+clamp(relief,-.48,.08));
+    return mix(ground,mix(lit,earth,sunny),hill*cover);
 }
