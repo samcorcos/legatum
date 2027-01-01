@@ -62,7 +62,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
     <button className={`btn quiet last-turn ${className}`} disabled={!report} aria-expanded={open}
       onClick={toggleLastTurnReport}
       title={report ? `${open ? 'Close' : 'Open'} the turn report (L)` : 'No report yet: one appears when this turn ends'}>
-      <span className="last-turn-label">{`Turn report${report ? ` · T${report.turn}` : ''}`}</span>
+      <span className="last-turn-label">Turn report{report && <span className="last-turn-of">{` · T${report.turn}`}</span>}</span>
       {counts && (counts.bad > 0 || counts.good > 0) && <span className="last-turn-counts">
         {counts.bad > 0 && <span className="chip-count bad"><ToneIcon tone="bad" />{counts.bad}<span className="sr-only"> bad</span></span>}
         {counts.good > 0 && <span className="chip-count good"><ToneIcon tone="good" />{counts.good}<span className="sr-only"> good</span></span>}

@@ -14,8 +14,17 @@ export function empireZoomOn(): boolean {
   return asked ??= typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('empirezoom') === '1';
 }
 
-/** How wide the side panel is, in px. */
-export const PANEL_W = 352;
+/** How wide the side panel is, in px, and with every column of the Cities table. */
+export const PANEL_W = 352, WIDE_W = 560;
+let panelW = PANEL_W, refit: ((change: () => void) => void) | null = null;
+export const panelWidth = () => panelW;
+/** The map that fits its land beside the panel. */
+export function onRefit(fn: typeof refit) { refit = fn; }
+/** Makes the panel `w` wide, and the Empire map at rest stands in the middle of what is left open. */
+export function setPanelWidth(w: number) {
+  const change = () => { panelW = w; };
+  if (refit) refit(change); else change();
+}
 /** Room at the top for the resource bar, and round the land. */
 const TOP = 72, ROOM = 28;
 
@@ -44,11 +53,11 @@ export function knownLand(view: PlayerView, turn = 0) {
   return { ...turned({ x: (left + right) / 2, y: (top + bottom) / 2 }, -turn), w: right - left + 2 * HEX_SIZE, h: bottom - top + 2 * HEX_SIZE };
 }
 /** The middle of the map that the side panel and the resource bar leave open. */
-export const openMiddle = ({ w, h }: Size) => ({ x: (w - PANEL_W) / 2, y: (h + TOP) / 2 });
+export const openMiddle = ({ w, h }: Size) => ({ x: (w - panelW) / 2, y: (h + TOP) / 2 });
 /** The zoom at which the change is complete: all known land fits beside the panel. Never closer than its marks need to be small, and never past the smallest zoom of the map. */
 export function farZoom(view: PlayerView, { w, h }: Size, turn = 0): number {
   const land = knownLand(view, turn);
-  return Math.max(FIT_MIN_ZOOM, Math.min(0.45, (w - PANEL_W - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
+  return Math.max(FIT_MIN_ZOOM, Math.min(0.45, (w - panelW - 2 * ROOM) / land.w, (h - TOP - 2 * ROOM) / land.h));
 }
 
 /** The zoom `far` at which the change is complete in use, which is not always the one that fits the land (`want`). */
@@ -80,7 +89,7 @@ export function kept(p: Point, home: Point, view: PlayerView, { w, h }: Size, e:
   if (e <= began) return p;
   const land = knownLand(view, turn), left = 1 - stage(e, began, 1);
   // Land too large for the open map may stand off its middle, as long as it fills it.
-  const x = Math.max(0, land.w - (w - PANEL_W) / far) / 2, y = Math.max(0, land.h - (h - TOP) / far) / 2;
+  const x = Math.max(0, land.w - (w - panelW) / far) / 2, y = Math.max(0, land.h - (h - TOP) / far) / 2;
   const ease = (off: number, room: number) => { const end = Math.max(-room, Math.min(room, off)); return end + (off - end) * left; };
   const off = turned({ x: p.x - home.x, y: p.y - home.y }, turn), to = turned({ x: ease(off.x, x), y: ease(off.y, y) }, -turn);
   return { x: home.x + to.x, y: home.y + to.y };

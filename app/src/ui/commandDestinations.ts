@@ -1,3 +1,5 @@
+import { useEmpire } from '../map/empire';
+import { openSection } from '../map/empirePanelShown';
 import { isNoGoldPlayer, itemName } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle, isTeamAlive } from '../empires';
@@ -131,7 +133,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const report = (reportTurn: number | null) => () => s.set({ reportOpen: true, reportTurn, reportFocus: undefined, reportArrow: null });
   const trade = !view.diplomacy.legacy && dealsOn(view);
   const cityTabs = {
-    cities: row('Cities', 'Overview', 'production buildings population economy change production', overview('cities')),
+    cities: row('Cities', 'Overview', 'production buildings population economy change production', () => (useEmpire.getState().empire ? openSection('Cities') : overview('cities')())),
     army: row('Army', 'Overview', 'military units upgrades aircraft', overview('army')),
   } satisfies Record<State['citiesTab'], Destination>;
   const deals = {
