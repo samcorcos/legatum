@@ -33,6 +33,7 @@ import { thousands } from '../score';
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
  * stays in the tooltips, except the population and an online game's connection word) until the totals fit and the research cell shows its text in full.
  * "Pop." goes first. Egypt's Royal Tomb readout shortens to "6/15" before the brand goes.
+ * The brand and the small label "Research" go before the word on the Cities button, which the Guide and the advisor name; its icon always stays (#5252).
  * Gold's income moves under its figure, then the resource names disappear together and each chip's income does the same. Icons identify the resources and an alert marks one that something you chose is waiting for.
  * The 'words' step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
  * (T12) and, beside a treasury warning, the Gold loss.
@@ -43,7 +44,7 @@ import { thousands } from '../score';
  * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 9 material chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words', 'ask', 'marks', 'year', 'chips'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'label', 'cities', 'names', 'eraname', 'erachip', 'words', 'ask', 'marks', 'year', 'chips'] as const;
 
 const compactSteps = TOP_BAR_COMPACTION.map((key, i) => ({
   key, value: TOP_BAR_COMPACTION.slice(0, i + 1).join(' '),
