@@ -35,8 +35,10 @@ for (const look of ['atlas'] as const) {
       for (let i = 0; i < 12; i++) v.cities.push({ ...base, id: 900 + i, owner: rivals[i % rivals.length], name: `Far City ${i}`, detail: null });
       s.set({ views: [v] });
     });
-    // An open city hides This Turn (#4910).
+    // An open city hides This Turn (#4910). Escape closes it only from the map: from the turn button, the first one goes back to the map.
+    await page.locator('[data-game-map]').focus();
     await page.keyboard.press('Escape');
+    await expect(page.locator('.city-panel')).toHaveCount(0);
     await revealSidebar(page, 'turn-more');
     await page.locator('details.city-list summary').click();
     await expectSidebarReachable(page);
