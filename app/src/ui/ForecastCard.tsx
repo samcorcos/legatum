@@ -12,6 +12,7 @@ import { useGame } from '../store';
 import { acceptedOrders } from '../orders';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
+import { knownFighterWarning } from '../knownFighters';
 import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, liberationLine, type AssaultHealth } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
@@ -300,6 +301,7 @@ export function ForecastCard({
       {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
       {n['city-heal'] && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">{n['city-heal'].text}</div>}
       {n['air-defence'] && <div className={`forecast-shield${n['air-defence'].tone === 'good' ? ' good' : ''}`} data-testid="forecast-air-defence">{n['air-defence'].text}</div>}
+      {n['known-fighter'] && <div className="forecast-shield" data-testid="forecast-known-fighter">{n['known-fighter'].text}</div>}
       {n['air-superiority'] && <div className="forecast-foot forecast-note" data-testid="forecast-air-superiority">{n['air-superiority'].text}</div>}
       {n.counter && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{n.counter.text}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
@@ -404,7 +406,9 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
  */
 function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; view: PlayerView; unit: UnitView; target: Hex; placed: ReturnType<typeof usePlacedCard<HTMLDivElement>> }) {
   const city = view.cities.find((c) => hexEq(c.pos, target));
-  const t = bombardText(f, city?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air')!;
+  const air = unitClass(unit.kind as UnitKind) === 'Air';
+  const t = bombardText(f, city?.name ?? null, air)!;
+  const fighter = air ? knownFighterWarning(view, unit.kind as UnitKind, target) : null;
   return (
     <div className="forecast forecast-bombard" ref={placed.ref} style={placed.style} data-verdict="bombard" data-testid="forecast-bombard">
       <div className={`forecast-head ${f.bombard!.camp || f.bombard!.population_lost > 0 ? 'good' : 'even'}`}>
@@ -413,6 +417,7 @@ function BombardCard({ f, view, unit, target, placed }: { f: BattleForecast; vie
         <div className="forecast-outcome" data-testid="forecast-outcome">{f.liberated_to != null && city ? liberationLine(view, city.name, f.liberated_to) : t.detail}</div>
       </div>
       {t.note && <div className="forecast-shield" data-testid="forecast-bombard-note">{t.note}</div>}
+      {fighter && <div className="forecast-shield" data-testid="forecast-known-fighter">{fighter}.</div>}
     </div>
   );
 }

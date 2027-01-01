@@ -163,22 +163,28 @@ def wrangler(*args: str) -> str:
     return p.stdout
 
 
-def list_games(since: dt.datetime) -> list[dict]:
-    """Every stored game uploaded after `since`. A game is stored under the month it started, so this lists them all."""
+def bucket():
+    """A function that reads the bucket's objects through Cloudflare's API: `read()` lists, `read(key)` fetches one."""
     token = json.loads(wrangler("auth", "token", "--json"))["token"]
 
-    def get(path: str) -> dict:
+    def get(path: str) -> bytes:
         req = urllib.request.Request(API + path, headers={"Authorization": f"Bearer {token}"})
         with urllib.request.urlopen(req, timeout=60) as resp:
-            return json.load(resp)
+            return resp.read()
 
-    accounts = get("/accounts")["result"]
+    accounts = json.loads(get("/accounts"))["result"]
     if len(accounts) != 1:
         raise RuntimeError(f"expected one Cloudflare account, found {len(accounts)}")
+    objects = f"/accounts/{accounts[0]['id']}/r2/buckets/{BUCKET}/objects"
+    return lambda key="", **query: get(objects + (f"/{urllib.parse.quote(key, safe='')}" if key else f"?{urllib.parse.urlencode(query)}"))
+
+
+def list_games(since: dt.datetime, read=None) -> list[dict]:
+    """Every stored game uploaded after `since`. A game is stored under the month it started, so this lists them all."""
+    read = read or bucket()
     games, cursor = [], None
     while True:
-        query = {"prefix": "games/", "per_page": 1000, **({"cursor": cursor} if cursor else {})}
-        page = get(f"/accounts/{accounts[0]['id']}/r2/buckets/{BUCKET}/objects?{urllib.parse.urlencode(query)}")
+        page = json.loads(read(prefix="games/", per_page=1000, **({"cursor": cursor} if cursor else {})))
         for o in page["result"]:
             if ag.GAME_KEY_RE.match(o["key"]) and ag.parse_iso(o["last_modified"]) >= since:
                 games.append({**o.get("custom_metadata", {}), "key": o["key"], "etag": o["etag"], "uploaded": o["last_modified"]})
