@@ -32,6 +32,7 @@ describe('third-party betrayal forecast gating', () => {
     expect(thirdPartyBetrayalExposed(view, victim)).toBe(true);
     expect(thirdPartyBetrayalLine(action, view)).toBe(expected);
     expect(actionLines(action, view).map((l) => l.text)).toContain(expected);
+    expect(actionLines(action, view).map((l) => l.text)).toContain('War starts now. Your units can attack this turn if they can reach the target. Active deals end.');
   });
 
   it('omits the third-party line in a 2-empire game, when witnesses are unmet or at War, or when the victim is near victory, on a hold, or pact.target', async () => {

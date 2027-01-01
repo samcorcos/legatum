@@ -2,7 +2,8 @@ import { expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { distance, neighbors } from '../hex';
 import type { Hex } from '../types';
-import { assaultAlongside, departingFriendlyUnits, reachesThisTurn, turnMaxMoves } from './battlePreview';
+import { turnMaxMoves } from '../movePreview';
+import { assaultAlongside, departingFriendlyUnits, reachesThisTurn } from './battlePreview';
 
 it('counts a queued charge in the whole fight only when it reaches the target on the coming turn', async () => {
   const client = new FixtureClient();

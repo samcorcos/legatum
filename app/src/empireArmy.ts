@@ -1,6 +1,6 @@
 // The Army section of the Empire view (`map/EmpireArmy.tsx`): your units by type, what each type can upgrade to, and the order that
 // upgrades a whole type. Prices, blockers and what is left to spend come from the same functions as the unit cards.
-import { armyRows, type ArmyOffer, type ArmyUnitRow } from './armyUpgrades';
+import { OTHER_ORDERS, armyRows, type ArmyOffer, type ArmyUnitRow } from './armyUpgrades';
 import { placeBy } from './decisionLabel';
 import { relationWith } from './diplomacy';
 import { clearAirOrder, clearUnitOrder, pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
@@ -70,7 +70,7 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
     if (why === UPGRADE_TERRITORY) return { text: `${n} ${is(n)} outside your territory` };
     if (why === UPGRADE_INCA_CITY) return { text: `${n} ${is(n)} outside your cities` };
     if (/occupied city/.test(why)) return { text: `${n} ${is(n)} in an occupied city` };
-    if (/queued order/.test(why)) return { text: `${n} ${n === 1 ? 'has' : 'have'} other orders` };
+    if (why === OTHER_ORDERS) return { text: `${n} ${n === 1 ? 'has' : 'have'} other orders` };
     return { text: why.replace(/\.$/, '') };
   });
   return { to, gain: wanting[0]?.offers.find((o) => o.name === to)?.gain, waiting: taken.filter((u) => u.waits).length, danger: taken.some((u) => u.danger), offers, gold: offers.reduce((n, o) => n + (o.cost ?? 0), 0), needs: addCosts(offers.map((o) => o.needs)), of: wanting.length, gaps, locked: rest.length > 0 && !offers.length && rest.every((r) => /^Research /.test(r.why)) };

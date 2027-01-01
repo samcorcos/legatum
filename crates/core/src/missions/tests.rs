@@ -20,6 +20,22 @@ mod review;
 /// What a second one did, the same day.
 mod second_review;
 
+#[test]
+fn hunting_ring_rewards_two_ordinary_cataphracts_before_chivalry() {
+    let mission = Slot {
+        chapter: 1,
+        route: 1,
+    }
+    .mission(Faction::Mongols);
+    let Prize::Units { unit, count: 2 } = mission.prize else {
+        panic!("expected two riders")
+    };
+    assert_eq!(unit, UnitKind::Cataphract);
+    let rider = data::unit_stats_for(Faction::Mongols, unit);
+    assert_eq!(rider.ranged, 0);
+    assert_eq!(rider.upgrades_to, Some(data::KESHIG_KIND));
+}
+
 fn deeds(f: Faction) -> impl Iterator<Item = (Slot, &'static Mission)> {
     Slot::all().map(move |s| (s, s.mission(f)))
 }

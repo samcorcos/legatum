@@ -2,14 +2,14 @@
 // Gold gifts to any met empire not at War, and Open Borders. Pure helpers for the diplomacy
 // panel and the report; nothing here works out a rule the core does not state.
 import { isNoGoldPlayer } from './data';
-import { diplomaticCost } from './diplomacy';
+import { diplomaticCost, otherTeam, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { empireMembers } from './empires';
 import { MATERIALS, withThe } from './resources';
 import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } from './stockpile';
-import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
+import { goldAfterPurchases, goldOnHand, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
 import type { ForYou } from './diplomacyTerms';
-import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
+import type { ActiveGptDeal, DiplomaticAction, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
@@ -187,6 +187,17 @@ const paysForCities = (view: PlayerView, o: Order) => (o.type === 'ProposeSettle
  *  This turn's other offers are always left out: the engine would take those too, but nobody should promise the same Gold twice in one turn. */
 export const goldToOffer = (view: PlayerView, orders: Order[], forCities = false): number =>
   freeGold(view, orders) - (forCities || orders.some((o) => paysForCities(view, o)) ? openGoldOffers(view).reduce((n, p) => n + p.gold, 0) : 0);
+
+/**
+ * Leaving an Alliance early, or declaring War on the ally, when this turn's other `orders` leave too little Gold for its price:
+ * the action blocked, with the reason. The view checks only the treasury. An order to the same team is replaced, so it takes nothing.
+ */
+export function fundedExit(view: PlayerView, orders: readonly Order[], action: DiplomaticAction): DiplomaticAction {
+  const o = action.order;
+  if ((o.type !== 'BreakTreaty' && o.type !== 'DeclareWar') || action.cost <= 0 || action.blocked_reason || orders.some((x) => sameDiplomaticAction(x, o))) return action;
+  const gold = Math.max(0, freeGold(view, withoutOrdersTo(view, orders, otherTeam(view, o))));
+  return gold >= action.cost ? action : { ...action, blocked_reason: `Breaking the Alliance costs ${n(action.cost)} Gold (${goldOnHand(gold, view)}).` };
+}
 
 /** Positive net Gold/turn available for new GPT commitments. */
 export function freeGpt(view: PlayerView, orders: Order[]): number {

@@ -169,25 +169,24 @@ describe('Industry (Beta) Web UI', () => {
 
   it('says what each works makes', () => {
     const fab = { kind: 'Building', building: 'ChipFab' } as const;
-    expect(itemSummary(fab, 'Germany', true)).toContain('Makes 2 Microchips each turn');
-    expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Rome', true)).toContain('Makes 1 Steel each turn');
-    expect(itemSummary({ kind: 'Building', building: 'Factory' }, 'Rome', true, ['Combustion'])).toContain('Makes 1 Machines each turn');
+    expect(itemSummary(fab, 'Germany', true)).toContain('Turns 2 Silicon and 1 Machines into 3 Microchips each turn');
+    expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Rome', true)).toContain('Turns 2 Iron and 1 Coal into 3 Steel each turn');
+    expect(itemSummary({ kind: 'Building', building: 'Factory' }, 'Rome', true, ['Combustion'])).toContain('Turns 2 Steel and 1 Coal into 3 Machines each turn');
   });
 
   it('shows when Coal appears', () => {
     const { research } = makeView();
-    const reveals = (tech: 'Machinery' | 'Industrialization') =>
+    const reveals = (tech: 'IronWorking' | 'Machinery') =>
       techCardUnlocks(research, tech, 'Germany', true).map((u) => u.label);
-    expect(reveals('Machinery')).toContain('Reveals Coal on the map');
-    expect(reveals('Industrialization')).not.toContain('Reveals Coal on the map');
+    expect(reveals('IronWorking')).toContain('Reveals Coal on the map');
+    expect(reveals('Machinery')).not.toContain('Reveals Coal on the map');
   });
 
   it('names the technology that opens a good’s first unit, then the units it is for', () => {
     const works = { kind: 'Building', building: 'MunitionsWorks' } as const;
-    expect(itemSummary(works, 'Germany', true)).toBe('Makes 2 Munitions each turn · Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions.');
+    expect(itemSummary(works, 'Germany', true)).toBe('Turns 2 Niter and 1 Iron into 3 Munitions each turn. Pike and Shot unlocks Musketmen and Arquebusiers.');
     const known = itemSummary(works, 'Germany', true, ['PikeAndShot']);
-    expect(known).toContain('Musketmen through Infantry');
-    expect(known).not.toContain('Pike and Shot');
+    expect(known).toBe('Turns 2 Niter and 1 Iron into 3 Munitions each turn. Arms infantry, artillery and bombers.');
     expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Germany')).not.toContain('Machinery');
   });
 
@@ -236,7 +235,7 @@ describe('Industry (Beta) Web UI', () => {
     city.detail!.buildings.push('HaberBoschPlant');
     const panel = document.createElement('div');
     panel.innerHTML = renderToStaticMarkup(<CityPanel city={city} view={view} />);
-    expect(panel.textContent).toContain('Factory: Makes 1 Machines and 2 Niter each turn');
+    expect(panel.textContent).toContain('Factory: Turns 2 Steel and 1 Coal into 3 Machines each turn, and 2 Coal and 1 Iron into 3 Niter');
   });
 
   it('shows working Factory, blocked Tank refusal, and road-corridor transfer lines in CityPanel', () => {
@@ -247,7 +246,7 @@ describe('Industry (Beta) Web UI', () => {
       return div.textContent ?? '';
     };
     const donorText = textOf(renderToStaticMarkup(<CityPanel city={view.cities[0]!} view={view} />));
-    expect(donorText).toContain('Factory: Makes 1 Machines and 1 Steel each turn');
+    expect(donorText).toContain('Factory: Turns 2 Steel and 1 Coal into 3 Machines each turn, and 2 Iron and 1 Coal into 3 Steel');
     expect(donorText).toContain('Sending 12 Production by road to Munich');
     expect(donorText).toContain('20 Machines 10 Oil');
 
@@ -395,6 +394,7 @@ describe('Industry (Beta) Web UI', () => {
     const second = armyRows(army, [{ type: 'UpgradeUnit', unit: 51 }], []).find((r) => r.id === 52)!;
     expect(second.offers[0]?.blocker).toBe('Needs 10 Steel: you have 0. How to earn Steel.');
     expect(armyRows(army, [], []).find((r) => r.id === 52)!.offers[0]?.blocker).toBeFalsy();
+    expect(armyRows(army, [{ type: 'SleepUnit', unit: 52 }], []).find((r) => r.id === 52)!.offers[0]?.blocker).toBe('Has other orders');
   });
 
   it('names Steel and Indirect Fire in the rules text, the research order and the Siege card', () => {

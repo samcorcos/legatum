@@ -98,6 +98,17 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await expect.poll(mapAt).toEqual(home);
     await page.getByRole('button', { name: 'All columns' }).click();
     await expect.poll(buttons).toBe(place - 208);
+    // With every column, the panel makes room for a city in a small window and grows again as the map goes back: both end in the Empire view.
+    await page.waitForTimeout(500);
+    const wide = await mapAt();
+    await rows.nth(5).click();
+    await expect(page.locator('.city-panel')).toBeVisible();
+    await page.waitForTimeout(1000);
+    await page.keyboard.press('Escape');
+    await expect.poll(buttons).toBe(place - 208);
+    await page.waitForTimeout(1000);
+    expect([await share(page), await mapAt()]).toEqual([1, wide]);
+    await shot(page, size, 'empire-cities-closed-with-all-columns');
     await page.getByRole('button', { name: 'Tactical', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect.poll(buttons).toBe(place);
@@ -122,11 +133,19 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       const game = (window as unknown as { legatum: { getState(): { observer: object; spectator: object; seat: number; views: PlayerView[] }; setState(s: object): void } }).legatum, s = game.getState();
       const views = structuredClone(s.views), v = views[s.seat]!;
       if (watch === 'out') v.players.find((p) => p.id === v.me)!.alive = false;
-      game.setState({ views, observer: { ...s.observer, active: watch === 'ai' }, spectator: watch === 'out' ? { unlocked: true, watching: true, perspective: 'god', seatPlayer: v.me } : s.spectator });
+      game.setState({ views, observer: { ...s.observer, active: watch === 'ai' } });
     }, watch);
     await set('ai');
     await clear('empire-watching');
     await set('out');
+    // A player who is out first sees the end of their game.
+    await page.getByRole('button', { name: 'Watch the rest of the game' }).click();
+    // The 3D map starts again with God view. The engine, where they still live, has just sent that view, so they are put out of it again.
+    await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '2d');
+    await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
+    await expect(page.getByText('Starting the 3D map')).toHaveCount(0, { timeout: 60_000 });
+    await set('out');
+    await expect(page.locator('.ep-needs, .siege-alerts')).toHaveCount(0);
     await clear('empire-eliminated');
   });
 });

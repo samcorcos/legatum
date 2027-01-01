@@ -7,7 +7,7 @@ import { RESOURCES, RESOURCE_INFO } from '../resources';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
-import type { Faction, ProductionItem, VeteranPerk } from '../types';
+import type { Faction, Order, ProductionItem, VeteranPerk } from '../types';
 import { asksWhatIs, destinations, searchDestinations, type Destination } from './commandDestinations';
 import { CHAPTERS, ROUTES, missionTree } from '../missions/catalog';
 import { useMissionsUi } from '../missions/state';
@@ -55,12 +55,13 @@ it('explains Steel: the technology, and with Industry the material first', () =>
   expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: expect.stringContaining('Technology') });
   load(true);
   expect(find('steel')[0]).toMatchObject({ label: 'Steel', detail: 'Industry good' });
-  expect(find('steel')[0]!.text!.join(' ')).toContain('then makes 1 Steel each turn');
+  expect(find('steel')[0]!.text!.join(' ')).toContain('Each turn it turns 2 Iron and 1 Coal into 3 Steel.');
 });
 
 it('finds a history article, with what the thing does in the game', () => {
   load(true);
   expect(rows.some((r) => r.label === 'In the game')).toBe(false);
+  expect(rows.some((r) => r.label === 'Read more')).toBe(false);
   const steel = rows.find((r) => r.label === 'History of Steel')!;
   expect(steel.body?.join(' ')).toContain('A Forge costs');
   steel.go();
@@ -97,7 +98,7 @@ it('answers what a material is for, however it is asked', () => {
   }
   const works = find('what are munitions works for')[0]!;
   expect(works.label).toBe('Munitions Works');
-  expect(works.text!.join(' ')).toMatch(/Makes 2 Munitions each turn.*Unlocked by Gunpowder/);
+  expect(works.text!.join(' ')).toMatch(/Turns 2 Niter and 1 Iron into 3 Munitions each turn.*Unlocked by Gunpowder/);
   expect(find('what are riflemen for')[0]!.label).toBe('Rifleman');
   // The thing itself comes before Claude's row, unlike a question that only shares its word.
   expect(asksWhatIs('What are munitions for?', find('munitions')[0])).toBe(true);
@@ -117,13 +118,13 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('Rocket Artillery')).toMatch(/Costs 30 Microchips · 30 Munitions/);
   expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
   expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
-  expect(says('Chip Fab')).toContain('Makes 2 Microchips each turn');
+  expect(says('Chip Fab')).toContain('Turns 2 Silicon and 1 Machines into 3 Microchips each turn');
   expect(says('Spearman')).not.toContain('Costs 10');
   expect(says('which units use Oil?')).toMatch(/Each of these costs Oil: 10 for Tanks/);
-  expect(says('what units need Niter?')).toContain('A Munitions Works costs 50 Niter, once.');
+  expect(says('what units need Niter?')).toContain('A Munitions Works costs 40 Niter, once.');
   load(true, 'Germany');
   expect(says('Knight')).toMatch(/Costs 10 Steel\./);
-  expect(says('which units need Iron?')).toContain('A Ruhr Foundry costs 50 Iron, once.');
+  expect(says('which units need Iron?')).toContain('A Ruhr Foundry costs 40 Iron, once.');
   load(true, 'Inca');
   expect(says('Tank')).toContain('Build in a city with a working Factory');
   load(true, 'Inca', ['inca_mita']);
@@ -208,6 +209,24 @@ it('finds each of your missions once the Classical Age opens them, and opens it'
   }
 });
 
+it('names the city of a mission under way, and the new one once you order a move', () => {
+  const seen = useGame.getState().views![0]!, faction = seen.players.find((p) => p.id === seen.me)!.faction;
+  const m = missionTree(faction)!.missions.find((x) => x.held && x.deeds.some((d) => /\bthe city\b/.test(d)))!;
+  const text = (status: string, orders: Order[] = []) => {
+    const at = status === 'active' ? { city: 999, city_name: 'Maragheh' } : {};
+    useGame.setState({ orders: [orders], views: [{ ...seen, world_age: 8, missions: [{ player: seen.me, chapter: m.chapter, route: m.route, status, deeds: [], cities: [], ...at }] } as never] });
+    rows = destinations(useGame.getState(), () => {}, () => {});
+    return find(m.name).find((r) => r.detail.startsWith('Mission'))!.text!.join(' ');
+  };
+  expect(text('available')).toContain('Scores only while you hold the city.');
+  expect(text('active')).toContain('Scores only while you hold Maragheh.');
+  expect(text('active')).not.toMatch(/\bthe city\b/);
+  const home = seen.cities.find((c) => c.owner === seen.me)!;
+  const moved = text('active', [{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: home.id }]);
+  expect(moved).toContain(`Scores only while you hold ${home.name}.`);
+  expect(moved).not.toContain('Maragheh');
+});
+
 it('answers the words players bring from other games', () => {
   for (const [word, label] of [['religion', 'Coming from other 4X games'], ['Happiness', 'Coming from other 4X games'], ['spies', 'Coming from other 4X games'],
     ['district', 'Coming from other 4X games'], ['plane', 'Aircraft (Machine Age on)'], ['debt', 'Bankruptcy'], ['bankruptcy', 'Bankruptcy'], ['difficulty', 'AI level']] as const) {
@@ -225,7 +244,7 @@ it('says all of what an Industry building does, and what aircraft need', () => {
   load(true);
   expect(find('Fertilizer Works')[0]!.text!.join(' ')).toMatch(/\+2 Food per working Farm/);
   for (const name of ['Haber–Bosch Plant', 'Haber Bosch', 'Bosch']) expect(find(name)[0], name).toMatchObject({ label: 'Haber–Bosch Plant' });
-  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/Makes 2 Niter each turn instead of 1 Steel.*sends no Production by road/);
+  expect(find('Bosch')[0]!.text!.join(' ')).toMatch(/Turns 2 Coal and 1 Iron into 3 Niter each turn\. The city makes no Steel.*sends no Production by road/);
   for (const industry of [false, true]) {
     load(industry);
     const stealth = rows.flatMap((r) => r.body ?? []).find((p) => p.includes('Jet Bombers to Stealth Bombers'))!;
@@ -247,9 +266,17 @@ it('says what uses each resource in this game, Industry or not', () => {
   load(true);
   expect(told('niter banks')).not.toContain('Cuirassiers and Banks');
   expect(told('munitions')).toContain('Munitions Works');
-  expect(told('steam power')).toContain('Each improved Iron deposit gives 1 more Iron a turn');
+  expect(told('steam power')).toContain('Iron and Coal Mines give 1 more a turn');
   const fusion = () => find('fusion power')[0]!.text!.join(' ');
   expect(fusion()).not.toMatch(/Coal|Oil|Stock Exchanges|Labs/);
   load();
   expect(fusion()).toContain('Factories, Stock Exchanges and Labs need no Coal or Oil');
+});
+
+it('finds the Keshig by name even when playing a different people', () => {
+  load(true, 'Germany');
+  const article = find('Keshig').find((row) => row.label === 'History of the Keshig');
+  expect(article).toBeDefined();
+  article!.go();
+  expect(useGuide.getState()).toMatchObject({ section: 'history', heading: 'History of the Keshig' });
 });

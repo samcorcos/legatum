@@ -149,7 +149,7 @@ test.describe('later-turn attack forecast', () => {
       };
       await hoverTarget(setup.far);
       await expect(page.getByTestId('forecast-headline')).toHaveText('No attack this turn');
-      await expect(page.getByTestId('forecast-outcome')).toHaveText('Your Spearman reaches the enemy Spearman next turn and attacks then. This turn it only moves.');
+      await expect(page.getByTestId('forecast-outcome')).toHaveText("Your Spearman can't reach the enemy Spearman this turn. It moves closer, then needs a new order.");
       await expect(page.locator('.forecast-sides')).toHaveCount(0);
       await page.screenshot({ path: path.join(laterShots, `far-${size.width}.png`) });
       await page.mouse.move(5, 5);

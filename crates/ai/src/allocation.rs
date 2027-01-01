@@ -434,8 +434,6 @@ pub(crate) mod tests {
             | Order::JoinProvince { .. }
             | Order::RunByHand { .. }
             | Order::DeclineForge { .. }
-            | Order::SetCampaign { .. }
-            | Order::CampaignReport { .. }
             | Order::PursueMission { .. } => false,
         }
     }

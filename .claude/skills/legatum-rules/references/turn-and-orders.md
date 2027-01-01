@@ -8,15 +8,6 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 **Simultaneous turns**: all players submit orders for the same state; `resolve_turn` applies them
 together (`crates/core/src/rules/mod.rs::resolve_turn`). No "active player."
 
-**Campaigns (Beta)**. Before resolution, `crates/wasm/src/session.rs` applies
-`SetCampaign{city,members}` edits to the private roster. An empty list ends
-the objective. A manual unit order wins for its duration. The host appends
-ordinary orders and a trusted `CampaignReport{groups}` to the recorded
-orders. Guest reports are refused. Replay reads those orders directly.
-When Peace returns or cedes a city, the parties’ campaigns for that city stop and the Army list explains the result.
-A destroyed city ends the campaigns of whoever destroyed, held or legally owned it (`campaigns::destroyed`), even unseen; anyone else's ends once they see it is gone. Ordering a Raze ends your own campaign to defend that city. An attack on a city its holder is razing goes on until the city is gone. With the beta off, a Raze order changes no campaign, and one whose city is gone stops with "The city is no longer on the map."
-See `crates/wasm/src/campaigns.rs` and `crates/core/src/campaigns.rs`.
-
 **Order enum**, one per unit/city/research slot per turn (`crates/core/src/orders.rs`):
 diplomacy (`DeclareWar{against,breach}`, `BreakTreaty` = leave an Alliance or Open Borders,
 `ProposeTreaty`, `ProposeSettlement{to,cities,impose,concession}` (`diplomacy.md` "Limited wars"), `Coalition{against,join}`, `RespondToProposal`, `WithdrawProposal`, `GiveGold{to,amount}`); units (`SetAutomation`, `SetAutoFire`, `MoveUnit{to}`,
@@ -104,7 +95,7 @@ city purchases settle and razed cities lose population (`buy_city::settle_orders
 **Automatic ranged garrison fire (2026-10-31, S13).** `Order::SetAutoFire` stores
 `StandingOrder::AutoFire` on a ranged unit in one of its own non-occupied cities (`rules/units.rs`; occupation-locked units refuse `SetAutoFire { enabled: true }` and `RangedAttack`, and `occupation::hold_locked_units` downgrades any existing `AutoFire` to `Sleep`).
 Eligibility uses the unit's ranged strength under its owner's faction rules (`rules/units.rs::check_auto_fire`,
-`GameState::unit_stats_of`). A Mongol Keshig can therefore enable Auto-fire. An ordinary Cataphract cannot.
+`GameState::unit_stats_of`). A Mongol Keshig can therefore enable Auto-fire. An ordinary Knight cannot.
 Each `Session::step` chooses a target from the owner's visible view using the scripted AI's
 `Planner::best_shot` (`legatum_ai::automatic_garrison_target`) and records the resulting ranged
 order for deterministic replay. The shot goes through ordinary ranged validation and resolution;
@@ -122,7 +113,7 @@ each issue one order. In Research, a click on a technology card appends it to th
 turn**, an item (`BuyItem`) or a tile (`BuyTile`) (`economy.rs::buy_blocker`, `rules/cities.rs::buy_tile_slot_check`, `City::last_purchase_turn`).
 
 **Advisor UI** (`crates/wasm/src/lib.rs::advisor_orders_json`, `app/src/ui/advisorModel.ts::advisorSuggestion`): recommends the AI's plan from the seat's own fogged view, explains only, and shows one card and one gilt ring; it never submits orders. It is not computed while its card is hidden (a takeover, the Guide, a paused game; `ui/Advisor.tsx`). One-time lessons: Welcome (turn 1), Turn report (after it), then "How to win" on turn 3 (`advisorModel.ts::howToWin`: the team's VP target held for `HOLD_TURNS` turns, the most VP at the turn limit, the four ways to score; ring on the rivals table of the Victory race, `Advisor.tsx::targetElement` case `race`).
-The one-time research-queue lesson appears with one technology queued in the open panel, or after completed research leaves the queue empty, when another technology is available; a matching partial queue in the AI's plan is guided for up to three available technologies (`app/src/ui/advisorModel.ts::advisorSuggestion`).
+The one-time research-queue lesson appears with one technology queued in the open panel, or when completed research leaves the queue empty, if another technology is available. The advisor recommends up to three available technologies. If the queue is empty or follows that plan so far, the lesson points to the next recommendation. Otherwise, or if the plan has no more picks, it points to the first available technology outside the queue (`app/src/ui/advisorModel.ts::advisorSuggestion`).
 After your empire enters a new era, one dismissible card suggests a build or research choice from the AI's plan, falling back to known unlocks or a current-era technology; it waits while Research is open, a city or unit is selected, or an urgent choice is pending (`app/src/ui/advisorModel.ts::newEraSuggestion`, `::eraEntryFromReport`).
 
 ## Multiplayer planning timer

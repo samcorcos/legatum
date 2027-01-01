@@ -1,12 +1,12 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, resourceRevealedBy } from './data';
-import { MACHINES_PER_FACTORY, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS, STEEL_PER_FORGE, buildingIndustryCosts, isIndustryMode, unitIndustryCosts } from './industry';
+import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, resourceRevealedBy } from './data';
+import { RECIPES, WORKS_OF, buildingIndustryCosts, isIndustryMode, recipeMakes, recipeUses, unitIndustryCosts } from './industry';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { SMALL_COST, amountOf, costText, freeStock } from './stockpile';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Cost, DepositSize, Faction, Ground, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Cost, DepositSize, Faction, Ground, ImprovementKind, ManufacturedGood, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -27,10 +27,11 @@ const ERA_RESOURCES = RULES.supply.eraResources as unknown as (Resource | null)[
 export const eraResource = (era0: number): Resource | null => ERA_RESOURCES[Math.max(0, Math.min(era0, ERA_RESOURCES.length - 1))];
 const costs = (building: BuildingKind) => costText(buildingIndustryCosts(building))!.replace(' · ', ' and ');
 /** Industry's works, as their tooltips, the command bar and the unit cards put them. */
-export const STEEL_RULE = `A Forge costs ${costs('Forge')} to build, then makes ${STEEL_PER_FORGE} Steel each turn. A Factory keeps making Steel until you start building a Haber–Bosch Plant.`;
-export const MUNITIONS_RULE = `A Munitions Works costs ${costs('MunitionsWorks')} to build, then makes ${MUNITIONS_PER_WORKS} Munitions each turn.`;
-export const MICROCHIPS_RULE = `A Chip Fab costs ${costs('ChipFab')} to build, then makes ${MICROCHIPS_PER_FAB} Microchips each turn.`;
-export const MACHINES_RULE = `A Factory costs ${costs('Factory')} to build, then makes ${MACHINES_PER_FACTORY} Machines each turn.`;
+const worksRule = (works: string, building: BuildingKind, made: ManufacturedGood) => `A ${works} costs ${costs(building)} to build. Each turn it turns ${recipeUses(made)} into ${recipeMakes(made)}.`;
+export const STEEL_RULE = `${worksRule('Forge', 'Forge', 'Steel')} A Factory keeps making Steel until you start building a Haber–Bosch Plant.`;
+export const MUNITIONS_RULE = worksRule('Munitions Works', 'MunitionsWorks', 'Munitions');
+export const MICROCHIPS_RULE = worksRule('Chip Fab', 'ChipFab', 'Microchips');
+export const MACHINES_RULE = worksRule('Factory', 'Factory', 'Machines');
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
 /** Deposits a technology makes visible on the map. Bonus resources are already visible. */
@@ -61,9 +62,9 @@ export const RESOURCE_USERS: Partial<Record<Resource, string>> = {
   Silicon: 'your Future units',};
 
 const INDUSTRY_RESOURCE_USERS: Partial<Record<Resource, string>> = {
-  Iron: `your Forges (${costs('Forge')} each)`,
+  Iron: 'your Forges and Munitions Works',
   Niter: 'your Munitions Works and Fertilizer Works',
-  Coal: `your Factories (${buildingIndustryCosts('Factory').find((c) => c.kind === 'Coal')!.amount} Coal each)`,
+  Coal: 'your Forges and Factories',
   Oil: 'your tanks and aircraft',
   Silicon: 'your Chip Fabs',
 };
@@ -82,6 +83,18 @@ export function unitCosts(unit: UnitKind, industry: boolean): readonly Cost[] {
   if (industry) return unitIndustryCosts(unit);
   const need = unitNeed(unit);
   return need ? [{ kind: need as SupplyKind, amount: SMALL_COST }] : [];
+}
+
+/** "Your Forge is waiting for Coal: it uses 1 a turn", "2 of your 3 Forges are waiting for Coal: each uses 1 a turn", or null while all of them work. `stock` says what the queue keeps from them. */
+export function waitingWorks(s: Pick<StockpileView, 'kind' | 'works'> | undefined, faction?: Faction, stock: readonly StockpileView[] = []): string | null {
+  const w = s?.works, building = s && WORKS_OF[s.kind];
+  if (!w?.waits_for || !building) return null;
+  const waiting = w.standing - w.running, name = itemName({ kind: 'Building', building }, faction);
+  const saved = stock.find((x) => x.kind === w.waits_for)?.saved ?? 0, uses = amountOf(RECIPES[s.kind as ManufacturedGood].uses, w.waits_for);
+  const why = `${uses} a turn${saved ? `, and a queued build keeps ${saved}` : ''}`;
+  if (w.standing === 1) return `Your ${name} is waiting for ${w.waits_for}: it uses ${why}`;
+  const all = name.endsWith('Works') ? name : name.endsWith('y') ? `${name.slice(0, -1)}ies` : `${name}s`;
+  return `${waiting} of your ${w.standing} ${all} ${waiting === 1 ? 'is' : 'are'} waiting for ${w.waits_for}: each uses ${why}`;
 }
 
 /** What an upgrade costs in materials: what the new unit costs beyond the old one (core `industry::upgrade_costs`). */
@@ -127,7 +140,7 @@ export const needText = (costs: readonly Cost[]): string | null => {
 };
 
 /** "an Iron", "a Coal". */
-export const withArticle = (name: string): string => `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
+export const withArticle = (name: string): string => `${/^(?!Uni)[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 
 /** The improvement a deposit of this resource takes, named by the data ("Mine", "Oil Well"; core `improvements::kind_for`). */
 const worksName = (r: Resource): string => IMPROVEMENT_INFO[improvementKindFor(r)].name;
@@ -140,9 +153,10 @@ export const aWorks = (r: Resource): string => {
 
 /** What an improved deposit inside the borders gives a turn. Twice as much for Germany. */
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
-/** The same for one resource now, never more than the `left` in the ground: in Industry, Steam Power doubles Iron (core `resources::deposit_supply_for`). */
+/** The same for one resource now, never more than the `left` in the ground: in Industry, each technology in core `resources::faster_digging` adds 1 to a Mine. */
 export const depositSupply = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean, left = Infinity): number =>
-  supplyPerMine(faction) / SUPPLY_PER_MINE * Math.min(left, SUPPLY_PER_MINE * (industry && r === 'Iron' && known.includes('SteamPower') ? 2 : 1));
+  supplyPerMine(faction) / SUPPLY_PER_MINE * Math.min(left, SUPPLY_PER_MINE + (industry ? FASTER_DIGGING[r]?.filter((t) => known.includes(t)).length ?? 0 : 0));
+const FASTER_DIGGING = RULES.industry.fasterDigging as unknown as Partial<Record<Resource, TechId[]>>;
 
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');

@@ -4,8 +4,8 @@ import { isNoGoldPlayer } from './data';
 import { dealsOn, freeGold, promisedResources } from './deals';
 import { acceptedOrders } from './orders';
 import rules from './rules.generated.json' with { type: 'json' };
-import { freeStock, pendingOutgoingResources } from './stockpile';
-import type { Breakdown, MarketView, Order, OrderError, PlayerView, Resource, SupplyKind } from './types';
+import { freeStock, looseStock, pendingOutgoingResources } from './stockpile';
+import type { Breakdown, Cost, MarketView, Order, OrderError, PlayerView, Resource, StockForecast, StockpileView, StockPlan, SupplyKind } from './types';
 import { pendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
 
@@ -88,6 +88,33 @@ export function standingQuote(row: MarketView, free: number, byHand: number, abo
 export function ruleSale(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView): StandingQuote | null {
   const valid = acceptedOrders(orders, errors), above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
   return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, above);
+}
+
+/**
+ * `stock`, the stockpiles this turn's orders leave, each with what this turn and the next ones then bring. The engine
+ * works it out from the view's own plan with the orders written in (core `stockpile::StockPlan::forecast`).
+ * `next`: what the next queued builds cost. `cities`: those whose works can run.
+ */
+export function stockForecast(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], stock: StockpileView[], next: readonly Cost[], cities: StockPlan['cities']): StockpileView[] {
+  const plan = view.stock_plan;
+  if (!plan) return stock;
+  const valid = acceptedOrders(orders, errors);
+  const each = (amount: (s: StockpileView) => number) => Object.fromEntries(stock.map((s) => [s.kind, amount(s)]));
+  const saved = each((s) => next.reduce((n, c) => n + (c.kind === s.kind ? c.amount : 0), 0));
+  const bought = (kind: SupplyKind) => { const o = handOrder(valid, kind); return o?.type === 'MarketBuy' ? o.amount : 0; };
+  const sales = (view.market ?? []).flatMap((row): StockPlan['sales'] => {
+    const above = row.blocked ? null : sellAbove(row, valid), by_hand = sellingNow(orders, errors, row.kind);
+    if (above === null && !by_hand) return [];
+    const own = view.stockpiles?.find((s) => s.kind === row.kind);
+    const promised = Math.max(0, (own ? freeStock(own) : 0) - row.can_sell) + promisedResources(view, withoutHandOrder(valid, row.kind), row.kind);
+    return [{ kind: row.kind, q: row.q, by_hand, above, promised, paused: bought(row.kind) > 0 }];
+  });
+  const after = clientCall<Record<SupplyKind, StockForecast>>({}, { m: 'stock', plan: { ...plan, loose: each(looseStock), saved, arriving: each((s) => bought(s.kind)), cities, sales } });
+  if (!after) return stock;
+  return stock.map((s) => {
+    const { income, coming, used, saved, works, hint } = after[s.kind];
+    return { ...s, income, coming, used, saved, works: works ?? undefined, hint: hint ?? s.hint };
+  });
 }
 
 /**

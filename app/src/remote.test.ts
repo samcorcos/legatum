@@ -467,7 +467,7 @@ describe('RemoteClient', () => {
     sockets[0].open();
     sockets[0].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
     sockets[0].push({ type: 'view', view: view(5) });
-    const orders: Order[] = [{ type: 'SleepUnit', unit: 4 }, { type: 'SetCampaign', city: 7, members: [3, 5] }];
+    const orders: Order[] = [{ type: 'SleepUnit', unit: 4 }, { type: 'SleepUnit', unit: 5 }];
     client.syncOrders(orders);
 
     sockets[0].drop();

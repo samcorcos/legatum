@@ -10,6 +10,7 @@ import { unitDefenseStrength } from '../combat';
 import { terrainYields } from '../settlement';
 import { tileIndex } from '../hex';
 import { blockerText } from '../map/settleAdvice';
+import { useMapDisplay } from '../platform/mapDisplay';
 import { stockRow } from '../test/stockFixture';
 
 afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
@@ -135,13 +136,24 @@ it('shows a painted natural wonder, its bonus in plain words and the open discov
   await act(async () => root.unmount());
 });
 
+it('names the city that would gain most from an unclaimed wonder, in the engine’s amount', async () => {
+  const science = (n: number) => ({ food: 0, production: 0, gold: 0, science: n });
+  const near = (id: number, name: string, n: number) => ({ id, owner: 0, name, pos: { q: 2 + id, r: 2 }, visible: true, detail: { territory: [], yields: { total: science(9), sources: [] }, buyable_tiles: [{ tile: { q: 1, r: 1 }, ring: 2, price: 50, wonder_gain: science(n) }] } }) as never;
+  const some = await wonderCard((v) => { v.cities = [near(1, 'Agra', 2), near(2, 'Delhi', 4)]; });
+  expect(some.text).toContain("Grow a city's borders over this unclaimed tile: Delhi would get +4 Science from it each turn.");
+  await act(async () => some.root.unmount());
+  const none = await wonderCard((v) => { v.cities = [near(1, 'Agra', 0)]; });
+  expect(none.text).toContain('Agra would get no extra Science from it each turn.');
+  await act(async () => none.root.unmount());
+});
+
 it('says who holds the wonder, and what it adds to your own city', async () => {
   const mine = await wonderCard((v) => {
     v.tiles[tileIndex({ q: 1, r: 1 }, v.width, v.height)].owner = 0;
     v.tiles[tileIndex({ q: 1, r: 1 }, v.width, v.height)].wonder_found = true;
     v.cities = [{ id: 1, owner: 0, name: 'Kyoto', pos: { q: 2, r: 2 }, visible: true, detail: { territory: [{ q: 1, r: 1 }], yields: { total: { food: 0, production: 0, gold: 0, science: 15 }, sources: [{ label: 'Grand Canyon (+25%)', yields: { food: 0, production: 0, gold: 0, science: 3 } }] } } } as never];
   });
-  expect(mine.text).toContain('Held by your city Kyoto: +3 Science each turn.');
+  expect(mine.text).toContain('Held by your city Kyoto, where that bonus is 3 Science a turn.');
   expect(mine.text).toContain('Discovery reward already paid');
   await act(async () => mine.root.unmount());
   const theirs = await wonderCard((v) => {
@@ -169,7 +181,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   expect(card.querySelector('.tilecard-lead img')?.getAttribute('width')).toBe('46');
   expect(card.querySelector('.tilecard-lead-name')!.textContent).toBe('Iron');
   expect(card.querySelector('.tilecard-lead-kind')!.textContent).toBe('Strategic resource');
-  expect(card.querySelector('[data-testid="tile-ground"]')!.textContent).toBe('Large deposit: 84 of 120 left');
+  expect(card.querySelector('[data-testid="tile-ground"]')!.textContent).toBe('Large deposit: 84 of 200 left');
   const benefits = [...card.querySelectorAll('.tilecard-benefits li')].map((li) => li.textContent);
   expect(benefits).toEqual(['+2 Production with a Mine', '+1 Iron a turn with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
   expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Unclaimed: bring it inside your borders');
@@ -606,4 +618,26 @@ it('shows a level 6 unit as level 5 until you have met Sparta, the only people w
   const stranger = await card(seat([], 6));
   expect(stranger).toContain('Rival Spearman');
   expect(stranger).toBe(await card(seat([], 5)));
+});
+
+it('says what a scholar on the road brings, on the 3D map alone', async () => {
+  const v = view('Athens'), here = tileIndex({ q: 1, r: 1 }, v.width, v.height);
+  v.players = ['Athens', 'Mongols', 'Rome', 'India'].map((faction, id) => ({ id, team: id, faction, name: faction, alive: true })) as unknown as PlayerView['players'];
+  const from = (ids: number[]) => { v.research = { known: [], current: 'Writing', catalog: [{ tech: 'Writing', cheaper_from: ids }] } as unknown as PlayerView['research']; };
+  const comes = (id: number, percent: number, path = [here, here + 1]) => ({ from: id, path, era: 0, percent });
+  from([1]);
+  v.scholars = [comes(1, 20)];
+  expect(await card(v)).not.toContain('Knowledge');
+  useMapDisplay.setState({ solid: true });
+  try {
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 20% cheaper.');
+    from([1, 2]);
+    v.scholars = [comes(1, 40), comes(2, 40)];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols and Rome: 40% cheaper.');
+    from([1, 2, 3]);
+    v.scholars = [comes(1, 50), comes(2, 50, [0, 1]), comes(3, 50, [0, 1])];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 50% cheaper.');
+    v.scholars = [comes(1, 50, [0, 1])];
+    expect(await card(v)).not.toContain('Knowledge');
+  } finally { useMapDisplay.setState({ solid: false }); }
 });

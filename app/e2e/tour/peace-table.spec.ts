@@ -156,6 +156,11 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
 
   test('imposing Peace', async ({ page }) => {
     const t = await table(page, { free: 0 });
+    // Nothing is chosen for you, and nothing can be sent before you choose.
+    await expect(t.at.locator('.pt-keep [aria-pressed="true"]')).toHaveCount(0);
+    await expect(t.id('settlement-propose')).toBeDisabled();
+    await shot(page, size, '06-impose-peace-to-choose');
+    await t.at.getByRole('button', { name: 'Give all back' }).click();
     await t.city(0);
     await coal(t);
     await t.ready();
@@ -163,7 +168,7 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await t.ready();
     await expect(t.at.locator('.pt-foot')).toContainText('You can’t take more');
     await whole(page);
-    await shot(page, size, '06-impose-peace');
+    await shot(page, size, '06b-impose-peace');
   });
 
   test('the loser reads an offer, and changes it', async ({ page }) => {

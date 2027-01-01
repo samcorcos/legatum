@@ -18,14 +18,16 @@ export interface SettlementDraft {
   front: WarFront;
   held: ClaimView[]; lost: ClaimView[]; others: ClaimView[];
   cities: CityId[];
+  /** Cities you hold that an imposed Peace still needs an answer for: keep or give back. Nothing is sent before that. */
+  undecided: CityId[];
   /** Whether you ask for a payment or make one; null when no city could be paid for. */
   side: PaySide | null;
   pair: PayPair | null;
   /** Who else could pay or be paid on these terms; choosing one starts a new payment. */
   pairs: PayPair[]; choosePair(pair: PayPair): void;
   payment: Payment; limits: PayLimits; concession: Concession | null;
-  /** Put other terms on the table. */
-  set(cities: readonly CityId[], payment?: Payment): void;
+  /** Put other terms on the table. They settle every city, or only `one` when a single switch was pressed. */
+  set(cities: readonly CityId[], payment?: Payment, one?: CityId): void;
   pay(payment: Payment): void;
   /** Back to their offer, or to no terms at all. */
   reset(): void;
@@ -54,8 +56,8 @@ export interface SettlementDraft {
 
 const same = (a: readonly CityId[], b: readonly CityId[]) => a.length === b.length && a.every((id) => b.includes(id));
 
-/** The settlement on the table with `team`: it opens on the queued terms or their offer, else with every city you hold given back;
- *  `first` is a city kept or asked for besides. Their untouched offer is held whole: they can ask for a free city of yours, which you can never offer. */
+/** The settlement on the table with `team`: it opens on the queued terms or their offer, else with every city you hold given back.
+ *  An imposed Peace takes effect when the turn ends, without the other side's agreement, so it assumes nothing: you choose for each city. `first` is a city kept or asked for besides. Their untouched offer is held whole: they can ask for a free city of yours, which you can never offer. */
 export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal, first?: CityId): SettlementDraft {
   const client = useGame((s) => s.client);
   const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
@@ -70,6 +72,8 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   // Asking for every city back and offering nothing is always refused: a side that holds none of theirs starts from what they hold.
   const [chosen, setCities] = useState<CityId[]>(() => withCity(first, queued?.cities
     ?? (theirs && !impose ? theirs : held.length || impose ? [] : lost.map((c) => c.city))));
+  const [decided, setDecided] = useState<CityId[]>(() => (queued ? held.map((c) => c.city) : first === undefined ? [] : [first]));
+  const undecided = impose ? held.map((c) => c.city).filter((id) => !decided.includes(id)) : [];
   // The payment as last set, and between whom.
   const [asked, setAsked] = useState<{ payment: Payment; pair: PayPair | null }>(() => (queued ? { payment: paymentOf(queued.concession, true), pair: queued.concession ?? null }
     : { payment: paymentOf(impose ? null : theirPay), pair: impose ? null : theirPay }));
@@ -99,12 +103,12 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
     const says = client?.settlementAnswer?.(view.me, who.id, asked, paid);
     return says == null ? 'unknown' : says ? 'yes' : 'no';
   }, [client, view, lead?.id]);
-  const blocked = view.finished ? 'The game is over' : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
+  const blocked = view.finished ? 'The game is over' : undecided.length ? `Choose Keep or Give back for ${undecided.length > 2 ? `${undecided.length} cities` : held.filter((c) => undecided.includes(c.city)).map((c) => c.name).join(' and ')}` : impose ? null : action?.blocked_reason ?? (action ? null : 'Peace can’t be offered now');
   const paid = JSON.stringify(concession);
   const answer = useMemo(() => (unchanged ? 'unknown' : ask(cities, concession)), [ask, key, paid, unchanged]);
   const locked = concessionOf(lockedPart(payment), pair);
   const lockedTooMuch = useMemo(() => !impose && side === 'get' && answer === 'no' && !!locked && ask(cities, locked) === 'no' && ask(cities, null) === 'yes', [answer, impose, side, JSON.stringify(locked), key, ask]);
-  const canFill = side === 'get' && !!pair && limits.returned > 0 && !!client?.settlementFill && (impose || !view.players.find((p) => p.id === pair.payer)?.is_human);
+  const canFill = !undecided.length && side === 'get' && !!pair && limits.returned > 0 && !!client?.settlementFill && (impose || !view.players.find((p) => p.id === pair.payer)?.is_human);
 
   const terms = { to: front.enemy, cities, impose, concession };
   const act = ourAct(view, terms), them = withThe(empireTitle(view, front.enemy));
@@ -113,8 +117,8 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const title = countering ? `Your counter-offer to ${them}` : act === 'offer' ? `Peace with ${them}` : actTitle(view, front.enemy, act, weDemand(view, terms));
   return {
     title, button: countering ? 'Send counter-offer' : actButton(view, front.enemy, act), fallen: fallenLines(view, front.enemy, { cities, claims: front.cities ?? [], proposer: view.me }).map((l) => l.text),
-    front, held, lost, others, cities, side, pair, pairs, payment, limits, concession, canFill, filled, answer, ask, lockedTooMuch, action, blocked, unchanged, impose,
-    set: (next, pay) => { setCities([...next]); if (pay) setAsked({ payment: pay, pair }); setFilled(null); },
+    front, held, lost, others, cities, undecided, side, pair, pairs, payment, limits, concession, canFill, filled, answer, ask, lockedTooMuch, action, blocked, unchanged, impose,
+    set: (next, pay, one) => { setCities([...next]); setDecided((now) => (one === undefined ? held.map((c) => c.city) : [...now, one])); if (pay) setAsked({ payment: pay, pair }); setFilled(null); },
     reset: () => { setCities([...(theirs ?? [])]); setAsked({ payment: paymentOf(theirPay), pair: theirPay }); setFilled(null); },
     pay: (next) => { setAsked({ payment: next, pair }); setFilled(null); },
     choosePair: (next) => { setAsked({ payment: NO_PAYMENT, pair: next }); setFilled(null); },

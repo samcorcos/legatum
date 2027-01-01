@@ -110,6 +110,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
         // Ancient
         t(Irrigation, "Irrigation", 0, 24, &[]),
         t(BronzeWorking, "Bronze Working", 0, 26, &[]),
+        industry(Mining, "Mining", 0, 28, &[]),
         t(Masonry, "Masonry", 0, 30, &[]),
         t(Sailing, "Sailing", 0, 30, &[]),
         t(Currency, "Currency", 0, 32, &[]),
@@ -189,6 +190,7 @@ pub static TECHS: [TechDef; TechId::ALL.len()] = {
 const INDUSTRY_CHANGES: &[(TechId, i32, &[TechId])] = {
     use TechId::*;
     &[
+        (IronWorking, 56, &[BronzeWorking, Mining]),
         (Gunpowder, 200, &[Machinery, IronWorking, Feudalism]),
         (Metallurgy, 208, &[IronWorking, Machinery, Gunpowder, Chivalry]),
         (Banking, 212, &[Currency, CodeOfLaws, Gunpowder]),
@@ -233,7 +235,7 @@ static INDUSTRY_TECHS: [TechDef; TechId::ALL.len()] = {
 /// `(introduced_in_rules, old, new)` (rules 104 four-way card splits, plus rules 111
 /// `Currency -> Sailing` Coast embarkation). Used only by tooling reads of recorded historical
 /// positions (`grant_split_techs_for_version` / `grant_split_techs`).
-pub const SPLIT_TECHS: [(u32, TechId, TechId); 10] = [
+pub const SPLIT_TECHS: [(u32, TechId, TechId); 11] = [
     (104, TechId::IronWorking, TechId::Horsemanship),
     (104, TechId::Machinery, TechId::Guilds),
     (104, TechId::Railways, TechId::SteamPower),
@@ -245,6 +247,9 @@ pub const SPLIT_TECHS: [(u32, TechId, TechId); 10] = [
     (184, TechId::Combustion, TechId::Automobile),
     (184, TechId::MassMobilisation, TechId::Penicillin),
     (184, TechId::AutonomousSystems, TechId::Semiconductors),
+    // Combined materials (#4768), Industry only. Since then Iron Working needs Mining, so a newer
+    // position has both already.
+    (u32::MAX, TechId::IronWorking, TechId::Mining),
 ];
 
 /// For a position recorded before a split's introducing rules version: an empire that knew the
@@ -296,7 +301,8 @@ pub fn tech_def(rules: RuleExperiments, tech: TechId) -> &'static TechDef {
 
 /// Technologies only Industry (Beta) plays, and technologies only Standard plays (#3784). They give
 /// nothing in the other mode, so every empire there starts knowing them (`data::skipped_techs`).
-const INDUSTRY_ONLY: [TechId; 5] = [
+const INDUSTRY_ONLY: [TechId; 6] = [
+    TechId::Mining,
     TechId::PikeAndShot,
     TechId::ScientificMethod,
     TechId::Automobile,

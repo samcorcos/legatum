@@ -6,11 +6,6 @@ import { useAccess } from '../../access';
 import { AccountDialog } from '../../ui/AccountDialog';
 import { Icon } from '../../ui/bits';
 
-const campaignCopy = <span className="lobby-mode-copy">
-  <span className="seg-label"><b>Campaigns</b><span className="seg-tag">Beta</span></span>
-  <span className="lobby-mode-desc">Assign up to ten units to take or defend one city. They plan three turns ahead and recover 5 extra health when resting nearby.</span>
-</span>;
-
 const LEVEL_SUB: Record<AiLevel, string> = { Easy: 'Forgiving', Normal: 'Relaxed', Hard: 'Full strength', Training: 'Research tool' };
 
 function Segmented<T extends string>({
@@ -72,10 +67,8 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
   const timerText = (seconds: number) => seconds === 0 ? 'Unlimited' : seconds < 60 ? `${seconds} seconds` : `${seconds / 60} minute${seconds === 60 ? '' : 's'}`;
   const advancedSummary = [
     lobby.colonies ? 'Colonies on' : null,
-    lobby.campaigns ? 'Campaigns on' : null,
     lobby.liveFeedback ? 'Live game feedback on' : null,
   ].filter(Boolean).join(' · ');
-  const anyOptionalOn = Boolean(lobby.campaigns || lobby.colonies);
   return (
     <>
     <section className="lobby-card">
@@ -110,15 +103,14 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         />
       )}
       {anyAi && onChange && <div className="muted lobby-level-note" data-testid="ai-level-note">{DIFFICULTY_INFO[levelOf(lobby)]}</div>}
-      {!onChange && anyOptionalOn && (
+      {!onChange && lobby.colonies && (
         <div className="lobby-field" data-testid="optional-rules-readonly">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
-            {lobby.campaigns && <div className="lobby-mode-row on">{campaignCopy}</div>}
-            {lobby.colonies && <div className="lobby-mode-row on"><div className="lobby-mode-copy">
+            <div className="lobby-mode-row on"><div className="lobby-mode-copy">
               <span className="seg-label"><b>Colonies</b><span className="seg-tag">Beta</span></span>
               <span className="lobby-mode-desc">Research Sailing and Banking to cross the Ocean east of home.</span>
-            </div></div>}
+            </div></div>
           </div>
         </div>
       )}
@@ -132,10 +124,6 @@ export function Settings({ lobby, onChange }: { lobby: Lobby; onChange?: (l: Lob
         <div className="lobby-field" data-testid="beta-rules">
           <div className="lbl">Optional rules</div>
           <div className="lobby-mode-list">
-            <label className={`lobby-mode-row${lobby.campaigns ? ' on' : ''}`} data-testid="beta-toggle-campaigns">
-              <input type="checkbox" checked={!!lobby.campaigns} onChange={(e) => onChange({ ...lobby, campaigns: e.target.checked })} />
-              {campaignCopy}
-            </label>
             <label className={`lobby-mode-row${lobby.colonies ? ' on' : ''}`} data-testid="beta-toggle-colonies">
               <input
                 type="checkbox"

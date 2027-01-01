@@ -6,7 +6,7 @@ use legatum_core::wonders::Wonder;
 use serde::Deserialize;
 
 /// The form of all the packets. Whoever changes what one of them holds raises it here and in mapSurface.ts together.
-pub const FORMAT: u32 = 6;
+pub const FORMAT: u32 = 7;
 
 /// A hex the seat has explored: its land, whether it is in sight now, and its river edges.
 pub type Known = (Terrain, bool, u8);
@@ -149,7 +149,7 @@ impl Sight {
     }
 }
 
-/// One city, as `[tile, id, tier, era, faction, walls, approaches, burnt, color]`.
+/// One city, as `[tile, id, tier, era, faction, walls, approaches, burnt, color, people]`.
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct City {
     pub tile: u32,
@@ -169,6 +169,9 @@ pub struct City {
     /// Its owner's colour on the map: grey for an empire the seat has not met.
     #[serde(default = "unmet")]
     pub color: [u8; 3],
+    /// Its population when last seen, at most 255. 0 if the page does not say.
+    #[serde(default)]
+    pub people: u8,
 }
 
 fn unmet() -> [u8; 3] {
@@ -264,7 +267,7 @@ mod tests {
     use super::*;
 
     fn sight() -> Sight {
-        Sight::read(r#"{"format":6,"seat":1,"size":[2,2],"tiles":[["Plains",true,0],null,["Hills",false,0],["Coast",true,0]]}"#)
+        Sight::read(r#"{"format":7,"seat":1,"size":[2,2],"tiles":[["Plains",true,0],null,["Hills",false,0],["Coast",true,0]]}"#)
             .unwrap()
     }
 
@@ -273,9 +276,9 @@ mod tests {
         let s = sight();
         assert_eq!(s.tile(0), Some((Terrain::Plains, true, 0)));
         assert_eq!((s.tile(1), s.tile(9)), (None, None));
-        let red = r#"{"format":6,"seat":1,"size":[1,1],"tiles":[["Desert",false,0]],"wonders":[[0,"Uluru"]]}"#;
+        let red = r#"{"format":7,"seat":1,"size":[1,1],"tiles":[["Desert",false,0]],"wonders":[[0,"Uluru"]]}"#;
         assert_eq!(Sight::read(red).unwrap().wonders, [(0, Wonder::Uluru)]);
-        let ore = r#"{"format":6,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",false,0]],"resources":[[0,"Copper"],[1,"Iron"]]}"#;
+        let ore = r#"{"format":7,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",false,0]],"resources":[[0,"Copper"],[1,"Iron"]]}"#;
         let ore = Sight::read(ore).unwrap();
         assert_eq!(ore.resource(0), Some(Resource::Copper));
         assert_eq!(ore.mineral(0), Some(Deposit::Copper));
@@ -283,26 +286,26 @@ mod tests {
         assert_eq!(ore.mineral(1), Some(Deposit::Iron));
         assert_eq!(ore.resource(2), None);
         assert_eq!(ore.mineral(2), None);
-        let newer = r#"{"format":7,"seat":1,"size":[1,1],"tiles":["new"]}"#;
+        let newer = r#"{"format":8,"seat":1,"size":[1,1],"tiles":["new"]}"#;
         let said = Sight::read(newer).unwrap_err();
         assert!(
-            said.contains("format 7") && said.contains("format 6"),
+            said.contains("format 8") && said.contains("format 7"),
             "{said}"
         );
-        let odd = r#"{"format":6,"seat":1,"size":[1,1],"tiles":[null],"moon":3}"#;
+        let odd = r#"{"format":7,"seat":1,"size":[1,1],"tiles":[null],"moon":3}"#;
         let said = Sight::read(odd).unwrap_err();
-        assert!(said.contains("moon") && said.contains("format 6"), "{said}");
+        assert!(said.contains("moon") && said.contains("format 7"), "{said}");
         for bad in [
-            r#"{"format":6,"seat":1,"size":[2,2],"tiles":[null,null]}"#,
-            r#"{"format":6,"seat":1,"size":[0,2],"tiles":[]}"#,
-            r#"{"format":6,"seat":1,"size":[1,1],"tiles":[["Plains",true,64]]}"#,
-            r#"{"format":6,"seat":1,"size":[1,1],"tiles":[null],"wonders":[[0,"Uluru"]]}"#,
-            r#"{"format":6,"seat":1,"size":[1,1],"tiles":[["Plains",true,0]],"wonders":[[0,"Atlantis"]]}"#,
-            r#"{"format":6,"seat":1,"size":[2,1],"tiles":[["Plains",true,0],["Coast",true,0]],"wonders":[[1,"Uluru"],[0,"Uluru"]]}"#,
-            r#"{"format":6,"seat":1,"size":[1,1],"tiles":[null],"resources":[[0,"Iron"]]}"#,
-            r#"{"format":6,"seat":1,"size":[1,1],"tiles":[["Hills",true,0]],"resources":[[0,"Wheat"]]}"#,
-            r#"{"format":6,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",true,0]],"resources":[[1,"Copper"],[0,"Stone"]]}"#,
-            r#"{"format":6,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",true,0]],"resources":[[0,"Copper"],[0,"Iron"]]}"#,
+            r#"{"format":7,"seat":1,"size":[2,2],"tiles":[null,null]}"#,
+            r#"{"format":7,"seat":1,"size":[0,2],"tiles":[]}"#,
+            r#"{"format":7,"seat":1,"size":[1,1],"tiles":[["Plains",true,64]]}"#,
+            r#"{"format":7,"seat":1,"size":[1,1],"tiles":[null],"wonders":[[0,"Uluru"]]}"#,
+            r#"{"format":7,"seat":1,"size":[1,1],"tiles":[["Plains",true,0]],"wonders":[[0,"Atlantis"]]}"#,
+            r#"{"format":7,"seat":1,"size":[2,1],"tiles":[["Plains",true,0],["Coast",true,0]],"wonders":[[1,"Uluru"],[0,"Uluru"]]}"#,
+            r#"{"format":7,"seat":1,"size":[1,1],"tiles":[null],"resources":[[0,"Iron"]]}"#,
+            r#"{"format":7,"seat":1,"size":[1,1],"tiles":[["Hills",true,0]],"resources":[[0,"Wheat"]]}"#,
+            r#"{"format":7,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",true,0]],"resources":[[1,"Copper"],[0,"Stone"]]}"#,
+            r#"{"format":7,"seat":1,"size":[2,1],"tiles":[["Hills",true,0],["Hills",true,0]],"resources":[[0,"Copper"],[0,"Iron"]]}"#,
         ] {
             assert!(Sight::read(bad).is_err(), "{bad}");
         }

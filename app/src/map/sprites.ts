@@ -7,7 +7,9 @@ import { iconEpoch, tintedIcon } from '../icons';
 import { MAX_WALL_UPGRADES, unitIconName } from '../data';
 import { barbarianMiniatureImage, miniatureImage } from '../unitArt';
 import { healthColor, playerInk, rgba } from '../theme';
+import LOOK from './mapLook.json' with { type: 'json' };
 import { ATLAS, mapPlayerColor, mapPlayerTint } from './style';
+import { symbolInk } from './unitStandard';
 import type { Rect } from './compass';
 import { RANK_EDGE, RANK_GOLD, RANK_INK, RANK_LAMBDA, RANK_PATCH, rankLevel, rankStrokes, type RankLevel } from '../rankInsignia';
 
@@ -561,26 +563,29 @@ function barbarianToken(_look: LookId, kind: UnitKind, military: boolean, w: num
 
 // ---- the zoomed-out tier: unit pips, city seals and names ----
 
-/** A city's seal when zoomed out: a parchment disc ringed in the seat colour, the faction glyph (or population) in ink, the founder's star for an original capital. */
-export function sealSprite(look: LookId, b: BannerSpec, r: number, dpr: number): Sprite {
+const CITY = LOOK.city;
+
+/** A city's seal when zoomed out. On the 3D map it is a parchment disc ringed in the seat colour, the faction glyph (or population) in ink, the founder's star for an original capital.
+ *  On the `flat` map the disc is filled with the seat colour, as on the Empire map, so that the Walls round it never outweigh the owner. */
+export function sealSprite(look: LookId, b: BannerSpec, r: number, dpr: number, flat = false): Sprite {
   const q = Math.round(r * 2) / 2;
-  return cached(`seal|${look}|${b.color}|${b.pop}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${q}|${dpr}`, () => {
-    const I = INK.atlas, { pen, seat } = ATLAS;
+  return cached(`seal|${look}|${b.color}|${b.pop}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${q}|${dpr}|${flat}`, () => {
+    const I = INK.atlas, { pen, seat } = ATLAS, color = mapPlayerColor(b.owner), ink = flat ? symbolInk(color) : I.ink;
     // The capital's star and a goal city's mark stand out past the disc, so a marked seal gets the room it needs.
     const pad = b.capital || b.goal ? Math.max(4, Math.ceil(q * 0.95) + 1) : 4, size = 2 * q + 2 * pad;
     const [c, g] = canvas(size, size, dpr);
     const o = pad + q;
     g.beginPath(); g.arc(o + 1, o + 1.4, q, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
-    g.beginPath(); g.arc(o, o, q, 0, Math.PI * 2); g.fillStyle = seat.plate; g.fill();
-    const ring = Math.max(2.2, q * 0.24);
-    g.beginPath(); g.arc(o, o, q - ring / 2, 0, Math.PI * 2); g.strokeStyle = mapPlayerColor(b.owner); g.lineWidth = ring; g.stroke();
+    g.beginPath(); g.arc(o, o, q, 0, Math.PI * 2); g.fillStyle = flat ? color : seat.plate; g.fill();
+    const ring = flat ? 1.4 : Math.max(2.2, q * 0.24);
+    g.beginPath(); g.arc(o, o, q - ring / 2, 0, Math.PI * 2); g.strokeStyle = flat ? CITY.edge : color; g.lineWidth = ring; g.stroke();
     g.beginPath(); g.arc(o, o, q, 0, Math.PI * 2); g.strokeStyle = b.selected ? I.red : I.ink; g.lineWidth = b.selected ? pen.line : pen.thin; g.stroke();
-    g.beginPath(); g.arc(o, o, q - ring - 0.6, 0, Math.PI * 2); g.strokeStyle = rgba(I.ink, 0.4); g.lineWidth = pen.hair; g.stroke();
+    if (!flat) { g.beginPath(); g.arc(o, o, q - ring - 0.6, 0, Math.PI * 2); g.strokeStyle = rgba(I.ink, 0.4); g.lineWidth = pen.hair; g.stroke(); }
     const gw = (q - ring) * 1.55;
-    const ic = b.glyph ? tintedIcon(b.glyph, I.ink, gw * dpr) : null;
+    const ic = b.glyph ? tintedIcon(b.glyph, ink, gw * dpr) : null;
     if (ic) g.drawImage(ic, o - gw / 2, o - gw / 2, gw, gw);
     else if (b.pop !== null) {
-      g.fillStyle = I.ink; g.font = `700 ${Math.round(q * 0.95)}px ${FONTS.atlas.sans}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = ink; g.font = `700 ${flat ? Math.max(9, q * CITY.number) : Math.round(q * 0.95)}px ${FONTS.atlas.sans}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(String(b.pop), o, o + 0.5);
     }
     if (b.capital) {

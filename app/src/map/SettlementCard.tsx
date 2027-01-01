@@ -1,5 +1,5 @@
-import type { SettlementSite } from '../types';
-import { WONDER_INFO, WONDER_PERCENT, wonderYieldWord } from '../wonders';
+import type { SettlementSite, Wonder } from '../types';
+import { WONDER_INFO, WONDER_PERCENT, wonderGainNote, wonderGainText, wonderUseless, wonderYieldWord } from '../wonders';
 import { useState } from 'react';
 import type { Yields } from '../types';
 import { Icon, YieldIcon, signed } from '../ui/bits';
@@ -10,12 +10,19 @@ import { counted } from '../plural';
 import { usePlacedCard, type CardAnchor } from '../ui/usePlacedCard';
 import { bandRange, bandTitle, qualityLines, qualityParts, settleSummary, siteVerdict, SETTLE_BANDS } from './settleAdvice';
 
-/** Unclaimed natural wonders a city here could own: each with its bonus, as a block of its own under the quality lines. */
-function NearbyWonders({ site }: { site: SettlementSite }) {
+/** Unclaimed natural wonders a city here could own, as a block of its own under the quality lines: what each adds on the first turn to a city that owns it then, else its bonus. */
+function NearbyWonders({ site, faction }: { site: SettlementSite; faction?: string }) {
   const near = site.wonders;
   if (!near.length) return null;
+  const words = (wonder: Wonder) => {
+    const useless = wonderUseless(wonder, faction), gain = site.founding?.wonders?.find(([w]) => w === wonder)?.[1];
+    if (useless) return useless.charAt(0).toLowerCase() + useless.slice(1);
+    const bonus = <b>+{WONDER_PERCENT}% {wonderYieldWord(wonder)}</b>;
+    return gain ? <>{bonus} <span className="amt-line">({/* The bonus beside it already names the yield: "(+1 at first)". */}<Amounts text={`${wonderGainText(wonder, gain).replace(/^(\+\d+) \w+$/, '$1')} at first`} />)</span>{wonderGainNote(gain, faction)}</>
+      : <>the owning city gets {bonus} <YieldIcon k={WONDER_INFO[wonder].yield} size={13} /></>;
+  };
   return <ul className="settlement-wonders" data-testid="settle-wonders">{near.map((n, i) => (
-    <li key={i}><b>{WONDER_INFO[n.wonder].name}</b> {n.distance === 0 ? 'on the site' : `${counted(n.distance, 'tile')} away`}: the city that owns it gets <b>+{WONDER_PERCENT}% {wonderYieldWord(n.wonder)}</b> <YieldIcon k={WONDER_INFO[n.wonder].yield} size={13} /></li>
+    <li key={i}><b>{WONDER_INFO[n.wonder].name}</b> {n.distance === 0 ? 'on the site' : `${counted(n.distance, 'tile')} away`}: {words(n.wonder)}</li>
   ))}</ul>;
 }
 
@@ -30,7 +37,7 @@ function SettlementSummary({ site, faction, joins }: { site: SettlementSite; fac
     {site.colonia && <p className="settlement-colonia" data-testid="settle-colonia"><Icon name="goal-colonia" size={16} /><span>{COLONIA_SITE_LEAD}</span></p>}
     <p className="settlement-summary" data-settle-band={site.band} title={bandTitle(site)}><i className={`settle-swatch band-${site.band.toLowerCase()}`} aria-hidden="true" /><span><b>{verdict.head}:</b> {verdict.rest}</span></p>
     <ul className="settlement-reasons" aria-label="Key numbers for this spot">{qualityLines(site).map((line) => <li key={line.id} data-settle-line={line.id}><Amounts text={line.text} /></li>)}</ul>
-    <NearbyWonders site={site} />
+    <NearbyWonders site={site} faction={faction} />
     <JoinsLine text={joins} />
     <p className="settlement-route" data-settle-route>{settleSummary(site)}</p>
   </>;
@@ -70,7 +77,7 @@ export function SettlementDetails({ site, faction, joins }: { site: SettlementSi
   </>;
 }
 export function SettlementCard({ site, anchor, faction, joins, pinClick }: { pinClick?: 'add' | 'remove'; site: SettlementSite; anchor: CardAnchor; faction?: string; joins?: string }) {
-  const placed = usePlacedCard<HTMLDivElement>(anchor);
+  const placed = usePlacedCard<HTMLDivElement>(anchor, [242]);
   return <div className="tilecard settlement-card" ref={placed.ref} style={placed.style} aria-label="Settlement suitability">
     <SettlementSummary site={site} faction={faction} joins={joins} />
     <p className="muted">{pinClick === 'add' ? 'Click to pin a city here.' : pinClick ? 'Click to remove this pin.' : 'Click the tile for details.'}</p>

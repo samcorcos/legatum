@@ -259,13 +259,6 @@ describe('errors, pruning, descriptions', () => {
     expect(heldOrder(o, errs, (x) => x.type === 'BuyItem')).toBeUndefined();
   });
 
-  it('names the objective and roster size for pending campaign orders', () => {
-    const v = view([], [{ id: 5, owner: 0, name: 'Biel' }, { id: 7, owner: 1, name: 'Sparta' }]);
-    expect(describeOrder({ type: 'SetCampaign', city: 5, members: [3] }, v)).toBe('Assign 1 unit to defend Biel');
-    expect(describeOrder({ type: 'SetCampaign', city: 7, members: [3, 5] }, v)).toBe('Assign 2 units to take Sparta');
-    expect(describeOrder({ type: 'SetCampaign', city: 7, members: [] }, v)).toBe('End the campaign for Sparta');
-  });
-
   it('describes orders in plain words', () => {
     const v = view([unit(1)], [{ id: 5, owner: 0, name: 'Tithe' }]);
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: { q: 0, r: 2 } }, v)).toBe('Spearman: move to 2 tiles SE of Tithe');

@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { expect, it } from 'vitest';
-import { FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
+import { missionTree } from '../missions/catalog';
+import { PEOPLE_HISTORY } from '../peopleHistory';
+import { FACTION_INFO, RULES, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
 import { useGame } from '../store';
@@ -50,7 +52,7 @@ it('defines Peace, Alliance and War in one line each, before the detailed rules'
 
 it('keeps surprise-war attacks this turn distinct from next-turn alliance betrayal', () => {
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
-  expect(turns).toContain('Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn.');
+  expect(turns).toContain('Declaring War while at Peace is a surprise war. It starts at once. Your units can attack this turn if they can reach the target.');
   expect(turns).toContain('Declaring War on an ally is always a betrayal. It takes effect next turn');
 });
 
@@ -91,7 +93,9 @@ it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and b
   expect(combat).toContain(`+${RULES.classBonusPercent}% of its strength`);
   expect(combat).toContain('bonus, so keep your counter units up to date.');
   expect(combat).not.toMatch(/two fights in three|class bonus is larger than one era|bites the same in every era|reliable only in the early eras/);
-  expect(combat).toContain(`next upgrade is a ${UNIT_NAME[UNIT_STATS.Cataphract.upgradesTo!]}`);
+  expect(combat).toContain('Chivalry lets them upgrade Cataphracts to Keshigs.');
+  expect(combat).toContain('The Keshig replaces the Knight.');
+  expect(combat).toContain('next upgrade is a Cuirassier');
   expect(combat).toContain(`first promotion, at ${RULES.promotion.xp[0]} experience, and half experience after that`);
   expect(combat).toContain('A kill earns extra experience');
   expect(combat).not.toContain('A kill doubles the experience');
@@ -157,18 +161,18 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   const text = (html: string) => html.replace(/<[^>]*>/g, '').trim();
   const rows = [...cities.matchAll(/<tr>(.*?)<\/tr>/g)].filter((m) => m[1].startsWith('<td')).map((m) => [...m[1].matchAll(/<td(?: [^>]*)?>(.*?)<\/td>/g)].map((c) => text(c[1])));
   expect(rows.map((r) => `${r[0]} ${r[1]}`)).toEqual(['Ancient None', 'Classical Iron', 'Medieval Iron', 'Renaissance Niter', 'Industrial Coal', 'Machine Age Oil', 'World War Oil', 'Modern Silicon', `Future ${eraResource(8)}`,
-    'Forge (Germany’s Ruhr Foundry) 50 Iron', 'Munitions Works 50 Niter', 'Factory (upgrades a Forge) 50 Steel · 50 Coal', 'Chip Fab 50 Silicon · 30 Machines']);
-  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which costs Niter. Cuirassiers cost Steel', 'Gunpowder']);
-  expect(rows[4][3]).toBe('Machinery');
+    'Forge (Germany’s Ruhr Foundry) 40 Iron · 20 Coal', 'Munitions Works 40 Niter · 20 Iron', 'Factory (upgrades a Forge) 50 Steel · 50 Coal', 'Chip Fab 50 Silicon · 30 Machines']);
+  expect(rows[3]).toEqual(['Renaissance', 'Niter', 'Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which turns Niter and Iron into them. Cuirassiers cost Steel', 'Gunpowder']);
+  expect(rows[4][3]).toBe('Iron Working');
   expect(rows[0][3]).toBe('—');
-  expect(rows[1][3]).toBe('Iron Working');
+  expect(rows[1][3]).toBe('Mining');
   expect(rows[5][2]).toContain('Biplanes');
   expect(rows[6][2]).toContain('Tanks and Fighters cost Machines and Oil. Infantry and Artillery cost Munitions. Bombers cost all three');
   expect(renderToStaticMarkup(<GuideContent section="combat" />)).toContain('A Bomber costs 30 Machines, 30 Munitions, 10 Oil. A Jet Fighter costs 30 Microchips, 10 Oil.');
   expect(cities).toContain('Walls, the Granary and Mill, Roadworks, world wonders and faction landmarks');
   expect(cities).toContain('It also costs the resources the new unit costs beyond the old one.');
   expect(cities).toContain('each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing.');
-  expect(cities).toContain('Each thing you build costs its resources once, and uses no more after that.');
+  expect(cities).toContain('Each thing you build costs its resources once. Only the buildings that make goods go on using them.');
   expect(cities).toContain('Switch the city to something else and you get them back.');
   expect(cities).toContain('Disbanding a unit gives nothing back.');
   expect(cities).not.toMatch(/\bidle until|unsupplied|\bspare\b|\blease/i);
@@ -323,4 +327,34 @@ it('says what a member that joins after the War has started does, and promises n
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
   expect(victory).toContain('If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition.');
   expect(victory).not.toContain('Declare War now');
+});
+
+it.each([false, true])('every related article has one destination with industry=%s', (industry) => {
+  const { views, seat } = useGame.getState();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    useGame.setState({ seat: 0, views: [{ rule_experiments: { industry } } as PlayerView] });
+    act(() => root.render(<GuideContent section="history" />));
+    const headings = [...host.querySelectorAll('h3')].map((h) => h.textContent);
+    const titles = [...host.querySelectorAll('.history-related button')].map((b) => b.textContent);
+    expect(titles).toContain('Bletchley Park');
+    expect(titles.filter((title) => headings.filter((h) => h === title).length !== 1)).toEqual([]);
+  } finally {
+    act(() => root.unmount());
+    useGame.setState({ views, seat });
+  }
+});
+
+it('explains combat through a mission from each people’s own tree', () => {
+  const page = document.createElement('div');
+  page.innerHTML = renderToStaticMarkup(<GuideContent section="history" />);
+  for (const [people, article] of Object.entries(PEOPLE_HISTORY)) {
+    const tree = missionTree(people as keyof typeof PEOPLE_HISTORY)!;
+    const fights = tree.missions.filter(m => m.fights);
+    const section = page.querySelector(`section[aria-label="${article.title}"]`)!;
+    expect(section.textContent).toContain(`${fights.length} of ${tree.missions.length} missions require combat`);
+    expect(fights.some(m => section.textContent?.includes(m.history))).toBe(true);
+  }
+  expect(page.textContent).toContain('Bern conquered Vaud');
 });

@@ -127,6 +127,35 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
     await shot(page, size, 'late');
   });
 
+  test('a player who is out watches on: the map shows all that each pair of eyes knows', async ({ page }) => {
+    await open(page, 'p892-race-panel-t203', 203);
+    await change(page, (v) => { v.players.find((p) => p.id === v.me)!.alive = false; });
+    await page.getByRole('button', { name: 'Watch the rest of the game' }).click();
+    const eyes = page.getByTestId('spectator-perspective');
+    for (const [name, label] of [['out-god', 'God view'], ['out-india', 'India'], ['out-god-again', 'God view']] as const) {
+      await eyes.selectOption({ label });
+      // The 3D map starts again for other eyes.
+      await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
+      await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+      await expect(page.getByText('Starting the 3D map')).toHaveCount(0, { timeout: 60_000 });
+      // The engine, where they still live, has just sent this view, so they are put out of it again.
+      await change(page, (v) => {
+        const own = (window as unknown as GameWindow).legatum.getState().spectator.seatPlayer;
+        v.players.find((p) => p.id === own)!.alive = false;
+      });
+      await expect(page.locator('.ep-needs, .siege-alerts')).toHaveCount(0);
+      // All the land lies beside the panel: as far from the window's left edge as from the panel.
+      const [left, right] = await page.evaluate(() => {
+        const w = window as unknown as MapWindow & { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } }, s = w.legatum.getState(), v = s.views![s.seat]!;
+        const xs = v.tiles.flatMap((t, i) => { const r = Math.floor(i / v.width); return t.explored ? [w.legatumMap.toScreen({ q: i % v.width - (r - (r & 1)) / 2, r }).x] : []; });
+        return [Math.min(...xs), document.querySelector('.empire-panel')!.getBoundingClientRect().left - Math.max(...xs)];
+      });
+      expect(left).toBeGreaterThan(0);
+      expect(Math.abs(left! - right!)).toBeLessThan(25);
+      await shot(page, size, name);
+    }
+  });
+
   test('nine materials on an ordinary turn, an open city and two players', async ({ page }) => {
     await open(page, 'sidebar-mid-t117', 117);
     await change(page, (v) => {

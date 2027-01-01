@@ -6,7 +6,7 @@ import { hexAt, neighbors, tileIndex } from '../hex';
 import { airCoverage } from './airCoverage';
 import { buildLensTiles, LENSES, lensMetrics } from './lenses';
 import { settleTileNote, withProxySettler } from './settleAdvice';
-import { isFounderCandidate, isReadyFounder, knownLegalSite, reservedSettlements, settlementScores, settlementSites } from '../settlement';
+import { foundingThisTurn, isFounderCandidate, isReadyFounder, knownLegalSite, reservedSettlements, settlementScores, settlementSites } from '../settlement';
 import { drawLens } from './drawLens';
 import { MAP_STYLES } from './style';
 import { BAND_FLOORS, SITE_BANDS, siteBandOf } from './siteBands';
@@ -248,6 +248,9 @@ it('human Mongols advice honors the other Settlers’ current orders before thei
   expect(reservedSettlements(v, u.id, [{ type: 'FoundCity', unit: other.id }])).toEqual([other.pos]);
   const reserved = reservedSettlements(v, u.id, [{ type: 'MoveUnit', unit: other.id, to: destination }]);
   expect(reserved).toEqual([destination]);
+  // Only an order to found counts as founding: a Settler that moves there doesn't (#4879).
+  expect(foundingThisTurn(v, u.id, [{ type: 'MoveUnit', unit: other.id, to: destination }])).toEqual([]);
+  expect(foundingThisTurn(v, u.id, [{ type: 'FoundCity', unit: other.id }, { type: 'FoundCity', unit: u.id }])).toEqual([other.pos]);
   const free = settlementSites(v, u).find((s) => s.pos.q === destination.q && s.pos.r === destination.r)!;
   const taken = settlementSites(v, u, reserved).find((s) => s.pos.q === destination.q && s.pos.r === destination.r)!;
   // The spaced-network score is gone: reserved sites only rule out nearby spots, they do not rescore Mongols's.

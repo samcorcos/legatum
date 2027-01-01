@@ -5,9 +5,9 @@ Keshig/Musketman prototype. See INVENTORY.md for the sequential production queue
 contains exact prompts, selection decisions and cut recipes; masters and MP4s
 remain outside git in the R2 pipeline.
 
-The Keshig uses medieval Mongol costume and equipment even though its research
-slot is Classical. Formation riding and stationary archery are separate scenes;
-the film does not illustrate firing and charging as one game action. The
+The Keshig uses medieval Mongol costume and equipment.
+Formation riding and stationary archery are separate scenes.
+The film does not illustrate firing and charging as one game action. The
 Musketman is a seventeenth-century formation vignette. Neither film embeds stats
 or explanatory captions: the following card derives those from current data.
 

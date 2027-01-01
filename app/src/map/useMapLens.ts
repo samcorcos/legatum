@@ -2,7 +2,7 @@
 // selected founder brings, the scored city sites, and the tiles each lens and overlay marks.
 import { useEffect, useMemo, useState } from 'react';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
-import { isReadyFounder, reservedSettlements, settlementScores } from '../settlement';
+import { foundingThisTurn, isReadyFounder, reservedSettlements, settlementScores } from '../settlement';
 import { buildLensTiles, resolveLens, type MapLens } from './lenses';
 import { buildOverlayTiles, useOverlays } from './overlays';
 import { pinKey, useGame } from '../store';
@@ -43,6 +43,7 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
   // While pinning, a pinned site counts as taken: the top three skip it, and the tiles too close to it lose their shading.
   // A Settler on its way to a pin still sees that site scored as usual.
   const reserved = useMemo(() => view && scoreUnit ? [...reservedSettlements(view, scoreUnit.id, orders), ...(pinning ? pins : [])] : [], [view, scoreUnit, orders, pinning, pins]);
+  const founding = useMemo(() => view && scoreUnit ? foundingThisTurn(view, scoreUnit.id, orders) : [], [view, scoreUnit, orders]);
   const sites = useMemo(() => scoreView && scoreUnit && lens === 'settle'
     ? settlementScores(scoreView, scoreUnit, reserved).filter((s) => !pinning || !pinTooClose(scoreView, pins, s.pos)) : [], [scoreView, scoreUnit, lens, reserved, pinning, pins]);
   const sitesByHex = useMemo(() => new Map(sites.map((s) => [`${s.pos.q},${s.pos.r}`, s])), [sites]);
@@ -54,5 +55,5 @@ export function useMapLens(view: PlayerView | null, ownSel: UnitView | null, sea
   }, [view, lens, sites, orders, held]);
   const overlayTiles = useMemo(() => view ? buildOverlayTiles(view, overlays) : { yields: [] }, [view, overlays]);
   const pinAt = (h: Hex) => pins.some((p) => hexEq(p, h));
-  return { key, pinning, pins, pinAt, lens, setLens, overlays, settleUnit, scoreUnit, scoreView, reserved, sites, sitesByHex, siteAt, lensTiles, overlayTiles };
+  return { key, pinning, pins, pinAt, lens, setLens, overlays, settleUnit, scoreUnit, scoreView, reserved, founding, sites, sitesByHex, siteAt, lensTiles, overlayTiles };
 }

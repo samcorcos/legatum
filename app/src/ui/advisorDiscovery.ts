@@ -8,7 +8,7 @@ import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
 import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
-import { itemCosts, withThe } from '../resources';
+import { itemCosts, waitingWorks, withThe } from '../resources';
 import { coalitionLine, coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { canImpose, imposeButtons, isOccupied, ours, settlementFront } from '../limitedWars';
 import { payLimits, payPairs } from '../settlementPayment';
@@ -18,7 +18,7 @@ import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
 import { pendingSpend } from './productionPurchases';
-import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
+import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { acceptedOrders } from '../orders';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
 import { altKeyName } from '../platform/altKey';
@@ -27,7 +27,7 @@ import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
+export const DISCOVERY_IDS = ['provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'works', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
 /** How much of a resource or good lies unused before the advisor says it can be sold. */
 const SPARE = 3 * SMALL_COST;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -36,7 +36,6 @@ export type DiscoveryId = typeof DISCOVERY_IDS[number];
 export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
   const used = new Set<DiscoveryId>();
   for (const order of orders) {
-    if (order.type === 'SetCampaign') used.add('campaigns');
     if (order.type === 'SetProvinceFocus') used.add('provinceFocus');
     if (order.type === 'JoinProvince') used.add('joinProvince');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
@@ -231,13 +230,26 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
     const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
-      const amount = Math.min(...short.flatMap((o) => itemCosts(v, o.item)).filter((c) => c.kind === chip.kind).map((c) => c.amount));
+      const amount = Math.min(...short.filter((o) => shortKind(o.resource_blocker!) === chip.kind).map((o) => amountOf(itemCosts(v, o.item), chip.kind)));
       const trade = canTrade(v, chip.kind);
       return lesson('stockpiles', `You need more ${chip.kind}`,
         `A build here costs ${amount} ${chip.kind}, once. Save up, ${howToGet(v, chip.kind) ? `or ${howToGet(v, chip.kind)}` : 'then build'}.`,
         [{ instruction: `${click} ${chip.kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', chip.kind) },
           ...(trade ? [{ instruction: `${click} Buy ${chip.kind}.`, target: control('marketBuy', chip.kind) }] : [])],
         trade && ctx.openChip === chip.kind ? 1 : 0);
+    }
+  }
+  // The first works that stop for want of a material: they use some every turn, not only when they are built.
+  if (!ctx.placingBuild && !ctx.selection && available('works') && v.stockpiles?.some((s) => s.works)) {
+    const stock = pendingSpend(v, ctx.orders, ctx.errors ?? []).forecast();
+    const stopped = stock.find((s) => s.works?.waits_for && waitingWorks(s, faction, stock)), kind = stopped?.works?.waits_for;
+    if (kind) {
+      const how = howToGet(v, kind), trade = canTrade(v, kind);
+      return lesson('works', `You need ${kind} to make ${stopped.kind}`,
+        `${waitingWorks(stopped, faction, stock)}. ${stopped.works!.standing - stopped.works!.running === 1 ? 'It starts' : 'They start'} again when there is enough.${how ? ` You can ${how}.` : ''}`,
+        [{ instruction: `${click} ${kind} to see where it comes from${trade ? ', and to buy more' : ''}.`, target: control('stockpile', kind) },
+          ...(trade ? [{ instruction: `${click} Buy ${kind}.`, target: control('marketBuy', kind) }] : [])],
+        trade && ctx.openChip === kind ? 1 : 0);
     }
   }
   // A pile nothing waits for, so the world market pays Gold for it.
@@ -309,14 +321,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (available('productionQueue') && d.producing && d.producing.kind !== 'Project' && (d.production_queue?.length ?? 0) <= 1 && next) return lesson('productionQueue', 'Plan the next build',
       'Queue a build to start it automatically after the current one finishes.',
       [{ instruction: ctx.touch ? `Tap + Queue beside ${itemName(next.item, faction)}.` : ctx.touchQueue ? `Click + Queue beside ${itemName(next.item, faction)}.` : `Hold Shift and click Build on ${itemName(next.item, faction)} to add it to the queue.`, target: control('queueBuild', itemKey(next.item)) }], 0);
-  }
-  if (!ctx.selection && !ctx.touch && available('campaigns') && v.rule_experiments?.campaigns && !v.campaigns?.length
-    && v.cities.some(c => atWar(v, c.owner) || (c.owner === v.me && v.units.some(u =>
-      u.military && v.players.some(p => p.id === u.owner) && atWar(v, u.owner) && distance(c.pos, u.pos) <= 3)))
-    && v.units.filter(u => u.owner === v.me && u.military && u.kind !== 'Scout' && u.occupation_lock == null).length >= 3) {
-    return lesson('campaigns', 'Give your army a city to take or defend',
-      'A campaign plans three turns ahead. Direct orders still take priority.',
-      [{ instruction: 'Open Cities, choose Army, then choose a city and units.', key: 'C', target: control('cities') }], 0);
   }
   if (!ctx.selection && !ctx.touch && cities.length >= 3 && v.turn >= 20 && available('cities')) return lesson('cities', 'Manage your cities together',
     'Cities compares population, income and builds, and shows each province with what it puts first.',

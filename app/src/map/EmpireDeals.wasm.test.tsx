@@ -11,13 +11,16 @@ import { freeNow, marketPrice } from '../market';
 import { buildResourceTradeRows, foodLeft } from '../quickTrade';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from '../test/fixtureEngine';
+import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { marketState } from '../test/marketState';
 import type { Order, OrderError, PlayerView } from '../types';
 import { destinations } from '../ui/commandDestinations';
 import { QuickTradeView } from '../ui/QuickTradeView';
 import { claimTip } from '../ui/Tip';
 import { stockpileChips } from '../ui/SupplyChips';
+import { pendingSpend } from '../ui/productionPurchases';
+import { freeStock } from '../stockpile';
+import { fromOffset } from '../hex';
 import { WorldMarket } from '../ui/WorldMarket';
 import { imposedPeace, offerAtRisk, runningWith, sureTrades, waitingTrades } from './empireDeals';
 import EmpireDiplomacy from './EmpireDiplomacy';
@@ -50,7 +53,7 @@ const change = (edit: (v: PlayerView) => void) => act(() => { const v = structur
 
 it('buys a material at the market, shows it as certain, and takes it back', () => {
   open(EmpireTrade);
-  click(at('trade-good-Coal')!);
+  act(() => useGame.setState({ marketDraft: { kind: 'Coal', side: 'buy' } }));
   submit();
   expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Coal', amount: 10 }]);
   expect(text()).toContain(`Buying 10 Coal for ${marketPrice(view(), 'Coal', 10)!.buy} Gold`);
@@ -103,7 +106,7 @@ it('offers a material to an empire at its price, apart from what is certain, or 
 
 it('leaves the market first and filled where no empire beats it', () => {
   open(EmpireTrade);
-  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'sell' } }));
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'buy' } }));
   expect(at('best-offer')).toBeNull();
   expect(at('market-order')!.className).toContain('primary');
 });
@@ -537,6 +540,47 @@ const sent = (offers: Order[], options: Parameters<typeof marketState>[0] = {}) 
   act(() => useGame.setState({ views: [client.view(0)], orders: [[]] }));
   expect(view().diplomacy.proposals).toHaveLength(offers.length);
 };
+
+it('counts a market trade, a signed Peace, an open offer and an upgrade once each, as the engine does', () => {
+  // A Peace from last turn takes 4 Oil a turn, and nothing brings any in.
+  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -60, resources: [{ resource: 'Oil', amount: 5 }] }], { change: (s) => {
+    s.players[0]!.stock = { Oil: 64, Machines: 60 };
+    spawnUnit(s, 0, 'Cavalry', fromOffset(5, 9), false);
+    Object.assign(s.diplomacy, { concessions: [{ proposal: 0, signed_turn: 119, payer: 0, recipient: 1, resource: { resource: 'Oil', amount: 4 }, returned: [0], paid: [4] }] });
+  } });
+  const unit = view().units.find((u) => u.kind === 'Cavalry')!, upgrade = { type: 'UpgradeUnit' as const, unit: unit.id };
+  const oil = (rows = view().stockpiles!) => rows.find((s) => s.kind === 'Oil')!;
+  expect([oil().held, oil().peace_reserve]).toEqual([60, 4]);
+  const takes = unit.upgrade_supply_needs!.find((c) => c.kind === 'Oil')!.amount, save = client.save();
+  expect(takes).toBeGreaterThan(0);
+  const sale: Order = { type: 'MarketSell', kind: 'Oil', amount: 6 }, buy: Order = { type: 'MarketBuy', kind: 'Oil', amount: 7 };
+  const other: Order = { type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Oil', amount: 3 }] };
+  for (const [list, sold, bought, gives] of [[[], 0, 0, 0], [[sale], 6, 0, 0], [[buy], 0, 7, 0], [[other], 0, 0, 3], [[sale, other], 6, 0, 3]] as const) {
+    const all = [...list, upgrade] as Order[];
+    client.load(save);
+    expect(client.validate(0, all)).toEqual([]);
+    // Free: the stock less the Peace, the sale, the upgrade and both offers. What is bought comes next turn.
+    const free = 60 - 4 - sold - 5 - gives;
+    expect(freeNow(view(), [...list], [], 'Oil')).toBe(free);
+    expect(freeNow(view(), all, [], 'Oil')).toBe(free - takes);
+    // The upgrade's own card starts from the same number, with or without its order.
+    for (const now of [pendingSpend(view(), [...list]).available(upgrade), pendingSpend(view(), all).available(upgrade, list.length)]) {
+      const row = oil(now.stock);
+      expect(freeStock(row) - (row.in_offers ?? 0)).toBe(free);
+    }
+    const m = materialRow(view(), all, [], 'Oil');
+    expect([m.trades, m.later]).toEqual([bought - sold, bought + gives]);
+    client.endTurn({ 0: all, 1: [], 2: [] });
+    expect(freeStock(oil(client.view(0).stockpiles!))).toBe(m.next);
+    expect(m.next).toBe(60 - 4 - 4 - sold + bought - takes);
+    // And over the next turns: what the top bar's stock, and the card's without the upgrade, say will be free then.
+    const bar = oil(pendingSpend(view(), all).forecast()), card = oil(pendingSpend(view(), [...list]).available(upgrade).stock);
+    const ahead = (played: Order[]) => { client.load(save); return [0, 1, 2, 3].map((turn) => { client.endTurn({ 0: turn ? [] : played, 1: [], 2: [] }); return freeStock(oil(client.view(0).stockpiles!)); }); };
+    expect(ahead(all).map((n, i) => n - bar.coming[i]!)).toEqual(Array(4).fill(freeStock(bar)));
+    // The card's figure leaves out both offers, which nobody has accepted.
+    expect(ahead([...list]).map((n, i) => n - 5 - gives - card.coming[i]!)).toEqual(Array(4).fill(free));
+  }
+});
 
 it('says the same number is free in Trade, the top bar, the Overview and the World market, and it adds up', () => {
   sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -60, resources: [{ resource: 'Iron', amount: 30 }] }]);

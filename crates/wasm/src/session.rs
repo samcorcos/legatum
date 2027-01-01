@@ -507,17 +507,6 @@ impl Session {
         });
         let mut orders = brain.orders(&legatum_core::ai_view(state, player));
         orders.retain(stand_in_may_order);
-        if state.setup.rule_experiments.campaigns {
-            orders.retain(|o| {
-                legatum_core::rules::units::order_unit(o).is_none_or(|id| {
-                    !state
-                        .player(player)
-                        .campaigns
-                        .iter()
-                        .any(|g| g.stopped.is_none() && g.members.contains(&id))
-                })
-            });
-        }
         orders
     }
 
@@ -1020,23 +1009,6 @@ impl Session {
                 }
             }
         }
-        if self.state.setup.rule_experiments.campaigns {
-            for p in self.state.players.iter().filter(|p| p.alive) {
-                if p.campaigns.is_empty()
-                    && !effective.get(&p.id).is_some_and(|os| {
-                        os.iter().any(|o| {
-                            matches!(o, Order::SetCampaign { .. } | Order::CampaignReport { .. })
-                        })
-                    })
-                {
-                    continue;
-                }
-                let os = effective.entry(p.id).or_default();
-                os.retain(|o| !matches!(o, Order::CampaignReport { .. }));
-                let view = legatum_core::player_view(&self.state, p.id);
-                crate::campaigns::expand(&view, os);
-            }
-        }
         let (next, events, alliance_upkeep) =
             legatum_core::rules::resolve_turn_with_upkeep(&self.state, &effective);
         self.state = next;
@@ -1241,6 +1213,11 @@ mod tests {
         // The record is gone, and so is what the seat could not know about empires it has not
         // met (`view::unmet`). A brain reads everything else as before.
         legatum_core::hide_unmet(&mut full);
+        for d in full.cities.iter_mut().filter_map(|c| c.detail.as_mut()) {
+            assert!(d.options.iter().any(|o| o.gain.is_some()));
+            d.options.iter_mut().for_each(|o| o.gain = None);
+            d.unavailable.iter_mut().for_each(|u| u.gain = None);
+        }
         assert_eq!(legatum_core::ai_view(&session.state, me), full);
 
         // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.
@@ -1294,7 +1271,7 @@ mod tests {
     fn saved_auto_fire_uses_the_ai_target_and_holds_without_orders() {
         use legatum_core::{Faction, UnitKind};
         check_saved_auto_fire(Faction::Athens, UnitKind::Archer);
-        check_saved_auto_fire(Faction::Mongols, UnitKind::Cataphract);
+        check_saved_auto_fire(Faction::Mongols, legatum_core::data::KESHIG_KIND);
     }
 
     fn check_saved_auto_fire(faction: legatum_core::Faction, kind: legatum_core::UnitKind) {

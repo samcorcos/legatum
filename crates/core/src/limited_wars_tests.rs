@@ -1193,11 +1193,6 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
     w.s.cities.get_mut(&city).unwrap().hp = 0;
     let at = w.s.cities[&city].pos;
     let garrison: Vec<UnitId> = w.s.units_at(at).map(|u| u.id).collect();
-    // All three campaign for it, and none may see it fall.
-    w.s.setup.rule_experiments.campaigns = true;
-    for p in [A, B, C] {
-        w.s.player_mut(p).campaigns = vec![campaign(city, at, A)];
-    }
     // The Celts sack it: their point, B's loss, and only a dead unit for A.
     let mut sacked = w.s.clone();
     for id in &garrison {
@@ -1219,10 +1214,6 @@ fn an_occupied_city_destroyed_is_its_legal_owners_loss() {
         assert_eq!(s.cities[&city].population, 1, "{by:?}");
         assert_eq!(usual(&s, s.team_of(by)), 0);
         assert_eq!((destroyed(&s, A, by), destroyed(&s, B, C)), (0, 0));
-    }
-    for p in [A, B, C] {
-        let stopped = sacked.player(p).campaigns[0].stopped.as_deref();
-        assert_eq!(stopped, Some(crate::campaigns::DESTROYED), "{p:?}");
     }
     assert!(!sacked.cities.contains_key(&city));
     assert_eq!((destroyed(&sacked, A, C), destroyed(&sacked, B, C)), (0, 1));
@@ -1476,25 +1467,6 @@ fn a_fallen_empires_offer_frees_its_teams_slot_at_once() {
     assert!(validate_orders(&s, d, &[offer(&s, C, &[])]).is_empty());
 }
 
-/// A campaign with nobody left in it, for `city` held by `owner`.
-fn campaign(city: CityId, at: Hex, owner: PlayerId) -> crate::campaigns::Campaign {
-    crate::campaigns::Campaign {
-        city,
-        at,
-        name: String::new(),
-        owner,
-        members: Vec::new(),
-        lost: 0,
-        quiet: 0,
-        stalled: 0,
-        distance: 0,
-        resistance: 0,
-        sighted: false,
-        stopped: None,
-        recovering: Vec::new(),
-    }
-}
-
 fn raze(city: CityId, razing: bool) -> Order {
     Order::Raze { city, razing }
 }
@@ -1590,36 +1562,6 @@ fn an_occupied_city_burns_one_population_a_turn_until_it_is_gone() {
     let (s, _) = settle(&s, A, B, &[]);
     assert!(!at_war(&s, A, B));
     assert_eq!(usual(&s, s.team_of(A)), 400);
-}
-
-#[test]
-fn a_destroyed_city_ends_the_campaigns_of_its_holder_and_its_legal_owner() {
-    let (mut w, town) = occupier();
-    w.s.setup.rule_experiments.campaigns = true;
-    w.s.cities.get_mut(&town).unwrap().population = 2;
-    let at = w.s.cities[&town].pos;
-    let mut near = at.neighbors().into_iter();
-    let mut foe = None;
-    for player in [B, A] {
-        let unit = spawn_unit(&mut w.s, player, UnitKind::Spearman, near.next().unwrap());
-        foe.get_or_insert(unit);
-        let order = Order::SetCampaign {
-            city: town,
-            members: vec![unit],
-        };
-        let (groups, errors) = crate::campaigns::edited(&player_view(&w.s, player), &[order]);
-        assert!(errors.is_empty(), "{player:?}: {errors:?}");
-        w.s.player_mut(player).campaigns = groups;
-    }
-    // Its legal owner has nobody left near to see it fall.
-    w.s.units.remove(&foe.unwrap());
-    let stopped = |s: &GameState, p| player_view(s, p).campaigns[0].stopped.clone();
-    let (s, _) = turn(&w.s, &[(A, raze(town, true))]);
-    assert_eq!((stopped(&s, A), stopped(&s, B)), (None, None));
-    let (s, _) = turn(&s, &[]);
-    assert!(!s.cities.contains_key(&town));
-    let gone = Some(crate::campaigns::DESTROYED.to_string());
-    assert_eq!((stopped(&s, A), stopped(&s, B)), (gone.clone(), gone));
 }
 
 #[test]
@@ -1838,7 +1780,7 @@ fn owner_of(s: &GameState, city: CityId) -> PlayerId {
 /// they make nothing.
 #[test]
 fn an_occupied_citys_works_make_nothing() {
-    use crate::industry::SupplyKind::{Iron, Niter, Steel};
+    use crate::industry::SupplyKind::{Coal, Iron, Niter, Steel};
     use crate::rules::test_support::stock;
     let mut w = world();
     w.s.setup.rule_experiments.industry = true;
@@ -1858,16 +1800,20 @@ fn an_occupied_citys_works_make_nothing() {
     }
     for p in [A, B] {
         w.s.player_mut(p).techs.extend(TechId::ALL);
-        stock(&mut w.s, p, &[(Iron, 50), (Steel, 20), (Niter, 20)]);
+        stock(
+            &mut w.s,
+            p,
+            &[(Iron, 50), (Coal, 50), (Steel, 20), (Niter, 20)],
+        );
     }
     let goods = |s: &GameState| {
-        [A, B].map(|p| [Iron, Steel, Niter].map(|k| crate::stockpile::held(s.player(p), k)))
+        [A, B].map(|p| [Iron, Coal, Steel, Niter].map(|k| crate::stockpile::held(s.player(p), k)))
     };
     let start = goods(&w.s);
     let (free, _) = turn(&w.s, &[]);
-    let [idle, [iron, steel, niter]] = goods(&free);
+    let [idle, [iron, coal, steel, niter]] = goods(&free);
     assert_eq!(idle, start[0]);
-    assert_eq!(iron, 50);
+    assert!(iron < 50 && coal < 50, "{iron} {coal}");
     assert!(steel > 20 && niter > 20, "{steel} {niter}");
     for city in [forge, plant] {
         take(&mut w.s, city, A);

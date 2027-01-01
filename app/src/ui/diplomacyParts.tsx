@@ -4,7 +4,7 @@ import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useGame } from '../store';
 import { acceptedOrders, describeOrder, heldOrder, orderTitle } from '../orders';
 import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, isOffer, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
-import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, goldToOffer, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
+import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, goldToOffer, freeGpt, fundedExit, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import { tradeRoadLines } from '../undelivered';
 import type { DiplomaticAction, Order, OrderError, PeaceProposal, PlayerView, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
@@ -357,10 +357,11 @@ export function DiplomacyRules({ view }: { view: PlayerView }) {
   </details>;
 }
 
-/** What you can do with an empire now, blocked or not. */
-const actionsWith = (view: PlayerView, team: TeamId): DiplomaticAction[] => {
-  const relation = relationWith(view, team);
-  return relation ? view.diplomacy.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => imposable(view, a)) : [];
+/** What you can do with an empire now, blocked or not. `orders`: this turn's, refused ones included. One that holds its place keeps its own row, where it can be cancelled. */
+const actionsWith = (view: PlayerView, team: TeamId, orders: readonly Order[] = [], errors: readonly OrderError[] = []): DiplomaticAction[] => {
+  const relation = relationWith(view, team), live = acceptedOrders(orders, errors);
+  return relation ? view.diplomacy.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)).map((a) => imposable(view, a))
+    .map((a) => (orders.some((o) => sameDiplomaticAction(o, a.order)) ? a : fundedExit(view, live, a))) : [];
 };
 
 /** How things stand between you and an empire: the relation, the road, and what runs each turn. */
@@ -385,7 +386,7 @@ export function RelationLines({ view, team }: { view: PlayerView; team: TeamId }
 
 /** Everything you can do with an empire, and why the rest can't be done now. */
 export function EmpireActions({ view, team, orders, desk, panel }: { view: PlayerView; team: TeamId; orders: Order[]; desk: DiplomacyDesk; /** In the Empire view's panel. */ panel?: boolean }) {
-  const teamActions = actionsWith(view, team);
+  const errors = useGame((s) => s.errors[s.seat]), teamActions = actionsWith(view, team, orders, errors);
   return <>
     <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type === 'ProposeTreaty')} view={view} team={team} />
     <LeaderActions key={team} team={team} actions={teamActions.filter((a) => !a.blocked_reason || a.order.type === 'DeclareWar')} view={view} forecastView={desk.forecastView} orders={orders} waiting={desk.current !== undefined} panel={panel} />

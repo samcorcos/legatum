@@ -13,7 +13,7 @@ import { SeatBar } from './SeatBar';
 import { VpTrack } from './VpTrack';
 import { TurnReport } from './TurnReport';
 import { contextFromViews, formatEvents } from '../format';
-import type { DiplomaticAction, Event, PlayerView } from '../types';
+import type { DiplomaticAction, Event, Order, PlayerView } from '../types';
 import { playerColor } from '../theme';
 import { warLines } from '../diplomacyTerms';
 import { allianceTerms } from '../treaties';
@@ -234,6 +234,36 @@ it('an active Alliance shows its protected window; leaving early and war on the 
   expect([...detail.querySelectorAll('.for-you-line.cost')].filter((li) => li.textContent?.includes(betrayal))).toHaveLength(2);
   act(() => leave.click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'BreakTreaty', with: 1, agreement: 'Security' }]);
+});
+
+it('a second early exit this turn is refused with its price, and the first can still be replaced or cancelled (#4798)', () => {
+  const view = allied(12, [
+    { order: { type: 'BreakTreaty', with: 1, agreement: 'Security' }, cost: 120, betrayal: true },
+    { order: { type: 'DeclareWar', against: 1, breach: true }, cost: 120, betrayal: true },
+  ]);
+  const other = { type: 'BreakTreaty' as const, with: 2, agreement: 'Security' as const };
+  view.economy = { ...view.economy, gold: 150 };
+  view.diplomacy.actions = [...view.diplomacy.actions.filter((a) => !(a.order.type === 'BreakTreaty' && a.order.with === 2)), { order: other, cost: 120, effective_turn: view.turn + 1, blocked_reason: null }];
+  const queue = (orders: Order[]) => act(() => useGame.setState({ views: [view], diplomacyTeam: 1, orders: [orders], errors: [[]] }));
+  queue([other]);
+  act(() => root.render(<DiplomacyPanel />));
+  const why = 'Breaking the Alliance costs 120 Gold (30 left after your queued orders).', detail = () => container.querySelector('.empire-detail')!.textContent!;
+  expect(detail()).toContain(why);
+  expect(detail()).not.toMatch(/[−-]90|debt/);
+  act(() => labelled('Leave the Alliance')?.click());
+  expect(useGame.getState().orders[0]).toEqual([other]);
+  // Its own exit queued: War takes its place at the full treasury's price, and Cancel brings both back.
+  queue([{ type: 'BreakTreaty', with: 1, agreement: 'Security' }]);
+  expect(detail()).not.toContain('left after your queued orders');
+  expect(labelled('Declare War on your ally')!.querySelector('.cost-chip')!.textContent).toMatch(/150.*30/);
+  act(() => button('Cancel').click());
+  expect(useGame.getState().orders[0]).toEqual([]);
+  expect(labelled('Leave the Alliance')!.querySelector('.cost-chip')!.textContent).toMatch(/150.*30/);
+  // Refused while the other exit has the Gold, it keeps its row, in red, with its Cancel.
+  act(() => useGame.setState({ orders: [[other, { type: 'BreakTreaty', with: 1, agreement: 'Security' }]], errors: [[{ index: 1, message: 'Not enough Gold.' }]] }));
+  expect(container.querySelector('.empire-detail .diplomacy-queued.bad')).not.toBeNull();
+  act(() => button('Cancel').click());
+  expect(useGame.getState().orders[0]).toEqual([other]);
 });
 
 it('after the protected window, leaving is free and says so plainly', () => {

@@ -6,7 +6,7 @@ import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
 import { builtInSiege, itemKey, itemName, isNoGoldPlayer, landMilitary, sameItem, SIEGE_USES_IRON, techName } from '../../data';
-import { buildingIndustryCosts, isIndustryMode } from '../../industry';
+import { RECIPES, buildingIndustryCosts, isIndustryMode } from '../../industry';
 import { atWar } from '../../diplomacy';
 import { empireTitle } from '../../empires';
 import { cityFireIsLethal, upgradeSaves } from '../../cityFire';
@@ -338,11 +338,11 @@ function defend(c: AskContext): Answer {
 }
 
 function iron({ view: v, orders, errors }: AskContext): Answer {
-  const s = pendingSpend(v, orders, errors).stock.find((x) => x.kind === 'Iron');
+  const s = pendingSpend(v, orders, errors).forecast().find((x) => x.kind === 'Iron');
   const next = ['siege', 'upgrade', 'settle'];
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
-  const income = s.income.total;
-  return { text: [`You have ${freeNow(v, orders, errors, 'Iron')} Iron free and get ${income > 0 ? income : 'none'} a turn.${isIndustryMode(v) ? ` A Forge costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')}, once.` : ` A unit or building that needs Iron costs ${SMALL_COST}.`}`, s.hint,
+  const income = s.income.total, forge = itemName({ kind: 'Building', building: 'Forge' }, v.players.find((p) => p.id === v.me)?.faction);
+  return { text: [`You have ${freeNow(v, orders, errors, 'Iron')} Iron free and get ${income > 0 ? income : 'none'} a turn.${isIndustryMode(v) ? ` A ${forge} costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')} once, then uses ${amountOf(RECIPES.Steel.uses, 'Iron')} every turn to make Steel.` : ` A unit or building that needs Iron costs ${SMALL_COST}.`}`, s.hint,
     ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in Diplomacy${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
       : howToGet(v, 'Iron') ? [`You can also ${howToGet(v, 'Iron', 'it')} with another empire.`] : [])], next };
 }

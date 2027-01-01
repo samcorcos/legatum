@@ -12,7 +12,7 @@ import { useGame } from '../store';
 import { useAdvisor } from './advisorModel';
 import { RemoteClient } from '../remote';
 import { tileIndex } from '../hex';
-import type { Event, PlayerView, UnitView } from '../types';
+import type { Order, Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan, fightsOver } from '../map/combatFx';
 import { useCombatFx } from '../feel';
 import { stockRow } from '../test/stockFixture';
@@ -265,6 +265,28 @@ it('names Siege once when the reason from the engine already starts with it', as
   expect(lines.join(' ')).not.toContain('Siege: Siege');
 });
 
+it('says what this turn’s other orders keep from an upgrade and from Siege (#4798)', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500 });
+  unit.siege_offer = { price: { total: 50, parts: [['Siege', 50]] }, blocker: null };
+  const tips = (orders: Order[]) => {
+    useGame.setState({ client, views: [view], humans: [0], orders: [orders], errors: [[]], seat: 0 });
+    act(() => root.render(<UnitPanel unit={unit} view={view} />));
+    return [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')].map((button) => {
+      const info = button.closest('.improve-row')!.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+      act(() => info.click());
+      const text = [...document.querySelectorAll<HTMLElement>('.tip-bubble')].filter((b) => !b.hidden).map((b) => b.textContent).join(' ').replace(/\u00a0/g, ' ');
+      act(() => info.click());
+      return text;
+    });
+  };
+  const kept = tips([{ type: 'GiveGold', to: 1, amount: 400 }, { type: 'MarketSell', kind: 'Iron', amount: 12 }]);
+  expect(kept).toHaveLength(2);
+  expect(kept[0]).toContain('Treasury: 100 Gold → 40 Gold.Your other orders this turn keep 400 Gold.');
+  expect(kept[1]).toContain('Treasury: 100 Gold → 50 Gold.Your other orders this turn keep 400 Gold.');
+  for (const text of kept) expect(text).toContain('Iron: 18 → 8.Your other orders this turn keep 12 Iron.');
+  for (const text of tips([])) expect(text).not.toContain('Your other orders');
+});
+
 it('shares one Iron reason between Upgrade and Siege and links both disabled controls to it', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, iron: 4 });
   unit.siege_offer = { price: { total: 160, parts: [] }, blocker: `Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}` };
@@ -300,8 +322,8 @@ it('computes promotion-aware upgrade gains and preserves a lost bow in the visib
   const { unit } = await spearman({ tech: true, owned: true, gold: 500 });
   unit.strength = 20; unit.level = 2; unit.ranged = 0;
   expect(upgradeGain(unit, 'Sparta', 'Phalangite')).toBe('+4 Strength');
-  unit.kind = 'Cataphract'; unit.ranged = 20;
-  expect(upgradeGain(unit, 'Mongols', 'Knight')).toContain('Loses its bow');
+  unit.kind = 'Knight'; unit.ranged = 20;
+  expect(upgradeGain(unit, 'Mongols', 'Cuirassier')).toContain('Loses its bow');
 });
 
 it('prices an upgrade one line per step, each with its own faction part', () => {
@@ -950,7 +972,7 @@ it('keeps the health and battles from before until the unit\'s own fights are ov
 
 it.each([
   ['India', 'Knight', 'War Elephant'],
-  ['Mongols', 'Cataphract', 'Keshig'],
+  ['Mongols', 'Knight', 'Keshig'],
   ['Sparta', 'Spearman', 'Spartan Hoplite'],
   ['Egypt', 'Archer', 'Chariot Archer'],
 ] as const)("a unit of an empire you haven't met never shows it is %s's (#4677)", async (faction, kind, special) => {

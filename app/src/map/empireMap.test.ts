@@ -1,0 +1,102 @@
+// @vitest-environment happy-dom
+// The units' groups and the empires' names on the Empire map (empireMap.ts).
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { hexToPixel } from '../hex';
+import { addCity, addUnit, arenaView } from '../test/arenaView';
+import type { PlayerView, UnitView } from '../types';
+import { drawEmpire } from './empireMap';
+import { HEX_SIZE } from './grid';
+import type { RenderInput } from './render';
+import { tableStandIn } from './tableStandIn';
+import { Board, type Point } from './view';
+
+let badges: { id: number; x: number; y: number }[], counts: number[], written: string[];
+vi.mock('./tableMarks', async (original) => ({ ...await original<object>(), drawPieceBadge: (_: unknown, u: UnitView, p: Point) => { badges.push({ id: u.id, x: p.x, y: p.y }); } }));
+vi.mock('./unitGroups', async (original) => ({ ...await original<object>(), drawCount: (_: unknown, count: number) => { counts.push(count); } }));
+
+const FAR = 0.3, mid = { q: 10, r: 10 };
+const paper = () => {
+  const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, measureText: (s: string) => ({ width: s.length * 6 }), fillText: (s: string) => { written.push(s); } };
+  return new Proxy(own, { get: (o, k) => k in o ? o[k] : () => {}, set: (o, k, v) => { o[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
+};
+beforeEach(() => {
+  vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} });
+  vi.stubGlobal('OffscreenCanvas', undefined);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => paper() as never);
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+/** What the map at rest shows: each badge, and each number beside one. */
+function shown(view: PlayerView, more: Partial<RenderInput> = {}, middle = mid) {
+  badges = []; counts = []; written = [];
+  const { x, y } = hexToPixel(middle, HEX_SIZE);
+  drawEmpire(paper(), { view, cam: { x, y, zoom: FAR, table: { lean: 90, turn: 0, empire: 1, board: new Board(tableStandIn(view.width, view.height)) } }, width: 800, height: 600, dpr: 1, time: 0,
+    selectedUnit: null, selectedCity: null, hover: null, path: null, unitPos: new Map(), pendingMarks: new Map(), ...more } as unknown as RenderInput, 1, FAR, []);
+  return { at: new Map(badges.map((b) => [b.id, { x: b.x, y: b.y }])), ids: badges.map((b) => b.id).sort((a, b) => a - b), counts };
+}
+/** Three units close together. The first drawn leads. */
+const three = async () => {
+  const view = await arenaView('Rome');
+  const units = [{ q: 9, r: 10 }, { q: 10, r: 10 }, { q: 10, r: 9 }].map((pos) => addUnit(view, 0, 'Archer', pos)), lead = shown(view).ids[0]!;
+  expect(shown(view)).toMatchObject({ ids: [lead], counts: [3] });
+  return { view, units, lead };
+};
+
+it('selecting the unit that leads a group takes only that one out of it', async () => {
+  const { view, lead } = await three(), after = shown(view, { selectedUnit: lead });
+  expect(after.ids).toHaveLength(2);
+  expect(after.ids).toContain(lead);
+  expect(after.counts).toEqual([2]);
+});
+
+it('a unit on the move leaves its group and its number, whether it led or not', async () => {
+  const { view, units } = await three();
+  for (const u of units) {
+    const p = hexToPixel({ q: 14, r: 10 }, HEX_SIZE), { ids, counts: number } = shown(view, { unitPos: new Map([[u.id, p]]) });
+    expect(ids).toContain(u.id);
+    expect(ids).toHaveLength(2);
+    expect(number).toEqual([2]);
+  }
+});
+
+it('a unit not yet in sight is not counted', async () => {
+  const { view, units } = await three(), hidden = units[2]!;
+  expect(shown(view, { edgeUnits: new Map([[hidden.id, { unit: hidden, veil: 1, lit: false }]]) as never })).toMatchObject({ counts: [2] });
+});
+
+it('a selected garrison stays beside its city', async () => {
+  const view = await arenaView('Rome');
+  addCity(view, 0, 'Roma', mid);
+  const guard = addUnit(view, 0, 'Archer', mid), at = shown(view).at.get(guard.id)!;
+  expect(Math.hypot(at.x - 400, at.y - 300)).toBeGreaterThan(5);
+  expect(shown(view, { selectedUnit: guard.id }).at.get(guard.id)).toEqual(at);
+});
+
+it('two rival empires of one people have names that tell them apart', async () => {
+  const view = await arenaView('Rome'), rival = (id: number, name: string) => Object.assign(view.players.find((p) => p.id === id)!, { faction: 'Switzerland', name, team: id });
+  rival(1, 'AI 2'); rival(2, 'AI 3');
+  view.diplomacy = { ...view.diplomacy, met: [1, 2] } as never;
+  view.tiles.forEach((t, i) => { const q = i % view.width; t.owner = q < view.width / 2 ? 1 : 2; });
+  shown(view, { width: 4000, height: 3000 }, { q: view.width / 2, r: view.height / 2 });
+  const all = written.join(' ');
+  expect(all).toContain('AI 2');
+  expect(all).toContain('AI 3');
+});
+
+it('puts the seat of such an empire under its name where the land is too narrow for one line', async () => {
+  const view = await arenaView('Rome');
+  for (const [id, name] of [[1, 'AI 2'], [2, 'AI 3']] as const) Object.assign(view.players.find((p) => p.id === id)!, { faction: 'Switzerland', name, team: id });
+  view.tiles.forEach((t, i) => { const q = i % view.width, r = Math.floor(i / view.width); t.owner = q > 6 && q < 14 && r > 6 && r < 13 ? 1 : null; });
+  shown(view);
+  expect([...new Set(written)]).toEqual(['SWITZERLAND', 'AI 2']);
+});
+
+it('writes YOU on the land of someone who plays, and the empire\'s name for someone who only watches', async () => {
+  const view = await arenaView('Rome');
+  view.tiles.forEach((t) => { t.owner = 0; });
+  const names = (watching: boolean) => { shown(view, { width: 4000, height: 3000, watching }); return [...new Set(written)]; };
+  expect(names(false)).toEqual(['YOU']);
+  // The same view: a player who is out watches on.
+  expect(names(true)).toEqual(['ROME']);
+  expect(names(false)).toEqual(['YOU']);
+});

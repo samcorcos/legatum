@@ -171,7 +171,9 @@ p {
 /* The units that hold up a War, each with a way to it (ui/UnitsInside.tsx). */
 .units-inside { font: 500 13px/1.35 var(--sans); }
 .units-inside p, .units-inside ul { margin: 0; padding: 0; list-style: none; }
-.units-inside ul { max-height: 132px; overflow-y: auto; }
+.units-inside ul { max-height: min(220px, 34vh); overflow-y: auto; }
+/* In a card's foot the list takes its height from what the card says above it. */
+.nt-foot .units-inside ul { max-height: clamp(75px, 100vh - 525px, 220px); }
 .units-inside li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 30px; }
 .units-inside li span { text-align: left; }
 .units-inside .link { flex: none; }
@@ -2527,6 +2529,15 @@ dialog.settings-modal {
 .bd-total > span:last-child {
   font: 600 15px/32px var(--num-font);
 }
+/* The building card fits a 1000x600 window with its longest list (#5015). */
+* + .yields-after { margin-top: 8px; }
+.yields-after > .bd-title { padding-bottom: 4px; margin-bottom: 2px; }
+.bd-part {
+  min-height: 20px;
+  padding-left: 20px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
 .bd-note {
   margin-top: 4px;
   font: italic 400 14px/18px var(--display);
@@ -2970,6 +2981,10 @@ dialog.settings-modal {
   max-width: 260px;
   padding: 12px 16px;
   font-size: 13px;
+}
+/* A natural wonder's card is the longest: in a short window it is wider, so it fits beside the selected unit's panel (370 is the least that holds every kind, #4879). */
+@media (min-width: 980px) and (max-height: 700px) {
+  .tilecard:where(:has(> .tilecard-wonder-lead)) { max-width: 380px; }
 }
 .tilecard-head {
   display: flex;

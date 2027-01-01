@@ -110,8 +110,15 @@ const surface = (page: Page) => page.locator('canvas[data-map-surface="3d"]');
 const requestMode = (page: Page, mode: '2d' | '3d') =>
   page.evaluate((detail) => window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail })), mode);
 
+/** Why each page's 3D map closed by itself, for the log of a test that waited for it. */
+const closed = new WeakMap<Page, string[]>();
+
 async function mode(page: Page, expected: '2d' | '3d') {
-  await expect(map(page)).toHaveAttribute('data-map-mode', expected, { timeout: 45_000 });
+  try { await expect(map(page)).toHaveAttribute('data-map-mode', expected, { timeout: 45_000 }); }
+  catch (error) {
+    if (expected === '3d') console.log(closed.get(page)?.join('\n') || '3D did not open, and the map logged no reason.');
+    throw error;
+  }
   if (expected === '3d') await expect(surface(page)).toBeVisible();
   else await expect(surface(page)).toBeHidden();
 }
@@ -119,9 +126,11 @@ async function mode(page: Page, expected: '2d' | '3d') {
 /** The player has chosen 2D, unless the test saves something else or passes `chosen` false. */
 async function watch(page: Page, baseURL: string, chosen = true) {
   if (chosen) await page.addInitScript(flatMap);
-  const requests: string[] = [], errors: string[] = [];
+  const requests: string[] = [], errors: string[] = [], reasons: string[] = [];
+  closed.set(page, reasons);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', m => {
+    if (m.text().startsWith('3D map: back to 2D.')) reasons.push(m.text());
     if (/GPUValidationError|Error while parsing WGSL|No available adapters|uncaptured WebGPU error/i.test(m.text())) errors.push(m.text());
   });
   page.on('request', (req) => {
@@ -334,7 +343,7 @@ test.describe('optional Rust map surface', () => {
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
       await picker.getByRole('option', { name: /Germany/ }).click();
       await picker.getByTestId('faction-confirm').click();
-      await setMapSeed(page, '424259');
+      await setMapSeed(page, '424260');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
       // finish a mission in time and win on VP.
       await page.evaluate(() => {
@@ -746,7 +755,7 @@ test.describe('optional Rust map surface', () => {
         throw new Error('No submitted frame');
       };
       const equal = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.every((v, i) => v === b[i]);
-      const upload = (tile: unknown) => renderer.update(JSON.stringify({ format: 6, seat: 0, size: [1, 1], tiles: [tile] }));
+      const upload = (tile: unknown) => renderer.update(JSON.stringify({ format: 7, seat: 0, size: [1, 1], tiles: [tile] }));
       try {
         upload(null);
         const blank = await draw();
@@ -756,11 +765,11 @@ test.describe('optional Rust map surface', () => {
         const hidden = await draw();
         upload(null);
         const forgotten = equal(blank, await draw());
-        renderer.update(JSON.stringify({ format: 6, seat: 0, size: [128, 128], tiles: Array(128 * 128).fill(null) }));
+        renderer.update(JSON.stringify({ format: 7, seat: 0, size: [128, 128], tiles: Array(128 * 128).fill(null) }));
         if (!equal(blank, await draw())) throw Error('Expected legal maximum map to be unexplored');
         // Exact tile counts distinguish the axis limit from a length mismatch.
-        const long = [[129, 1], [1, 129]].map(size => JSON.stringify({ format: 6, seat: 0, size, tiles: Array(129).fill(null) }));
-        const bad = ['{', '{"format":6,"seat":0,"size":[1,1],"tiles":[["Grassland",true,64]]}', '{"format":6,"seat":0,"size":[1,1],"tiles":[null],"units":[]}', ...long];
+        const long = [[129, 1], [1, 129]].map(size => JSON.stringify({ format: 7, seat: 0, size, tiles: Array(129).fill(null) }));
+        const bad = ['{', '{"format":7,"seat":0,"size":[1,1],"tiles":[["Grassland",true,64]]}', '{"format":7,"seat":0,"size":[1,1],"tiles":[null],"units":[]}', ...long];
         for (const json of bad) {
           let refused: unknown;
           try { renderer.update(json); }
@@ -808,11 +817,11 @@ test.describe('optional Rust map surface', () => {
               return [t.terrain, t.visible, [0, 5, 4, 3, 2, 1].reduce((all, side, d) => (t.river ?? 0) >> d & 1 ? all | 1 << side : all, 0)];
             });
             // Compare the entire wire value so even extra fields or duplicate keys fail.
-            const expected = { format: 6, seat: v.me, size: [v.width, v.height], tiles, ...(wonders.length ? { wonders } : {}), ...(resources.length ? { resources } : {}) };
+            const expected = { format: 7, seat: v.me, size: [v.width, v.height], tiles, ...(wonders.length ? { wonders } : {}), ...(resources.length ? { resources } : {}) };
             let matches = args.length === 1;
             if (method === 'update_cities') {
               // This paused observer has no replay reservations. Only cities on
-              // explored ground may supply the nine public placement fields.
+              // explored ground may supply the ten public placement fields.
               const sites = [];
               for (const c of v.cities) {
                 const i = c.pos.r * v.width + Math.floor(c.pos.r / 2) + c.pos.q;
@@ -823,7 +832,7 @@ test.describe('optional Rust map surface', () => {
                 const walls = !c.walls ? (c.walls_building ? 5 : 0)
                   : p.faction === 'Switzerland' ? 4 : Math.min(4, Math.max(1, c.walls_level ?? 1));
                 const hurt = 1 - c.hp / c.max_hp, burnt = hurt >= 1 ? 4 : hurt > .5 ? 3 : hurt > .35 ? 2 : hurt > .02 ? 1 : 0;
-                sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, ${JSON.stringify(PENNANTS)}[p.faction]]);
+                sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, ${JSON.stringify(PENNANTS)}[p.faction], Math.min(255, c.population)]);
               }
               sites.sort((a, b) => a[0] - b[0]);
               matches &&= args[0] === JSON.stringify([v.me, sites]);
@@ -1135,9 +1144,9 @@ test.describe('optional Rust map surface', () => {
           if (t.resource && drawn.has(t.resource)) resources.push([i, t.resource]);
           return [t.terrain, t.visible, [0, 5, 4, 3, 2, 1].reduce((all, side, d) => ((t.river ?? 0) >> d & 1 ? all | 1 << side : all), 0)];
         });
-        const packet = { format: 6, seat: v.me, size: [v.width, v.height], tiles, ...(wonders.length ? { wonders } : {}), ...(resources.length ? { resources } : {}) };
+        const packet = { format: 7, seat: v.me, size: [v.width, v.height], tiles, ...(wonders.length ? { wonders } : {}), ...(resources.length ? { resources } : {}) };
         // No replay holds in this stationary opening. Use the same public fields as the perspective probe.
-        const sites: [number, number, number, number, string, number, number, number, number[]][] = [];
+        const sites: [number, number, number, number, string, number, number, number, number[], number][] = [];
         for (const c of v.cities) {
           const i = c.pos.r * v.width + Math.floor(c.pos.r / 2) + c.pos.q;
           const t = v.tiles[i];
@@ -1147,7 +1156,7 @@ test.describe('optional Rust map surface', () => {
           const walls = !c.walls ? (c.walls_building ? 5 : 0)
             : p.faction === 'Switzerland' ? 4 : Math.min(4, Math.max(1, c.walls_level ?? 1));
           const hurt = 1 - c.hp / c.max_hp, burnt = hurt >= 1 ? 4 : hurt > .5 ? 3 : hurt > .35 ? 2 : hurt > .02 ? 1 : 0;
-          sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, pennants[p.faction]!]);
+          sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, pennants[p.faction]!, Math.min(255, c.population)]);
         }
         sites.sort((a, b) => a[0] - b[0]);
         if (!sites.length) throw Error('Expected visible capital');

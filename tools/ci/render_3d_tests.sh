@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-#   tools/ci/render_3d_tests.sh [all | build | 1 | 2 | 3 | 4 | nightly]
+#   tools/ci/render_3d_tests.sh [all | build | 1 to 9 | nightly]
 #
 # The 3D map's own Rust tests: crates/render with its `landscape` feature, which no group in rust_test_groups.py turns
-# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which shares them out over four runners (1 to 4).
+# on. Run by local-ci.sh (all) and by ci.yml's `render-3d`, which shares them out over nine runners (1 to 9).
 # `build` also checks that every test runs in exactly one part.
 #
 # The drawing tests need a graphics chip; on Linux a software one does (apt-get install mesa-vulkan-drivers). Without
@@ -26,36 +26,51 @@ nightly=(
   small_growth_goes_into_the_fog_with_its_ground
 )
 
-# The four parts that ci.yml's `render-3d` runs. Each test goes to the part with the least work so far, longest first,
-# so new tests spread over all four. A test that is not listed here counts as `usual` seconds. The numbers are seconds
-# for one test alone (RUST_TEST_THREADS=1). A name that no longer exists does nothing.
-parts=(1 2 3 4)
-usual=3
+# The nine parts that ci.yml's `render-3d` runs. Each test goes to the part with the least work so far, longest first,
+# so new tests spread over all nine. A test that is not listed here counts as `usual` seconds. The numbers are each
+# test's share of a hosted runner's time in seconds, so a part takes about their sum (how to measure them from CI logs:
+# docs/learnings/2027-01/01-render-3d-test-lengths-from-logs.md). A name that no longer exists does nothing.
+parts=(1 2 3 4 5 6 7 8 9)
+usual=2
 slowest="
-325 a_game_that_grew_looks_like_the_same_game_opened_afresh
-132 a_work_is_worked_only_in_sight
-123 land_just_found_comes_softly_out_of_the_fog
-112 close_units::nothing_strange_shows_while_a_unit_grows
-106 the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him
-78 a_lone_hill_reads_as_a_hill_from_every_side
-74 skyline::towers_never_hide_a_piece
-74 unseen_land_changes_no_pixel
-65 new_land_repaints_as_far_as_the_woods_beside_it_colour
-64 no_hedge_stands_on_the_sand_of_a_beach
-61 close_units::a_finer_copy_starts_as_the_lighter_one_however_it_moves
-60 a_gust_leaves_a_farms_river_and_beach_alone
-59 close_units::no_frame_of_a_slow_zoom_changes_much_more_than_those_round_it
-53 close_units::he_stands_on_the_land_in_his_ring_as_he_grows
-50 a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it
-47 two_of_a_kind_never_march_in_step
-42 caravans_go_only_where_the_seat_sees_the_road
-40 water_moves_at_the_wonders_somebody_built
-38 a_unit_stands_in_a_ring_of_its_owners_colour
-36 an_aircraft_and_the_fallen_fade_over_the_land
-35 unseen_dry_land_changes_no_pixel
-34 settling::a_work_that_something_else_hides_has_no_dust_once_it_is_bare
+388 caravans_go_only_where_the_seat_sees_the_road
+357 new_houses_from_close_by_are_there_when_the_dust_clears
+332 a_game_that_grew_looks_like_the_same_game_opened_afresh
+169 a_work_is_worked_only_in_sight
+133 close_units::nothing_strange_shows_while_a_unit_grows
+127 land_just_found_comes_softly_out_of_the_fog
+113 the_shadow_of_the_fallen_neither_jumps_nor_shows_through_him
+89 a_finer_pack_that_comes_late_is_drawn_to_the_end
+87 a_lone_hill_reads_as_a_hill_from_every_side
+87 unseen_land_changes_no_pixel
+80 skyline::towers_never_hide_a_piece
+71 no_hedge_stands_on_the_sand_of_a_beach
+70 a_gust_leaves_a_farms_river_and_beach_alone
+70 close_units::a_finer_copy_starts_as_the_lighter_one_however_it_moves
+69 new_land_repaints_as_far_as_the_woods_beside_it_colour
+65 close_units::no_frame_of_a_slow_zoom_changes_much_more_than_those_round_it
+62 close_units::he_stands_on_the_land_in_his_ring_as_he_grows
+60 close_units::the_quality_may_change_from_close_by
+57 two_of_a_kind_never_march_in_step
+53 water_moves_at_the_wonders_somebody_built
+51 a_lone_remembered_hex_is_washed_and_its_neighbours_are_painted_with_it
+46 a_town_never_changes_all_at_once
+42 a_unit_stands_in_a_ring_of_its_owners_colour
+40 settling::a_work_that_something_else_hides_has_no_dust_once_it_is_bare
+37 an_aircraft_and_the_fallen_fade_over_the_land
+36 unseen_dry_land_changes_no_pixel
+34 the_middle_of_a_known_hex_is_clear_of_fog
+31 a_wood_shows_the_marks_on_its_ground
 31 farms_join_over_a_shared_edge
-30 a_wood_shows_the_marks_on_its_ground
+29 close_units::a_unit_and_a_town_grow_in_one_view
+27 a_raided_work_burns_where_it_stands_and_the_land_shows_through
+27 siege_gear_fades_with_whoever_goes_aboard
+26 a_near_town_goes_out_of_sight_as_its_land_does
+25 settling::nothing_settles_on_a_stopped_clock_or_on_remembered_land
+23 settling::what_comes_with_a_pack_that_is_still_loading_has_its_dust_once_it_is_here
+22 close_units::a_finer_copy_that_comes_late_grows_from_the_lighter_one
+22 settling::a_pennant_comes_with_its_roof
+20 close_units::a_unit_asks_for_its_finer_copy_only_from_close_by
 "
 
 cargo_test=(cargo test --profile ci-test -p legatum-render --features landscape --lib --test board --no-fail-fast)
@@ -69,7 +84,7 @@ choose() {
   case "$1" in
     nightly) filter+=("${nightly[@]}") ;;
     all) for name in "${nightly[@]}"; do filter+=(--skip "$name"); done ;;
-    [1-4])
+    [1-9])
       every="$(listed)" || exit
       names="$(awk -v usual="$usual" '
         FILENAME == ARGV[1] { if (NF) seconds[$2] = $1; next }
@@ -109,7 +124,7 @@ if [ "$part" = build ]; then
     echo "FAILED: a nightly name matches no test, or two" >&2
     exit 1
   fi
-  if ! grep -qxF "        part: [1, 2, 3, 4]" .github/workflows/ci.yml; then
+  if ! grep -qxF "        part: [1, 2, 3, 4, 5, 6, 7, 8, 9]" .github/workflows/ci.yml; then
     echo "FAILED: render-3d in ci.yml does not run parts ${parts[*]}" >&2
     exit 1
   fi

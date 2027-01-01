@@ -11,14 +11,15 @@ Step 3 of #4798. It carries out [zoom out to run the empire](../2026-12/31-zoom-
 
 **Also agreed on 2027-01-01, one look for the far map and the plain 2D map** (`app/src/map/mapLook.json`):
 
-- A city shows its population, with a ring for its Walls.
+- A city is a disc in its owner's colour, with a ring for its Walls. Its population is on its disc. The 2D map shows it on the city's sign close in, and on its disc far out.
 - Your own land has a thicker border than the others.
 - Units of one empire that stand close together when zoomed far out share one symbol with their number.
 
 **Chosen by the agent, open to his correction:**
 
-- **A city out of sight shows a city symbol, not a number.** Nowhere else does the game give the population of a city you can't see.
+- **A city out of sight shows a city symbol, not a number.** On the 2D map that is a city symbol close in, and its people's emblem far out. Nowhere else does the game give the population of a city you can't see.
 - **Soldiers are counted apart from Settlers and other civilians, and a garrison apart from the units round its city.** Your selected unit, units on the move or in a fight, and units you could attack always stand by themselves.
+- **Nothing covers a city's population.** Far out on the 2D map, the mark of a city under attack stands on the red ring round the disc, clear of the number and the name.
 - **Turning the map or changing the size of the window never starts the change**, though the land then fits at another zoom. The change begins from where the player is.
 - **Pressing the other button during the change** slows the map down and turns it back, without a stop.
 - **The bar and legend of a lens that is on stay on the Empire map**, because its colours do. The small map, where that bar usually sits, is hidden there. With the Default lens there is no bar.

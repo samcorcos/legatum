@@ -18,15 +18,42 @@ const input = (more: Partial<RenderInput> = {}, cam = {}): RenderInput => ({
 const host = { install_page: vi.fn() };
 let page: TablePage;
 
+afterEach(() => { vi.unstubAllGlobals(); });
+
 beforeEach(() => {
   vi.restoreAllMocks(); host.install_page.mockReset();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
   vi.spyOn(render, 'drawTablePage').mockImplementation(() => {});
-  page = new TablePage();
+  page = new TablePage(document.createElement('canvas'));
   page.update(input(), host);
 });
 
 describe('the page of flat marks', () => {
+  it('requests frequent reads only on the current map’s Intel device on Linux', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)' });
+    const map = document.createElement('canvas');
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
+    for (const vendor of ['intel', 'apple', '', 'amd', undefined]) {
+      // A replacement map can have a different device, or no adapter information.
+      getContext.mockClear().mockReturnValueOnce({ getConfiguration: () => ({ device: { adapterInfo: { vendor } } }) } as never);
+      const next = new TablePage(map);
+      next.update(input(), host);
+      expect(getContext.mock.calls).toEqual([
+        ['webgpu'], vendor === 'intel' ? ['2d', { willReadFrequently: true }] : ['2d'],
+      ]);
+      next.dispose();
+    }
+  });
+  it.each(['Windows NT 10.0; Win64; x64', 'Macintosh; Intel Mac OS X 10_15_7'])('keeps the default canvas on Intel on %s', (platform) => {
+    vi.stubGlobal('navigator', { userAgent: `Mozilla/5.0 (${platform})` });
+    const map = document.createElement('canvas');
+    vi.spyOn(map, 'getContext').mockReturnValue({ getConfiguration: () => ({ device: { adapterInfo: { vendor: 'intel' } } }) } as never);
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext).mockClear();
+    const next = new TablePage(map);
+    next.update(input(), host);
+    expect(getContext.mock.calls).toEqual([['2d']]);
+    next.dispose();
+  });
   it('gives its canvas back when 3D is left', () => {
     const canvas = host.install_page.mock.lastCall![0] as HTMLCanvasElement;
     expect(canvas.width * canvas.height).toBeGreaterThan(0);
@@ -68,7 +95,7 @@ describe('pages painted ahead for the way to the Empire map', () => {
   const NEAR = 0, WHOLE = 1;
   beforeEach(() => { vi.useFakeTimers(); vi.spyOn(empire, 'empireZoomOn').mockReturnValue(true); for (const f of Object.values(parts)) f.mockReset(); });
   afterEach(() => { page.dispose(); vi.useRealTimers(); });
-  const rest = () => { const redraw = vi.fn(); page = new TablePage(redraw); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts); vi.advanceTimersByTime(5000); return redraw; };
+  const rest = () => { const redraw = vi.fn(); page = new TablePage(document.createElement('canvas'), redraw); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts); vi.advanceTimersByTime(5000); return redraw; };
   const at = (zoom: number, share = 0) => input({}, { zoom, table: { lean: 50, turn: 0, board, ...share && { empire: share } } });
 
   it('paints the page of the whole map in parts while nothing moves, and none during the change', () => {
@@ -83,10 +110,35 @@ describe('pages painted ahead for the way to the Empire map', () => {
     expect(parts.show_page.mock.lastCall![0]).toBe(NEAR);
   });
   it('shows a changed mark at once, and lets go of a page begun before it', () => {
-    page = new TablePage(); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts);
+    page = new TablePage(document.createElement('canvas')); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts);
     expect(parts.begin_page).toHaveBeenCalledTimes(1);
     expect(page.update(input({ selectedUnit: 5 }), parts)).toBe(true);
     vi.advanceTimersByTime(300);
     expect(parts.finish_page).not.toHaveBeenCalled();
+  });
+  it('keeps the page for the change in the background: the one for the view stays up and no frame is asked for', () => {
+    const redraw = rest();
+    expect(parts.finish_page.mock.lastCall).toEqual([WHOLE, ...parts.finish_page.mock.lastCall!.slice(1, 5), false]);
+    redraw.mockClear(); parts.show_page.mockClear();
+    vi.advanceTimersByTime(5000);
+    expect(redraw).not.toHaveBeenCalled();
+    page.update(input(), parts);
+    expect(parts.show_page).not.toHaveBeenCalled();
+  });
+  it('hands on an error from a part painted between frames, once', () => {
+    const failed = vi.fn(), why = new Error('No page');
+    parts.page_part.mockImplementation(() => { throw why; });
+    page = new TablePage(document.createElement('canvas'), () => {}, failed); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts);
+    expect(() => vi.advanceTimersByTime(5000)).not.toThrow();
+    expect(failed.mock.calls).toEqual([[why]]);
+  });
+  it('paints every page anew once the board has let go of them', () => {
+    rest();
+    parts.install_page.mockClear(); parts.show_page.mockClear();
+    page.forget();
+    vi.advanceTimersByTime(5000);
+    page.update(input(), parts);
+    expect(parts.install_page).toHaveBeenCalledTimes(1);
+    expect(parts.show_page).not.toHaveBeenCalled();
   });
 });

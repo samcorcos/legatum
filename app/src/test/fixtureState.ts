@@ -157,6 +157,8 @@ export interface MPlayer {
   citiesNamed: number;
   /** What it has saved up of each strategic resource and good (core `Player::stock`). */
   stock?: Partial<Record<SupplyKind, number>>;
+  /** What a standing market rule sells down to (core `Player::sell_above`). */
+  sell_above?: Partial<Record<SupplyKind, number>>;
 }
 
 export interface MState {

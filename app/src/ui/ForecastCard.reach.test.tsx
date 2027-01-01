@@ -58,6 +58,15 @@ describe('a melee attack that lands on a later turn', () => {
     expect(container.querySelector('.forecast')!.getAttribute('data-verdict')).toBe('later');
   });
 
+  it('a pursuit ends this turn even if the target is too far away', async () => {
+    const { v, horse, f, target } = await scene();
+    v.cities = [];
+    for (const Card of [ForecastCard, ForecastSummary]) {
+      render(<Card forecast={f} ranged={false} view={v} unit={horse} target={target} reachTurns={2} />);
+      expect(container.querySelector('.forecast-outcome')!.textContent).toBe("Your Horseman can't reach the enemy Spearman this turn. It moves closer, then needs a new order.");
+    }
+  });
+
   it('counts the turns when it is further than next turn, on the touch summary too', async () => {
     const { v, horse, f, target } = await scene();
     render(<ForecastSummary forecast={f} ranged={false} view={v} unit={horse} target={target} reachTurns={3} />);

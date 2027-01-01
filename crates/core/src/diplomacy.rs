@@ -4256,7 +4256,8 @@ pub fn available_resource_for_new_deal(
     (crate::stockpile::for_sale(state, player, resource) - promised(state, player, resource)).max(0)
 }
 
-/// What `player`'s open offers promise of `resource`. Its works leave this alone too.
+/// What `player`'s open offers promise of `resource`: never promised twice, nor sold. An offer holds
+/// nothing back from builds or works, so it can fail when it is accepted.
 pub(crate) fn promised(state: &GameState, player: PlayerId, resource: SupplyKind) -> i32 {
     state.diplomacy.as_ref().map_or(0, |d| {
         d.proposals

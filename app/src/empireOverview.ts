@@ -104,12 +104,12 @@ const peaceBrings = (view: PlayerView, p: { settlement?: Settlement | null }, ki
 export interface MaterialRow { kind: SupplyKind; now: number; income: number; trades: number; later: number; next: number }
 export function materialRow(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): MaterialRow {
   const certain = sure(orders, errors), hand = handOrder(certain, kind), market = view.market?.find((m) => m.kind === kind);
-  const stock = pendingSpend(view, orders, errors).stock.find((s) => s.kind === kind)!;
+  const stock = pendingSpend(view, orders, errors).forecast().find((s) => s.kind === kind)!;
   const answers = certain.filter((o) => o.type === 'RespondToProposal');
   const signedIn = signed(view, answers).reduce((n, p) => n + resourcesForViewer(view, p).reduce((sum, t) => sum + (t.resource === kind ? Math.max(0, t.amount) : 0), 0) + peaceBrings(view, p, kind), 0);
-  const trades = (hand ? hand.type === 'MarketBuy' ? hand.amount : -hand.amount : 0) - (market ? ruleSale(view, orders, errors, market)?.sold ?? 0 : 0)
-    + signedIn - promisedResources(view, answers, kind);
+  const traded = (hand ? hand.type === 'MarketBuy' ? hand.amount : -hand.amount : 0) - (market ? ruleSale(view, orders, errors, market)?.sold ?? 0 : 0);
+  const deals = signedIn - promisedResources(view, answers, kind);
   const now = freeStock(stock), income = stock.income.total;
-  // `coming` also knows what a Peace takes from stock.
-  return { kind, now, income, trades, later: trades + promisedResources(view, certain, kind), next: Math.max(0, now + (stock.coming[0] ?? income) + trades) };
+  // `coming` already counts the market, what a signed Peace takes and what the next builds cost, but no deal that is accepted only now.
+  return { kind, now, income, trades: traded + deals, later: traded + deals + promisedResources(view, certain, kind), next: Math.max(0, now + (stock.coming[0] ?? income + traded) + deals) };
 }

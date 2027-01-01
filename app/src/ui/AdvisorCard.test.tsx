@@ -225,6 +225,33 @@ it('counts routine steps the player does, once per turn', () => {
   expect(useAdvisor.getState().practice.endTurn).toBe(1);
 });
 
+it('Not now dismisses the End turn card and ring for this turn without practising', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  useGame.setState({ orders: [[
+    { type: 'SetProduction', city: city.id, item: city.detail!.options[0].item },
+    { type: 'SetResearch', tech: view.research.available[0].tech },
+    ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id })),
+  ]] });
+  useAdvisor.setState({ seen: ['welcome', 'report'], practice: {}, turnPractised: EMPTY_TURN_SCOPE });
+  render(<button data-advisor-target="turn-end">End turn</button>);
+  const button = screen.getByText('End turn');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(700, 500, 200, 50));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  render(<Advisor />);
+  expect(screen.getByTestId('advisor').dataset.advisorId).toBe('endTurn');
+  expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+  const orders = structuredClone(useGame.getState().orders);
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  expect(screen.queryByTestId('advisor-ring')).toBeNull();
+  expect(useGame.getState().orders).toEqual(orders);
+  expect(useGame.getState().views![0].turn).toBe(view.turn);
+  expect(useAdvisor.getState().practice.endTurn).toBeUndefined();
+  act(() => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] }));
+  expect(screen.getByTestId('advisor').dataset.advisorId).toBe('endTurn');
+  expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+});
+
 it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
   act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));
@@ -874,6 +901,46 @@ it('never stands on the minimap and its map buttons, though the card then hides 
       expect(cardCovers([minimap, layout['city-panel'], layout['turn-action-dock'], layout['ms-side']], card.getBoundingClientRect())).toBe(false);
       act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
     }
+  } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
+});
+
+it('keeps his bubble clear of the ring at the widest point of its pulse (#4937)', () => {
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  // Measured on turn 1 at 1000x600: the ring round Granary's row pulses from 327 to 345, past the panel's edge at 336.
+  const panel = new DOMRect(16, 72, 320, 512), row = new DOMRect(31, 504.7, 290, 64), pulse = new DOMRect(6.9, 494.1, 338.2, 85.2);
+  const layout: Record<string, DOMRect> = {
+    'leader-ribbon': new DOMRect(798, 62, 186, 64), 'hud-bottom-right': new DOMRect(736, 501, 248, 89),
+    'turn-action-dock': new DOMRect(736, 501, 248, 89), 'city-panel': panel,
+  };
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const part = (el: Element, name: string) => el.classList.contains(name);
+  HTMLElement.prototype.getAnimations = () => [];
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'slim') ? 332 : part(this, 'beside') ? 386 : 320; });
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(function (this: HTMLElement) { return part(this, 'beside') ? 167 : 233; });
+  const capital = view.cities.find((c) => c.owner === view.me)!;
+  setMapProjector(({ q, r }) => q === capital.pos.q && r === capital.pos.r ? { x: 500, y: 300, radius: 32 } : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    const name = Object.keys(layout).find((k) => this.classList.contains(k));
+    if (name) return layout[name];
+    if (this.matches('.production-choice button.prod')) return row;
+    if (!this.matches('.advisor-card')) return new DOMRect();
+    const width = this.offsetWidth;
+    return new DOMRect((parseFloat(this.style.left) || 500) - width / 2, parseFloat(this.style.top) || 76, width, this.offsetHeight);
+  });
+  try {
+    act(() => useAdvisor.setState({ seen: ['welcome'] }));
+    act(() => useGame.setState({ selection: { kind: 'city', id: capital.id } }));
+    render(<div className="game">
+      <div className="leader-ribbon" /><div className="left-dock"><CityPanel city={capital} view={view} /></div>
+      <div className="hud-bottom-right"><div className="turn-action-dock" /></div>
+      <Advisor />
+    </div>);
+    const card = screen.getByTestId('advisor');
+    for (let i = 0; i < 5; i++) act(() => frames.splice(0).forEach((cb) => cb(performance.now())));
+    expect(card.classList.contains('beside')).toBe(true);
+    expect(cardCovers([pulse, panel], card.getBoundingClientRect())).toBe(false);
   } finally { setMapProjector(null); delete (HTMLElement.prototype as Partial<HTMLElement>).getAnimations; }
 });
 

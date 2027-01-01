@@ -1,22 +1,23 @@
 import { isOccupied } from '../limitedWars';
 import type { GameClient } from '../client';
-import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
+import { BUILDING_STATS, buildingFamily, greatWorkRequirement, isNoGoldPlayer, industryProduct, isWallsWork, itemKey, RULES, sameItem, SIEGE_USES_IRON, UNIT_STATS, unitRequires } from '../data';
 import { isAircraft } from '../airText';
 import { hexEq, tileIndex } from '../hex';
 import { isPurchase, orderUnit, pendingTile, queuedAircraftDisbands, UNIT_ACTIONS } from '../orders';
 import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
-import type { Breakdown, BuildingKind, CityView, Cost, Order, OrderError, PlayerView, ProductionItem, ProductionOption, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
+import type { Breakdown, BuildingKind, CityView, Cost, Order, OrderError, PlanCity, PlayerView, ProductionItem, ProductionOption, QueuedBuild, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
 import { itemCosts, upgradeCosts } from '../resources';
-import { SMALL_COST, amountOf, freeStock, materialShortage, shortKind } from '../stockpile';
+import { SMALL_COST, amountOf, freeStock, materialShortage, pendingOutgoingResources, shortKind } from '../stockpile';
 import { isIndustryMode } from '../industry';
 import { promisedGold, promisedResources } from '../deals';
-import { purchaseCost } from '../market';
+import { purchaseCost, stockForecast } from '../market';
 import { thousands } from '../score';
 
 /** The refusal every other row shares once this city has a purchase pending. */
 export const ONE_PURCHASE = 'One purchase per city per turn; cancel the current purchase first.';
 
+const PLANT: ProductionItem = { kind: 'Building', building: 'HaberBoschPlant' };
 const actionUnit = (order: Order) => UNIT_ACTIONS.has(order.type) ? orderUnit(order) : null;
 
 /** How a purchase is priced: "The price is 200% of 54 Production: listed cost 60, −6 (Military Science: land units −10%). Banking takes 10% off." */
@@ -82,7 +83,6 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
   const held = unit.upgrade_held_back;
   const plan: ResolvedUpgradePlan = {
     to: newest, steps, cost, breakdown, needs: upgradeNeeds(unit, view, newest),
-    // Orders only ever spend materials before an upgrade, so the core's own refusal always stands.
     blocker: unit.upgrade_supply_blocker ?? null,
     heldBack: null,
   };
@@ -90,23 +90,30 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
     const need = held.supply_need ?? held.need;
     plan.heldBack = { to: held.to, need, amount: amountOf(upgradeNeeds(unit, view, held.to), need), reason: held.reason };
   }
-  if (plan.blocker) return plan;
-  const short = (to: UnitKind) => materialShortage(stock, upgradeNeeds(unit, view, to));
-  const reason = short(newest);
-  if (!reason) return plan;
-  // Earlier orders took the materials: the core then upgrades as far as what is left allows.
-  const stepCosts = noGold ? steps.map(() => 0) : pricedSteps(breakdown, steps.length);
-  for (let k = steps.length - 1; stepCosts && k >= 1; k--) {
-    const to = steps[k - 1]!;
-    if (short(to)) continue;
-    const need = plan.needs.find((c) => materialShortage(stock, [c]))!;
+  // The order names no target: the engine picks it from all it has at that step, also what later orders are to pay with.
+  const has = stock.map((s) => (s.promised ? { ...s, held: s.held + s.promised, promised: undefined } : s));
+  const needsOf = (to: UnitKind) => upgradeNeeds(unit, view, to), short = (to: UnitKind) => materialShortage(has, needsOf(to));
+  const free = (rows: Stock, kind: SupplyKind) => { const row = rows.find((s) => s.kind === kind); return row ? freeStock(row) : 0; };
+  // The view has already ruled out what it blocks and every newer unit. Only material an earlier order gave back (Siege removed) changes that.
+  const gained = (to: UnitKind) => needsOf(to).some((c) => free(has, c.kind) > free(view.stockpiles ?? [], c.kind));
+  const payable = (to: UnitKind) => !short(to) && ((!plan.blocker && steps.includes(to)) || gained(to));
+  // Every researched step with its price, from the core, also those the stock could not pay for when the turn began.
+  const line = unit.upgrade_full_plan ?? { to: newest, steps, breakdown };
+  const stepCosts = noGold ? line.steps.map(() => 0) : pricedSteps(line.breakdown, line.steps.length);
+  for (let k = line.steps.length; k >= 1; k--) {
+    const to = line.steps[k - 1]!;
+    if (!payable(to)) continue;
+    const needs = needsOf(to), blocker = materialShortage(stock, needs);
+    if (to === newest && !plan.blocker) return { ...plan, blocker };
+    if (!stepCosts) break;
+    const need = needsOf(line.to).find((c) => materialShortage(has, [c]));
     return {
-      ...plan, to, steps: steps.slice(0, k), needs: upgradeNeeds(unit, view, to),
+      to, steps: line.steps.slice(0, k), breakdown: line.breakdown, needs, blocker,
       cost: noGold ? cost : stepCosts.slice(0, k).reduce((sum, v) => sum + v, 0),
-      heldBack: { to: newest, need: need.kind, amount: need.amount, reason },
+      heldBack: k < line.steps.length && need ? { to: line.to, need: need.kind, amount: need.amount, reason: short(line.to)! } : null,
     };
   }
-  return { ...plan, blocker: reason };
+  return { ...plan, blocker: (!plan.blocker || gained(newest) ? short(newest) : null) ?? plan.blocker };
 }
 
 /** The Gold of each step, when the breakdown opens every step with its base part (core `rules::units::step_price`). */
@@ -137,7 +144,7 @@ export function eligibleUpgradeTarget(unit: UnitView, view: PlayerView, gold: nu
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   if (!(noGold ? inOwnCity : inTerritory)) return null;
-  if (noGold) return unit.upgrade_cost === null ? null : plan.to;
+  if (noGold) return inOwnCity && (unit.upgrade_cost !== null || unit.upgrade_supply_blocker) ? plan.to : null;
   return plan.cost !== null && gold >= plan.cost ? plan.to : null;
 }
 
@@ -291,9 +298,10 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     effectiveProducing.set(cityId, nextItem);
     return true;
   };
-  const canStartQueued = (c: CityView, item: ProductionItem, at: number): boolean => {
+  /** Whether a queued build can start, its materials aside (core `stockpile::QueuedStart`). */
+  const queuedStart = (c: CityView, item: ProductionItem): QueuedBuild['start'] => {
     const opt = c.detail?.options.find((o) => sameItem(o.item, item));
-    if (!opt && !boughtBuildingsInCity.has(c.id)) return false;
+    if (!opt && !boughtBuildingsInCity.has(c.id)) return 'Never';
     const rawNoRoom = opt
       ? Boolean(opt.no_room)
       : item.kind === 'Unit' && Boolean(c.detail?.options.some((o) => {
@@ -301,32 +309,34 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
           const air = isAircraft(item.unit);
           return isAircraft(o.item.unit) === air && (air || UNIT_STATS[o.item.unit].military === UNIT_STATS[item.unit].military);
         }));
-    if (rawNoRoom) return false;
+    if (rawNoRoom) return 'Waits';
     if (item.kind === 'Building' || item.kind === 'Wonder') {
       const b = item.building;
       if (b === 'UpgradeWalls') {
-        if (!c.walls && !hasBuilding(c.id, 'Walls')) return false;
+        if (!c.walls && !hasBuilding(c.id, 'Walls')) return 'Never';
       } else {
-        if (hasBuilding(c.id, b)) return false;
+        if (hasBuilding(c.id, b)) return 'Never';
         const pred = BUILDING_STATS[b].predecessor;
-        if (pred && !runningBuildings.get(c.id)?.has(pred)) return false;
-        if (b === 'FertilizerWorks' && !hasBuilding(c.id, 'Mill')) return false;
-        if (b === 'HaberBoschPlant' && !runningFactories.has(c.id)) return false;
+        if (pred && !runningBuildings.get(c.id)?.has(pred)) return 'Never';
+        if (b === 'FertilizerWorks' && !hasBuilding(c.id, 'Mill')) return 'Never';
+        if (b === 'HaberBoschPlant' && !runningFactories.has(c.id)) return 'Never';
         const minPop = b === 'Forge' && industry ? 3 : (BUILDING_STATS[b].minPopulation ?? 0);
-        if (c.population < minPop) return false;
+        if (c.population < minPop) return 'Never';
         const gw = greatWorkRequirement(b);
         if (gw) {
           const [req, count] = gw;
-          if (!hasBuilding(c.id, req)) return false;
-          if ([...runningBuildings.keys()].filter((id) => hasBuilding(id, req)).length < count) return false;
+          if (!hasBuilding(c.id, req)) return 'Never';
+          if ([...runningBuildings.keys()].filter((id) => hasBuilding(id, req)).length < count) return 'Never';
         }
       }
     } else if (item.kind === 'Unit') {
-      if (item.unit === 'Settler' && c.population < 2) return false;
+      if (item.unit === 'Settler' && c.population < 2) return 'Never';
     }
-    if (item.kind === 'Unit' && amountOf(itemCosts(view, item), 'Machines') > 0 && !runningFactories.has(c.id)) return false;
-    return !itemShortage(view, stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), item);
+    if (item.kind === 'Unit' && amountOf(itemCosts(view, item), 'Machines') > 0 && !runningFactories.has(c.id)) return 'Never';
+    return 'Ready';
   };
+  const canStartQueued = (c: CityView, item: ProductionItem, at: number): boolean =>
+    queuedStart(c, item) === 'Ready' && !itemShortage(view, stockAfter((m) => m.phase === 0 || (m.phase === 1 && m.at <= at)), item);
   const again: Cost = { kind: 'Microchips', amount: view.research?.again?.microchips ?? 0 };
   let repeating = !!view.research?.again?.under_way;
   orders.forEach((o, i) => {
@@ -380,6 +390,64 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
 
   const gold = remaining;
   const stock = stockAfter();
+  /** What each city completes at the end of this turn (core `rules::cities::finishing`). */
+  const finishing = (c: CityView): ProductionItem | null => {
+    const item = effectiveProducing.get(c.id);
+    if (!item || item.kind === 'Project' || (c.detail!.walls_blocked && isWallsWork(item))) return null;
+    const turns = sameItem(item, c.detail!.producing ?? null) ? c.detail!.turns_to_complete : c.detail!.options.find((o) => sameItem(o.item, item))?.turns;
+    return turns === 1 ? item : null;
+  };
+  /** The cities that matter to the forecast, as the orders leave them (core `stockpile::plan_cities`). The engine's own answer stands for every city whose builds no order changes. */
+  const planCities = (): PlanCity[] => [...cityById.values()].filter((c) => !c.detail?.resistance && !isOccupied(c)).map((c): PlanCity => {
+    const item = effectiveProducing.get(c.id) ?? null, queue = effectiveQueue.get(c.id) ?? [];
+    const before = c.detail!.production_queue ?? [];
+    const buildings = () => (industry ? [...runningBuildings.get(c.id)!] : []);
+    if (!boughtBuildingsInCity.has(c.id) && sameItem(item, c.detail!.producing ?? null) && queue.length === before.length && queue.every((q, i) => sameItem(q, before[i]!))) {
+      return view.stock_plan?.cities.find((p) => p.id === c.id) ?? { id: c.id, buildings: buildings(), converting: sameItem(item, PLANT) };
+    }
+    const option = (q: ProductionItem) => c.detail!.options.find((o) => sameItem(o.item, q));
+    const blocked = !!item && queue.length > 0 && !!option(item)?.no_room, done = blocked ? null : finishing(c), idle = !item || blocked;
+    if (!done && !idle) return { id: c.id, buildings: buildings(), converting: sameItem(item, PLANT) };
+    const works = (q: ProductionItem) => (industry && q.kind === 'Building' && (q.building === 'HaberBoschPlant' || industryProduct(q.building)) ? q.building : null);
+    /** `work`, with `built` in place. */
+    const withBuilt = <T,>(built: ProductionItem | null, work: () => T): T => {
+      const had = runningBuildings.get(c.id)!, fresh = !boughtBuildingsInCity.has(c.id), factory = runningFactories.has(c.id);
+      runningBuildings.set(c.id, new Set(had));
+      if (built?.kind === 'Building' || built?.kind === 'Wonder') installBuilding(c.id, built.building);
+      if (built?.kind === 'Building' && built.building === 'Factory') runningFactories.add(c.id);
+      const result = work();
+      runningBuildings.set(c.id, had);
+      if (fresh) boughtBuildingsInCity.delete(c.id);
+      if (!factory) runningFactories.delete(c.id);
+      return result;
+    };
+    const queued = (q: ProductionItem): QueuedBuild => ({ costs: itemCosts(view, q), start: queuedStart(c, q), makes: works(q) });
+    return withBuilt(done, () => {
+      const all = [...(blocked ? [item!] : []), ...queue], next = all.map(queued);
+      if (idle) {
+        next.forEach((n, i) => {
+          const q = all[i]!;
+          if (n.start !== 'Ready' || option(q)?.turns !== 1 || (c.detail!.walls_blocked && isWallsWork(q))) return;
+          n.then = withBuilt(q, () => all.filter((_, j) => j > i || (j < i && next[j]!.start !== 'Never')).map(queued));
+        });
+      }
+      return { id: c.id, buildings: buildings(), returns: blocked ? itemCosts(view, item) : [], next };
+    });
+  });
+  /** What the next build in each city's queue costs, where the queue doesn't move up this turn: works leave it alone. */
+  const nextBuilds = (plan: readonly PlanCity[]): Cost[] => [...cityById.values()].filter((c) => !plan.find((p) => p.id === c.id)?.next?.length).flatMap((c) => itemCosts(view, effectiveQueue.get(c.id)?.[0] ?? null));
+  let outlook: StockpileView[] | undefined;
+  /** `stock`, with the income, works and coming turns that these orders lead to. */
+  const forecast = (): StockpileView[] => {
+    if (outlook || !orders.length) return outlook ?? stock;
+    const plan = planCities();
+    return (outlook = stockForecast(view, orders, errors, stock, nextBuilds(plan), plan));
+  };
+  /** Rows of another moment this turn, with the same outlook. */
+  const withOutlook = (rows: StockpileView[]): StockpileView[] => rows.map((s) => {
+    const then = forecast().find((f) => f.kind === s.kind);
+    return then ? { ...s, income: then.income, coming: then.coming, works: then.works, hint: then.hint } : s;
+  });
   /** Gold and stockpiles when this action pays, after the queued ones that pay first. */
   const before = (order: SpendOrder, index = orders.length) => {
     const [p, at] = rank(order, index);
@@ -390,29 +458,44 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
   };
   const accepted = orders.filter((_, i) => !rejected.has(i));
   /**
-   * What an upgrade or Siege may use: `has`, less what this turn's orders promise and pay later (a city purchase, gifts, deals,
-   * Peace payments, sales by hand, leaving an Alliance early). Those are paid after the city orders, so materials the cities free
-   * (`end`) go to them first. City purchases keep their own rule: they may spend what a gift or a deal promised, as in the core.
+   * What an upgrade or Siege paid at step `p`, `at` may use. It pays from what the engine has at that step, but may not take what
+   * an order of this turn pays with later: a build or purchase in a city, or what the turn's end takes (a city purchase, gifts,
+   * deals, Peace payments, sales by hand, leaving an Alliance early). `counts`: every move but the order's own.
+   * An open offer from an earlier turn keeps nothing by itself. But at the turn's end a sale or a new offer of ours may only use
+   * what such offers leave (core `available_resource_for_new_deal`), so then they count. A deal we accept takes no notice of them.
+   * City purchases keep their own rule: they may spend what a gift or a deal promised, as in the core.
+   * It also says what it kept, so a card can explain the lower figures: `kept` Gold, and `promised` on each material.
+   * What an open offer promises and nothing above has counted is `in_offers`: still there to use, but not free.
    */
-  const keepPromises = (has: { gold: number; stock: StockpileView[] }, end: readonly StockpileView[] = has.stock) => ({
-    gold: has.gold - Math.min(Math.max(0, has.gold), promisedGold(view, accepted)),
-    stock: has.stock.map((s, i) => {
-      const promised = promisedResources(view, accepted, s.kind);
-      const taken = promised && Math.min(Math.max(0, freeStock(s)), Math.max(0, promised - (freeStock(end[i]!) - freeStock(s))));
-      return taken ? { ...s, held: s.held - taken } : s;
-    }),
-  });
+  const keepPromises = (has: number, p: number, at: number, counts: (m: Move) => boolean = () => true) => {
+    const kept = Math.min(Math.max(0, has), promisedGold(view, accepted));
+    const then = stockAfter((m) => counts(m) && earlier(m.phase, m.at, p, at)), end = stockAfter(counts);
+    // The stock can dip below its end: one city takes what another gives back later in the list.
+    const later = moves.filter((m) => counts(m) && !earlier(m.phase, m.at, p, at))
+      .map((to) => stockAfter((m) => counts(m) && !earlier(to.phase, to.at, m.phase, m.at)));
+    return {
+      gold: has - kept,
+      kept,
+      stock: withOutlook(then.map((s, i) => {
+        const offered = accepted.some((o) => (o.type === 'MarketSell' && o.kind === s.kind) || (o.type === 'ProposeTreaty' && o.resources?.some((t) => t.resource === s.kind && t.amount > 0)));
+        const open = pendingOutgoingResources(view, s.kind), promised = promisedResources(view, accepted, s.kind) + (offered ? open : 0);
+        const free = Math.max(0, freeStock(s)), lows = [free, ...later.map((rest) => freeStock(rest[i]!))], spare = freeStock(end[i]!) - promised;
+        const left = Math.max(0, Math.min(...lows, spare)), in_offers = offered ? 0 : left - Math.max(0, Math.min(...lows, spare - open));
+        const row = in_offers ? { ...s, in_offers } : s;
+        return left < free ? { ...row, held: s.held - (free - left), promised: free - left } : row;
+      })),
+    };
+  };
   /** Spendable if this action is added now; an already selected action gets its own Gold and materials back. */
-  const available = (order: SpendOrder, index = orders.length): { gold: number; stock: StockpileView[] } => {
+  const available = (order: SpendOrder, index = orders.length): { gold: number; kept?: number; stock: StockpileView[] } => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
     const unitOrder = order.type === 'UpgradeUnit' || order.type === 'UpgradeSiege';
     if (own) {
-      const [p, at] = rank(own.order, own.index);
-      const end = stockAfter((m) => m.phase !== p || m.at !== at || m.held === 0);
-      return unitOrder ? keepPromises({ gold: gold + own.gold, stock: stockBefore(p, at) }, end)
-        : order.type === 'UpgradeAircraft' ? keepPromises({ gold: gold + own.gold, stock: end }) : { gold: gold + own.gold, stock: end };
+      const [p, at] = rank(own.order, own.index), others = (m: Move) => m.phase !== p || m.at !== at || m.held === 0;
+      return unitOrder ? keepPromises(gold + own.gold, p, at, others)
+        : order.type === 'UpgradeAircraft' ? keepPromises(gold + own.gold, Infinity, 0, others) : { gold: gold + own.gold, stock: withOutlook(stockAfter(others)) };
     }
-    if (!unitOrder) return order.type === 'UpgradeAircraft' ? keepPromises({ gold, stock }) : { gold, stock };
+    if (!unitOrder) return order.type === 'UpgradeAircraft' ? keepPromises(gold, Infinity, 0) : { gold, stock: forecast() };
     // Dispatching via `setUnitOrder` replaces the unit's own queued action, so quote the queue without it.
     if (orders.some((o) => actionUnit(o) === order.unit)) {
       const kept = orders.map((o, i) => ({ o, i })).filter(({ o }) => actionUnit(o) !== order.unit);
@@ -421,11 +504,10 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
         return at < 0 ? [] : [{ ...e, index: at }];
       })).available(order, kept.length);
     }
-    // Unit orders pay first: they can't use what a later city order gives back, and shouldn't take what one already claims.
-    const then = stockBefore(0, orders.length);
-    return keepPromises({ gold, stock: then.map((s, i) => (freeStock(s) <= freeStock(stock[i]!) ? s : stock[i]!)) }, stock);
+    // Unit orders pay first: they can't use what a later city order gives back.
+    return keepPromises(gold, 0, orders.length);
   };
-  return { gold, stock, entries, before, available, disbandedAircraft, effectiveProducing };
+  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing };
 }
 export type PendingSpend = ReturnType<typeof pendingSpend>;
 
@@ -444,7 +526,9 @@ function liveShortage(view: PlayerView, option: ProductionOption, pending: Pendi
   const costs = option.supply_needs?.length ? option.supply_needs : itemCosts(view, option.item);
   const free = (stock: Stock, back: ProductionItem | null) => givenBack(stock.filter((s) => amountOf(costs, s.kind)), itemCosts(view, back));
   const before = free(view.stockpiles ?? [], credit.start), after = free(pending.stock, credit.now);
-  return after.every((s, i) => freeStock(s) === freeStock(before[i]!)) ? base : materialShortage(after, costs);
+  if (after.every((s, i) => freeStock(s) === freeStock(before[i]!)) && (!base || pending.forecast() === pending.stock)) return base;
+  // Orders that leave it as short as before can still change when enough comes in.
+  return materialShortage(after, costs) && materialShortage(free(pending.forecast(), credit.now), costs);
 }
 
 /**

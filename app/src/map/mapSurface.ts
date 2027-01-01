@@ -100,7 +100,7 @@ function borders({ view: { tiles, width, height }, moments }: RenderInput) {
 }
 
 /** The form of all the packets: `FORMAT` in crates/render/src/board/packets.rs. Whoever changes what one of them holds raises both together. */
-const FORMAT = 6;
+const FORMAT = 7;
 const NO_EVENTS: NonNullable<RenderInput['events']> = [];
 
 /** Surface resources drawn by the 3D board (the `resources` allow-list). */
@@ -653,7 +653,7 @@ export async function createMapSurface(
   };
   window.addEventListener('online', back);
   document.addEventListener('visibilitychange', back);
-  const board = new Board(map), marks = new TablePage(redraw), poser = unitPoser();
+  const board = new Board(map), marks = new TablePage(canvas, redraw, (why) => { if (!disposed && !owner.aborted) lost(String(why)); }), poser = unitPoser();
   let uploaded: RenderInput['view'] | undefined;
   let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
   let towns: ReadonlySet<number> = new Set();
@@ -685,6 +685,7 @@ export async function createMapSurface(
     ready = false;
     if (!held.size) shown = false;
     uploaded = undefined;
+    if (sent.seat !== seat) marks.forget();
     sent = { seat, packets: held };
     const changed = (method: string, packet: string) => held.get(method) !== packet && !!held.set(method, packet);
     const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish' | 'update_caravans', packet: string) => { if (changed(method, packet)) map[method](packet); };

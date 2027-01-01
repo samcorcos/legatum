@@ -68,11 +68,24 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
   Switzerland: {
     title: 'History of Switzerland', place: 'The Gotthard Pass, Switzerland', period: 'About 1230 to 1291',
     summary: 'The Gotthard Pass is a way over the Alps to Italy. For a long time few people used it, because on the north side the river Reuss fills a narrow gorge. By the 1230s there was a way through. A path of planks ran along the cliff, and a wooden bridge crossed in the spray of the river. Traders came with pack animals, and the valleys earned money from carrying goods and from duties. In 1291 three of these valleys, Uri, Schwyz and Nidwalden, promised to help each other against any attack. The Swiss now count that promise as the start of their country.',
+    more: [
+      'The Swiss cantons fought to extend their borders as well as to defend them. In 1536 Bern conquered Vaud from Savoy. Its army took Chillon Castle on Lake Geneva, and a Bernese official moved in to govern the surrounding district. Bern ruled Vaud for more than two centuries.',
+      'Swiss soldiers also fought for foreign rulers. The cantons kept local militias at home while hiring out soldiers to powers such as France. Much later, in the First World War, Swiss volunteers fought alongside French soldiers while Switzerland itself stayed neutral.',
+      'In 1815 the European powers recognised Switzerland’s permanent neutrality. Switzerland stays out of wars between other states and maintains an army to defend its own territory. Today Swiss men have a duty to serve. Some serve in civil protection, and conscientious objectors can do civilian service. Swiss women can volunteer for the army.',
+      'The Swiss missions span these different periods. In “Hire out the pikes” you station soldiers on a partner’s land. In “Man the mountain forts” you garrison a city and defeat enemies nearby. In “Fight for a second home” you send soldiers abroad. The Swiss who fought for France in the First World War volunteered as individuals.',
+    ],
     sources: [
       { label: 'Historical Dictionary of Switzerland: the Gotthard Pass (in German)', url: 'https://hls-dhs-dss.ch/articles/007466' },
       { label: 'Figures of Speech: the Gotthard Pass', url: 'https://figures-of-speech.com/2017/08/gotthard.htm' },
       { label: 'Swiss government: the Federal Charter of 1291', url: 'https://www.admin.ch/en/federal-charter-1291' },
       { label: 'Swissinfo: the Gotthard Pass', url: 'https://www.swissinfo.ch/eng/culture/the-gotthard-pass-a-swiss-national-symbol/28284454' },
+      { label: 'Canton of Vaud: the Bernese conquest (in French)', url: 'https://www.vd.ch/fileadmin/user_upload/organisation/chancellerie/bic/Publications/CantonVaud-francais_web2020.pdf#page=9' },
+      { label: 'Swiss National Museum: Chillon Castle', url: 'https://blog.nationalmuseum.ch/en/2021/11/chillon-castle/' },
+      { label: 'Swiss National Museum: mercenaries and the Battle of Grandson', url: 'https://blog.nationalmuseum.ch/en/2020/06/the-battle-of-grandson/' },
+      { label: 'Swissinfo: Swiss volunteers in the First World War', url: 'https://www.swissinfo.ch/eng/society/wwi_ceremony-pays-tribute-to-swiss-volunteers-who-fought-in-first-world-war/44535688' },
+      { label: 'Swiss foreign ministry: armed neutrality', url: 'https://www.eda.admin.ch/dam/en/sd-web/Ni6D7YB3fIZ4/neutralitaet-schweiz_EN.pdf#page=6' },
+      { label: 'Swiss government: the history of neutrality', url: 'https://www.admin.ch/en/switzerlands-policy-of-neutrality' },
+      { label: 'Swiss government: who has a duty to serve', url: 'https://www.admin.ch/en/civic-duty-initiative' },
     ],
   },
   Mongols: {

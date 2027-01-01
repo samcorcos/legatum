@@ -11,7 +11,7 @@ beforeAll(async () => {
   await client.newGame(await client.standardSetup('42', 'Mongols', 'Rome', 'A', 'B'));
   base = client.view(0);
 });
-function acquired(kind: UnitKind = 'Cataphract') {
+function acquired(kind: UnitKind = 'Knight') {
   const after = structuredClone(base);
   if (isAircraft(kind)) after.aircraft = [...(after.aircraft ?? []), { id: 9000, owner: base.me, kind, city: after.cities[0].id, hp: 100 }];
   else after.units.push({ ...base.units.find(u => u.owner === base.me)!, id: 9000, kind });
@@ -25,7 +25,7 @@ it('introduces a resolved own build exactly once, never a queued/failed build or
   expect(unitIntroMoments([], base, after, seen)).toEqual([]);
   const cards = unitIntroMoments([event, event], base, after, seen);
   expect(cards).toHaveLength(1);
-  expect(cards[0].unitIntro).toEqual({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });
+  expect(cards[0].unitIntro).toEqual({ id: 'keshig', kind: 'Knight', faction: 'Mongols' });
   expect(unitIntroMoments([event], base, after, seen)).toEqual([]);
   expect(heldMoment(cards[0])).toBe(true);
 });
@@ -39,10 +39,10 @@ it('accepts bought Musketmen and real upgrades, not other owners or unchanged un
   expect(unitIntroMoments([upgrade], before, after, []).map((m) => m.unitIntro?.via)).toEqual(['upgraded']);
   expect(unitIntroMoments([upgrade], after, after, [])).toEqual([]);
 });
-it('never calls a non-Mongol Cataphract a Keshig', () => {
+it('never calls a non-Mongol Knight a Keshig', () => {
   const { after, event } = acquired();
   after.players.find(p => p.id === base.me)!.faction = 'Rome';
-  expect(unitIntroMoments([event], base, after, [])[0].unitIntro?.id).toBe('cataphract');
+  expect(unitIntroMoments([event], base, after, [])[0].unitIntro?.id).toBe('knight');
 });
 it('baselines starting/loaded units, preserves exported history of lost units and isolates a new campaign', () => {
   const { after, event } = acquired();
@@ -140,7 +140,7 @@ describe('unit intro copy agrees with its stat row', () => {
     expect(phalangite.description).toBe(UNIT_STATS.Phalangite.blurb);
   });
   it('the Keshig card states the shot limit once', () => {
-    const copy = unitIntroCopy({ id: 'keshig', kind: 'Cataphract', faction: 'Mongols' });
+    const copy = unitIntroCopy({ id: 'keshig', kind: 'Knight', faction: 'Mongols' });
     expect(`${copy.summary} ${copy.description}`.match(/take a city/g)?.length ?? 0).toBeLessThanOrEqual(1);
   });
 });

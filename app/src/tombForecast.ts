@@ -45,7 +45,8 @@ export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: rea
   const blocked = !!d.production_stall || d.resistance > 0 || waits || d.options.some((o) => sameItem(o.item, d.producing) && !!o.resource_blocker);
   const options = d.options.map((o) => {
     const after = withWork(o.yields, eaten, on);
-    return { ...o, yields: after, turns: o.item.kind === 'Project' || d.resistance > 0 ? o.turns : turnsFor(o.cost - o.production_stored, after.total.production) ?? -1 };
+    // The row's number is for the work as it stands.
+    return { ...o, yields: after, gain: undefined, turns: o.item.kind === 'Project' || d.resistance > 0 ? o.turns : turnsFor(o.cost - o.production_stored, after.total.production) ?? -1 };
   });
   return {
     ...city,
@@ -53,6 +54,7 @@ export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: rea
       ...d, yields,
       idle_yields: d.idle_yields && withWork(d.idle_yields, eaten, on),
       options,
+      unavailable: d.unavailable?.map((u) => ({ ...u, gain: undefined })),
       // What any building gets a turn: Egypt works the same tiles whatever it builds.
       building_rate: on ? 0 : options.find((o) => o.item.kind === 'Building')?.yields.total.production ?? d.building_rate,
       turns_to_complete: blocked || d.production_cost == null ? null : turnsFor(d.production_cost - d.production_stored, yields.total.production),
