@@ -123,7 +123,10 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 /** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
-const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+function enemyAt(v: PlayerView, at: Hex) {
+  const enemies = v.units.filter((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+  return enemies.find((u) => u.military) ?? enemies[0];
+}
 
 /** The plan predates the player's orders. Leave a destination to its first mover unless the units can share it or fight together. */
 function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orders: Order[]): boolean {

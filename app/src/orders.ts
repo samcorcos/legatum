@@ -430,8 +430,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
   const target = (at: Hex) => {
     const c = view.cities.find((c) => hexEq(c.pos, at));
     if (c) return c.name;
-    const u = view.units.find((u) => hexEq(u.pos, at) && u.owner !== view.me);
-    if (u) return `${ownerName(view, u.owner)} ${itemName({ kind: 'Unit', unit: u.kind }, faction(u.owner))}`;
+    const u = defenderAt(view, at).unit;
+    if (u && u.owner !== view.me) return `${ownerName(view, u.owner)} ${itemName({ kind: 'Unit', unit: u.kind }, faction(u.owner))}`;
     return placeName(view, at) ?? coord(at);
   };
   const price = diplomaticCost(view, o);
