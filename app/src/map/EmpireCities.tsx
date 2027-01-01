@@ -24,12 +24,11 @@ import { useDecisions } from './useDecisions';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 const SORT_KEY = 'legatum.cities-sort.v1';
-const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
 
 function loadSort(): CitySort {
   try {
     const raw = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null') as CitySort | null;
-    if (raw && KEYS.includes(raw.key) && (raw.dir === 'asc' || raw.dir === 'desc')) return raw;
+    if (raw && COLUMNS.some((c) => c.key === raw.key) && (raw.dir === 'asc' || raw.dir === 'desc')) return raw;
   } catch { /* storage blocked: the default stands */ }
   return DEFAULT_CITY_SORT;
 }
