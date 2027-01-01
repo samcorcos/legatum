@@ -39,7 +39,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await expect(page.getByTestId('trade-alerts')).toBeInViewport({ ratio: 1 });
   await shot(page, `desktop-${width}`);
   await page.getByRole('button', { name: 'See the deal' }).click();
-  await expect(panel(page).getByRole('region', { name: /^Between you and / })).toContainText('Nothing arrives');
+  await expect(panel(page).getByRole('region', { name: /^Between you and / })).toContainText('is blocked');
 });
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop frame ${width}x${height}: a chip in the console says so`, async ({ page }) => {
@@ -52,5 +52,5 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await expect(chip).toBeInViewport({ ratio: 1 });
   await shot(page, `desk-${width}`);
   await chip.click();
-  await expect(panel(page).getByRole('region', { name: /^Between you and / })).toContainText('Nothing arrives');
+  await expect(panel(page).getByRole('region', { name: /^Between you and / })).toContainText('is blocked');
 });

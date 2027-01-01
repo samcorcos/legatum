@@ -209,7 +209,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
 
     const panel = await openDiplomacy(page, 1);
-    await expect(panel.getByRole('region', { name: 'Between you and Switzerland' })).toContainText('Open Borders');
+    await expect(panel.getByRole('region', { name: 'Between you and Switzerland' })).toContainText('borders open both ways');
     await expect(panel.getByRole('button', { name: 'Close borders', exact: true })).toBeVisible();
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, 'd5-open-borders-active');

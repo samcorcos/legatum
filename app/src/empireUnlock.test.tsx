@@ -14,6 +14,7 @@ import { viewFromFixture } from './test/fixtureEngine';
 import type { PlayerView } from './types';
 import { Advisor } from './ui/Advisor';
 import { useAdvisor } from './ui/advisorModel';
+import { tipRationState } from './ui/advisorTips';
 import { NO_CHAT, useAsk, useChat } from './ui/ask/askState';
 import { CommandBar, useCommandBar } from './ui/CommandBar';
 import { destinations } from './ui/commandDestinations';
@@ -127,6 +128,9 @@ describe('the introduction', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(talk()).toBeNull();
     expect(JSON.parse(localStorage.getItem('legatum.empireIntro.v1')!)).toEqual([KEY]);
+    // It holds back no tip, as advice would for some turns, and leaves no chat to go back to.
+    expect(tipRationState(useAdvisor.getState().tips, 'gold', 'gold', view.turn)).toEqual({ status: 'ready' });
+    expect(useChat.getState()).toEqual(NO_CHAT);
     change({ world_age: 2, turn: view.turn - 1 });
     expect(empire()).toBeNull();
     change({ world_age: 3, turn: view.turn + 1 });

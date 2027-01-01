@@ -58,13 +58,19 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await material(page, 'Iron');
     await panel.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Sell' }).click();
     await panel.getByRole('spinbutton', { name: 'Iron to sell' }).fill('30');
+    // A button that took another's place ignores clicks for a moment (`SWAP_MS`).
+    await page.waitForTimeout(450);
     await panel.getByRole('button', { name: /^Sell 30 Iron for/ }).click();
+    await expect(panel.getByTestId('market-ordered')).toContainText(/Selling\s+30\s+Iron/);
+    await page.waitForTimeout(450);
     await panel.getByRole('checkbox', { name: 'Sell extra' }).check();
     await expect(panel.getByTestId('market-standing-forecast')).toContainText('This turn:');
     await shot(page, 'sell-and-rule');
 
     // The rule that keeps a stock says what it buys this turn.
     await material(page, 'Coal');
+    await panel.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy' }).click();
+    await page.waitForTimeout(450);
     await panel.getByRole('checkbox', { name: 'Keep a stock' }).check();
     await panel.getByRole('spinbutton', { name: 'Keep at least this much Coal' }).fill('100');
     await expect(panel.getByTestId('market-keep-forecast')).toContainText(/This turn:\s+\d+\s+Coal/);
@@ -101,6 +107,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await openDiplomacy(page);
     await section(page, 'Trade');
     await shot(page, 'after-trades');
+    const list = panel.getByRole('button', { name: 'All materials' });
+    if (await list.isVisible()) await list.click();
     await panel.getByRole('button', { name: 'News' }).click();
     await expect(panel.getByTestId('market-news')).toContainText(/Machines rose from [\d.]+ to [\d.]+ Gold\./);
     await expect(panel.getByTestId('market-news')).toContainText('You bought 50.');

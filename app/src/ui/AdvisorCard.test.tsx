@@ -224,6 +224,25 @@ it('draws the ring on an Improve button\'s edge, so it stays off the heading abo
   expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
 });
 
+it('brings out the next control of the same step too, when the page it opened cuts it off', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+  const scrolled = vi.fn();
+  const proto = HTMLElement.prototype as { scrollIntoView?: unknown }, before = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: HTMLElement) { scrolled(this.textContent); };
+  try {
+    const { container } = render(<div className="game"><div className="ep-body"><div data-testid="empire-diplomacy"><ul className="ed-met"><li><button data-team="2">Rome</button></li></ul></div></div></div>);
+    vi.spyOn(container.querySelector('.ep-body')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 60, 350, 400));
+    vi.spyOn(container.querySelector('button')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 200, 40));
+    render(<AdvisorRing target={{ kind: 'control', name: 'rivalRow', value: '2', part: 'deal' }} still />);
+    act(() => { vi.advanceTimersByTime(400); });
+    scrolled.mockClear();
+    container.querySelector('[data-testid="empire-diplomacy"]')!.innerHTML = '<section class="ed-do" data-team="2"><button data-testid="make-deal">Make a deal</button></section>';
+    vi.spyOn(container.querySelector('button')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 430, 200, 40));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(scrolled).toHaveBeenCalledWith('Make a deal');
+  } finally { proto.scrollIntoView = before; vi.useRealTimers(); }
+});
+
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
   document.body.innerHTML = '<div class="city-panel"><details class="unit-line"><summary>Also: Spearman</summary><div class="production-choice" data-item="u:Spearman"><button class="prod">Build</button></div></details></div>';
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');

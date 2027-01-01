@@ -75,6 +75,7 @@
 .ep-count { display: inline-grid; place-items: center; min-width: 14px; height: 14px; margin-top: -2px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--accent); color: var(--tip-bg); font: 700 10.5px/1 var(--sans); font-variant-numeric: lining-nums; }
 /* Cities: one table, its head kept in sight. */
 .ec-count { display: flex; align-items: baseline; justify-content: space-between; margin: 0; color: var(--ink-2); }
+.ec-count .link { min-height: 24px; padding-block: 3px; margin-block: -3px; }
 .ec-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
 .ec-table thead th { position: sticky; top: -8px; z-index: 1; padding: 0; background: var(--tip-bg); border-bottom: 1px solid var(--ink); text-align: right; }
 .ec-table thead button { white-space: nowrap; display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; width: 100%; min-height: 28px; padding: 0 0 0 4px; border: 0; background: none; color: var(--ink-2); font: 500 12px var(--sans); cursor: pointer; }

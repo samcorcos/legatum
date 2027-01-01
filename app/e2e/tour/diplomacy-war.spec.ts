@@ -121,7 +121,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
   test('treaties: first contact, then an accepted Alliance and Peace in the report', async ({ page }) => {
     // First contact: a freshly met empire's page, with its face and relation emblem.
     await loadFixture(page, diplomacyCoreSave(3, { met: true }), 3);
-    await expect((await openDiplomacy(page, 1)).getByRole('heading', { name: 'Switzerland' })).toBeVisible();
+    await expect((await openDiplomacy(page, 1)).getByRole('heading', { name: 'Switzerland', exact: true })).toBeVisible();
     await shot(page, size, '16b-first-contact');
 
     // An accepted Alliance and a Peace, as one turn's report (the real formatting, fed synthetic events).

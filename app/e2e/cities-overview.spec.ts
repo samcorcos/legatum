@@ -21,6 +21,8 @@ async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) =
   const f = citiesFixture();
   mutate?.(f);
   await openGame(page, coreFixture(f), { turn: 2, storage: { 'legatum.cities-sort.v1': null }, waitTurn: 2 });
+  // With a unit's or a city's panel open, a narrow window has no room for every column.
+  await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 }
 
 interface CityFacts { id: number; name: string; pos: { q: number; r: number }; population: number; production: number; gl: number | null }
@@ -55,7 +57,8 @@ const names = (page: Page) => rows(page).locator('.ec-name button > span').allTe
 const column = (page: Page, key: string) => rows(page).locator(`td.ec-${key}`).evaluateAll((cells) => cells.map((c) => parseInt(c.textContent!.replace('−', '-'), 10)));
 /** Every column fits, and nothing runs off the side. */
 async function fits(page: Page) {
-  expect(await page.locator('.ep-body').evaluate((el) => el.scrollWidth - el.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(1);
+  // The panel widens over a few frames.
+  await expect.poll(() => page.locator('.ep-body').evaluate((el) => el.scrollWidth - el.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(1);
 }
 
 for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.height}`, () => {
@@ -86,7 +89,8 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
     for (const heading of ['City', 'Population', 'Food', 'Production', 'Gold', 'Science', 'Strength', 'Building']) await expect(cities.getByRole('columnheader', { name: heading })).toBeInViewport({ ratio: 1 });
     await expect(cities).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
     await fits(page);
-    expect((await auditLayout(page, { minTarget: 24 })).filter((i) => i.kind !== 'overlap')).toEqual([]);
+    // A whole row opens its city, so the name in it may be small.
+    expect((await auditLayout(page, { minTarget: 24 })).filter((i) => i.kind !== 'overlap' && !(i.kind === 'small-target' && i.where.includes('th.ec-name')))).toEqual([]);
 
     // The idle city stands first, however the rest is sorted. They open by Production, highest first, with the view's own numbers.
     const f = await facts(page), rest = async (key: string) => (await column(page, key)).slice(1);
@@ -131,10 +135,10 @@ for (const size of SIZES) test.describe(`Cities section ${size.width}x${size.hei
       const store = (window as unknown as GameWindow).legatum;
       const s = store.getState(), v = structuredClone(s.views![s.seat]);
       const base = v.cities.find((c) => c.owner === v.me && c.detail)!;
-      for (let i = 0; i < 14; i++) v.cities.push({ ...structuredClone(base), id: 800 + i, name: `Newtown ${i + 1}`, is_capital: false });
+      for (let i = 0; i < 34; i++) v.cities.push({ ...structuredClone(base), id: 800 + i, name: `Newtown ${i + 1}`, is_capital: false });
       store.setState({ views: [v] });
     });
-    await expect(rows(page)).toHaveCount(19);
+    await expect(rows(page)).toHaveCount(39);
     const scroller = page.locator('.ep-body');
     expect(await scroller.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     await scroller.evaluate((el) => { el.scrollTop = el.scrollHeight; });

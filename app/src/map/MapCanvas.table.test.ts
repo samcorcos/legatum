@@ -17,7 +17,7 @@ import { EMPIRE_AGE, empireOpenIn, empireSwitchOn } from '../empireUnlock';
 import { empireZoomOn, goTo, knownLand, openMiddle, panelWidth, useEmpire } from './empire';
 import { NO_CHAT, useAsk, useChat } from '../ui/ask/askState';
 import { destinations, searchDestinations } from '../ui/commandDestinations';
-import { EMPIRE_INTRO } from '../ui/empireIntro';
+import { EMPIRE_INTRO } from '../ui/advisorTips';
 import { useEmpirePanel } from './empirePanelShown';
 import { drawEmpire } from './empireMap';
 import { EmpireView } from './EmpireView';

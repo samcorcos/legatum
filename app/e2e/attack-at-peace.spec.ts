@@ -201,7 +201,7 @@ test('clicking a foreign city opens its card: Declare War asks first, Attack wit
   await expect(card.getByRole('button', { name: 'Declare War…' })).toHaveCount(0);
   // Diplomacy opens on that empire.
   await card.getByRole('button', { name: 'Diplomacy with Switzerland' }).click();
-  await expect(panel(page).getByRole('heading', { name: 'Switzerland' })).toBeInViewport();
+  await expect(panel(page).getByRole('heading', { name: 'Switzerland', exact: true })).toBeInViewport();
 });
 
 test('1440x900: the War prompt and city card', async ({ page }) => {

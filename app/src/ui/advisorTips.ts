@@ -67,6 +67,9 @@ export function effectiveTipLog(saved: TipLog, turn: number): TipLog {
   return Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > turn) ? {} : saved;
 }
 
+/** What introduces the Empire view and the side panel's sections (`empireIntro.ts`). Logged as shown, but no advice: the next tip need not wait for it. */
+export const EMPIRE_INTRO = 'moment:empire', SECTIONS_INTRO = 'moment:sections';
+
 /** Determine whether a tip is already showing this turn, ready, on kind cooldown, or waiting on the inter-tip gap. */
 export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: number): TipRationState {
   if (log[key] === turn) return { status: 'active-this-turn' };
@@ -74,7 +77,7 @@ export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: nu
   const lastOfKind = Math.max(-Infinity, ...shown.filter(([k]) => tipKind(k) === kind).map(([, t]) => t));
   const wait = TIP_COOLDOWN[kind] * 2 ** Math.max(0, (log[`#${kind}`] ?? 0) - 1);
   if (turn - lastOfKind < wait) return { status: 'cooling-down', untilTurn: lastOfKind + wait };
-  const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key).map(([, t]) => t));
+  const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== EMPIRE_INTRO && k !== SECTIONS_INTRO).map(([, t]) => t));
   if (turn - lastOther < TIP_GAP) return { status: 'gap-blocked', untilTurn: lastOther + TIP_GAP };
   return { status: 'ready' };
 }

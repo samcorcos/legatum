@@ -13,11 +13,14 @@ export async function closePanel(page: Page) {
 /** Diplomacy on its list of empires, or on the page of one. */
 export async function openDiplomacy(page: Page, team?: number): Promise<Locator> {
   const at = panel(page), diplomacy = at.getByTestId('empire-diplomacy');
-  if (!await diplomacy.isVisible()) {
+  const tab = at.locator('.ep-nav > [data-section="Diplomacy"]');
+  if (await tab.isVisible()) await tab.click();
+  else if (!await diplomacy.isVisible()) {
+    if (await at.isVisible()) await closePanel(page);
     await openRivals(page);
     await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    await expect(diplomacy).toBeVisible();
   }
+  await expect(diplomacy).toBeVisible();
   const back = diplomacy.getByRole('button', { name: 'All empires' });
   if (await back.isVisible()) await back.click();
   if (team !== undefined) {

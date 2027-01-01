@@ -9,12 +9,12 @@ import { joinWords } from '../map/settleAdvice';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { isReadOnlyObserver, pinKey, useGame } from '../store';
 import { pendingDecisions, type PendingDecision } from '../turnFlow';
+import { EMPIRE_INTRO, SECTIONS_INTRO } from './advisorTips';
 import type { PlayerView } from '../types';
 import type { Suggestion } from './advisorModel';
-import { useAsk, useChat } from './ask/askState';
+import { NO_CHAT, useAsk, useChat } from './ask/askState';
 
 const STORE = 'legatum.empireIntro.v1', KEPT = 60;
-export const EMPIRE_INTRO = 'moment:empire', SECTIONS_INTRO = 'moment:sections';
 /** On the screen this long, it has been seen, however it goes away. */
 export const READ_MS = 5000;
 
@@ -93,6 +93,9 @@ export function useIntroducing(): boolean {
 }
 /** Every way the player closes the conversation themselves, rather than the turn going on without it. */
 export function conversationClosed() {
-  const id = useChat.getState().advice?.id;
-  if (useAsk.getState().talking === 'audience' && (id === EMPIRE_INTRO || id === SECTIONS_INTRO)) markIntroduced(keyOf(id));
+  const { advice, past } = useChat.getState(), id = advice?.id;
+  if (useAsk.getState().talking !== 'audience' || (id !== EMPIRE_INTRO && id !== SECTIONS_INTRO)) return;
+  markIntroduced(keyOf(id));
+  // The player asked nothing yet, so there is no chat to go back to.
+  if (!past.length) useChat.setState(NO_CHAT, true);
 }

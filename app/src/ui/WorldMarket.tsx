@@ -286,7 +286,7 @@ function KeepRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
           : now.interest ? 'Paused to protect your interest while you offer Gold each turn.'
             : now.spare === 0 ? now.reserve ? `Waiting: you need ${thousands(now.reserve)} Gold for upkeep and payments.` : 'Waiting: you have no Gold to spare.' : `Waiting: ${one}, and you have ${thousands(now.spare)} to spare.`;
   return <div className="market-rule" data-testid="market-keep">
-    <label><input type="checkbox" checked={!!rule} disabled={readOnly} onChange={(e) => set(e.target.checked ? read(keepText, priceText) ?? start : null)} /> Keep a stock</label>
+    <label><input type="checkbox" checked={!!rule} disabled={readOnly} onChange={(e) => { set(e.target.checked ? read(keepText, priceText) ?? start : null); bringOut(e.target); }} /> Keep a stock</label>
     {rule && <div className="market-field market-limit">
       <span>At least</span>
       {readOnly ? <strong>{thousands(rule.keep)}</strong>
@@ -297,6 +297,9 @@ function KeepRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
     <RuleLine refusal={refusal} text={text} testid="market-keep-forecast" />
   </div>;
 }
+
+/** A rule just switched on grows by its amounts and its forecast, which could be below the fold. */
+const bringOut = (box: HTMLElement) => { requestAnimationFrame(() => box.closest('.market-rule')?.scrollIntoView?.({ block: 'nearest' })); };
 
 /** "All above 50": sells a surplus. */
 function SellRule({ view, row, orders, errors, readOnly, order, refusal, edit }: RuleProps) {
@@ -322,7 +325,7 @@ function SellRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
           : `This turn: ${thousands(quote.sold)} ${kind} for ${thousands(quote.gold)} Gold.${left && byHand + quote.sold === MOST_A_TURN ? ` ${MOST_A_TURN} is the most you can sell in a turn.` : left ? ` You keep the other ${thousands(left)}, because ${left === 1 ? 'it' : 'they'} would sell for less than 1 Gold${left === 1 ? '' : ' each'}.` : ''}${kept && ` ${kept}`}`;
   return <div className="market-rule" data-testid="market-sell">
     <label><input type="checkbox" checked={above !== null} disabled={readOnly}
-      onChange={(e) => set(e.target.checked ? typed !== null && typed <= MAX_KEPT ? typed : 50 : null)} /> Sell extra</label>
+      onChange={(e) => { set(e.target.checked ? typed !== null && typed <= MAX_KEPT ? typed : 50 : null); bringOut(e.target); }} /> Sell extra</label>
     {above !== null && <div className="market-field market-limit">
       <span>All above</span>
       {readOnly ? <strong>{thousands(above)}</strong>

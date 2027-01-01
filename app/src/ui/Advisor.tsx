@@ -437,7 +437,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
   useEffect(() => {
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
-    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
+    let frame = 0, scroll = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
     const askedAt = performance.now(), taken = mapTaken();
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
@@ -454,7 +454,11 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
         quietly(() => useGame.getState().jumpTo(target.hex, true));
       }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
-      if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }
+      if (kind !== lastKind) {
+        // The same step can go on at another control, on the page the last one opened: that one may be cut off in its turn.
+        if (lastKind !== null && target.kind === 'control') { window.clearTimeout(scroll); scroll = window.setTimeout(bringIntoView, 150); }
+        lastKind = kind; onKindRef.current?.(kind);
+      }
       // The map camera can glide and pan; follow it on every frame.
       frame = requestAnimationFrame(measure);
     };
@@ -475,7 +479,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
       const clipped = !!box && !!r && (r.top < box.top || r.bottom + RING_GAP > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
-    const scroll = window.setTimeout(bringIntoView, 150);
+    scroll = window.setTimeout(bringIntoView, 150);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(scroll);

@@ -383,7 +383,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     spawnUnit(f, 0, 'Spearman', city.pos, false);
     const second = f.cities.filter((c) => c.owner === 0)[1];
     spawnUnit(f, 0, 'Archer', second.pos, false);
-    f.units.at(-1)!.hp = 60;
+    f.units.at(-1)!.hp = 50;
     refreshVision(f);
     await openGame(page, coreFixture(f), { turn: 2 });
     await page.getByTestId('cities-button').click();
@@ -403,7 +403,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     await expect(army).toContainText('Upgrading 1 to Phalangite');
     const pending = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0]);
     expect(pending.some((o) => o.type === 'UpgradeUnit')).toBe(true);
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ humans: [] }));
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: true } })));
     await expect(army.getByRole('button', { name: /^(Upgrade|Undo|Cancel|Fortify)/ })).toHaveCount(0);
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum;

@@ -135,10 +135,9 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, `trade-buy-food-${width}x${height}`);
     await trades.getByRole('button', { name: /^Offer .*: buy 3 Food a turn\./ }).first().click();
     const sent = trades.locator('[data-testid="empire-price"][data-status="queued"]');
-    await expect(sent).toContainText('3 Food a turn');
     await expect(sent).toContainText('sent when you end the turn');
     await trades.getByRole('button', { name: '1 Food less' }).click();
-    await expect(trades).toContainText('Replaces your');
+    await expect(trades).toContainText('Replaces your queued offer to buy 3 Food a turn');
     await shot(page, `trade-queued-${width}x${height}`);
     await food.fill('3');
     await sent.getByRole('button', { name: /^Cancel the offer/ }).click();
@@ -270,7 +269,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await loadSave(page, oilTradeSave(), 80);
     await trade(page, 'Oil');
     const trades = panel(page), oil = trades.getByRole('spinbutton', { name: 'Oil to buy' });
-    await expect(trades.getByTestId('empire-price').filter({ hasText: 'Switzerland' })).toContainText('35 to sell');
+    await expect(trades.getByTestId('best-offer')).toContainText(/Switzerland has\s+35 to sell/);
     await expect(oil).toHaveValue('10');
     await trades.getByRole('button', { name: '10 Oil more' }).click();
     await expect(oil).toHaveValue('20');
@@ -286,6 +285,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await shot(page, `buy-oil-deal-${width}x${height}`);
     await page.keyboard.press('Escape');
     // Sparta has no road, so its row shows where one would go. The other known deposits are below.
+    await trades.getByText('1 empire can’t trade this now').click();
     await expect(trades.getByTestId('empire-price').filter({ hasText: 'Sparta' }).getByRole('button', { name: 'Show Sparta on the map' })).toBeVisible();
     await trades.getByText('Known Oil on the map (3)').click();
     await trades.getByRole('button', { name: 'Show on map', exact: true }).last().click();
