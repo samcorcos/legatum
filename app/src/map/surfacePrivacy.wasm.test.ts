@@ -45,7 +45,7 @@ async function recorder({ remembers = false } = {}) {
       return Uint32Array.from({ length: rows.length / POSE_WIDTH }, (_, i) => units[rows[i * POSE_WIDTH]!]!.id);
     },
     install_ground: () => undefined, packs_wanted: () => [], packs_ahead: () => [], packs_close: () => near, wonders: () => new Uint32Array(), landmarks: () => Uint32Array.from(placed(uploads, 'update_landmarks') as number[][], (r) => r[0]!), get_ready: () => ready, works: () => Uint32Array.from([...placed(uploads, 'update_improvements'), ...placed(uploads, 'update_sites')] as { tile: number }[], (r) => r.tile), towns: () => Uint32Array.from(placed(uploads, 'update_cities') as number[][], (r) => r[0]!), install_pack: () => undefined, install_page: () => undefined,
-    draw_view: () => { near = closeKinds(placed(uploads, 'update_units') as { kind: string }[]); return true; }, painting: () => false, ambient: () => 0, rising: () => false, look_away: () => undefined, busy: () => false, free: () => undefined,
+    draw_view: () => { near = closeKinds(placed(uploads, 'update_units') as { kind: string }[]); return true; }, painting: () => false, ambient: () => 0, rising: () => false, turn_range: () => false, look_away: () => undefined, busy: () => false, free: () => undefined,
   };
   const map = Object.assign(tableStandIn(48, 32), Object.fromEntries(Object.entries(accept).map(([method, run]) => [method, (...args: never[]) => {
     // A packet stands until the next of its kind. The shores come in patches.

@@ -1,4 +1,5 @@
 //! The ground's textures, its stored pages and the meshes that carry them (ground.wgsl).
+use super::cliff;
 use super::crops::{self, Crops};
 use super::gpu::{self, Draw, Halver, Into, Picture, Rows};
 use super::land::{Land, Rect};
@@ -48,6 +49,7 @@ pub struct Ground {
     grounds: Texture,
     wonders: Texture,
     yards: Texture,
+    cliff: Texture,
     pub store: Texture,
     ready: Texture,
     sheet: Texture,
@@ -60,6 +62,8 @@ pub struct Ground {
     repeated: wgpu::Sampler,
     /// Rebuilt when any texture above is replaced.
     pub groups: Option<[BindGroup; 2]>,
+    /// What only the painting of pages reads: the scanned rock. It is made together with `groups`.
+    rock: (BindGroupLayout, Option<BindGroup>),
     page: RenderPipeline,
     list: Rows,
     crops: Crops,
@@ -192,6 +196,7 @@ impl Ground {
                 ],
             ),
         ];
+        let rock = gpu::layout(d, &[gpu::float(D2)]);
         let crops = Crops::new(d, SHEET, PAGE_LEVELS);
         let code = wgsl();
         let module = gpu::module(d, "ground", &[&code]);
@@ -219,11 +224,12 @@ impl Ground {
             }
             .pipeline(d, Into::Picture)
         };
+        let (shape, brushes) = ([blind, &layouts[0]], [blind, &layouts[0], &rock]);
         // The sun's own pass has no picture of the sun to read, and pages are painted without light.
-        let unlit = |vertex, fragment, buffers, strip, into| {
+        let unlit = |groups, vertex, fragment, buffers, strip, into| {
             Draw {
                 module: &module,
-                groups: &[blind, &layouts[0]],
+                groups,
                 vertex,
                 fragment,
                 buffers,
@@ -243,14 +249,21 @@ impl Ground {
                 strip: false,
             }
             .pipeline_culled(d, Into::Picture, wgpu::FrontFace::Ccw),
-            ground_sun: unlit("ground_sun", None, &hexes, false, Into::Sun),
+            ground_sun: unlit(&shape, "ground_sun", None, &hexes, false, Into::Sun),
             skirt: draw("skirt", Some("veil_color"), &edges, true),
             floor: draw("floor_of_fog", Some("veil_color"), &[], true),
         };
-        let page = unlit("page", Some("paint_page"), &spots, true, Into::Flat(plain));
+        let page = unlit(
+            &brushes,
+            "page",
+            Some("paint_page"),
+            &spots,
+            true,
+            Into::Flat(plain),
+        );
         let page_and_crops = Some("paint_page_and_crops");
         let both = Into::Two([plain, crops::FORMAT]);
-        let page_and_crops = unlit("page", page_and_crops, &spots, true, both);
+        let page_and_crops = unlit(&brushes, "page", page_and_crops, &spots, true, both);
         let halver = Halver::new(d);
         let small = |label, format| data(d, label, [1, 1], format);
         let layers = GROUNDS.len() as u32;
@@ -280,6 +293,7 @@ impl Ground {
             ),
             wonders: small("wonders", TextureFormat::Rgba8UnormSrgb),
             yards: small("yards", TextureFormat::Rgba8Unorm),
+            cliff: small("cliff", plain),
             store: paint("stored ground", [1, 1, 1], 1, plain),
             ready: small("page table", TextureFormat::Rgba8Uint),
             sheet: sheet.make(d),
@@ -289,6 +303,7 @@ impl Ground {
             clamped: gpu::sampler(d, AddressMode::ClampToEdge, 8),
             repeated: gpu::sampler(d, AddressMode::Repeat, 8),
             groups: None,
+            rock: (rock, None),
             page,
             crops,
             page_and_crops,
@@ -468,6 +483,27 @@ impl Ground {
         Ok(())
     }
 
+    /// Take the scanned rock of the high ranges.
+    pub fn cliff(&mut self, d: &Device, q: &Queue, pictures: Pictures) -> Result<(), String> {
+        let side = cliff::PAINT;
+        let paint = Picture {
+            label: "cliff",
+            size: [side, side, 1],
+            mips: side.ilog2() + 1,
+            samples: 1,
+            format: TextureFormat::Rgba8Unorm,
+            usage: PAINT,
+        }
+        .make(d);
+        pictures("paint.webp", [side; 2], paint.as_image_copy())?;
+        let mut encoder = d.create_command_encoder(&Default::default());
+        self.halver
+            .run(d, &mut encoder, &self.halve, &paint, 0, None);
+        q.submit([encoder.finish()]);
+        (self.cliff, self.groups) = (paint, None);
+        Ok(())
+    }
+
     /// Take the maps of the ground round each land work, a layer each.
     pub fn yards(&mut self, d: &Device, q: &Queue, maps: &[[u8; 4]]) {
         let side = super::works::YARD;
@@ -609,6 +645,7 @@ impl Ground {
         let [heights, lay, hexes, shore] =
             [&self.heights, &self.lay, &self.hexes, &self.shore].map(view);
         let [ready, marks, lines] = [&self.ready, &self.marks, &self.lines].map(view);
+        let cliff = view(&self.cliff);
         let [grounds, wonders, yards, store] =
             [&self.grounds, &self.wonders, &self.yards, &self.store].map(gpu::layers);
         use BindingResource::{Sampler, TextureView};
@@ -633,6 +670,7 @@ impl Ground {
             gpu::bind(d, &self.layouts[0], &land),
             gpu::bind(d, &self.layouts[1], &store),
         ]);
+        self.rock.1 = Some(gpu::bind(d, &self.rock.0, &[TextureView(&cliff)]));
     }
 
     /// Paint one page of nothing with every shader that paints pages. A graphics chip may finish a shader only when it is first
@@ -653,7 +691,7 @@ impl Ground {
         blind: &BindGroup,
         list: &[(Key, u32)],
     ) {
-        let Some([land, _]) = &self.groups else {
+        let (Some([land, _]), Some(rock)) = (&self.groups, &self.rock.1) else {
             return;
         };
         let across = (SHEET[0] / PAGE) as usize;
@@ -688,6 +726,7 @@ impl Ground {
                 }
                 pass.set_bind_group(0, blind, &[]);
                 pass.set_bind_group(1, land, &[]);
+                pass.set_bind_group(2, rock, &[]);
                 pass.set_vertex_buffer(0, rows.slice(..));
                 pass.draw(0..4, mip * count..(mip + 1) * count);
             }

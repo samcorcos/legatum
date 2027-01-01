@@ -13,7 +13,7 @@ pub const STRAIGHT_DOWN: f32 = 90.;
 /// How far the lens sees along the screen's longer side, in degrees.
 pub const LENS: f32 = 39.6;
 /// The drawn ground is nowhere higher, or deeper, than this.
-pub const HIGHEST: f32 = 72.;
+pub const HIGHEST: f32 = 84.;
 pub const DEEPEST: f32 = -12.;
 /// The height open ground lies at (`board::land::LEVEL_GROUND`), which stays where it is while the land is pressed flat.
 pub const LEVEL: f32 = 4.3;

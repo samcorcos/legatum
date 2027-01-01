@@ -2,7 +2,11 @@
 //! from there with plain faces between them. One crest joins two mountains side by side, so that together they make a range.
 //! The foot runs out a little way into the land beside, never to where a piece stands. A mountain ends short of every river.
 //! Land the seat does not know counts as flat, so no slope tells of a mountain nobody has seen.
-use super::lone;
+use super::{
+    cliff,
+    kinds::{self, Shape},
+    lone,
+};
 use crate::{
     geom::HEX_SIZE,
     noise::{center_x, center_y, hash3, neighbor_index, rnd},
@@ -130,6 +134,9 @@ pub struct Mountain {
     /// Whether this hex is one itself.
     pub(super) own: bool,
     middle: [f32; 2],
+    /// The kind of the range. Two kinds can meet for a while (`kinds::hold`): then each mountain here with its own.
+    shape: Shape,
+    meet: Vec<([f32; 2], Shape)>,
 }
 
 type Edge = [[f32; 2]; 2];
@@ -183,6 +190,8 @@ const EASED: f32 = 34.;
 /// A hex knows only the mountains beside it. So a mountain's own crests end this far from its middle, and those it shares
 /// this far from the middle of the edge they cross, before the first hex that knows nothing of them.
 pub(super) const REACH: [f32; 2] = [60., 38.];
+/// Where two kinds of range meet, each mountain counts this far from its middle: less than to the first hex that does not know it.
+const MEET: f32 = 70.;
 /// Slopes that meet run into each other over this height.
 const SOFT: f32 = 1.6;
 /// A gully's width and depth, then those of the runnels in it.
@@ -383,7 +392,7 @@ fn form(middle: [f32; 2]) -> &'static Form {
 }
 
 /// Where a mountain's summit stands, and how high. Heights build toward one part of a range and fall away from it.
-fn summit(tile: usize, [x, y]: [f32; 2]) -> [f32; 3] {
+fn summit(tile: usize, [x, y]: [f32; 2], shape: Shape) -> [f32; 3] {
     let luck = |salt: i64| rnd(tile as i64, 17, salt) as f32;
     let (sin, cos) = (TAU * luck(700)).sin_cos();
     let far = 6. * luck(701).sqrt();
@@ -391,7 +400,7 @@ fn summit(tile: usize, [x, y]: [f32; 2]) -> [f32; 3] {
     let top = low + (high - low) * (0.6 * luck(702) + 0.4 * (0.5 + 0.5 * swell([x, y], 120., 703)));
     // A little to the south, so that in the unturned view it hides less of the line along its northern sides.
     let south = 5.;
-    [x + far * cos, y + south + far * sin, top]
+    [x + far * cos, y + south + far * sin, shape.tall * top]
 }
 
 /// A spur from a place on a crest: down and out, with one bend and a shoulder on the way. `knee` is how high that is at the
@@ -430,10 +439,10 @@ pub(super) fn spur(
 }
 
 /// The crests of one mountain: a long one through its summit, and a rib to either side.
-fn own(tile: usize, middle: [f32; 2]) -> Vec<Crest> {
+fn own(tile: usize, middle: [f32; 2], shape: Shape) -> Vec<Crest> {
     let luck = |salt: i64| rnd(tile as i64, 17, salt) as f32;
     let form = form(middle);
-    let top = summit(tile, middle);
+    let top = summit(tile, middle, shape);
     // Crests in one part of the country run about the same way.
     let along = 2.6 * swell(middle, 210., 711) + 1.3 * (luck(710) - 0.5);
     let side = along + TAU / 4. * if luck(712) < 0.5 { 1. } else { -1. };
@@ -445,7 +454,7 @@ fn own(tile: usize, middle: [f32; 2]) -> Vec<Crest> {
         let salt = 720 + 40 * side as i64;
         let mut turn = along + side as f32 * TAU / 2. + 0.5 * (luck(salt) - 0.5);
         let mut from = top;
-        let fall = 1.08 * form.fall + 0.3 * (luck(salt + 4) - 0.5);
+        let fall = shape.fall * 1.08 * form.fall + 0.3 * (luck(salt + 4) - 0.5);
         for (k, [bend, long, share]) in arm.iter().enumerate() {
             let luck = |i: i64| luck(salt + 1 + 2 * k as i64 + i) - 0.5;
             turn += hand * bend;
@@ -478,7 +487,7 @@ fn own(tile: usize, middle: [f32; 2]) -> Vec<Crest> {
 
 /// The crest from one summit to the next. It dips to a pass off its middle, with lesser tops on the way, and a spur runs down
 /// from them to either side. Where it is `low` the valleys on both sides run out over it.
-fn joint(a: [f32; 3], b: [f32; 3], low: bool, luck: impl Fn(i64) -> f32) -> Vec<Crest> {
+fn joint([a, b]: [[f32; 3]; 2], low: bool, shape: Shape, luck: impl Fn(i64) -> f32) -> Vec<Crest> {
     let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
     let long = length(dx, dy);
     // A dip, a lesser top, the pass, and a last small top under the other summit.
@@ -511,7 +520,7 @@ fn joint(a: [f32; 3], b: [f32; 3], low: bool, luck: impl Fn(i64) -> f32) -> Vec<
         ]
     };
     let points = [a, point(0), point(1), point(2), point(3), b];
-    let fall = 2. + 0.4 * luck(20);
+    let fall = shape.fall * (2. + 0.4 * luck(20));
     let crest = |k: usize| Crest {
         from: points[k],
         to: points[k + 1],
@@ -561,7 +570,8 @@ fn descent(a: [f32; 3], b: [f32; 2], luck: impl Fn(i64) -> f32) -> Vec<Crest> {
 impl Mountain {
     /// `mountain` and `hill` say no for land the seat does not know. `hill` is asked only about this tile and its neighbours, and
     /// `mountain` one hex further, for whether a neighbour stands alone.
-    /// `river` gives a mountain tile's river edges, a bit for each from the east clockwise, and `look` a lone mountain's look.
+    /// `river` gives a mountain tile's river edges, a bit for each from the east clockwise, and `look` a mountain's look,
+    /// which for one in a range is its kind.
     pub fn new(
         tile: usize,
         [w, h]: [i32; 2],
@@ -574,8 +584,8 @@ impl Mountain {
         let grouped = |i| mountain(i) && next(i).any(mountain);
         let lone = |i| mountain(i) && !grouped(i);
         [
-            Self::of(tile, [w, h], [&grouped, hill], river, None),
-            Self::of(tile, [w, h], [&lone, &|_| false], river, Some(look)),
+            Self::of(tile, [w, h], [&grouped, hill], river, look, false),
+            Self::of(tile, [w, h], [&lone, &|_| false], river, look, true),
         ]
     }
 
@@ -585,7 +595,8 @@ impl Mountain {
         [w, h]: [i32; 2],
         [mountain, hill]: [&dyn Fn(usize) -> bool; 2],
         river: &dyn Fn(usize) -> u8,
-        alone: Option<&dyn Fn(usize) -> u8>,
+        look: &dyn Fn(usize) -> u8,
+        alone: bool,
     ) -> Option<Self> {
         let middle = |i: usize| [center_x(i, w) as f32, center_y(i, w) as f32];
         let here = Some(tile).filter(|&i| mountain(i));
@@ -658,28 +669,22 @@ impl Mountain {
             }
             _ => None,
         };
+        let shape = |i: usize| kinds::shape(if alone { kinds::BROWN } else { look(i) });
+        let top = |i: usize| summit(i, middle(i), shape(i));
         // Only ranges fan out from their tops.
-        let ranged = || all.iter().filter(|_| alone.is_none());
-        let tops: Vec<_> = ranged()
-            .map(|&i| summit(i, middle(i)))
-            .map(|[x, y, _]| [x, y])
-            .collect();
+        let ranged = || all.iter().filter(|_| !alone);
+        let tops: Vec<_> = ranged().map(|&i| top(i)).map(|[x, y, _]| [x, y]).collect();
         let hubs = (ranged().map(|&i| middle(i)))
             .filter(|&m| rank(m) == 0)
             .collect();
-        let [ease, soft] = if alone.is_some() {
-            lone::SOFT
-        } else {
-            [EASE, SOFT]
-        };
+        let [ease, soft] = if alone { lone::SOFT } else { [EASE, SOFT] };
         let mut crests: Vec<_> = (all.iter())
             .map(|&i| {
-                let look = alone.map_or(0, |look| look(i));
                 let set = match alone {
-                    Some(_) => lone::crests(i, middle(i), look),
-                    None => own(i, middle(i)),
+                    true => lone::crests(i, middle(i), look(i)),
+                    false => own(i, middle(i), shape(i)),
                 };
-                ((middle(i), look), REACH[0], set)
+                ((middle(i), if alone { look(i) } else { 0 }), REACH[0], set)
             })
             .collect();
         for [a, b] in pairs {
@@ -690,14 +695,19 @@ impl Mountain {
             crests.push((
                 (edge, 0),
                 REACH[1],
-                joint(summit(a, p), summit(b, q), low, luck),
+                joint(
+                    [top(a), top(b)],
+                    low,
+                    Shape::between([a, b].map(|i| (shape(i), 1.)).into_iter()),
+                    luck,
+                ),
             ));
         }
         for [a, b] in descents {
             let luck = |salt: i64| rnd(a as i64, b as i64, 1100 + salt) as f32;
             let (p, q) = (middle(a), middle(b));
             let edge = [(p[0] + q[0]) / 2., (p[1] + q[1]) / 2.];
-            crests.push(((edge, 0), REACH[1], descent(summit(a, p), q, luck)));
+            crests.push(((edge, 0), REACH[1], descent(top(a), q, luck)));
         }
         let crests = (crests.into_iter())
             .map(|(of, reach, mut set)| {
@@ -719,6 +729,11 @@ impl Mountain {
             hubs,
             own: here.is_some(),
             middle: [x, y],
+            shape: shape(all[0]),
+            meet: match all.iter().all(|&i| shape(i) == shape(all[0])) {
+                true => vec![],
+                false => all.iter().map(|&i| (middle(i), shape(i))).collect(),
+            },
         })
     }
 
@@ -758,6 +773,15 @@ impl Mountain {
             out = [out[0].max(share * (high - now)), out[1].max(stone)];
         }
         out
+    }
+
+    /// The kind of the range at a place on this tile.
+    fn shape(&self, at: [f32; 2]) -> Shape {
+        if self.meet.is_empty() {
+            return self.shape;
+        }
+        let near = |[x, y]: [f32; 2]| (1. - length(at[0] - x, at[1] - y) / MEET).max(1e-6);
+        Shape::between(self.meet.iter().map(|&(m, shape)| (shape, near(m).powi(2))))
     }
 
     /// The ground at a place on this tile.
@@ -814,6 +838,7 @@ impl Mountain {
         let wide = swells(at, 19., [742, 744]);
         let fine = swells(at, 5., [743, 745]);
         let bent = [0, 1].map(|k| at[k] + 1.8 * wide[k] + 0.9 * fine[k]);
+        let shape = self.shape(at);
         let mut rock = [-SOFT, 0., 0., 0.];
         // How near this is to a crest between two mountains.
         let mut range = 0f32;
@@ -896,7 +921,9 @@ impl Mountain {
                 let [rib, change] = stripes(at, way, size, 750 + k as i32);
                 // Some faces are smooth and some are cut deep.
                 // No deeper than this, or a gully is a black slit.
-                let deep = deep * (full * (1. + 0.7 * swell(at, 26., 770 + k as i64))).min(1.25);
+                let deep = shape.carve
+                    * deep
+                    * (full * (1. + 0.7 * swell(at, 26., 770 + k as i64))).min(1.25);
                 // A rib is sharper than the gully beside it is.
                 let sharp = 1. - 2. * (0.5 - 0.5 * rib).max(0.).sqrt();
                 carved += deep * (0.5 * rib + 0.5 * sharp);
@@ -908,13 +935,29 @@ impl Mountain {
             }
         }
         lie[0] += carved;
-        let high = lie[0].clamp(0., bank * (0.9 + 0.01 * bank * bank));
+        if shape.cliff > 0. {
+            let out = cliff::out(at, lie[0], [lie[1], lie[2]]);
+            // The summits keep their points.
+            let top = (self.tops.iter())
+                .map(|t| length(at[0] - t[0], at[1] - t[1]))
+                .fold(99., f32::min);
+            lie[0] += 6.
+                * shape.cliff
+                * smooth([3., 12.], top)
+                * smooth([8., 16.], bare)
+                * smooth([0.4, 1.], slope)
+                * (out - 0.6);
+        }
+        let most = bank * (0.9 + 0.01 * bank * bank);
+        // Where the water cuts into a mountain it leaves a wall of bare stone. Grass would be drawn out into streaks down it.
+        let cut = smooth([0., 8.], lie[0] - most) * smooth([4., 8.], bank);
+        let high = lie[0].clamp(0., most);
         // Noise moves the edge of the stone by 8 at the most, and that of the snow by 8 too.
         // Grass runs up the gullies at the foot, but no further: higher up it would show as holes in the stone.
         let firm = 1.5 * bare + 5. * (slope - 0.8) + 3.2 * ribs * (1. - smooth([8., 14.], bare))
             // Inside a group there is none.
             + 9. * range * smooth([14., 26.], inside);
-        let cold = lie[0] - 6. * (slope - 1.3) - 26.;
+        let cold = 5. * shape.cliff + lie[0] - 6. * (slope - 1.3) - 26.;
         let edged = (firm > -3. && firm < 17.) || bank < 20.;
         let ragged = if edged || cold > -8. {
             0.6 * swell(at, 5., 746) + 0.4 * swell(at, 1.8, 747)
@@ -930,7 +973,7 @@ impl Mountain {
             // The water bends to both sides of the edge it runs along. Stone up to the edge would show on the far bank.
             rock: smooth([0., 2.], inside)
                 * smooth([5., 9.], firm + 3. * ragged + 5. * patch)
-                * smooth([7., 12.], bank + 3. * ragged + 5. * patch),
+                * smooth([7., 12.], bank + 3. * ragged + 5. * patch + 4. * cut),
             // Steep rock sheds snow. The paint begins it at
             // one height in cold country and at another elsewhere (`snow` in ground.wgsl).
             snow: ((cold + 4. * (ragged + drift)) / 30.).clamp(0., 1.),
@@ -979,8 +1022,21 @@ mod tests {
                 let wet = |e: &i64| rnd(i as i64, seed * 6 + e, 2) < 0.1;
                 (0..6).filter(wet).map(|e| 1 << e).sum::<u8>()
             };
+            // Every third map is of one kind of range. On the others kinds meet.
+            let look = |i: usize| {
+                let beside = (0..6).filter_map(|e| neighbor_index(i, e, 9, 9));
+                let kind = if seed % 3 == 0 {
+                    seed / 3
+                } else {
+                    (2. * rnd(i as i64, seed, 3)) as i64
+                };
+                match { beside }.any(mountain) {
+                    true => kinds::BROWN + (kind % 2) as u8,
+                    false => 0,
+                }
+            };
             let all: Vec<_> = (0..81)
-                .map(|i| Mountain::new(i, SIZE, &mountain, &hill, &river, &|_| 0))
+                .map(|i| Mountain::new(i, SIZE, &mountain, &hill, &river, &look))
                 .collect();
             let high = |i: usize, at| {
                 let [range, lone] = &all[i];
@@ -1086,8 +1142,10 @@ mod tests {
     #[test]
     fn a_mountain_towers_but_stays_under_the_highest_ground() {
         for i in 0..81 {
-            for range in [true, false] {
-                let own = Mountain::new(i, SIZE, &|j| range || j == i, &|_| false, &dry, &|_| 0);
+            for look in [0, kinds::BROWN, kinds::HIGH] {
+                let range = look > 0;
+                let mountain = |j| range || j == i;
+                let own = Mountain::new(i, SIZE, &mountain, &|_| false, &dry, &|_| look);
                 assert!(own[1].is_none() == range);
                 let [x, y] = middle(i);
                 let mut top = 0f32;
@@ -1104,7 +1162,10 @@ mod tests {
                     assert!((0. ..=1.).contains(&r.rock) && (0. ..=1.).contains(&r.snow));
                     top = top.max(r.high);
                 }
-                let under = crate::view::HIGHEST;
+                let under = match look {
+                    kinds::HIGH => crate::view::HIGHEST,
+                    _ => 72.,
+                };
                 assert!((30. ..under).contains(&top), "{i}: {top}");
             }
         }
