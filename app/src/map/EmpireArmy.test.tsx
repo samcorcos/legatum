@@ -148,6 +148,30 @@ it('says when there are no units, and names no empire you have not met', () => {
   expect([c.rivals, c.unmet]).toEqual([[], view.players.length - view.players.filter((p) => p.team === view.team).length]);
 });
 
+it('puts what waits first, then upgrades, then the other fighting units, then civilians, and keeps an upgraded type in place', () => {
+  add('Settler', 1); add('Archer', 1); add('Musketman', 2, 'Rifleman');
+  Object.assign(add('Tank', 1)[0]!, { standing_order: null, needs_orders: true });
+  draw();
+  const names = () => types().map((t) => t.dataset.type);
+  const order = ['land-Tank', 'land-Musketman', 'land-Archer', 'land-Settler'];
+  expect(names()).toEqual(order);
+  expect(host.textContent).toContain('5 units, waiting first');
+  press(button('Upgrade all 2'));
+  expect(names()).toEqual(order);
+});
+
+it('counts the badly hurt, and gives the exact health with every column', () => {
+  const [a, b] = add('Archer', 3);
+  a!.hp = 59; b!.hp = 60;
+  draw();
+  expect(types()[0]!.textContent).toMatch(/1 hurt$/);
+  useEmpirePanel.setState({ wide: true });
+  vi.stubGlobal('innerWidth', 1440);
+  draw();
+  expect(types()[0]!.textContent).toContain('59–100');
+  expect([...types()[0]!.querySelectorAll('.neg')].map((x) => x.textContent)).toEqual(['59']);
+});
+
 it('sorts by any column, and by the same one the other way round', () => {
   add('Archer', 1); add('Tank', 3);
   const list = armyTypes(view, [], [], []), names = (key: 'era' | 'count', dir: 1 | -1) => sortTypes(list, { key, dir }).map((t) => t.kind);

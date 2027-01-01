@@ -75,13 +75,18 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
   return { to, offers, gold: offers.reduce((n, o) => n + (o.cost ?? 0), 0), needs: addCosts(offers.map((o) => o.needs)), of: wanting.length, gaps, locked: rest.length > 0 && !offers.length && rest.every((r) => /^Research /.test(r.why)) };
 }
 
-export type ArmySortKey = 'name' | 'count' | 'waiting' | 'worst' | 'class' | 'era';
+/** Below this health the old Army window marks a unit red. */
+export const HURT_BELOW = 60;
+/** `need`: no heading, but what the player can act on first. */
+export type ArmySortKey = 'need' | 'name' | 'count' | 'waiting' | 'worst' | 'class' | 'era';
 export interface ArmySort { key: ArmySortKey; dir: 1 | -1 }
-/** Oldest first, as in the Army window: those are the ones to upgrade. */
-export const DEFAULT_ARMY_SORT: ArmySort = { key: 'era', dir: 1 };
+export const DEFAULT_ARMY_SORT: ArmySort = { key: 'need', dir: 1 };
+/** Types with units that wait, then those to upgrade now (or upgraded this turn, so Undo stays where the click was), then the other fighting units, then civilians. */
+const needRank = (t: ArmyType) => (t.waiting ? 0 : t.queued || t.upgrades.some((u) => u.offers.length) ? 1 : t.class !== 'Civilian' ? 2 : 3);
 /** The same heading again turns the order round. Counts start with the most. */
 export const nextArmySort = (now: ArmySort, key: ArmySortKey): ArmySort => (now.key === key ? { key, dir: now.dir === 1 ? -1 : 1 } : { key, dir: key === 'count' || key === 'waiting' ? -1 : 1 });
 export function sortTypes(types: ArmyType[], { key, dir }: ArmySort): ArmyType[] {
+  if (key === 'need') return [...types].sort((a, b) => needRank(a) - needRank(b) || a.era - b.era || a.name.localeCompare(b.name));
   const of = (t: ArmyType) => (key === 'count' ? t.units.length : t[key]);
   return [...types].sort((a, b) => { const x = of(a), y = of(b); return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * dir || a.name.localeCompare(b.name); });
 }
