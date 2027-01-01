@@ -35,9 +35,9 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Roadworks | Darius's work on the road about 500 BC; packed earth and gravel; about nine days by relay | The Collector (the only source; Livius names the relay system, but not its speed) |
 | Walls of Constantinople | New wall about 413 (Livius: 412–414); earthquake of 447; Huns; sixty days; 1453 | Livius; The Byzantine Legacy |
 | Walls of Constantinople | Second wall, moat, towers doubled (192, or 96 and 92) | Livius; The Byzantine Legacy |
-| Yam Relay Station | Ögedei's reforms about 1240; horses and supplies kept at stations; about twenty riders each; abuse | *Golden Horde Review*; Clemson University |
+| Yam Relay Station | Ögedei's reforms about 1240; horses and supplies kept at stations; about twenty riders each | *Golden Horde Review*; Clemson University |
 | Yam Relay Station | Stations every 20 to 30 miles | Clemson University |
-| Yam Relay Station | Payza for authorised travellers; rules against taking horses and provisions from people, and how riders got round them; the burden on them | *Golden Horde Review* |
+| Yam Relay Station | Payza for authorised travellers; rules against taking horses and provisions from people, and riders who claimed an emergency | *Golden Horde Review* |
 | Mill | Barbegal, 100s AD; sixteen wheels in two rows of eight; aqueduct; water falling from wheel to wheel; the port of Arles | World Archaeology; Mainz University; *Science Advances* |
 | Mill | 25 tonnes a day, an estimate | *Science Advances* |
 | Mill | Ship's biscuit; the crust on the lost wood | Mainz University; *Science Advances* |

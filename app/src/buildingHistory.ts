@@ -86,7 +86,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   YamRelayStation: {
     title: 'History of the Yam Relay Station', place: 'Mongol Empire', period: '1200s',
-    summary: 'The Mongol Empire was so large that news needed a quick way to cross it. The answer was the yam, a chain of post stations along the main roads. It grew under Chinggis Khan’s son Ögedei. New rules about 1240 said that stations must keep horses, meals and helpers ready. They aimed to stop riders taking these from people nearby, but some still did. Stations were often 30 to 50 kilometres apart, and each had about twenty riders. Only travellers allowed by the rulers could use them, and they carried a pass called a payza. Too many people used the stations, and ordinary people had to bear the cost.',
+    summary: 'The Mongol Empire was so large that news needed a quick way to cross it. The answer was the yam, a chain of post stations along the main roads. It grew under Chinggis Khan’s son Ögedei. New rules about 1240 said that stations must keep horses, meals and helpers ready. They aimed to stop riders taking these from people nearby. Stations were often 30 to 50 kilometres apart, and each had about twenty riders. Only travellers allowed by the rulers could use them, and they carried a pass called a payza. Some riders claimed an emergency so that they could take supplies from local people.',
     sources: [
       { label: 'Golden Horde Review: the Mongol postal organisation', url: 'https://journals.rcsi.science/2308-152X/article/view/349578' },
       { label: 'Clemson University: technology in the Mongol Empire', url: 'https://opentextbooks.clemson.edu/sciencetechnologyandsociety/chapter/technological-developments-in-the-mongol-empire/' },
