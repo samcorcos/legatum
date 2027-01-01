@@ -27,7 +27,7 @@ it('takes what each one does from the live rules, in the viewer’s own names', 
   expect(buildingInGame('Forge', undefined, false)).not.toContain('Steel');
   // A people's own building is named, and nothing else of theirs comes with it.
   expect(buildingInGame('Walls', 'Rome', true)).toMatch(/^Castrum replaces Walls/);
-  for (const industry of [true, false]) expect(buildingInGame('Roadworks', 'Inca', industry)).toMatch(/^Your people build the Tambos instead\. \+1 Food; links cities within 10 tiles.*heal 10 more health\.$/);
+  for (const industry of [true, false]) expect(buildingInGame('Roadworks', 'Inca', industry)).toMatch(/^Tambos replaces Roadworks\. \+1 Food; links cities within 10 tiles.*heal 10 more health\.$/);
   expect(buildingInGame('Agoge', 'Athens', true)).toBe('Only Sparta can build an Agoge.');
   expect(buildingInGame('Market', 'Inca', true)).toBe('Your empire has no use for it, so you never build it.');
 });

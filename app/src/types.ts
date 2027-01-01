@@ -719,6 +719,8 @@ export interface BuyableTile {
   tile: Hex;
   ring: number;
   price: number;
+  /** What the natural wonder on it would add to this city each turn, as the city is today with nothing being built. Absent when it isn't known. */
+  wonder_gain?: Yields;
 }
 
 interface ClaimPreview {
@@ -873,6 +875,7 @@ export interface TechOption {
   foundation_era?: number | null;
   /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
   missing_foundations?: TechId[];
+  /** What each city would gain now from a technology that changes yields by itself, after every other rule. */
   income_change?: YieldSource[];
   /** How many other living empires know it. Public, wherever they are: not the discount (`cheaper_from`). */
   known_by: number;
@@ -1488,13 +1491,7 @@ export interface MissionView {
   cities?: MissionCity[];
 }
 
-export interface Campaign {
-  city: CityId; at: Hex; name: string; owner: PlayerId; members: UnitId[]; stopped: string | null;
-  recovering: UnitId[]; quiet: number; stalled: number; lost: number;
-}
-
 export interface PlayerView {
-  campaigns?: Campaign[];
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
@@ -1548,6 +1545,8 @@ export interface PlayerView {
   tomb_sites?: GoalCityView[];
   /** 3D road traffic in travel order. Own deliveries have the full known path and load. Other traffic has only visible stretches and a coarse rate. The sender’s era is 0-based. */
   caravans?: { path: number[]; load: number; era: number }[];
+  /** The stretches in sight of the roads by which each empire that makes the current research cheaper sends its scholar, in travel order. `percent` is what they take off together. */
+  scholars?: { from: PlayerId; path: number[]; era: number; percent: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];
   /** Rival aircraft currently visible in a city's hangar; no private health. */
@@ -1683,8 +1682,6 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
-  | { type: 'SetCampaign'; city: CityId; members: UnitId[] }
-  | { type: 'CampaignReport'; groups: Campaign[] }
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
@@ -2129,7 +2126,6 @@ export interface RuleSwitches {
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
-  campaigns?: boolean;
   colonies?: boolean;
 }
 
@@ -2240,4 +2236,10 @@ export interface SettlementSite extends SettlementScore {
   /** `value`: what a strategic deposit adds to the quality, more for a bigger one. */
   resources: { resource: Resource; distance: number; value: number }[];
   wonders: { wonder: Wonder; distance: number; value: number }[];
+  /** What the new city would gain and lose on its first turn. */
+  founding?: SiteFounding;
 }
+
+/** `count`: linked cities (the network) or tiles from the capital (corruption). `yields`: gained or lost, never signed; all 0 is a known zero, absent is not known. */
+export interface FoundingChange { count: number; percent: number; yields?: Yields }
+export interface SiteFounding { network?: FoundingChange; corruption?: FoundingChange; wonders?: [Wonder, Yields][] }

@@ -100,7 +100,7 @@ function borders({ view: { tiles, width, height }, moments }: RenderInput) {
 }
 
 /** The form of all the packets: `FORMAT` in crates/render/src/board/packets.rs. Whoever changes what one of them holds raises both together. */
-const FORMAT = 6;
+const FORMAT = 7;
 const NO_EVENTS: NonNullable<RenderInput['events']> = [];
 
 /** Surface resources drawn by the 3D board (the `resources` allow-list). */
@@ -653,7 +653,7 @@ export async function createMapSurface(
   };
   window.addEventListener('online', back);
   document.addEventListener('visibilitychange', back);
-  const board = new Board(map), marks = new TablePage(redraw), poser = unitPoser();
+  const board = new Board(map), marks = new TablePage(canvas, redraw), poser = unitPoser();
   let uploaded: RenderInput['view'] | undefined;
   let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
   let towns: ReadonlySet<number> = new Set();

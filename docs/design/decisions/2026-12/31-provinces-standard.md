@@ -5,7 +5,7 @@
 - **One rule set.** There is no switch and no Beta label. In every game you run your first five cities, and governors develop the later ones in provinces.
 - **Automate is deleted.** The 2026-12-29 decision said it goes away once provinces ship. A hand-run city with nothing to build can still be left on a project.
 - **AI empires follow the same rules,** as they did in the beta.
-- **Campaigns and Colonies stay optional betas.**
+- **Campaigns and Colonies stay optional betas.** *(Campaigns was [removed on 2027-01-01](../2027-01/01-campaigns-removed.md).)*
 
 The rules themselves stay as decided in [the direction](29-provinces-after-five-cities.md), [their shape, names and prompts](29-provinces-shape-names-and-prompts.md) and [the build answers](30-provinces-beta-build-answers.md).
 

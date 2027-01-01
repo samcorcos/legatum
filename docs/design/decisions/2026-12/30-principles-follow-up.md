@@ -7,7 +7,7 @@
 - **A win needs some fighting.** "Fully peaceful wind should not be possible. There's got to be at least some combat similar to the mission tree in Europa Universalis" (dictated). This replaces the 2026-12-29 ruling that a win without war "may be technically possible, but shouldn't be likely". Mission trees are being rebuilt for it (#4022).
 - **Simple starter peoples are fine.** Athens and Germany need no broken core rule. "I think that's okay to have some simple factions that are not totally different." Athens is the simplest people and becomes the default (#4173).
 - **Attacking an ally you have just left is a betrayal** (#4172). Truces get no special rule.
-- **Campaigns return** as a second version behind a Beta switch (#4171), reversing `28-player-campaigns-removed.md`.
+- **Campaigns return** as a second version behind a Beta switch (#4171), reversing `28-player-campaigns-removed.md`. *(Removed again on [2027-01-01](../2027-01/01-campaigns-removed.md).)*
 
 **Chosen by the agent, under "use your judgment and go ahead and implement all of this":**
 

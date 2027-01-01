@@ -201,6 +201,21 @@ describe('the "Intercepted" slip keeps clear (#2428)', () => {
     expect(overlaps).toBe(0);
   });
 
+  it('only captions a 3D meeting while an aircraft at the exchange is in the viewport', () => {
+    const x = { ...met(0, { x: 0, y: 0 }), dogfight: true }, end = x.tOut + 500;
+    for (const at of [{ x: 1010, y: 220 }, { x: -10, y: 220 }, { x: 500, y: -10 }, { x: 500, y: 610 }]) {
+      const v = { ...pan(500, 300), plane: () => ({ solid: true, share: 1, at }) };
+      expect(slip(x, end, v)).toBeNull();
+      expect(slip(x, end, { ...v, plane: () => ({ solid: true, share: 1, at: { x: 500, y: 220 } }) })).toBeTruthy();
+    }
+    const fighter = { x: 810, y: 310 };
+    const b = slip(x, end, { ...pan(1100, 400), plane: (_, role) => ({
+      solid: true, share: 1, at: role === 'fighter' ? fighter : { x: 1090, y: 200 },
+    }) });
+    expect(Math.abs(b.x + b.w / 2 - fighter.x)).toBeLessThan(HEX_PX);
+    expect(slip(x, end, { ...pan(1100, 400, 14), plane: () => ({ solid: false, share: 1, at: null }) })).toBeNull();
+  });
+
   it('uses only the visible track for the row and side, even when the meeting is below the screen', () => {
     const x = met(0, { x: 120, y: 0 }), end = x.tOut + 500;
     const visible = { x: 500, y: 460 };

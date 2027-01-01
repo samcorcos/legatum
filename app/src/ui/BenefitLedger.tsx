@@ -47,6 +47,7 @@ export function BenefitLedger({ entries, faction }: { entries: TechCardUnlock[];
           {entry.yields.map(([k, v]) => <Amount key={k} sign={signedAmount(v)} n={Math.abs(v)} unit={YIELD_LABEL[k] as AmountUnit} />)}
           {entry.strength && <span>{[entry.strength, ...entry.notes].join(' · ')}</span>}
         </span>}
+        {entry.today && <span className="era-unlock-gain unit-line" data-testid="effect-today"><span><Amounts text={entry.today} /></span></span>}
         {entry.supply && <span className="era-unlock-gain unit-line"><span><Amounts text={entry.supply} /></span></span>}
       </span>
       {entry.upgradeFrom && <span className="ledger-upgrade" title={`upgrades from ${entry.upgradeFrom}`}>From {entry.upgradeFrom}</span>}

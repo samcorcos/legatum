@@ -67,6 +67,7 @@ export class TablePage {
   private readonly canvas = document.createElement('canvas');
   /** The page that shows. */
   private page: Laid | null = null;
+  private readonly frequentReads: boolean;
   /** Pages painted, for tests and timing. */
   painted = 0;
 
@@ -79,7 +80,12 @@ export class TablePage {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private last = { zoom: 0, share: 0, marks: [] as unknown[], since: 0 };
   /** `redraw`: a page painted between frames is ready to show. */
-  constructor(private readonly redraw: () => void = () => {}) {}
+  constructor(map: HTMLCanvasElement, private readonly redraw: () => void = () => {}) {
+    // Chromium on Linux copies through main memory. On Linux Intel the hint cut first-zoom gaps
+    // from 342–370 to 200 ms. On macOS it replaced a direct copy and raised gaps from 23–27 to 95–113 ms (#4904).
+    this.frequentReads = /X11; Linux/.test(navigator.userAgent) &&
+      map.getContext('webgpu')?.getConfiguration?.()?.device.adapterInfo?.vendor === 'intel';
+  }
 
   /** Paints and hands over the page if the last one no longer serves. Returns whether it did. */
   update(input: RenderInput, host: PageHost): boolean {
@@ -94,7 +100,7 @@ export class TablePage {
     const { box, zoom, w, h, dpr } = page;
     this.canvas.width = w;
     this.canvas.height = h;
-    const ctx = this.canvas.getContext('2d');
+    const ctx = this.frequentReads ? this.canvas.getContext('2d', { willReadFrequently: true }) : this.canvas.getContext('2d');
     if (!ctx) throw new Error('No canvas for the marks on the land');
     const cam = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, zoom };
     drawTablePage(ctx, { ...input, cam, width: (box.right - box.left) * zoom, height: (box.bottom - box.top) * zoom, dpr });

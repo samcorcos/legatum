@@ -13,7 +13,7 @@ export const findHeading = (page: Element, name: string): Element | undefined =>
   [...page.querySelectorAll('h3, h4, h5, summary, dt, b, strong')].find((el) => guideName(guideBlocks(el).map((b) => b.t).join(' ').replace(/\\(.)/g, '$1')) === name);
 
 export function GuideDialog() {
-  const { open, section, heading, show, close } = useGuide();
+  const { open, section, heading, show, close, previous, back, restoreOffset } = useGuide();
   const page = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
   const touch = useCoarsePointer();
@@ -33,8 +33,9 @@ export function GuideDialog() {
     const target = open && heading && findHeading(el, heading);
     if (!target) return;
     for (let d = target.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
-    el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - 12;
-  }, [section, open, heading]);
+    el.scrollTop = target.getBoundingClientRect().top - el.getBoundingClientRect().top - (restoreOffset ?? 12);
+    if ((previous || restoreOffset !== null) && target instanceof HTMLElement) target.focus({ preventScroll: true });
+  }, [section, open, heading, previous, restoreOffset]);
 
   // In a narrow window the chapters are one sideways row: keep the open chapter's tab in view (it can start off-screen when
   // How to Play opens at a later chapter, or a link inside a chapter jumps to another).
@@ -61,6 +62,7 @@ export function GuideDialog() {
           <div className="guide-imprint"><Wordmark height={18} /></div>
           <h1 id="guide-title">How to Play</h1>
         </div>
+        {previous && <button className="btn quiet guide-back" onClick={back}>Back</button>}
         <button ref={closeButton} className="btn quiet guide-close" onClick={close} aria-label="Close How to Play">
           Close {!touch && <kbd>Esc</kbd>}
         </button>

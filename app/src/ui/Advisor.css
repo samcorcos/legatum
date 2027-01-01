@@ -132,7 +132,8 @@
   .advisor-ring:not(.still) { animation: advisor-ring 1.6s ease-in-out infinite; }
   .advisor-ring.map-target:not(.still) { animation: advisor-hex 1.6s ease-in-out infinite; }
 }
-/* Big and unmissable (user, 2026-11-22): the ring swells and its halo spreads, then settles. */
+/* Big and unmissable (user, 2026-11-22): the ring swells and its halo spreads, then settles.
+   The advisor's words keep clear of the ring at its widest: change `RING_SWELL` in Advisor.tsx with this scale. */
 @keyframes advisor-ring {
   0%, 100% { transform: scale(1); box-shadow: 0 0 0 4px color-mix(in srgb, var(--gilt) 45%, transparent), 0 0 12px 2px color-mix(in srgb, var(--gilt) 50%, transparent); }
   50% { transform: scale(1.12); box-shadow: 0 0 0 16px color-mix(in srgb, var(--gilt) 0%, transparent), 0 0 28px 8px color-mix(in srgb, var(--gilt) 25%, transparent); }

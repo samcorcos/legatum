@@ -76,8 +76,9 @@ mod wasm {
         device.on_uncaptured_error(Arc::new(move |error: wgpu::Error| {
             let _ = refused.call1(&JsValue::UNDEFINED, &error.to_string().into());
         }));
-        device.set_device_lost_callback(move |_, _| {
-            let _ = lost.call1(&JsValue::UNDEFINED, &"The graphics device was lost".into());
+        device.set_device_lost_callback(move |reason, message| {
+            let why = format!("The graphics device was lost ({reason:?}): {message}");
+            let _ = lost.call1(&JsValue::UNDEFINED, &why.into());
         });
         surface.configure(&device, &config);
         let mut board = Board::with_quality(&device, config.format, low);
@@ -318,7 +319,8 @@ mod wasm {
             self.board.update_fish(json).map_err(JsValue::from)
         }
 
-        /// Where this seat's goods travel this turn, and the hexes nobody goes to: `[seat, [{path, load, era}, ...], [tile, ...]]`.
+        /// Where this seat's goods travel this turn, and the hexes nobody goes to: `[seat, [{path, load, era, scholar}, ...], [tile, ...]]`.
+        /// Loaded caravans go along each road, and a scholar where that gives his empire's colour.
         pub fn update_caravans(&mut self, json: &str) -> Result<(), JsValue> {
             validate_packet_json(json).map_err(JsValue::from_str)?;
             self.board.update_caravans(json).map_err(JsValue::from)

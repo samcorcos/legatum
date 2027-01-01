@@ -230,6 +230,13 @@ export const MAX_SEMICOLONS = 2;
 export const EXCEPTIONS: { text: string; rule: string; why: string }[] = [
   { text: 'standing regiments', rule: 'regiments', why: 'lore: the tagmata were regiments' },
   { text: 'trip-hammer', rule: 'hammer', why: 'lore: a real machine' },
+  { text: 'Launch Operations Center', rule: 'Center', why: 'NASA’s official name' },
+  { text: 'gifts of gold', rule: 'gold', why: 'the metal in a historical account' },
+  { text: 'an infantry regiment', rule: 'regiment', why: 'British Civil Wars organisation' },
+  { text: 'male citizens', rule: 'citizens', why: 'legal status in Sparta' },
+  { text: 'assembly of citizens', rule: 'citizens', why: 'political rights in Athens' },
+  { text: 'the soldiers paid for their own food', rule: 'food', why: 'Byzantine mission account of soldiers buying meals' },
+  { text: 'Livy says that when the Romans complained', rule: 'long', why: 'Celtic mission account including the words attributed to Brennus' },
   { text: 'Spartan citizens', rule: 'citizens', why: 'lore: the Spartiates were citizens; this is history, not a city\'s population' },
   { text: ') vs ', rule: 'long', why: 'a battle\'s "Strength A (parts) vs B (parts)" breakdown is a number readout, not a sentence; a veteran with two perks runs past 30 tokens' },
 ];
