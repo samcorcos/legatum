@@ -285,6 +285,11 @@ mod wasm {
             self.board.works()
         }
 
+        /// Where each of those stands on its hex, four numbers each (`Board::work_sides`).
+        pub fn work_sides(&self) -> Vec<f32> {
+            self.board.work_sides().into_flattened()
+        }
+
         /// The tiles whose natural wonder has ground of its own. The page paints the rest.
         pub fn wonders(&self) -> Vec<u32> {
             self.board.wonders()
@@ -522,6 +527,12 @@ mod wasm {
         /// Whether dust rises round something just built, so that the next frame should follow at once.
         pub fn rising(&self) -> bool {
             self.board.rising()
+        }
+
+        /// Give one mountain range that the last picture did not show the look it should have. Whether there was one: then ask
+        /// `get_ready` again before the next picture.
+        pub fn turn_range(&mut self) -> bool {
+            self.board.turn_range()
         }
 
         /// The coming packets show another moment of the game, not the next one, so nothing in them counts as just built.

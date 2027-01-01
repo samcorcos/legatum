@@ -9,6 +9,7 @@ mod bridges;
 mod campfire;
 mod caravans;
 pub mod cast;
+mod cliff;
 mod close;
 mod close_units;
 mod crops;
@@ -22,6 +23,7 @@ mod gpu;
 mod ground;
 mod growth;
 mod idle;
+mod kinds;
 mod land;
 mod landmarks;
 mod lean;
@@ -44,6 +46,8 @@ pub mod towns;
 mod unveil;
 mod walls;
 mod warm;
+#[cfg(test)]
+mod warmed;
 mod wind;
 mod windows;
 mod wonders;
@@ -228,6 +232,8 @@ pub struct Board {
     bridges_changed: bool,
     /// Whether what stands on the land has changed since [`Self::settle`].
     unsettled: bool,
+    /// Whether this seat's land is still to be drawn for the first time.
+    unseen: bool,
     hexes_changed: bool,
     /// What the shader is told of each hex, and which of them still come out of the fog.
     hexes: Vec<[u16; 4]>,
@@ -768,6 +774,7 @@ impl Board {
             bridges: vec![],
             bridges_changed: false,
             unsettled: false,
+            unseen: true,
             hexes_changed: false,
             hexes: vec![],
             unveil: Default::default(),
@@ -817,6 +824,7 @@ impl Board {
             self.unveil.see(&before, &sight.tiles);
         }
         if another {
+            self.unseen = true;
             self.settling.look_away();
             self.waiting_towns.clear();
             self.unveil.clear();
@@ -896,6 +904,19 @@ impl Board {
         self.repaint();
         self.unsettled = true;
         Ok(())
+    }
+
+    /// A range the seat has learned more of may prove to be a high one. Turn one that the last picture did not show, and say
+    /// whether there was one: then the board has land to work out, as after a turn of the game.
+    pub fn turn_range(&mut self) -> bool {
+        let sees = self.view.filter(|_| !self.unseen).map(|v| v.sees());
+        let seen = |[x, y]: [f32; 2], reach| sees.as_ref().is_some_and(|s| s([x, y, 0.], reach));
+        let turned = self.land.turn(seen);
+        if turned {
+            (self.hexes_changed, self.unsettled) = (true, true);
+            self.repaint();
+        }
+        turned
     }
 
     /// Paint again wherever hills and mountains were made anew.
@@ -1552,6 +1573,21 @@ impl Board {
         self.standing().into_keys().collect()
     }
 
+    /// The side of its hex each of them stands on, for a mark to keep to the other: its tile, the middle of its ground from
+    /// the hex's own, and how far it goes from there.
+    pub fn work_sides(&self) -> Vec<[f32; 4]> {
+        let side = |(tile, work): (&u32, &Work)| {
+            let ground: Vec<_> = self.feet.as_ref()?.turned(work.placed()).collect();
+            let sum = ground
+                .iter()
+                .fold([0.; 2], |s, g| [s[0] + g[0], s[1] + g[1]]);
+            let [x, y] = sum.map(|s| s / ground.len().max(1) as f32);
+            let far = ground.iter().map(|g| (g[0] - x).hypot(g[1] - y));
+            Some([*tile as f32, x, y, far.fold(0., f32::max)])
+        };
+        self.works.iter().filter_map(side).collect()
+    }
+
     /// Where the bushes of the hedges between farms' plots stand.
     pub fn hedges(&self) -> Vec<[f32; 2]> {
         let bushes = self.growth.iter().flat_map(|g| &g.bushes);
@@ -1963,6 +1999,9 @@ impl Board {
         }
         names.extend(self.landmarks.iter().map(Landmark::pack));
         names.retain(|n| self.models.find(n).is_none());
+        if !self.land.cliff && self.land.ranges()[1] {
+            names.insert(cliff::PACK.into());
+        }
         names.into_iter().collect()
     }
 
@@ -1977,6 +2016,10 @@ impl Board {
             .map(|c| town(&c))
             .collect();
         names.extend(self.landmarks.iter().map(|l| Landmark(l.0, l.1, 0).pack()));
+        // Any range may turn out to be a high one.
+        if !self.land.cliff && self.land.ranges()[0] {
+            names.insert(cliff::PACK.into());
+        }
         let wanted = self.packs_wanted();
         names.retain(|n| self.models.find(n).is_none() && !wanted.contains(n));
         names.into_iter().collect()
@@ -1990,6 +2033,13 @@ impl Board {
         files: &BTreeMap<String, Vec<u8>>,
         pictures: pack::Pictures,
     ) -> Result<(), String> {
+        if name == cliff::PACK {
+            self.ground.cliff(d, q, pictures)?;
+            self.land.cliff = true;
+            // Before the first picture there is nothing to keep as it was.
+            while self.unseen && self.turn_range() {}
+            return Ok(());
+        }
         let pack = pack::Pack::named(name, files).map_err(|e| format!("{name}: {e}"))?;
         if name == "trees" {
             scatter::check(&pack)?;
@@ -2541,7 +2591,9 @@ impl Board {
                     let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
                     let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
                     let early = 32 * u16::from(early.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare + early;
+                    // `RANGE` there.
+                    let range = 64 * u16::from(self.land.high(i as u32));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + early + range;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -2882,6 +2934,7 @@ impl Board {
         seconds: f32,
     ) {
         let Some(view) = self.view else { return };
+        self.unseen = false;
         self.prepare(d, q);
         self.ground.bind(d);
         let low = !self.high_quality();
@@ -4656,6 +4709,12 @@ mod tests {
         let packs = std::fs::read_dir(packs).unwrap().map(|p| p.unwrap());
         for pack in packs.filter(|p| p.path().is_dir()) {
             let name = pack.file_name().into_string().unwrap();
+            if name == cliff::PACK {
+                // A picture alone, with no model.
+                let paint = image::open(pack.path().join("paint.webp")).unwrap();
+                assert_eq!([paint.width(), paint.height()], [cliff::PAINT; 2]);
+                continue;
+            }
             pack::Pack::read(&pack::files(&name)).unwrap_or_else(|e| panic!("{name}: {e}"));
         }
         use packets::Gear as G;

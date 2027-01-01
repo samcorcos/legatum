@@ -248,6 +248,39 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(next, seen, [])?.id).toBe(`era:${view.me}:2:waiting`);
   });
 
+  it('stops asking for Peace only while it is under way with the garrison’s rival', async () => {
+    const { view, city, unit, ctx } = await opening();
+    view.turn = 5;
+    const r = view.players.find((p) => p.team !== view.team)!;
+    unit.occupation_lock = r.id;
+    unit.pos = city.pos;
+    const seen = ['welcome', 'report', 'howToWin'];
+    const lesson = (orders: Order[] = [], refused = false) => advisorSuggestion({
+      ...ctx(orders), errors: refused ? [{ index: 0, message: 'Refused' }] : [],
+    }, seen, [])?.id === 'garrisonLock';
+    const impose: Order = { type: 'ProposeSettlement', to: r.team, cities: [city.id], impose: true };
+    expect(lesson([impose])).toBe(false);
+    expect(lesson([impose], true)).toBe(true);
+    expect(lesson([{ ...impose, to: r.team + 10 }])).toBe(true);
+    expect(lesson([{ type: 'GiveGold', to: r.id, amount: 5 }])).toBe(true);
+    expect(lesson([{ ...impose, impose: false }])).toBe(false);
+    expect(lesson([{ type: 'ProposeTreaty', to: r.team, kind: 'Peace' }])).toBe(false);
+    expect(lesson()).toBe(true); // Cancelled.
+    view.turn++; // An imposition failed at resolution and the garrison is still locked.
+    expect(lesson()).toBe(true);
+    const offer = { id: 8, from: view.team, to: r.team, proposer: view.me, created_turn: 5, respond_by: 7, relation_version: 0 };
+    view.diplomacy.proposals = [offer];
+    expect(lesson()).toBe(false);
+    view.diplomacy.proposals = [{ ...offer, kind: 'OpenBorders' }];
+    expect(lesson()).toBe(true);
+    const tired = { total: 0, turns: 0, units: 0, cities: 0 };
+    view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: r.team, mine: tired, theirs: tired, impose: true }] };
+    view.diplomacy.proposals = [offer];
+    expect(lesson()).toBe(true);
+    view.diplomacy.proposals = [{ ...offer, from: r.team, to: view.team, proposer: r.id }];
+    expect(lesson([{ type: 'RespondToProposal', proposal: offer.id, accept: true }])).toBe(false);
+  });
+
   it('teaches the first locked garrison once, using the rival and city names', async () => {
     const { view, city, unit, ctx } = await opening();
     view.turn = 5;
@@ -261,9 +294,9 @@ describe('one decision at a time', () => {
     const people = withThe(ownerName(view, rival.id));
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
-      id: 'garrisonLock', title: `Your ${name} is garrisoning ${city.name}`,
+      id: 'garrisonLock', garrisonAt: city.pos, title: `Your ${name} is garrisoning ${city.name}`,
       why: `You occupy ${city.name}, but it isn’t yours until Peace with ${people} gives it to you. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.`,
-      steps: [{ instruction: `Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`, target: { kind: 'control', name: 'diplomacy', value: undefined } }],
+      steps: [{ instruction: `Offer Peace to ${people} in Diplomacy and choose who keeps ${city.name}.`, target: { kind: 'control', name: 'diplomacy', value: String(rival.team) } }],
       current: 0, acknowledge: true,
     });
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0 };
@@ -918,6 +951,41 @@ describe('one decision at a time', () => {
     expect(why).toBe('This attack destroys the target.');
   });
 
+  const stub = (win: number) => (() => ({ win_chance: win })) as unknown as AdvisorContext['forecast'];
+
+  it('distinguishes a single strike from the combined attack on a garrison (#5083)', async () => {
+    const { view, unit, city } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    view.diplomacy = { ...view.diplomacy!, legacy: true };
+    const to = neighbors(unit.pos)[0];
+    const target = { ...city, pos: to, owner: rival.id, id: 9000, name: 'Piraeus', hp: 0 };
+    const friend = { ...unit, id: 9001, pos: neighbors(to).find((p) => !hexEq(p, unit.pos))! };
+    const guard = { ...unit, id: 9002, pos: to, owner: rival.id, military: true };
+    view.cities.push(target);
+    view.units.push(friend, guard);
+    const order: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const other: Order = { ...order, unit: friend.id };
+    const why = (orders: Order[], win?: number) => advisorWhy(order, view, undefined, unit,
+      win == null ? undefined : stub(win), orders);
+    const survives = 'The target survives this attack alone. Check the combined forecast with your other queued attack.';
+    expect(why([other], 0)).toBe(survives);
+    expect(why([other], 100)).toBe('This attack alone destroys the target. Check the combined forecast with your other queued attack.');
+    expect(why([other])).toBe('Another unit already targets this enemy. Check the combined forecast for the full result.');
+    expect(why([{ type: 'RangedAttack', unit: friend.id, target: to }], 0)).toBe(survives);
+    expect(why([{ type: 'AirStrike', plane: 9003, target: to }], 0)).toBe(survives);
+    expect(why([], 0)).toBe('The target survives this attack.');
+    expect(why([order], 100)).toBe('This attack destroys the target.');
+    friend.pos = { q: to.q + 6, r: to.r };
+    expect(why([other], 0)).toBe('The target survives this attack.');
+    friend.pos = neighbors(to).find((p) => !hexEq(p, unit.pos))!;
+    target.hp = 50;
+    expect(why([other], 0)).toBe('Piraeus keeps some health after this attack.');
+    expect(why([other])).toBe('This attacks Piraeus.');
+    target.hp = 0;
+    view.units.pop();
+    expect(why([other], 100)).toBe('Walking in captures Piraeus.');
+  });
+
   it('says the exact outcome of an attack, never a chance', async () => {
     const { view, unit } = await opening();
     const to = neighbors(unit.pos)[0];
@@ -925,7 +993,6 @@ describe('one decision at a time', () => {
     rival.team = (view.team ?? 0) + 99;
     view.units.push({ ...unit, id: 9999, owner: rival.id, pos: to });
     const order: Order = { type: 'MoveUnit', unit: unit.id, to };
-    const stub = (win: number) => (() => ({ win_chance: win })) as unknown as AdvisorContext['forecast'];
     const kill = advisorWhy(order, view, undefined, unit, stub(100));
     const hold = advisorWhy(order, view, undefined, unit, stub(0));
     expect(kill).toBe('This attack destroys the target.');

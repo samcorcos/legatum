@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { bubbleSpots, stageLayout, useStage, type Stage } from './advisorStage';
+import { bubbleSpots, readScreen, stageLayout, useStage, type Stage } from './advisorStage';
 
 const laptop = { width: 1000, height: 600, dock: new DOMRect(704, 434, 280, 166), foot: 600, above: [new DOMRect(672, 132, 312, 74)], open: 0, map: 299 };
 const desktop = { width: 1440, height: 900, dock: new DOMRect(1144, 720, 280, 180), foot: 900, above: [new DOMRect(1112, 146, 312, 74)], open: 0, map: 299 };
@@ -20,7 +20,7 @@ it('stands on This Turn, under the panels above it: small at rest, large to spea
 it('gives way when a panel reaches down to This Turn', () => {
   expect(stageLayout('rest', { ...laptop, above: [new DOMRect(672, 60, 312, 372)] }).figure).toBeNull();
 });
-it('only the waiting figure gives way to a pinned map card, including when a small figure can speak', () => {
+it('waiting and speaking figures yield to a pinned map card without moving the bubble or conversation', () => {
   const game = document.body.appendChild(document.createElement('div'));
   game.className = 'game';
   const dock = game.appendChild(document.createElement('div')), card = document.createElement('div');
@@ -28,26 +28,38 @@ it('only the waiting figure gives way to a pinned map card, including when a sma
   card.className = 'map-touch-card';
   dock.getBoundingClientRect = () => new DOMRect(704, 470, 280, 130);
   card.getBoundingClientRect = () => new DOMRect(640, 218, 319, 239);
-  const layout = (stage: Stage, speaking = false) => {
-    const { result, unmount } = renderHook(() => useStage(stage, speaking));
+  const layout = (stage: Stage) => {
+    const { result, unmount } = renderHook(() => useStage(stage));
     unmount();
     return result.current;
   };
   try {
     vi.stubGlobal('innerWidth', 1000);
     vi.stubGlobal('innerHeight', 600);
-    const speaking = () => [layout('rest', true), layout('speak'), layout('talk'), layout('audience')];
-    const before = speaking();
+    const conversation = () => [layout('talk'), layout('audience')];
+    const before = conversation();
     game.appendChild(card);
     expect(layout('rest')?.figure).toBeNull();
-    expect(speaking()).toEqual(before);
+    expect(layout('speak')?.figure).toBeNull();
+    expect(conversation()).toEqual(before);
     card.getBoundingClientRect = () => new DOMRect(640, 218, 319, 100);
     expect(layout('rest')?.figure?.height).toBe(116);
     vi.stubGlobal('innerWidth', 1440);
     vi.stubGlobal('innerHeight', 900);
-    dock.getBoundingClientRect = () => desktop.dock;
+    dock.getBoundingClientRect = () => new DOMRect(1144, 761, 280, 139);
+    card.remove();
+    const large = layout('speak')!;
+    expect(large.figure?.width).toBe(300);
+    game.appendChild(card);
+    for (const rect of [new DOMRect(859, 262, 320, 324), new DOMRect(859, 232, 320, 477)]) {
+      card.getBoundingClientRect = () => rect;
+      expect(layout('speak')).toEqual({ ...large, figure: { left: 1284, top: 621, width: 140, height: 140 } });
+    }
+    card.getBoundingClientRect = () => new DOMRect(1000, 232, 320, 477);
+    expect(layout('speak')).toEqual({ ...large, figure: null });
     card.getBoundingClientRect = () => new DOMRect(639, 64, 320, 820);
     expect(layout('rest')?.figure?.height).toBe(140);
+    expect(layout('speak')).toEqual(large);
   } finally {
     game.remove();
     vi.unstubAllGlobals();
@@ -82,4 +94,39 @@ it('offers a bubble only to his left and never over This Turn', () => {
     expect(at.right).toBeLessThan(man.left);
     expect(at.bottom > laptop.dock.top - 8 && at.right > laptop.dock.left).toBe(false);
   }
+});
+it('stays off the Empire view’s side panel, and above the two map buttons beside it', () => {
+  const put = (className: string, at: DOMRect) => { const el = document.createElement('div'); el.className = className; el.getBoundingClientRect = () => at; game.append(el); return el; };
+  const game = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'game' }));
+  for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+    vi.stubGlobal('innerWidth', width); vi.stubGlobal('innerHeight', height);
+    game.replaceChildren();
+    put('hud-bottom-right', new DOMRect(width - 264, height - 116, 248, 104));
+    put('empire-switch', new DOMRect(width - 554, height - 54, 186, 38));
+    const panel = put('empire-panel', new DOMRect(width - 352, 0, 352, height));
+    for (const stage of ['rest', 'speak', 'talk', 'audience'] as const) {
+      const { figure, panel: words } = stageLayout(stage, readScreen()!);
+      expect(figure!.left + figure!.width).toBeLessThanOrEqual(width - 352);
+      if (stage !== 'audience') expect(figure!.top + figure!.height).toBeLessThanOrEqual(height - 54);
+      expect(words.left).toBeGreaterThanOrEqual(0);
+      expect(words.left + words.width).toBeLessThanOrEqual(width - 554);
+    }
+    // A pinned map card makes him smaller, or sends him away; what he says stays where it is.
+    const now = (stage: Stage) => { const { result, unmount } = renderHook(() => useStage(stage)); unmount(); return result.current!; };
+    const speaking = now('speak'), at = speaking.figure!, low = height - 54;
+    expect(at.height).toBeGreaterThan(now('rest').figure!.height);
+    const card = put('map-touch-card', new DOMRect(at.left - 100, 72, 320, low - 150 - 72));
+    expect(now('speak')).toEqual({ ...speaking, figure: now('rest').figure });
+    expect(now('rest').figure!.left + now('rest').figure!.width).toBeLessThanOrEqual(width - 352);
+    card.getBoundingClientRect = () => new DOMRect(at.left - 100, low - 200, 320, 200);
+    expect(now('speak')).toEqual({ ...speaking, figure: null });
+    card.remove();
+    // Put away, it takes no room.
+    panel.setAttribute('aria-hidden', 'true');
+    expect(stageLayout('rest', readScreen()!).figure).not.toBeNull();
+    // On the close map his words stay off the two buttons.
+    for (const stage of ['talk', 'audience'] as const) expect(stageLayout(stage, readScreen()!).panel.bottom).toBeLessThanOrEqual(height - 54);
+  }
+  game.remove();
+  vi.unstubAllGlobals();
 });

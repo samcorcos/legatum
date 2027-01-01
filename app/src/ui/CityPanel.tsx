@@ -21,7 +21,7 @@ import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, order
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
-import { healthColor, playerInk, YIELD_COLORS } from '../theme';
+import { healthColor, inkOn, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { CityStrengthTip } from './CityStrengthTip';
 import { cityStrengthParts } from '../combat';
@@ -304,7 +304,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         const showWallsMeta = hasWallsBar || breachedConstantinople;
         return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
           <span className="cp-population" title={`${city.population} population`}>
-            <span className="cp-pop">{city.population}</span> population
+            <span className="cp-pop" style={{ color: inkOn(col) }}>{city.population}</span> population
           </span>
           <Tip content={<CityStrengthTip parts={cityStrengthParts(view, city)} />}>
             <span className="lbl">Strength</span>
@@ -886,7 +886,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const materialCost = materials && <span className="prod-supply-need" title={materialsTip}>{costs.map((c, i) => <Fragment key={c.kind}>{i > 0 && ' '}<span className="prod-material"><Amounts text={`${c.amount} ${c.kind}`} /></span></Fragment>)}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && isWallsWork(o.item)) || (tombStopped && o.turns <= 0);
-    const turnLine = !stopped && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
+    // The card quotes a start now. A queued copy has its own estimate in the queue.
+    const queuedOnly = chosen && !active && !terrainAuto;
+    const turnLine = !stopped && !queuedOnly && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
     const blockerChipTarget = resourceBlocked ? shortKind(o.resource_blocker!) : null;
     const card = <>
         <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`${repair ? 'Repair' : 'Build'} ${name}`} aria-pressed={active}
@@ -1394,7 +1396,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {!d.colony && !held && !idleChoice && buyTile('territory')}
 
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
-        <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
+        <div className="pv-card-head"><b>{province.name}</b><small>Province. Its governor puts first:</small></div>
         <FocusPicker province={province} faction={faction} orders={orders} disabled={observerActive || view.finished} />
         {!observerActive && <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />}
       </section>}
@@ -1426,7 +1428,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const queued = listOptions.find((o) => sameItem(o.item, item));
                 // Build now can resume or carry progress. In the queue only the first copy
                 // can use its bank, and earlier builds finish before this one starts.
-                const repeatUnit = item.kind === 'Unit' && queue.slice(0, i).some((q) => sameItem(q, item));
+                const earlier = queue.slice(0, i);
+                const repeatUnit = item.kind === 'Unit' && earlier.some((q) => sameItem(q, item));
+                // Projects leave idle Production for the first build. A displaced active build keeps its own work.
+                const storeUsed = queued && !sameItem(d.producing, item) && queued.production_stored > queued.production_banked
+                  && earlier.some((q) => q.kind !== 'Project');
                 const remaining = queued ? queued.cost - (repeatUnit ? 0 : queued.production_banked) : 0;
                 // Each queued Upgrade Walls costs 80 more than the one before, and an unwalled city
                 // has no option to price it: time the row from its own stack's cost.
@@ -1434,7 +1440,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const wallsLeft = nthWalls ? upgradeWallsCost((city.walls_upgrades ?? 0) + nthWalls - 1) - (nthWalls === 1 ? bankOf(item) : 0) : 0;
                 const turns = nthWalls
                   ? wallsLeft <= 0 ? 1 : wallsRate > 0 ? Math.ceil(wallsLeft / wallsRate) : -1
-                  : queued && (repeatUnit || carryTo(queued) > 0) && queued.turns > 0
+                  : queued && (repeatUnit || storeUsed || carryTo(queued) > 0) && queued.turns > 0
                   ? remaining <= 0 ? 1 : queued.yields.total.production > 0 ? Math.ceil(remaining / queued.yields.total.production) : -1
                   : queued?.turns;
                 const blocker = queued?.resource_blocker;

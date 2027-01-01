@@ -10,6 +10,7 @@ import { shutTiles } from './shutRoads';
 import { unitPoser } from './unitPoses';
 import type { MapQuality } from '../platform/mapDisplay';
 import type { RenderInput } from './render';
+import type { WorkSide } from './resourceIcons';
 import { TablePage, type PageHost } from './tablePage';
 import { Board, type TableRenderer } from './view';
 
@@ -40,6 +41,7 @@ interface WebMap extends TableRenderer, PageHost {
   landmarks(): Uint32Array;
   /** The tiles whose land work, camp or ruin stands solid. */
   works(): Uint32Array;
+  work_sides(): Float32Array;
   /** The tiles whose natural wonder has ground of its own. */
   wonders(): Uint32Array;
   update_roads(edges: Uint8Array): void;
@@ -60,6 +62,7 @@ interface WebMap extends TableRenderer, PageHost {
   painting(): boolean;
   /** Dust rises round something just built: the next frame should follow at once. */
   rising(): boolean;
+  turn_range(): boolean;
   /** The coming packets are not the next turn, so nothing in them raises dust. */
   look_away(): void;
   ambient(): number;
@@ -181,8 +184,8 @@ async function holdPack(name: string, signal: AbortSignal): Promise<void> {
 const load = Object.values(import.meta.glob<RendererModule>('../map-gpu-pkg/legatum_map.js')).at(0);
 const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_bg.wasm', { eager: true, query: '?url', import: 'default' })).at(0);
 
-/** The packs that change the shape of the land. The first picture waits this long for them, so that no ground moves under the player's eyes. */
-const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders']);
+/** The packs that change the shape of the land, and the rock of the high ranges. The first picture waits this long for them, so that no ground changes under the player's eyes. */
+const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders', 'cliff']);
 const SHAPES_MS = 4000;
 /** A ruin waits this long for its solid piece with nothing drawn, rather than show a painting that is soon swapped. Then it is painted. */
 const RUINS_MS = 20_000;
@@ -278,6 +281,8 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       // `board/ground.rs::Ground::new` (`layouts[0]`, `layouts[1]`).
       const g0 = bgl([f2d, f2d, u2d, f2d, filtering, f2dArray, filtering, f2dArray, f2dArray]);
       const g1 = bgl([f2dArray, u2d, f2d, f2d]);
+      // `rock` there: only the painting of pages reads it.
+      const rock = bgl([f2d]);
       // `board/crops.rs::Crops::new`, `board/models.rs::Models::new`, `light.rs::Casters::new`,
       // `gpu.rs::Halver::new`, and `finish.rs::Finish::new`.
       const crops = bgl([f2dArray]);
@@ -299,7 +304,8 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
         filtering,
       ]);
 
-      const pageLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0] });
+      const groundSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0] });
+      const pageLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0, rock] });
       const groundLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, crops] });
       const modelsLayout = device.createPipelineLayout({ bindGroupLayouts: [lit, g0, g1, modelBind] });
       const modelsSunLayout = device.createPipelineLayout({ bindGroupLayouts: [blind, g0, g1, modelBind] });
@@ -392,7 +398,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
           fragment: { module: ground, entryPoint: 'ground_color', targets: pictureTarget },
         }),
         device.createRenderPipelineAsync({
-          layout: pageLayout,
+          layout: groundSunLayout,
           vertex: { module: ground, entryPoint: 'ground_sun', buffers: hexBufs },
           primitive: { topology: 'triangle-list' },
           depthStencil: pictureDepth,
@@ -657,7 +663,7 @@ export async function createMapSurface(
   let uploaded: RenderInput['view'] | undefined;
   let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
   let towns: ReadonlySet<number> = new Set();
-  let works: ReadonlySet<number> = new Set();
+  let works: ReadonlySet<number> = new Set(), workSides: ReadonlyMap<number, WorkSide> = new Map(), moved = false;
   let wonders: ReadonlySet<number> = new Set();
   let landmarks: ReadonlySet<number> = new Set();
   /** Whether the board has worked out the map it holds. A lot of new land takes it a few frames, and the last picture stays up meanwhile. */
@@ -755,6 +761,7 @@ export async function createMapSurface(
         landmarks = new Set(map.landmarks());
         // A solid wonder has its hex to itself, also where the seat last saw a field.
         works = new Set([...map.works(), ...landmarks]);
+        moved = true;
         wonders = new Set(map.wonders());
       }
       layGrounds();
@@ -767,6 +774,8 @@ export async function createMapSurface(
         if (!ready || shown && performance.now() - began > APART_MS) return 'defer';
       }
       board.waiting = false;
+      // Only now have the works been set out.
+      if (moved) { const s = map.work_sides?.() ?? []; workSides = new Map(Array.from({ length: s.length / 4 }, (_, i) => [s[4 * i]!, { x: s[4 * i + 1]!, y: s[4 * i + 2]!, reach: s[4 * i + 3]! }])); moved = false; }
       const poses = poser.pose(input, performance.now()), { rows, places, dust, settling } = poses;
       const standing = new Set(map.pose_units(rows));
       input.flyers = poser.looks(poses, standing);
@@ -784,10 +793,14 @@ export async function createMapSurface(
       shown = true;
       // Only a view that is already drawn asks for more detail.
       if (map.packs_close().some((name) => !packs.has(name) || packs.get(name) === 'here')) gather();
-      if (settling || map.painting() || map.rising()) redraw();
+      // A range that should look otherwise turns while it is out of view, in the same small steps as a turn of the game.
+      const turned = map.turn_range();
+      if (turned) ready = false;
+      if (settling || turned || map.painting() || map.rising()) redraw();
       if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
       input.modeledCities = towns;
       input.modeledImprovements = works;
+      input.workSides = workSides;
       input.modeledLandmarks = landmarks;
       input.modeledUnits = places;
       input.dust = dust;

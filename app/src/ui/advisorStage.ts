@@ -6,10 +6,11 @@ export interface Box { left: number; top: number; width: number; height: number 
 export type Stage = 'rest' | 'speak' | 'talk' | 'audience';
 export interface StageLayout { figure: Box | null; panel: { left: number; width: number; bottom: number; maxHeight: number } }
 interface Screen {
+  /** Up to the Empire view's panel while it is open. */
   width: number; height: number;
-  /** This Turn, or the desktop frame's turn block: he stands on its top edge. */
+  /** This Turn, the desktop frame's turn block, or the two map buttons beside the Empire view's panel: he stands on its top edge. */
   dock: DOMRect;
-  /** Top of the desktop frame's console, else the window's foot. */
+  /** Top of the desktop frame's console, or of the two map buttons on the close map, else the window's foot. */
   foot: number;
   /** Panels that may stand above the dock. */
   above: DOMRect[];
@@ -20,17 +21,30 @@ interface Screen {
 }
 
 const MARGIN = 10, TOP = 64;
+/** The Empire view's side panel while it is open. */
+const EMPIRE = '.empire-panel:not([aria-hidden="true"])';
 /** Panels down the right side: he stands below them, or not at all beside one that reaches the dock. */
 const ABOVE = '.game .leader-ribbon, .game .lr-popover, .game .sidebar-scroll > *, .game .ms-side, .game .city-list, .game .d-rail, .game .report, .game .moment-lane > *';
 /** What takes up room: a line only for screen readers is one pixel. */
 const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
 
+export const pinnedCards = () => boxes('.game .map-touch-card');
+
+/** Whether the card covers any of `rects`. */
+export function cardCovers(rects: DOMRect[], card: Box): boolean {
+  return rects.some((r) => card.left < r.right && card.left + card.width > r.left && card.top < r.bottom && card.top + card.height > r.top);
+}
+
 export function readScreen(): Screen | null {
-  const parts = boxes('.game .hud-bottom-right, .game .d-turnbox');
+  // The Empire view's panel reaches the top, so he stands beside it, on the two map buttons. The map ends where it starts.
+  const panel = boxes(`.game ${EMPIRE}`)[0], parts = boxes(panel ? '.game .empire-switch' : '.game .hud-bottom-right, .game .d-turnbox');
   if (!parts.length) return null;
-  const left = Math.min(...parts.map((r) => r.left)), top = Math.min(...parts.map((r) => r.top)), right = Math.min(innerWidth - MARGIN, Math.max(...parts.map((r) => r.right)));
-  return { width: innerWidth, height: innerHeight, dock: new DOMRect(left, top, right - left, innerHeight - top),
-    foot: boxes('.game .d-console')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
+  const width = panel?.left ?? innerWidth;
+  const left = Math.min(...parts.map((r) => r.left)), top = Math.min(...parts.map((r) => r.top)), right = Math.min(width - MARGIN, Math.max(...parts.map((r) => r.right)));
+  // The small map is hidden there, and keeps its box.
+  return { width, height: innerHeight, dock: new DOMRect(left, top, right - left, innerHeight - top),
+    // Over the close map his words stay above the two map buttons.
+    foot: boxes(panel ? '.game .d-console' : '.game .d-console, .game .empire-switch')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: panel ? 0 : Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
 }
 
 export function stageLayout(stage: Stage, s: Screen): StageLayout {
@@ -68,21 +82,27 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
 
 const same = (a: StageLayout | null, b: StageLayout | null) => JSON.stringify(a) === JSON.stringify(b);
 /** Follows the panels: they open, close and grow without telling anyone. */
-export function useStage(stage: Stage, speaking = false): StageLayout | null {
+export function useStage(stage: Stage): StageLayout | null {
   const [layout, setLayout] = useState<StageLayout | null>(null);
   useEffect(() => {
     const place = () => {
       const screen = readScreen();
-      // Only the waiting figure yields to a pinned card. The card already moves to avoid a speech bubble.
-      if (screen && stage === 'rest' && !speaking) screen.above.push(...boxes('.game .map-touch-card'));
       const next = screen && stageLayout(stage, screen);
+      // A pinned card follows the bubble. Only the figure can yield to it, or the two panels could chase each other.
+      if (screen && next?.figure && (stage === 'speak' || stage === 'rest')) {
+        const cards = pinnedCards();
+        if (cards.length && (stage === 'rest' || cardCovers(cards, next.figure))) {
+          screen.above.push(...cards);
+          next.figure = stageLayout('rest', screen).figure;
+        }
+      }
       setLayout((was) => same(was, next) ? was : next);
     };
     place();
     const timer = window.setInterval(place, 150);
     addEventListener('resize', place);
     return () => { clearInterval(timer); removeEventListener('resize', place); };
-  }, [stage, speaking]);
+  }, [stage]);
   return layout;
 }
 

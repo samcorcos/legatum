@@ -8,7 +8,9 @@ import { useMissionsUi } from '../missions/state';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardCovers, cardEdgePosition, garrisonCardCity, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardEdgePosition, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
+import { cardCovers } from './advisorStage';
+import { AdvisorTail } from './AdvisorFigure';
 import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
@@ -41,6 +43,25 @@ beforeEach(async () => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const control = (name: 'found' | 'fortify' | 'explore' | 'ranged' | 'build', value?: string) => targetElement({ kind: 'control', name, value });
+
+it('hides the tail only while it would cross the pinned site details as This Turn grows', () => {
+  const frames: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+  const bubble = document.createElement('aside');
+  bubble.getBoundingClientRect = () => new DOMRect(724, 721, 386, 167);
+  const { container } = render(<div className="game"><div className="advisor-figure" /><div className="map-touch-card" /><AdvisorTail of={{ current: bubble }} /></div>);
+  const man = container.querySelector('.advisor-figure')!, card = container.querySelector('.map-touch-card')!;
+  const tail = (dockTop: number) => {
+    man.getBoundingClientRect = () => new DOMRect(1284, dockTop - 140, 140, 140);
+    frames.shift()!(0);
+    return container.querySelector('path')!.getAttribute('d');
+  };
+  card.getBoundingClientRect = () => new DOMRect(859, 232, 320, 477);
+  expect(tail(761)).toMatch(/^M/);
+  expect(tail(720)).toBe('');
+  card.remove();
+  expect(tail(720)).toMatch(/^M/);
+});
 
 it('places a tile card beyond one hex radius on the side away from the tile', () => {
   const lower = tileCardBlocker(500, 450, 40);
@@ -75,16 +96,40 @@ it('stands beside an open panel when both map edges are taken', () => {
   expect(cardEdgePosition([...panels, new DOMRect(400, 76, 700, 200)], 340, 204, 1440, 76, panels)).toBeNull();
 });
 
-it('protects a held city while the garrison card points at Diplomacy', () => {
+it('protects the city the lesson names when another garrison already has Peace queued', () => {
   const city = view.cities.find((c) => c.owner === view.me)!;
   const unit = view.units.find((u) => u.owner === view.me)!;
-  city.occupation_lock = view.players.find((p) => p.team !== view.team)!.id;
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  const second = { ...rival, id: 92, team: 93 };
+  const held = { ...city, id: 94, name: 'Alesia', pos: neighbors(city.pos)[0], occupation_lock: second.id };
   unit.pos = city.pos;
-  unit.occupation_lock = city.occupation_lock;
-  expect(garrisonCardCity('garrisonLock', view)).toBe(city);
-  expect(garrisonCardCity('other', view)).toBeNull();
-  unit.occupation_lock = null;
-  expect(garrisonCardCity('garrisonLock', view)).toBeNull();
+  unit.occupation_lock = rival.id;
+  view.players.push(second);
+  view.cities.push(held);
+  view.units.push({ ...unit, id: 95, pos: held.pos, occupation_lock: second.id });
+  view.turn = 5;
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  // Only the extra clearance for the named garrison reaches the card's column.
+  const point = (y: number) => ({ x: 720, y, radius: 32 });
+  setMapProjector((h) => h === city.pos ? point(150) : h === held.pos ? point(365) : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.matches('.advisor-card') ? new DOMRect(330, parseFloat(this.style.top) || 76, 340, 160) : new DOMRect();
+  });
+  try {
+    render(<div className="game"><Advisor /></div>);
+    const check = (name: string, y: number) => {
+      const card = screen.getByTestId('advisor');
+      expect(card.textContent).toContain(name);
+      expect(cardCovers([tileCardBlocker(720, y, 32)], card.getBoundingClientRect())).toBe(false);
+    };
+    check(city.name, 150);
+    act(() => useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: rival.team, cities: [city.id], impose: true }]] }));
+    check(held.name, 365);
+    act(() => useGame.setState({ orders: [[]] }));
+    check(city.name, 150);
+  } finally { setMapProjector(null); }
 });
 
 it.each([false, true])('rings the card itself: plain click replaces research, Shift+click queues next (touch: %s)', (touch) => {
@@ -354,6 +399,26 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   const dipBtn = targetElement({ kind: 'control', name: 'diplomacy' });
   for (const s of [step, weary]) expect(stepInstruction(s, dipBtn)).toBe(s.instruction);
   open.unmount();
+});
+
+it('finds the race, Diplomacy and the missions in the Empire view’s panel, and names what is there', () => {
+  const pick = (name: string, value?: string) => targetElement({ kind: 'control', name, value } as never);
+  const says = (name: string, instruction: string, value?: string) => stepInstruction({ instruction, target: { kind: 'control', name, value } as never }, pick(name, value));
+  const shown = render(<div className="game"><section className="ep-race"><div className="leader-ribbon"><div className="lr-track"><button data-rival-team="1">India</button><button data-rival-team="2">Rome</button></div>
+    <button data-testid="leader-ribbon-ledger">Ledger</button></div><div data-testid="coalition-strip" /></section></div>);
+  expect(pick('race')?.className).toBe('leader-ribbon');
+  expect(pick('coalition')?.dataset.testid).toBe('coalition-strip');
+  expect(pick('rivalRow', '2')?.textContent).toBe('Rome');
+  expect(says('rivalRow', 'Click Rome in the rivals list, then click Make a deal.', '2')).toBe('Click Rome in the leader ribbon, then click Make a deal.');
+  expect(pick('diplomacy')?.textContent).toBe('India');
+  expect(pick('diplomacy', '2')?.textContent).toBe('Rome');
+  expect(says('diplomacy', 'Offer Peace to Rome in Diplomacy and choose who keeps Thun.', '2')).toBe('Select the highlighted empire to open Diplomacy, then offer Peace to Rome and choose who keeps Thun.');
+  expect(says('diplomacy', 'Click Diplomacy to see how tired each side is.')).toBe('Select the highlighted empire to open Diplomacy and see how tired each side is.');
+  expect(says('diplomacy', 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.')).toBe('Select the highlighted empire to open Diplomacy, then tap Quick deals.');
+  expect(pick('missionTree')?.textContent).toBe('Ledger');
+  expect(says('missionTree', 'Missions and rival capitals score VP. “See all” opens your mission tree.')).toBe('Missions and rival capitals score VP. “Ledger” opens the score ledger, with your missions on the tab beside it.');
+  expect(says('mission', 'Click the mission beside the map.', '1-0')).toBe('Click Ledger, then Missions.');
+  shown.unmount();
 });
 
 it('while a tile is being placed, shows only the tip that asked for it', () => {

@@ -36,8 +36,8 @@ function activation(pack: Pack = async () => ({})) {
   const owner = new AbortController(), lost = vi.fn(), redraw = vi.fn();
   const map = {
     ...tableStandIn(6, 1), update: vi.fn(), update_shores: vi.fn(), update_cities: vi.fn(), update_improvements: vi.fn(), update_roads: vi.fn(), update_borders: vi.fn(), update_units: vi.fn(),
-    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
-    set_low_quality: vi.fn(), draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
+    pose_units: vi.fn((_rows: Float32Array) => new Uint32Array()), install_ground: vi.fn(), packs_wanted: vi.fn((): string[] => []), packs_ahead: vi.fn((): string[] => []), packs_close: vi.fn((): string[] => []), towns: vi.fn(() => new Uint32Array()), works: vi.fn(() => new Uint32Array()), work_sides: vi.fn(() => new Float32Array()), wonders: vi.fn(() => new Uint32Array()), get_ready: vi.fn(() => true), update_sites: vi.fn(), update_landmarks: vi.fn(), update_fish: vi.fn(), update_caravans: vi.fn(), landmarks: vi.fn(() => new Uint32Array()), install_pack: vi.fn(), install_page: vi.fn(),
+    set_low_quality: vi.fn(), draw_view: vi.fn((_w: number, _h: number, _seconds: number) => true), painting: vi.fn(() => false), ambient: vi.fn(() => 0), rising: vi.fn(() => false), turn_range: vi.fn(() => false), look_away: vi.fn(), busy: vi.fn(() => false), has_pending_frame: vi.fn(() => true), free: vi.fn(),
   };
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void, _low: boolean) => map);
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
@@ -812,6 +812,20 @@ it('draws again at once while something new rises, and lets nothing settle in an
   surface.dispose();
 });
 
+it('works out a mountain range that turned out of view in small steps before the next picture', async () => {
+  const boot = activation(), surface = await boot.start(), input = frame(surface, land());
+  boot.map.turn_range.mockReturnValueOnce(true);
+  expect(surface.draw(input)).toBe(true);
+  expect(boot.redraw).toHaveBeenCalled();
+  // The last picture stays up until the land is ready.
+  boot.map.get_ready.mockReturnValueOnce(false).mockReturnValue(true);
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now += 20);
+  expect(surface.draw(input)).toBe('defer');
+  expect(boot.map.draw_view).toHaveBeenCalledOnce();
+  surface.dispose();
+});
+
 it('stops the clock with reduced motion, and holds both layers while the GPU is full', async () => {
   const boot = activation(), surface = await boot.start(), view = land();
   surface.draw(frame(surface, view));
@@ -883,7 +897,7 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   const createBindGroupLayout = vi.fn((d: unknown) => d);
   const createPipelineLayout = vi.fn((d: unknown) => d);
   const createShaderModule = vi.fn(() => ({}));
-  const createRenderPipelineAsync = vi.fn(async () => ({}));
+  const createRenderPipelineAsync = vi.fn(async (_: { layout: unknown; vertex: { entryPoint: string }; fragment?: { entryPoint: string } }) => ({}));
   const pushErrorScope = vi.fn();
   const popErrorScope = vi.fn(async () => null);
   const destroy = vi.fn();
@@ -923,9 +937,17 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   await warmMapSurface(undefined, { idleMs: 0, waitFilm: async () => true, runtime });
   expect(load).toHaveBeenCalledTimes(1);
   expect(init).toHaveBeenCalledTimes(1);
-  expect(createBindGroupLayout).toHaveBeenCalledTimes(9);
-  expect(createPipelineLayout).toHaveBeenCalledTimes(7);
+  expect(createBindGroupLayout).toHaveBeenCalledTimes(10);
+  expect(createPipelineLayout).toHaveBeenCalledTimes(8);
   expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
+  // The layouts are those of `Ground::new`. One that lacks a group is refused, and the page then stands still for seconds while
+  // the same shader compiles. Painting a page also reads the rock of the high ranges.
+  const groups = (name: string) => createRenderPipelineAsync.mock.calls.map(([d]) => d)
+    .filter((d) => (d.fragment ?? d.vertex).entryPoint === name)
+    .map((d) => (d.layout as { bindGroupLayouts: { entries: unknown[] }[] }).bindGroupLayouts.map((g) => g.entries.length));
+  expect(groups('paint_page')).toEqual([[1, 9, 1]]);
+  expect(groups('paint_page_and_crops')).toEqual([[1, 9, 1]]);
+  expect(groups('ground_sun')).toEqual([[1, 9]]);
   expect(destroy).toHaveBeenCalledTimes(1);
 
   // Validation failures during speculative warm-up are isolated and do not latch warmed state.

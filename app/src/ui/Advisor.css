@@ -41,19 +41,17 @@
 .advisor-card.in-dialog .advisor-seal, .advisor-card.in-placement .advisor-seal { margin: 0; }
 .advisor-seal:hover { filter: brightness(1.06); }
 .advisor-card p.advisor-detail { display: flow-root; }
-/* A short window has no height to spare: the smaller face sits up beside the title. */
+/* The question a click asks: it opens the command bar on the answer. */
+.advisor-reply { order: -1; flex: 1 0 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
+.advisor-reply:hover { border-color: var(--accent); }
+/* A short window has no height to spare: the smaller face sits up beside the title, and the question with the links. */
 @media (max-height: 700px) {
   .advisor-card h3 { min-height: 28px; }
   .advisor-card:not(.in-dialog, .in-placement) .advisor-seal { margin: -8px 9px 0 -8px; }
   .advisor-card:not(.in-dialog, .in-placement) .advisor-face { width: 38px; height: 38px; }
-  .advisor-reply { padding-block: 4px; }
   .advisor-card:has(.advisor-reply) .advisor-actions { margin-top: 8px; padding-top: 6px; }
+  .advisor-card:not(.beside, .in-dialog, .in-placement) .advisor-reply { order: 0; flex: 0 1 auto; }
 }
-/* The question a click asks: it opens the command bar on the answer. */
-.advisor-reply { order: -1; flex: 1 0 100%; box-sizing: border-box; padding: 6px 10px; border: 1px solid var(--rule-2); border-radius: 4px; background: var(--panel); color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer; }
-.advisor-reply:hover { border-color: var(--accent); }
-/* And no row to spare for the question: it sits with the links. */
-@media (max-height: 700px) { .advisor-card:not(.beside, .in-dialog, .in-placement) .advisor-reply { order: 0; flex: 0 1 auto; } }
 /* His face alone, in the top bar, the command bar and a strip. */
 .advisor-face { display: inline-block; width: var(--face); height: var(--face); flex: none; box-sizing: border-box; overflow: hidden; border: 1.5px solid var(--gilt); border-radius: 50%; background: var(--panel-3); }
 .advisor-face img { display: block; width: 100%; height: 100%; object-fit: cover; }
@@ -105,7 +103,7 @@
   .advisor-figure:not(.still) .advisor-body img { transition: opacity 0.35s; }
   .advisor-label { transition: opacity 0.3s; }
   .advisor-figure:not(.still) ~ .advisor-tail { animation: advisor-arrive 0.38s; }
-  .advisor-figure:not(.still) ~ .advisor-card.beside { transform-origin: 95% 50%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
+  .advisor-card.beside:not(.still) { transform-origin: 95% 50%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
 }
 @keyframes advisor-breath { 50% { transform: scale(1.004, 1.009); } }
 @keyframes advisor-arrive { from { opacity: 0; } }
@@ -161,9 +159,13 @@
 .hint-settings input { margin: 0; accent-color: var(--accent); }
 .hint-settings-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 8px; font-size: 10px; color: var(--ink-2); }
 .hint-settings-foot button, .menu-pop .hint-settings-foot button { padding: 4px 0; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; color: var(--accent); }
+/* The Empire view hides the small map, so the card has the room under it too. */
+.game:has(.empire-panel:not([aria-hidden="true"])) .advisor-card { max-height: calc(100% - 88px); }
 /* Clear of an open city or unit panel at the slot in the middle of a small window: 320px at 1000 wide, 280px at 960. */
 @media (min-width: 700px) and (max-width: 1100px) {
   .advisor-card:not(.beside) { width: clamp(280px, calc(100vw - 680px), 320px); }
+  /* Between a unit's card and the Empire view's panel. */
+  .game:has(.empire-panel:not([aria-hidden="true"])) .advisor-card:not(.beside) { width: clamp(280px, calc(100vw - 720px), 320px); }
 }
 
 .advisor-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; margin-top: 10px; }

@@ -13,7 +13,7 @@ import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
-import { empireZoomOn } from './empire';
+import { empireZoomOn, knownLand, openMiddle } from './empire';
 import { drawEmpire } from './empireMap';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
@@ -28,7 +28,7 @@ import { dragged, NORMAL, setStance, useStance } from './stance';
 import { MapControls, TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
 import { terrainSpritesReady } from './terrainVariant';
-import { Board, type Camera } from './view';
+import { Board, worldToScreen, type Camera } from './view';
 import { exploredBounds } from './knownBounds';
 import { forgetWholeMap, useWholeMap } from './wholeMap';
 
@@ -342,6 +342,23 @@ it('a notch of the wheel takes the map all the way to the Empire map, and back, 
   vi.mocked(empireZoomOn).mockReturnValue(false);
 });
 
+it('two jumps out of the Empire map, the second on the way in, end at the zoom the player plays at', () => {
+  vi.mocked(empireZoomOn).mockReturnValue(true);
+  const at = { x: 600, y: 400 }, jump = (q: number, r: number) => act(() => useGame.getState().jumpTo({ q, r }));
+  const out = () => { for (let i = 0; i < 40 && hook().camera.table!.empire !== 1; i++) { wheel(at, 100); for (let j = 0; j < 20; j++) rest(); } };
+  jump(5, 5); rest(); out();
+  expect(hook().camera.table!.empire).toBe(1);
+  jump(6, 6); for (let i = 0; i < 20; i++) rest();
+  const play = hook().camera.zoom;
+  expect(hook().camera.table!.empire ?? 0).toBe(0);
+  out(); jump(6, 6);
+  for (let i = 0; i < 200 && (hook().camera.table!.empire ?? 0) > 0; i++) frame();
+  expect(hook().camera.zoom).toBeLessThan(play * 0.99);
+  jump(8, 7); for (let i = 0; i < 20; i++) rest();
+  expect(hook().camera.zoom).toBeCloseTo(play, 2);
+  vi.mocked(empireZoomOn).mockReturnValue(false);
+});
+
 it('a turn just outside the change does not begin it', () => {
   vi.mocked(empireZoomOn).mockReturnValue(true);
   // A strip of known land, which fits closer in one way round than the other.
@@ -576,6 +593,38 @@ describe('the Empire map at rest', () => {
     know(40);
     for (let i = 0; i < 60; i++) { frame(); expect(share()).toBe(1); }
     expect(hook().camera.zoom).toBeLessThan(before);
+  });
+
+  it('shows all the land again when a player who is out looks through other eyes, from God view to one empire and back', async () => {
+    know(4); rest(); enter();
+    const s = useGame.getState(), mine = s.views![0]!, spectator = (perspective: 'god' | number) => ({ unlocked: true, watching: true, perspective, seatPlayer: 0 });
+    /** What `setSpectatorPerspective` changes, in one step. */
+    // As with the real one, a board can't be asked anything once its renderer is gone.
+    const freed = () => { throw new Error('null pointer passed to rust'); };
+    const mortal = (at: MapSurface) => Object.assign(at, { dispose: () => { Object.assign(at.board, { look: freed, matrix: freed }); } });
+    mortal(surface);
+    vi.mocked(createMapSurface).mockImplementation(async () => mortal({ ...surface, board: new Board(tableStandIn(mine.width, mine.height, 0)) }));
+    const shown = vi.spyOn(surface, 'draw'), look = async (more: Partial<ReturnType<typeof useGame.getState>>) => {
+      act(() => useGame.setState(more));
+      await vi.waitFor(() => { frame(); expect(map.dataset.mapMode).toBe('3d'); });
+      rest();
+      const v = useGame.getState().views![0]!, { camera } = hook(), land = knownLand(v, camera.table!.turn), on = openMiddle({ w: W, h: H });
+      expect(share()).toBe(1);
+      expect(shown.mock.lastCall![0].view).toBe(v);
+      const p = worldToScreen(camera, W, H, land.x, land.y);
+      expect(p.x).toBeCloseTo(on.x, 0); expect(p.y).toBeCloseTo(on.y, 0);
+      return camera.zoom;
+    };
+    const some = (from: number) => ({ ...mine, tiles: mine.tiles.map((t, i) => ({ ...t, explored: i % mine.width >= from && i % mine.width < from + 7 })) });
+    const all = { ...mine, tiles: mine.tiles.map((t) => ({ ...t, explored: true })) };
+    const near = hook().camera.zoom, far = await look({ spectator: spectator('god'), views: [all] });
+    expect(far).toBeLessThan(near);
+    expect(await look({ spectator: spectator(1), views: [some(1)], focus: { hex: { q: 2, r: 2 }, seq: 2 } })).toBeGreaterThan(far);
+    expect(await look({ spectator: spectator('god'), views: [{ ...all }] })).toBeCloseTo(far);
+    // A place the player asks for afterwards still leads there.
+    act(() => useGame.setState({ focus: { hex: { q: 8, r: 11 }, seq: 3 } }));
+    for (let i = 0; i < 200; i++) frame();
+    expect(share()).toBe(0);
   });
 
   it('does not draw the 3D land again for a ring that breathes round a city under siege, or round the selected unit', () => {
