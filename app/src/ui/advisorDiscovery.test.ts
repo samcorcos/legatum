@@ -408,7 +408,7 @@ describe('feature discovery', () => {
     };
     expect(show(507, rival, 50)).toMatchObject({ id: 'marketNews', title: 'Why Iron got dearer', why: expect.stringMatching(/ bought 50 Iron\. Buying raises prices and selling lowers them\.$/), steps: [{ target: { name: 'diplomacy' } }] });
     expect(show(417, rival, -50)?.title).toBe('Why Iron got cheaper');
-    // The Empire view's panel has no News yet, so the lesson waits for the close map.
+    // The side panel has no News yet, so the lesson waits wherever it replaces the old window.
     show(507, rival, 50);
     expect(discoverySuggestion({ ...ctx, panel: true }, others, [], {})).toBeNull();
     // A small move, your own trade, an empire you have not met, or old news.

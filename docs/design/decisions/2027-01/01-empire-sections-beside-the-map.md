@@ -17,11 +17,11 @@
 - **Relations** in the command bar opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy materials and Sell materials open Trade, and a material chosen there opens on that side.
 - **The advisor only points at sections that are there.** With Cities and Army open, a lesson about Diplomacy, Trade, the race or the missions waits until the panel closes. While the panel is closed, the lesson on comparing prices leads through Diplomacy to Trade and a material.
 - **With `?desk=1`** the rail and the panel stand in the same place, so opening one closes the other.
-- **Buying a material that is also sold every turn** shows the standing sale and a link to change it.
+- **Buying a material that is also sold every turn** shows the standing sale and a link to change it. With both rules on one material, every screen names the amount really kept, the higher of the two, as the engine does.
 
 **What is left before the switch goes on for everyone** (the next pull request on #5068):
 
-- **The trading screen's additions** (#4768, `claude/trading-screen`) go into the Trade section before the World market window is removed: the rule that keeps a stock by buying, the market's news, the three figures for each material with price arrows, and its advisor lessons.
+- **The trading screen's additions** (#4768, `claude/trading-screen`) go into the Trade section before the World market window is removed: the market's news with its advisor lesson, and the three figures for each material with price arrows. The rule that keeps a stock by buying is there already.
 - **The advisor's card must stay off the wide tables** (#5111). With a unit selected and All columns open, it covers the city and unit names at 1000x600 and 1280x720.
 - **The introduction on a touch screen.** It covers part of a tapped tile's card, and at 1000x600 the edge of the Missions card. The tile's card hides while it is open, and it ends short of that edge.
 - **A second C goes back.** After C or the Cities button has zoomed out to the Empire view, pressing it again returns to the close map. Today it opens the Overview.

@@ -3,7 +3,7 @@
 // price paid, and every order is filled. News lists who traded what.
 import { useEffect, useState, type ReactNode } from 'react';
 import { empireOfPlayer } from '../empires';
-import { buyRule, freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, rulePurchases, ruleSale, sellAbove, sellable, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { buyRule, freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
 import { acceptedOrders, heldOrder } from '../orders';
 import { thousands } from '../score';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -162,8 +162,8 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const gold = goldFor(view, live, kind);
   const total = quote && (side === 'buy' ? quote.cost : quote.receipt);
   // The rule sells beside a sale by hand, and rests while you buy.
-  const above = sellAbove(row, live);
-  const byRule = quote && side === 'sell' && above !== null ? standingQuote(row, free, amount!, Math.max(above, buyRule(row, live)?.keep ?? 0))?.sold ?? 0 : 0;
+  const above = sellsAbove(row, live);
+  const byRule = quote && side === 'sell' && above !== null ? standingQuote(row, free, amount!, above)?.sold ?? 0 : 0;
   const why = amount === null || amount < 1 || amount > MOST_A_TURN ? `You can ${side} 1 to ${MOST_A_TURN} ${kind} a turn.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : quote && (quote.cost === null || quote.cost > gold) ? `${amount} ${kind} costs ${quote.cost === null ? 'more Gold than anyone has' : `${thousands(quote.cost)} Gold`}. You have ${thousands(gold)} free.` : null;
@@ -204,7 +204,7 @@ const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{sid
 
 /** The rules in force for a material, in the words its row shows. */
 export const ruleMarks = (row: MarketView, live: readonly Order[]): string[] => {
-  const keep = buyRule(row, live), above = sellAbove(row, live);
+  const keep = buyRule(row, live), above = sellsAbove(row, live);
   return [...(keep ? [`Keeps at least ${thousands(keep.keep)}`] : []), ...(above !== null ? [`Sells above ${thousands(above)}`] : [])];
 };
 
@@ -287,11 +287,12 @@ function SellRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
   const quote = above === null ? null : ruleSale(view, orders, errors, row);
   const left = quote ? quote.offered - quote.sold : 0;
   const keep = buyRule(row, acceptedOrders(orders, errors))?.keep ?? 0;
+  const kept = above !== null && keep > above ? `Sells only above ${thousands(keep)}, the amount you keep.` : '';
   const forecast = above === null ? null : order?.type === 'MarketBuy' ? `Paused this turn, because you are buying ${kind}.`
-    : !quote ? null : quote.offered === 0 ? keep > above ? `Sells only above ${thousands(keep)}, the amount you keep.` : 'Nothing to sell this turn.'
+    : !quote ? null : quote.offered === 0 ? kept || 'Nothing to sell this turn.'
       : byHand === MOST_A_TURN ? `Sells nothing more this turn: ${MOST_A_TURN} is the most you can sell in a turn.`
         : quote.sold === 0 ? `Sells nothing this turn: ${kind} sells for less than 1 Gold each.`
-          : `This turn: ${thousands(quote.sold)} ${kind} for ${thousands(quote.gold)} Gold.${left && byHand + quote.sold === MOST_A_TURN ? ` ${MOST_A_TURN} is the most you can sell in a turn.` : left ? ` You keep the other ${thousands(left)}, because ${left === 1 ? 'it' : 'they'} would sell for less than 1 Gold${left === 1 ? '' : ' each'}.` : ''}`;
+          : `This turn: ${thousands(quote.sold)} ${kind} for ${thousands(quote.gold)} Gold.${left && byHand + quote.sold === MOST_A_TURN ? ` ${MOST_A_TURN} is the most you can sell in a turn.` : left ? ` You keep the other ${thousands(left)}, because ${left === 1 ? 'it' : 'they'} would sell for less than 1 Gold${left === 1 ? '' : ' each'}.` : ''}${kept && ` ${kept}`}`;
   return <div className="market-rule" data-testid="market-sell">
     <label><input type="checkbox" checked={above !== null} disabled={readOnly}
       onChange={(e) => set(e.target.checked ? typed !== null && typed <= MAX_KEPT ? typed : 50 : null)} /> Sell extra</label>

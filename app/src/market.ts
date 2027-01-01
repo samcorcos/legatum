@@ -92,6 +92,12 @@ export function setBuyRule(orders: readonly Order[], row: MarketView, rule: BuyR
   return rule?.keep === now?.keep && rule?.price === now?.price ? rest : [...rest, { type: 'SetStandingBuy', kind: row.kind, rule }];
 }
 
+/** What a standing sale really leaves: never less than the other rule keeps, which would only buy it back (core `market::kept`). Null without one. */
+export function sellsAbove(row: MarketView, orders: readonly Order[]): number | null {
+  const above = sellAbove(row, orders);
+  return above === null ? null : Math.max(above, buyRule(row, orders)?.keep ?? 0);
+}
+
 export interface StandingQuote { offered: number; sold: number; gold: number }
 /** What the rule sells this turn after a sale of `byHand`; null until the engine has loaded. */
 export function standingQuote(row: MarketView, free: number, byHand: number, above: number): StandingQuote | null {
@@ -102,9 +108,8 @@ export function standingQuote(row: MarketView, free: number, byHand: number, abo
 
 /** What the rule sells of a material this turn, beside any sale by hand; null when no rule is in force. Buying the material pauses its rule. */
 export function ruleSale(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], row: MarketView): StandingQuote | null {
-  const valid = acceptedOrders(orders, errors), above = row.blocked ? null : sellAbove(row, valid), hand = handOrder(valid, row.kind);
-  // It never sells what the other rule would buy back.
-  return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, Math.max(above, buyRule(row, valid)?.keep ?? 0));
+  const valid = acceptedOrders(orders, errors), above = row.blocked ? null : sellsAbove(row, valid), hand = handOrder(valid, row.kind);
+  return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, above);
 }
 
 /** The engine's `GoldPlan` with this turn's orders written in (core `market::Pledge`). */

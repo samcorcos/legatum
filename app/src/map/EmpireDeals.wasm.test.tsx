@@ -93,6 +93,23 @@ it('says while buying that the material is also sold every turn, and leads to th
   expect((at('market-standing')!.querySelector('[type="checkbox"]') as HTMLInputElement).checked).toBe(true);
 });
 
+it('with both rules on one material, says everywhere that only what is above the stock it keeps is sold', () => {
+  open(EmpireTrade, { change: (s) => { s.players[0]!.stock = { Iron: 120 }; } });
+  const both: Order[] = [{ type: 'SetSellAbove', kind: 'Iron', above: 50 }, { type: 'SetStandingBuy', kind: 'Iron', rule: { keep: 100, price: 9 } }];
+  act(() => useGame.setState({ orders: [both] }));
+  const free = freeNow(view(), both, [], 'Iron'), sold = free - 100;
+  expect(sold).toBeGreaterThan(0);
+  expect(text(at('trade-good-Iron'))).toContain('Keeps at least 100Sells above 100');
+  expect(text(at('sure-trades'))).toMatch(new RegExp(`Selling ${sold} Iron for \\d+ GoldEvery turn, all above 100\\.`));
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'buy' } }));
+  expect(text(at('buying-over-sale'))).toBe('You sell all Iron above 100 every turn. Change the sale');
+  click(button(/^Change the sale$/));
+  expect(text(at('market-standing-forecast'))).toMatch(new RegExp(`^This turn: ${sold} Iron for \\d+ Gold\\. Sells only above 100, the amount you keep\\.$`));
+  act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
+  expect(text()).toContain('Every turn, all Iron above 100 is sold.');
+  expect(text()).not.toMatch(/above 50/);
+});
+
 it('counts a rule that keeps a stock wherever a standing sale counts, and every screen says the same', () => {
   open(EmpireTrade, { change: (s) => { s.players[0]!.stock = { Coal: 30, Iron: 160 }; } });
   act(() => useEmpirePanel.setState({ shown: true }));
