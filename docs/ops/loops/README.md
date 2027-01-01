@@ -14,7 +14,7 @@ Public-repo hygiene: no account ids, machine names, secrets, local user paths, o
 
 ## The seven improvement loops
 
-Legatum uses **one shared diagnostic feeder** (Loop 1) and **six focused hill-climbing loops** (Loops 2–7) mapped to the [Principles charters](../../design/design-doc.md#principles-charters). Each loop has a concrete goal, a falsifiable measurement of progress, guardrails, and an automatic pause rule so loops do not burn tokens on plateaus.
+Legatum uses **one shared diagnostic feeder** (Loop 1) and **six focused hill-climbing loops** (Loops 2–7) mapped to the [Principles charters](../../design/design-doc.md#principles-charters). Each loop has a concrete goal, a falsifiable measurement of progress, guardrails, and a [rule for when to change direction and when to pause](#shared-measurement-and-anti-waste-rules).
 
 | Loop | Prompt file | Role & plain-English goal | Principles covered | Primary measure of progress |
 | --- | --- | --- | --- | --- |
@@ -40,7 +40,13 @@ Every improvement loop follows these rules:
 2. **Cheap ceiling check first.** Before building a complex change, check how often the problem occurs in real games or saves. Drop ideas that are too rare to matter or smaller than ~5% measurement noise.
 3. **One look at held-out evidence per candidate.** Keep discovery data separate from confirmation data. Never tune on `held_out` games, seeds, or checkpoints, and never peek repeatedly at a confirmation set until it turns green.
 4. **Never count activity as progress.** PR count, report count, experiments tried, and hours worked are not improvement. Inconclusive results count as unverified.
-5. **Auto-pause on plateau by default.** Unless a loop has a stricter finish line (like Loop 6's budgets), pause automatically after **5 consecutive non-winning candidates** or **7 days without a confirmed gain**. Resume only on a concrete wake event: a merged rules batch, a new human win or Loop 1 feeder ticket, a regression alarm, or an explicit maintainer request.
+5. **Try five new directions before stopping.** After **5 consecutive non-winning candidates** or **7 days without a confirmed gain**, step back and keep working:
+   - Write down why each attempt failed. Ask another model family for ideas when one is available.
+   - Try five different ideas about the cause or the solution. Changing only a number, name or threshold does not count. Rules 1 to 4 apply to each.
+   - Replace an idea that the cheap ceiling check rules out, and record the evidence. Check at most ten different ideas. Test every one that passes, until five have been tested.
+   - A confirmed gain ends this round and resets both counts. Otherwise, pause when five have failed, or when all ten are checked and every one that passed has failed. Tell the maintainer what failed, how many were tested and what would justify restarting. The 7-day limit does not shorten or restart this round.
+
+   A loop that reaches its finish line (like Loop 6's budgets) still pauses at once. After a pause, resume only on a concrete wake event: a merged rules batch, a new human win or Loop 1 feeder ticket, a regression alarm, or an explicit maintainer request.
 
 ## Intelligent parallelization across and within loops
 
