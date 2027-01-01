@@ -3,6 +3,7 @@ import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
 import { HistoryArticle, WonderHistory } from './WonderHistory';
+import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
@@ -518,12 +519,15 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first.</p>
+      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
       {treeTechs(industry).filter((tech) => TECHNOLOGY_HISTORY[tech]).map((tech) => <HistoryArticle key={tech} article={TECHNOLOGY_HISTORY[tech]!}>
         <p><b>In the game.</b> {techInGame(tech, faction, industry, unlocks)}</p>
+      </HistoryArticle>)}
+      {buildingsWithHistory(industry).map((building) => <HistoryArticle key={building} article={BUILDING_HISTORY[building]!}>
+        <p><b>In the game.</b> {buildingInGame(building, faction, industry)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

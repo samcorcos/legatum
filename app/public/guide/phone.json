@@ -2252,7 +2252,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first."
+     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first."
     },
     {
      "k": "h",
@@ -2749,6 +2749,126 @@
     {
      "k": "p",
      "t": "**In the game.** Reveal the whole map to your team; units still need sight. +10% Production in every city. After the last technology, research it again: 10% more each time for 30 Microchips."
+    },
+    {
+     "k": "h",
+     "t": "History of the Granary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +2 Food. Upgrades to the Mill with Feudalism."
+    },
+    {
+     "k": "h",
+     "t": "History of the Workshop"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Bronze Working. +2 Production. Upgrades to the Forge with Iron Working."
+    },
+    {
+     "k": "h",
+     "t": "History of the Market"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. +3 Gold. Upgrades to the Bank with Banking."
+    },
+    {
+     "k": "h",
+     "t": "History of the Library"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Writing. +3 Science. Upgrades to the University with Education."
+    },
+    {
+     "k": "h",
+     "t": "History of Walls"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Masonry. +10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles."
+    },
+    {
+     "k": "h",
+     "t": "History of the Imperial Diwan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. India only: build after every owned city has a Revenue Office. It can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Forge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Iron Working. Makes 1 Steel each turn. Machinery unlocks Crossbowmen. Each costs 10 Steel. +3 Production. Upgrades your Workshop. Needs 4 population."
+    },
+    {
+     "k": "h",
+     "t": "History of Roadworks"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. +1 Gold. Roads link cities within 8 tiles (12 with Railways) for trade, cheaper technologies and shared Food, starting at +10%."
+    },
+    {
+     "k": "h",
+     "t": "History of the Walls of Constantinople"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. Byzantium, first capital only: bigger Walls, growing each era, mending after 5 turns unattacked. Can count toward a mission; lost with the city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Yam Relay Station"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Mill"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Feudalism. +3 Food. Upgrades your Granary."
+    },
+    {
+     "k": "h",
+     "t": "History of the Agoge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Chivalry. Spartan military units trained here start one level higher. Veterans retire here to Honour the Veterans."
+    },
+    {
+     "k": "h",
+     "t": "History of the University"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Education. +4 Science. Upgrades your Library. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Bank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Banking. +4 Gold. Upgrades your Market. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Munitions Works"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Gunpowder. Makes 2 Munitions each turn. Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions. For gunpowder infantry, artillery and bombers."
     }
    ]
   },
