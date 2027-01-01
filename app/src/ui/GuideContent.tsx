@@ -2,7 +2,9 @@ import type { Faction, UnitKind } from '../types';
 import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
-import { HistoryArticle, HistoryLink, WonderHistory } from './WonderHistory';
+import { HistoryArticle, HistoryLink } from './WonderHistory';
+import { cityHistory, namedPieces, peopleReading } from '../historyLookup';
+import { worldWonderHistory } from '../wonderHistory';
 import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
@@ -91,7 +93,7 @@ function MissionGuide() {
     <h3>Missions · <Amount n={1} unit="VP" /> each</h3>
     <p>Your people have two missions for each Age, from the {first} to the {last}. The Missions page shows them once the {first} begins.</p>
     <p><b>Opening.</b> An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. If you have finished neither, they open one Age later. The last two need one of the {before} missions first. You can still do a mission you skipped, and you can score both.</p>
-    <p><b>Fighting.</b> At least seven missions in every tree need a War: you take a rival city or destroy rival units. Without a War you can score nine at most, so no empire wins in peace.</p>
+    <p><b>Fighting.</b> At least seven missions in every tree require combat. Some ask you to take a city, defeat rival units or win a payment in a peace agreement. Without a War you can score nine at most, so no empire wins in peace.</p>
     <p><b>Named cities.</b> The card of a mission to take a city shows which rival cities it would name now: up to three, and you take any one of them. A mission for two cities names up to four. They are the nearest that fit the card, counted by the moves your army needs from any of your cities. If no city fits, it names the nearest of any kind. You must have explored them and met their owners. They are never a teammate’s or an ally’s.</p>
     <p><b>Getting there.</b> A mission names only cities your army can reach over land you have explored. Water counts as a way once your units can cross it. War opens the land of the empire you fight. Another empire’s land counts only if you may cross it now. The card says if the way is by land or across water, and whose land it crosses. It doesn’t promise a safe road.</p>
     <p><b>Fixed once begun.</b> The names can change each turn until you begin the mission. Then they stay. Each named city wears the mission’s mark on the map, and its owner is told. A city drops off if it is destroyed, changes owner or falls in a way that doesn’t count, or if its owner becomes your ally. If too few are left, the mission is cancelled. Its progress is lost, and you can begin it again with new cities. If a border closes and your army knows no way there, the mission goes on and tells you once. One capture never counts for two missions, and your own army must take the city.</p>
@@ -112,6 +114,22 @@ function MissionGuide() {
 function MissionPeople({ faction }: { faction: Faction }) {
   const tree = useMissionTree(faction);
   return tree && <p className="guide-goal">Missions: <b>{tree.title}</b>. {tree.ambition}</p>;
+}
+
+/** Show a real example from the same mission tree the player sees. */
+function PeopleReading({ people }: { people: Faction }) {
+  const tree = useMissionTree(people);
+  const fights = tree?.missions.filter(m => m.fights) ?? [];
+  // The Swiss campaign in Vaud connects military action with income.
+  const example = (people === 'Switzerland' && fights.find(m => m.concession !== undefined)) || fights[0];
+  return <HistoryArticle article={peopleReading(people)} icon={<FactionSeal faction={people} size={28} />}>
+    <p><b>In the game.</b> {peopleInGame(people)}</p>
+    {tree && example && <details data-history-extra>
+      <summary>Why fight? {fights.length} of {tree.missions.length} missions require combat</summary>
+      <p><b>{example.name}.</b> {example.history}</p>
+      <p>{example.why}</p>
+    </details>}
+  </HistoryArticle>;
 }
 
 export function GuideContent({ section }: { section: GuideSection }) {
@@ -479,9 +497,6 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </ul>
         <p>The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them.</p>
         <p>You build a world wonder for the mission that asks for it, in that mission’s city. It is built with Production (surplus Food for Egypt), on an owned land tile within three tiles of the city. The tile gives up its yield and improvement. A world wonder scores no VP by itself: the mission does.</p>
-      <details className="guide-wonder-history"><summary>World wonders in history</summary>
-        {GREAT_WORKS.map(kind => <WonderHistory key={kind} kind={kind} />)}
-      </details>
       <h3>Great deeds</h3>
       <p>Most peoples have one mission that asks for a great deed: something only they can do. A great deed can be done only while that mission is under way, and it scores through the mission.</p>
       <p><b>Colonia Victrix (Rome):</b> found a city with a level {RULES.coloniaLevel} melee veteran within {RULES.coloniaBorderReach} tiles of land a rival owns. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded. Only one stands at a time. Select the veteran and the Settle lens rings each site that counts in gilt. If no site you know counts yet, explore within {RULES.coloniaBorderReach} tiles of a rival’s land.</p>
@@ -498,7 +513,8 @@ export function GuideContent({ section }: { section: GuideSection }) {
       <p>If several teams finish holding their target on the same turn, the higher VP wins, then the higher population. An exact tie is a draw. A team still counting down when the last turn arrives does not win early. The most VP at that turn wins instead, among teams that have fought a rival, and tied leaders draw. The last surviving team also wins, if it has fought a rival.</p>
     </>;
     case 'factions': return <>
-      <p>Every faction is playable, with a rule it bends and a weakness that pays for it. </p>
+      <p>Every faction is playable, with a rule it bends and a weakness that pays for it.</p>
+      <p>Every team must fight a rival to win. You can build your strategy around trade or banking, but you still have to defend what you earn or fight for what you need. Defending your city counts as soon as either side takes damage. You don’t have to declare War first.</p>
       <p>Production and Gold figures below are the listed prices.</p>
       <div className="guide-heirs">
         {FACTIONS.map((faction) => {
@@ -520,7 +536,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings, units and peoples, earliest first.</p>
+      <p>What the things in the game were in real history, and what each one does here. Browse resources, technologies, buildings, units, peoples, cities and world wonders.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
@@ -533,8 +549,17 @@ export function GuideContent({ section }: { section: GuideSection }) {
       {(Object.keys(UNIT_HISTORY) as UnitKind[]).map((unit) => <HistoryArticle key={unit} article={UNIT_HISTORY[unit]!}>
         <p><b>In the game.</b> {unitInGame(unit, faction, industry)}</p>
       </HistoryArticle>)}
-      {(Object.keys(PEOPLE_HISTORY) as Faction[]).map((people) => <HistoryArticle key={people} article={PEOPLE_HISTORY[people]} icon={<FactionSeal faction={people} size={28} />}>
-        <p><b>In the game.</b> {peopleInGame(people)}</p>
+      {(Object.keys(PEOPLE_HISTORY) as Faction[]).map(people => <PeopleReading key={people} people={people} />)}
+      {namedPieces.map(({ name, people, item, article }) => <HistoryArticle key={name} article={article}>
+        <p><b>In the game.</b> {FACTION_INFO[people].name}. {item.kind === 'Unit'
+          ? <>{name} replaces the {UNIT_NAME[item.unit]}. {specialUnitEdge(people)}.</>
+          : buildingInGame(item.building, people, industry)}</p>
+      </HistoryArticle>)}
+      {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
+        <p><b>In the game.</b> {name} is one of the city names for {FACTION_INFO[article.people].name}.</p>
+      </HistoryArticle>)}
+      {GREAT_WORKS.map(kind => <HistoryArticle key={kind} article={worldWonderHistory(kind)!}>
+        <p><b>In the game.</b> {buildingInGame(kind, faction, industry)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

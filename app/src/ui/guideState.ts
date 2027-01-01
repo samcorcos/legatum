@@ -14,12 +14,18 @@ export const GUIDE_SECTIONS: { id: GuideSection; label: string }[] = [
   { id: 'credits', label: 'Credits' },
 ];
 
+/** Distance from the article heading survives expanding a different article above it. */
+interface ReadingPosition { heading: string; offset: number }
+
 interface GuideState {
   open: boolean;
   section: GuideSection;
   /** The heading, term or bold rule in the chapter to open at (`guideName`); null opens at its top. */
   heading: string | null;
-  show(section?: GuideSection, heading?: string): void;
+  previous: ReadingPosition | null;
+  restoreOffset: number | null;
+  show(section?: GuideSection, heading?: string, previous?: ReadingPosition): void;
+  back(): void;
   close(): void;
 }
 
@@ -27,8 +33,15 @@ export const useGuide = create<GuideState>((set) => ({
   open: false,
   section: 'start',
   heading: null,
-  show: (section = 'start', heading) => set({ open: true, section, heading: heading ?? null }),
-  close: () => set({ open: false }),
+  previous: null,
+  restoreOffset: null,
+  show: (section = 'start', heading, previous) => set({
+    open: true, section, heading: heading ?? null, previous: previous ?? null, restoreOffset: null,
+  }),
+  back: () => set(({ previous }) => previous
+    ? { heading: previous.heading, restoreOffset: previous.offset, previous: null }
+    : {}),
+  close: () => set({ open: false, previous: null, restoreOffset: null }),
 }));
 
 /** A heading or bold term as a name: "Bombardment." is "Bombardment". */
