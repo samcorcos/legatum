@@ -79,7 +79,8 @@ describe('tech card effect icons', () => {
     expect(icons('Chivalry')).toEqual(['unit-cataphract']);
     expect(techCardUnlocks(research, 'Rifling', 'India').map((u) => u.label)).toEqual(['Musketmen can upgrade to Riflemen: Siege built in']);
     // The Mongols buy Siege from the Medieval era, so their cards carry the Siege lines too.
-    expect(techCardUnlocks(research, 'Metallurgy', 'Mongols').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Knights can upgrade to Cuirassiers']);
+    expect(techCardUnlocks(research, 'Metallurgy', 'Mongols').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Keshigs can upgrade to Cuirassiers and lose the bow']);
+    expect(icons('Metallurgy', 'Mongols')).toEqual(['ui-siege', 'unit-keshig']);
     expect(techCardUnlocks(research, 'Metallurgy', 'India').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Knights can upgrade to Cuirassiers']);
     expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level II', 'Can build Lumber Mills on Forest (+1 Production)', 'Composite Archers can upgrade to Crossbowmen']);
     expect(icons('Machinery')).toEqual(['ui-siege', 'building-mill', 'unit-compositearcher']);

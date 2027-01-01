@@ -127,7 +127,7 @@ export const needText = (costs: readonly Cost[]): string | null => {
 };
 
 /** "an Iron", "a Coal". */
-export const withArticle = (name: string): string => `${/^[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
+export const withArticle = (name: string): string => `${/^(?!Uni)[AEIOU]/.test(name) ? 'an' : 'a'} ${name}`;
 
 /** The improvement a deposit of this resource takes, named by the data ("Mine", "Oil Well"; core `improvements::kind_for`). */
 const worksName = (r: Resource): string => IMPROVEMENT_INFO[improvementKindFor(r)].name;

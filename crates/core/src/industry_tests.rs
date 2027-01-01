@@ -2112,7 +2112,7 @@ fn classical_units_are_free_and_siege_uses_steel_until_industrial() {
     claim_ring(&mut s, c1);
     claim_ring(&mut s, c2);
 
-    // Classical Phalangite, Cataphract (Keshig), and Medieval Pikeman need zero Iron/Steel.
+    // Classical Phalangite, Cataphract, and Medieval Pikeman need zero Iron/Steel.
     for u in [
         UnitKind::Phalangite,
         UnitKind::Cataphract,
@@ -2123,20 +2123,20 @@ fn classical_units_are_free_and_siege_uses_steel_until_industrial() {
             None
         );
     }
-    let keshig = spawn_unit(&mut s, p0, UnitKind::Cataphract, Hex::from_offset(4, 4));
+    let cataphract = spawn_unit(&mut s, p0, UnitKind::Cataphract, Hex::from_offset(4, 4));
 
     // Equipping Siege without a Forge/Steel is blocked for Steel.
-    let siege_order = vec![crate::Order::UpgradeSiege { unit: keshig }];
+    let siege_order = vec![crate::Order::UpgradeSiege { unit: cataphract }];
     assert!(!crate::rules::validate_orders(&s, p0, &siege_order).is_empty());
 
     // 10 Steel pay for it, once.
     stock(&mut s, p0, &[(SupplyKind::Steel, 10)]);
     assert!(crate::rules::validate_orders(&s, p0, &siege_order).is_empty());
     let (after_siege, _) = resolve_turn(&s, &BTreeMap::from([(p0, siege_order)]));
-    assert!(after_siege.units[&keshig].siege);
+    assert!(after_siege.units[&cataphract].siege);
     assert!(after_siege.player(p0).stock.is_empty());
     let (later, _) = resolve_turn(&after_siege, &BTreeMap::new());
-    assert!(later.units[&keshig].siege);
+    assert!(later.units[&cataphract].siege);
 }
 
 #[test]

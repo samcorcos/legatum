@@ -7267,7 +7267,7 @@ mod tests {
     fn deep_joint_tactics_jtd2_runs_four_turn_horizon_deterministically() {
         let city = off(10, 8);
         let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::Mongols)
+            .faction(Faction::Germany)
             .city(9, ENEMY, city, 5)
             .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
             .unit(2, ME, UnitKind::Knight, off(9, 8))
@@ -7281,7 +7281,7 @@ mod tests {
         v.cities[0].walls_hp = 100;
         v.cities[0].walls_max_hp = 100;
 
-        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Normal);
+        let brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, ME, AiDifficulty::Normal);
         let cfg = SearchConfig::parse("k=0,jt,jtd=2").unwrap();
         let timid = vec![
             Order::RangedAttack {
@@ -7380,7 +7380,7 @@ mod tests {
         // + walls-aware continuation), the squad coordinates a simultaneous city storm.
         let city = off(10, 8);
         let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::Mongols)
+            .faction(Faction::Germany)
             .city(9, ENEMY, city, 5)
             .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
             .unit(2, ME, UnitKind::Knight, off(9, 8))
@@ -7394,7 +7394,7 @@ mod tests {
         v.cities[0].walls_hp = 100;
         v.cities[0].walls_max_hp = 100;
 
-        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Normal);
+        let brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, ME, AiDifficulty::Normal);
         let mut cfg = SearchConfig::experimental_tactics();
         cfg.joint_tactics_depth = 1;
 
@@ -7764,7 +7764,7 @@ mod tests {
         // multi-turn wall breach & capture over passive ranged pings and replays deterministically.
         let city = off(10, 8);
         let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::Mongols)
+            .faction(Faction::Germany)
             .city(9, ENEMY, city, 5)
             .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
             .unit(2, ME, UnitKind::Knight, off(9, 8))
@@ -7778,7 +7778,7 @@ mod tests {
         v.cities[0].walls_hp = 100;
         v.cities[0].walls_max_hp = 100;
 
-        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Normal);
+        let brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, ME, AiDifficulty::Normal);
         let cfg = SearchConfig::parse("k=0,jt,jtd=3,vf,wp").unwrap();
         let timid = vec![
             Order::RangedAttack {

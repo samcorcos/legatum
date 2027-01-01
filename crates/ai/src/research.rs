@@ -847,7 +847,7 @@ impl Planner<'_> {
                         + if threatened { 100 } else { 0 }
                         + if arms_race { 100 } else { 0 }
                 }
-                // The Cataphract (the Mongols' Keshig) and +1 Production per Pasture.
+                // The Cataphract and +1 Production per Pasture.
                 TechId::Horsemanship => {
                     20 + k.military / 2
                         + k.economy / 6

@@ -6,7 +6,8 @@ import { karakorum, keshig } from './pilotHistory';
 it('selects the history of the named piece and preserves the ordinary unit', () => {
   const item = { kind: 'Unit', unit: KESHIG_KIND } as const;
   expect(historyOf(item, 'Mongols')).toBe(keshig);
-  expect(historyOf(item, 'Germany')?.title).toBe('History of the Cataphract');
+  expect(historyOf(item, 'Germany')?.title).toBe('History of the Knight');
+  expect(historyOf({ kind: 'Unit', unit: 'Cataphract' }, 'Mongols')?.title).toBe('History of the Cataphract');
   expect(historyOf({ kind: 'Building', building: 'BletchleyPark' })?.title).toBe('Bletchley Park');
   expect(historyOf({ kind: 'Wonder', building: 'BletchleyPark', tile: { q: 0, r: 0 } })?.title).toBe('Bletchley Park');
 });

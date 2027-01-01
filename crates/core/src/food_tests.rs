@@ -943,3 +943,96 @@ fn caravans_show_teammates_sharing_food_and_leave_idle_roads_empty() {
     s.cities.get_mut(&CityId(1)).unwrap().resistance = 1;
     assert!(crate::player_view(&s, C).caravans.is_empty());
 }
+
+/// Cities of A with no roads, all of A's land explored.
+fn unlinked(net: &[i32]) -> (GameState, Harvest) {
+    let (mut s, y) = fixture(&vec![A; net.len()], net);
+    s.map.tiles.iter_mut().for_each(|t| t.road = 0);
+    for i in 0..s.map.tiles.len() {
+        s.player_mut(A).explored.set(i);
+    }
+    (s, y)
+}
+
+fn link(s: &mut GameState, from: u32, to: u32) {
+    let at = |s: &GameState, id| s.cities[&CityId(id)].pos;
+    let (from, to) = (at(s, from), at(s, to));
+    roads::connect(&mut s.map, from, &[to]);
+}
+
+/// What Roadworks in `city` promise, and what they bring over ten turns at the same harvest.
+fn promised_and_brought(s: &GameState, y: &Harvest, city: u32) -> (i32, i32) {
+    let mut forecast = RoadForecast::new(s, A);
+    forecast.yields = y.clone();
+    forecast.tenths = forecast.pooled(None).1;
+    let promised = forecast.with_roadworks(CityId(city), 0, |r| r.food);
+    let ten_turns = |mut s: GameState| -> i32 {
+        let of = |turn| {
+            s.turn = turn;
+            adjustments(&s, y, None).values().sum::<i32>()
+        };
+        (1..=10).map(of).sum()
+    };
+    let mut built = s.clone();
+    roads::extend_from(&mut built, CityId(city), true);
+    assert_ne!(built.map, s.map);
+    (promised, ten_turns(built) - ten_turns(s.clone()))
+}
+
+#[test]
+fn roadworks_promise_what_sharing_adds_on_average() {
+    // Two networks that each share 5 Food already earn half a Food each, so joining them adds nothing.
+    let (mut s, y) = unlinked(&[10, 0, 10, 0]);
+    link(&mut s, 1, 2);
+    link(&mut s, 3, 4);
+    assert_eq!(promised_and_brought(&s, &y, 2), (0, 0));
+    // Less than 1 Food a turn is no promise.
+    let (s, y) = unlinked(&[10, 0]);
+    assert_eq!(promised_and_brought(&s, &y, 2), (0, 5));
+    // 22 Food shared, at +10%.
+    let (s, y) = unlinked(&[24, 20, 0]);
+    assert_eq!(promised_and_brought(&s, &y, 2), (2, 22));
+}
+
+/// Two worlds that differ only where the empire has not looked give the same forecast.
+#[test]
+fn a_road_forecast_never_shows_unexplored_land() {
+    // The third city is beyond the gap, so its Food counts only where the gap can be crossed.
+    let (s, y) = unlinked(&[24, 0, 20]);
+    let gap = Hex::from_offset(10, 5);
+    let blocked = |explored: bool| {
+        let mut s = s.clone();
+        if !explored {
+            let mut seen = crate::bitset::BitSet::new(s.map.tiles.len());
+            for (i, _) in s.map.tiles.iter().enumerate() {
+                if i % s.map.width as usize != 10 {
+                    seen.set(i);
+                }
+            }
+            s.player_mut(A).explored = seen;
+        }
+        let food = |s: &GameState| {
+            let mut f = RoadForecast::new(s, A);
+            f.yields = y.clone();
+            f.tenths = f.pooled(None).1;
+            f.with_roadworks(CityId(2), 0, |r| (r.shares, r.food))
+        };
+        let open = food(&s);
+        // A wall of sea down the whole column, a rival city on it, and a road.
+        for row in 0..s.map.height {
+            let i = s.map.index(Hex::from_offset(10, row)).unwrap();
+            s.map.tiles[i].terrain = Terrain::Ocean;
+        }
+        let shut = food(&s);
+        let i = s.map.index(gap).unwrap();
+        s.map.tiles[i].terrain = Terrain::Grassland;
+        s.map.tiles[i].road = 0x3f;
+        s.cities
+            .insert(CityId(9), bare_city(CityId(9), B, gap, true));
+        [open, shut, food(&s)]
+    };
+    let [open, shut, rival] = blocked(false);
+    assert_eq!((open, rival), (shut, shut));
+    let [open, shut, _] = blocked(true);
+    assert_ne!(open, shut);
+}

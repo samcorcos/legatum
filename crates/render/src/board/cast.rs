@@ -2,7 +2,7 @@
 use legatum_core::types::{Faction, UnitKind};
 
 /// Every unit piece, each in the pack `unit-<name>`.
-pub const PIECES: [&str; 51] = [
+pub const PIECES: [&str; 53] = [
     "archer",
     "arquebusier",
     "artillery",
@@ -27,10 +27,12 @@ pub const PIECES: [&str; 51] = [
     "gun",
     "horseman",
     "howitzer",
+    "hoy",
     "infantry",
     "jet-bomber",
     "jet-fighter",
     "keshig",
+    "landing-craft",
     "landship",
     "legionary",
     "main-battle-tank",
@@ -56,13 +58,21 @@ pub const PIECES: [&str; 51] = [
     "warakaq",
 ];
 
+pub fn boat(piece: &str) -> bool {
+    super::afloat::hull(piece).is_some()
+}
+
 /// The piece of a unit. `faction` is its people when this seat has met them, `raider` a barbarian, and `afloat` a land unit crossing water.
 ///
 /// A people's own unit, or a barbarian's, stands as the common figure until it has its own: the unit's badge tells them apart.
 pub fn piece(kind: UnitKind, faction: Option<Faction>, raider: bool, afloat: bool) -> &'static str {
     use UnitKind as K;
     if afloat {
-        return "ship";
+        return match legatum_core::data::unit_era_tier(kind) {
+            0..=2 => "ship",
+            3..=4 => "hoy",
+            _ => "landing-craft",
+        };
     }
     match kind {
         K::Spearman if raider => return "barbarian-spearman",
@@ -75,7 +85,7 @@ pub fn piece(kind: UnitKind, faction: Option<Faction>, raider: bool, afloat: boo
         (K::Tank, Some(Faction::Germany)) => return "panzer",
         (K::Phalangite, Some(Faction::Rome)) => return "legionary",
         (K::Archer, Some(Faction::Inca)) => return "warakaq",
-        (K::Cataphract, Some(Faction::Mongols)) => return "keshig",
+        (legatum_core::data::KESHIG_KIND, Some(Faction::Mongols)) => return "keshig",
         (K::CompositeArcher, Some(Faction::Athens)) => return "peltast",
         (K::Phalangite, Some(Faction::Celts)) => return "gaesatae",
         (K::Spearman, Some(Faction::Sparta)) => return "spartan-hoplite",
@@ -154,18 +164,49 @@ mod tests {
     }
 
     #[test]
-    fn only_a_mongol_cataphract_is_a_keshig() {
+    fn only_a_mongol_knight_is_a_keshig() {
         for k in UnitKind::ALL {
             for f in Faction::ALL.into_iter().map(Some).chain([None]) {
-                let own = k == UnitKind::Cataphract && f == Some(Faction::Mongols);
+                let own = k == UnitKind::Knight && f == Some(Faction::Mongols);
                 assert_eq!(piece(k, f, false, false) == "keshig", own, "{k:?} {f:?}");
-                assert_eq!(piece(k, f, false, true), "ship");
+                assert_eq!(piece(k, f, false, true), piece(k, None, true, true));
             }
         }
         assert_eq!(
-            piece(UnitKind::Cataphract, None, false, false),
+            piece(UnitKind::Cataphract, Some(Faction::Mongols), false, false),
             "cataphract"
         );
+        assert_eq!(piece(UnitKind::Knight, None, false, false), "rider");
+        assert_eq!(
+            piece(UnitKind::Knight, Some(Faction::India), false, false),
+            "elephant"
+        );
+    }
+
+    #[test]
+    fn boats_follow_the_passenger_even_after_its_empire_advances() {
+        use UnitKind::*;
+        for (kind, expected) in [
+            (Scout, "ship"),
+            (Settler, "ship"),
+            (HeirToTheThrone, "ship"),
+            (Spearman, "ship"),
+            (Phalangite, "ship"),
+            (Pikeman, "ship"),
+            (Musketman, "hoy"),
+            (Rifleman, "hoy"),
+            (FieldCannon, "hoy"),
+            (TrenchInfantry, "landing-craft"),
+            (Howitzer, "landing-craft"),
+            (EarlyTank, "landing-craft"),
+            (Tank, "landing-craft"),
+            (Infantry, "landing-craft"),
+            (MechanisedInfantry, "landing-craft"),
+            (HunterKiller, "landing-craft"),
+        ] {
+            assert_eq!(piece(kind, None, false, true), expected, "{kind:?}");
+            assert!(boat(expected));
+        }
     }
 
     #[test]

@@ -31,7 +31,7 @@ it('Move only redirects a pure ranged unit onto a clear, legal field shot', () =
   v.cities = [];
   v.units = [{ ...archer, id: 8, owner: 1, pos, military: true }];
   expect(shootsOnTap(v, archer, pos, 'move')).toBe(true);
-  expect(shootsOnTap(v, { ...archer, kind: 'Cataphract' }, pos, 'move')).toBe(false);
+  expect(shootsOnTap(v, { ...archer, kind: 'Knight' }, pos, 'move')).toBe(false);
   expect(shootsOnTap(v, { ...archer, moves_left: 0 }, pos, 'move')).toBe(false);
   expect(shootsOnTap(v, { ...archer, range: 1 }, pos, 'move')).toBe(false);
   v.tiles[1].terrain = 'Forest';

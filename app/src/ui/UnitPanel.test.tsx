@@ -294,8 +294,8 @@ it('computes promotion-aware upgrade gains and preserves a lost bow in the visib
   const { unit } = await spearman({ tech: true, owned: true, gold: 500 });
   unit.strength = 20; unit.level = 2; unit.ranged = 0;
   expect(upgradeGain(unit, 'Sparta', 'Phalangite')).toBe('+4 Strength');
-  unit.kind = 'Cataphract'; unit.ranged = 20;
-  expect(upgradeGain(unit, 'Mongols', 'Knight')).toContain('Loses its bow');
+  unit.kind = 'Knight'; unit.ranged = 20;
+  expect(upgradeGain(unit, 'Mongols', 'Cuirassier')).toContain('Loses its bow');
 });
 
 it('prices an upgrade one line per step, each with its own faction part', () => {
@@ -944,7 +944,7 @@ it('keeps the health and battles from before until the unit\'s own fights are ov
 
 it.each([
   ['India', 'Knight', 'War Elephant'],
-  ['Mongols', 'Cataphract', 'Keshig'],
+  ['Mongols', 'Knight', 'Keshig'],
   ['Sparta', 'Spearman', 'Spartan Hoplite'],
   ['Egypt', 'Archer', 'Chariot Archer'],
 ] as const)("a unit of an empire you haven't met never shows it is %s's (#4677)", async (faction, kind, special) => {

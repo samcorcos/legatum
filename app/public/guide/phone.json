@@ -336,11 +336,15 @@
     },
     {
      "k": "p",
-     "t": "The city panel’s Tiles details count the tiles worked and owned. Now producing shows the Production so far, Production per turn and turns until completion. Production and world wonders show the Production so far against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Hover one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
+     "t": "The city panel’s Tiles details count the tiles worked and owned. Now producing shows the Production so far, Production per turn and turns until completion. Production and world wonders show the Production so far against the Production needed. Walls cost 100 Production. Switzerland’s Alpine Redoubt costs 120. Neither can be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Hover one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
     },
     {
      "k": "p",
      "t": "A city’s centre and worked tiles always give at least 3 Production in total, before buildings and faction penalties. Workshops add 2 more. Forges add 3 more. Factories add 5 more. Germany’s Ruhr Foundry replaces the Forge and gives +6 Production."
+    },
+    {
+     "k": "p",
+     "t": "In the build list, a building’s line says what it would add to that city each turn. Your people’s rules, your technologies and the city’s natural wonders are counted. What a running project or converting Science would make from it is not. If the city shares Food by road, the line gives the Food before it is shared. World wonders, buildings that need an earlier one first, cities that don’t keep what they make, and every city of an empire building the Royal Tomb show the standard yields."
     },
     {
      "k": "h",
@@ -954,7 +958,7 @@
     },
     {
      "k": "p",
-     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. To charge, right-click an enemy: it rides onto it, and a charge can take a city. To shoot, press R and click a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+     "t": "The Mongols can upgrade Horsemen to Cataphracts with Horsemanship. In the Medieval era, Chivalry lets them upgrade Cataphracts to Keshigs. The Keshig replaces the Knight. Each turn it either charges or shoots, never both. To charge, right-click an enemy: it rides onto it, and a charge can take a city. To shoot, press R and click a target within 2 tiles: 20 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Cuirassier, which loses the bow."
     },
     {
      "k": "h",
@@ -986,7 +990,7 @@
     },
     {
      "k": "li",
-     "t": "**Keshig** (Mongols) replaces the Cataphract: 17 ranged · range 2: shoots or charges each turn."
+     "t": "**Keshig** (Mongols) replaces the Knight: 20 ranged · range 2: shoots or charges each turn."
     },
     {
      "k": "li",
@@ -1250,11 +1254,11 @@
     },
     {
      "k": "p",
-     "t": "Walls are a second bar in front of the city’s health. A city’s banner shows it in stone grey until the Walls fall. Building Walls gives a Walls bar at your current era’s level (Ancient I through Future IX) and +10 city strength. Standing Walls scale up automatically when you enter a new era: level I has 100, level V has 300, and level IX has 500. Entering a new era never heals damaged Walls."
+     "t": "Walls are a second bar in front of the city’s health. A city’s banner shows it in stone grey until the Walls fall. Building Walls gives a Walls bar and extra city strength. Both depend on your current era. Standing Walls scale up automatically when you enter a new era: level I has 100, level V has 300, and level IX has 500. Entering a new era never heals damaged Walls."
     },
     {
      "k": "p",
-     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once."
+     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once. The build list shows the health the next one adds."
     },
     {
      "k": "p",
@@ -1270,7 +1274,7 @@
     },
     {
      "k": "p",
-     "t": "Siege removes the Walls’ +10 city strength. Against Walls above a unit’s Siege level, the attack deals 75% damage to the Walls; otherwise it deals full damage. The city still fires at Siege units until its Walls fall."
+     "t": "Siege removes the city strength added by Walls. Against Walls above a unit’s Siege level, the attack deals 75% damage to the Walls; otherwise it deals full damage. The city still fires at Siege units until its Walls fall."
     },
     {
      "k": "p",
@@ -1898,11 +1902,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Horsemanship unlocks it. A Cataphract that can shoot, 17 ranged strength, 2 tiles."
+     "t": "**Strength:** Chivalry unlocks the Keshig. It replaces the Knight and can shoot up to 2 tiles with 20 ranged strength."
     },
     {
      "k": "p",
-     "t": "**Price:** A Keshig costs 109 Production."
+     "t": "**Price:** A Keshig costs 149 Production."
     },
     {
      "k": "p",
@@ -1910,11 +1914,11 @@
     },
     {
      "k": "p",
-     "t": "Keshig replaces Cataphract: 109 Production, 31 strength, 17 ranged · range 2, 5 moves."
+     "t": "Keshig replaces Knight: 149 Production, 38 strength, 20 ranged · range 2, 5 moves."
     },
     {
      "k": "p",
-     "t": "Keshig compared with the Cataphract: +17 ranged, costs 41 less Production, shoots or charges each turn, never both."
+     "t": "Keshig compared with the Knight: +20 ranged, costs 55 less Production, shoots or charges each turn, never both."
     },
     {
      "k": "p",
@@ -3404,7 +3408,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Mongols. Keshig replaces the Cataphract. 17 ranged · range 2: shoots or charges each turn."
+     "t": "**In the game.** Mongols. Keshig replaces the Knight. 20 ranged · range 2: shoots or charges each turn."
     },
     {
      "k": "h",

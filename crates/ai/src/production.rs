@@ -5160,7 +5160,6 @@ impl Planner<'_> {
                             unit,
                             iron,
                             self.decisions.supply_war_percent,
-                            self.decisions.mongol_horde >= 2 && self.mongol_horde(),
                         )
                     {
                         return 0;
@@ -5309,10 +5308,11 @@ impl Planner<'_> {
                         };
                     // Keep ranged garrisons (incl. Normal Mongols post-Keshig) against bombardment.
                     let mongol_keshig_window = self.mongol_horde()
+                        && self.rule_on(legatum_core::experiments::FactionRule::MongolsKeshig)
                         && d.options.iter().any(|o| {
                             o.item
                                 == ProductionItem::Unit {
-                                    unit: UnitKind::Cataphract,
+                                    unit: data::KESHIG_KIND,
                                 }
                                 && o.resource_blocker.is_none()
                         });
@@ -6492,17 +6492,12 @@ impl Planner<'_> {
         let class = |is: bool, bonus: i32| if is { bonus } else { 0 };
         class(data::is_veteran_infantry(unit), d.veteran_infantry_bonus)
             + class(data::is_infantry(unit), d.infantry_bonus)
-            + class(self.mongol_horde() && unit == UnitKind::Cataphract, 350)
+            + class(self.mongol_horde() && data::is_horse_mounted(unit), 150)
             + class(
                 self.mongol_horde()
-                    && matches!(
-                        unit,
-                        UnitKind::Horseman
-                            | UnitKind::Knight
-                            | UnitKind::Cuirassier
-                            | UnitKind::Cavalry
-                    ),
-                150,
+                    && unit == data::KESHIG_KIND
+                    && self.rule_on(legatum_core::experiments::FactionRule::MongolsKeshig),
+                200,
             )
             + class(self.chariot_archer(unit), d.chariot_archer_bonus)
             + class(
@@ -10599,6 +10594,59 @@ mod obsolete_and_thrashing_tests {
             relay_started: false,
             sites: 0,
         }
+    }
+
+    #[test]
+    fn mongols_keep_ranged_garrisons_until_they_can_train_keshigs() {
+        let score = |techs: &[TechId], blocked: bool| {
+            let home = off(5, 5);
+            let mut view = ViewBuilder::new(24, 16)
+                .faction(Faction::Mongols)
+                .known_techs(techs)
+                .city(1, ME, home, 3)
+                .city(2, ME, off(12, 5), 3)
+                .unit(1, ME, UnitKind::Cataphract, home)
+                .build();
+            view.rule_experiments.industry = true;
+            let options = &mut view.cities[0].detail.as_mut().unwrap().options;
+            if blocked {
+                let keshig = options
+                    .iter_mut()
+                    .find(|o| {
+                        o.item
+                            == ProductionItem::Unit {
+                                unit: data::KESHIG_KIND,
+                            }
+                    })
+                    .unwrap();
+                keshig.resource_blocker = Some("Needs Steel".into());
+            }
+            let mut p = crate::fixture::planner(&view, 7);
+            p.difficulty = AiDifficulty::Normal;
+            p.decisions.mongol_horde = 3;
+            assert_eq!(p.unique_unit_bonus(UnitKind::Cataphract), 150);
+            assert_eq!(p.unique_unit_bonus(data::KESHIG_KIND), 350);
+            let c = &view.cities[0];
+            let archer = c
+                .detail
+                .as_ref()
+                .unwrap()
+                .options
+                .iter()
+                .find(|o| {
+                    o.item
+                        == ProductionItem::Unit {
+                            unit: UnitKind::Archer,
+                        }
+                })
+                .unwrap();
+            p.item_base_value(0, c, archer, &empty_tally())
+        };
+        let medieval = &[TechId::Horsemanship, TechId::Chivalry];
+        let classical = score(&[TechId::Horsemanship], false);
+        assert!(classical >= 3300, "{classical}");
+        assert_eq!(score(medieval, true), classical);
+        assert!(score(medieval, false) < classical);
     }
 
     #[test]
