@@ -589,6 +589,31 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(core.validate(0, [upgrade])).toEqual([]);
   });
 
+  it('Steel that removing Siege gives back can make the upgrade a newer unit, unless it is for sale (#4798)', () => {
+    for (const held of [0, 10]) {
+      const { s, ids } = world({ Steel: held }, { industry: true, units: [{ kind: 'Archer', pos: fromOffset(4, 5) }, { kind: 'Spearman', pos: fromOffset(4, 3) }] });
+      s.units.find((u) => u.id === ids[1])!.siege = true;
+      const core = makeCore();
+      core.load(coreFixture(s));
+      const view = core.view(0), archer = view.units.find((u) => u.id === ids[0])!, upgrade: Order = { type: 'UpgradeUnit', unit: archer.id };
+      const remove: Order = { type: 'RemoveSiege', unit: ids[1]! }, sale: Order = { type: 'MarketSell', kind: 'Steel', amount: held + 10 };
+      const check = (orders: Order[], index?: number) => { const left = pendingSpend(view, orders).available(upgrade, index); return upgradeCheck(archer, view, left.gold, left.stock)!; };
+      const offer = check([remove]);
+      expect([check([]).to, offer.to, offer.blocker]).toEqual([held ? 'Crossbowman' : 'CompositeArcher', 'Crossbowman', null]);
+      // With the Steel for sale the engine would still make the Crossbowman and then refuse the sale.
+      expect(core.validate(0, [remove, sale])).toEqual([]);
+      expect(core.validate(0, [remove, sale, upgrade]).map((e) => e.index)).toEqual([1]);
+      expect(check([remove, sale])).toMatchObject({ to: 'Crossbowman', blocker: expect.stringContaining('you have 0 left after your queued orders') });
+      // Removed after the upgrade, the Steel comes too late for it.
+      expect(check([upgrade, remove], 0).to).toBe(check([]).to);
+      // The quoted price and the top bar's forecast are what the engine takes.
+      const forecast = pendingSpend(view, [remove, upgrade]);
+      expect(view.economy.gold - forecast.gold).toBe(offer.cost);
+      const { events } = core.endTurn({ 0: [remove, upgrade] });
+      expect(events.find((e) => e.type === 'UnitUpgraded')).toMatchObject({ to: 'Crossbowman', gold: offer.cost });
+    }
+  });
+
   it('over many mixes of orders, offers an upgrade or Siege exactly when the engine carries it out and no promise breaks (#4798)', () => {
     let seed = Number(process.env.SEED ?? 4798);
     const roll = (n: number) => { seed = (Math.imul(seed, 1103515245) + 12345) >>> 0; return (seed >>> 8) % n; };
@@ -596,8 +621,9 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const kinds = ['Steel', 'Munitions', 'Machines', 'Microchips', 'Oil'] as const, seen = { offered: 0, refused: 0, kinds: new Set<string>() }, wrong: string[] = [];
     for (let mix = 0; mix < 60; mix++) {
       const builds = [null, pikeman, musketman];
-      const { s, ids } = world(Object.fromEntries(kinds.map((k) => [k, pick([0, 10, 20, 30, 40])])), { industry: true, rivals: true, producing: [pick(builds), pick(builds)],
-        units: [{ kind: pick(['Cavalry', 'Pikeman'] as const), pos: fromOffset(4, 5) }, { kind: pick(['Pikeman', 'Cavalry'] as const), pos: fromOffset(4, 3) }] });
+      const { s, ids } = world(Object.fromEntries(kinds.map((k) => [k, pick(k === 'Steel' ? [0, 0, 10, 30] : [0, 10, 20, 30, 40])])), { industry: true, rivals: true, producing: [pick(builds), pick(builds)],
+        units: [{ kind: pick(['Cavalry', 'Pikeman', 'Archer', 'Archer'] as const), pos: fromOffset(4, 5) }, { kind: pick(['Pikeman', 'Cavalry'] as const), pos: fromOffset(4, 3) }, { kind: 'Spearman', pos: fromOffset(5, 4) }] });
+      s.units.find((u) => u.id === ids[2])!.siege = true;
       for (const p of s.players) p.gold = pick([250, 400, 700, 20000]);
       s.players[1]!.stock = { Steel: 50, Munitions: 50, Machines: 50, Microchips: 50, Oil: 50 };
       const gives = () => ({ ...(roll(2) ? { gold: pick([50, 150, 300]) } : {}), ...(roll(2) ? { resources: [{ resource: pick(kinds), amount: 10 }] } : {}) });
@@ -619,7 +645,8 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
         () => ({ type: 'BuyItem', city: pick([1, 2]), item: pick([pikeman, musketman]) }), () => ({ type: 'BreakTreaty', with: 2, agreement: 'Security' }),
         () => ({ type: 'SetProduction', city: pick([1, 2]), item: pick([pikeman, musketman, building('Granary')]) }), () => ({ type: 'UpgradeUnit', unit: ids[1]! }),
       ])();
-      let orders: Order[] = [];
+      // Half the queues start by taking Siege off: its Steel comes back before the upgrade.
+      let orders: Order[] = roll(2) ? [{ type: 'RemoveSiege', unit: ids[2]! }] : [];
       for (let i = 0; i < 6; i++) {
         const next = [...orders, draw()];
         // One order of a kind for each empire, city and unit, as the app queues them; only lists the engine accepts.
@@ -656,7 +683,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     // The mixes reach both answers and every kind of order.
     expect(seen.offered).toBeGreaterThan(20);
     expect(seen.refused).toBeGreaterThan(20);
-    expect([...seen.kinds].sort()).toEqual(['BreakTreaty', 'BuyItem', 'GiveGold', 'MarketSell', 'ProposeTreaty', 'RespondToProposal', 'SetProduction', 'UpgradeUnit']);
+    expect([...seen.kinds].sort()).toEqual(['BreakTreaty', 'BuyItem', 'GiveGold', 'MarketSell', 'ProposeTreaty', 'RemoveSiege', 'RespondToProposal', 'SetProduction', 'UpgradeUnit']);
   }, 60_000);
 
   it('Recursive AI again pays its Microchips once however often it is ordered', () => {

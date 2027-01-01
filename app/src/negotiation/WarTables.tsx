@@ -84,7 +84,10 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     title={<>Declare War on {keepNameTogether(them)}?</>} facts={warFacts(view, team).map((f) => <span key={f} className="nt-fact">{f}</span>)}
     us={<ArmyStat view={view} team={view.team} />} them={<ArmyStat view={view} team={team} />}>
     <div className="nt-deal">
-      {inside ? <Happens title="Not yet"><p className="nt-blocked">{sentence(action!.blocked_reason!)}</p><UnitsInside view={view} action={action} /></Happens> : <Happens title="What happens">
+      {!action || action.blocked_reason ? <Happens title="Not yet">
+        <p className="nt-blocked">{action ? sentence(action.blocked_reason!) : 'War is unavailable now.'}</p>
+        {inside && <UnitsInside view={view} action={action} />}
+      </Happens> : <Happens title="What happens">
         {launch && <p className="nt-bad" data-testid="war-coalition-launch"><Icon name="ui-alert" size={14} />{launch}</p>}
         {lines.map((line) => <p key={line}>{line}</p>)}
         {terms.offers.map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <b className="nt-cost">{l.cost}</b>.</> : '.'}</p>)}
@@ -94,8 +97,6 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
       </Happens>}
       <section className="nt-foot" aria-label="Your answer">
         {lead && <Answer head={<q>{WAR_REPLY[lead.faction]}</q>} />}
-        {action?.blocked_reason && !inside && <p className="nt-blocked">{action.blocked_reason}</p>}
-        {!action && <p className="nt-blocked">War is unavailable now.</p>}
         <div className="nt-acts">
           {ok && <Act primary={!inside} disabled={inside} onClick={onConfirm}>{confirmLabel}</Act>}
           <Act ref={keep} onClick={onClose}>Keep the Peace</Act>

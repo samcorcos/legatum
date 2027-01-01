@@ -16,7 +16,7 @@ import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDi
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import type { Order, ProductionItem, SupplyKind } from '../types';
 import { treeTechs } from '../data';
-import { CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
+import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
 
 async function fixture() {
   const client = new FixtureClient();
@@ -215,6 +215,22 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Microchips', 30), stockRow('Machines', 30), stockRow('Oil', 20)];
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('480 Gold') });
     ctx.orders = [{ type: 'MarketSell', kind: 'Microchips', amount: 30 }];
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+  });
+
+  it('teaches the unit that Steel from a removed Siege makes possible, and nothing once that Steel is for sale (#4798)', async () => {
+    const { ctx, view, city, scout } = await fixture();
+    ctx.selection = { kind: 'unit', id: scout.id };
+    view.economy.gold = 5000;
+    Object.assign(scout, ARCHER_WITHOUT_STEEL, { pos: city.pos });
+    view.units.push({ ...scout, id: 9001, kind: 'Spearman', siege: true });
+    view.research.known = treeTechs(true);
+    view.industry = { works: [], corridors: [] } as never;
+    view.stockpiles = [stockRow('Steel', 0)];
+    const remove: Order = { type: 'RemoveSiege', unit: 9001 };
+    ctx.orders = [remove];
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('Crossbowman for 96 Gold and 10 Steel') });
+    ctx.orders = [remove, { type: 'MarketSell', kind: 'Steel', amount: 10 }];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
   });
 

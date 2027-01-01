@@ -14,7 +14,7 @@ import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PeaceProposal, PlayerView, ProductionItem } from '../types';
-import { CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
+import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
 import { ownerName } from '../barbarians';
@@ -759,6 +759,24 @@ describe('upgrade and buy tips follow the AI\'s plan', () => {
     expect(tip([{ type: 'MarketSell', kind: 'Microchips', amount: 30 }])?.id).not.toBe('tip:upgrade');
     // The engine would still pick the newest unit, so the older Tank is no way round it.
     expect(tip([{ type: 'MarketSell', kind: 'Microchips', amount: 10 }])?.id).not.toBe('tip:upgrade');
+  });
+
+  it('names the unit that Steel from a removed Siege makes possible, and gives no tip once that Steel is for sale (#4798)', async () => {
+    const v = await game(40);
+    v.players.forEach((p) => { p.army = 20; });
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = mine(v).pos;
+    Object.assign(unit, ARCHER_WITHOUT_STEEL);
+    v.units.push({ ...unit, id: 9001, kind: 'Spearman', siege: true });
+    v.research.known = treeTechs(true);
+    v.industry = { works: [], corridors: [] } as never;
+    v.stockpiles = [stockRow('Steel', 0)];
+    v.economy = { ...v.economy, gold: 300 };
+    const plan: Order[] = [{ type: 'UpgradeUnit', unit: unit.id }], remove: Order = { type: 'RemoveSiege', unit: 9001 };
+    const tip = (orders: Order[]) => strategyTip(v, {}, false, null, orders, null, {}, [], plan);
+    expect(tip([])?.why).toMatch(/for 36 Gold\.$/);
+    expect(tip([remove])?.why).toContain('can upgrade to Crossbowman for 96 Gold and 10 Steel');
+    expect(tip([remove, { type: 'MarketSell', kind: 'Steel', amount: 10 }])?.id).not.toBe('tip:upgrade');
   });
 
   it('points at a unit the AI\'s plan upgrades, then the Upgrade button, only when it is affordable', async () => {

@@ -15,3 +15,10 @@ export const CAVALRY_TO_ROBOTS: Partial<UnitView> = {
   upgrade_breakdown: { total: 480, parts: [['Base upgrade Gold', 160], ['Base upgrade Gold', 160], ['Base upgrade Gold', 160]] },
   upgrade_need: null, upgrade_supply_needs: [{ kind: 'Microchips', amount: 30 }], upgrade_supply_blocker: null, upgrade_held_back: null,
 };
+
+/** An Archer with no Steel in stock: Composite Archer now, Crossbowman once it has Steel, as the core describes it. */
+export const ARCHER_WITHOUT_STEEL: Partial<UnitView> = {
+  kind: 'Archer', upgrade_to: 'CompositeArcher', upgrade_steps: ['CompositeArcher'], upgrade_cost: 36, upgrade_breakdown: { total: 36, parts: [['Base upgrade Gold', 36]] },
+  upgrade_need: null, upgrade_supply_needs: [], upgrade_supply_blocker: null, upgrade_held_back: null,
+  upgrade_full_plan: { to: 'Crossbowman', steps: ['CompositeArcher', 'Crossbowman'], breakdown: { total: 96, parts: [['Base upgrade Gold', 36], ['Base upgrade Gold', 60]] } },
+};

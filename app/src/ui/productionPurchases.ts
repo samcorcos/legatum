@@ -82,7 +82,6 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
   const held = unit.upgrade_held_back;
   const plan: ResolvedUpgradePlan = {
     to: newest, steps, cost, breakdown, needs: upgradeNeeds(unit, view, newest),
-    // Orders only ever spend materials before an upgrade, so the core's own refusal always stands.
     blocker: unit.upgrade_supply_blocker ?? null,
     heldBack: null,
   };
@@ -90,25 +89,30 @@ export function resolveUpgradePlan(unit: UnitView, view: PlayerView, stock: Stoc
     const need = held.supply_need ?? held.need;
     plan.heldBack = { to: held.to, need, amount: amountOf(upgradeNeeds(unit, view, held.to), need), reason: held.reason };
   }
-  if (plan.blocker) return plan;
   // The order names no target: the engine picks it from all it has at that step, also what later orders are to pay with.
   const has = stock.map((s) => (s.promised ? { ...s, held: s.held + s.promised, promised: undefined } : s));
-  const short = (to: UnitKind) => materialShortage(has, upgradeNeeds(unit, view, to));
-  const reason = short(newest);
-  if (!reason) return { ...plan, blocker: materialShortage(stock, plan.needs) };
-  // Earlier orders took the materials: the core then upgrades as far as what is left allows.
-  const stepCosts = noGold ? steps.map(() => 0) : pricedSteps(breakdown, steps.length);
-  for (let k = steps.length - 1; stepCosts && k >= 1; k--) {
-    const to = steps[k - 1]!;
-    if (short(to)) continue;
-    const need = plan.needs.find((c) => materialShortage(has, [c]))!, needs = upgradeNeeds(unit, view, to);
+  const needsOf = (to: UnitKind) => upgradeNeeds(unit, view, to), short = (to: UnitKind) => materialShortage(has, needsOf(to));
+  const free = (rows: Stock, kind: SupplyKind) => { const row = rows.find((s) => s.kind === kind); return row ? freeStock(row) : 0; };
+  // The view has already ruled out what it blocks and every newer unit. Only material an earlier order gave back (Siege removed) changes that.
+  const gained = (to: UnitKind) => needsOf(to).some((c) => free(has, c.kind) > free(view.stockpiles ?? [], c.kind));
+  const payable = (to: UnitKind) => !short(to) && ((!plan.blocker && steps.includes(to)) || gained(to));
+  // Every researched step with its price, from the core, also those the stock could not pay for when the turn began.
+  const line = unit.upgrade_full_plan ?? { to: newest, steps, breakdown };
+  const stepCosts = noGold ? line.steps.map(() => 0) : pricedSteps(line.breakdown, line.steps.length);
+  for (let k = line.steps.length; k >= 1; k--) {
+    const to = line.steps[k - 1]!;
+    if (!payable(to)) continue;
+    const needs = needsOf(to), blocker = materialShortage(stock, needs);
+    if (to === newest && !plan.blocker) return { ...plan, blocker };
+    if (!stepCosts) break;
+    const need = needsOf(line.to).find((c) => materialShortage(has, [c]));
     return {
-      ...plan, to, steps: steps.slice(0, k), needs, blocker: materialShortage(stock, needs),
+      to, steps: line.steps.slice(0, k), breakdown: line.breakdown, needs, blocker,
       cost: noGold ? cost : stepCosts.slice(0, k).reduce((sum, v) => sum + v, 0),
-      heldBack: { to: newest, need: need.kind, amount: need.amount, reason },
+      heldBack: k < line.steps.length && need ? { to: line.to, need: need.kind, amount: need.amount, reason: short(line.to)! } : null,
     };
   }
-  return { ...plan, blocker: reason };
+  return { ...plan, blocker: (!plan.blocker || gained(newest) ? short(newest) : null) ?? plan.blocker };
 }
 
 /** The Gold of each step, when the breakdown opens every step with its base part (core `rules::units::step_price`). */
@@ -139,7 +143,7 @@ export function eligibleUpgradeTarget(unit: UnitView, view: PlayerView, gold: nu
   const inOwnCity = view.cities.some((c) => c.owner === unit.owner && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r);
   const inTerritory = view.tiles[tileIndex(unit.pos, view.width, view.height)]?.owner === view.me;
   if (!(noGold ? inOwnCity : inTerritory)) return null;
-  if (noGold) return unit.upgrade_cost === null ? null : plan.to;
+  if (noGold) return inOwnCity && (unit.upgrade_cost !== null || unit.upgrade_supply_blocker) ? plan.to : null;
   return plan.cost !== null && gold >= plan.cost ? plan.to : null;
 }
 
