@@ -24,20 +24,12 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Wheat",
         ],
         [
-          85,
-          "Coal",
-        ],
-        [
           86,
           "Coal",
         ],
         [
           90,
           "Fish",
-        ],
-        [
-          101,
-          "Wheat",
         ],
         [
           105,
@@ -48,11 +40,11 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Coal",
         ],
         [
-          114,
+          113,
           "Cattle",
         ],
         [
-          126,
+          115,
           "Wheat",
         ],
         [
@@ -64,8 +56,8 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Copper",
         ],
         [
-          136,
-          "Wheat",
+          135,
+          "Coal",
         ],
         [
           149,
@@ -73,7 +65,7 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
         ],
         [
           157,
-          "Stone",
+          "Wheat",
         ],
         [
           164,
@@ -88,6 +80,14 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Niter",
         ],
         [
+          195,
+          "Oil",
+        ],
+        [
+          198,
+          "Wheat",
+        ],
+        [
           203,
           "Wheat",
         ],
@@ -100,11 +100,15 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Fish",
         ],
         [
-          219,
-          "Silicon",
+          218,
+          "Oil",
         ],
         [
-          222,
+          219,
+          "Oil",
+        ],
+        [
+          228,
           "Wheat",
         ],
         [
@@ -116,39 +120,35 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "Copper",
         ],
         [
-          237,
-          "Cattle",
-        ],
-        [
-          243,
+          246,
           "Silicon",
-        ],
-        [
-          244,
-          "Silicon",
-        ],
-        [
-          252,
-          "Oil",
         ],
         [
           267,
           "Fish",
         ],
         [
-          275,
-          "Oil",
+          269,
+          "Silicon",
         ],
         [
-          276,
-          "Oil",
+          270,
+          "Silicon",
+        ],
+        [
+          273,
+          "Cattle",
         ],
         [
           277,
           "Iron",
         ],
         [
-          297,
+          285,
+          "Cattle",
+        ],
+        [
+          299,
           "Wheat",
         ],
         [
@@ -166,7 +166,7 @@ it('WASM map generation pins resource and wonder placement for a seed', () => {
           "GiantsCauseway",
         ],
         [
-          271,
+          172,
           "GrandCanyon",
         ],
       ],

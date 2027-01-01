@@ -26,7 +26,7 @@ mod land;
 mod landmarks;
 mod lean;
 mod light;
-pub mod lone;
+mod lone;
 mod march;
 mod models;
 pub mod pack;
@@ -1066,6 +1066,7 @@ impl Board {
                         middles,
                         reach: [3., 11.],
                         least: 0.,
+                        clear: Some([x, y]),
                     },
                 );
             }
@@ -1553,12 +1554,12 @@ impl Board {
         Ok(())
     }
 
-    /// Where the seat's goods travel this turn: `[seat, [{path, load, era}, ...]]`. After the roads.
+    /// Where the seat's goods travel this turn, and the hexes nobody goes to: `[seat, [{path, load, era}, ...], [tile, ...]]`.
+    /// After the roads.
     pub fn update_caravans(&mut self, json: &str) -> Result<(), String> {
-        self.caravans.set(caravans::read(
-            json,
-            self.land.sight.as_ref().ok_or("No land yet")?,
-        )?);
+        let sight = self.land.sight.as_ref().ok_or("No land yet")?;
+        let (routes, shut) = caravans::read(json, sight)?;
+        self.caravans.set(routes, shut);
         Ok(())
     }
 
@@ -2162,6 +2163,7 @@ impl Board {
         self.settling.look_away();
         self.lunged.clear();
         self.close_units.look_away();
+        self.caravans.look_away();
     }
 
     /// Whether the last frame left ground to paint, or land that still comes out of the fog, so that another should follow though nothing moves.
@@ -2305,10 +2307,8 @@ impl Board {
                     // `BARE_SEA` there.
                     let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
                     let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
-                    // `LONE` there.
-                    let lone = 32 * u16::from(self.land.lone(i as u32));
-                    let early = 64 * u16::from(early.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare + lone + early;
+                    let early = 32 * u16::from(early.contains(&(i as u32)));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + early;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -2336,6 +2336,7 @@ impl Board {
             return;
         }
         let mut caravans = std::mem::take(&mut self.caravans);
+        caravans.bridges = self.bridges.iter().map(|b| (b.at, b.long())).collect();
         let [w, h] = self.size();
         let town = |i: usize| self.cities.iter().any(|c| c.tile as usize == i);
         caravans.lay(
@@ -5641,29 +5642,17 @@ mod tests {
         }
     }
 
-    /// What the paint reads of each sample of the land: its height, its lie with the stone on it, and whether it takes that for
-    /// a lone mountain's (`alone_at` in lone.wgsl).
-    fn painted(land: &land::Land, peaks: &[u32]) -> Vec<(f32, [u8; 4], bool)> {
+    /// What the paint reads of each sample of the land: its height, and its lie with the stone on it.
+    fn painted(land: &land::Land) -> Vec<(f32, [u8; 4])> {
         let [w, h] = land.grid;
         let lies = land.lay([0, 0, w, h]);
-        let look = |k: usize| {
-            let at = [k % w, k / w].map(|v| v as f32 + 0.5 - land::MARGIN);
-            let far = |&t: &u32| {
-                let [x, y, ..] = land::around(t, land.width(), 0.);
-                (x - at[0]).hypot(y - at[1])
-            };
-            let near = peaks.iter().filter(|t| far(t) < lone::REACH);
-            let near = near.min_by(|a, b| far(a).total_cmp(&far(b)));
-            let lone = lies[k][3] > 0 && near.is_some_and(|&t| land.lone(t));
-            (land.sample(k % w, k / w), lies[k], lone)
-        };
-        (0..w * h).map(look).collect()
+        let look = |(k, lie): (usize, [u8; 4])| (land.sample(k % w, k / w), lie);
+        lies.into_iter().enumerate().map(look).collect()
     }
 
     #[test]
     fn a_mountain_found_or_lost_or_turned_wonder_leaves_no_stale_paint() {
         use Terrain::*;
-        assert!(include_str!("board/lone.wgsl").contains(&format!("= {:.0}.;", lone::REACH)));
         const HERE: usize = 4 * 9 + 4;
         let files = pack::files("wonders");
         let wonders = pack::Pack::named("wonders", &files).unwrap();
@@ -5711,11 +5700,7 @@ mod tests {
                     land
                 };
                 let (mut land, fresh) = (raised(before, false), raised(after.clone(), change == 2));
-                let peaks = |here: bool| -> Vec<u32> {
-                    let all = (0..81).filter(|&i| toss(i) < share && i != HERE);
-                    all.chain(here.then_some(HERE)).map(|i| i as u32).collect()
-                };
-                let old = painted(&land, &peaks(change > 0));
+                let old = painted(&land);
                 // Every page round the place is painted, and then those that the change reaches.
                 let view = View::new(geom::center(4, 4), 4., 50., 0., [1440., 900.]);
                 let view = view.unwrap();
@@ -5740,8 +5725,8 @@ mod tests {
                 }
                 let again = paint(reshaped(&mut land));
                 land.raise(usize::MAX);
-                let new = painted(&land, &peaks(change == 0));
-                assert!(new == painted(&fresh, &peaks(change == 0)));
+                let new = painted(&land);
+                assert!(new == painted(&fresh));
                 let [x, y] = geom::center(4, 4);
                 for k in (0..old.len()).filter(|&k| old[k] != new[k]) {
                     let at = [k % land.grid[0], k / land.grid[0]];

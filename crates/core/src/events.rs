@@ -986,6 +986,22 @@ pub enum Event {
         #[serde(alias = "per_turn")]
         supply: i32,
     },
+    /// A deposit the empire mines runs out soon (`resources::LOW_DEPOSIT_TURNS`). Team-private.
+    DepositLow {
+        player: PlayerId,
+        resource: crate::resources::Resource,
+        city: Option<CityId>,
+        at: Hex,
+        left: i32,
+        turns: i32,
+    },
+    /// A deposit the empire mined ran out this turn. Team-private.
+    DepositEmpty {
+        player: PlayerId,
+        resource: crate::resources::Resource,
+        city: Option<CityId>,
+        at: Hex,
+    },
     /// A unit's combat experience reached a new promotion level (see rules::promotion).
     UnitPromoted {
         unit: UnitId,

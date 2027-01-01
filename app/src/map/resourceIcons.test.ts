@@ -199,6 +199,34 @@ describe('drawResourceIcons', () => {
     expect(calls.filter((c) => c.name === 'drawImage')).toHaveLength(1);
   });
 
+  it('a bigger deposit has a bigger medallion, and its ring turns red near the end', () => {
+    const v = view();
+    for (const t of v.tiles) t.resource = null;
+    const drawn = (ground: { size: 'Small' | 'Vast'; left: number }) => {
+      Object.assign(v.tiles[0], { resource: 'Iron', ground });
+      const covers: { w: number }[] = [], { ctx } = recorder();
+      const inks: string[] = [];
+      Object.defineProperty(ctx, 'stroke', { value: () => { inks.push(String((ctx as unknown as { strokeStyle: string }).strokeStyle)); } });
+      drawResourceIcons(ctx, v, { x: 150, y: 100, zoom: 0.9 }, 800, 600, 2, 'atlas', [], [], undefined, [], undefined, covers as never);
+      return { width: covers[0]!.w, last: inks.at(-1) };
+    };
+    const vast = drawn({ size: 'Vast', left: 200 }), small = drawn({ size: 'Small', left: 6 });
+    expect(vast.width).toBeGreaterThan(1.8 * small.width);
+    expect(small.last).not.toBe(vast.last);
+  });
+
+  it('an empty deposit is a faded medallion with a stroke through it, up close only', () => {
+    const v = view();
+    for (const t of v.tiles) t.resource = null;
+    v.tiles[0].emptied = 'Iron';
+    const close = recorder(), far = recorder();
+    drawResourceIcons(close.ctx, v, { x: 150, y: 100, zoom: 0.9 }, 800, 600, 2, 'atlas');
+    drawResourceIcons(far.ctx, v, { x: 150, y: 100, zoom: 0.4 }, 800, 600, 2, 'atlas');
+    expect(close.calls.filter((c) => c.name === 'drawImage')).toHaveLength(1);
+    expect(close.calls.filter((c) => c.name === 'arc')).toHaveLength(0);
+    expect(far.calls.filter((c) => c.name === 'rect' || c.name === 'arc')).toHaveLength(0);
+  });
+
   it('draws nothing on a map with no known resources', () => {
     const v = view();
     for (const t of v.tiles) t.resource = null;

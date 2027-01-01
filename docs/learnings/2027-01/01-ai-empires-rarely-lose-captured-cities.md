@@ -1,0 +1,11 @@
+## 2027-01-01: AI empires lose few of the cities they capture, and no fixed rule kept most of those
+
+Issue #4919, a diagnosis with no code change. Master's AI played every empire for 30 turns in 39 checked-in positions. Each loss of an occupied city was then replayed with changed orders and three sets of enemy replies.
+
+- **Few are lost.** The AI captured 106 cities and lost 13 of them again by force. Another 38 became its own, by Peace or because the old owner was gone, 21 were given back in a Peace, 7 were razed, and 27 were still occupied when the run ended.
+- **What took them.** With two cities occupied from the start, 15 were lost. The last blow was melee in 7, aircraft in 6 and ranged units in 2. The owner saw all 9 ground attackers. In 5 of the 6 air losses the aircraft's base city was on the owner's map; whether the owner knew of the aircraft was not checked.
+- **No single fixed rule kept more than 5 of 12.** That was two units ordered into the city every turn from its capture on. Starting three turns before the loss, relief kept 4 of 12, striking visible enemies 2 and guarding Fighters 1. The two groups of 12 share 10 cities. At least one change kept 7 of the second 12, but a different one each time, chosen with hindsight, and each rule left the owner with fewer other cities in total. Only simple fixed rules were tried, not better tactics or buying units nearby.
+- **Relief costs captures.** Used as a rule while an enemy is within four tiles, it cut losses from 44 to 28 over 180 runs, but the AI also took 27 fewer cities (293 to 266). It did not end with clearly more cities.
+- **An occupied city can't help itself.** Until Peace with its legal owner or that empire's end, it builds and buys nothing, units in it can't upgrade, and its garrison can't leave unless the city is razed. No city can buy its first Walls.
+
+Don't compare these losses with the 70 in [the war goals trial](01-war-goals-take-cities-but-do-not-keep-them.md): 59 of those were cities the seat already owned, and it could not offer or accept Peace, which ended 59 of the 106 occupations here (or the old owner's end did). Taking those orders from master's AI raised its losses from 44 of 293 captures to 61 of 251, but that is within noise. Plan, harness and logs: `git fetch origin refs/evidence/4919`, then `git show FETCH_HEAD:README.md`.

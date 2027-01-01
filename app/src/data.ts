@@ -292,7 +292,7 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
-  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: `Nuclear Fission adds ${RULES.industry.nuclearFissionMicrochips} more a turn.` },
+  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'For jets, stealth aircraft, rocket artillery and drones.' },
   MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
@@ -922,7 +922,7 @@ export function industryProduct(building: BuildingKind): ManufacturedGood | null
 }
 
 export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
-  const recipe = industryBuildingRecipe(building, faction, known.includes('NuclearFission'));
+  const recipe = industryBuildingRecipe(building, faction);
   const good = industryProduct(building);
   return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
 }
@@ -949,7 +949,11 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   }
   const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
-  if (item.kind === 'Unit') return UNIT_STATS[item.unit].summary;
+  if (item.kind === 'Unit') {
+    const { summary, moves } = UNIT_STATS[item.unit];
+    // The Panzer and the Mongols' units move further than the ordinary unit that the summary describes.
+    return faction ? summary.replace(`${moves} moves`, `${unitStatsFor(faction, item.unit).moves} moves`) : summary;
+  }
   if (item.kind === 'Building' || item.kind === 'Wonder') return buildingGoldText(faction, item.building, BUILDING_STATS[item.building].summary);
   // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the resource.
   if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and more Iron or Coal a turn' : IMPROVEMENT_SUMMARY[item.improvement];
@@ -992,8 +996,10 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   }
   if (faction === 'Mongols' && item.kind === 'Building' && item.building === 'Roadworks') return `+1 Gold and roads to cities within 8 tiles (12 with Railways). ${MONGOLS_SILK_ROAD}`;
   if (item.kind === 'Unit') {
-    const stats = unitStatsFor(faction ?? 'India', item.unit);
-    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${UNIT_STATS[item.unit].blurb}`;
+    const stats = faction ? unitStatsFor(faction, item.unit) : UNIT_STATS[item.unit];
+    // The War Elephant charges a city without the penalty that the ordinary mounted line names.
+    const blurb = faction === 'India' && item.unit === 'Knight' ? stats.blurb.replace(`, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city`, '') : stats.blurb;
+    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${blurb}`;
   }
   const successor = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === item.building);
   if (successor) {

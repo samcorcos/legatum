@@ -1,7 +1,7 @@
 /* Minimap (map/Minimap.tsx). Pinned to the bottom-left corner with the
-   compact Lens strip docked directly along its top edge (#992 Stage 1). When a unit or city panel
-   occupies `.left-dock`, the minimap+lens dock slides cleanly to the right of `.left-dock` so the
-   selection panel keeps full vertical height and both remain unobscured. */
+   compact Lens strip docked directly along its top edge (#992 Stage 1). An open city hides it, and so does
+   a unit in a window too short for both (unitPanel.css). Only the lens bar moves, beside the open panel: with a lens
+   legend on, or for a selected unit that can found a city. */
 .game .minimap {
   position: absolute;
   left: 16px;
@@ -141,35 +141,37 @@
   z-index: 3;
 }
 
-/* When a tall city panel is open in `.left-dock` — or when `.unit-panel` is open alongside an
-   active Settle legend — on wide-enough viewports (>= 961px), slide the minimap+lens dock cleanly
-   to its right so `.left-dock` keeps full vertical height and its controls stay unobscured. Below
-   961px (e.g. 800x600), keep the minimap pinned bottom-left and let `.left-dock` stack above it via
-   `--lens-height` so it never collides with the right rail. */
+/* An open city needs the room more than the minimap: no build is chosen from it (the maintainer, 2026-12-31). While a
+   lens with a legend is on, its bar and legend stay, so the colours on the map keep their key and a way off. */
+.game:not(.desk-game):has(.city-panel) .minimap:not(:has(.lens-legend)),
+.game:not(.desk-game):has(.city-panel) .minimap > :not(.minimap-head),
+.game:not(.desk-game):has(.city-panel) .minimap-toggle { display: none; }
+.game:not(.desk-game):has(.city-panel) .minimap-head { border-bottom: 0; }
+.game:not(.desk-game):has(.city-panel):not(:has(.lens-legend)) .left-dock { bottom: var(--lens-bottom); }
+
+/* From 961 px, a legend beside an open unit or city slides the dock to the right of `.left-dock`, which keeps its full
+   height. Below 961px (e.g. 800x600), keep it bottom-left and let `.left-dock` stack above it via `--lens-height` so it
+   never collides with the right rail. */
 @media (min-width: 961px) {
-  .game:has(.city-panel) .minimap,
-  .game:has(.unit-panel) .minimap:has(.lens-legend) {
+  .game:has(.city-panel, .unit-panel) .minimap:has(.lens-legend) {
     left: calc(16px + var(--dock-width, 352px) + 12px);
   }
-  .game:has(.city-panel) .left-dock,
-  .game:has(.unit-panel):has(.minimap .lens-legend) .left-dock {
+  .game:has(.city-panel, .unit-panel):has(.minimap .lens-legend) .left-dock {
     bottom: var(--lens-bottom, max(16px, env(safe-area-inset-bottom)));
   }
-  .game:has(.city-panel) .map-lenses[data-docked='true'] .lens-legend,
-  .game:has(.unit-panel) .map-lenses[data-docked='true'] .lens-legend {
+  .game:has(.city-panel, .unit-panel) .map-lenses[data-docked='true'] .lens-legend {
     max-width: min(24rem, calc(100vw - var(--dock-width, 352px) - var(--race-width, 320px) - 56px));
   }
 }
-/* On a tall touch screen the minimap stays below the unit panel. Its touch controls extend
+/* On a touch screen over 1120 px tall, and for a Scout, the minimap stays below the unit panel. Its touch controls extend
    past the compact panel, so leave the report the usual desktop inset on that side. */
 @media (min-width: 961px) and (max-width: 1280px) and (min-height: 701px) and (pointer: coarse) {
   .game:not(.desk-game):has(.unit-panel) .report { --story-left: 384px; }
 }
-/* Up to 1411 px a report beside a city panel can stand over the shifted minimap: hide it, never leave a strip (as
+/* Up to 1411 px a report beside an open unit or city can stand over the shifted legend: hide it, never leave a strip (as
    touch.css does in a short window at 960 px and below). In the desktop frame the minimap stands in the console, clear of both. */
 @media (min-width: 961px) and (max-width: 1411px) {
-  .game:not(.desk-game):has(.report):has(.city-panel) .minimap,
-  .game:not(.desk-game):has(.report):has(.unit-panel) .minimap:has(.lens-legend) { visibility: hidden; }
+  .game:not(.desk-game):has(.report):has(.city-panel, .unit-panel) .minimap:has(.lens-legend) { visibility: hidden; }
 }
 /* On wide desktops (e.g. 1440x900) with both a left panel and an open Turn report, size the docked
    Settle legend to fit the gap between the shifted minimap and the report so neither clips the other. */
@@ -251,18 +253,5 @@
   }
   @media (pointer: coarse) {
     .minimap-toggle { width: 36px; min-width: 36px; height: 36px; min-height: 36px; }
-  }
-}
-
-/* At inspection scale the selected hex can fill the entire lane between
-   the city panel and the turn dock. Stack the minimap under the scrollable
-   inspector on short desktop maps, retaining all controls and preferences. */
-@media (min-width: 961px) and (max-width: 1280px) and (min-height: 560px) and (max-height: 800px) {
-  .game:not(.desk-game):has(.map-canvas[data-inspection]):has(.city-panel):not(:has(.lens-legend, .city-placement)) .minimap {
-    left: 16px;
-  }
-  .game:not(.desk-game):has(.map-canvas[data-inspection]):has(.city-panel):not(:has(.lens-legend, .city-placement)) .left-dock {
-    --inspection-summary: block;
-    bottom: calc(var(--lens-height, 260px) + var(--lens-bottom, 16px) + 12px);
   }
 }

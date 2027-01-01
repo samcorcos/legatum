@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { provincePattern } from './map/provinceDots';
 import { productionQueue } from './orders';
-import { beforeRunByHand, cityAfterTakeover, effectiveFocus, FORGE, forgeAnswer, governedNote, joinLabel, joinsText, mayJoinProvince, mayRunByHand, onlyGovernor, runByHandAnswer, withForge, withoutMove, withProvinceFocus, withRunByHand } from './provinces';
+import { beforeRunByHand, cityAfterTakeover, effectiveFocus, FORGE, forgeAnswer, governedNote, joinLabel, joinsText, mayJoinProvince, mayRunByHand, onlyGovernor, runByHandAnswer, withForge, withoutJoin, withoutMove, withProvinceFocus, withRunByHand } from './provinces';
 import type { CityView, Order, PlayerView, ProductionItem, Province } from './types';
 
 const P: Province = { id: 7, name: 'Raetia', focus: 'Food', cities: [3] };
@@ -34,6 +34,22 @@ it('moves cities freely from the Industrial era, and only bordering ones into a 
   expect(mayRunByHand({ provinces: later }, [], 3)).toBe(true);
   // One place was free and another city already takes it this turn.
   expect(mayRunByHand({ provinces: later }, [{ type: 'RunByHand', city: 9 }], 3)).toBe(false);
+});
+
+it('swaps two cities in one turn, and keeps the swap whole when the first is taken back', () => {
+  const view = { provinces: { hand_run: [1, 2, 4, 5, 6], provinces: [P], next_name: null, replacements: [], offer: false, free_choice: true } };
+  const give = (city: number): Order => ({ type: 'JoinProvince', city }), take = (city: number): Order => ({ type: 'RunByHand', city });
+  expect(mayRunByHand(view, [], 3)).toBe(false);
+  expect(mayRunByHand(view, [give(1)], 3)).toBe(true);
+  expect(mayRunByHand(view, [give(1), take(3)], 7)).toBe(false);
+  expect(withoutJoin(view, [give(1), take(3)], 1)).toEqual([]);
+  // Two swaps: one place is left, so the later take-over goes. Other orders stay.
+  const focus: Order = { type: 'SetProvinceFocus', province: 7, focus: 'Gold' };
+  expect(withoutJoin(view, [give(1), focus, give(2), take(3), take(7)], 1)).toEqual([focus, give(2), take(3)]);
+  // A place that was free anyway still holds the city taken over.
+  const four = { provinces: { ...view.provinces, hand_run: [1, 2, 4, 5] } };
+  expect(withoutJoin(four, [give(1), take(3)], 1)).toEqual([take(3)]);
+  expect(withoutJoin(four, [take(3), give(1), take(7)], 1)).toEqual([take(3)]);
 });
 
 it('tells a refused offer from an unanswered one', () => {

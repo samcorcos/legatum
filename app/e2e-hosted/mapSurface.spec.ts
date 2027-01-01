@@ -110,8 +110,15 @@ const surface = (page: Page) => page.locator('canvas[data-map-surface="3d"]');
 const requestMode = (page: Page, mode: '2d' | '3d') =>
   page.evaluate((detail) => window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail })), mode);
 
+/** Why each page's 3D map closed by itself, for the log of a test that waited for it. */
+const closed = new WeakMap<Page, string[]>();
+
 async function mode(page: Page, expected: '2d' | '3d') {
-  await expect(map(page)).toHaveAttribute('data-map-mode', expected, { timeout: 45_000 });
+  try { await expect(map(page)).toHaveAttribute('data-map-mode', expected, { timeout: 45_000 }); }
+  catch (error) {
+    if (expected === '3d') console.log(closed.get(page)?.join('\n') || '3D did not open, and the map logged no reason.');
+    throw error;
+  }
   if (expected === '3d') await expect(surface(page)).toBeVisible();
   else await expect(surface(page)).toBeHidden();
 }
@@ -119,9 +126,11 @@ async function mode(page: Page, expected: '2d' | '3d') {
 /** The player has chosen 2D, unless the test saves something else or passes `chosen` false. */
 async function watch(page: Page, baseURL: string, chosen = true) {
   if (chosen) await page.addInitScript(flatMap);
-  const requests: string[] = [], errors: string[] = [];
+  const requests: string[] = [], errors: string[] = [], reasons: string[] = [];
+  closed.set(page, reasons);
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', m => {
+    if (m.text().startsWith('3D map: back to 2D.')) reasons.push(m.text());
     if (/GPUValidationError|Error while parsing WGSL|No available adapters|uncaptured WebGPU error/i.test(m.text())) errors.push(m.text());
   });
   page.on('request', (req) => {
@@ -334,7 +343,7 @@ test.describe('optional Rust map surface', () => {
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
       await picker.getByRole('option', { name: /Germany/ }).click();
       await picker.getByTestId('faction-confirm').click();
-      await setMapSeed(page, '424244');
+      await setMapSeed(page, '424259');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
       // finish a mission in time and win on VP.
       await page.evaluate(() => {
@@ -405,7 +414,7 @@ test.describe('optional Rust map surface', () => {
     test.info().annotations.push({ type: 'won', description: `turn ${played.at(-1)!.turn}, hash ${played.at(-1)!.hash}` });
     const replay = await match('2d', played);
     expect(replay).toEqual(played);
-    console.log('Germany 424244, matching 3D and 2D turn hashes:', played.map(t => [t.turn, t.hash]));
+    console.log('Germany 424259, matching 3D and 2D turn hashes:', played.map(t => [t.turn, t.hash]));
   });
 
   // Ordered for CI's two-job map-3d split (job 1 runs @long-match then shard 1/3; job 2 runs shards 2/3 and 3/3)

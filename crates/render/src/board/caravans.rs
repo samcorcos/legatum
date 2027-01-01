@@ -3,7 +3,8 @@
 //! A road sends one off so often that thirty Food make three times as many as ten. Each goes at its own steady pace
 //! from the sender's town to the receiver's and is gone. One sets off only when its whole way will be clear of all that go
 //! the same way, so that none ever has to wait on the road. They keep to the right, let one coming the other way by and go
-//! round a piece that stands on the road. Only the picture knows of them.
+//! round a piece that stands on the road. Nobody goes to a place that is fought over or under attack: whoever is on the way
+//! there ends its trip in the nearest open town on its road, ahead or behind (`turn_back`). Only the picture knows of them.
 use super::{packets::Sight, relief::smooth, scatter};
 use crate::noise::{hash3, neighbor_index};
 use serde::Deserialize;
@@ -75,7 +76,7 @@ const STEP: f32 = 2.5;
 pub struct Route {
     /// The tiles of its road, from the sender's town to the receiver's.
     pub path: Vec<u32>,
-    /// Food a turn. 0 for the last of an earlier era still on their way.
+    /// Food a turn. 0 for the last where goods no longer go. One that turned round has -1, and less the slower it must go.
     pub load: i32,
     /// The sender's, 0 Ancient.
     pub era: u8,
@@ -84,12 +85,17 @@ pub struct Route {
 impl Route {
     /// Its model, how many units it goes in a second, and half its length.
     pub fn kind(&self) -> (&'static str, f32, f32) {
-        match self.era {
+        let (model, speed, half) = match self.era {
             0..=2 => ("packhorse", 3.5, 2.),
             3..=4 => ("wagon", 3.5, 4.6),
             5..=6 => ("lorry", 4.5, 3.6),
             _ => ("semi", 5., 4.6),
-        }
+        };
+        (
+            model,
+            speed * (1.1 + 0.1 * (self.load.min(-1) % 10) as f32),
+            half,
+        )
     }
 }
 
@@ -113,12 +119,12 @@ pub fn gateway(age: usize) -> &'static str {
     }
 }
 
-/// This seat's routes, each along known land from one hex to the next.
-pub fn read(json: &str, sight: &Sight) -> Result<Vec<Route>, String> {
-    let (seat, routes): (legatum_core::types::PlayerId, Vec<Route>) =
+/// This seat's routes, each along known land from one hex to the next, and the hexes nobody goes to.
+pub fn read(json: &str, sight: &Sight) -> Result<(Vec<Route>, BTreeSet<u32>), String> {
+    let (seat, routes, shut): (legatum_core::types::PlayerId, Vec<Route>, BTreeSet<u32>) =
         serde_json::from_str(json).map_err(|e| e.to_string())?;
-    if seat != sight.seat {
-        return Err("Another seat's caravans".into());
+    if seat != sight.seat || shut.iter().any(|&t| sight.tile(t).is_none()) {
+        return Err("Another seat's caravans, or a fight it does not see".into());
     }
     let [w, h] = sight.size;
     let beside =
@@ -131,11 +137,11 @@ pub fn read(json: &str, sight: &Sight) -> Result<Vec<Route>, String> {
             return Err("A caravan off its road".into());
         }
     }
-    Ok(routes)
+    Ok((routes, shut))
 }
 
 /// A road's course over the board, and how far along it each place lies.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Way {
     places: Vec<([f32; 2], f32)>,
     long: f32,
@@ -144,6 +150,8 @@ struct Way {
     gates: Vec<Gate>,
     /// The stretches on hexes out of sight, and the ends of a road that no town ends: nobody shows there.
     dark: Vec<[f32; 2]>,
+    /// Where each closed hex begins, and up to where nobody hidden may come out: the far gate of its town, or its middle.
+    closed: Vec<[f32; 2]>,
 }
 
 /// Where a road goes through the edge of a town.
@@ -196,6 +204,10 @@ impl Way {
             }
         }
         (ends[0] < ends[1]).then_some(ends)
+    }
+
+    fn shows(&self, gone: f32, of: &Route) -> bool {
+        gone >= 0. && self.out(gone, of.kind().2 + 0.5).is_some()
     }
 
     /// The place of a part of one that has gone so far, and the way it goes there. Inside a town that is straight on from
@@ -263,6 +275,31 @@ impl Way {
             [0, 1].map(|n| (c[n] + d[n]) / 2.),
             [0, 1].map(|n| (b[n] - a[n]) / far),
         )
+    }
+
+    /// The way of one that turns round here to the left and goes back to `end`.
+    fn back(&self, from: f32, bend: f32, end: f32) -> Self {
+        let mut way = self.clone();
+        way.gates.retain(|g| g.at < from);
+        way.shut.retain(|v| v[0] < from);
+        way.dark.retain(|v| v[0] < from);
+        (way.places, way.closed, way.long) = (vec![], vec![], from - 14.);
+        way.extend((-14..=0).map(|n| self.at(from + n as f32)));
+        let ([mut x, mut y], [a, b]) = self.on(from);
+        let mut angle = b.atan2(a);
+        way.extend((0..42).map(|n| {
+            // A sixth of a circle to the right, five sixths to the left and a sixth to the right, ten degrees at a time.
+            let by = if (6..36).contains(&n) { -10f32 } else { 10. }.to_radians();
+            let (b, a) = (angle + by / 2.).sin_cos();
+            (x, y) = (x + bend * by.abs() * a, y + bend * by.abs() * b);
+            angle += by;
+            [x, y]
+        }));
+        way.extend((1..=(2. * (from - end)) as usize).map(|n| self.at(from - n as f32 / 2.)));
+        let far = way.long + end;
+        (way.gates.iter_mut()).for_each(|g| (g.at, g.out) = (far - g.at, !g.out));
+        (way.shut.iter_mut().chain(&mut way.dark)).for_each(|v| *v = [far - v[1], far - v[0]]);
+        way
     }
 
     /// Whether this road still follows the same path around `gone`.
@@ -353,6 +390,11 @@ pub struct Caravans {
     begun: bool,
     /// The gateways of [`Self::gates`]. The last ones stand until the roads are followed anew.
     fronts: Vec<(u32, [f32; 2], f32)>,
+    /// The hexes nobody goes to, and the bridges nobody turns round on: the middle and how far each reaches from there.
+    shut: BTreeSet<u32>,
+    pub bridges: Vec<([f32; 2], f32)>,
+    /// Counts the frames, so that all get their turn to look for a place to turn round.
+    turn: usize,
 }
 
 impl Caravans {
@@ -360,25 +402,26 @@ impl Caravans {
         self.routes.is_empty()
     }
 
-    pub fn set(&mut self, routes: Vec<Route>) {
-        if self.routes.iter().filter(|r| r.load > 0).eq(&routes) {
+    pub fn set(&mut self, routes: Vec<Route>, shut: BTreeSet<u32>) {
+        (self.stale, self.shut) = (self.stale || shut != self.shut, shut);
+        if self.routes == routes {
             return;
         }
         let old = std::mem::replace(&mut self.routes, routes);
         let next = std::mem::take(&mut self.next);
         let mut ways = std::mem::take(&mut self.ways);
-        // Whoever is on a road that goods still take goes on as before. In a new era the old kind leaves no more, and
-        // those on their way end their trip as they are.
+        // Whoever is on a road that goods still take goes on as before. On any other, or in a new era, nobody of the old
+        // kind sets off any more, and those who show end their trip as they are, unless the map stands still.
         let place: Vec<Option<usize>> = (old.iter().enumerate())
             .map(|(k, o)| {
-                let same = |r: &Route| r.path == o.path && r.kind() == o.kind();
+                let same = |r: &Route| o.load >= 0 && r.path == o.path && r.kind() == o.kind();
                 if let Some(n) = self.routes.iter().position(same) {
                     return Some(n);
                 }
-                let out = self.out.iter().any(|w| w.route == k && w.gone >= 0.);
-                (out && self.routes.iter().any(|r| r.path == o.path)).then(|| {
+                let out = (self.out.iter()).any(|w| w.route == k && ways[k].shows(w.gone, o));
+                (out && self.clock > 0.).then(|| {
                     self.routes.push(Route {
-                        load: 0,
+                        load: o.load.min(0),
                         ..o.clone()
                     });
                     self.routes.len() - 1
@@ -386,7 +429,9 @@ impl Caravans {
             })
             .collect();
         self.out.retain_mut(|w| {
-            let goes_on = place[w.route].filter(|_| w.gone >= 0.);
+            let shows = ways[w.route].shows(w.gone, &old[w.route]);
+            let stays = |n: &usize| shows || w.gone >= 0. && self.routes[*n].load > 0;
+            let goes_on = place[w.route].filter(stays);
             w.route = goes_on.unwrap_or(0);
             goes_on.is_some()
         });
@@ -411,6 +456,12 @@ impl Caravans {
     /// The roads, a town or the land have changed.
     pub fn stir(&mut self) {
         self.stale = true;
+    }
+
+    /// Another moment of the game: nobody is on the way from the last one.
+    pub fn look_away(&mut self) {
+        (self.out, self.begun, self.stale) = (vec![], false, true);
+        self.next.fill(-1.);
     }
 
     /// Follow every road again, if need be. `course` gives a hex's road from one of its sides to another, or to and from
@@ -445,6 +496,9 @@ impl Caravans {
                     let last = after.is_none().then_some([way.long, f32::INFINITY]);
                     way.dark.extend(first.into_iter().chain(last));
                 }
+                if self.shut.contains(&tile) {
+                    way.closed.push([start, (start + way.long) / 2.]);
+                }
                 if !seen(tile) {
                     way.dark.push([start, way.long]);
                 }
@@ -478,6 +532,8 @@ impl Caravans {
                     .map(|(k, none)| gates[k].map_or(none, |g| g.at + [DARK, -DARK][k] * large));
                 way.gates.extend(gates.into_iter().flatten());
                 way.shut.push([from, to]);
+                let own = |c: &&mut [f32; 2]| c[0] <= middle && self.shut.contains(&tile);
+                (way.closed.iter_mut().rfind(own).into_iter()).for_each(|c| c[1] = to);
             }
             // Two towns side by side have no road between them to show.
             for k in 1..way.shut.len() {
@@ -492,6 +548,12 @@ impl Caravans {
             way
         };
         let old_ways = std::mem::replace(&mut self.ways, self.routes.iter().map(way).collect());
+        for (k, _) in (self.routes.iter().enumerate()).filter(|r| r.1.load < 0) {
+            self.ways[k] = old_ways[k].clone();
+        }
+        // On a map that stands still a closed road is empty.
+        (self.out).retain(|w| self.clock > 0. || self.ways[w.route].closed.is_empty());
+        self.stay_in();
         for w in &mut self.out {
             let trail = trail(self.routes[w.route].kind().0);
             let same = trail > 0.
@@ -506,13 +568,13 @@ impl Caravans {
             }
         }
         self.fronts = self.fronts();
-        self.every = (self.routes.iter())
-            .map(|r| match r.load {
-                0 => f32::INFINITY,
-                load => (OFTEN / load as f32).min(SELDOM),
+        self.every = (self.routes.iter().zip(&self.ways))
+            .map(|(r, way)| match r.load {
+                load if load > 0 && way.closed.is_empty() => (OFTEN / load as f32).min(SELDOM),
+                _ => f32::INFINITY,
             })
             .collect();
-        self.compare();
+        self.compare(0);
         let on_road = |((r, w), t): ((&Route, &Way), &f32)| w.long / r.kind().1 / t;
         let all: f32 = (self.routes.iter().zip(&self.ways))
             .zip(&self.every)
@@ -522,10 +584,11 @@ impl Caravans {
         self.every.iter_mut().for_each(|t| *t *= fewer);
         let mut past = vec![];
         for k in 0..self.routes.len() {
-            if self.routes[k].load == 0 {
+            if self.every[k] == f32::INFINITY {
                 self.next[k] = f32::INFINITY;
+                continue;
             }
-            if self.next[k] >= 0. {
+            if (0. ..f32::INFINITY).contains(&self.next[k]) {
                 continue;
             }
             let (route, every) = (&self.routes[k], self.every[k]);
@@ -550,31 +613,43 @@ impl Caravans {
                 }
             }
         }
-        self.begun |= !self.routes.is_empty();
         self.place();
     }
 
-    /// Find for every two routes when one that sets off would come too near one of the other that goes its way.
-    fn compare(&mut self) {
-        let places = |(r, w): (&Route, &Way)| -> Vec<_> {
-            let seen = (w.long - 2. * SHUT).max(0.);
+    /// Find for every two routes from the `first` on when one that sets off would come too near one that goes its way.
+    fn compare(&mut self, first: usize) {
+        let places = |(k, (r, w)): (usize, (&Route, &Way))| -> Vec<_> {
+            let from = w.places.first().map_or(0., |p| p.1) + SHUT;
+            let needed = k >= first || self.every[k].is_finite();
+            let seen = if needed { w.long - from - SHUT } else { 0. }.max(0.);
             (0..=(seen / STEP) as usize)
-                .map(|n| SHUT + n as f32 * STEP)
+                .map(|n| from + n as f32 * STEP)
                 .map(|gone| (w.on(gone), gone / r.kind().1))
                 .collect()
         };
-        let places: Vec<Vec<_>> = self.routes.iter().zip(&self.ways).map(places).collect();
+        let places: Vec<Vec<_>> = self
+            .routes
+            .iter()
+            .zip(&self.ways)
+            .enumerate()
+            .map(places)
+            .collect();
+        let old = std::mem::take(&mut self.clash);
         let clash = |a: usize, b: usize| {
+            if a.max(b) < first {
+                return old[a][b].clone();
+            }
             let [la, lb] = [a, b].map(|k| self.routes[k].kind().2);
             let room = la + lb + GAP;
             let mut times = vec![];
             for ((p, to), s) in &places[a] {
-                for w in places[b].windows(2) {
-                    let [((q, on), t), ((r, then), u)] = [w[0], w[1]];
+                let mut next = 0;
+                while let Some(&[((q, on), t), ((r, then), u)]) = places[b].get(next..next + 2) {
                     let from = [q[0] - p[0], q[1] - p[1]];
-                    if from[0].abs().max(from[1].abs()) > room + STEP
-                        || along(*to, on).max(along(*to, then)) < 0.2
-                    {
+                    // Places so far off are passed over together.
+                    let off = from[0].abs().max(from[1].abs()) - room;
+                    next += ((off / STEP) as usize).max(1);
+                    if off > STEP || along(*to, on).max(along(*to, then)) < 0.2 {
                         continue;
                     }
                     // The part of the short way from q to r that is too near p.
@@ -630,6 +705,104 @@ impl Caravans {
         }
     }
 
+    /// Whoever is on the way to a closed hex turns round where it finds room, unless the nearest open town is ahead. The last
+    /// place before it must do, whoever is in the way. One that is past it drives on. In a frame all at their last place
+    /// turn, or else one of the others looks for room.
+    fn turn_back(&mut self) {
+        self.turn += 1;
+        let (all, known) = (0..self.out.len(), self.routes.len());
+        let mut ready: Vec<_> = all.filter_map(|i| Some((self.turning(i)?, i))).collect();
+        ready.sort_by_key(|((later, ..), i)| (*later, (i + self.turn) % self.out.len()));
+        let last = ready.iter().filter(|((later, ..), _)| !later).count();
+        for ((later, bend, end), i) in ready.into_iter().take(last.max(1)) {
+            let w = self.out[i];
+            let back = self.ways[w.route].back(w.gone + 4., bend, end);
+            // The most that it may touch others, and how much slower than usual it goes.
+            let (mut most, mut slow) = (if later { 1 } else { usize::MAX }, 0);
+            for n in 1..if later { 2 } else { 8 } {
+                let touches = self.touches(i, &back, -n, most);
+                if touches < most {
+                    (most, slow) = (touches, n);
+                }
+            }
+            if slow == 0 {
+                return;
+            }
+            let mut own = self.routes[w.route].clone();
+            own.load = -slow - if most > 0 { 10 } else { 0 };
+            self.out[i].route = self.routes.len();
+            self.routes.push(own);
+            self.ways.push(back);
+            self.every.push(f32::INFINITY);
+            self.next.push(f32::INFINITY);
+        }
+        if self.routes.len() > known {
+            self.compare(known);
+        }
+    }
+
+    /// For one that may turn round here: whether it can later too, how widely, and how far back it goes.
+    fn turning(&self, i: usize) -> Option<(bool, f32, f32)> {
+        let w = self.out[i];
+        let (way, (model, _, half)) = (&self.ways[w.route], self.routes[w.route].kind());
+        let n = (way.closed.iter()).position(|c| w.gone < c[0])?;
+        // The nearest open town with no closed hex between.
+        let reach = if n > 0 { way.closed[n - 1][0] } else { -1. }..way.closed[n][0];
+        let open = |g: &&Gate| reach.contains(&g.at) && !self.shut.contains(&g.of[0]);
+        let near = (way.gates.iter().filter(open)).min_by_key(|g| (g.at - w.gone).abs() as i32);
+        let bend = 4.6 + 0.4 * trail(model);
+        let deep = 4. + (1. + 3f32.sqrt()) * bend;
+        // Out of the gateways, in sight and off the bridges.
+        let fits = |gone: f32| {
+            let whole = |g| way.share(g) == 1. && way.room(g, half) > 0.;
+            let middle = way.at(gone + deep / 2.);
+            let off = |b: &([f32; 2], f32)| apart(b.0, middle) > b.1 + deep / 2. + half;
+            whole(gone) && whole(gone + deep) && self.bridges.iter().all(off)
+        };
+        if near.is_some_and(|g| g.at > w.gone) || !fits(w.gone) {
+            return None;
+        }
+        // It has a few frames to look at the last place.
+        let left = (reach.end - deep - half - w.gone).max(0.) as usize;
+        let later = (3..=left).any(|n| fits(w.gone + n as f32));
+        Some((later, bend, near.map_or(0., |g| g.at - half - 3.)))
+    }
+
+    /// How often one that takes this way from here on comes too near another. It stops counting at `most`.
+    fn touches(&self, me: usize, back: &Way, load: i32, most: usize) -> usize {
+        let w = &self.out[me];
+        let body = |way: &Way, w: &Walker, on: f32| {
+            let half = self.routes[w.route].kind().2;
+            [-0.9, 0., 0.9].map(|n| {
+                let ([x, y], [a, b]) = way.on(w.gone + on + n * half);
+                let lane = LANE[1].min(way.room(w.gone + on, half));
+                [x - b * lane, y + a * lane]
+            })
+        };
+        let pace = self.routes[w.route].kind().1 * (1.1 + 0.1 * load as f32);
+        let mut all = 0;
+        for (_, o) in (self.out.iter().enumerate()).filter(|o| o.0 != me) {
+            let (way, (_, speed, half)) = (&self.ways[o.route], self.routes[o.route].kind());
+            let long = ((back.long - w.gone) / pace).min((way.long - o.gone) / speed);
+            let mut t = 0.;
+            while t < long && all < most {
+                let gone = o.gone + t * speed;
+                // Nothing happens before these two can be near each other.
+                let far = apart(way.at(gone), back.at(w.gone + t * pace)) - 14.;
+                if far <= 0. && gone >= 0. && way.out(gone, half).is_some() {
+                    let [own, other] = [body(back, w, t * pace), body(way, o, t * speed)];
+                    let [a, b] = [own, other].map(|v| [v[2][0] - v[0][0], v[2][1] - v[0][1]]);
+                    // Past the turn those who come the other way only matter in a gateway.
+                    let passes = t * pace > 45. && way.room(gone, half) > 0. && along(a, b) <= 0.;
+                    let mut both = own.iter().flat_map(|p| other.map(|q| apart(*p, q)));
+                    all += usize::from(!passes && both.any(|far| far < 3.2));
+                }
+                t += (far / (pace + speed)).max(0.5);
+            }
+        }
+        all
+    }
+
     fn book(&mut self, k: usize, wait: f32) {
         let (_, speed, half) = self.routes[k].kind();
         let gone = -wait * speed;
@@ -645,7 +818,9 @@ impl Caravans {
         let steps: Vec<_> = self.routes.iter().map(steps).collect();
         let mut most = 0f32;
         // None sets off any more where only the last of an earlier era are on their way.
-        let sending = self.routes.iter().enumerate().filter(|r| r.1.load > 0);
+        let sending = (0..)
+            .zip(&self.routes)
+            .filter(|r| self.every[r.0].is_finite());
         for (k, r) in sending {
             let (_, speed, half) = r.kind();
             let ahead = self.ways[k].on(0.).1;
@@ -680,9 +855,13 @@ impl Caravans {
         most
     }
 
-    /// The hexes that goods travel over.
+    /// The hexes on which somebody is on the way or will be.
     pub fn tiles(&self) -> impl Iterator<Item = u32> {
-        self.routes.iter().flat_map(|r| r.path.iter().copied())
+        let used = |k: usize| self.every[k].is_finite() || self.out.iter().any(|w| w.route == k);
+        (0..)
+            .zip(&self.routes)
+            .filter(move |r| used(r.0))
+            .flat_map(|r| r.1.path.iter().copied())
     }
 
     /// Every gateway in use, by its town: the middle of its front, and the way out of the town there in radians clockwise from
@@ -692,7 +871,8 @@ impl Caravans {
     }
 
     fn fronts(&self) -> Vec<(u32, [f32; 2], f32)> {
-        let all = (self.ways.iter()).flat_map(|w| w.gates.iter().map(move |g| (w, g)));
+        // The last counts. One that turned round knows its gateways as they were then.
+        let all = (self.ways.iter().rev()).flat_map(|w| w.gates.iter().map(move |g| (w, g)));
         let own: BTreeMap<[u32; 2], _> = all
             .map(|(w, g)| {
                 let (at, [a, b]) = w.on(g.at);
@@ -702,6 +882,15 @@ impl Caravans {
         (own.into_iter())
             .map(|(of, (at, [a, b]))| (of[0], at, b.atan2(a)))
             .collect()
+    }
+
+    /// Whoever is hidden in a closed town, or in a town before a closed hex, stays there. So does one that has arrived.
+    fn stay_in(&mut self) {
+        self.out.retain(|w| {
+            let way = &self.ways[w.route];
+            let free = way.closed.iter().all(|c| w.gone >= c[1]);
+            w.gone < way.long && (free || way.shows(w.gone, &self.routes[w.route]))
+        });
     }
 
     fn place(&mut self) {
@@ -717,6 +906,7 @@ impl Caravans {
         if passed == 0. || self.routes.is_empty() {
             return;
         }
+        self.begun = true;
         self.next.iter_mut().for_each(|t| *t -= passed);
         // Whoever has waited longest chooses first.
         let ahead = |k: usize| {
@@ -732,6 +922,7 @@ impl Caravans {
             // One held up makes good the time, but never more than one round of it.
             self.next[k] = (self.next[k] + self.every[k]).max(-self.every[k]);
         }
+        self.turn_back();
         self.place();
         let before = self.out.clone();
         for w in &mut self.out {
@@ -763,11 +954,10 @@ impl Caravans {
             w.previous_rear = w.rear;
             w.gone += passed * speed;
         }
-        self.out.retain(|w| w.gone < self.ways[w.route].long);
+        self.stay_in();
         for w in &mut self.out {
             // Unseen inside a town it turns to the way out.
-            let half = self.routes[w.route].kind().2 + 0.5;
-            if self.ways[w.route].out(w.gone, half).is_none() {
+            if !self.ways[w.route].shows(w.gone, &self.routes[w.route]) {
                 (w.look, w.step, w.previous_rear, w.rear) = (None, 0., None, None);
             }
         }
@@ -880,6 +1070,11 @@ fn along(a: [f32; 2], b: [f32; 2]) -> f32 {
 mod tests {
     use super::*;
 
+    /// No hex is fought over.
+    fn none() -> BTreeSet<u32> {
+        BTreeSet::new()
+    }
+
     /// A straight road east, hex by hex, and a second out of the same town to the south-east.
     fn course(tile: u32, _: Option<u32>, _: Option<u32>) -> Vec<[f32; 2]> {
         let far = (tile % 100) as f32 * 62.;
@@ -920,7 +1115,7 @@ mod tests {
     #[test]
     fn thirty_food_send_three_for_every_one_that_ten_do() {
         let mut c = Caravans::default();
-        c.set(vec![route(0, 6, 30, 0), route(100, 106, 10, 0)]);
+        c.set(vec![route(0, 6, 30, 0), route(100, 106, 10, 0)], none());
         let sent = sent(&mut c, 600.);
         assert!((147..=153).contains(&sent[0]), "{sent:?}");
         assert!((49..=51).contains(&sent[1]), "{sent:?}");
@@ -947,10 +1142,13 @@ mod tests {
                     era,
                 };
                 let mut c = Caravans::default();
-                c.set(vec![
-                    branch(0, (0..7).collect()),
-                    branch(1, vec![0, 1, 2, 3, 103, 204, 304]),
-                ]);
+                c.set(
+                    vec![
+                        branch(0, (0..7).collect()),
+                        branch(1, vec![0, 1, 2, 3, 103, 204, 304]),
+                    ],
+                    none(),
+                );
                 c.lay(fork, |_, _| None, |_| true);
                 let mut sent = [0f32; 2];
                 for k in 1..=(1200 * RATE as usize) {
@@ -978,6 +1176,7 @@ mod tests {
                     era: eras,
                 })
                 .collect(),
+            none(),
         );
         c.lay(|t, _, _| vec![at(t)], |_, _| None, |_| true);
     }
@@ -1040,68 +1239,72 @@ mod tests {
         }
     }
 
+    const SIZE: i32 = 9;
+
+    /// Some routes between six towns on a grown tree of roads.
+    fn network(seed: i32) -> Vec<Route> {
+        let near = |t: u32| (0..6).filter_map(move |e| neighbor_index(t as usize, e, SIZE, SIZE));
+        let mut n = 0;
+        let mut roll = |most: usize| {
+            n += 1;
+            (hash3(seed, n, 77) as f32 * most as f32) as usize % most
+        };
+        let all = (SIZE * SIZE) as usize;
+        let mut up = vec![None; all];
+        let mut reached = vec![roll(all) as u32];
+        while reached.len() < all {
+            let from = reached[roll(reached.len())];
+            let free: Vec<_> = near(from)
+                .filter(|t| !reached.contains(&(*t as u32)))
+                .collect();
+            if !free.is_empty() {
+                let next = free[roll(free.len())];
+                up[next] = Some(from);
+                reached.push(next as u32);
+            }
+        }
+        let home = |t: usize| -> Vec<u32> {
+            std::iter::successors(Some(t as u32), |&t| up[t as usize]).collect()
+        };
+        let towns = [0; 6].map(|_| roll(all));
+        let mut routes: Vec<Route> = vec![];
+        for _ in 0..3 + roll(8) {
+            let (a, b) = (home(towns[roll(6)]), home(towns[roll(6)]));
+            let up = a.iter().position(|t| b.contains(t)).unwrap();
+            let down = b.iter().position(|t| *t == a[up]).unwrap();
+            let path: Vec<u32> = a[..=up]
+                .iter()
+                .chain(b[..down].iter().rev())
+                .copied()
+                .collect();
+            let era = [0, 3, 5, 7][if seed % 2 == 0 {
+                seed as usize / 2 % 4
+            } else {
+                roll(4)
+            }];
+            if path.len() > 2 && routes.iter().all(|r| r.path != path) {
+                routes.push(Route {
+                    path,
+                    load: 1 + roll(30) as i32,
+                    era,
+                });
+            }
+        }
+        routes
+    }
+
+    fn middle(t: u32, _: Option<u32>, _: Option<u32>) -> Vec<[f32; 2]> {
+        let [x, y] = crate::geom::center(t as i32 % SIZE, t as i32 / SIZE);
+        vec![[x, y]]
+    }
+
     /// Any roads at all, six towns on a grown tree of them: nobody runs into another, and every town keeps sending.
     #[test]
     fn on_any_roads_all_goods_arrive() {
-        const SIZE: i32 = 9;
-        let near = |t: u32| (0..6).filter_map(move |e| neighbor_index(t as usize, e, SIZE, SIZE));
         for seed in 0..60 {
-            let mut n = 0;
-            let mut roll = |most: usize| {
-                n += 1;
-                (hash3(seed, n, 77) as f32 * most as f32) as usize % most
-            };
-            let all = (SIZE * SIZE) as usize;
-            let mut up = vec![None; all];
-            let mut reached = vec![roll(all) as u32];
-            while reached.len() < all {
-                let from = reached[roll(reached.len())];
-                let free: Vec<_> = near(from)
-                    .filter(|t| !reached.contains(&(*t as u32)))
-                    .collect();
-                if !free.is_empty() {
-                    let next = free[roll(free.len())];
-                    up[next] = Some(from);
-                    reached.push(next as u32);
-                }
-            }
-            let home = |t: usize| -> Vec<u32> {
-                std::iter::successors(Some(t as u32), |&t| up[t as usize]).collect()
-            };
-            let towns = [0; 6].map(|_| roll(all));
-            let mut routes: Vec<Route> = vec![];
-            for _ in 0..3 + roll(8) {
-                let (a, b) = (home(towns[roll(6)]), home(towns[roll(6)]));
-                let up = a.iter().position(|t| b.contains(t)).unwrap();
-                let down = b.iter().position(|t| *t == a[up]).unwrap();
-                let path: Vec<u32> = a[..=up]
-                    .iter()
-                    .chain(b[..down].iter().rev())
-                    .copied()
-                    .collect();
-                let era = [0, 3, 5, 7][if seed % 2 == 0 {
-                    seed as usize / 2 % 4
-                } else {
-                    roll(4)
-                }];
-                if path.len() > 2 && routes.iter().all(|r| r.path != path) {
-                    routes.push(Route {
-                        path,
-                        load: 1 + roll(30) as i32,
-                        era,
-                    });
-                }
-            }
             let mut c = Caravans::default();
-            c.set(routes);
-            c.lay(
-                |t, _, _| {
-                    let [x, y] = crate::geom::center(t as i32 % SIZE, t as i32 / SIZE);
-                    vec![[x, y]]
-                },
-                |_, _| None,
-                |_| true,
-            );
+            c.set(network(seed), none());
+            c.lay(middle, |_, _| None, |_| true);
             let mut sent = vec![[0; 3]; c.routes.len()];
             for k in 0..900 * 4 {
                 c.go(k as f32 / 4.);
@@ -1143,13 +1346,14 @@ mod tests {
     #[test]
     fn a_small_load_is_seen_and_a_great_one_stays_within_bounds() {
         let mut c = Caravans::default();
-        c.set(vec![route(0, 6, 1, 0)]);
+        c.set(vec![route(0, 6, 1, 0)], none());
         assert!(sent(&mut c, 160.)[0] >= 2);
         let mut c = Caravans::default();
         c.set(
             (0..40)
                 .map(|k| route(100 * k, 100 * k + 9, 60, 7))
                 .collect(),
+            none(),
         );
         c.lay(
             |t, _, _| vec![[(t % 100) as f32 * 62., (t / 100) as f32 * 50.]],
@@ -1163,11 +1367,10 @@ mod tests {
     fn nobody_runs_into_another_on_the_same_road() {
         let mut c = Caravans::default();
         // Horses and faster lorries share a road, and more come the other way.
-        c.set(vec![
-            route(0, 8, 40, 0),
-            route(2, 8, 40, 6),
-            route(8, 0, 40, 6),
-        ]);
+        c.set(
+            vec![route(0, 8, 40, 0), route(2, 8, 40, 6), route(8, 0, 40, 6)],
+            none(),
+        );
         c.lay(course, |_, _| None, |_| true);
         let mut far = false;
         for k in 1..4000 {
@@ -1198,25 +1401,597 @@ mod tests {
     #[test]
     fn a_new_turn_leaves_those_on_the_road_and_a_lost_road_empties() {
         let mut c = Caravans::default();
-        c.set(vec![route(0, 6, 10, 0), route(100, 106, 30, 0)]);
+        c.set(vec![route(0, 6, 10, 0), route(100, 106, 30, 0)], none());
         c.lay(course, |_, _| None, |_| true);
         c.go(0.4);
-        let on = |c: &Caravans, k: usize| -> Vec<f32> {
-            c.out
-                .iter()
-                .filter(|w| w.route == k && w.gone >= 0.)
-                .map(|w| w.gone)
-                .collect()
+        let on = |c: &Caravans, path: u32| -> Vec<f32> {
+            let mine = |w: &&Walker| c.routes[w.route].path[0] == path && w.gone >= 0.;
+            c.out.iter().filter(mine).map(|w| w.gone).collect()
         };
-        let before = on(&c, 1);
-        assert!(!before.is_empty());
-        c.set(vec![route(100, 106, 20, 0), route(200, 203, 30, 0)]);
+        let before = [on(&c, 0), on(&c, 100)];
+        assert!(before.iter().all(|b| !b.is_empty()));
+        c.set(vec![route(100, 106, 20, 0), route(200, 203, 30, 0)], none());
         c.lay(course, |_, _| None, |_| true);
-        assert_eq!(on(&c, 0), before);
-        assert!(on(&c, 1).is_empty(), "a new road starts from its town");
-        c.set(vec![]);
+        assert_eq!([on(&c, 0), on(&c, 100)], before);
+        assert!(on(&c, 200).is_empty(), "a new road starts from its town");
+        // Nobody sets off any more, and the last ones end their trip.
+        c.set(vec![], none());
         c.lay(course, |_, _| None, |_| true);
+        assert_eq!([on(&c, 0), on(&c, 100)], before);
+        for k in 1..=130 * 24 {
+            c.go(0.4 + k as f32 / 24.);
+        }
+        assert!(c.out.is_empty() && c.tiles().next().is_none());
+    }
+
+    /// Lets time pass and watches everyone in view: each goes on from where it was a moment ago at its own size, and
+    /// comes and goes only a little at a time through a gate, or faded at the edge of the land in sight.
+    struct Watch {
+        last: Vec<Shown>,
+        now: f32,
+    }
+
+    impl Watch {
+        fn new(c: &mut Caravans, now: f32) -> Self {
+            c.go(now);
+            let last = c.shown(&[]).collect();
+            Self { last, now }
+        }
+
+        fn run(&mut self, c: &mut Caravans, seconds: f32, mut each: impl FnMut(&[Shown])) {
+            for _ in 0..(seconds * 12.) as usize {
+                self.now += 1. / 12.;
+                c.go(self.now);
+                let next: Vec<Shown> = c.shown(&[]).collect();
+                let far = 1.;
+                let long = |s: &Shown| (s.ends[1] - s.ends[0]) * s.share;
+                let mut left: Vec<&Shown> = next.iter().collect();
+                for a in &self.last {
+                    let near = |b: &&Shown| {
+                        a.model == b.model
+                            && apart(a.at, b.at) < far
+                            && (a.turn - b.turn).cos() > 0.9
+                            && (b.rolled - a.rolled).abs() < far
+                    };
+                    match left.iter().position(near) {
+                        Some(k) => {
+                            let b = left.swap_remove(k);
+                            assert!((long(a) - long(b)).abs() < 1.5, "{a:?} to {b:?}");
+                        }
+                        None => assert!(long(a) < 1.5, "gone in plain sight: {a:?}, now {next:?}"),
+                    }
+                }
+                for b in left {
+                    assert!(
+                        long(b) < 1.5,
+                        "out of nowhere: {b:?}, before {:?}",
+                        self.last
+                    );
+                }
+                each(&next);
+                self.last = next;
+            }
+        }
+    }
+
+    const PAIR: [(u32, f32); 2] = [(0, 20.), (5, 20.)];
+
+    /// Both ways along the road of [`spoke`] between two towns, after a while.
+    fn pair(era: u8, shut: &[u32]) -> (Caravans, Watch) {
+        let mut c = Caravans::default();
+        let both = vec![route(0, 5, 12, era), route(5, 0, 12, era)];
+        c.set(both, none());
+        c.lay(spoke, towns(&PAIR), |_| true);
+        let mut watch = Watch::new(&mut c, 1.);
+        watch.run(&mut c, 100., |_| ());
+        close(&mut c, shut);
+        (c, watch)
+    }
+
+    fn close(c: &mut Caravans, shut: &[u32]) {
+        let live = c.routes.iter().filter(|r| r.load > 0).cloned().collect();
+        c.set(live, shut.iter().copied().collect());
+        c.lay(spoke, towns(&PAIR), |_| true);
+    }
+
+    /// Twelve hexes of road with towns at `all`, closed at `shut` after a while. `each` then sees everyone for `seconds`.
+    fn besieged(
+        era: u8,
+        all: &[(u32, f32)],
+        shut: &[u32],
+        bridges: &[([f32; 2], f32)],
+        mut each: impl FnMut(&Caravans, &[Shown]),
+    ) -> (Caravans, Watch) {
+        let mut c = Caravans {
+            bridges: bridges.to_vec(),
+            ..Default::default()
+        };
+        let far = all.last().unwrap().0;
+        c.set(vec![route(0, far, 6, era)], none());
+        c.lay(spoke, towns(all), |_| true);
+        let mut watch = Watch::new(&mut c, 1.);
+        watch.run(&mut c, 260., |_| ());
+        c.set(vec![route(0, far, 6, era)], shut.iter().copied().collect());
+        c.lay(spoke, towns(all), |_| true);
+        for _ in 0..(200 * 12) {
+            watch.run(&mut c, 0.09, |_| ());
+            each(&c, &watch.last);
+        }
+        (c, watch)
+    }
+
+    const EVERY: [u8; 4] = [0, 3, 5, 8];
+
+    /// Whoever is on the way to a fight goes to the nearest open town on its road, ahead or behind, and its trip ends there.
+    #[test]
+    fn each_goes_to_the_nearest_open_town() {
+        for era in EVERY {
+            for (town, all) in [
+                (4, [(0, 20.), (4, 20.), (12, 20.)]),
+                (8, [(0, 20.), (8, 20.), (12, 20.)]),
+            ] {
+                let at = town as f32 * 62.;
+                let mut turned = BTreeSet::new();
+                let mut arrive = [0; 2];
+                let mut last = vec![];
+                let (c, _) = besieged(era, &all, &[12], &[], |c, all| {
+                    assert!(all.iter().all(|s| s.at[0] < 724.), "{all:?}");
+                    for w in &c.out {
+                        if c.routes[w.route].load < 0 && turned.insert(w.route) {
+                            // It has the farther town behind it only if that is on the way to the nearer.
+                            let x = w.at[0];
+                            assert!(x < at / 2. + 2. || x > at + 20., "era {era}, {town}: {w:?}");
+                        }
+                    }
+                    let gone = |s: &&Shown| !all.iter().any(|o: &Shown| apart(o.at, s.at) < 1.);
+                    for s in last.iter().filter(gone) {
+                        let [home, middle] = [0., at].map(|x| (s.at[0] - x).abs() < 28.);
+                        assert!(home != middle, "neither town: {s:?}");
+                        arrive[usize::from(middle)] += 1;
+                    }
+                    last = all.to_vec();
+                });
+                assert!(
+                    turned.len() > 1 && arrive[1] > turned.len() / 2,
+                    "{era}: {arrive:?}"
+                );
+                assert!(arrive[0] > 0 || town == 4, "{era}: {arrive:?}");
+                assert!(c.out.is_empty(), "all have arrived");
+            }
+        }
+    }
+
+    /// With the sender's town under attack too they go home anyway.
+    #[test]
+    fn with_no_open_town_they_go_home() {
+        for era in EVERY {
+            let mut left = f32::INFINITY;
+            let (c, _) = besieged(era, &PAIR, &[0, 5], &[], |_, all| {
+                assert!(all.iter().all(|s| s.at[0] < 290.), "{all:?}");
+                left = all.iter().fold(left, |m, s| m.min(s.at[0]));
+            });
+            assert!(c.out.is_empty() && left < 24., "era {era}: {left}");
+            // Nor does anyone end its trip in a closed town on the way home.
+            let (mut far, mut through) = (BTreeSet::new(), false);
+            besieged(
+                era,
+                &[(0, 20.), (4, 20.), (8, 20.)],
+                &[4, 8],
+                &[],
+                |c, _| {
+                    for w in c.out.iter().filter(|w| c.routes[w.route].load < 0) {
+                        if w.at[0] > 280. {
+                            far.insert(w.route);
+                        }
+                        through |= w.at[0] < 200. && far.contains(&w.route);
+                    }
+                },
+            );
+            assert!(through, "era {era}");
+        }
+    }
+
+    /// No turn touches a bridge or a gateway, nobody ever stands still, and one that is in the gateway goes in.
+    #[test]
+    fn they_turn_only_on_open_road() {
+        for era in EVERY {
+            for at in [150., 186., 240., 262.] {
+                let bridge = ([at, 0.], 9.5);
+                let half = route(0, 1, 1, era).kind().2;
+                let mut last: Vec<(usize, f32)> = vec![];
+                let mut turned = 0;
+                besieged(era, &PAIR, &[5], &[bridge], |c, all| {
+                    for (k, gone) in &last {
+                        let now = c
+                            .out
+                            .iter()
+                            .filter(|w| w.gone > *gone + 0.2 && w.gone < gone + 1.);
+                        let on = |w: &Walker| w.route == *k || c.routes[w.route].load < 0;
+                        let ended = |w: &&Way| *gone + 1. > w.long;
+                        assert!(
+                            now.clone().any(on)
+                                || c.ways.get(*k).iter().any(ended)
+                                || *gone < 21.
+                                || !c.ways[*k].closed.is_empty() && *gone > 285.,
+                            "{k} {gone} {:?}",
+                            c.out
+                        );
+                    }
+                    last = c
+                        .out
+                        .iter()
+                        .filter(|w| w.gone >= 0.)
+                        .map(|w| (w.route, w.gone))
+                        .collect();
+                    for s in all.iter().filter(|s| s.turn.sin().abs() > 0.5) {
+                        turned += 1;
+                        let [x, _] = s.at;
+                        assert!(
+                            (x - at).abs() > 9.5 && x > 20. + half && x < 290. - half,
+                            "{s:?}"
+                        );
+                    }
+                });
+                assert!(turned > 0, "era {era}, bridge at {at}");
+            }
+        }
+    }
+
+    /// On a full road all look for room at once. Those at their last place still turn in time.
+    #[test]
+    fn on_a_full_road_nobody_misses_the_last_place() {
+        for n in 0..12 {
+            let mut c = Caravans::default();
+            let mut now = 0.;
+            for (shut, seconds) in [(none(), 250. + n as f32 / 4.), ([12].into(), 5.)] {
+                c.set(vec![route(0, 12, 60, 0)], shut);
+                c.lay(spoke, towns(&[(0, 20.), (12, 20.)]), |_| true);
+                for _ in 0..(seconds * 12.) as usize {
+                    now += 1. / 12.;
+                    c.go(now);
+                }
+            }
+            // The last place is about 694 along. Those past it when the town closed have gone 17 more.
+            let missed =
+                |w: &&Walker| c.routes[w.route].load > 0 && (696. ..709.).contains(&w.gone);
+            assert!(
+                c.routes.len() > 1 && !c.out.iter().any(|w| missed(&w)),
+                "{n}: {:?}",
+                c.out
+            );
+        }
+    }
+
+    /// Those who leave the closed town drive away, and nobody new comes out. When it opens again trade starts again, and
+    /// those going home finish that trip.
+    #[test]
+    fn leaving_goes_on_and_an_opened_town_trades_again() {
+        for era in EVERY {
+            for shut in [0, 5] {
+                let (mut c, mut watch) = pair(era, &[shut]);
+                let x = shut as f32 * 62.;
+                let away = |s: &&Shown| (s.turn.cos() > 0.) == (shut == 0);
+                let leaving = watch.last.iter().filter(away).count();
+                assert!(leaving > 1);
+                // Whoever is still inside the open town stays in.
+                let least = |all: &[Shown]| {
+                    let coming = all.iter().filter(|s| (s.turn.cos() > 0.) != (shut == 0));
+                    coming.fold(f32::INFINITY, |m, s| m.min(s.rolled))
+                };
+                let first = least(&watch.last);
+                watch.run(&mut c, 10., |all| assert!(least(all) >= first, "{all:?}"));
+                watch.run(&mut c, 10., |all| {
+                    // Not out of the open town either.
+                    let new = |s: &Shown| match s.turn.cos() > 0. {
+                        true => s.at[0] < 30.,
+                        false => s.at[0] > 280.,
+                    };
+                    assert!(!all.iter().any(new), "era {era}: {all:?}");
+                });
+                let back = |c: &Caravans| -> Vec<usize> {
+                    let of = |w: &Walker| (&c.ways[w.route], &c.routes[w.route]);
+                    let on = c
+                        .out
+                        .iter()
+                        .filter(|w| of(w).1.load < 0 && of(w).0.shows(w.gone, of(w).1));
+                    on.map(|w| w.route).collect()
+                };
+                let mut home = back(&c);
+                assert!(!home.is_empty(), "era {era}");
+                close(&mut c, &[]);
+                assert_eq!(back(&c).len(), home.len());
+                let mut there = 0;
+                watch.run(&mut c, 150., |all| {
+                    there = there.max(all.iter().filter(|s| (s.at[0] - x).abs() < 40.).count());
+                });
+                home = back(&c);
+                assert!(home.is_empty() && there > 0, "era {era}: {there} {home:?}");
+            }
+        }
+    }
+
+    /// Whoever is hidden in a closed town when the fight begins stays in, however far out its gates stand, also in a town that
+    /// the road only passes through, and in an open town with the fight right behind its gate.
+    #[test]
+    fn nobody_hidden_comes_out_of_a_closed_town() {
+        for era in EVERY {
+            for (towns_on, shut, town) in [
+                ([(0, 40.), (12, 20.)], 0, 0.),
+                ([(4, 40.), (12, 20.)], 4, 248.),
+                ([(4, 45.), (12, 20.)], 5, 248.),
+            ] {
+                let mut hidden = 0;
+                for n in 0..8 {
+                    let mut c = Caravans::default();
+                    let mut now = 1.;
+                    let mut first = f32::INFINITY;
+                    for shut in [none(), [shut].into()] {
+                        c.set(vec![route(0, 12, 60, era)], shut);
+                        c.lay(spoke, towns(&towns_on), |_| true);
+                        if c.ways[0].closed.is_empty() {
+                            for _ in 0..1000 + n {
+                                now += 0.25;
+                                c.go(now);
+                                hidden += (c.out.iter())
+                                    .filter(|w| (town + 10. ..town + 36.).contains(&w.gone))
+                                    .count();
+                            }
+                            // The one that left last before the attack.
+                            let out = c.shown(&[]).filter(|s| s.at[0] > town);
+                            first = out.fold(first, |m, s| m.min(s.rolled));
+                            continue;
+                        }
+                        for _ in 0..80 {
+                            now += LEAP;
+                            c.go(now);
+                            let new = |s: &Shown| s.at[0] > town && s.rolled < first;
+                            let new: Vec<_> = c.shown(&[]).filter(new).collect();
+                            assert!(new.is_empty(), "era {era}, {town}, {n}: {new:?}");
+                        }
+                    }
+                    assert!(first < town + 200., "{first}");
+                }
+                assert!(hidden > 0);
+            }
+        }
+    }
+
+    /// One that is on a hex as a battle begins there drives on and out of it.
+    #[test]
+    fn one_in_the_battle_drives_on_out_of_it() {
+        for era in EVERY {
+            let mut c = Caravans::default();
+            for shut in [none(), [6].into()] {
+                c.set(vec![route(0, 12, 6, era)], shut);
+                c.lay(spoke, towns(&[(0, 20.), (12, 20.)]), |_| true);
+            }
+            // The hex lies from 341 to 403.
+            c.out = [342., 346., 350.]
+                .map(|gone| Walker::new(0, gone, &c.ways[0]))
+                .into();
+            for k in 1..=20 * 12 {
+                c.go(k as f32 / 12.);
+            }
+            let out = |w: &Walker| w.route == 0 && w.gone > 403.;
+            assert!(c.out.len() == 3 && c.out.iter().all(out), "{:?}", c.out);
+        }
+    }
+
+    /// Three that reach their last place in the same slow frame all turn there.
+    #[test]
+    fn all_at_their_last_place_turn_in_one_frame() {
+        let on = |t: u32| [(t % 100) as f32 * 62., (t / 100) as f32 * 200.];
+        let course = |t: u32, before: Option<u32>, after: Option<u32>| -> Vec<[f32; 2]> {
+            let side = |to: Option<u32>| to.map(|to| [0, 1].map(|n| (on(t)[n] + on(to)[n]) / 2.));
+            let ends = [side(before), Some(on(t)), side(after)];
+            ends.into_iter().flatten().collect()
+        };
+        let edge = |t: u32, [x, _]: [f32; 2]| {
+            t.is_multiple_of(5)
+                .then(|| (20. - (x - on(t)[0]).abs()).max(0.))
+        };
+        for era in EVERY {
+            let mut c = Caravans::default();
+            let roads = (0..3)
+                .map(|n| route(n * 100, n * 100 + 5, 1, era))
+                .collect();
+            c.set(roads, [5, 105, 205].into());
+            c.lay(course, edge, |_| true);
+            let at = |c: &mut Caravans, gone: f32| {
+                c.out = (0..3).map(|k| Walker::new(k, gone, &c.ways[k])).collect();
+            };
+            let mut last = 310.;
+            at(&mut c, last);
+            while c.turning(0).is_none() {
+                last -= 0.25;
+                at(&mut c, last);
+            }
+            assert!(!c.turning(0).unwrap().0 && last > 200., "{last}");
+            c.go(LEAP);
+            let turned = c.out.iter().filter(|w| c.routes[w.route].load < 0);
+            assert_eq!(turned.count(), 3, "era {era}: {:?}", c.out);
+        }
+    }
+
+    /// Whether the bodies of two touch, each as long and as wide as its model.
+    fn touch(a: &Shown, b: &Shown) -> bool {
+        let body = |s: &Shown| match s.model {
+            "packhorse" => [1.95, 1.05],
+            "wagon" => [4.55, 1.41],
+            "lorry" => [3.4, 1.41],
+            _ => [4.5, 1.17],
+        };
+        let axes = |s: &Shown| {
+            let (sin, cos) = s.turn.sin_cos();
+            [[cos, sin], [-sin, cos]]
+        };
+        let to = [b.at[0] - a.at[0], b.at[1] - a.at[1]];
+        let reach = |s: &Shown, on: [f32; 2]| -> f32 {
+            (0..2)
+                .map(|k| body(s)[k] * along(axes(s)[k], on).abs())
+                .sum()
+        };
+        let mut all = axes(a).into_iter().chain(axes(b));
+        all.all(|on| along(to, on).abs() < reach(a, on) + reach(b, on) - 0.05)
+    }
+
+    /// The course the ground paints for such roads.
+    fn painted(routes: &[Route]) -> impl Fn(u32, Option<u32>, Option<u32>) -> Vec<[f32; 2]> {
+        let side = |t: u32, to: u32| {
+            (0..6).find(|&e| neighbor_index(t as usize, e, SIZE, SIZE) == Some(to as usize))
+        };
+        let mut bits = BTreeMap::<u32, u8>::new();
+        for p in routes.iter().flat_map(|r| r.path.windows(2)) {
+            *bits.entry(p[0]).or_default() |= 1 << side(p[0], p[1]).unwrap();
+            *bits.entry(p[1]).or_default() |= 1 << side(p[1], p[0]).unwrap();
+        }
+        move |t, before, after| {
+            let way = |to| {
+                let e = side(t, to).unwrap();
+                super::super::bridges::course(t as usize, SIZE, bits[&t], e, None, [0.; 2])
+            };
+            let mut whole = before.map(way).unwrap_or_default();
+            if before.is_none() || bits[&t].count_ones() != 2 {
+                whole.extend(after.map(way).into_iter().flatten().rev());
+            }
+            whole
+        }
+    }
+
+    /// Fights come and go all over a net of roads: whoever turns round touches nobody, unless it had to turn at the last
+    /// place before the closed hex. `share` thins out the goods.
+    fn turns(share: i32, seeds: std::ops::Range<i32>) -> [usize; 4] {
+        let [mut free, mut forced] = [0; 2];
+        let [mut hit, mut bumped] = [BTreeSet::new(), BTreeSet::new()];
+        for seed in seeds {
+            let mut routes = network(seed);
+            routes
+                .iter_mut()
+                .for_each(|r| r.load = (r.load / share).max(1));
+            let all: Vec<u32> = routes.iter().flat_map(|r| r.path.clone()).collect();
+            let mut c = Caravans::default();
+            for turn in 0..12 {
+                let pick = |n| all[(hash3(seed, turn * 3 + n, 11) * all.len() as f64) as usize];
+                c.set(routes.clone(), (0..turn % 3).map(pick).collect());
+                c.lay(painted(&routes), |_, _| None, |_| true);
+                let mut known = c.routes.len();
+                for k in 1..=60 * 6 {
+                    c.go((turn * 60) as f32 + k as f32 / 6.);
+                    let new = &c.routes[known..];
+                    free += new.iter().filter(|r| (-9..0).contains(&r.load)).count();
+                    forced += new.iter().filter(|r| r.load < -10).count();
+                    known = c.routes.len();
+                    let all: Vec<Shown> = c.shown(&[]).collect();
+                    // How it turned, and whether it is still about it.
+                    let of = |s: &Shown| {
+                        let w = c.out.iter().find(|w| w.gone == s.rolled).unwrap();
+                        let turns = w.gone < c.ways[w.route].places[0].1 + 62.;
+                        (w.route, c.routes[w.route].load, turns)
+                    };
+                    for (i, a) in all.iter().enumerate() {
+                        for b in &all[i + 1..] {
+                            if apart(a.at, b.at) > 9.5 || a.share.min(b.share) < 0.9 || !touch(a, b)
+                            {
+                                continue;
+                            }
+                            let pair = [of(a), of(b)];
+                            let had_to = pair.iter().any(|p| p.1 < -10);
+                            for (route, load, _) in pair.iter().filter(|p| p.2 || p.1 < -10) {
+                                if *load < -10 {
+                                    bumped.insert((seed, turn, *route));
+                                } else if *load < 0 && !had_to {
+                                    hit.insert((seed, turn, *route));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        [free, hit.len(), forced, bumped.len()]
+    }
+
+    #[test]
+    fn whoever_turns_round_touches_nobody() {
+        std::thread::scope(|s| {
+            let all: Vec<_> = [(3, 0..15), (3, 15..30), (1, 0..15), (1, 15..30)]
+                .into_iter()
+                .map(|(share, seeds)| s.spawn(move || (share, turns(share, seeds))))
+                .collect();
+            for (share, [free, hit, forced, _]) in all.into_iter().map(|t| t.join().unwrap()) {
+                assert!(
+                    free > 300 && hit * 30 < free,
+                    "{share}: {hit} of {free} touch another"
+                );
+                let most = if share == 3 { 12 } else { 2 };
+                assert!(forced * most < free, "{share}: {forced} forced, {free} not");
+            }
+        });
+    }
+
+    /// A road that is cut, or a load that goes another way, takes nobody off the old road, and nobody new comes out.
+    #[test]
+    fn a_dropped_road_lets_the_last_ones_arrive() {
+        let (mut c, mut watch) = pair(3, &[]);
+        let least = |all: &[Shown]| all.iter().fold(f32::INFINITY, |m, s| m.min(s.rolled));
+        let first = least(&watch.last);
+        // One is just about to come out.
+        c.out.push(Walker::new(0, 13., &c.ways[0]));
+        c.set(vec![], none());
+        c.lay(spoke, towns(&PAIR), |_| true);
+        assert!(!c.is_empty());
+        watch.run(&mut c, 120., |all| assert!(least(all) >= first, "{all:?}"));
         assert!(c.out.is_empty());
+    }
+
+    /// Without animations nobody can finish a trip, so a road that goods no longer take is empty at once.
+    #[test]
+    fn on_a_still_map_a_dropped_road_is_empty() {
+        let mut c = Caravans::default();
+        c.set(vec![route(0, 5, 12, 0)], none());
+        c.lay(spoke, towns(&PAIR), |_| true);
+        c.go(0.);
+        assert!(c.shown(&[]).count() > 1);
+        c.set(vec![], none());
+        assert!(c.is_empty() && c.out.is_empty());
+        c.set(vec![route(5, 0, 12, 0)], none());
+        c.lay(spoke, towns(&PAIR), |_| true);
+        assert!(c.shown(&[]).count() > 1, "and a new one is in use at once");
+    }
+
+    /// Nor does a road fill up there as it is closed and opened again.
+    #[test]
+    fn on_a_still_map_an_opened_road_has_as_many_as_before() {
+        let mut c = Caravans::default();
+        let mut many = vec![];
+        for shut in [&[][..], &[5], &[], &[5], &[]] {
+            c.set(vec![route(0, 5, 12, 0)], shut.iter().copied().collect());
+            c.lay(spoke, towns(&PAIR), |_| true);
+            c.go(0.);
+            many.push(c.out.len());
+        }
+        assert!(
+            many[0] > 1 && many == [many[0], 0, many[0], 0, many[0]],
+            "{many:?}"
+        );
+    }
+
+    /// An earlier turn has its own traffic, not the lorries of the later one.
+    #[test]
+    fn an_earlier_turn_has_nobody_of_a_later_one() {
+        let (mut c, _) = pair(6, &[5]);
+        c.look_away();
+        c.set(vec![route(0, 5, 12, 0)], none());
+        c.lay(spoke, towns(&PAIR), |_| true);
+        let seen: Vec<Shown> = c.shown(&[]).collect();
+        assert!(
+            seen.len() > 1 && seen.iter().all(|s| s.model == "packhorse"),
+            "{seen:?}"
+        );
+        // The same roads are in use at once too.
+        c.look_away();
+        c.lay(spoke, towns(&PAIR), |_| true);
+        assert_eq!(c.shown(&[]).count(), seen.len());
     }
 
     /// Longer wagons take the place of packhorses, or faster lorries that of wagons, only as they set off.
@@ -1224,19 +1999,20 @@ mod tests {
     fn a_new_era_leaves_no_convoy_in_a_heap() {
         for (before, after) in [(2, 3), (4, 5), (6, 7)] {
             let mut c = Caravans::default();
-            c.set(vec![route(0, 9, 40, before)]);
+            c.set(vec![route(0, 9, 40, before)], none());
             c.lay(course, |_, _| None, |_| true);
+            c.go(0.1);
             let old = route(0, 9, 40, before).kind().0;
             let count = |c: &mut Caravans, model| c.shown(&[]).filter(|s| s.model == model).count();
             let out = count(&mut c, old);
             assert!(out > 5);
             for load in [40, 30] {
-                c.set(vec![route(0, 9, load, after)]);
+                c.set(vec![route(0, 9, load, after)], none());
                 c.lay(course, |_, _| None, |_| true);
             }
             assert_eq!(count(&mut c, old), out, "nobody changes or goes on the way");
             for k in 1..(200 * 12) {
-                c.go(k as f32 / 12.);
+                c.go(0.1 + k as f32 / 12.);
                 let left = |w: &Walker| w.gone.min(c.ways[w.route].long - w.gone);
                 let seen: Vec<_> = c.out.iter().filter(|w| left(w) > SHUT + STEP).collect();
                 for (i, a) in seen.iter().enumerate() {
@@ -1248,7 +2024,7 @@ mod tests {
             }
             assert_eq!(count(&mut c, old), 0);
             assert!(count(&mut c, route(0, 9, 1, after).kind().0) > 3);
-            c.set(vec![route(0, 9, 40, after)]);
+            c.set(vec![route(0, 9, 40, after)], none());
             assert_eq!(c.routes.len(), 1);
         }
     }
@@ -1258,16 +2034,16 @@ mod tests {
     fn a_new_era_sends_as_many_as_if_it_had_always_been() {
         for load in [12, 36] {
             let mut fresh = Caravans::default();
-            fresh.set(vec![route(0, 6, load, 5)]);
+            fresh.set(vec![route(0, 6, load, 5)], none());
             fresh.lay(course, |_, _| None, |_| true);
             let mut c = Caravans::default();
-            c.set(vec![route(0, 6, load, 4)]);
+            c.set(vec![route(0, 6, load, 4)], none());
             c.lay(course, |_, _| None, |_| true);
-            c.set(vec![route(0, 6, load, 5)]);
+            c.set(vec![route(0, 6, load, 5)], none());
             c.lay(course, |_, _| None, |_| true);
             assert_eq!(c.every[0], fresh.every[0]);
             (1..2400).for_each(|k| c.go(k as f32 / 12.));
-            c.set(vec![route(0, 6, load, 5)]);
+            c.set(vec![route(0, 6, load, 5)], none());
             c.stir();
             c.lay(course, |_, _| None, |_| true);
             assert_eq!(c.every[0], fresh.every[0]);
@@ -1278,7 +2054,7 @@ mod tests {
     #[test]
     fn a_stopped_clock_holds_them_still_and_a_pause_is_no_leap() {
         let mut c = Caravans::default();
-        c.set(vec![route(0, 6, 30, 0)]);
+        c.set(vec![route(0, 6, 30, 0)], none());
         c.lay(course, |_, _| None, |_| true);
         c.go(0.);
         let still: Vec<f32> = c.out.iter().map(|w| w.gone).collect();
@@ -1315,7 +2091,7 @@ mod tests {
                 for a in [3, 5, 7] {
                     for b in [3, 5, 7] {
                         let mut c = Caravans::default();
-                        c.set(vec![route(0, 2, 1, a), route(2, 0, 1, b)]);
+                        c.set(vec![route(0, 2, 1, a), route(2, 0, 1, b)], none());
                         c.ways = vec![
                             Way::new(road.iter().copied()),
                             Way::new(road.iter().rev().copied()),
@@ -1389,7 +2165,7 @@ mod tests {
     fn drawing_a_paused_turn_twice_does_not_steer_again() {
         for era in [3, 5, 7] {
             let mut c = Caravans::default();
-            c.set(vec![route(0, 2, 1, era)]);
+            c.set(vec![route(0, 2, 1, era)], none());
             c.ways = vec![Way::new([[0., 0.], [80., 0.], [140., 80.]])];
             c.out = vec![Walker::new(0, 80., &c.ways[0])];
             let first = c.shown(&[]).next().unwrap();
@@ -1403,7 +2179,7 @@ mod tests {
         for (era, rear) in [(3, 3.4496), (5, 1.9778), (7, 3.3345)] {
             for side in [-1., 1.] {
                 let mut c = Caravans::default();
-                c.set(vec![route(0, 2, 1, era)]);
+                c.set(vec![route(0, 2, 1, era)], none());
                 c.ways = vec![Way::new([[0., 0.], [80., 0.], [200., side * 160.]])];
                 c.out = vec![Walker::new(0, 50., &c.ways[0])];
                 c.out[0].lane = LANE[0];
@@ -1435,7 +2211,7 @@ mod tests {
     #[test]
     fn they_go_round_a_piece_on_the_road_without_a_jump() {
         let mut c = Caravans::default();
-        c.set(vec![route(0, 6, 5, 0)]);
+        c.set(vec![route(0, 6, 5, 0)], none());
         c.lay(course, |_, _| None, |_| true);
         c.out = vec![Walker::new(0, 60., &c.ways[0])];
         c.next = vec![1e6];
@@ -1475,8 +2251,8 @@ mod tests {
             "tiles": [["Plains", true, 0], ["Plains", true, 0], null]});
         let sight = Sight::read(&sight.to_string()).unwrap();
         let row = |path: &str, load: i32| format!(r#"{{"path":{path},"load":{load},"era":0}}"#);
-        let read = |seat: u8, row: String| read(&format!("[{seat},[{row}]]"), &sight);
-        assert_eq!(read(1, row("[0,1]", 3)).unwrap()[0].path, [0, 1]);
+        let read = |seat: u8, row: String| read(&format!("[{seat},[{row}],[]]"), &sight);
+        assert_eq!(read(1, row("[0,1]", 3)).unwrap().0[0].path, [0, 1]);
         for (seat, bad) in [
             (0, row("[0,1]", 3)),
             (1, row("[0,1]", 0)),
@@ -1486,6 +2262,9 @@ mod tests {
         ] {
             assert!(read(seat, bad.clone()).is_err(), "{bad}");
         }
+        let shut = |tile: u32| super::read(&format!("[1,[],[{tile}]]"), &sight);
+        assert_eq!(shut(1).unwrap().1, [1].into());
+        assert!(shut(2).is_err(), "a fight in the dark");
     }
 
     /// A caravan goes in and out of its towns whole, a little at a time, and never shows on the inner side of a gate. The
@@ -1500,7 +2279,7 @@ mod tests {
         ];
         for era in [0, 3, 6, 8] {
             let mut c = Caravans::default();
-            c.set(vec![route(0, 5, 1, era)]);
+            c.set(vec![route(0, 5, 1, era)], none());
             c.lay(spoke, &gate, |_| true);
             c.out = vec![Walker::new(0, 0., &c.ways[0])];
             let (_, speed, half) = c.routes[0].kind();
@@ -1572,7 +2351,7 @@ mod tests {
                     [0, 2, 4].contains(&t).then(|| [(15. - far).max(0.), 1.])
                 };
                 let mut c = Caravans::default();
-                c.set(vec![route(0, 4, 1, era), route(4, 0, 1, era)]);
+                c.set(vec![route(0, 4, 1, era), route(4, 0, 1, era)], none());
                 c.lay(road, edge, |_| true);
                 let mut cut = 0;
                 for k in 1..(200. * rate) as usize {
@@ -1615,7 +2394,7 @@ mod tests {
     fn a_gateway_stands_where_the_town_ends() {
         let fronts = |edge: &dyn Fn(u32, [f32; 2]) -> Option<[f32; 2]>| {
             let mut c = Caravans::default();
-            c.set(vec![route(0, 2, 1, 0), route(2, 0, 1, 0)]);
+            c.set(vec![route(0, 2, 1, 0), route(2, 0, 1, 0)], none());
             c.lay(spoke, edge, |_| true);
             c.gates()
                 .map(|(town, [x, y], turn)| {
@@ -1641,7 +2420,7 @@ mod tests {
     #[test]
     fn out_of_sight_nobody_shows() {
         let mut c = Caravans::default();
-        c.set(vec![route(0, 5, 1, 3)]);
+        c.set(vec![route(0, 5, 1, 3)], none());
         c.lay(spoke, |_, _| None, |tile| tile != 3);
         let mut last = 0.;
         for k in 0..=3100 {
@@ -1659,7 +2438,7 @@ mod tests {
     fn two_never_meet_in_a_gate() {
         for (era, other) in [(0, 0), (3, 3), (6, 8), (8, 8), (0, 8)] {
             let mut c = Caravans::default();
-            c.set(vec![route(0, 5, 12, era), route(5, 0, 9, other)]);
+            c.set(vec![route(0, 5, 12, era), route(5, 0, 9, other)], none());
             c.lay(spoke, towns(&[(0, 20.), (5, 20.)]), |_| true);
             let mut met = 0;
             let mut sent = [0; 2];
@@ -1706,7 +2485,7 @@ mod tests {
         for (era, next_era) in [(4, 5), (6, 7), (7, 8)] {
             let setup = || {
                 let mut c = Caravans::default();
-                c.set(vec![route(0, 3, 1, era)]);
+                c.set(vec![route(0, 3, 1, era)], none());
                 c.lay(bend, |_, _| None, |_| true);
                 c.out = vec![Walker::new(0, 50., &c.ways[0])];
                 c.out[0].lane = LANE[0];
@@ -1722,7 +2501,7 @@ mod tests {
                     redrawn.lay(bend, |_, _| None, |_| true);
                 } else if step == 68 {
                     // Surviving route shifts index and load changes on a new turn.
-                    redrawn.set(vec![route(10, 12, 5, era), route(0, 3, 2, era)]);
+                    redrawn.set(vec![route(10, 12, 5, era), route(0, 3, 2, era)], none());
                     redrawn.lay(bend, |_, _| None, |_| true);
                 } else if step == 72 {
                     // Only a hex far ahead of the walker moves; the local bend is unchanged.
@@ -1730,7 +2509,7 @@ mod tests {
                     redrawn.lay(later_changed, |_, _| None, |_| true);
                 } else if step == 76 {
                     // Era advances while the old load finishes its trip on the same road.
-                    redrawn.set(vec![route(0, 3, 2, next_era)]);
+                    redrawn.set(vec![route(0, 3, 2, next_era)], none());
                     redrawn.lay(later_changed, |_, _| None, |_| true);
                     if route(0, 3, 1, era).kind() != route(0, 3, 1, next_era).kind() {
                         assert_eq!(redrawn.routes[redrawn.out[0].route].load, 0);
@@ -1779,7 +2558,7 @@ mod tests {
         for (era, peer_era) in [(3, 4), (5, 6), (7, 8)] {
             let setup = || {
                 let mut c = Caravans::default();
-                c.set(vec![route(0, 3, 1, era)]);
+                c.set(vec![route(0, 3, 1, era)], none());
                 c.lay(bend, |_, _| None, |_| true);
                 c.out = vec![Walker::new(0, 50., &c.ways[0])];
                 c.out[0].lane = LANE[0];
@@ -1802,8 +2581,8 @@ mod tests {
             // Two route updates arrive before `lay`: the first adds a same-model route on the
             // same path (with an empty Way placeholder), and the second collapses both slots back
             // to index 0.
-            redrawn.set(vec![route(0, 3, 1, era), route(0, 3, 4, peer_era)]);
-            redrawn.set(vec![route(0, 3, 1, era)]);
+            redrawn.set(vec![route(0, 3, 1, era), route(0, 3, 4, peer_era)], none());
+            redrawn.set(vec![route(0, 3, 1, era)], none());
             redrawn.lay(bend, |_, _| None, |_| true);
             redrawn.go(t);
             assert_eq!(
@@ -1851,7 +2630,7 @@ mod tests {
                            after: &dyn Fn(u32, Option<u32>, Option<u32>) -> Vec<[f32; 2]>,
                            label: &str| {
             let mut c = Caravans::default();
-            c.set(vec![route(0, 2, 1, era)]);
+            c.set(vec![route(0, 2, 1, era)], none());
             c.lay(before, |_, _| None, |_| true);
             c.out = vec![Walker::new(0, start_gone, &c.ways[0])];
             c.out[0].lane = LANE[0];
@@ -1867,7 +2646,7 @@ mod tests {
             c.stir();
             c.lay(after, |_, _| None, |_| true);
             let mut fresh = Caravans::default();
-            fresh.set(vec![route(0, 2, 1, era)]);
+            fresh.set(vec![route(0, 2, 1, era)], none());
             fresh.lay(after, |_, _| None, |_| true);
             fresh.out = vec![Walker::new(0, gone, &fresh.ways[0])];
             fresh.out[0].lane = lane;
@@ -1917,7 +2696,7 @@ mod tests {
         for era in [3, 5, 7] {
             let setup = || {
                 let mut c = Caravans::default();
-                c.set(vec![route(0, 3, 1, era)]);
+                c.set(vec![route(0, 3, 1, era)], none());
                 c.lay(road, gate, |_| true);
                 c.out = vec![Walker::new(0, 10., &c.ways[0])];
                 c.next.fill(1e6);
@@ -1983,7 +2762,7 @@ mod tests {
                     for (ia, a) in [3, 5, 7].into_iter().enumerate() {
                         for (ib, b) in [3, 5, 7].into_iter().enumerate() {
                             let mut c = Caravans::default();
-                            c.set(vec![route(0, 2, 1, a), route(2, 0, 1, b)]);
+                            c.set(vec![route(0, 2, 1, a), route(2, 0, 1, b)], none());
                             c.ways = vec![
                                 Way::new(road.iter().copied()),
                                 Way::new(road.iter().rev().copied()),
@@ -2119,7 +2898,7 @@ mod tests {
         for era in [3, 5, 7] {
             let setup = || {
                 let mut c = Caravans::default();
-                c.set(vec![route(0, 2, 1, era), route(2, 0, 1, era)]);
+                c.set(vec![route(0, 2, 1, era), route(2, 0, 1, era)], none());
                 c.lay(lay_from(&road), |_, _| None, |_| true);
                 c.next.fill(1e6);
                 let meet = c.ways[0].long / 2.;
@@ -2180,7 +2959,7 @@ mod tests {
             redrawn.stir();
             redrawn.lay(lay_from(&moved_road), |_, _| None, |_| true);
             let mut fresh = Caravans::default();
-            fresh.set(vec![route(0, 2, 1, era), route(2, 0, 1, era)]);
+            fresh.set(vec![route(0, 2, 1, era), route(2, 0, 1, era)], none());
             fresh.lay(lay_from(&moved_road), |_, _| None, |_| true);
             fresh.next.fill(1e6);
             fresh.out = snap
