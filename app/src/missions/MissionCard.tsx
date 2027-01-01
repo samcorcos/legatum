@@ -9,14 +9,14 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, cityOf, inTheWay, keepWords, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, deedToStart, inTheWay, keepWords, LANDMARK_BUILD, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { MissionDemandRow, MissionTargets } from './MissionTargets';
 import { pickCity } from './state';
 
 /** Open a mission's city and point it out on the map: with only the camera moved, the panel of another city stayed open and took the builds (#4029). */
-export function showMissionCity(view: PlayerView, node: MissionNode): void {
-  const city = view.cities.find((c) => c.id === node.view?.city);
+export function showMissionCity(view: PlayerView, node: MissionNode, at = node.view?.city): void {
+  const city = view.cities.find((c) => c.id === at);
   if (!city) return;
   const s = useGame.getState();
   s.set({ vpExpanded: false, diplomacyOpen: false, diplomacyTeam: null });
@@ -29,6 +29,12 @@ export function showMissionCity(view: PlayerView, node: MissionNode): void {
 export function chooseWonder(view: PlayerView, node: MissionNode): void {
   showMissionCity(view, node);
   setTimeout(() => WONDER_LIST.map((s) => document.querySelector(s)).find(Boolean)?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
+}
+
+/** Open the city that can start the great deed's landmark, which may not be the mission's own, at that landmark. */
+function chooseLandmark(view: PlayerView, node: MissionNode, city: number): void {
+  showMissionCity(view, node, city);
+  setTimeout(() => document.querySelector(LANDMARK_BUILD)?.scrollIntoView({ block: 'center', inline: 'center' }), 60);
 }
 
 /** What it gives beside its VP, large, whether or not it is yours to win yet, with one line under it. */
@@ -47,6 +53,8 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
   if (wonder) return `Only you can start the wonder in ${city.name}.`;
+  const deed = deedToStart(view, node, orders);
+  if (deed) return `Open ${deed.city.name} and choose the ${itemName(deed.item, faction)} to start building it.`;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   if (projectHolds(view, city.id, orders, now)) return `${city.name} runs ${itemName(now, faction)} until you change it. This mission waits.`;
@@ -87,11 +95,13 @@ export function MissionActions({ view, node, orders, onOpen }: { view: PlayerVie
     <p className="ms-why" role="status">Stopped. You keep your Gold and what you built, but the mission’s count starts over.</p>
     <button type="button" className="btn primary" onClick={() => cancelMission(node)} data-testid="mission-cancel">Keep going</button>
   </>;
+  const deed = deedToStart(view, node, orders);
   if (node.state === 'active') return <div className="ms-acts">
     {node.order ? <button type="button" className="btn" onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
       : <button type="button" className="btn" onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
     <button type="button" className="btn" onClick={(e) => pickCity(slot, e.detail === 0)} data-testid="mission-move">Move</button>
     {wonderToChoose(view, node, orders) === 'now' ? <button type="button" className="btn primary" onClick={() => chooseWonder(view, node)} data-testid="mission-wonder">Start the wonder</button>
+    : deed ? <button type="button" className="btn primary" onClick={() => chooseLandmark(view, node, deed.city.id)} data-testid="mission-landmark">Open {deed.city.name}</button>
     : <button type="button" className="btn primary" onClick={() => showMissionCity(view, node)} aria-label={`Show ${city ?? 'its city'} on the map`} data-testid="mission-show">Show city</button>}
   </div>;
   if (node.state === 'scored') return <button type="button" className="btn" onClick={() => showMissionCity(view, node)}>Show {city ?? 'city'} on the map</button>;

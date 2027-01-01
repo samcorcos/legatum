@@ -12,14 +12,14 @@ export function beginMission(node: MissionNode, city: CityChoice, faction: Facti
   const first = city.next ? `, starting with ${itemName(city.next, faction)}` : '';
   const said = allDone(city.deeds) ? `“${node.text.name}” is all done in ${city.name}. It scores next turn.` : node.text.wonder !== undefined && !city.deeds?.[node.text.wonder]?.done ? `${city.name} takes on “${node.text.name}”${first}.${city.wonders?.length ? ' Choose a wonder now.' : ''}`
     : `${city.name} works on “${node.text.name}”${first}.`;
-  const done = answerDecision(said, (orders, view) => beginIn(orders, view, node, city.city));
+  const done = answerDecision(said, (orders, view, stops) => beginIn(orders, view, node, city.city, stops));
   if (done) feel.queue();
   return done;
 }
 export function stopMission(node: MissionNode): void {
-  if (answerDecision(`“${node.text.name}” stopped.`, (orders, view) => stopIn(orders, view, node))) feel.queue();
+  if (answerDecision(`“${node.text.name}” stopped.`, (orders, view, stops) => stopIn(orders, view, node, stops))) feel.queue();
 }
 export function cancelMission(node: MissionNode): void {
-  useGame.getState().editOrders((orders, view) => withoutMission(orders, view, node));
+  useGame.getState().editOrders((orders, view, stops) => withoutMission(orders, view, node, stops));
   feel.select();
 }

@@ -539,7 +539,6 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
     garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 61, destroyed_chance: 0 } };
   const s = assaultSummary(a, 'Lugano', 'Spearman');
   expect(s.title).toBe('The whole fight at Lugano: 2 attacks this turn');
-  expect(s.rows.map((r) => [r.key, r.hp, r.after])).toEqual([['city', 40, 0], ['garrison', 100, 61]]);
   expect(s.capture).toBe('Lugano is not captured this turn: its Spearman garrison survives with 61 health.');
   expect(s.captureTone).toBe('bad');
   const falls = assaultSummary({ ...a, capture_chance: 100, garrison: { ...a.garrison, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman');
@@ -547,21 +546,15 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   // A city you founded: the homecoming rides in the capture line (#2105 review).
   expect(assaultSummary({ ...a, capture_chance: 100, garrison: null }, 'Lugano', null, true).capture).toBe('Lugano is captured this turn, with its full population.');
   expect(assaultSummary(a, 'Lugano', 'Spearman', true).capture).toBe('Lugano is not captured this turn: its Spearman garrison survives with 61 health.');
-  expect(falls.rows[1].note).toBe('destroyed');
-  // One name for the garrison: the row says what the sentence says (#2180).
-  expect(s.rows[1].label).toBe('Spearman garrison');
   // A Celtic capture burns the city: "sacked", as the headline says (#2180).
   expect(assaultSummary({ ...a, capture_chance: 100, garrison: null }, 'Lugano', null, false, true).capture).toBe('Lugano is sacked this turn.');
   expect(assaultSummary(a, 'Lugano', 'Spearman', false, true).capture).toBe('Lugano is not sacked this turn: its Spearman garrison survives with 61 health.');
-  // A city already at 0 health has no "0 → 0" row: only its garrison is listed (#2180).
-  expect(assaultSummary({ ...a, city_hp: 0 }, 'Lugano', 'Spearman').rows.map((r) => r.key)).toEqual(['garrison']);
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
-  expect(shot.rows.map((r) => r.key)).toEqual(['city']);
   // A garrison nothing reaches is not said to "survive" (#2696).
   const safe = { ...a, garrison: { ...a.garrison, hp_after: 100 } };
-  expect(assaultSummary(safe, 'Lugano', 'Spearman').capture).toBe('Lugano is not captured this turn: its Spearman garrison takes no damage.');
-  expect(assaultSummary({ ...safe, can_capture: false }, 'Lugano', 'Spearman').capture).toBe("A shot cannot capture a city. Lugano's Spearman garrison takes no damage.");
+  expect(assaultSummary(safe, 'Lugano', 'Spearman').capture).toBe('Lugano is not captured this turn.');
+  expect(assaultSummary({ ...safe, can_capture: false }, 'Lugano', 'Spearman').capture).toBe('A shot cannot capture a city.');
 });
 
 it('knows which captures are Celtic sacks: not a city the Celts founded, not an original capital (#2180)', () => {
@@ -830,25 +823,6 @@ describe('occupation lock experiment', () => {
     expect(forecastModel(f, false, view, attacker, target, [], { ...taken, can_capture: false }).rebelWarning).toBeNull();
     enemy.last_city = false;
     expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBeNull();
-  });
-});
-
-describe('the carried hit at a city', () => {
-  it('splits the hit between the city and the garrison from core numbers', () => {
-    const a = { attacks: 1, city_hp: 12, city_hp_after: 0, capture_chance: 0, can_capture: true,
-      garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 69, destroyed_chance: 0, carried: 31 } };
-    const rows = assaultSummary(a, 'Lugano', 'Spearman').rows;
-    expect(rows[0]).toEqual({ key: 'city', label: 'Lugano', hp: 12, after: 0 });
-    expect(rows[1].note).toBe('−31 health, from the hit that emptied the city');
-    // Later hits took the rest: the whole loss comes first, never the part alone.
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 4 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 health, 4 of it from the hit that emptied the city');
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 health, from the hit that emptied the city; destroyed');
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 0 } }, 'Lugano', 'Spearman').rows[1].note).toBeUndefined();
-  });
-  it('leaves out the city when the column above already has its health (#2539)', () => {
-    const a = { attacks: 1, city_hp: 12, city_hp_after: 0, capture_chance: 0, can_capture: true,
-      garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 69, destroyed_chance: 0, carried: 31 } };
-    expect(assaultSummary(a, 'Lugano', 'Spearman', false, false, true).rows.map((r) => r.key)).toEqual(['garrison']);
   });
 });
 

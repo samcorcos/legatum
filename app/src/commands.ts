@@ -2,9 +2,9 @@
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
 import { allyCityRefusal, atWar, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
-import { isReadOnlyObserver, useGame } from './store';
+import { CHECKING_ORDERS, isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
-import { clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
+import { acceptedOrders, clearAirOrder, clearUnitOrder, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
 import { distance, hexEq, tileIndex } from './hex';
 import { shotBlockReason } from './los';
 import { hasRangedShot, rangedEnemyAt, shootsOnTap } from './rangedTargets';
@@ -71,7 +71,7 @@ export function promptWar(team: TeamId, unit: number | null = null, target: Hex 
   const view = seatView();
   if (!view) return;
   // War on them is already queued (on an ally it starts next turn): never ask to declare it a second time (#2099).
-  if (warQueuedLater(view, st().orders[st().seat] ?? [], team)) {
+  if (warQueuedLater(view, acceptedOrders(st().orders[st().seat] ?? [], st().errors[st().seat]), team)) {
     st().set({ error: `War with ${withThe(nameIfMet(view, team))} starts next turn. You can attack then.` });
     feel.invalid();
     return;
@@ -248,7 +248,7 @@ export function moveSelected(to: Hex, waypoint = false) {
   if (peace) {
     // An ally's city is a place to pass through, not a target: say so. War on an ally is declared in Diplomacy.
     const ally = allyCityRefusal(view, to);
-    if (ally && !warQueuedLater(view, st().orders[st().seat] ?? [], peace.team)) return refuse(ally);
+    if (ally && !warQueuedLater(view, acceptedOrders(st().orders[st().seat] ?? [], st().errors[st().seat]), peace.team)) return refuse(ally);
     // Never a silent bounce: attacking a team at Peace is a decision, asked for explicitly.
     promptWar(peace.team, u.id, to);
     return;
@@ -623,8 +623,8 @@ export function readySelected(seat = st().seat) {
     const after = st().ready[seat];
     if (after !== before) feel.ready(after);
   };
-  // Normal readiness stays synchronous. Planning may first need to initialize WASM.
-  if (st().busy === 'Planning automation…') return result.then(feedback);
+  // Normal readiness stays synchronous. Planning may first need to initialize WASM, and a cancelled War the host's answer.
+  if (st().busy === 'Planning automation…' || st().busy === CHECKING_ORDERS) return result.then(feedback);
   feedback();
   return result;
 }

@@ -6,6 +6,7 @@ import { isNoGoldPlayer } from '../data';
 import { sectionColumns, sectionGroups, shortBuild, type NeedyRow, type SectionGroup } from '../empireCities';
 import { feel } from '../feel';
 import { tombCities, tombOnAfterOrders } from '../goalCities';
+import { missionsLaid } from '../missions/model';
 import { acceptedOrders } from '../orders';
 import { effectiveFocus, movesThisTurn } from '../provinces';
 import { thousands } from '../score';
@@ -33,7 +34,7 @@ export function EmpireCities({ view }: { view: PlayerView }) {
   const orders = useMemo(() => acceptedOrders(all, errors), [all, errors]);
   const decisions = useDecisions(view), alarms = useCityAlarms(), wide = useEmpirePanel((s) => s.wide), fits = useWideFits(openCity !== null);
   const [sort, setSort] = useState(loadSort);
-  const noGold = isNoGoldPlayer(view), by = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort, tomb = tombOnAfterOrders(view, orders), work = view.actions?.tomb;
+  const noGold = isNoGoldPlayer(view), by = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort, tomb = tombOnAfterOrders(view, orders), work = missionsLaid(view, orders).actions?.tomb;
   const groups = useMemo(() => sectionGroups(view, orders, decisions, alarms, by, watching), [view, orders, decisions, alarms, by, watching]);
   const rows = groups.flatMap((g) => g.rows), keys = sectionColumns(wide && fits, by.key, noGold);
   const faction = view.players.find((p) => p.id === view.me)?.faction;

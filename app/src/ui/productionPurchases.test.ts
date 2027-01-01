@@ -17,6 +17,7 @@ import { setUnitOrder } from '../orders';
 import { useGame } from '../store';
 import { WasmClient } from '../wasmClient';
 import { SMALL_COST, freeStock, materialShortage, shortAmount, shortKind } from '../stockpile';
+import { freeNow } from '../market';
 import { itemCosts } from '../resources';
 import { stockRow } from '../test/stockFixture';
 import { cityProductionWarning, waitingBuild } from './forecastWarnings';
@@ -790,6 +791,42 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(waits(core, [])).toEqual({ named: 'starts', marked: [], started: true });
     core.load(coreFixture(s));
     expect(waits(core, [SELL_IRON])).toEqual({ named: "City 1 can't start its Pikeman: needs 10 Iron", marked: ['Iron'], started: false });
+  });
+
+  it.each<[string, { gift?: boolean; open?: boolean; deal?: boolean; sale?: boolean }]>([
+    ['in an offer of this turn', { gift: true }], ['in an open offer from an earlier turn', { open: true }], ['in a deal you accept', { deal: true }],
+    ['in both offers', { gift: true, open: true }], ['in an offer, beside a sale', { gift: true, sale: true }],
+  ])('Iron promised %s and Iron a build chosen this turn takes both come off what is free, once each (#5098)', (_, { gift, open, deal, sale }) => {
+    const core = makeCore(), promises = 10 * [gift, open, deal, sale].filter(Boolean).length;
+    // `left`: what nothing takes. At 0 another Pikeman is no advice, though the engine would take the order and let the promise fail.
+    for (const left of [0, 10]) for (const queued of [false, true]) {
+      const { s } = world({ Iron: 10 + promises + (queued ? 10 : 0) + left }, { rivals: true, queues: [[], queued ? [pikeman] : []] });
+      meetAll(s);
+      s.diplomacy.relations.forEach((r) => Object.assign(r, { state: 'Peace' }));
+      const trade = (id: number, from: number, to: number, amount: number) => ({ id, from, to, proposer: from, kind: 'Trade' as const, created_turn: s.turn, respond_by: s.turn + 2, relation_version: 0, resources: [{ resource: 'Iron' as const, amount }] });
+      s.diplomacy.proposals = [...(open ? [trade(1, 0, 1, 10)] : []), ...(deal ? [trade(2, 1, 0, -10)] : [])];
+      s.diplomacy.next_proposal_id = 3;
+      core.load(coreFixture(s));
+      const view = core.view(0), build: Order = { type: 'SetProduction', city: 1, item: pikeman };
+      const given: Order[] = [...(gift ? [{ type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] } as Order] : []), ...(deal ? [{ type: 'RespondToProposal', proposal: 2, accept: true } as Order] : []), ...(sale ? [SELL_IRON] : [])];
+      const orders = [...given, build], spend = pendingSpend(view, orders);
+      expect(core.validate(0, orders)).toEqual([]);
+      const iron = <T extends { kind: SupplyKind }>(rows: readonly T[]): T => rows.find((r) => r.kind === 'Iron')!;
+      const before = freeNow(view, given, [], 'Iron'), free = freeNow(view, orders, [], 'Iron');
+      // The build takes 10 more than the promises alone, and the top bar shows the same figure.
+      expect([before, free]).toEqual([free + 10, left + (queued ? 10 : 0)]);
+      expect(iron(stockpileChips(view, orders)).free).toBe(free);
+      // What advice may use is that figure less what the other city's queue is about to start with.
+      expect(freeStock(iron(spend.spare(1)))).toBe(left);
+      const choice = (c: CityView) => c.detail!.options.find((o) => sameItem(o.item, pikeman))!.resource_blocker ?? null;
+      const second = view.cities.find((c) => c.id === 2)!;
+      if (!queued) expect(choice(cityAdvised(view, second, spend)) === null).toBe(left >= 10);
+      // The engine agrees: every promise still stands after the turn, and this much is left beside them.
+      const { events } = core.endTurn({ 0: orders }), after = core.view(0);
+      expect(events.filter((e) => e.type === 'OrderFailed' || e.type === 'ProposalInvalidated')).toEqual([]);
+      expect(after.cities.find((c) => c.id === 1)!.detail!.producing).toEqual(pikeman);
+      expect(freeNow(after, [], [], 'Iron')).toBe(left);
+    }
   });
 
   it('no advice tells you to buy with Iron you sell this turn, or that a city is about to start with (#5098)', () => {

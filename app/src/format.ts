@@ -501,10 +501,14 @@ function assaultForce(ctx: ReportContext, fights: Battle[]): string {
   return `${whose}${kinds}`;
 }
 
-/** "−7 each", or "−8, −7, −7" when the strongest took the remainder. */
-function counterSplit(fights: Battle[]): string {
-  const taken = fights.map((b) => b.damage_to_attacker).sort((a, b) => b - a);
-  return taken.every((n) => n === taken[0]) ? `−${taken[0]} each` : taken.map((n) => `−${n}`).join(', ');
+/** The report groups hits across the turn, even when only some attackers took damage. */
+function counterattackSummary(fights: Battle[]): string {
+  const taken = fights.map((b) => b.damage_to_attacker).filter((n) => n > 0).sort((a, b) => b - a);
+  if (!taken.length) return '';
+  if (taken.length === 1) return `. Only one attacker took the counterattack: −${taken[0]}`;
+  const who = taken.length === fights.length ? 'The attackers' : `${taken.length} of the ${fights.length} attackers`;
+  const losses = taken.every((n) => n === taken[0]) ? `−${taken[0]} each` : taken.map((n) => `−${n}`).join(', ');
+  return `. ${who} shared its counterattack: ${losses}`;
 }
 
 function battleTone(e: Battle, mine: Mine): Tone {
@@ -1619,7 +1623,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const wentBack = (ctx.events ?? []).some((x) => (x.type === 'WarSettled' && x.returned.some((c) => c.city === e.city)) || (x.type === 'CityLiberated' && x.city === e.city));
       const homeText = home ? '. The city came home with its full population' : '';
       const text = assault
-        ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}${homeText}. The attackers shared its counterattack: ${counterSplit(assault)}`
+        ? `${ctx.cityName(e.city)} fell to a combined assault by ${assaultForce(ctx, assault)}; ${garrisonLost ? 'its garrison was destroyed and the city captured' : 'the city was captured'}${bounty}${homeText}${counterattackSummary(assault)}`
         : home
           ? `${who(ctx, e.to)} retook ${ctx.cityName(e.city)} from ${whom(ctx, e.from)} with its full population${bounty}`
           : `${who(ctx, e.to)} captured ${ctx.cityName(e.city)} from ${whom(ctx, e.from)}${bounty}`;
@@ -1674,7 +1678,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CityBought': case 'CapitalFell':
       return buyCityLine(e, ctx, mine);
     case 'MarketBought':
-      return line('economy', `${who(ctx, e.player)} bought ${e.amount} ${e.kind} for ${e.gold} Gold`, { players: [e.player] });
+      return line('economy', `${e.standing ? `${possessive(ctx, e.player)} every-turn purchase` : who(ctx, e.player)} bought ${e.amount} ${e.kind} for ${e.gold} Gold`, { players: [e.player] });
     case 'MarketSold': {
       const standing = e.standing ?? 0;
       const seller = standing === e.amount ? `${possessive(ctx, e.player)} every-turn sale` : who(ctx, e.player);
@@ -2415,7 +2419,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       if (group[0] !== e || (d.kind === 'City' && captured.has(d.city))) continue;
       const hpAfter = Math.min(...group.map((b) => b.defender_hp_after));
       const force = assaultForce(ctx, group);
-      const split = `The attackers shared its counterattack: ${counterSplit(group)}`;
+      const reply = counterattackSummary(group);
       const fallen = d.kind === 'Unit' && hpAfter <= 0
         ? events.find((x): x is Extract<Event, { type: 'UnitDestroyed' }> => x.type === 'UnitDestroyed' && x.unit === d.unit)
         : undefined;
@@ -2433,10 +2437,10 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
               : ` (${wallsWord} breached, ${hpAfter} health left)`
           : ` (${hpAfter} health left)`;
       const text = d.kind === 'City'
-        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}. ${split}`
+        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}${reply}`
         : fallenName
-          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}. ${split}`
-          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}. ${split}`;
+          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}${reply}`
+          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}${reply}`;
       const assaultLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
       out.push(line(assaultLoss ? 'losses' : 'combat', text, {
         at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner], weight: 2,

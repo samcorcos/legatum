@@ -15,7 +15,7 @@ import { projectedPopulationForRaze, razeReward } from '../razeLosses';
 import { RazeConfirm, RazeForecast } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
-import { BUILDING_STATS, buildingUse, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
+import { BUILDING_STATS, buildingUse, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isDeedBuild, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { goldLedger } from '../market';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -199,9 +199,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const bounty = captureBounty(view, city), bountyPays = bountyUnit(view, city);
   const col = playerInk(city.owner);
   const d = city.detail;
-  const ledger = useMemo(() => (d ? goldLedger(view, orders, errors) : { total: 0, sales: 0 }), [d, view, orders, errors]);
-  // This turn's sale may not repeat, so a forecast for later leaves it out and says so.
-  const beforeSales = ledger.sales > 0 ? ' before market sales' : '';
+  const ledger = useMemo(() => (d ? goldLedger(view, orders, errors) : { total: 0, sales: 0, purchases: 0 }), [d, view, orders, errors]);
+  // This turn's trades may not repeat, so a forecast for later leaves them out and says so.
+  const beforeTrades = ledger.sales > 0 || ledger.purchases > 0 ? ' before market trades' : '';
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
   // A refused build shows under Now producing, where the pick was made; other refusals stay at the foot.
   const productionErrs = errorsWhere(orders, errors, (o: Order) => isProductionOrder(o, city.id));
@@ -231,20 +231,23 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // Queueing grows the queue list above the build cards. Whatever the pointer was on keeps its place: the panel
   // scrolls by exactly how far that card moved (or, if the card left the list, the card after it), so a second
   // click in a row lands where the first one did.
-  const anchor = useRef<{ el: HTMLElement; next: HTMLElement | null; top: number; nextTop: number; at: number } | null>(null);
+  const anchor = useRef<{ el: HTMLElement; next: HTMLElement | null; top: number; nextTop: number } | null>(null);
   const keepInPlace = (from: Element | null | undefined) => {
     const el = from?.closest<HTMLElement>('.production-choice, .wtb-row');
     if (!el || !panel.current) { anchor.current = null; return; }
     const cards = [...panel.current.querySelectorAll<HTMLElement>('.production-choice, .wtb-row')];
     const next = cards[cards.indexOf(el) + 1] ?? null;
-    anchor.current = { el, next, top: el.getBoundingClientRect().top, nextTop: next?.getBoundingClientRect().top ?? 0, at: Date.now() };
+    const held = anchor.current = { el, next, top: el.getBoundingClientRect().top, nextTop: next?.getBoundingClientRect().top ?? 0 };
+    // A click that changes nothing must not move a later render. The timer can't run before this click's own work is
+    // drawn, however long that takes on a slow computer (#5119).
+    setTimeout(() => { if (anchor.current === held) anchor.current = null; }, 250);
   };
   useLayoutEffect(() => {
     const a = anchor.current;
     if (!a) return;
     anchor.current = null;
     const scroller = panel.current;
-    if (!scroller || Date.now() - a.at > 250) return;
+    if (!scroller) return;
     const moved = a.el.isConnected ? a.el.getBoundingClientRect().top - a.top : a.next?.isConnected ? a.next.getBoundingClientRect().top - a.nextTop : 0;
     if (Math.abs(moved) >= 1) scroller.scrollTop += moved;
   });
@@ -583,7 +586,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     ? Math.max(0, next.production_stored - next.production_banked) : 0;
   const pendingCarry = buildChanged ? carryTo(option) : 0;
   const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.short);
-  const standingQueue = [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])];
+  // What the turn began with, also where a stopped mission has taken a build out.
+  const standingQueue = [...(standing.detail?.producing ? [standing.detail.producing] : []), ...(standing.detail?.production_queue ?? [])];
   const queueSig = queue.map(itemKey).join('|');
   const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, playerQueue(standing, queue, items), standingQueue), 'queue'); };
   const refuseQueueEdit = (text: string) => { feel.invalid(); setQueueNotice({ city: city.id, queueSig, text }); };
@@ -799,7 +803,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // G53: every build card shows its ongoing cost. Gold/turn after sits in the tooltip, not the
     // card, to keep the card's fixed set of rows from growing per item (legatum-ui: must fit at
     // 1000x600).
-    const upkeepLine = !noGold && o.upkeep ? `${upkeepText(o.upkeep)}. Gold/turn${beforeSales} ${signed(view.economy.gold_per_turn.total)} → ${signed(o.upkeep.gold_per_turn_after)} after building.` : null;
+    const upkeepLine = !noGold && o.upkeep ? `${upkeepText(o.upkeep)}. Gold/turn${beforeTrades} ${signed(view.economy.gold_per_turn.total)} → ${signed(o.upkeep.gold_per_turn_after)} after building.` : null;
     // A tile-chosen build (Yam Relay Station, world wonders) opens the map placement picker; terrain improvements auto-pick.
     const unplaced = !!site && !siteChosen(o);
     const placingHere = !!site && placing(site.building);
@@ -899,7 +903,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`${repair ? 'Repair' : 'Build'} ${name}`} aria-pressed={active}
         aria-disabled={resourceBlocked || undefined}
         aria-description={resourceBlocked ? `${o.resource_blocker}${blockerChipTarget ? ` Open ${blockerChipTarget} stockpile.` : ''}` : undefined}
-        disabled={view.finished || spent} onClick={(event) => { if (asked) { answerForge(city, true); return; } if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (blockerChipTarget) openResourceChip(blockerChipTarget); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
+        disabled={view.finished || spent} onClick={(event) => { if (asked) { answerForge(standing, true); return; } if (unplaced) { openPlace(event.shiftKey ? 'queue' : 'build'); return; } if (resourceBlocked) { if (headOnly) { if (blockerChipTarget) openResourceChip(blockerChipTarget); return; } if (!duplicate && queue.length < 50) append(o.item, event.currentTarget); return; } if (event.shiftKey) { shiftQueue(o.item, event.currentTarget, duplicate); } else if (!buildNow(o.item, event.currentTarget)) advanceAfterBuild(); }}>
         <span className="prod-icons"><ItemArt item={o.item} faction={owner?.faction} size={ROW_ART} />{imp && preview?.resource && <Icon name={`resource-${preview.resource.toLowerCase()}`} size={18} label={RESOURCE_INFO[preview.resource].name} />}</span>
         <span className="prod-text">
         <span className="prod-head"><span className="prod-name">{imp ? <><span className="prod-what">{repair ? `Repair ${improvementName(imp.improvement, preview?.resource)}` : improvementName(imp.improvement, preview?.resource)}</span><span className="prod-where">{improvementWhere(imp, city.pos)}{terrainCount > 1 ? ` · ${terrainCount} to improve` : ''}</span></> : site ? <><span className="prod-what">{baseItemName(site, owner?.faction)}</span>{unplaced && !isGreatWork(site.building) && <span className="prod-where place-where">{placingHere ? 'Click a highlighted tile on the map' : 'Choose its tile on the map'}</span>}{!unplaced && <><span className="prod-where">{sitePlace(site.tile)}</span>{o.wonder && <span className="prod-where site-cost"><Amounts text={givesUpText(wonderLost)} /></span>}</>}</> : name} {positions.length > 1
@@ -908,7 +912,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {' '}{costLine}</span>
         {(materialCost || (o.item.kind === 'Unit' && classWord(o.item.unit))) && <span className="prod-unit-facts">{o.item.kind === 'Unit' && <ClassLabel kind={o.item.unit} />}{materialCost}</span>}
         {rowLine && <span className="prod-effect"><Amounts text={rowLine} /></span>}
-        {o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeSales}`} /></span>}</span>}
+        {o.item.kind === 'Unit' && ((!noGold && o.upkeep) || (o.consumes_population && o.item.unit !== 'Settler')) && <span className={`prod-upkeep ${!noGold && o.upkeep ? o.upkeep.free ? 'free' : 'paid' : 'none'}`}>{!noGold && o.upkeep && <Amounts text={upkeepText(o.upkeep)} />}{o.consumes_population && o.item.unit !== 'Settler' && <span className="prod-upkeep-after" data-testid="conscription-pop-cost">{noGold || !o.upkeep ? '−1 pop' : ' · −1 pop'}</span>}{!noGold && o.upkeep && o.upkeep.gold_per_turn_after < 0 && <span className="prod-upkeep-after" title="Your total Gold/turn once this unit exists"> → <Amounts text={`${signed(o.upkeep.gold_per_turn_after)} Gold/turn${beforeTrades}`} /></span>}</span>}
         {repair && <span className="prod-upkeep none">Repair · half cost</span>}
         </span>
         <span className={`prod-go${!touch && flash?.key === key && flash.city === city.id && !flash.label.startsWith('Queued') ? ' refused' : ''}`} title={chosen ? 'Chosen: it starts when the turn ends' : undefined}>{!touch && flash?.key === key && flash.city === city.id ? <>{flash.label.startsWith('Queued') && <><Icon name="ui-check" size={11} className="ui-mark" /> </>}{flash.label}</> : placingHere ? 'Cancel' : resourceBlocked ? headOnly ? 'Blocked' : 'Queue →' : chosen && !terrainAuto ? active ? 'Chosen' : 'Queued' : tombStopped ? 'Queue' : repair ? 'Repair →' : asked ? <>Build{askLeads && !touch && <Kbd>Return</Kbd>}</> : 'Build →'}</span>
@@ -933,7 +937,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const before = o.gain ? (d.idle_yields ?? d.yields).sources.filter((s) => !s.conversion && !/^(Sent|Received) by road$/.test(s.label)) : d.yields.sources;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = asked || touch || hasBuy || !!queueAll;
-    const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
+    const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-landmark={isDeedBuild(o.item) || undefined} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(o.item, faction) || undefined}
         content={<>{details}{o.item.kind === 'Building' && built && YIELD_KEYS.some((k) => built.total[k] !== now[k]) && <YieldsAfter now={now} before={before} after={built} leftOver={built.total.food - 2 * city.population} basis={o.gain ? `, with nothing being built${converted ? ', before Science is converted' : ''}` : ''} />}<HistoryLink article={historyOf(o.item, faction)} /></>}>{card}</Tip>
@@ -954,7 +958,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           </button>
         </Tip>
         </> : null}
-        {asked && <button type="button" className="btn cp-ask-no" onClick={() => answerForge(city, false)}>No {name} here</button>}
+        {asked && <button type="button" className="btn cp-ask-no" onClick={() => answerForge(standing, false)}>No {name} here</button>}
       </div>}
       {resourceBlocked && <div className="production-blocker prod-blocked"><Icon name="ui-alert" size={11} className="ui-mark" /><Amounts text={o.resource_blocker!} /></div>}
       {d?.walls_blocked && isWallsWork(o.item) &&
@@ -1530,7 +1534,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {permanentLine(listUnavailable.filter((u) => u.item.kind === 'Building'), listOptions.filter((o) => o.item.kind === 'Building')) && <p className="prod-faction-rule" role="note">{permanentLine(listUnavailable.filter((u) => u.item.kind === 'Building'), listOptions.filter((o) => o.item.kind === 'Building'))}</p>}
       {improvements}
 
-      {owner?.faction === 'Mongols' && <section aria-label="Yam Relay Station"><div className="cp-sub">Yam Relay Station · one per empire</div>{yamCard && <div className="prod-list">{renderOption(yamCard)}</div>}{!yamCard && <p className="hint">{yamRelayHint(view, city)}</p>}</section>}
+      {owner?.faction === 'Mongols' && <section aria-label="Yam Relay Station"><div className="cp-sub">Yam Relay Station · one per empire</div>{yamCard && <div className="prod-list">{renderOption(yamCard)}</div>}{!yamCard && <p className="hint">{yamRelayHint(view, city, orders)}</p>}</section>}
       <section className="cp-great-works" aria-label="World wonders">
         <h3 className="cp-great-works-head">World wonders</h3>
         <p className="hint" data-testid="wonders-for-missions">{wonderAskedIn(view, city.id, orders)

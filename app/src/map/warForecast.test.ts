@@ -32,22 +32,21 @@ describe('a forecast for the planned turn', () => {
     expect(client.forecast).toHaveBeenLastCalledWith(0, 1, v.units[1].pos, 'Melee', undefined, [1]);
   });
 
-  it('pools a second Bomber against a locked garrison only', () => {
+  it('asks for the whole fight at a garrisoned city, for one strike too, and nowhere else (#5029)', () => {
     const v = peaceView();
     const target = v.units[1]!.pos;
-    v.units[1]!.occupation_lock = 0;
     v.aircraft = [7, 8].map((id) => ({ id, kind: 'Bomber' as const, owner: 0, city: 1, hp: 100 }));
-    const orders: Order[] = [{ type: 'AirStrike', plane: 7, target }];
     const client = {
       forecast: () => hit(30),
-      assault: vi.fn(() => ({ attacks: 2, city_hp: 0, city_hp_after: 0, walls_hp: 0, walls_hp_after: 0, can_capture: false, capture_chance: 0 })),
+      assault: vi.fn((_me: number, _unit: number, _at: unknown, _mode: string, queue: readonly unknown[]) => ({ attacks: queue.length + 1, city_hp: 0, city_hp_after: 0, walls_hp: 0, walls_hp_after: 0, can_capture: false, capture_chance: 0 })),
     };
-    const strike = () => warForecast(client, v, orders).forecast(8, target, 'Ranged');
-    expect(strike()?.air_assault?.attacks).toBe(2);
-    expect(client.assault).toHaveBeenCalledOnce();
-    v.units[1]!.occupation_lock = null;
-    expect(strike()?.air_assault).toBeUndefined();
-    expect(client.assault).toHaveBeenCalledOnce();
+    const pooled = (orders: Order[] = []) => warForecast(client, v, orders).forecast(8, target, 'Ranged')?.air_assault?.attacks;
+    expect(pooled()).toBeUndefined(); // A unit in the field.
+    v.cities = [{ id: 3, owner: 1, pos: target, hp: 100 }] as never;
+    expect(pooled()).toBe(1);
+    expect(pooled([{ type: 'AirStrike', plane: 7, target }])).toBe(2);
+    v.units = [v.units[0]!];
+    expect(pooled()).toBeUndefined(); // Nobody inside.
   });
 
   it('one Air Defence stops one of your strikes: the lowest aircraft id, whichever was ordered first (#2509)', () => {

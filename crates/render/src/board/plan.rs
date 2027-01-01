@@ -46,7 +46,7 @@ pub struct Lot {
     pub half: [f32; 2],
     /// How far from the middle its maker set it: a fountain or a column stood on the square.
     from: f32,
-    house: bool,
+    pub(super) house: bool,
     #[serde(skip)]
     pub(super) roof: Option<[f32; 3]>,
     #[serde(default)]

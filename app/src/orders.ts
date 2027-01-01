@@ -18,7 +18,7 @@ import type {
   VeteranPerk,
 } from './types';
 import { sentOfferGold } from './deals';
-import { isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
+import { isDeedBuild, isGreatWork, isWaterTerrain, RULES, UNIT_NAME, itemName, sameItem, techName } from './data';
 import { isIndustryMode } from './industry';
 import { purchaseCost } from './market';
 import { hexEq, tileIndex, toOffset } from './hex';
@@ -148,6 +148,54 @@ export const isReplacedOrder = (orders: readonly Order[], index: number): boolea
 /** How many orders a list of the turn shows. */
 export const shownOrders = (orders: readonly Order[]): number => orders.filter((_, i) => !isReplacedOrder(orders, i)).length;
 
+const queueOf = (o: Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }>): ProductionItem[] => (o.type === 'SetProduction' ? [o.item] : o.queue);
+
+type BuildTest = (item: ProductionItem) => boolean;
+export const isWorldWonder: BuildTest = (item) => item.kind === 'Wonder' && isGreatWork(item.building);
+
+/** What a mission build took the place of when it was ordered this turn: `item` is absent when it only joined the
+ * queue. Null when the turn began with the mission build in the queue, or no order has one. */
+function buildReplaced(orders: readonly Order[], city: CityId, standing: readonly ProductionItem[], matches: BuildTest): { item?: ProductionItem } | null {
+  const queues = [standing, ...orders.flatMap((o) => (isProductionOrder(o, city) ? [queueOf(o)] : []))];
+  let at = queues.findLastIndex((q) => q.some(matches));
+  while (at > 0 && queues[at - 1]!.some(matches)) at -= 1;
+  if (at <= 0) return null;
+  const before = queues[at - 1]!, queue = queues[at]!;
+  return { item: before.length === queue.length ? before[queue.findIndex(matches)] : undefined };
+}
+
+/** A queue without the mission build: what it replaced is back in its place, unless the player has queued that again. */
+function withoutBuild(queue: readonly ProductionItem[], replaced: ProductionItem | undefined, matches: BuildTest): ProductionItem[] {
+  const many = replaced?.kind === 'Unit' || (replaced?.kind === 'Building' && replaced.building === 'UpgradeWalls');
+  const back = replaced && (many || !queue.some((x) => sameItem(x, replaced))) ? [replaced] : [];
+  return queue.flatMap((x) => (matches(x) ? back : [x]));
+}
+
+/** A city's production orders without the mission build, every other edit kept. */
+export function withoutBuildOrders(orders: Order[], city: CityId, standing: readonly ProductionItem[], matches: BuildTest): Order[] {
+  const replaced = buildReplaced(orders, city, standing, matches)?.item;
+  let before = standing;
+  return orders.flatMap((o): Order[] => {
+    if (!isProductionOrder(o, city)) return [o];
+    const had = queueOf(o).some(matches), queue = had ? withoutBuild(queueOf(o), replaced, matches) : queueOf(o);
+    if (had && sameQueue(queue, before)) return [];
+    before = queue;
+    return [had ? { type: 'SetProductionQueue', city, queue } : o];
+  });
+}
+
+export const sameQueue = (a: readonly ProductionItem[], b: readonly ProductionItem[]): boolean => a.length === b.length && a.every((x, i) => sameItem(x, b[i]!));
+
+/** The queue of a city that goes on without the mission build its new `queue` has. It stays in the list just before that
+ * queue's order, so that cancelling the mission brings back what the mission build replaced, also after a reload. */
+function underBuild(orders: readonly Order[], city: CityId, queue: readonly ProductionItem[], standing: readonly ProductionItem[], matches: BuildTest): ProductionItem[] | null {
+  if (!queue.some(matches)) return null;
+  const before = productionQueue(orders, city, null, [...standing]);
+  if (!before.some(matches)) return before;
+  const replaced = buildReplaced(orders, city, standing, matches);
+  return replaced && withoutBuild(queue, replaced.item, matches);
+}
+
 export function setProductionQueue(
   orders: Order[],
   city: CityId,
@@ -167,7 +215,9 @@ export function setProductionQueue(
   // Everything after the last replacement survives in rest.
   const position = replaced < 0 ? rest.length : rest.length - (orders.length - replaced - 1);
   const index = buy < 0 ? position : Math.min(position, buy);
-  return [...rest.slice(0, index), { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
+  const under = underBuild(orders, city, queue, standing ?? [], isDeedBuild) ?? underBuild(orders, city, queue, standing ?? [], isWorldWonder);
+  const keep: Order[] = under && !sameQueue(under, productionQueue(rest, city, null, [...standing ?? []])) ? [{ type: 'SetProductionQueue', city, queue: under }] : [];
+  return [...rest.slice(0, index), ...keep, { type: 'SetProductionQueue', city, queue }, ...rest.slice(index)];
 }
 
 /** Whether `after` is the same city's queue as `before` with only builds added at the end. */
@@ -245,8 +295,22 @@ export function effectiveResearchQueue(orders: Order[], research: ResearchView):
   return pendingResearchQueue(orders) ?? (research.queue?.length ? research.queue : research.current ? [research.current] : []);
 }
 
-/** The orders the core accepted: `errors` names the refused ones by their place in the list. */
+// A refused order stays in the list, so the list answers two questions. Ask each in its own way (#4798):
+// - What will happen, so what is spent, promised or planned: `acceptedOrders`.
+// - What holds this place, so what a new order replaces and Cancel takes back: `heldOrder`. It says with the order whether it was refused.
+
+/** What will happen: the orders the core accepted. `errors` names the refused ones by their place in the list. */
 export const acceptedOrders = (orders: readonly Order[], errors: readonly OrderError[] = []): Order[] => orders.filter((_, i) => !errors.some((e) => e.index === i));
+/** Why `order`, one of `orders`, is refused; undefined when it is not. */
+export const refusalOf = (orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, order: Order | undefined): string | undefined =>
+  (order && orders ? errors?.find((e) => orders[e.index] === order)?.message : undefined);
+/** What holds a place: the first queued order that `is` the one meant, accepted or not, with the reason if it is refused. */
+export function heldOrder<T extends Order>(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => o is T): { order: T; refused?: string } | undefined;
+export function heldOrder(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => boolean): { order: Order; refused?: string } | undefined;
+export function heldOrder(orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, is: (o: Order) => boolean): { order: Order; refused?: string } | undefined {
+  const order = orders?.find(is);
+  return order && { order, refused: refusalOf(orders, errors, order) };
+}
 
 /** Recursive AI is chosen again this turn (core `recursive_ai`). */
 export const pendingRecursiveAi = (orders: readonly Order[]): boolean => orders.some((o) => o.type === 'SetResearch' && o.tech === 'RecursiveAi');
@@ -290,7 +354,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 }
 
 /** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
-export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
+export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActions?: ReadonlyMap<UnitId, OrderError>): UnitView[] {
   const fire = cityFireView(view, orders);
   let spend: ReturnType<typeof pendingSpend> | null = null;
   return view.units
@@ -311,6 +375,8 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
           return false;
         }
       }
+      // A standing order can keep running after its replacement fails. Give the player a chance to fix it.
+      if (failedActions?.has(u.id)) return true;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);
@@ -345,7 +411,7 @@ export function nextUnitNeedingOrders(
 }
 
 /** A city's own production order (Build or a queue edit). */
-export const isProductionOrder = (o: Order, city: CityId) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city;
+export const isProductionOrder = (o: Order, city: CityId): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city;
 
 /**
  * Why this turn's production order for `city` was refused, if it was. Orders are checked in list order, so a
@@ -366,6 +432,9 @@ export function shortRefusal(message: string): string | null {
   const m = /cannot (?:start|produce) ([^:]+): ([^:.]+)/.exec(message);
   return m ? `${m[1]} can't start: ${m[2].trim()}` : null;
 }
+
+/** An order's name without its terms and dates: "Offer Trade to Rome". It promises nothing, so a refused order is called by it. */
+export const orderTitle = (o: Order, view: PlayerView, orders: readonly Order[] = []): string => [orderWords(o, view, orders)].flat()[0]!;
 
 /** Errors that belong to orders matching `pred`, with the order they refer to. */
 export function errorsWhere(orders: Order[], errors: OrderError[], pred: (o: Order) => boolean): string[] {
@@ -412,7 +481,10 @@ export function joinWontHappen(o: Order, view: PlayerView): boolean {
 }
 
 /** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). A Join is weighed against `view.diplomacy.queued`, so pass a view with the team's plans in it (`withLocalDiplomacy`). */
-export function describeOrder(o: Order, view: PlayerView, orders: readonly Order[] = []): string {
+export const describeOrder = (o: Order, view: PlayerView, orders: readonly Order[] = []): string => [orderWords(o, view, orders)].flat().join('');
+
+/** An order's name, and apart from it its terms and dates where it has some. Names hold " · " themselves ("Sparta · AI 5"), so the two can't be told apart afterwards. */
+function orderWords(o: Order, view: PlayerView, orders: readonly Order[] = []): string | [name: string, terms: string] {
   // A corrupted or newer server order may reach a row before the next decoded snapshot.
   if (!o || !isKnownOrderKind(o.type)) return `Unknown order (${String(o?.type ?? 'missing kind')})`;
   const faction = (owner: number | undefined) => view.players.find((p) => p.id === owner)?.faction;
@@ -430,8 +502,8 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
   const target = (at: Hex) => {
     const c = view.cities.find((c) => hexEq(c.pos, at));
     if (c) return c.name;
-    const u = view.units.find((u) => hexEq(u.pos, at) && u.owner !== view.me);
-    if (u) return `${ownerName(view, u.owner)} ${itemName({ kind: 'Unit', unit: u.kind }, faction(u.owner))}`;
+    const u = defenderAt(view, at).unit;
+    if (u && u.owner !== view.me) return `${ownerName(view, u.owner)} ${itemName({ kind: 'Unit', unit: u.kind }, faction(u.owner))}`;
     return placeName(view, at) ?? coord(at);
   };
   const price = diplomaticCost(view, o);
@@ -443,37 +515,35 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
   const them = (team: TeamId) => withThe(teamName(view, team));
   const offer = (dir: 'from' | 'to') => (proposal ? `offer ${dir} ${them(dir === 'from' ? proposal.from : proposal.to)}` : 'offer');
   switch (o.type) {
-    case 'BreakTreaty': if (o.agreement === 'OpenBorders') return `Close borders with ${them(o.with)} · ends turn ${view.turn + 1}`;
-      return `Leave the Alliance with ${them(o.with)}${cost} · ends turn ${view.turn + 1}`;
+    case 'BreakTreaty': if (o.agreement === 'OpenBorders') return [`Close borders with ${them(o.with)}`, ` · ends turn ${view.turn + 1}`];
+      return [`Leave the Alliance with ${them(o.with)}`, `${cost} · ends turn ${view.turn + 1}`];
     case 'DeclareWar': {
       const allied = view.diplomacy?.relations.some((r) => r.state === 'Alliance' && [r.a, r.b].includes(view.team) && [r.a, r.b].includes(o.against));
       // A surprise war on a team at plain Peace starts the same turn; only breaking an Alliance waits a turn (core `diplomacy`).
-      return `Declare War on ${allied ? 'your ally ' : ''}${withThe(nameIfMet(view, o.against))}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
+      return [`Declare War on ${allied ? 'your ally ' : ''}${withThe(nameIfMet(view, o.against))}`, allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'];
     }
     case 'ProposeTreaty': {
       const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === o.to && a.order.kind === o.kind);
       const scope = action && peaceScopeForAction(view, action);
-      const label = scope ? [`Offer ${scope.title}.`, scope.reason].filter(Boolean).join(' ')
-        : `Offer ${treatyLabel(o.kind)} to ${them(o.to)}`;
       const terms = sentOfferGold(o);
-      return `${label}${cost ? `${cost} on activation` : ''}${terms ? ` · ${terms}` : ''} · arrives turn ${view.turn + 1}`;
+      return [scope ? `Offer ${scope.title}` : `Offer ${treatyLabel(o.kind)} to ${them(o.to)}`,
+        `${scope ? `.${scope.reason ? ` ${scope.reason}` : ''}` : ''}${cost ? `${cost} on activation` : ''}${terms ? ` · ${terms}` : ''} · arrives turn ${view.turn + 1}`];
     }
-    case 'ProposeSettlement': return `${actTitle(view, o.to, ourAct(view, o), weDemand(view, o))}: ${settledCount(o.cities.length)}${o.concession ? ` · ${paidText(view, o.concession, o.impose)}` : ''} · ${o.impose ? 'from' : 'arrives'} turn ${view.turn + 1}`;
+    case 'ProposeSettlement': return [actTitle(view, o.to, ourAct(view, o), weDemand(view, o)), `: ${settledCount(o.cities.length)}${o.concession ? ` · ${paidText(view, o.concession, o.impose)}` : ''} · ${o.impose ? 'from' : 'arrives'} turn ${view.turn + 1}`];
     case 'RespondToProposal':
       if (call) {
         const lapse = o.accept && joinLapse(view, call);
-        return o.accept ? `Join ${possessiveName(them(call.ally))} war on ${them(call.target)} · ${lapse ? `won’t happen, ${lapse}` : `at War from turn ${view.turn + 1}`}`
-          : `Decline ${possessiveName(them(call.ally))} call to arms against ${them(call.target)} · the Alliance stands`;
+        return o.accept ? [`Join ${possessiveName(them(call.ally))} war on ${them(call.target)}`, ` · ${lapse ? `won’t happen, ${lapse}` : `at War from turn ${view.turn + 1}`}`]
+          : [`Decline ${possessiveName(them(call.ally))} call to arms against ${them(call.target)}`, ' · the Alliance stands'];
       }
       if (proposal && (proposal.kind ?? 'Peace') === 'Peace') {
         const scope = peaceScope(view, proposal);
         const subject = demandName(view, proposal) ?? scope.subject;
-        const label = o.accept ? `Accept ${subject}; when both teams agree, it ${scope.ending}.`
-          : `Decline ${subject}; your wars continue.`;
-        return `${[label, scope.reason].filter(Boolean).join(' ')}${cost} · takes effect turn ${view.turn + 1}`;
+        return [`${o.accept ? 'Accept' : 'Decline'} ${subject}`,
+          `; ${o.accept ? `when both teams agree, it ${scope.ending}` : 'your wars continue'}.${scope.reason ? ` ${scope.reason}` : ''}${cost} · takes effect turn ${view.turn + 1}`];
       }
-      return `${o.accept ? 'Accept' : 'Decline'} ${kind} ${offer('from')}${cost} · takes effect turn ${view.turn + 1}`;
-    case 'WithdrawProposal': return `Withdraw ${(proposal && demandName(view, proposal)) ?? `${kind} ${offer('to')}`} · takes effect turn ${view.turn + 1}`;
+      return [`${o.accept ? 'Accept' : 'Decline'} ${kind} ${offer('from')}`, `${cost} · takes effect turn ${view.turn + 1}`];
+    case 'WithdrawProposal': return [`Withdraw ${(proposal && demandName(view, proposal)) ?? `${kind} ${offer('to')}`}`, ` · takes effect turn ${view.turn + 1}`];
     case 'SetAutomation':
       return `${unit(o.unit)}: ${o.automation ? 'exploring by itself' : 'stop auto-explore'}${o.path?.length ? ` → ${coord(o.path[o.path.length - 1])}` : ''}`;
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
@@ -555,15 +625,16 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     case 'SetScienceConversion': return `Convert Science to ${o.to}`;
     case 'MarketBuy': {
       const gold = purchaseCost(view, o.kind, o.amount);
-      return `Buy ${o.amount} ${o.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`} · arrives next turn`;
+      return [`Buy ${o.amount} ${o.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, ' · arrives next turn'];
     }
     case 'MarketSell': return `Sell ${thousands(o.amount)} ${o.kind} at the world market`;
     case 'SetSellAbove': return o.above === null ? `Stop selling ${o.kind} every turn` : `Sell all ${o.kind} above ${thousands(o.above)} every turn`;
+    case 'SetStandingBuy': return o.rule === null ? `Stop buying ${o.kind} every turn` : `Keep at least ${thousands(o.rule.keep)} ${o.kind}, for up to ${thousands(o.rule.price)} Gold each`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {
       const gold = view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price;
-      return `Buy ${city(o.city)}${gold === undefined ? '' : ` · ${gold} Gold`} · when the turn ends`;
+      return [`Buy ${city(o.city)}`, `${gold === undefined ? '' : ` · ${gold} Gold`} · when the turn ends`];
     }
     case 'Action':
       switch (o.action.action) {

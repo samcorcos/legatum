@@ -18,7 +18,7 @@ The **Requires** column shows the older comparison (`--no-industry`) tree. In de
 | Unit (id) | Class | Era | Cost | Moves | Str | Ranged/Rng | Requires | Upgrades to |
 |---|---|---|---:|---:|---:|---|---|---|
 | Scout | — | — | 60 | 3 | 5 | — | — | — |
-| Settler | — | — | 70 (+50/trained) | 2 | 0 | — | — | — |
+| Settler | — | — | 70 (+50 for each city or living Settler after the first) | 2 | 0 | — | — | — |
 | Spearman | Melee | Ancient | 80 | 2 | 20 | — | — | Phalangite |
 | Phalangite | Melee | Classical | 110 | 2 | 24 | — | Mathematics | Pikeman |
 | Pikeman | Melee | Medieval | 152 | 2 | 29 | — | Feudalism | Musketman |

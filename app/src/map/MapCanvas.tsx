@@ -491,7 +491,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useLayoutEffect(() => { dirty.current = true; }, [quality]);
   const requested3d = useMapDisplay(s => s.enabled) && !filmUp;
   const failed = useMapDisplay(s => s.failed);
-  const starting = useMapDisplay(s => s.starting);
+  // The Empire map is whole without the 3D land, so nothing there is waiting for it.
+  const atEmpire = useEmpire(s => s.empire), starting = useMapDisplay(s => s.starting) && !atEmpire;
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {
@@ -2877,7 +2878,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       {starting && <p className="map-starting" role="status">Starting the 3D map</p>}
       {previewEnabled && <MapStopped room={() => ({ w: wrapRef.current!.clientWidth, panels: panelFaces.current, plates: bannerHits.current.map((b) => b.cover) })} />}
       <MapLensBar view={view} ownSel={ownSel} lens={mapLens} desk={desk} onInspect={() => setHover(null)} />
-      <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
+      <MapCards preview={preview} view={view} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady && !underEmpire}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} pinClick={pinning && hover ? (pinAt(hover.hex) ? 'remove' : 'add') : undefined} canPing={canPing}
         placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}

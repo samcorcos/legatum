@@ -149,6 +149,10 @@ class Work:
         self.turf = {}
         # Living things made from a source model. They are gone once the work is pillaged.
         self.herd = []
+        # The ground that is the work's own, as an outline, and the places round which the earth is trodden if that is not all of it.
+        self.floor, self.trodden = [], []
+        # Laid out at its true size and place. The rest is made smaller and set down by `works.build`.
+        self.laid = False
         # How each part moves, and which part the corners of a face go with, by its number. 0 stands still.
         self.moves, self.part, self.over = [], {}, set()
 
@@ -169,6 +173,7 @@ class Work:
         to = np.array([*to, 0.])
         self.faces = [(on * size + to, *rest) for on, *rest in self.faces]
         self.herd = [(coat, [(p * size + to, *rest) for p, *rest in levels]) for coat, levels in self.herd]
+        self.floor = [np.array(p) * size + to[:2] for p in self.floor]
 
         def resized(move):
             def there(t):
@@ -176,6 +181,42 @@ class Work:
                 return np.c_[m[:, :3], size * m[:, 3] + to - m[:, :3] @ to]
             return there
         self.moves = [resized(m) for m in self.moves]
+
+    @contextmanager
+    def larger(self, at, by=1.5):
+        """What is built in here is so many times as large, about a place on the ground, and moves on the same scale."""
+        faces, herd, moves = len(self.faces), len(self.herd), len(self.moves)
+        yield
+        to = np.array([(1 - by) * at[0], (1 - by) * at[1], 0.])
+        self.faces[faces:] = [(on * by + to, *rest) for on, *rest in self.faces[faces:]]
+        self.herd[herd:] = [(coat, [(p * by + to, *rest) for p, *rest in levels]) for coat, levels in self.herd[herd:]]
+
+        def scaled(move):
+            def there(t):
+                m = move(t)
+                return np.c_[m[:, :3], by * m[:, 3] + to - m[:, :3] @ to]
+            return there
+        self.moves[moves:] = [scaled(m) for m in self.moves[moves:]]
+
+    @contextmanager
+    def placed(self, at, by, turn=0.):
+        """What is built in here round the origin stands at a place, so many times as large and turned, and moves on that scale."""
+        faces, herd, moves = len(self.faces), len(self.herd), len(self.moves)
+        yield
+        c, s = np.cos(turn), np.sin(turn)
+        spin = np.array([[c, s, 0], [-s, c, 0], [0, 0, 1]])
+        to = np.array([*at, 0.])
+        turned = lambda v: np.asarray(v, float) @ spin if np.ndim(v) else v
+        self.faces[faces:] = [(on * by @ spin + to, n @ spin, paint, turned(grain), *rest) for on, n, paint, grain, *rest in self.faces[faces:]]
+        self.herd[herd:] = [(coat, [(p * by @ spin + to, n @ spin, *rest) for p, n, *rest in levels]) for coat, levels in self.herd[herd:]]
+
+        def there(move):
+            def moved(t):
+                m = move(t)
+                turn = spin.T @ m[:, :3] @ spin
+                return np.c_[turn, by * spin.T @ m[:, 3] + to - turn @ to]
+            return moved
+        self.moves[moves:] = [there(m) for m in self.moves[moves:]]
 
     @contextmanager
     def moving(self, move, where=lambda p: True, over=False):
@@ -338,7 +379,7 @@ class Work:
                     for end in (-.02, 2 * l + .02):
                         t = np.arange(7) * 2 * np.pi / 7
                         disc = foot + end * np.array([c, s, 0]) + .44 * thick * np.c_[-s * np.cos(t), c * np.cos(t), np.sin(t)]
-                        self.face(disc, 'plaster', foot + l * np.array([c, s, 0]), (1.4, 1.35, 1.18))
+                        self.face(disc, 'salt', foot + l * np.array([c, s, 0]), (1.35, 1.04, .63))
 
     def stone(self, at, size, paint, turn=0., tint=1., fine=False):
         """A squared block, knocked about at its corners."""

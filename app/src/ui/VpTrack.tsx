@@ -6,6 +6,7 @@ import { coalitionTarget, NEAR_VP, PACT_AGAINST_YOU_RULE, pactAgainstYouLine } f
 import { Tip, tipOpen } from './Tip';
 import { CoalitionStrip, PactBreakdown } from './RivalWin';
 import { pendingDecisions } from '../turnFlow';
+import { showEmpire } from '../map/empireOpen';
 import { isReadOnlyObserver, useGame } from '../store';
 import { effectiveTurnLimit, showsTurnLimit } from '../data';
 import { FIGHT_RULE, FIGHT_TO_WIN } from '../vp';
@@ -18,6 +19,7 @@ import { ChartsDialog } from './ChartsDialog';
 import { LeaderRibbon } from './LeaderRibbon';
 import { useRowsBelow } from './useRowsBelow';
 import { SidebarMissions } from '../missions/SidebarMissions';
+import { missionsLaid } from '../missions/model';
 import { openLedger } from '../missions/state';
 import { useEmpirePanel } from '../map/empirePanelShown';
 
@@ -44,7 +46,7 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
   const openerRef = useRef<HTMLElement | null>(null);
   const [rivalsOpen, setRivalsOpen] = useState(false);
   const [chartsOpen, setChartsOpen] = useState(false);
-  const model = useMemo(() => (view ? buildVpModel(view, { neutral: observer.active }) : null), [view, observer.active]);
+  const model = useMemo(() => (view ? buildVpModel({ ...view, players: missionsLaid(view, orders[seat] ?? []).players }, { neutral: observer.active }) : null), [view, orders, seat, observer.active]);
 
   const restoreOpenerFocus = () => {
     const opener = openerRef.current?.isConnected
@@ -128,7 +130,7 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
     }
     if (readOnly) return;
     setRivalsOpen(false);
-    set({ diplomacyOpen: true, diplomacyTeam: team });
+    if (!showEmpire(team)) set({ diplomacyOpen: true, diplomacyTeam: team });
   };
   // The coalition pact against your own team (rules 97): the leader sees who has joined and how close it is to War.
   const againstYou = !readOnly && view.diplomacy?.pact ? pactAgainstYouLine(view, view.diplomacy.pact) : null;
@@ -197,7 +199,7 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
           />
           {!finished && !readOnly && (
             <footer className="vp-foot rivals-foot">
-              <button type="button" className="link" onClick={() => { setRivalsOpen(false); set({ diplomacyOpen: true }); }}>
+              <button type="button" className="link" onClick={() => { setRivalsOpen(false); if (!showEmpire(null)) set({ diplomacyOpen: true }); }}>
                 Diplomacy{incoming ? ` (${incoming})` : ''}
               </button>
               <AskNudge id="win" when={!victoryClosed && raceModel!.rows.some((r) => r.isMine && r.vp === 0)} />
@@ -221,7 +223,8 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
       )}
       {!rivalsOpen && rival && (
         <div className="hud-card lr-coalition-card">
-          <CoalitionStrip view={view} rival={rival} onDetails={showCoalitionDetails} />
+          {/* Only the sidebar folds orders away beside a city alert. The Empire view's panel shows every one in full. */}
+          <CoalitionStrip view={view} rival={rival} onDetails={inPanel ? undefined : showCoalitionDetails} />
         </div>
       )}
       {!rivalsOpen && showGoal && <SidebarMissions view={view} />}

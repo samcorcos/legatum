@@ -4,6 +4,8 @@ import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
+import { nextStep, pendingDecisions } from '../turnFlow';
+import { siegeFixture } from '../test/siegeFixture';
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { hexEq, neighbors, tileIndex } from '../hex';
@@ -69,6 +71,90 @@ describe('welcome', () => {
     // Later turns still show the Turn report lesson even if welcome was never manually clicked.
     view.turn = 2;
     expect(advisorSuggestion({ ...ctx(), touch: true }, [], [])).toMatchObject({ id: 'report' });
+  });
+});
+
+describe('advice about the turn button (#5116)', () => {
+  const seen = ['welcome', 'report', 'howToWin', 'garrisonLock', 'promotion', 'rivers'];
+  const offer = (v: PlayerView) => {
+    const rival = v.players.find((p) => p.team !== v.team)!;
+    return { id: 50, from: rival.team, to: v.team, proposer: rival.id, created_turn: v.turn, respond_by: v.turn + 2, relation_version: 0 };
+  };
+  const skipped = ['answer:diplomacy:50'];
+  const failed = [{ index: 0, message: 'The move is blocked.' }];
+
+  it.each(['OpenBorders', 'Peace'] as const)('follows the first %s offer through Not now, answering and undoing', async (kind) => {
+    const { view, ctx } = await opening();
+    const first = { ...offer(view), kind };
+    view.diplomacy.proposals = [first];
+    if (kind === 'Peace') {
+      // The call expires first and has a lower ID, but the button opens the offer first.
+      view.diplomacy.calls = [{ id: 49, team: view.team, ally: 2, target: 3, created_turn: view.turn, respond_by: view.turn + 1, alliance_version: 1, war_version: 1 }];
+    } else {
+      view.diplomacy.proposals.push({ ...first, id: 51, from: 2, proposer: 2 });
+    }
+    const check = (orders: Order[], id: number, dismissed: string[], techOpen = false) => {
+      const { next } = nextStep(pendingDecisions(view, orders), null, view);
+      expect(next).toMatchObject({ kind: 'diplomacy', id });
+      const card = advisorSuggestion({ ...ctx(orders), techOpen }, seen, dismissed);
+      if (dismissed.includes(`answer:diplomacy:${id}`)) {
+        expect(card?.id ?? '').not.toMatch(/^answer:/);
+      } else {
+        expect(card).toMatchObject({ id: `answer:diplomacy:${id}`, why: next!.label });
+      }
+    };
+    check([], 50, []);
+    check([], 50, skipped);
+    check([], 50, skipped, true);
+    check([{ type: 'RespondToProposal', proposal: 50, accept: false }], kind === 'Peace' ? 49 : 51, skipped);
+    check([], 50, skipped);
+    if (kind === 'Peace') {
+      view.diplomacy.proposals = [];
+      check([], 49, skipped);
+    }
+  });
+
+  it.each(['freeTechs', 'siege'])('does not send the player to a skipped offer for %s', async (kind) => {
+    const { ctx } = await opening();
+    const view = kind === 'siege' ? viewFromFixture(siegeFixture().fixture, 0) : ctx().view;
+    view.diplomacy.proposals = [offer(view)];
+    if (kind === 'freeTechs') view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    const decisions = pendingDecisions(view, []);
+    expect(decisions[1]?.kind).toBe(kind);
+    expect(nextStep(decisions, null, view).next).toMatchObject({ kind: 'diplomacy', id: 50 });
+    expect(advisorSuggestion({ ...ctx(), view, plan: [] }, seen, skipped)?.id ?? '').not.toMatch(/^answer:/);
+  });
+
+  it.each(['freeTechs', 'promotion'])('does not point at Fix order for %s', async (kind) => {
+    const { view, ctx, plan, city, unit } = await opening();
+    view.turn = 5;
+    if (kind === 'freeTechs') view.actions = { ...view.actions, free_techs: { pending: 1, from: null, choices: [] } };
+    else view.units.push({ ...unit, id: 900, pos: city.pos, occupation_lock: 1, promotion_choices: ['Bulwark', 'Shock'] });
+    const orders = [plan[1]];
+    const decisions = pendingDecisions(view, orders, failed);
+    expect(decisions[0]?.kind).toBe(kind);
+    expect(nextStep(decisions, null, view).next).toMatchObject({ kind: 'unit', id: unit.id, issue: failed[0].message });
+    const trained = [...seen, ...DISCOVERY_IDS];
+    if (kind === 'promotion') expect(advisorSuggestion(ctx([], null, []), trained, [])?.id).toBe('promotion:900');
+    const card = advisorSuggestion({ ...ctx(orders, null, []), errors: failed, turnLabel: 'Fix order' }, trained, []);
+    expect(card?.id ?? '').not.toMatch(/^(answer:|promotion:900$)/);
+  });
+
+  it('teaches the selected aircraft even when the button opens the other one', async () => {
+    const { view, city, ctx } = await opening();
+    view.turn = 5;
+    view.units = [];
+    view.aircraft = [500, 501].map((id) => ({ id, owner: view.me, kind: 'Biplane', city: city.id, hp: 100 }));
+    const decisions = pendingDecisions(view, []);
+    expect(nextStep(decisions, null, view).next).toMatchObject({ kind: 'air', id: 500 });
+    expect(advisorSuggestion(ctx(), seen, [])?.id).toBe('answer:air:500');
+    for (const [id, other] of [[500, 501], [501, 500]]) {
+      const selection = { kind: 'air' as const, id };
+      expect(nextStep(decisions, selection, view).next).toMatchObject({ kind: 'air', id: other });
+      expect.soft(advisorSuggestion(ctx([], selection), seen, [])?.id).toBe('airOperations');
+      expect.soft(advisorSuggestion(ctx([], selection), [...seen, 'airOperations'], [])?.id).toBe(`answer:air:${other}`);
+    }
+    expect(advisorSuggestion(ctx(), seen, ['answer:air:500'])?.id ?? '').not.toMatch(/^answer:/);
   });
 });
 
@@ -232,6 +318,74 @@ describe('one decision at a time', () => {
     });
   });
 
+  describe('new era research advice', () => {
+    const engineering: Order = { type: 'SetResearch', tech: 'Engineering' };
+    const clear: Order = { type: 'SetResearchQueue', techs: [] };
+    const replace: Order = { type: 'SetResearch', tech: 'CodeOfLaws' };
+    const review = 'Click Research to review Engineering.';
+    const choose = 'Click Research, then choose Engineering.';
+
+    async function lesson() {
+      const { view, city, ctx } = await opening();
+      view.turn = 48;
+      view.research.era = 1;
+      view.research.era_name = 'Classical';
+      const card = (options: Partial<AdvisorContext> = {}) => advisorSuggestion({
+        ...ctx([], null, [engineering]), eraUp: { era: 2, hash: 'entry' }, ...options,
+      }, ['welcome', 'report', 'howToWin'], []);
+      return { view, city, card };
+    }
+
+    it.each<Pick<PlayerView['research'], 'current' | 'queue'>>([
+      { current: 'Engineering', queue: undefined },
+      { current: 'Engineering', queue: ['Engineering', 'CodeOfLaws'] },
+      { current: 'CodeOfLaws', queue: ['CodeOfLaws', 'Engineering'] },
+    ])('reviews the planned unlock with %o', async ({ current, queue }) => {
+      const { view, card } = await lesson();
+      view.research.current = current;
+      view.research.queue = queue;
+      expect(card()).toMatchObject({
+        id: `era:${view.me}:2:entry`, why: 'Research Engineering for Roadworks and Peltast.', acknowledge: true,
+        steps: [{ instruction: review, target: { kind: 'control', name: 'research' } }],
+      });
+    });
+
+    it('reviews a technology added this turn only if the order was accepted', async () => {
+      const { card } = await lesson();
+      expect(card({ orders: [engineering], errors: [{ index: 0, message: 'Refused' }] })?.steps[0].instruction).toBe(choose);
+      expect.soft(card({ orders: [engineering] })?.steps[0].instruction).toBe(review);
+      expect(card({ orders: [{ type: 'SetResearchQueue', techs: ['CodeOfLaws', 'Engineering'] }], touch: true })?.steps[0].instruction)
+        .toBe('Tap Research to review Engineering.');
+    });
+
+    it('still suggests the technology after removing it or choosing something else', async () => {
+      const { view, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      expect(card({ orders: [clear] })?.steps[0].instruction).toBe(choose);
+      expect(card({ orders: [replace] })?.steps[0].instruction).toBe(choose);
+    });
+
+    it('uses the edited queue for both lines when the plan names no technology', async () => {
+      const { view, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      expect.soft(card({ plan: [], orders: [replace] })).toMatchObject({
+        why: 'Your next technology is Code of Laws.', steps: [{ instruction: 'Click Research to review Code of Laws.' }],
+      });
+      expect(card({ plan: [], orders: [clear] })).toMatchObject({
+        why: 'Choose a Classical era technology.', steps: [{ instruction: 'Click Research to choose a technology.' }],
+      });
+    });
+
+    it('keeps the city step when the planned research is queued', async () => {
+      const { view, city, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      view.research.known.push('IronWorking');
+      const build: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Forge' } };
+      expect(card({ plan: [build, engineering] })?.steps[0])
+        .toEqual({ instruction: `Click ${city.name} to build Forge.`, target: { kind: 'tile', hex: city.pos } });
+    });
+  });
+
   it('waits for Research to close and urgent choices to be answered', async () => {
     const { view, city, unit, ctx } = await opening();
     view.turn = 8;
@@ -340,6 +494,9 @@ describe('one decision at a time', () => {
     mine.faction = 'Inca';
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: { ...tired, total: 52 }, theirs: tired }] };
     expect(advisorSuggestion(ctx(), afterLock, [])?.why).toContain('makes your army eat 26% more Food');
+    // It points at the enemy whose War tires you most.
+    view.diplomacy.limited.wars!.unshift({ enemy: 77, mine: { ...tired, total: 4 }, theirs: tired });
+    expect(advisorSuggestion(ctx(), afterLock, [])?.steps[0]!.target).toMatchObject({ name: 'diplomacy', value: String(rival.team) });
     mine.faction = was;
     expect(advisorSuggestion(ctx(), [...afterLock, 'warWeariness'], [])?.id).not.toBe('warWeariness');
     delete view.diplomacy.limited;
@@ -807,6 +964,18 @@ describe('one decision at a time', () => {
     expect(advisorSuggestion(ctx(), ['welcome'], [`city:${city.id}`])?.id).not.toBe(`city:${city.id}`);
   });
 
+  it.each(['first', 'last'])('keeps the failed move on a saved route when the error comes %s (#5122)', async (position) => {
+    const { view, unit, plan, ctx } = await opening();
+    unit.goto = neighbors(unit.pos)[0];
+    unit.needs_orders = false;
+    const others = view.units.filter((u) => u.owner === view.me && u.id !== unit.id);
+    const orders: Order[] = [plan[1], ...others.map((u): Order => ({ type: 'SkipUnit', unit: u.id })), plan[0], plan[2]];
+    if (position === 'last') orders.reverse();
+    const errors = [{ index: orders.indexOf(plan[1]), message: 'Destination is impassable.' }];
+    const suggestion = advisorSuggestion({ ...ctx(orders), errors }, ['welcome', ...DISCOVERY_IDS], []);
+    expect(suggestion?.id).toBe(`unit:${unit.id}`);
+  });
+
   it('points to End turn only when every pending decision is made', async () => {
     const { view, plan, ctx } = await opening();
     const orders: Order[] = [plan[0], plan[2], ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id }))];
@@ -873,6 +1042,38 @@ describe('one decision at a time', () => {
     expect(lastStep(move, false)?.instruction).toBe('Right-click Karakorum. On a trackpad, click with two fingers.');
     expect(lastStep(shot, true)?.instruction).toBe('Tap Karakorum.');
     expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
+  });
+
+  it('points to the escort when a civilian shares the target tile (#5105)', async () => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const owner = view.players.find((p) => p.team !== view.team)!.id;
+    const to = neighbors(unit.pos)[0];
+    const settler = { ...unit, id: 9001, owner, pos: to, kind: 'Settler' as const, military: false };
+    const archer = { ...unit, id: 9002, owner, pos: to, kind: 'Archer' as const, military: true };
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
+    const last = (order: Order, touch = false) => {
+      const selected = ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [order]);
+      return advisorSuggestion({ ...selected, touch }, ['welcome', 'autoExplore'], [])?.steps.at(-1);
+    };
+    view.units = [unit, settler];
+    expect(last(move)?.instruction).toContain('Right-click the Settler.');
+    view.units = [unit, archer];
+    expect(last(move)?.instruction).toContain('Right-click the Archer.');
+    for (const pair of [[settler, archer], [archer, settler]]) {
+      view.units = [unit, ...pair];
+      expect(last(move)).toMatchObject({ instruction: expect.stringContaining('Right-click the Archer.'), target: { kind: 'tile', hex: to } });
+      expect(last(shot)?.instruction).toBe('Click the Archer.');
+      expect(last(move, true)?.instruction).toBe('Tap the Archer, then tap it again.');
+      view.units = [{ ...unit, max_moves: 0 }, ...pair];
+      expect(advisorWhy(move, view, undefined, unit)).toContain("can't reach the enemy Archer");
+    }
+    view.units = [unit, settler, archer];
+    const target = { ...city, id: 9003, owner, pos: to, name: 'Nara' };
+    view.cities.push(target);
+    expect(last(move)?.instruction).toContain('Right-click Nara.');
+    target.hp = 0;
+    expect(last(move)?.instruction).toContain('Right-click Nara.');
   });
 
   it('keeps the ring on the planned tile when a soldier leaves its city (#4983)', async () => {
@@ -979,11 +1180,58 @@ describe('one decision at a time', () => {
     expect(why([other], 0)).toBe('The target survives this attack.');
     friend.pos = neighbors(to).find((p) => !hexEq(p, unit.pos))!;
     target.hp = 50;
-    expect(why([other], 0)).toBe('Piraeus keeps some health after this attack.');
+    expect(why([other], 0)).toBe('Piraeus keeps some health after this attack alone. Check the combined forecast for the full result.');
     expect(why([other])).toBe('This attacks Piraeus.');
     target.hp = 0;
     view.units.pop();
     expect(why([other], 100)).toBe('Walking in captures Piraeus.');
+  });
+
+  it.each([false, true])('qualifies a single hit only when another attack reaches the city this turn (garrison %s, #5143)', async (garrison) => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const to = neighbors(unit.pos).find((p) => !view.cities.some((c) => hexEq(c.pos, p)))!;
+    const target = { ...city, pos: to, owner: rival.id, id: 9000, name: 'Piraeus', hp: 50 };
+    const friend = { ...unit, id: 9001, military: true, pos: neighbors(to).find((p) => !hexEq(p, unit.pos))! };
+    view.cities.push(target);
+    view.units = [unit, friend];
+    if (garrison) view.units.push({ ...friend, id: 9002, pos: to, owner: rival.id });
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const other: Order = { ...move, unit: friend.id };
+    const shot: Order = { type: 'RangedAttack', unit: friend.id, target: to };
+    const why = (orders: Order[], order: Order = move, win = 0) => advisorWhy(order, view, undefined, unit, stub(win), orders);
+    const alone = 'Piraeus keeps some health after this attack.';
+    const combined = 'Piraeus keeps some health after this attack alone. Check the combined forecast for the full result.';
+    const declare: DiplomaticAction = { order: { type: 'DeclareWar', against: rival.team }, effective_turn: view.turn, cost: 0, blocked_reason: null };
+    view.diplomacy = { ...view.diplomacy!, actions: [declare] };
+    expect(why([declare.order, other])).toBe(combined);
+    view.diplomacy.legacy = true;
+    expect(why([other])).toBe(combined);
+    expect(why([shot])).toBe(combined);
+    expect(why([{ type: 'AirStrike', plane: 9003, target: to }])).toBe(combined);
+    expect(why([other], { ...shot, unit: unit.id })).toBe(combined);
+    expect(why([other], move, 100)).toBe('This attack drops Piraeus to 0 health.');
+    expect(why([])).toBe(alone);
+    expect(why([move])).toBe(alone);
+    expect(why([{ ...shot, unit: unit.id }])).toBe(alone);
+    expect(why([{ ...other, to: unit.pos }])).toBe(alone);
+    const refused = (order: Order) => advisorSuggestion({
+      ...ctx([plan[0], order, plan[2]], { kind: 'unit', id: unit.id }, [move]),
+      errors: [{ index: 1, message: 'Refused' }], forecast: stub(0),
+    }, ['welcome', ...DISCOVERY_IDS], [])?.why;
+    expect(refused(other)).toBe(alone);
+    friend.goto = to;
+    expect(why([])).toBe(combined);
+    expect(why([{ type: 'SleepUnit', unit: friend.id }])).toBe(alone);
+    expect(refused(shot)).toBe(alone);
+    expect(refused(other)).toBe(combined);
+    friend.pos = { q: to.q + 6, r: to.r };
+    expect(why([])).toBe(alone);
+    friend.pos = neighbors(to).find((p) => !hexEq(p, unit.pos))!;
+    target.hp = 0;
+    expect(why([])).toBe(garrison
+      ? 'The target survives this attack alone. Check the combined forecast with your other queued attack.'
+      : 'Walking in captures Piraeus.');
   });
 
   it('says the exact outcome of an attack, never a chance', async () => {

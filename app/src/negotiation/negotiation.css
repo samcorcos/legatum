@@ -157,6 +157,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 
 /* The peace table, from top to bottom: one list of cities with a switch each, what is paid for them, and the coalition risk.
    Only the cities scroll. */
+.pt-deal { flex: none; padding: 12px 22px; text-align: center; text-wrap: balance; font: 700 20px/1.25 var(--display); font-variant-numeric: lining-nums; }
 .pt-terms { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; border-block: 1px solid var(--rule); background: var(--tip-bg); }
 .pt-terms > * { flex: none; }
 .pt-terms h2 { display: flex; align-items: baseline; gap: 10px; padding: 11px 16px 8px; font-size: 22px; }
@@ -170,7 +171,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .pt-cities > :nth-child(even) { border-left: 1px solid var(--rule); }
 .pt-cities::-webkit-scrollbar { width: 11px; } .pt-cities::-webkit-scrollbar-thumb { background: var(--ink-2); border: 2px solid var(--panel); } .pt-cities::-webkit-scrollbar-track { background: var(--panel); }
 .nt .pt-city { min-height: 54px; } .pt-city .nt-pic { width: 84px; }
-.nt .pt-city.kept { background: color-mix(in srgb, #b87f67 26%, transparent); }
+.nt .pt-city.kept { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pt-place { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: inherit; }
 .nt .pt-city small { font-size: 11.5px; line-height: 1.1; }
 .pt-home { font-weight: 600; color: var(--ink-2); }
@@ -291,6 +292,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .nt-reply .kbd { margin-left: 5px; }
   .nt-window, .nt-starts-on { font-size: 12px; }
   .pt-terms h2 { padding: 4px 10px 3px; font-size: 18px; } .pt-terms h2 small { font-size: 12px; }
+  .pt-deal { padding: 6px 14px; font-size: 17px; }
   .pt-mission { padding: 3px 10px 4px; font-size: 12.5px; }
   .nt .pt-city { min-height: 36px; } .pt-city .nt-pic { width: 54px; } .nt .more .pt-city { min-height: 33px; }
   .nt .pt-seg button { min-height: 24px; padding: 2px 6px; font-size: 11px; }

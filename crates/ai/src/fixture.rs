@@ -325,6 +325,7 @@ impl ViewBuilder {
                 faction_goal: None,
                 missions: Vec::new(),
                 actions: Default::default(),
+                deed_preview: None,
                 courier_halls: Vec::new(),
                 imperial_diwans: Vec::new(),
                 colonias: Vec::new(),
@@ -1219,7 +1220,10 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                 assert_eq!(view.research.known.len(), legatum_core::TechId::ALL.len());
             }
             Order::PursueMission { city: None, .. } => {}
-            Order::MarketBuy { .. } | Order::MarketSell { .. } | Order::SetSellAbove { .. } => {}
+            Order::MarketBuy { .. }
+            | Order::MarketSell { .. }
+            | Order::SetSellAbove { .. }
+            | Order::SetStandingBuy { .. } => {}
             Order::SetResearchGoal { .. } => panic!("the AI never sets a research goal"),
             Order::PursueMission {
                 city: Some(city), ..

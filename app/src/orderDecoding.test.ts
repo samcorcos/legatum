@@ -28,3 +28,8 @@ it('keeps aircraft repairs and province orders together on reconnect', () => {
   ];
   expect(decodeOrders(orders)).toEqual(orders);
 });
+
+it('reads an order that clears a market rule, which the engine sends without the rule', () => {
+  expect(decodeOrders([{ type: 'SetStandingBuy', kind: 'Coal' }, { type: 'SetSellAbove', kind: 'Iron' }, { type: 'SetSellAbove', kind: 'Coal', above: 0 }]))
+    .toEqual([{ type: 'SetStandingBuy', kind: 'Coal', rule: null }, { type: 'SetSellAbove', kind: 'Iron', above: null }, { type: 'SetSellAbove', kind: 'Coal', above: 0 }]);
+});

@@ -1,0 +1,108 @@
+/* The Trade and Diplomacy sections of the Empire view's side panel (EmpireTrade.tsx, EmpireDiplomacy.tsx): 320 px inside. */
+.ed { font-variant-numeric: lining-nums; }
+.ed > section, .ed > .market-form, .ed > .ed-goods { margin-top: 12px; }
+.ed > details { margin-top: 6px; }
+.ed > details + details { margin-top: 0; }
+/* While the turn button or the selected unit's card has the filled button, nothing in these sections does. */
+.game:is(:has(.unit-panel .act.primary:not(:disabled)), :has(.turn-action-dock .cta:is(.todo, .ready):not(.stepped, .cta-call, :disabled))) .ed .btn.primary { color: var(--btn-ink); background: var(--btn-bg); border-color: var(--btn-border); box-shadow: none; clip-path: none; filter: none; }
+.ed > :first-child { margin-top: 0; }
+.ed h4, .diplomacy-panel.ed h4 { margin: 0 0 6px; font: 700 14px/1.25 var(--display); }
+.ed .good { color: var(--good); }
+.ed .bad { color: var(--bad); }
+.ed .strong { color: var(--ink); font-weight: 600; }
+.ed button.link { min-height: 24px; white-space: nowrap; }
+.ed-gold { margin: 0 0 4px !important; }
+.ed-goods { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
+.ed-goods :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
+.ed-goods thead th { padding-bottom: 2px; font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; }
+.ed-goods :is(thead th:first-child, tbody th) { padding-left: 0; text-align: left; color: var(--ink); font-weight: 500; }
+.ed-goods tbody { border-top: 1px solid var(--rule); }
+.ed-goods tbody[data-good]:not(.plain) { cursor: pointer; }
+.ed-goods tbody[data-good]:not(.plain):hover { background: var(--panel-2); }
+.ed-goods tbody tr:not(.ed-notes) > * { height: 24px; }
+.ed-goods tbody th > * { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: inherit; }
+.ed-goods tbody th > button:focus-visible, .ed-row:focus-visible, .ed-pay button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }
+.ed-closed ul { margin: 2px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--ink-2); }
+.ed-closed li { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.ed.diplomacy-panel details > summary { min-height: 28px; color: var(--ink); font: 600 13px/1.3 var(--sans); cursor: pointer; }
+.ed-goods .ed-notes td { padding: 0 0 4px 22px; text-align: left; white-space: normal; font-size: 12px; line-height: 1.25; color: var(--ink-2); }
+.ed-goods .ed-notes span + span::before { content: ' · '; color: var(--ink-2); }
+.ed-goods .ed-notes .good { color: var(--good); }
+.ed-goods .ed-notes .bad { color: var(--bad); font-weight: 600; }
+.ed-go, .ed-row > i { padding-left: 6px; font: 700 15px/1 var(--display); }
+.ed-best { display: flex; flex-flow: row wrap; align-items: center; gap: 4px 14px; }
+.ed-best > span { flex: 1 1 100%; }
+.ed-best b { font-weight: 700; }
+.ed-best .empire-mark { vertical-align: middle; margin-right: 8px; }
+.ed-best small { display: block; padding-left: 34px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.ed-best small.good { color: var(--good); font-weight: 600; }
+.ed-best .btn { min-height: 34px; }
+.ed-best + h4 { margin-top: 6px !important; }
+.diplomacy-panel.ed .diplo-inbox-section[aria-label='Needs your decision'] .diplomacy-section { color: var(--bad); }
+.ed > section + .ed-gold { margin-top: 10px !important; }
+.ed-hint { margin: 0 !important; font-size: 12px; color: var(--ink-2); }
+.ed :is(.market-form, .market-ordered) + .ed-hint { margin-top: 6px !important; }
+.ed-list { margin: 2px 0 0; padding: 0; list-style: none; }
+.ed-list > li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); }
+.ed-list > li .btn { min-height: 30px; padding: 3px 10px; font-size: 12px; letter-spacing: .02em; text-transform: none; }
+.ed-list > li > span:first-child { flex: 1; min-width: 0; }
+.ed-list small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.ed-list span > .empire-mark ~ small { padding-left: 27px; }
+.ed-list > .ed-offer { display: block; }
+.ed-offer-top { display: flex; align-items: center; gap: 8px; }
+.ed-offer-top > .link { margin-left: auto; }
+.ed-list small.good { color: var(--good); }
+.ed-list small.bad, .ed-list .refused :is(small, b, .ui-mark) { color: var(--bad); }
+.ed-list .empire-mark { vertical-align: middle; margin-right: 6px; }
+.ed-list > li:has(> .ed-row) { padding: 0; }
+.ed-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ed-row:hover { background: var(--panel-2); }
+.ed-row > span:not(.empire-mark) { flex: 1; min-width: 0; }
+.ed-who { display: flex; align-items: center; gap: 8px; }
+.ed-who b { font: 700 15px/1.2 var(--display); }
+.ed-who .empire-relation { font-size: 11px; }
+.ed-vp { margin-left: auto; font-weight: 600; white-space: nowrap; }
+.ed-acts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.ed-acts .btn { min-height: 28px; padding: 3px 14px; }
+.ed-pay { display: flex; gap: 14px; }
+.ed-pay button { padding: 2px 0; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-2); font: 500 12px var(--sans); cursor: pointer; }
+.ed-pay button[aria-pressed='true'] { border-bottom-color: var(--ink); color: var(--ink); font-weight: 600; }
+.ed-title { display: flex; align-items: center; gap: 10px; margin: 2px 0 6px; }
+.ed-title h3 { font-size: 20px; }
+.ed-title > :last-child:not(div, h3) { margin-left: auto; }
+.ed-title small { color: var(--ink-2); font-size: 12px; }
+.ed-lack { margin: 0 0 4px !important; font-weight: 600; }
+.ed-standing { display: flex; align-items: center; gap: 8px; margin: 0 0 6px !important; }
+.ed-free { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 0 !important; }
+.ed-free .link { display: inline-flex; align-items: center; gap: 5px; }
+.ed-more > summary { min-height: 28px !important; font-size: 13px !important; }
+/* The market's form and the Diplomacy window's parts, in a narrow column. */
+.ed :is(.market-form, .market-ordered) { gap: 8px; }
+.ed .market-form .trade-subtab { min-height: 28px; padding: 3px 18px; }
+.ed .market-label { min-width: 0; }
+.ed :is(.market-form, .market-ordered, .market-standing) p { margin: 0; font-size: 12px; line-height: 1.4; }
+.ed .market-ordered > p:first-child { font-size: 14px; }
+.ed .market-actions { gap: 6px 12px; }
+.ed .market-actions .btn { min-height: 34px; }
+.ed .market-standing { padding-top: 10px; margin-top: 12px; font-size: 13px; }
+.ed .answer-row { gap: 14px; padding: 8px; }
+.ed .diplo-inbox-section { gap: 0; }
+.ed .diplo-inbox-section > .answer-row + .answer-row, .ed .diplo-inbox-section + * { margin-top: 8px; }
+.diplomacy-panel.ed .answer-row h4 { font-size: 15px; }
+.ed .sent-top > .pf-roundel, .ed .sent-top > .te { display: none; }
+.ed .leader-agree-list { grid-template-columns: max-content minmax(0, 1fr); gap: 6px 10px; }
+.ed .trade-cell-btn { min-height: 34px; padding: 4px 8px; width: 100%; }
+.ed .leader-actions { flex-flow: row wrap; gap: 6px 8px; }
+.ed .leader-actions > * { order: 1; flex: 1 1 100%; }
+.ed .leader-actions > .btn { order: 0; flex: 1 1 0; justify-content: center; font-size: 13px; }
+.ed .trade-cell.cost.trade-cell-btn { border-color: var(--control-border); }
+.ed .leader-actions .btn { min-height: 34px; }
+.ed .leader-agree { padding-top: 0; border-top: 0; }
+.ed.diplomacy-panel .diplomacy-section { color: var(--ink); font: 700 15px/1.25 var(--display); letter-spacing: 0; text-transform: none; }
+.ed .diplomacy-rules, .ed .diplomacy-rules[open] { padding: 0; border: 0; background: none; }
+.ed .ed-stands p, .ed .ed-do p { margin: 3px 0; font-size: 12px; line-height: 1.4; }
+.ed .relations-table { min-width: 0 !important; }
+.ed .relations-table :is(th, td) { height: 28px; padding: 2px; }
+.ed .relations-table th:first-child { width: 34px; padding-left: 4px; }
+.ed .relations-table tbody th > span:last-child:not(.relations-unknown), .ed .relations-view > h4 { display: none; }
+@media (pointer: coarse) { .ed button, .ed .link { min-height: 44px !important; } }

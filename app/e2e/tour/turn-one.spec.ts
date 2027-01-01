@@ -32,7 +32,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByRole('button', { name: /^How to Play/ }).click();
     await page.getByRole('navigation', { name: 'How to Play chapters' }).getByRole('button', { name: /Your first turns/ }).click();
     await expect(page.locator('.guide-page')).toContainText('Declaring War while at Peace is a surprise war.');
-    await expect(page.locator('.guide-page')).toContainText('an attack ordered with it resolves the same turn');
+    await expect(page.locator('.guide-page')).toContainText('It starts at once. Your units can attack this turn if they can reach the target.');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'first-contact-peace');
   });
@@ -496,7 +496,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const deposit = tip.getByTestId('deposits-Iron').locator('.deposit-row');
     await expect(deposit).toHaveCount(1);
     await expect(deposit.getByRole('button', { name: 'Near Astra, show on map' })).toBeVisible();
-    await expect(deposit).toContainText('60 turns');
+    await expect(deposit).toContainText('100 turns');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '98a-stockpile-chip');
     await page.keyboard.press('Escape');

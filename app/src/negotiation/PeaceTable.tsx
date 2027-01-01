@@ -2,7 +2,7 @@
 // paid for the ones handed back, the coalition risk, and their answer (settlementDraft.ts, peaceParts.tsx).
 // With an offer of theirs open it is your counter-offer; with no free city left to them, it imposes Peace.
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import { concessionText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, offerBacklash, offerClaims, ours, riskOf, wearinessCost } from '../limitedWars';
+import { concessionText, dealText, fallenLines, garrisonsText, IMPOSE_WHEN, imposeText, offerBacklash, offerClaims, ours, riskOf, wearinessCost } from '../limitedWars';
 import { useSettlementDraft } from '../settlementDraft';
 import { goldTerm } from '../deals';
 import { offerForecast, offerHeadline, respondToOffer } from '../diplomacyTerms';
@@ -87,7 +87,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     return d.concession ? `You offer ${concessionText(d.concession)}.` : 'You offer no payment.';
   };
   const says = (): { tone?: 'yes' | 'no'; head: ReactNode; text?: ReactNode } | null => {
-    if (reading) return { head: `This is ${possessiveName(them)} offer`, text: <>{gold.map((t) => `${t.text} `)}Answer by turn {offer.respond_by}.{!fixed && ' Change any term to make a counter-offer.'}</> };
+    if (reading) return { head: `Answer by turn ${offer.respond_by}`, text: fixed ? undefined : 'Change any term to make a counter-offer.' };
     if (d.impose) return { tone: 'yes', head: 'They can’t refuse', text: ['All their cities are occupied.', added || (d.filled && !stopped ? 'Nothing more to add.' : ''), stopped].filter(Boolean).join(' ') };
     if (d.blocked || invalid) return null;
     if (d.answer === 'human') return { head: `Another player leads ${payer}`, text: 'They decide whether to accept.' };
@@ -98,6 +98,8 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
       : changedPay ? offered() : nothing && !pays ? 'You ask for nothing yet.' : d.canFill ? 'They may agree to more.' : undefined };
   };
   const answer = says();
+  // The whole deal in words, above its parts (#5029).
+  const deal = reading ? [...gold.map((t) => t.text), dealText(view, offer)].filter(Boolean).join(' ') : '';
 
   // Two places: the question on the left, sending on the right. One is filled at a time.
   const open = !d.payment.goldLock || !d.payment.resourceLock;
@@ -117,6 +119,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
     them={<><WearinessStat w={front.theirs} /><ArmyStat view={view} team={team} /></>}>
     <div className="nt-deal" data-testid={offer ? 'answer-table' : 'settlement-table'} data-editing={(offer && !reading) || undefined}>
       {imposing && !d.impose && <p className="nt-strip hot long"><Icon name="ui-alert" size={14} /><span><span data-testid="settle-impose">{imposing}</span>{garrisons && <small data-testid="settle-garrisons">{garrisons}</small>}</span></p>}
+      {deal && <p className="pt-deal" data-testid="offer-deal">{deal}</p>}
       <div className="pt-terms">
         <CityList view={view} d={d} cities={listed} name={name} fixed={fixed} quick={pays ? [] : quickTreaties(d)}
           onSwitch={(c: ClaimView, on) => change(on ? [...d.cities, c.city] : d.cities.filter((id) => id !== c.city), undefined, c.city)} onQuick={(t) => change(t.cities)} />

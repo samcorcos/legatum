@@ -141,6 +141,9 @@ it('says how much Iron is left after this turn’s orders', () => {
   expect(answer('iron', c).text[0]).toContain('You have 14 Iron free');
   expect(answer('iron', { ...c, orders }).text[0]).toContain('You have 4 Iron free');
   expect(answer('iron', { ...c, orders, errors: [{ index: 0, message: 'no' } as never] }).text[0]).toContain('You have 14 Iron free');
+  // As in the top bar, what an unanswered offer promises is not free.
+  c.view.diplomacy = { ...c.view.diplomacy, proposals: [{ id: 1, from: c.view.team, to: 1, proposer: c.view.me, members: [c.view.team, 1], needs: [1], kind: 'Trade', respond_by: 9, resources: [{ resource: 'Iron', amount: 3 }] } as never] };
+  expect(answer('iron', c).text[0]).toContain('You have 11 Iron free');
 });
 
 it('never points at a unit whose card has no such button', () => {

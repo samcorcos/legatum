@@ -207,7 +207,10 @@ it('the loser reads the payment asked of them, and can offer less', async () => 
   expect(host.querySelector('#answer-headline')!.textContent).toMatch(/demands? payment$/);
   // Read first: only what they ask for, with nothing to press or choose (#4611).
   expect(host.querySelectorAll('.pt-terms :is(button, input)')).toHaveLength(0);
-  expect($('settle-12')!.textContent).toContain('Comes home');
+  expect($('settle-12')!.textContent).toContain('Returns to you');
+  // The first line says the whole deal (#5029).
+  expect($('offer-deal')!.textContent).toBe('You pay 4 Coal a turn for 30 turns to get City 12 back.');
+  expect($('settle-count')!.textContent).toBe('1 returns to you');
   expect($('pay-gold')).toBeNull();
   expect($('pay-resource')!.textContent).toMatch(/^Coal ?a turn for 30 turns\. You make 8 a turn4$/);
   click('answer-change');
@@ -335,4 +338,13 @@ it('blames the deal for the coalition line only when the deal crosses it', async
   click('settle-10-yes');
   expect($('risk-total')!.textContent).toBe('13 of 12');
   expect(foot()).toContain('This deal takes you over the coalition line.');
+});
+
+it('names the teammate who gets a city back, in the sentence and on its row (#5029)', async () => {
+  const mate = { ...city(12, 1, THEM) }, offer = demand({ payer: 0, recipient: THEM, gold: 40 });
+  offer.settlement!.claims = [mate];
+  await open({ cities: [mate], payments: payments(0, THEM) }, offer);
+  expect($('offer-deal')!.textContent).toBe('You pay 40 Gold, and City 12 returns to Byzantium.');
+  expect($('settle-12')!.textContent).toContain('Returns to Byzantium');
+  expect($('settle-count')!.textContent).toBe('1 returns to Byzantium');
 });

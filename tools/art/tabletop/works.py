@@ -45,7 +45,7 @@ def boat(w, at, long, turn, rolls, heaves, drift=0., sail=False):
         w.boat(at, long, turn, sail)
 
 
-def farm(w, irrigated):
+def farm(w, irrigated, hay=True):
     if irrigated:
         w.house((-11.5, -21, 0), (6.6, 5, 3.5, 2.8), 'rubble', 'tile', -.5, chimney=True)
         with w.loose():
@@ -64,9 +64,12 @@ def farm(w, irrigated):
         for k in (-2.5, 2.5):
             w.beam((x + k, y - 1.2, -1), (x, y - 1.2, 5.1), .6)
     else:
-        w.house((-10, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.4)
-        w.round((-1.5, -23, 0), [(-1, 2.), (1.1, 2.1), (2.8, 1.4), (4.2, .3)], 'straw')
-        w.round((3.4, -22.4, 0), [(-1, 1.5), (.8, 1.6), (2, 1.), (3., .2)], 'straw')
+        with w.larger((-7, -21.5)):
+            w.house((-7, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.3)
+        if not hay:
+            return
+        with w.larger((3.4, -22.4)):
+            w.round((3.4, -22.4, 0), [(-1, 1.9), (1.1, 2.), (2.7, 1.3), (4., .3)], 'straw')
 
 
 def frame(w, at, foot, top, high, paint, girts, thick=.75, tint=.9):
@@ -82,17 +85,40 @@ def frame(w, at, foot, top, high, paint, girts, thick=.75, tint=.9):
             w.beam((x + r * a, y + r * b, z), (x + s * c, y + s * d, up), .45 * thick, paint, tint, fine=True)
 
 
+def yard(w, width, depth):
+    """The broken ground between the machines and the road. It reaches up to the work even in a narrow gap."""
+    w.laid = True
+    if w.close:
+        width, depth = 14, 15
+    # The yard follows the banks of stores, then narrows to ruts towards the road.
+    side = [(.32, -1), (.59, -.71), (1., -.48), (.95, .19), (.69, .34), (.43, .22), (.18, .72)]
+    edge = np.array(side + [(-x, y) for x, y in reversed(side)])
+    # Cut the corners twice to round the edges of the worn patches.
+    for _ in range(2):
+        along = (np.roll(edge, -1, axis=0) - edge) / 4
+        edge = np.stack((edge + along, edge + 3 * along), axis=1).reshape(-1, 2)
+    w.floor = edge * [width, depth] - [0, 10]
+
+
 def lumber_mill(w, _):
-    w.house((-1, -22.5, 0), (12, 6.4, 4., 3.2), 'board', 'shingle', open_=True)
+    yard(w, 23, 16)
+    with w.placed((0, -23.6 if w.close else -22.8), SIZE * 1.5):
+        saw(w)
     with w.loose():
-        w.house((-9.4, -21.7, 0), (5, 6, 3.8, 3), 'board', 'shingle', np.pi / 2)
-    w.box((0, -22.5, -1), (7.4, 1.4, 2.3), 'board', tint=.8)
+        for angle in (-43, 43):
+            with w.placed(ring(angle, 21.3)[:2], SIZE * 1.5, np.radians(angle)):
+                w.logs((0, 0, 0), 11, 3, 0, 3.2, 'bark', (1.32, 1.43, 1.5), layers=2)
+
+
+def saw(w):
+    w.house((0, 0, 0), (10.8 if w.close else 12, 6.4, 4., 3.2), 'board', 'shingle', open_=True)
+    w.box((0, 0, -1), (7.4, 1.4, 2.3), 'board', tint=.8)
     # The log goes slowly through the saw, then back for the next cut, twice a round.
     fed = keyed((0, 0), (8, 4.6), (9, 4.6), (12, 0))
     with w.moving(moved(lambda t: [fed(t % .5), 0, 0])):
-        w.logs((1.7, -22.3, 1.25), 9, 1, thick=1.9, paint='bark')
+        w.logs((.3, .2, 1.25), 9, 1, thick=1.9, paint='bark')
     # The wheel that drives the saw, outside, where the roof hides nothing of it.
-    hub = np.array([3, -17.5, 4.5])
+    hub = np.array([0 if w.close else 2, 5, 4.5])
     rim = [hub + 3.8 * np.array([np.cos(t), 0, np.sin(t)]) for t in np.arange(8) * np.pi / 4]
     w.beam(hub + [0, .7, 0], hub - [0, 4, 0], .5, 'iron')
     with w.moving(lambda t: spin(hub, [0, 1, 0], 6 * np.pi * t), over=True):
@@ -101,17 +127,6 @@ def lumber_mill(w, _):
             w.beam(on - [0, .9, 0], on + [0, .9, 0], .85, 'cut')
             if k < 4:
                 w.beam(on, rim[k + 4], .55, 'timber', 1.25, fine=k % 2 == 1)
-    # Keep one stack beside the saw. A second stack at the end of the yard
-    # joined up with the pithead of a mine on the next hex at play scale.
-    at, long, rows, turn = ((5.8, -12.9, 0), 9, 2, .2) if w.close else ((15.5, -17.5, 0), 10, 4, .52)
-    w.logs(at, long, rows, turn, 2.9, 'bark', (1.32, 1.43, 1.5), layers=2)
-    for (x, y), turn, high in (((-4.4, -14), -.1, 4),) if w.close else (((-19, -13.5), -.95, 5), ((-24, -5.5), -1.25, 3)):
-        for k in range(high):
-            w.box((x, y, .72 * k), (7.6, 3, .55), 'timber', turn + .03 * (k % 2), 1.25, grain=[np.cos(turn), np.sin(turn), 0])
-
-
-def barrel(w, at, r, high, paint='board', tint=1.):
-    w.round(at, [(-.5, .86 * r), (.5 * high, r), (high, .86 * r)], paint, 9, tint)
 
 
 def vat(w, at, r, high, paint):
@@ -121,31 +136,34 @@ def vat(w, at, r, high, paint):
 
 
 def oil(w, deep):
+    yard(w, 20, 15)
+    with w.placed((0, -23.1), SIZE * 1.5):
+        derrick(w, deep)
+    with w.loose():
+        with w.placed(ring(-52, 22)[:2], SIZE * 1.5):
+            vat(w, (0, 0, 0), 3.7, 5.2, 'iron' if deep else 'board')
+        with w.placed(ring(51, 22)[:2], SIZE * 1.5, -.68 if deep else .89):
+            pump(w, deep)
+
+
+def derrick(w, deep):
     # Pale steel, or it is lost against its own dark yard.
     paint, tint = ('tin', .85) if deep else ('timber', .95)
-    frame(w, (0, -21), 4.6, 1.3, 20, paint, ((.6, 4.4), (5.6, 3.6), (10.4, 2.8), (15, 2.1)), .95, tint)
-    w.box((0, -21, 19.8), (4.2, 4.2, .6), paint, tint=tint)
-    w.box((0, -21, 20.4), (2, 2, 1.5), paint, tint=.8)
-    w.box((0, -21, -1), (10.4, 10.4, 1.4), 'board', tint=.75)
+    frame(w, (0, 0), 4.6, 1.3, 20, paint, ((.6, 4.4), (5.6, 3.6), (10.4, 2.8), (15, 2.1)), .95, tint)
+    w.box((0, 0, 19.8), (4.2, 4.2, .6), paint, tint=tint)
+    w.box((0, 0, 20.4), (2, 2, 1.5), paint, tint=.8)
+    w.box((0, 0, -1), (10.4, 10.4, 1.4), 'board', tint=.75)
     # The drill goes up and drops, down through the floor.
     beat = lambda t: np.cos(12 * np.pi * t)
     with w.moving(moved(lambda t: [0, 0, .9 - .9 * beat(t)])):
-        w.box((0, -21, -1.6), (.8, .8, 18), 'iron', tint=.6)
-    with w.loose():
-        w.house((-12.4, -18.2, 0), (6.2, 4.8, 3.4, 2.3), 'board', 'tin' if deep else 'shingle', -.75)
-        # The pit that the first oil runs into, in its bank of earth.
-        x, y, r = (20.2, -6.4, 4.6) if deep else (19.4, -9.6, 5.4)
-        w.round((x, y, 0), [(-1, r + 1.7), (.9, r + .3)], 'soil', 11, 1.3)
-        w.round((x, y, 0), [(.8, r - .1), (.95, r - .1)], 'oil', 11)
-    if deep and w.close:
-        for at in ((9.4, -20.8, 0), (3.6, -11.6, 0)):
-            vat(w, at, 3.2, 5, 'iron')
-    elif deep:
-        for at, r in (((11.2, -19.4, 0), 3.7), ((17.6, -14.9, 0), 3.2)):
-            vat(w, at, r, 5, 'iron')
-        w.beam((4, -20, 1.), (9, -19.6, 1.), .7, 'iron')
+        w.box((0, 0, -1.6), (.8, .8, 18), 'iron', tint=.6)
+
+
+def pump(w, deep):
+    beat = lambda t: np.cos(12 * np.pi * t)
+    if deep:
         # A nodding pump.
-        at = np.array([-22.5, -5, 0])
+        at = np.zeros(3)
         w.box((*at[:2], -1), (3.6, 10, 1.7), 'board', .15, .7)
         for x in (-1.5, 1.5):
             for y in (-2.3, 2.3):
@@ -156,8 +174,8 @@ def oil(w, deep):
             w.box(at + [0, 4.7, 4.6], (1.5, 1.7, 3.2), 'iron')
     else:
         # The beam that lifts it, on a post beside the derrick, and the rod that drives the beam.
-        out, high = unit([7, 6.2, 0]), np.array([0, 0, 7.2])
-        post = np.array([0, -21, 0]) + 6.6 * out
+        out, high = unit([1, 0, 0]), np.array([0, 0, 7.2])
+        post = np.zeros(3)
         tip = lambda t: 5.4 * np.sin(.19 * beat(t))
         w.beam(post - [0, 0, 1], post + high, .95, 'timber')
         for k in (-1, 1):
@@ -168,8 +186,6 @@ def oil(w, deep):
         with w.moving(moved(lambda t: [0, 0, tip(t)])):
             w.beam(end + [0, 0, .8], end + [0, 0, 8], .4, 'iron')
         w.box((*end[:2], -1), (3, 2.2, 2.4), 'board', np.arctan2(out[1], out[0]), .75)
-        with w.loose():
-            vat(w, (11.6, -22, 0), 3.7, 5.2, 'board')
 
 
 def sweep(w, foot, tub):
@@ -190,64 +206,47 @@ def sweep(w, foot, tub):
 
 
 def well_farm(w, _):
-    """The same barn and hay, with a well in front of them. The bucket clears the stone rim on the way down."""
-    farm(w, False)
-    well = np.array([3., -15.6, 0.])
-    w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
-    w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
-    for angle in np.arange(10) * np.pi / 5:
-        at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
-        w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
-    sweep(w, np.array([-5.8, -15.6, 0.]), well)
+    """The same barn, with a well in the place of its hay. The bucket clears the stone rim on the way down."""
+    farm(w, False, hay=False)
+    well = np.array([2.5, -20.8, 0.])
+    with w.larger(well, 1.15):
+        w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
+        w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
+        for angle in np.arange(10) * np.pi / 5:
+            at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
+            w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
+        sweep(w, np.array([-3.6, -17., 0.]), well)
 
 
-def pan(w, at, turn, long, wide):
-    """A shallow tray of boards where the lye dries, white with crystals."""
-    c, sn = np.cos(turn), np.sin(turn)
-    put = lambda x, y: np.array([at[0] + c * x - sn * y, at[1] + sn * x + c * y, 0])
-    # Painted brighter than it looks, for the bake darkens what lies low.
-    w.box((*at, -1), (long, wide, 1.95), 'salt', turn, [1.5, 1.52, 1.62])
-    for k in (-1, 1):
-        for a, b in ((put(-long / 2 - .4, k * wide / 2), put(long / 2 + .4, k * wide / 2)), (put(k * long / 2, -wide / 2), put(k * long / 2, wide / 2))):
-            w.beam(a + [0, 0, .4], b + [0, 0, .4], (.7, 1.9), 'timber', 1.05)
-
-
-def bed(w, at, turn, long, wide=1.7, high=2.2):
-    """A ridge of rotting earth, with a white crust along its top."""
-    c, sn = np.cos(turn), np.sin(turn)
-    put = lambda x, y, z: (at[0] + c * x - sn * y, at[1] + sn * x + c * y, z)
-    ends = lambda l, r, z: [put(x, y, z) for x in (-l, l) for y in (-r, r)]
-    w.hull(ends(long / 2, wide, -1) + ends(long / 2 - 1.1, .5, high), 'soil', [c, sn, 0], 1.25)
-    w.hull(ends(long / 2 - 1.3, .42, high - .25) + ends(long / 2 - 1.8, .2, high + .12), 'salt', [c, sn, 0], [.62, .54, .42])
+def leach(w, x, salt):
+    """The shorter vat holds earth almost to the rim. Liquor lies lower in the other."""
+    length = 8.6 if salt else 7.
+    level = 1.7 if salt else 2.5
+    w.box((x, 0, -1), (length, 7.6, level + 1), 'board')
+    w.box((x, 0, level), (length - .9, 6.7, .15), 'oil' if salt else 'soil', tint=[1.6, 1., .6])
+    for sign in (-1, 1):
+        w.box((x, sign * 3.4, level), (length + .2, 1., 3.1 - level), 'timber', tint=1.6)
+        w.box((x + sign * (length / 2 - .4), 0, level), (1., 6., 3.1 - level), 'timber', tint=1.6)
 
 
 def saltpetre(w, more):
-    w.house((-3.4, -23, 0), (11, 6.4, 3.3, 3.1), 'board', 'thatch', 0, open_=True)
-    w.hull([(-3.4 + x * k, -23 + y * k, z) for x, y in ((-4.9, -2.2), (4.9, -2.2), (4.9, 2.2), (-4.9, 2.2)) for k, z in ((1, -1), (1, .5), (.6, 2))], 'soil')
+    yard(w, 25, 16)
+    with w.placed((0, -23.8 if w.close else -21.9), SIZE * 1.5):
+        x = -1 if w.close else -5
+        leach(w, x, True)
+        if not w.close:
+            leach(w, 5, False)
+        sweep(w, np.array([3.6 if w.close else 0., 0, 0]), np.array([x, 0, 0]))
     with w.loose():
-        w.house((-14.4, -18, 0), (6, 4.8, 3.4, 2.6), 'rubble', 'tile', -.65, chimney=True)
-    # The lye is drawn from the tubs, and dries to white crystals in the pans.
-    for x, y, r in ((7.6, -22.4, 1.9), (11.6, -24.2, 1.7))[:1 if w.close else 2]:
-        barrel(w, (x, y, 0), r, 2.4)
-        w.round((x, y, 2.4), [(0, .72 * r), (.12, .72 * r)], 'salt', 9)
-    sweep(w, np.array([7.2, -16.4, 0] if w.close else [14, -23.4, 0]), np.array([7.6, -22.4, 0]))
-    if w.close:
-        pan(w, (0, -14.8), .05, 8.6, 5.6)
-        if more:
-            for x, y in ((-6.8, -16.4), (-6.6, -13.2)):
-                barrel(w, (x, y, 0), 1.45, 3.2, tint=.85)
-        return
-    pan(w, (12.4, -15.6), .62, 8.6, 5.6)
-    pan(w, (20.4, -9.6), .95, 8.6, 5.6)
-    for k in range(3):
-        far = 18.6 + 4.3 * k
-        bed(w, ring(-68, far)[:2], np.radians(-68), 11.5 - k)
-    if more:
-        pan(w, (24.4, -.6), 1.35, 8.2, 5.4)
-        for x, y in ((-24.6, 2.6), (-21.4, 3.6), (-24, 5.8)):
-            barrel(w, (x, y, 0), 1.45, 3.2, tint=.85)
-        for k in range(2):
-            w.heap((18.6 + 4.6 * k, -17.8 + 4.4 * k, 0), 2.6, 2.8, 'salt', 1.3)
+        with w.placed(ring(-45, 21.6)[:2], SIZE * 1.5, -.85):
+            w.house((0, 0, 0), (10, 7, 3.8, 2.6), 'board', 'thatch', open_=True, chimney=more)
+            w.heap((0, 0, 0), 3., 2.6, 'soil', .6)
+    # On a narrow site the salt is raked into a shorter ridge beside the vat.
+    at, turn = ((4.7, -23.8), np.pi / 2) if w.close else (ring(45, 21.6)[:2], .85)
+    with w.placed(at, SIZE * 1.5, turn):
+        length, width = (3.4, 1.35) if w.close else (4.6, 3.1)
+        rim = [(length * np.cos(t), width * np.sin(t), -.4) for t in np.arange(9) * 2 * np.pi / 9]
+        w.hull([*rim, (-1.6, .3, 1.8), (.9, -.6, 2.2), (2., .4, 1.3)], 'salt', tint=1.2)
 
 
 def carried(low, high, k):
@@ -266,50 +265,48 @@ def carried(low, high, k):
     return move
 
 
-def cone(w, at, reach, high, paint, tint=1.):
-    """What falls from a belt: straight sides up to a point, and a ragged foot."""
-    t = np.arange(13) * 2 * np.pi / 13 + w.luck.uniform(0, .25, 13)
-    r = reach * w.luck.uniform(.9, 1.06, 13)
-    rings = [np.c_[k * r * np.cos(t), k * r * np.sin(t), np.full(13, z)] for k, z in ((1, -.4), (.09, .97 * high))]
-    w.hull(np.array(at) + np.concatenate([*rings, [[0, 0, high]]]), paint, tint=tint, smooth=True)
+def crystal(w, x, y, r, high, lean):
+    """Six flat faces and a pointed termination on the exposed vein."""
+    r, high = .85 * r, .85 * high
+    t = np.arange(6) * np.pi / 3 + .2
+    rings = [[(x + r * np.cos(a) + lean * z, y + r * np.sin(a), z) for a in t] for z in (-1, .7 * high)]
+    w.hull([*rings[0], *rings[1], (x + lean * high, y, high)], 'quartz', tint=[.76, 1., 1.23])
 
 
 def quartz(w, more):
-    # The great pale heap, and what is tipped beside it.
-    top = np.array([4.4, -22.6, 0] if w.close else [7.6, -21.6, 0])
-    cone(w, top, *((6.6, 7) if w.close else (8.7, 8.6)), 'quartz')
+    yard(w, 22, 15)
+    with w.placed((0, -23.8 if w.close else -22.2), SIZE * 1.5):
+        screen(w)
     with w.loose():
-        cone(w, (18, -14, 0), 6.4, 4.9, 'quartz', .95)
-        # The vein it is dug from.
-        for a, b, r, high in ((21.8, -5.4, 3., 5.4), (24.2, -1.2, 2.4, 3.6), (18.8, -4.6, 1.7, 2.6)):
-            w.rock((a, b, 0), (r, r, high), 'quartz', [1.05, 1.14, 1.32], 10)
-    # The screening house on its legs, and the long belt up to the top of the heap.
-    x, y = (-3.6, -13) if w.close else (-15.6, -16.6)
-    for a in (-3, 3):
-        for b in (-2.2, 2.2):
-            w.beam((.8 * a + x, .8 * b + y, -1), (.8 * a + x, .8 * b + y, 4), .7, 'iron')
-    w.box((x, y, 3.7), (6.8, 5.2, 2.9), 'tin')
-    for k in (-1, 1):
-        w.hull([(x + a, y + b, z - d) for a in (-4, 4) for b, z in ((0, 8.9), (3.3 * k, 6.5)) for d in (0, .4)], 'tin', [1, 0, 0])
-    low, high = np.array([x + 3.1, y - .6, 4.4]), top + ([-1, .6, 9.4] if w.close else [-1.7, .3, 11.1])
+        with w.placed(ring(44, 21.6)[:2], SIZE * 1.5, .77):
+            crystal(w, 0, -1, 3.9, 13, .12)
+            crystal(w, -4, 1, 2.6, 8.5, -.33)
+            crystal(w, 4, 1, 2.7, 9.5, .37)
+        with w.placed(ring(-42, 22)[:2], SIZE * 1.5, -.84):
+            w.house((0, 0, 0), (7, 5, 4, 2.3), 'tin', 'tin', door=False)
+            if more:
+                w.round((-7, -.5, 0), [(-1, 2.7), (8.6, 2.7), (10., .5)], 'tin', 12)
+
+
+def screen(w):
+    x = -3 if w.close else -9
+    top = 3 if w.close else 5
+    if w.close:
+        crystal(w, top, -1, 2.8, 11., .18)
+        crystal(w, top - 1, 2, 2, 6, -.25)
+    else:
+        w.rock((top, 0, 0), (3.8, 3.2, 2.6), 'drystone', .85, 10)
+    w.box((x, 0, -1), (5, 5, 7.6), 'tin')
+    low, high = np.array([x + 2., 0, 4.4]), np.array([top - 2., 0, 8.])
     turn = np.arctan2(*(high - low)[1::-1])
     w.beam(low, high, (1.9, .8), 'iron', .8)
     # Sand rides up it and falls on the heap, three loads after one another, each three times a round.
     for k in (.2, .2 + 1 / 3, .2 + 2 / 3):
         with w.moving(carried(low + [0, 0, .4], high + [0, 0, .4], k)):
             w.box(low + k / .82 * (high - low) + [0, 0, .4], (2.1, 1.5, 1.), 'quartz', turn)
-    for k in (.3, .66):
-        at = low + k * (high - low)
-        side = np.array([-np.sin(turn), np.cos(turn), 0])
-        for e in (-1, 1):
-            w.beam((at + 1.7 * e * side) * [1, 1, 0], at + .6 * e * side, .6, 'iron')
-    if more:
-        # A store for the sifted sand, and a second.
-        for a, b in ((4.8, -12.2),) if w.close else ((-22.6, -10.2), (-24.6, -4.2)):
-            w.round((a, b, 0), [(-1, 2.7), (8.6, 2.7)], 'tin', 12)
-            w.round((a, b, 0), [(8.6, 2.8), (10., .5)], 'tin', 12, .9)
-        with w.loose():
-            w.house((23.4, 3.6, 0), (7, 4.8, 3.6, 2), 'tin', 'tin', .15)
+    if not w.close:
+        for y in (-1, 1):
+            w.beam((0, y, -1), (0, .6 * y, 6.6), .6, 'iron')
 
 
 def fishing_boats(w, _):
@@ -394,7 +391,8 @@ WORKS = {
     'fish-jetty': (jetty, False), 'fish-floats': (loose_nets, False),
     'camp': (camp, False), 'ruin': (ruins.ruin, False),
     **tomb.TOMBS,
-    'well-farm': (well_farm, False),
+    'well-farm': (well_farm, False), 'pasture-fence': (stock.fence, False), 'ranch-shed': (stock.shed, False),
+    **{f'cow-{kind}': (stock.cow, kind) for kind in stock.COWS},
 }
 
 # All of a land work or a fishing place is this much smaller than it is written above, so that its sheds are of a size with a
@@ -404,15 +402,15 @@ SITES = ('camp', 'ruin', *tomb.TOMBS)
 # How far north the middle of a close layout lies: as far from the road on either side as from the sides of the hex.
 CLOSE = 24.9
 STEP = 2.
-# These need no close layout: a farm's few buildings fit anywhere, and no road runs over water.
-ALONE = ('farm', 'well-farm', 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
+# These need no close layout: a farm's few buildings and a byre fit anywhere, and no road runs over water.
+ALONE = ('farm', 'well-farm', 'pasture', 'ranch', 'pasture-fence', 'ranch-shed', *(f'cow-{kind}' for kind in stock.COWS), 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
 
 
 def build(name):
     make, more = WORKS[name.removesuffix('-close')]
     w = Work(sum(map(ord, make.__name__)), name.endswith('-close'))
     make(w, more)
-    if name in SITES:
+    if name in SITES or w.laid:
         return w
     on = np.concatenate([on[:, :2] for on, *_ in w.faces])
     low, high = SIZE * on.min(0), SIZE * on.max(0)
@@ -460,4 +458,6 @@ if __name__ == '__main__':
     # Five texels a unit: the closest view shows 4.8 pixels of one.
     sheet = sheet.resize([v * 5 // 8 for v in sheet.size], Image.LANCZOS)
     pack(sys.argv[1], models, sheet, lossy=92, share_corners=True, poses=poses(works), round_=ROUND,
-         feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()}})
+         feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()},
+               'floors': {n: {k: [[round(float(v), 2) for v in p] for p in on] for k, on in (('outline', w.floor), ('trodden', w.trodden))}
+                          for n, w in works.items() if len(w.floor)}})

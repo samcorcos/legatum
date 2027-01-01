@@ -39,5 +39,6 @@ export function marketState({ faction = 'Germany', rivalHuman = false, meet = tr
   refreshVision(s);
   if (meet) meetAll(s);
   s.turn = 120;
+  s.world_age = 6;
   return s;
 }

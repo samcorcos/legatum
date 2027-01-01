@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { centerOnWorld, mapPressed, mapTaken, slideMap } from './camera';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEmpire } from './empire';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
 import { tableStandIn } from './tableStandIn';
@@ -200,6 +201,15 @@ describe('starting the 3D map', () => {
     expect(sign()).toBe('Starting the 3D map');
     await pass(0);
     expect([map.dataset.mapStatus, sign()]).toEqual(['failed', undefined]);
+  });
+
+  it('does not say so over the Empire map, which is whole without the land', async () => {
+    const sign = () => document.querySelector('.map-starting:not(.map-stopped)')?.textContent;
+    await start();
+    act(() => useEmpire.setState({ empire: true }));
+    expect(sign()).toBeUndefined();
+    act(() => useEmpire.setState({ empire: false }));
+    expect(sign()).toBe('Starting the 3D map');
   });
 
   it('does not count the time the tab is hidden', async () => {
@@ -1020,6 +1030,17 @@ it('a War on an ally that starts next turn: the touch card names the unit and a 
   tap(defender.pos);
   expect(useGame.getState().warPrompt).toBeNull();
   expect(useGame.getState().error).toContain('starts next turn');
+});
+
+it('a refused War on an ally starts nothing: the map still offers to declare it (#4798)', () => {
+  vi.useFakeTimers(); capture();
+  const { client, spear, defender, team } = warSetup('Alliance');
+  act(() => useGame.setState({ views: [client.view(0)], orders: [[{ type: 'DeclareWar', against: team, breach: false }]], errors: [[{ index: 0, message: 'Not enough Gold.' }]], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+  tap(defender.pos);
+  expect(document.querySelector('.map-touch-card')?.textContent).not.toContain('starts next turn');
+  tap(defender.pos);
+  expect(useGame.getState().error ?? '').not.toContain('starts next turn');
+  expect(useGame.getState().warPrompt?.team).toBe(team);
 });
 
 it('drops Confirm order on a doomed unit preview while keeping Close and Tile details (#1632 item 19)', () => {

@@ -361,7 +361,7 @@ describe('situational tips', () => {
     const people = ownerName(v, r.id);
     expect(strategyTip(v, {})).toEqual({ id: `tip:garrison:${r.id}`, title: 'Free your army',
       why: `A conquered city holds part of your army while you fight ${people}. Peace would free it.`,
-      steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy' } }],
+      steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy', value: String(r.team) } }],
       current: 0, acknowledge: true, tip: true });
     const terms: Order[] = [{ type: 'ProposeSettlement', to: r.team, cities: [city.id], impose: true }];
     expect(strategyTip(v, {}, false, null, terms)?.id).not.toBe(`tip:garrison:${r.id}`);

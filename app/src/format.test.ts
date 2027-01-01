@@ -73,6 +73,7 @@ it('says what a world market trade cost or brought', () => {
   const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'India'][id] };
   const text = (e: Event) => formatEvent(e, c).text;
   expect(text({ type: 'MarketBought', player: 1, kind: 'Iron', amount: 50, gold: 315 })).toBe('India bought 50 Iron for 315 Gold');
+  expect(text({ type: 'MarketBought', player: 1, kind: 'Iron', amount: 50, gold: 315, standing: true })).toBe('India\'s every-turn purchase bought 50 Iron for 315 Gold');
   const sold = (standing: number) => text({ type: 'MarketSold', player: 0, kind: 'Iron', amount: 40, gold: 120, standing });
   expect(sold(0)).toBe('You sold 40 Iron for 120 Gold');
   expect(sold(40)).toBe('Your every-turn sale sold 40 Iron for 120 Gold');
@@ -370,8 +371,30 @@ describe('split counterattack reports', () => {
     ]);
   });
 
+  const city = { kind: 'City', city: 1, owner: 2 } as const;
+  const capture: Event = { type: 'CityCaptured', city: 1, from: 2, to: 0 };
+
+  it('counts only attackers who took damage, keeping both hits in the details (#5073)', () => {
+    const [held] = formatEvents(assault([7, 11], [24, 0], 63, city), context);
+    expect(held.text).toBe('Tithe Station held (63 health left) against a combined assault by your Spartan Hoplite and Pikeman. Only one attacker took the counterattack: −24');
+    expect(held.details).toEqual(['Your Spartan Hoplite dealt 15 and took 24.', 'Your Pikeman dealt 15 and took 0.']);
+    const [fell] = formatEvents([...assault([7, 8], [0, 24], 0, city), capture], context);
+    expect(fell.text).toBe('Tithe Station fell to a combined assault by your 2 Spartan Hoplites; the city was captured. Only one attacker took the counterattack: −24');
+  });
+
+  it('names the number of attackers who shared a reply when others took no damage', () => {
+    const [line] = formatEvents(assault([7, 8, 10], [11, 0, 12], 12, spearman), context);
+    expect(line.text).toBe("Hollow Crown's Spearman held at Tessitura (12 health left) against a combined assault by your 3 Spartan Hoplites. 2 of the 3 attackers shared its counterattack: −12, −11");
+  });
+
+  it('omits the counterattack sentence when nobody took damage', () => {
+    const [held] = formatEvents(assault([7, 8], [0, 0], 63, city), context);
+    expect(held.text).toBe('Tithe Station held (63 health left) against a combined assault by your 2 Spartan Hoplites');
+    const [fell] = formatEvents([...assault([7, 8], [0, 0], 0, city), capture], context);
+    expect(fell.text).toBe('Tithe Station fell to a combined assault by your 2 Spartan Hoplites; the city was captured');
+  });
+
   it('reports a city that fell with its garrison in one combined line', () => {
-    const city = { kind: 'City', city: 1, owner: 2 } as const;
     const events: Event[] = [...assault([7, 8, 10], [5, 5, 5], 0, city),
       { type: 'UnitDestroyed', unit: 9, owner: 2, unit_kind: 'Spearman', at },
       { type: 'CityCaptured', city: 1, from: 2, to: 0 }];

@@ -1,5 +1,7 @@
 import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
-import { isWonderRelease, withoutOrderAt } from '../missions/plan';
+import { cancelWar } from '../cancelWar';
+import { missionsLaid } from '../missions/model';
+import { isMissionRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
 import { automatedUnits } from '../automation';
@@ -22,7 +24,7 @@ import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName, withLocalDiplomacy } from '../diplomacy';
-import { describeOrder, isReplacedOrder, shownOrders } from '../orders';
+import { describeOrder, isReplacedOrder, orderTitle, shownOrders } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
 import { CrestMedallion, PanelHead } from '../brand/ornaments';
@@ -46,6 +48,7 @@ import { Amounts } from './Amounts';
 import { OrderText } from './OrderText';
 import { SiegeAlerts } from './SiegeAlerts';
 import { WearyAlerts } from './WearyAlerts';
+import { ImposeAlerts, QueuedWars } from './WarPeaceAlerts';
 import { TradeAlerts } from './TradeAlerts';
 import { PaymentAlerts } from './PeacePayments';
 import { useCityAlarms } from './useCityAlarms';
@@ -63,6 +66,8 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
   orders: Order[]; errors: OrderError[]; automated: UnitView[]; view: PlayerView;
   busy: string | null; eliminated: boolean; editOrders: ReturnType<typeof useGame.getState>['editOrders'];
 }) {
+  // An order is named as this turn's missions leave it. What can be taken back is worked out from the turn's own view.
+  const laid = missionsLaid(view, orders);
   return <>
     {orders.length === 0 && automated.length === 0 && <div className="muted">No orders yet. Units with a destination keep moving on their own.</div>}
     {automated.map((u) => <div key={`auto-${u.id}`} className="order-item">
@@ -72,11 +77,11 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
     </div>)}
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
-      if (!err && (isReplacedOrder(orders, i) || isWonderRelease(orders, view, o))) return null;
-      const description = describeOrder(o, view, orders);
+      if (!err && (isReplacedOrder(orders, i) || isMissionRelease(orders, view, o))) return null;
+      const description = err ? orderTitle(o, laid, orders) : describeOrder(o, laid, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
-        <span><OrderText order={o} view={view} text={description} /></span>
-        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord) => withoutOrderAt(ord, view, i)); }} title="Cancel" aria-label={`Cancel ${description}`}>
+        <span><OrderText order={o} view={laid} text={description} /></span>
+        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else if (o.type === 'DeclareWar') cancelWar(o.against); else editOrders((ord, _, stops) => withoutOrderAt(ord, view, i, stops)); }} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
         {err && <div className="order-error">{err.message}</div>}
@@ -99,7 +104,7 @@ export function TurnMore({ view, open, heading = true, skipEmpty = false, showOr
   const seatOrders = orders[seat] ?? [], seatErrors = errors[seat] ?? [];
   const automated = automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const orderCount = shownOrders(seatOrders) + automated.length - seatOrders.filter((o, i) =>
-    isWonderRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
+    isMissionRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
   const myErrors = seatErrors.filter((e) => e.index >= 0);
   const bankruptcy = bankruptcyWarning(view);
   const wounded = woundedNearEnemies(view);
@@ -156,7 +161,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const stopResolving = useGame((s) => s.stopResolving);
   const [showOrders, setShowOrders] = useState(false);
   // In the Empire view This Turn is part of the side panel (map/EmpirePanel.tsx).
-  const inPanel = useEmpirePanel((s) => s.shown);
+  const inPanel = useEmpirePanel((s) => s.shown), openEmpire = useGame((s) => s.diplomacyTeam), inDiplomacy = useEmpirePanel((s) => s.shown && s.section === 'Diplomacy');
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
@@ -328,7 +333,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
       {railList && <UrgentNews />}
       {/* A city under attack is the turn's first concern: its card leads the body, outside the collapsed details. */}
       <SiegeAlerts />
-      {!eliminated && <WearyAlerts />}
+      {!eliminated && <><ImposeAlerts view={view} /><WearyAlerts /><QueuedWars view={view} /></>}
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
 
@@ -351,7 +356,9 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
     || (selection?.kind === 'air' && !!view.aircraft?.some((a) => a.id === selection.id && a.owner === view.me));
   // The governor's question on the open city's build list takes Return (governorAnswer.ts).
   const askLeads = !!leadingAsk(useGame.getState());
-  const stepped = returnOwned || askLeads || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
+  // On the page of the empire whose offer is next, the filled button is that offer's own Answer.
+  const offerPage = inDiplomacy && next?.kind === 'diplomacy' && openEmpire !== null && next.team === openEmpire;
+  const stepped = returnOwned || askLeads || offerPage || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders, errors[seat] ?? [])) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view));
   return (

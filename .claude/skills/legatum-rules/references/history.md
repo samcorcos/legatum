@@ -4,9 +4,13 @@ Part of the Legatum rules reference (index: `index.md`). Answers: How did save c
 Entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy.
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Great deeds start with their mission (2027-01-01, #5028).** The Royal Tomb and the other one-time deeds are checked after the turn's mission orders, as they already resolved. The save format is unchanged. See `missions.md`.
+
 **Keshigs at Chivalry (2027-01-01, #4988).** The Mongols now replace the Medieval Knight with the Keshig. Their Classical Cataphract no longer shoots. The save format is unchanged. See `factions.md`.
 
 **Campaigns (Beta) removed (2027-01-01, #4845).** The option, `Order::SetCampaign`, `Order::CampaignReport`, `Player::campaigns` and the recovery bonus from rules 204 are gone. A game without the option plays as before. Recordings load without the two orders.
+
+**Trading screen (2026-12-31, #4768).** The market's margin narrows to 115% and 85%, and it keeps the trades of the last 20 turns. New order `SetStandingBuy`. `Player` gains `buy_rules` and `GameState` gains `market_trades`, both omitted when empty. `MarketView` gains `standing_buy` and `news`; `StockPlan::sales` becomes `trades`. See `economy-and-purchases.md`.
 
 **Works use materials (2026-12-31, #4768).** Every works turns materials into goods each turn and waits when short. Building costs are combinations. Mining is a new Industry technology that reveals Iron; Iron Working reveals Coal. Electricity speeds up every deposit. An older position that knows Iron Working also knows Mining. `StockpileView` gains `coming`, `used`, `saved` and `works`, and `PlayerView` gains `stock_plan`. See `economy-and-purchases.md`.
 

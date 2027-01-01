@@ -12,13 +12,16 @@
 //! - **No free Gold.** The middle value of a move is `curve(to) - curve(from)`, one stored function
 //!   of `q`, so one empire's round trip is worth exactly 0 before the margin. Several empires
 //!   that trade together each start from the same `q`, so together they pay less than the whole
-//!   move is worth. With at most [`MOST_A_TURN`] each a turn, eight of them gain at most
-//!   2^(7 × 50 / 360) = 1.96, and the margin between the two prices is 2.
+//!   move is worth. With at most [`MOST_A_TURN`] each a turn, four of them gain at most
+//!   2^(3 × 50 / 360) = 1.33, and the margin between the two prices is 1.35.
+//! - **Public.** Everyone sees who traded what in the last [`NEWS_TURNS`] turns ([`MarketNews`]),
+//!   without the name of an empire they have not met.
 //!
 //! Direct deals (`diplomacy`) never touch `q`.
 
 use crate::diplomacy;
 use crate::events::Event;
+use crate::experiments::FactionRule;
 use crate::industry::SupplyKind;
 use crate::orders::{Order, OrderError};
 use crate::state::GameState;
@@ -31,8 +34,8 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Net units bought that double the price.
 pub const DOUBLING: i64 = 360;
 /// Buyers pay this percent of the middle price, and sellers get [`SELL_PERCENT`].
-pub const BUY_PERCENT: u128 = 150;
-pub const SELL_PERCENT: u128 = 75;
+pub const BUY_PERCENT: u128 = 115;
+pub const SELL_PERCENT: u128 = 85;
 
 /// The most of one material an empire buys or sells in a turn: enough for the largest single cost
 /// (`industry::item_costs`).
@@ -47,6 +50,48 @@ pub const MIN_Q: i64 = -(1 << 53);
 /// The price of a single unit counts as 0 below this many doublings (a millionth of a millionth of
 /// the base price).
 const LEAST_DOUBLINGS: i64 = -40;
+
+/// How many turns of trades the market shows.
+pub const NEWS_TURNS: u32 = 20;
+
+/// How many turns of upkeep and payments standing purchases leave in the treasury: this turn's and the
+/// next one's. Nothing bought now can be sold before both are paid.
+pub const RESERVE_TURNS: i32 = 2;
+
+/// How many new units from each city the reserve has room for: one a turn.
+pub const RESERVE_RECRUITS: i32 = 2;
+
+/// One empire's trade in one turn (`GameState::market_trades`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Trade {
+    pub turn: u32,
+    pub player: PlayerId,
+    pub kind: SupplyKind,
+    /// Units bought, or sold when negative.
+    pub amount: i32,
+}
+
+/// A standing purchase: buy enough to have `keep` free, at `price` Gold a unit or less.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuyRule {
+    pub keep: i32,
+    pub price: i32,
+}
+
+/// `Player::buy_rules`.
+pub type BuyRules = BTreeMap<SupplyKind, BuyRule>;
+
+impl BuyRule {
+    pub(crate) fn check(self) -> Result<(), String> {
+        if !(1..=MAX_STORED).contains(&self.keep) {
+            return Err("You can't keep that amount.".into());
+        }
+        if !(1..=MAX_GOLD).contains(&self.price) {
+            return Err("Pay at least 1 Gold each.".into());
+        }
+        Ok(())
+    }
+}
 
 /// `GameState::market`: `q` for each material whose price has moved.
 pub type Traded = BTreeMap<SupplyKind, i64>;
@@ -272,26 +317,29 @@ pub(crate) fn buy(
         kind,
         amount,
         gold,
+        standing: false,
     });
 }
 
-/// Check a `SetSellAbove`. Other orders pass.
+/// Check a `SetSellAbove` or a `SetStandingBuy`. Other orders pass.
 pub(crate) fn check_rule(state: &GameState, p: PlayerId, order: &Order) -> Result<(), String> {
     // Clearing a rule is always allowed.
-    let Order::SetSellAbove {
-        kind,
-        above: Some(above),
-    } = *order
-    else {
-        return Ok(());
+    let (kind, rule) = match *order {
+        Order::SetSellAbove {
+            kind,
+            above: Some(above),
+        } => (
+            kind,
+            ((0..=MAX_STORED).contains(&above).then_some(()))
+                .ok_or_else(|| "You can't keep that amount.".into()),
+        ),
+        Order::SetStandingBuy {
+            kind,
+            rule: Some(rule),
+        } => (kind, rule.check()),
+        _ => return Ok(()),
     };
-    if let Some(reason) = blocker(state, p, kind) {
-        return Err(reason);
-    }
-    if !(0..=MAX_STORED).contains(&above) {
-        return Err("You can't keep that amount.".into());
-    }
-    Ok(())
+    blocker(state, p, kind).map_or(rule, Err)
 }
 
 /// Check a sale by hand. `ordered` holds the materials this list already sells by hand, and `given`
@@ -329,7 +377,7 @@ fn given<'a>(
         .fold(0, i32::saturating_add)
 }
 
-/// Check a list's sales by hand (`MarketBuy` and `SetSellAbove` are city-phase orders,
+/// Check a list's sales by hand (`MarketBuy` and the standing rules are city-phase orders,
 /// `rules::cities`). `state` is what the list's unit and city orders and aircraft upgrades leave.
 /// `refused` are the orders already turned down, which give nothing away.
 pub(crate) fn validate_orders(
@@ -368,6 +416,174 @@ pub fn standing_sale(kind: SupplyKind, q: i64, by_hand: i32, offered: i32) -> i3
     (1..=most).take_while(|&n| pays(n)).last().unwrap_or(0)
 }
 
+/// How many units a standing purchase buys of the `missing`, for how much: as many as cost at most
+/// `price` Gold each on average, within the turn's limit and `gold`.
+pub fn standing_purchase(
+    kind: SupplyKind,
+    q: i64,
+    missing: i32,
+    price: i32,
+    gold: i32,
+) -> (i32, i32) {
+    (1..=missing.min(MOST_A_TURN))
+        .filter_map(|n| Some((n, buy_total(kind, q, n)?)))
+        .rfind(|&(n, cost)| cost <= gold && i64::from(cost) <= i64::from(price) * i64::from(n))
+        .unwrap_or((0, 0))
+}
+
+/// The least a standing sale leaves: never what the standing purchase would buy back.
+pub(crate) fn kept(above: i32, buy: Option<BuyRule>) -> i32 {
+    buy.map_or(above, |rule| above.max(rule.keep))
+}
+
+/// What an empire has promised and not yet signed: Gold paid once, and Gold each turn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pledge {
+    pub gold: i32,
+    pub a_turn: i32,
+}
+
+impl Pledge {
+    fn new(gold: i32, a_turn: i32) -> Self {
+        Self {
+            gold: gold.max(0),
+            a_turn: a_turn.max(0),
+        }
+    }
+
+    fn plus(self, other: Self) -> Self {
+        Self {
+            gold: self.gold.saturating_add(other.gold),
+            a_turn: self.a_turn.saturating_add(other.a_turn),
+        }
+    }
+
+    /// What `p` pays under `offer`, its own or one that it accepts.
+    fn offer(offer: &diplomacy::PeaceProposal, p: PlayerId) -> Self {
+        let side = if offer.proposer == p { 1 } else { -1 };
+        let peace = offer.settlement.as_ref().and_then(|s| s.concession);
+        Self::new(side * offer.gold, side * offer.gold_per_turn).plus(Self::peace(peace, p))
+    }
+
+    fn peace(c: Option<crate::concessions::Concession>, p: PlayerId) -> Self {
+        c.filter(|c| c.payer == p)
+            .map_or_else(Self::default, |c| Self::new(c.gold, c.gold_per_turn))
+    }
+
+    /// The open offers of `p`.
+    fn open(state: &GameState, p: PlayerId) -> Self {
+        (state.diplomacy.iter())
+            .flat_map(|d| &d.proposals)
+            .filter(|o| o.proposer == p)
+            .map(|o| Self::offer(o, p))
+            .fold(Self::default(), Self::plus)
+    }
+
+    /// The orders and open offers of `p`, apart from what it has already paid. `start` is the turn's
+    /// first state.
+    fn all(start: &GameState, p: PlayerId, orders: &[Order]) -> Self {
+        let offer = |id: diplomacy::ProposalId| {
+            (start.diplomacy.iter().flat_map(|d| &d.proposals)).find(|o| o.id == id)
+        };
+        let ordered = orders.iter().map(|order| match order {
+            Order::GiveGold { amount, .. } => Self::new(*amount, 0),
+            Order::ProposeTreaty {
+                gold,
+                gold_per_turn,
+                ..
+            } => Self::new(*gold, *gold_per_turn),
+            Order::ProposeSettlement { concession, .. } => Self::peace(*concession, p),
+            Order::BreakTreaty { .. } | Order::DeclareWar { .. } => {
+                let cost = (start.diplomacy.as_ref()).map_or(0, |d| {
+                    diplomacy::order_cost(start, d, start.team_of(p), order, start.turn + 1)
+                });
+                Self::new(cost, 0)
+            }
+            Order::RespondToProposal {
+                proposal,
+                accept: true,
+                ..
+            } => offer(*proposal).map_or_else(Self::default, |o| Self::offer(o, p)),
+            Order::WithdrawProposal { proposal } => offer(*proposal)
+                .filter(|o| o.proposer == p)
+                .map_or_else(Self::default, |o| {
+                    let was = Self::offer(o, p);
+                    Self {
+                        gold: -was.gold,
+                        a_turn: -was.a_turn,
+                    }
+                }),
+            _ => Self::default(),
+        });
+        ordered.fold(Self::open(start, p), Self::plus)
+    }
+}
+
+/// The Gold standing purchases leave in the treasury of `p`: [`RESERVE_TURNS`] turns of its upkeep,
+/// with [`RESERVE_RECRUITS`] new units from each city, and of what it pays each turn under deals and
+/// Peace. It counts no income, so no order of the turn can make it too small for what `p` has now.
+pub fn upkeep_reserve(state: &GameState, p: PlayerId) -> i32 {
+    let recruits = state.cities_of(p).count() as i32 * RESERVE_RECRUITS;
+    let units = crate::economy::upkeep_unit_count(state, p) as i32 + recruits;
+    let upkeep = crate::economy::upkeep_breakdown_with_military(state, p, units).total;
+    let owed = state.diplomacy.as_ref().map_or(0, |d| {
+        let peace = (crate::concessions::gold_due(state, d).into_iter())
+            .filter(|&(i, _)| d.concessions[i].terms.payer == p)
+            .map(|(_, gold)| gold);
+        let deals = (d.gpt_deals.iter())
+            .filter(|g| g.from == p && g.turns_left > 0)
+            .map(|g| g.gold_per_turn);
+        peace.chain(deals).fold(0, i32::saturating_add)
+    });
+    upkeep.saturating_add(owed).saturating_mul(RESERVE_TURNS)
+}
+
+/// The Gold behind an empire's standing purchases (`StockPlan::gold`). The app writes this turn's
+/// orders into it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoldPlan {
+    /// The treasury once the turn's purchases are paid.
+    pub start: i32,
+    /// What gifts and offers take from it or may take.
+    pub promised: Pledge,
+    /// [`upkeep_reserve`].
+    pub reserve: i32,
+    /// Each later turn's income, as things stand.
+    pub income: i32,
+    /// Whether the empire earns interest on its treasury (Switzerland), however little it holds now.
+    pub interest: bool,
+}
+
+impl GoldPlan {
+    pub(crate) fn of(state: &GameState, p: PlayerId, income: i32) -> Self {
+        Self {
+            start: state.player(p).gold,
+            promised: Pledge::open(state, p),
+            reserve: upkeep_reserve(state, p),
+            income,
+            interest: state.player(p).faction == Faction::Switzerland
+                && !(state.setup.rule_experiments).rule_off(FactionRule::SwissInterest),
+        }
+    }
+
+    /// What standing purchases can spend of `gold`. A turn's income can be spent from the next turn on.
+    /// Nothing, while an empire that earns interest offers Gold each turn: a purchase can lower the
+    /// interest, and the deal is signed only if the income still covers it.
+    pub(crate) fn spare(&self, gold: i32) -> i32 {
+        let Pledge {
+            gold: once,
+            a_turn: each,
+        } = self.promised;
+        if self.interest && each > 0 {
+            return 0;
+        }
+        gold.saturating_sub(once)
+            .saturating_sub(each.saturating_mul(RESERVE_TURNS))
+            .saturating_sub(self.reserve)
+            .max(0)
+    }
+}
+
 /// What an empire sells of one material this turn, already out of its stockpile.
 pub(crate) struct Sale {
     amount: i32,
@@ -375,23 +591,25 @@ pub(crate) struct Sale {
     gold: i32,
 }
 
-/// The turn's sales, from [`take_sales`] until [`settle`] pays for them.
+/// The turn's sales, from [`trade`] until [`settle`] pays for them.
 pub(crate) type Sales = BTreeMap<(SupplyKind, PlayerId), Sale>;
 
-/// Take every hand order and standing sale out of the stockpiles, at the price the turn began with.
+/// Take every hand order and standing sale out of the stockpiles, and pay for every standing purchase,
+/// at the price the turn began with.
 ///
 /// `rules::resolve_turn` calls this once the turn's purchases and upgrades are paid, on the same
 /// state [`validate_orders`] checks. So a sale brings what its ticket said, and a build that starts
 /// later in the turn waits instead of taking what was sold.
 ///
-/// Nothing is sold in a game that is already over.
-pub(crate) fn take_sales(
+/// Standing purchases spend only Gold that is there now ([`Pledge`], [`upkeep_reserve`]), so nothing
+/// that happens later in the turn can change what they buy. Nothing is traded in a game that is over.
+pub(crate) fn trade(
     start: &GameState,
     state: &mut GameState,
     orders: &BTreeMap<PlayerId, &[Order]>,
     events: &mut Vec<Event>,
 ) -> Sales {
-    let mut sales = Sales::new();
+    let mut sales = Sales::default();
     if state.finished {
         return sales;
     }
@@ -426,7 +644,8 @@ pub(crate) fn take_sales(
             let q = traded(state, kind);
             let offered = rule.map_or(0, |above| {
                 let left = can_sell(state, p, kind).saturating_sub(given(start, list, kind));
-                left.saturating_sub(hand).saturating_sub(above)
+                left.saturating_sub(hand)
+                    .saturating_sub(kept(above, player.buy_rules.get(&kind).copied()))
             });
             let standing = standing_sale(kind, q, hand, offered);
             let amount = hand + standing;
@@ -443,18 +662,77 @@ pub(crate) fn take_sales(
             };
             sales.insert((kind, p), sale);
         }
+        let by_hand: BTreeSet<SupplyKind> = by_hand.into_keys().collect();
+        buy_by_rule(start, state, p, list, &by_hand, events);
     }
     sales
 }
 
+/// The standing purchases of `p`. `sold`: what it sells by hand, which pauses the rule for it.
+fn buy_by_rule(
+    start: &GameState,
+    state: &mut GameState,
+    p: PlayerId,
+    orders: &[Order],
+    sold: &BTreeSet<SupplyKind>,
+    events: &mut Vec<Event>,
+) {
+    if state.player(p).buy_rules.is_empty() {
+        return;
+    }
+    let plan = GoldPlan {
+        start: state.player(p).gold,
+        promised: Pledge::all(start, p, orders),
+        ..GoldPlan::of(start, p, 0)
+    };
+    let mut spare = plan.spare(plan.start);
+    for (kind, rule) in state.player(p).buy_rules.clone() {
+        let player = state.player(p);
+        if sold.contains(&kind) || player.arriving.contains_key(&kind) {
+            continue;
+        }
+        let free = can_sell(state, p, kind).saturating_sub(given(start, orders, kind));
+        let room = MAX_STORED - stockpile::held(player, kind);
+        let missing = (rule.keep - free.max(0)).min(room);
+        let (amount, gold) =
+            standing_purchase(kind, traded(state, kind), missing, rule.price, spare);
+        if amount == 0 {
+            continue;
+        }
+        spare -= gold;
+        let player = state.player_mut(p);
+        player.gold -= gold;
+        player.arriving.insert(kind, amount);
+        events.push(Event::MarketBought {
+            player: p,
+            kind,
+            amount,
+            gold,
+            standing: true,
+        });
+    }
+}
+
 /// End of turn: pay for the turn's sales, then move each price by all its trades.
 ///
-/// `rules::resolve_turn` calls this before `stockpile::collect`, which stores what was bought.
+/// `rules::resolve_turn` calls this once everything else is paid, and before `stockpile::collect`,
+/// which stores what was bought.
 pub(crate) fn settle(state: &mut GameState, sales: &Sales, events: &mut Vec<Event>) {
-    let mut net: BTreeMap<SupplyKind, i64> = BTreeMap::new();
+    let turn = state.turn;
+    let mut news = std::mem::take(&mut state.market_trades);
+    news.retain(|t| t.turn + NEWS_TURNS > turn);
+    let old = news.len();
+    let mut record = |player, kind, amount| {
+        news.push(Trade {
+            turn,
+            player,
+            kind,
+            amount,
+        });
+    };
     for player in &state.players {
         for (&kind, &amount) in &player.arriving {
-            *net.entry(kind).or_default() += i64::from(amount);
+            record(player.id, kind, amount);
         }
     }
     for (&(kind, p), sale) in sales {
@@ -463,7 +741,7 @@ pub(crate) fn settle(state: &mut GameState, sales: &Sales, events: &mut Vec<Even
         if !player.alive {
             continue;
         }
-        *net.entry(kind).or_default() -= i64::from(sale.amount);
+        record(p, kind, -sale.amount);
         player.gold = credit_gold(player.gold, sale.gold);
         events.push(Event::MarketSold {
             player: p,
@@ -473,6 +751,11 @@ pub(crate) fn settle(state: &mut GameState, sales: &Sales, events: &mut Vec<Even
             gold: sale.gold,
         });
     }
+    let mut net: BTreeMap<SupplyKind, i64> = BTreeMap::new();
+    for trade in &news[old..] {
+        *net.entry(trade.kind).or_default() += i64::from(trade.amount);
+    }
+    state.market_trades = news;
     for (kind, net) in net {
         let q = traded(state, kind) + net;
         if q == 0 {
@@ -495,6 +778,17 @@ pub struct StandingSale {
     pub gold: i32,
 }
 
+/// One turn's trades of one material, for everyone to read.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MarketNews {
+    pub turn: u32,
+    /// The price of one unit before and after them, in hundredths of Gold ([`buy_price`]).
+    pub from: i64,
+    pub to: i64,
+    /// Who bought how much, or sold when negative. An empire the viewer has not met has no name.
+    pub trades: Vec<(Option<PlayerId>, i32)>,
+}
+
 /// One material at the world market (`PlayerView::market`). [`buy_total`] and [`sell_total`] price
 /// any amount from `kind` and `q`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -512,11 +806,47 @@ pub struct MarketView {
     pub can_sell: i32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub standing: Option<StandingSale>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standing_buy: Option<BuyRule>,
+    /// The turns it was traded in, newest first, back to [`NEWS_TURNS`] turns ago.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub news: Vec<MarketNews>,
+}
+
+/// The news of `kind` that `p` may read.
+fn news(state: &GameState, p: PlayerId, kind: SupplyKind) -> Vec<MarketNews> {
+    let mine = state.player(p).team;
+    let known = |other: PlayerId| {
+        let team = state.player(other).team;
+        team == mine || state.diplomacy.as_ref().is_none_or(|d| d.met(mine, team))
+    };
+    let mut after = traded(state, kind);
+    let mut news: Vec<MarketNews> = Vec::new();
+    let trades: Vec<&Trade> = (state.market_trades.iter())
+        .filter(|t| t.kind == kind)
+        .collect();
+    for day in trades.chunk_by(|a, b| a.turn == b.turn).rev() {
+        let before = after - day.iter().map(|t| i64::from(t.amount)).sum::<i64>();
+        // Sorted by what the reader sees, so the order says nothing about who is unnamed.
+        let mut trades: Vec<_> = (day.iter())
+            .map(|t| (known(t.player).then_some(t.player), t.amount))
+            .collect();
+        trades.sort_unstable();
+        news.push(MarketNews {
+            turn: day[0].turn,
+            from: buy_price(kind, before),
+            to: buy_price(kind, after),
+            trades,
+        });
+        after = before;
+    }
+    news
 }
 
 /// Every material the game has, in `SupplyKind` order.
 pub fn views(state: &GameState, p: PlayerId) -> Vec<MarketView> {
     let industry = state.setup.rule_experiments.industry;
+    let player = state.player(p);
     SupplyKind::ALL
         .into_iter()
         .filter(|kind| industry || kind.as_resource().is_some())
@@ -531,7 +861,8 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<MarketView> {
                 sell_price: sell_price(kind, q),
                 can_sell,
                 standing: state.player(p).sell_above.get(&kind).map(|&above| {
-                    let offered = (can_sell - above).max(0);
+                    let offered =
+                        (can_sell - kept(above, player.buy_rules.get(&kind).copied())).max(0);
                     let sold = standing_sale(kind, q, 0, offered);
                     StandingSale {
                         above,
@@ -540,6 +871,8 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<MarketView> {
                         gold: sell_total(kind, q, sold),
                     }
                 }),
+                standing_buy: player.buy_rules.get(&kind).copied(),
+                news: news(state, p, kind),
             }
         })
         .collect()

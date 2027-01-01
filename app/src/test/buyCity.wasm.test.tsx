@@ -12,7 +12,7 @@ import { buyCityState } from './buyCityState';
 import { RemoteClient } from '../remote';
 import { useGame } from '../store';
 import { CityBuy, buyIsPrimary } from '../ui/CityBuy';
-import { cityBuyTileLines } from '../buyCity';
+import { buyChoice, cityBuyTileLines } from '../buyCity';
 import { contextFromViews, formatEvents } from '../format';
 import type { PlayerView } from '../types';
 
@@ -80,6 +80,27 @@ describe.skipIf(!available)('Buy a city', () => {
     expect(after0.cities.find((c) => c.id === fx.pylos)!.owner).toBe(0);
     const sellerLines = formatEvents(result.events, contextFromViews(before1, after1)).map((l) => l.text);
     expect(sellerLines.some((t) => t.startsWith('Byzantium bought Pylos from you:') && t.includes(`${bought!.paid} Gold`))).toBe(true);
+  });
+
+  it('a refused purchase promises nothing, is taken back, and gives way to another city', () => {
+    const fx = buyCityState('buyer');
+    const core = makeCore(); core.load(coreFixture(fx.state));
+    const v = core.view(0), pylos = v.cities.find((c) => c.id === fx.pylos)!, price = v.city_buys!.find((b) => b.city === fx.pylos && b.buyer === 0)!.price;
+    seat(v);
+    act(() => useGame.setState({ orders: [[{ type: 'BuyCity', city: fx.pylos }]], errors: [[{ index: 0, message: `Needs ${price} Gold: you have 100` }]] }));
+    act(() => root.render(<CityBuy view={v} city={pylos} />));
+    const said = container.querySelector('[data-testid=buy-city-refused]')!;
+    expect(said.textContent!.replace(/\u00a0/g, ' ').trim()).toBe(`Can’t buy Pylos. Needs ${price} Gold: you have 100. Undo`);
+    expect(container.textContent).not.toMatch(/becomes yours|Queued/);
+    expect(container.querySelector<HTMLButtonElement>('[data-testid=buy-city-offer]')!.disabled).toBe(true);
+    act(() => said.querySelector('button')!.click());
+    expect(useGame.getState().orders[0]).toEqual([]);
+
+    // Another city's refused purchase is not "one purchase per turn": this one takes its place.
+    const other = [{ type: 'BuyCity' as const, city: fx.sparta }], errors = [{ index: 0, message: 'Sparta is a capital' }];
+    expect(buyChoice(v, pylos, other, [])!.reason).toMatch(/^Already buying/);
+    expect(buyChoice(v, pylos, other, errors)).toMatchObject({ reason: null, queued: false });
+    expect(buyIsPrimary(v, pylos, other, errors)).toBe(true);
   });
 
   it('the owner sees Byzantium’s price on its own bordering city', () => {

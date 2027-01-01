@@ -176,17 +176,20 @@ it('hides a slot the player stepped back from until a newer save lands', async (
 
 it('keeps this turn\'s orders and returns them only for the same game and turn', async () => {
   await writePendingOrders({ campaign: 'game-a', turn: 4, text: '[[1]]' });
-  expect(await readPendingOrders('game-a', 4)).toBe('[[1]]');
+  expect(await readPendingOrders('game-a', 4)).toEqual({ text: '[[1]]' });
   expect(await readPendingOrders('game-a', 5)).toBeNull();
   expect(await readPendingOrders('game-b', 4)).toBeNull();
+  // The notes that undo a stopped mission stand beside them, and go with them.
+  await writePendingOrders({ campaign: 'game-a', turn: 4, text: '[[1]]', stops: '[[2]]' });
+  expect(await readPendingOrders('game-a', 4)).toEqual({ text: '[[1]]', stops: '[[2]]' });
   await writePendingOrders({ campaign: 'game-a', turn: 4, text: null });
   expect(await readPendingOrders('game-a', 4)).toBeNull();
 });
 
 it('keeps orders in the old storage when there is no database, and rejects when nothing works', async () => {
   vi.stubGlobal('indexedDB', undefined);
-  await writePendingOrders({ campaign: 'game-a', turn: 4, text: '[[2]]' });
-  expect(await readPendingOrders('game-a', 4)).toBe('[[2]]');
+  await writePendingOrders({ campaign: 'game-a', turn: 4, text: '[[2]]', stops: '[[3]]' });
+  expect(await readPendingOrders('game-a', 4)).toEqual({ text: '[[2]]', stops: '[[3]]' });
   local.failWrites = true;
   await expect(writePendingOrders({ campaign: 'game-a', turn: 5, text: '[[3]]' })).rejects.toThrow();
 });

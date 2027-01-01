@@ -15,6 +15,8 @@ import {
   toggleBuyTile,
   pendingTile,
   unitsNeedingOrders,
+  acceptedOrders,
+  heldOrder,
 } from './orders';
 
 const unit = (id: number, over: Partial<UnitView> = {}): UnitView => ({
@@ -196,6 +198,23 @@ describe('pending orders name an attack (#1597)', () => {
     expect(direct).not.toContain('move to');
   });
 
+  it('names the escort in melee, ranged and air orders on a civilian’s tile (#5105)', () => {
+    const target = hoplite.pos;
+    const settler = unit(3, { owner: 1, kind: 'Settler', military: false, pos: target });
+    const archer = unit(4, { owner: 1, kind: 'Archer', pos: target });
+    const shot: Order = { type: 'RangedAttack', unit: 2, target };
+    const strike: Order = { type: 'AirStrike', plane: 5, target };
+    for (const pair of [[settler, archer], [archer, settler]]) {
+      const v = war([spear(1), unit(2, { kind: 'Archer' }), ...pair]);
+      expect(describeOrder({ type: 'MoveUnit', unit: 1, to: target }, v)).toContain('attack Archer');
+      expect(describeOrder(shot, v)).toContain('ranged attack on Sparta Archer');
+      expect(describeOrder(strike, v)).toContain('air strike on Sparta Archer');
+    }
+    const city = war([settler, archer], [{ id: 3, owner: 1, name: 'Corinth', pos: target }]);
+    expect(describeOrder(shot, city)).toContain('ranged attack on Corinth');
+    expect(describeOrder(strike, city)).toContain('air strike on Corinth');
+  });
+
   it('names a city with HP, and its garrison once the city is at 0 HP', () => {
     const at = { q: 5, r: 4 };
     const garrison = { ...hoplite, pos: at };
@@ -247,6 +266,14 @@ describe('errors, pruning, descriptions', () => {
     const errs = [{ index: 1, message: 'Not enough Gold' }];
     expect(errorsWhere(o, errs, (x) => x.type === 'BuyItem')).toEqual(['Not enough Gold']);
     expect(errorsWhere(o, errs, (x) => x.type === 'SleepUnit')).toEqual([]);
+  });
+
+  it('a refused order will not happen, but still holds its place', () => {
+    const o: Order[] = [{ type: 'BuyCity', city: 3 }, { type: 'SleepUnit', unit: 1 }], errs = [{ index: 0, message: 'Not enough Gold' }];
+    expect(acceptedOrders(o, errs)).toEqual([o[1]]);
+    expect(heldOrder(o, errs, (x) => x.type === 'BuyCity')).toEqual({ order: o[0], refused: 'Not enough Gold' });
+    expect(heldOrder(o, errs, (x) => x.type === 'SleepUnit')).toEqual({ order: o[1], refused: undefined });
+    expect(heldOrder(o, errs, (x) => x.type === 'BuyItem')).toBeUndefined();
   });
 
   it('describes orders in plain words', () => {

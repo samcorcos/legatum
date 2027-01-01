@@ -1,6 +1,7 @@
 import { eraName, eraNumeral, techTurns } from '../ui/eraResearch';
 import { isIndustryMode } from '../industry';
-import { BUILDING_STATS, FACTION_PIECES, buildingCardStats, buildingMinPopulation, nileWonder, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
+import { missionTree } from '../missions/catalog';
+import { ageName, BUILDING_STATS, FACTION_PIECES, buildingCardStats, buildingMinPopulation, nileWonder, GERMANY_FACTORY_NOTE, techName, greatWorkRequirement, isGreatWork, itemDescription, itemSummary, itemIcon, itemKey, itemName, sameItem, theName, uniquePieceGain } from '../data';
 import { addsText, onlyAddsRules, pieceComparison, standardText } from '../pieceCompare';
 import { TECH_QUOTE } from '../techQuotes';
 import { techCardUnlocks, techUnlockSummary } from '../ui/techCardUnlocks';
@@ -93,17 +94,20 @@ export function wonderSentence(building: BuildingKind, faction: Faction): string
   return `${base} Needs ${withArticle(name)} in the same city${count > 1 ? ` and ${count === 2 ? 'a second' : `${count - 1} more`} in another city` : ''}.`;
 }
 
-/** A great deed's building is built where its rule says, not "in any city", and its blurb opens with who may build it, so the card states its own line: where or when to build it (growth and mending live in the Guide). */
-const GOAL_BUILDING_LINE: Partial<Record<BuildingKind, string>> = {
-  ImperialDiwan: 'Build the Imperial Diwan once every city you own has a Revenue Office: it can count toward a mission',
-  WallsOfConstantinople: 'Build the Walls of Constantinople in your first capital: stronger Walls, and they can count toward a mission',
-};
+/** These buildings require a mission even after the technology is researched. */
+function deedMission(faction: Faction): string {
+  const mission = missionTree(faction)?.missions.find((m) => m.great_deed !== undefined);
+  return mission ? `the ${ageName(mission.age_name)} mission “${mission.name}”` : 'the mission that asks for it';
+}
 
 function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, industry = false): string {
   const name = itemName(item, faction);
   const description = itemDescription(item, faction, industry);
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
-  if (item.kind === 'Building' && GOAL_BUILDING_LINE[item.building]) return GOAL_BUILDING_LINE[item.building]!;
+  if (item.kind === 'Building') {
+    if (item.building === 'ImperialDiwan') return `Build the ${name} during ${deedMission(faction)}. Every city you own needs a Revenue Office`;
+    if (item.building === 'WallsOfConstantinople') return `Build the ${name} in your first capital during ${deedMission(faction)}. They are stronger than ordinary Walls`;
+  }
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const minPopulation = item.kind === 'Building' ? buildingMinPopulation(item.building, industry) : 0;
   if (industry && item.kind === 'Building') {

@@ -304,7 +304,8 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
         orders,
     );
     errors.extend(city_errors);
-    errors.extend(actions::validate_actions(state, player, orders));
+    // Actions resolve after the city orders, so one may come with the mission that asks for it.
+    errors.extend(actions::validate_actions(&after_cities, player, orders));
     errors.extend(gifts::validate_gifts(state, player, orders));
     // A city offer is paid after the turn's purchases, so it sees the Gold they leave.
     errors.extend(crate::buy_city::validate_orders(
@@ -485,7 +486,7 @@ pub fn resolve_turn_with_upkeep(
         &evacuated,
         &mut events,
     );
-    let sales = crate::market::take_sales(state, &mut s, &orders, &mut events);
+    let sales = crate::market::trade(state, &mut s, &orders, &mut events);
     // 3-4. Movement rounds with combat (held shots at fallen cities fire at whoever enters).
     let initial_public_dirty = s.turn == 1
         || orders.values().any(|os| {

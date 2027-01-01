@@ -1,3 +1,4 @@
+import { showEmpire } from '../map/empireOpen';
 import { useGame } from '../store';
 import type { CityView, Order, OrderError, PlayerView } from '../types';
 import { empireTitle, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
@@ -6,6 +7,7 @@ import { withThe } from '../resources';
 import { foreignCityChoice, freedLine } from '../foreignCity';
 import { moveSelected, promptWar, rangedSelected } from '../commands';
 import { feel } from '../feel';
+import { cancelWar } from '../cancelWar';
 import { RelationBadge } from './ringMedallion';
 import { CityBuy } from './CityBuy';
 import { useConnectionOver } from './turnLead';
@@ -44,7 +46,7 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
     if (ranged) rangedSelected(city.pos);
     else moveSelected(city.pos);
   };
-  const diplomacy = () => useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team, reportOpen: false, techOpen: false });
+  const diplomacy = () => useGame.getState().set({ ...(showEmpire(team) ? {} : { diplomacyOpen: true, diplomacyTeam: team }), reportOpen: false, techOpen: false });
   const standing = atWar ? `At War with ${them}${relation && relation.effective_turn ? ` since turn ${relation.effective_turn}` : ''}.`
     : declared ? `War declared on ${them} this turn; it starts ${starts}.`
     : unmet ? "You haven't met this empire yet."
@@ -73,6 +75,7 @@ export function ForeignCityActions({ city, view }: { city: CityView; view: Playe
       {/* Pillar 9: the turn's own call to action stays the primary unless an attack is at hand; once an online connection is over, the banner's Rejoin is. */}
       {!unmet && <button className="btn" onClick={diplomacy}>Diplomacy with {them}</button>}
       {!atWar && !declared && 'action' in war && <button className="btn" onClick={() => promptWar(team, null, city.pos)}>Declare War…</button>}
+      {declared && <button className="btn" onClick={() => cancelWar(team)}>Cancel War</button>}
     </div>
     {!atWar && !declared && !('action' in war) && <p className="muted">Not now: Declare War. {war.blocked}</p>}
   </div>;

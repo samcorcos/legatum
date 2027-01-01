@@ -184,12 +184,13 @@ pub enum Order {
     /// Buy from the world market (`market`), at a price fixed for the turn. The Gold is paid with the
     /// turn's other purchases, in list order, and the materials arrive at the end of the turn. At
     /// most `market::MOST_A_TURN`, and one hand order per material a turn, to buy or to sell.
-    /// Pauses the material's `SetSellAbove` rule this turn.
+    /// Pauses the material's standing rules this turn.
     MarketBuy {
         kind: crate::industry::SupplyKind,
         amount: i32,
     },
     /// Sell free stock to the world market at the end of the turn, at a price fixed for the turn.
+    /// Pauses the material's `SetStandingBuy` rule this turn.
     MarketSell {
         kind: crate::industry::SupplyKind,
         amount: i32,
@@ -200,6 +201,14 @@ pub enum Order {
         kind: crate::industry::SupplyKind,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         above: Option<i32>,
+    },
+    /// Standing rule: at the end of every turn, from this one on, buy enough to have `keep` free,
+    /// while the market asks at most `price` Gold a unit (`market::standing_purchase`). It spends
+    /// only Gold the turn's orders leave. None clears it.
+    SetStandingBuy {
+        kind: crate::industry::SupplyKind,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rule: Option<crate::market::BuyRule>,
     },
     /// Ranged units only: attack a target within range without moving. No retaliation.
     RangedAttack {

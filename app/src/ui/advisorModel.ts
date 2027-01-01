@@ -1,7 +1,7 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
 import { buildingText } from '../buildingGain';
 import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
-import { missionsOpen, missionWork } from '../missions/model';
+import { missionsLaid, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
@@ -10,14 +10,14 @@ import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK
 import { cityFireView, cityFireIsLethal } from '../cityFire';
 import { placeName, unmetPlayer } from '../empires';
 import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
-import { canImpose, lastCitiesOccupied, wearinessPercent } from '../limitedWars';
+import { canImpose, lastCitiesOccupied, limitedWars, wearinessPercent } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
-import { pendingDecisions } from '../turnFlow';
+import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
@@ -31,7 +31,7 @@ import type { Show } from './ask/questions';
 import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
 import { laterAttackText } from '../forecastModel';
-import { reachesThisTurn } from '../map/battlePreview';
+import { assaultAlongside, reachesThisTurn } from '../map/battlePreview';
 import { cityAdvised, pendingSpend } from './productionPurchases';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
@@ -41,8 +41,9 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 /** The percent war weariness costs (`wearinessPercent`) that is worth a first explanation. */
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
-export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'SetStandingBuy']);
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade'; value?: string;
+  /** On that empire's page in the Empire view: the very button or line the step is about. */ part?: 'deal' | 'weariness' } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -124,14 +125,17 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 /** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
-const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+function enemyAt(v: PlayerView, at: Hex) {
+  const enemies = v.units.filter((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+  return enemies.find((u) => u.military) ?? enemies[0];
+}
 
 /** The plan predates the player's orders. Leave a destination to its first mover unless the units can share it or fight together. */
 function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orders: Order[]): boolean {
   if (move.type !== 'MoveUnit' && move.type !== 'MoveUnitPath') return false;
   const { view: v } = ctx;
   const { to } = move;
-  if (enemyAt(v, to) || v.cities.some((c) => hexEq(c.pos, to) && otherSide(v, c.owner)) || supportedCity(v, unit, to)) return false;
+  if (enemyAt(v, to) || v.cities.some((c) => hexEq(c.pos, to) && otherSide(v, c.owner)) || threatenedGarrison(v, unit, to)) return false;
   return ownUnits(v).some((other) => {
     if (other.id === unit.id || other.military !== unit.military) return false;
     const action = pendingUnitOrder(orders, other.id);
@@ -172,15 +176,19 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   return `${label} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;
 }
 const nearestCity = (v: PlayerView, at: Hex) => ownCities(v).sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
-/**
- * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, and an enemy can reach it this turn. A support move is advice, never a routine step.
- */
-export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
+/** A march to a threatened garrison keeps its destination even when another defender is heading there. */
+function threatenedGarrison(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
   if (!unit.military || hexEq(unit.pos, to)) return null;
   const city = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, to));
   if (!city || !view.units.some((u) => u.owner === view.me && u.military && u.id !== unit.id && hexEq(u.pos, to))) return null;
   return view.units.some((u) => u.military && isThreat(view, u.owner) && otherSide(view, u.owner) && distance(u.pos, to) <= 2) ? city : null;
 }
+
+/** Only a unit beside the city can support against an attack in the first movement round. */
+export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
+  return distance(unit.pos, to) === 1 ? threatenedGarrison(view, unit, to) : null;
+}
+
 /**
  * Routine steps (moving a unit, Fortify, Skip, Auto-explore, End turn, Close Research) are taught only until the
  * player has done each on PRACTICE_TURNS different turns; after that the advisor stays quiet about them (user, 2026-11-25:
@@ -207,7 +215,8 @@ export function practiceKind(order: Order | undefined, view: PlayerView): Practi
   }
 }
 const learned = (practice: Practice, kind: PracticeKind | null) => kind !== null && (practice[kind] ?? 0) >= PRACTICE_TURNS;
-const validOrders = (ctx: AdvisorContext) => ctx.orders.filter((_, i) => !ctx.errors?.some((e) => e.index === i));
+const validOrders = ({ orders, errors }: { orders: readonly Order[]; errors?: readonly OrderError[] }) =>
+  orders.filter((_, i) => !errors?.some((e) => e.index === i));
 
 /** What a unit or building is good for, in its card's own words: "Archer: Strikes from 2 tiles away, and the target can't hit back." */
 function cardReason(item: ProductionItem, faction: Faction): string {
@@ -216,7 +225,7 @@ function cardReason(item: ProductionItem, faction: Faction): string {
 }
 
 /** One honest reason drawn from visible facts. Forecast odds appear only when the client supplies them. */
-export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], queuedOrders?: readonly Order[]): string {
+export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], orders: readonly Order[] = [], errors?: readonly OrderError[]): string {
   if ((order.type === 'SetProduction' || order.type === 'SetProductionQueue') && city) {
     const item = order.type === 'SetProduction' ? order.item : order.queue[0];
     if (!item) return `${city.name} needs something to build.`;
@@ -291,18 +300,19 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
+    const queuedOrders = validOrders({ orders, errors });
     const enemy = enemyAt(view, at);
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
       // Only its own side's unit, or one at War with you by the time you attack, defends it: any other steps aside (core `bombard::garrisoned`).
-      const wars = withQueuedWars(view, queuedWarTeams(view, queuedOrders ?? []));
+      const wars = withQueuedWars(view, queuedWarTeams(view, queuedOrders));
       if (enemyCity && cityExposed(view, enemyCity) && !view.units.some((u) => u.military && hexEq(u.pos, at) && atWar(wars, u.owner))) {
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
         const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
         const { population } = enemyCity;
-        const hit = afterOrderedHits({ bombard: { population, population_lost: population > 1 ? 1 : 0 } }, view, queuedOrders ?? [], unit.id, at).bombard;
+        const hit = afterOrderedHits({ bombard: { population, population_lost: population > 1 ? 1 : 0 } }, view, queuedOrders, unit.id, at).bombard;
         if (hit?.population_lost === 0) {
           return population > 1 ? `After your other attacks, this shot only hits an enemy who moves in. A melee unit ${takes} ${enemyCity.name} by walking in.`
             : `${enemyCity.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit ${takes} it by walking in.`;
@@ -310,7 +320,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         return `This shot kills 1 population in ${enemyCity.name}. A melee unit ${takes} it by walking in.`;
       }
       // Only a city order carries over. Neither target has a fight to forecast this turn (#1551, #4994).
-      const plan = [...(queuedOrders ?? []).filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
+      const plan = [...queuedOrders.filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
       if (order.type !== 'RangedAttack' && !reachesThisTurn(view, unit.id, at, plan)) {
         return enemyCity ? `Your ${unitName(view, unit)} moves toward ${enemyCity.name} this turn and attacks when it arrives.`
           : laterAttackText(unitName(view, unit), { unit: `the enemy ${unitName(view, enemy!)}` });
@@ -320,12 +330,21 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
       // that health to 0, not to capture the city (a shot never captures, and a capture needs the pooled assault
       // forecast), so the line says only that.
-      const hasOtherQueuedAttack = (!enemyCity || enemyCity.hp <= 0) && !!enemy && (queuedOrders ?? []).some((o) =>
-        (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
-        || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
-        || (o.type === 'AirStrike' && hexEq(o.target, at)));
-      if (odds !== undefined && odds !== null) {
-        if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
+      // Include saved marches just as the hover does. A refused shot still cancels a march (#5143).
+      const hasOtherQueuedAttack = enemyCity
+        ? assaultAlongside(wars, unit.id, at, orders, errors, order.type === 'RangedAttack').some((a) => a.unit !== unit.id)
+        : !!enemy && queuedOrders.some((o) =>
+          (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
+          || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
+          || (o.type === 'AirStrike' && hexEq(o.target, at)));
+      if (enemyCity && enemyCity.hp > 0) {
+        if (odds == null) return `This attacks ${enemyCity.name}.`;
+        if (odds >= 100) return `This attack drops ${enemyCity.name} to 0 health.`;
+        return hasOtherQueuedAttack
+          ? `${enemyCity.name} keeps some health after this attack alone. Check the combined forecast for the full result.`
+          : `${enemyCity.name} keeps some health after this attack.`;
+      }
+      if (odds != null) {
         if (hasOtherQueuedAttack) {
           return odds >= 100
             ? 'This attack alone destroys the target. Check the combined forecast with your other queued attack.'
@@ -343,7 +362,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (errand) return errand;
       const site = suggestedSite(view, unit, at);
       if (site === null) return 'You can’t found a city on that tile.';
-      if (site && siteRank(view, unit, at, [...(queuedOrders ?? [])]) === 1) return 'This is the best spot for a city found so far.';
+      if (site && siteRank(view, unit, at, queuedOrders) === 1) return 'This is the best spot for a city found so far.';
       return site && (site.band === 'Poor' || site.band === 'Fair') ? 'There is room for a city here.' : 'This is a good place for a city.';
     }
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
@@ -431,7 +450,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
-  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, validOrders(ctx)) : UNIT_ORDER_FALLBACK };
+  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders, ctx.errors) : UNIT_ORDER_FALLBACK };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
   if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
@@ -446,11 +465,11 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     if (ranged) return { ...base, title: `Attack with your ${name}`, current: !selected(ctx, 'unit', unit.id) ? 0 : ctx.mode === 'ranged' ? 2 : 1,
       steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} Ranged Attack.`, key: ctx.touch ? undefined : 'R', target: control('ranged') },
         { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${targetLabel}.`, target: tile(at) }] };
-    const supported = !enemy && !targetCity ? supportedCity(ctx.view, unit, at) : null;
-    return { ...base, title: supported ? `Support ${supported.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
-      steps: [first, { instruction: supported
+    const garrison = !enemy && !targetCity ? threatenedGarrison(ctx.view, unit, at) : null;
+    return { ...base, title: garrison && distance(unit.pos, at) === 1 ? `Support ${garrison.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
+      steps: [first, { instruction: garrison
         // A tap on a tile that holds your own unit selects it; Move or attack makes the tap an order.
-        ? ctx.touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${supported.name}.` : `Right-click ${supported.name}. On a trackpad, click with two fingers.`
+        ? ctx.touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${garrison.name}.` : `Right-click ${garrison.name}. On a trackpad, click with two fingers.`
         : ctx.touch ? `Tap ${targetLabel}, then tap it again.` : `Right-click ${targetLabel}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
@@ -516,8 +535,14 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const otherNames = names.filter((name) => name !== buildName);
   const researchNames = tech ? techUnlocks.filter((name) => otherNames.includes(name)).slice(0, buildName ? 2 : 3) : [];
   const extraNames = otherNames.filter((name) => !researchNames.includes(name));
-  const queuedTech = v.research.queue?.[0] ?? v.research.current;
+  const queue = effectiveResearchQueue(validOrders(ctx), v.research);
+  const queuedTech = queue[0];
+  const researchTech = tech ?? queuedTech;
   const tName = (t: TechId) => techName(t, industry);
+  const verb = ctx.touch ? 'Tap' : 'Click';
+  const researchStep = !researchTech ? `${verb} Research to choose a technology.`
+    : queue.includes(researchTech) ? `${verb} Research to review ${tName(researchTech)}.`
+      : `${verb} Research, then choose ${tName(researchTech)}.`;
   const why = buildName && city
     ? researchNames.length && extraNames.length ? `This era brings ${joinNames(names)}.`
       : `You can now build ${buildName} in ${city.name}.${researchNames.length ? ` Research ${tName(tech!)} for ${joinNames(researchNames)}.` : tech && effect ? ` Research ${tName(tech)}: ${effect}.` : extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
@@ -526,8 +551,8 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
         : names.length ? `This era brings ${joinNames(names)}.`
           : queuedTech ? `Your next technology is ${tName(queuedTech)}.` : `Choose a ${v.research.era_name} era technology.`;
   return { id: `era:${v.me}:${eraUp.era}:${eraUp.hash}`, title: `${v.research.era_name} era: what's new`, why,
-    steps: [city && buildName ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
-      : { instruction: tech ? `${ctx.touch ? 'Tap' : 'Click'} Research, then choose ${tName(tech)}.` : queuedTech ? `${ctx.touch ? 'Tap' : 'Click'} Research to review ${tName(queuedTech)}.` : `${ctx.touch ? 'Tap' : 'Click'} Research to choose a technology.`, target: control('research') }],
+    steps: [city && buildName ? { instruction: `${verb} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
+      : { instruction: researchStep, target: control('research') }],
     current: 0, acknowledge: true };
 }
 
@@ -545,7 +570,8 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 }
 
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
-  const v = ctx.view;
+  const began = ctx.view, v = missionsLaid(began, validOrders(ctx));
+  ctx = { ...ctx, view: v };
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
   // This Turn says what threatens your last city and what can save it: a card here would cover that city (#4448).
   if (lastCitiesOccupied(v).length) return null;
@@ -561,10 +587,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // How to win, early, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
-  const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
+  const rawPlan = ctx.plan === undefined ? advisorOrders(began) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
-  const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
+  // Match SeatBar. Error indexes refer to the original orders, including any that need fixing.
+  const decisions = pendingDecisions(v, ctx.orders, ctx.errors, ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
   const era = newEraSuggestion(ctx, plan);
   if (era && !seen.includes(era.id) && !ctx.techOpen && !ctx.selection && !urgentDecision) return era;
@@ -605,13 +632,18 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
-  const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research' || kind === 'promotion';
-  const firstHandled = decisions.findIndex((d) => handled(d.kind));
-  const firstUnanswered = decisions.findIndex((d, i) => !handled(d.kind) && (firstHandled < 0 || i < firstHandled) && !skipped.includes(`answer:${d.kind}:${'id' in d ? d.id : ''}`));
-  const unanswered = firstUnanswered >= 0 ? decisions[firstUnanswered] : undefined;
+  // Not now skips the advice, but the turn button still opens the same decision.
+  const { selection } = ctx;
+  const { next } = nextStep(decisions, selection && (selection.kind === 'unit' || selection.kind === 'air' || selection.kind === 'city')
+    ? { kind: selection.kind, id: selection.id } : null, v);
+  const opens = (d: PendingDecision) => next?.kind === d.kind && (!('id' in d) || ('id' in next && next.id === d.id));
+  const answerId = (d: PendingDecision) => `answer:${d.kind}:${'id' in d ? d.id : ''}`;
+  const firstHandled = decisions.findIndex((d) => d.kind === 'city' || d.kind === 'unit' || d.kind === 'research' || d.kind === 'promotion');
+  const unanswered = decisions.find((d, i) => (firstHandled < 0 || i < firstHandled) && opens(d) && !skipped.includes(answerId(d)));
   if (unanswered) {
-    const d = unanswered, id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
-    if (d.kind === 'air' && ctx.selection?.kind === 'air' && ctx.selection.id === d.id) {
+    const d = unanswered, id = answerId(d);
+    // The lesson uses the selected aircraft's controls even when Next goes to another plane.
+    if (d.kind === 'air' && selection?.kind === 'air') {
       const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
       if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
@@ -649,9 +681,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // Weariness is a cost no other rule explains, so say it once, when it first costs a noticeable amount.
   const tired = wearinessPercent(v);
   if (tired >= WEARY_PERCENT && !seen.includes('warWeariness') && !ctx.techOpen && !ctx.selection) {
+    // Each side's weariness is on the enemy's own page: open the War that tires you most.
+    const worst = [...(limitedWars(v)?.wars ?? [])].sort((a, b) => b.mine.total - a.mine.total)[0];
     return { id: 'warWeariness', title: 'Your people are tired of War',
       why: `War weariness ${isNoGoldPlayer(v) ? `makes your army eat ${tired}% more Food` : `takes ${tired}% of your cities’ Gold`}. It rises with turns, lost units and lost cities, and stops at Peace.`,
-      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: control('diplomacy') }],
+      steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Diplomacy to see how tired each side is.`, target: { ...control('diplomacy', worst && String(worst.enemy))!, part: 'weariness' } as AdvisorTarget }],
       current: 0, acknowledge: true };
   }
   // Barbarian guns fire over terrain once half the empires know Steel (core `barbarians::knows_tech`): say it once,
@@ -717,7 +751,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (!unit) continue;
       // A held garrison can't be clicked on the map: the turn button opens its promotion, and only while it comes first.
       if (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id)) {
-        if (decisions[0] !== d) continue;
+        if (!opens(d)) continue;
         return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: `It can still take a promotion while garrisoning ${occupiedCityName(v, unit)}. Promoting is free.`, current: 0,
           steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
       }

@@ -20,6 +20,7 @@ import { FocusPicker, ReplacementChoice } from './ProvinceControls';
 import { cityGroups, cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
 import { tombCities, tombCityNote, tombOnAfterOrders } from '../goalCities';
+import { missionsLaid } from '../missions/model';
 import './citiesOverview.css';
 import { useEmpire } from '../map/empire';
 import { toggleCities, useEmpirePanel } from '../map/empirePanelShown';
@@ -48,10 +49,11 @@ export const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'produ
   { key: 'gold', label: 'Gold', yield: 'gold', hint: 'Sort by Gold' },
   { key: 'science', label: 'Science', yield: 'science', hint: 'Sort by Science' },
   { key: 'defence', label: 'Strength', hint: "Sort by city strength. Its Walls are named under it" },
-  { key: 'build', label: 'Building', hint: 'Sort by what needs you most: idle cities first, then the nearest to finishing' },
+  { key: 'build', label: 'Building', hint: 'Sort by what needs you most: cities that need a build first, then the nearest to finishing' },
 ];
 
 export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
+  const watching = useGame(isReadOnlyObserver);
   // Egypt's Royal Tomb work stops every city: the row says so rather than "Idle".
   if (tomb) {
     const finishes = row.build?.turns === 1;
@@ -65,7 +67,7 @@ export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Fact
     return <span className="co-building" data-testid="city-waits"><span className="co-build-top"><ItemArt item={row.waits.item} faction={faction} size={16} /><span className="co-build-name">{row.waits.name}</span></span><span className={`co-sub${row.waits.stuck ? ' bad' : ''}`}>{row.waits.tag}</span></span>;
   }
   if (row.idle || !row.build) {
-    return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
+    return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b>{!watching && <span className="co-sub">choose what it builds</span>}</span>;
   }
   const b = row.build;
   const governed = row.governed ? ` · governor, +${GOVERNOR_BOOST_PERCENT}%` : null;
@@ -129,7 +131,7 @@ export function CitiesOverview() {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const visibleColumns = noGold ? COLUMNS.filter((c) => c.key !== 'gold') : COLUMNS;
   const tomb = tombOnAfterOrders(view, orders ?? []);
-  const tombNow = view.actions?.tomb;
+  const tombNow = missionsLaid(view, orders ?? []).actions?.tomb;
   const idle = tomb ? 0 : rows.filter((r) => r.idle).length;
   const sortBy = (key: CitySortKey) => { const next = nextSort(effectiveSort, key); setSort(next); saveSort(next); };
   const go = (row: CityRow) => {

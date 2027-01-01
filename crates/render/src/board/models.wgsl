@@ -29,6 +29,8 @@ const PILLAGED = 7u;
 const TREE = 6u;
 // `works::GIFTS`: an Ancient Ruin, whose gold and lit door catch the eye until it is claimed.
 const GIFTS = 5u;
+// `works::SNOWY`: a mine, a quarry or a byre in cold country, with snow on its ledges and roofs.
+const SNOWY = 32u;
 // `campfire::CAMP`: a Barbarian Camp in sight, lit by the fire in its hearth.
 const CAMP = 24u;
 // `wonders::WATER`: a natural wonder, whose falls and rapids move.
@@ -602,6 +604,9 @@ fn coloured_whole(v: Solid, own: vec4f) -> vec4f {
         if fires != BASIN { c = stirred(c,v.extra.x*255.,v.p,1./(v.clip.w*board.reach.w)); }
     } else if fires == GIFTS {
         if tint.w > .5 { fire = gilt(v.extra.y,v.p-foot,foot,c); }
+    } else if fires == SNOWY {
+        let lies = smoothstep(.55,.85,n.z)*smoothstep(.3,.5,speck(v.p.xy*.45)+.25*speck(v.p.xy*1.7)-.12);
+        c = mix(c,vec3(.66,.71,.73),.9*lies);
     } else if (fires&0xffffu) == CAMP {
         let turn = f32((fires>>16u)&7u)*1.0471976;
         fire = camp_light(v.p-foot,n,c,turn,camp_luck(foot.xy))*f32(fires>>19u)/255.;

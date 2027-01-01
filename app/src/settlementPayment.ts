@@ -1,7 +1,7 @@
 // The payment on the peace table (core `concessions`): Gold and one strategic resource, each a turn at a time or at once. Who
 // can pay whom, the legal limits of each amount, and the draft's payment as the order carries it.
 import { isNoGoldPlayer } from './data';
-import { freeExportableResource, freeGold, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, promisedGpt, spareSupplyOf } from './deals';
+import { freeExportableResource, goldToOffer, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, promisedGpt, spareSupplyOf } from './deals';
 import { CONCESSION_TURNS, ours } from './limitedWars';
 import { STRATEGIC_RESOURCES } from './resources';
 import { peacePaidBy, streamOf } from './stockpile';
@@ -62,7 +62,7 @@ export function payLimits(view: PlayerView, front: WarFront, pair: PayPair | nul
   const row = pair && front.payments?.find((r) => r.payer === pair.payer && r.recipient === pair.recipient);
   if (!pair || !row) return { returned: 0, gold: 0, goldRate: 0, goldFree: 0, noGold: null, goods: {} };
   const returned = returnedBy(front, pair, cities), impose = !!front.impose, mine = pair.payer === view.me;
-  const has = mine ? freeGold(view, orders) : view.players.find((p) => p.id === pair.payer)?.gold ?? 0;
+  const has = mine ? goldToOffer(view, orders, true) : view.players.find((p) => p.id === pair.payer)?.gold ?? 0;
   const bare = [pair.payer, pair.recipient].find((p) => isNoGoldPlayer(view, p));
   const owner = (id: CityId) => { const c = (front.cities ?? []).find((x) => x.city === id); return !c ? undefined : !cities.includes(id) ? c.legal : c.holder !== c.legal ? c.holder : view.me; };
   const goods = Object.fromEntries(STRATEGIC_RESOURCES.map((r): [Resource, GoodLimit] => {

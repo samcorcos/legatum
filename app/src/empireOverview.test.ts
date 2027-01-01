@@ -50,9 +50,9 @@ it('counts a gift in next turn’s Gold, and not an offer that waits for its ans
 
 it('adds a purchase of a material and takes off a sale, each once', () => {
   const view = withIron();
-  expect(materialRow(view, [], [], 'Iron')).toEqual({ kind: 'Iron', now: 30, income: 1, trades: 0, next: 31 });
-  expect(materialRow(view, [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }], [], 'Iron')).toMatchObject({ now: 30, trades: 10, next: 41 });
-  expect(materialRow(view, [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [], 'Iron')).toMatchObject({ now: 30, trades: -10, next: 21 });
+  expect(materialRow(view, [], [], 'Iron')).toEqual({ kind: 'Iron', now: 30, income: 1, trades: 0, later: 0, next: 31 });
+  expect(materialRow(view, [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }], [], 'Iron')).toMatchObject({ now: 30, trades: 10, later: 10, next: 41 });
+  expect(materialRow(view, [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [], 'Iron')).toMatchObject({ now: 30, trades: -10, later: 0, next: 21 });
   // A refused order moves nothing.
   expect(materialRow(view, [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], [{ index: 0, message: 'No.' }], 'Iron')).toMatchObject({ trades: 0, next: 31 });
 });

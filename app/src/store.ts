@@ -8,7 +8,9 @@ import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
 import { hitsForTurn, type CityHit } from './siege';
-import { lastCitiesOccupied } from './limitedWars';
+import { hostAnswered, hostChecked, hostChecking } from './cancelWar';
+import { onlineImposable } from './imposeMemory';
+import { lastCitiesOccupied, newlyImposable } from './limitedWars';
 // UI state: which seat is commanding, each seat's pending orders and Ready flag, selection,
 // the last turn report and the unit-slide animation. The game itself lives in the GameClient.
 import { create } from 'zustand';
@@ -34,7 +36,7 @@ import { airOrderPlane, extendsQueue, nextUnitNeedingOrders, pendingAirOrder } f
 import { peacefulRangedAt } from './diplomacy';
 import type { AskedForges } from './governorAsk';
 import { topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
-import { aircraftNeedingOrders, effectiveRange, holdAfterEdit, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, effectiveRange, holdAfterEdit, isFighter, restedWithout, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { crossingsOf, edgeWalks, type EdgeTimes } from './map/edgeOfSight';
@@ -68,7 +70,8 @@ import { hostedFeedback, hostedGameSave, hostingRecord, keepHostedFeedback, star
 import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
-import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
+import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord, type KeptOrders } from './platform/autosaveStore';
+import { keepOnlineStops, liveStops, onlineStops, readStops, type MissionStop } from './missions/stops';
 import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
@@ -218,6 +221,10 @@ export interface SaveFile {
   rewinds?: Rewind[];
   /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
   pendingOrders?: Order[][];
+  /** Per seat: `State.imposable` on this turn. The engine can't say when a city fell. Absent in older saves or when empty. */
+  imposable?: TeamId[][];
+  /** What undoes the stopped missions among them (`missions/stops.ts`), by seat. */
+  missionStops?: MissionStop[][];
 }
 
 /** Old local saves with several human empires must be resumed through an online room. */
@@ -270,6 +277,8 @@ export interface State {
   views: PlayerView[] | null;
   seat: Seat;
   orders: Order[][];
+  /** Per seat: what “Keep going” undoes for each mission stopped this turn. Beside the orders, never in them. */
+  missionStops: MissionStop[][];
   errors: OrderError[][];
   ready: boolean[];
   endTurnConfirmation: { seat: Seat; view: PlayerView; orders: Order[] } | null;
@@ -291,11 +300,17 @@ export interface State {
    * order edit, a seat change or a new turn clears it.
    */
   /** `tone: 'bad'` draws it as a warning. */
-  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
+  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; stops: MissionStop[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
   unlockReopen: TechId | null;
+  /** Per seat: the enemies whose last free city fell this turn, so Peace can now be imposed on them (`limitedWars.ts`). */
+  imposable: TeamId[][];
+  /** Online: the last list the host judged, and the orders in it that it took (`cancelWar.ts`). */
+  hostVerdict: { turn: number; orders: Order[]; taken: Order[] } | null;
+  /** Online: the turn a War was cancelled in, until the host has judged the orders without it. Ready waits for that. */
+  warCancelled: number | null;
   /** Counts reopen requests, so asking for the same card twice shows it twice. */
   unlockReopenSeq: number;
   /** Your own era-up whose takeover was reopened from its turn-report line (null: none). Shares `unlockReopenSeq`. */
@@ -337,7 +352,7 @@ export interface State {
   citiesTab: 'cities' | 'army';
   diplomacyTab: 'inbox' | 'trade' | 'market' | 'relations';
   /** What the world market opens on, or null for its first material. */
-  marketDraft: { kind: import('./types').SupplyKind; side?: 'buy' | 'sell'; amount?: number } | null;
+  marketDraft: { kind: import('./types').SupplyKind | 'Food'; side?: 'buy' | 'sell'; amount?: number } | null;
   dealsTab: 'treaties' | 'sell' | 'buy';
   /** Optional strategic resource pre-filtered in Quick deals (e.g. 'Oil' from Find Oil). */
   dealsResource: import('./types').Resource | null;
@@ -516,7 +531,8 @@ export interface State {
   /** `toPromote`: a garrison held in a captured city is refused unless it is picked only to choose its promotion. */
   select(sel: Selection, jump?: boolean, toPromote?: boolean): void;
   setMode(mode: 'normal' | 'ranged' | 'move'): void;
-  editOrders(fn: (orders: Order[], view: PlayerView) => Order[], feedback?: OrderFeedback): void;
+  /** `stops` is the seat's own copy of `missionStops`, for a mission's order to change in place. */
+  editOrders(fn: (orders: Order[], view: PlayerView, stops: MissionStop[]) => Order[], feedback?: OrderFeedback): void;
   nextUnit(): void;
   /** An aircraft selected from the queue was just answered (an order, Skip, Wait or Heal): move on, as a land unit's order does. */
   airAnswered(plane: number): void;
@@ -527,6 +543,8 @@ export interface State {
   holdAir(plane: number): void;
   /** Keep a Fighter patrolling until damaged or a Bomber waiting until enemies come within reach. */
   sleepAir(plane: number): void;
+  /** The same for several aircraft at once, or an end to it. The selection stays. `button`: by the rest button, whose Undo may wake them again. */
+  restAir(planes: readonly number[], asleep: boolean, button?: boolean): void;
   /** Heal (H): rest a damaged aircraft in its hangar until full health; again to stop. */
   healAir(plane: number): void;
   toggleReady(seat?: Seat): Promise<void>;
@@ -575,6 +593,7 @@ const emptySeats = (n: number) => ({
   attacker: null,
   notice: null,
   orders: Array.from({ length: n }, (): Order[] => []),
+  missionStops: Array.from({ length: n }, (): MissionStop[] => []),
   errors: Array.from({ length: n }, (): OrderError[] => []),
   ready: Array.from({ length: n }, () => false),
 });
@@ -707,12 +726,20 @@ export function resetTransientOverlays(): Partial<State> {
 }
 
 let sessionResets = 0;
+export const PLAN_CHANGED = 'The turn or orders changed. Review them before ending the turn.';
+/** `busy` while Ready waits for the host's answer. */
+export const CHECKING_ORDERS = 'Checking your orders…';
+const HOST_CHECK_MS = 5000;
+const NOT_CHECKED = 'The host hasn’t checked your orders yet. Press Ready again.';
 /** Resets all game-scoped UI, overlays, map tools, reports, animations, and per-game tracking flags. */
 export function resetSessionUi(): Partial<State> {
   return {
     sessionResets: ++sessionResets,
     ...resetTransientOverlays(),
     report: null,
+    imposable: [],
+    hostVerdict: null,
+    warCancelled: null,
     reportHistory: [],
     reportTurn: null,
     fights: null,
@@ -841,6 +868,8 @@ export function saveFile(client: GameClient, views: PlayerView[], opts?: { inclu
     ...(includeLiveFeedback && state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
     ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
     ...(pendingOrders ? { pendingOrders } : {}),
+    ...(client === state.client && state.imposable.some((teams) => teams.length) ? { imposable: state.imposable } : {}),
+    ...(pendingOrders && state.missionStops.some((list) => list.length) ? { missionStops: state.missionStops } : {}),
   };
 }
 
@@ -1060,10 +1089,11 @@ export const useGame = create<State>((set, get) => {
   };
 
   /** Validates the orders kept for this turn against the loaded client, silently dropping any the engine now refuses. */
-  const parsePendingOrders = (client: GameClient, humans: number[], text: string | null): { orders: Order[][]; errors: OrderError[][] } | null => {
-    if (text === null) return null;
-    let kept: unknown;
-    try { kept = JSON.parse(text); } catch { return null; }
+  const parsePendingOrders = (client: GameClient, humans: number[], pending: KeptOrders | null): { orders: Order[][]; missionStops: MissionStop[][]; errors: OrderError[][] } | null => {
+    if (pending === null) return null;
+    let kept: unknown, stops: unknown = null;
+    try { kept = JSON.parse(pending.text); } catch { return null; }
+    try { stops = JSON.parse(pending.stops ?? 'null'); } catch { /* the orders still stand */ }
     if (!Array.isArray(kept)) return null;
     const validate = (seat: number, orders: Order[]): OrderError[] => {
       const human = humans[seat];
@@ -1084,7 +1114,7 @@ export const useGame = create<State>((set, get) => {
       return list;
     });
     if (!nextOrders.some((list) => list.length)) return null;
-    return { orders: nextOrders, errors: humans.map((_, seat) => validate(seat, nextOrders[seat] ?? [])) };
+    return { orders: nextOrders, missionStops: nextOrders.map((list, seat) => readStops(Array.isArray(stops) ? stops[seat] : null, list)), errors: humans.map((_, seat) => validate(seat, nextOrders[seat] ?? [])) };
   };
 
   // The last good save string, to recover after a WASM panic (which leaves the module unusable
@@ -1227,7 +1257,7 @@ export const useGame = create<State>((set, get) => {
     });
   };
 
-  const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
+  const afterLoad = (client: GameClient, pending: KeptOrders | null = null) => {
     turnSeq++;
     observerStepping = false;
     const previous = get().client;
@@ -1265,7 +1295,7 @@ export const useGame = create<State>((set, get) => {
     const primaryView = views[0];
     const hex = primaryView ? capitalOrUnit(primaryView) : null;
     const seats = emptySeats(isObserver ? 1 : humans.length);
-    const restored = isObserver ? null : parsePendingOrders(client, humans, pendingOrdersText);
+    const restored = isObserver ? null : parsePendingOrders(client, humans, pending);
     const initialOrders = restored ? restored.orders : seats.orders;
     set({
       ...resetSessionUi(),
@@ -1338,7 +1368,7 @@ export const useGame = create<State>((set, get) => {
       const keptOrders = restoreOrders && resume
         ? await readPendingOrders(resume, client.view(0).turn)
         : !rewind && Array.isArray(save.pendingOrders)
-          ? JSON.stringify(save.pendingOrders)
+          ? { text: JSON.stringify(save.pendingOrders), stops: JSON.stringify(save.missionStops ?? null) }
           : null;
       campaign = resume ?? newCampaignId();
       measureTurn('afterLoad', () => afterLoad(client, keptOrders));
@@ -1347,7 +1377,7 @@ export const useGame = create<State>((set, get) => {
       if (!resume && !watched) claimNewCampaignIfSignedIn(campaign);
       // A loaded turn may already have taken work before this session.
       workloadFor(get())?.markPartial();
-      set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
+      set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros), ...(Array.isArray(save.imposable) && save.imposable.every(Array.isArray) ? { imposable: save.imposable } : {}) });
       // Never auto-enable the mic or import notes from external save files (resume === null).
       // On rewind, preserve the current game's notes and toggle; on autosave resume, restore and sanitize.
       if (rewind) {
@@ -1713,8 +1743,14 @@ export const useGame = create<State>((set, get) => {
     const { seat, obs, spec, isRemote, seatView, readOnly, paths, edge, plan, glide, duration, stepMs, moments, board, eliminationTurns, eliminationRanks, unitIntros, report } = turn;
     const specFor = (i: number) => seatSpectator(spec, i, next.length);
     if (plan) warmAirArt(plan.shots.flatMap((s) => s.kind === 'bombs' ? [s.craft ?? 'Bomber'] : s.kind === 'drone' ? ['drone' as const] : []));
-    if (isRemote && remote) onlineUnitIntros(remote.gameId, seatPlayerId(seatView, specFor(seat)), unitIntros);
+    const imposable = next.map((v, i) => newlyImposable(prev[i] ?? null, v));
+    if (isRemote && remote) {
+      const player = seatPlayerId(seatView, specFor(seat));
+      onlineUnitIntros(remote.gameId, player, unitIntros);
+      onlineImposable(remote.gameId, player, seatView.turn, imposable[seat]);
+    }
     set({
+      imposable,
       views: next,
       airHeld: settleHealing(get().airHeld, next, prev),
       unitIntros,
@@ -1994,6 +2030,7 @@ export const useGame = create<State>((set, get) => {
           orderFeedback('purchase', errs, pending.changed);
         }
       },
+      judged: (errors, orders) => { if (active()) hostAnswered(orders, errors); },
       forecast: () => active() && set({ forecastTick: get().forecastTick + 1 }),
       error: (message, code) => {
         if (!live()) return;
@@ -2026,7 +2063,8 @@ export const useGame = create<State>((set, get) => {
         lastValidatedErrors = [];
         // Joining or reconnecting (not open yet): the host's copy of the orders has lost whose they are.
         const rejoined = rc.state !== 'open';
-        set({ busy: null, error: null });
+        // A Ready that waits for the host ends its own wait.
+        set({ ...(get().busy === CHECKING_ORDERS ? {} : { busy: null }), error: null });
         const next = [view];
         // Keep generated AirHeal orders out of the editable list, including on reconnect.
         const submitted = rc.pendingOrders();
@@ -2057,6 +2095,7 @@ export const useGame = create<State>((set, get) => {
           && !isSeatEliminated(old, prevSpec) && !isSeatEliminated(view, nextSpectator);
         const before = missed && old.turn + 1 === view.turn ? old : null;
         const recovered = restored ? snapshotReport(restored, restored.events, view, nextSpectator.watching, before) : null;
+        const imposable = [before ? newlyImposable(before, view) : onlineImposable(rc.gameId, seatPlayer, view.turn)];
         const reportState = recovered ? {
           report: recovered,
           reportHistory: [recovered],
@@ -2075,6 +2114,7 @@ export const useGame = create<State>((set, get) => {
           set({
             ...resetSessionUi(),
             ...reportState,
+            imposable,
             ...hostFeedbackState(),
             airHeld: restoredAir,
             client: rc,
@@ -2089,6 +2129,7 @@ export const useGame = create<State>((set, get) => {
             introSeats: view.turn === 1 && introEnabled() && !orders[0]?.length ? [0] : [],
             ...emptySeats(1),
             orders,
+            missionStops: [onlineStops(rc.gameId, view.me, view.turn, orders[0]!)],
             busy: null,
             error: null,
             focus: hex ? { hex, seq: ++focusSeq } : null,
@@ -2114,6 +2155,7 @@ export const useGame = create<State>((set, get) => {
           set({
             ...resetSessionUi(),
             ...reportState,
+            imposable,
             ...hostFeedbackState(),
             airHeld: restoredAir,
             unitIntros,
@@ -2122,6 +2164,7 @@ export const useGame = create<State>((set, get) => {
             introSeats: view.turn === 1 && introEnabled() && !orders[0]?.length ? [0] : [],
             ...emptySeats(1),
             orders,
+            missionStops: [onlineStops(rc.gameId, view.me, view.turn, orders[0]!)],
             busy: null,
             ...(ended ? { reportOpen: false, outcomeStage: 'report' as const } : {}),
           });
@@ -2152,7 +2195,7 @@ export const useGame = create<State>((set, get) => {
             // What one seat saw of the turn does not play on in another's view.
             ...((nextSpectator.perspective !== prevSpec.perspective || nextSpectator.watching !== prevSpec.watching) && { anim: null }),
             views: next,
-            ...(same ? {} : { orders }),
+            ...(same ? {} : { orders, missionStops: [liveStops(get().missionStops[0] ?? [], orders[0]!)] }),
             errors: [rc.validate(seatPlayer, submitted)],
             ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
             ...(ended ? { ...resetTransientOverlays(), ...emptySeats(1), outcomeDismissed: false, outcomeStage: 'report' as const } : {}),
@@ -2397,6 +2440,9 @@ export const useGame = create<State>((set, get) => {
     unlockReopen: null,
       eraReopen: null,
     unlockReopenSeq: 0,
+    imposable: [],
+    hostVerdict: null,
+    warCancelled: null,
     report: null,
     reportHistory: [],
     reportTurn: null,
@@ -3078,7 +3124,8 @@ export const useGame = create<State>((set, get) => {
       const view = views?.[seat];
       if (isReadOnlyObserver(s) || !view || view.finished) return;
       const curOrders = orders[seat] ?? [];
-      const next = fn(curOrders, view);
+      const stops = [...(s.missionStops[seat] ?? [])];
+      const next = fn(curOrders, view, stops);
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(curOrders)) return;
       pendingPurchase = null;
@@ -3113,7 +3160,9 @@ export const useGame = create<State>((set, get) => {
         next.length < curOrders.length,
       );
       uncheckedEdit = isRemote ? { orders: next, changed } : null;
-      set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
+      const missionStops = s.missionStops.map((list, i) => (i === seat ? liveStops(stops, next) : list));
+      if (isRemote) keepOnlineStops(remote?.gameId ?? null, view.me, view.turn, missionStops[seat] ?? []);
+      set({ orders: o, missionStops, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       // An online host must hear of a Fighter that is back on Heal.
       if (undone.length) syncAirPosture(view, oldHold);
       if (feedback) {
@@ -3168,22 +3217,28 @@ export const useGame = create<State>((set, get) => {
       const currentHold = airHeld[v.me];
       const held = currentHold?.turn === v.turn ? currentHold.planes : [];
       if (held.includes(plane)) return;
-      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], before: currentHold?.before, asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], before: currentHold?.before, rested: restedWithout(currentHold, [plane]), asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
       get().airAnswered(plane);
     },
 
     sleepAir: (plane) => {
+      const s = get(), view = s.views?.[s.seat];
+      if (isReadOnlyObserver(s) || !view) return;
+      s.restAir([plane], !s.airHeld[view.me]?.asleep?.includes(plane));
+      get().airAnswered(plane);
+    },
+
+    restAir: (planes, asleep, button = false) => {
       const s = get();
       if (isReadOnlyObserver(s)) return;
       const { views, seat, airHeld } = s;
       const v = views?.[seat];
       if (!v) return;
-      const now = airHeld[v.me];
-      const asleep = now?.asleep ?? [];
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: (now?.planes ?? []).filter((id) => id !== plane), asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      const now = airHeld[v.me], others = (ids: readonly number[] = []) => ids.filter((id) => !planes.includes(id));
+      const earlier = restedWithout(now, planes), rested = asleep && button ? { turn: v.turn, planes: [...(earlier?.turn === v.turn ? earlier.planes : []), ...planes] } : earlier;
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, rested, planes: others(now?.planes), asleep: [...others(now?.asleep), ...(asleep ? planes : [])], healing: now?.healing && others(now.healing) } }, air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
-      get().airAnswered(plane);
     },
 
     healAir: (plane) => {
@@ -3200,7 +3255,7 @@ export const useGame = create<State>((set, get) => {
         set({ error: 'Already at full health: nothing to heal.' });
         return;
       }
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: (now?.planes ?? []).filter((id) => id !== plane),
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, rested: restedWithout(now, [plane]), planes: (now?.planes ?? []).filter((id) => id !== plane),
         asleep: now?.asleep?.filter((id) => id !== plane), healing: stopping ? healing.filter((id) => id !== plane) : [...healing.filter((id) => id !== plane), plane] } },
         air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
@@ -3254,6 +3309,18 @@ export const useGame = create<State>((set, get) => {
     },
 
     toggleReady: async (which) => {
+      const was = get();
+      if (was.client instanceof RemoteClient && was.client.state === 'open' && hostChecking(was) && !was.busy && !was.ready[0]) {
+        set({ busy: CHECKING_ORDERS });
+        was.client.checkAgain();
+        const answered = await hostChecked(HOST_CHECK_MS);
+        const now = get();
+        if (now.busy === CHECKING_ORDERS) set({ busy: null });
+        // Another game, seat or turn, or no connection: there is nothing left to end.
+        if (now.client !== was.client || now.sessionResets !== was.sessionResets || now.views?.[0]?.turn !== was.views?.[0]?.turn || now.net?.conn !== 'open') return;
+        const same = JSON.stringify(now.orders) === JSON.stringify(was.orders) && !now.errors[0]?.length;
+        if (!answered || !same) { set({ error: answered ? PLAN_CHANGED : NOT_CHECKED }); return; }
+      }
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0]?.finished) return;
       const s = which ?? seat;
@@ -3768,10 +3835,11 @@ function keepOrdersNow() {
   const turn = firstView.turn;
   const pending = s.orders.some((list) => list.length > 0);
   const text = pending ? JSON.stringify(s.orders) : null;
-  const key = `${campaign}:${turn}:${text}`;
+  const stops = pending && s.missionStops.some((list) => list.length) ? JSON.stringify(s.missionStops) : undefined;
+  const key = `${campaign}:${turn}:${text}:${stops}`;
   if (key === ordersKept) return;
   ordersKept = key;
-  writePendingOrders({ campaign, turn, text })
+  writePendingOrders({ campaign, turn, text, ...(stops && { stops }) })
     .then(() => { if (ordersKept === key) ordersAtRisk = false; })
     .catch(() => { if (ordersKept === key) ordersAtRisk = pending; });
 }

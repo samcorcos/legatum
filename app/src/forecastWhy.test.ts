@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { tileIndex } from './hex';
-import { assaultText, forecastModel, healthSplit } from './forecastModel';
+import { assaultText, forecastModel, garrisonHealth, healthSplit } from './forecastModel';
 import { withQueuedWars } from './diplomacy';
 import { forecastLines } from './forecastWhy';
 import { addCity, addUnit, arenaView } from './test/arenaView';
@@ -157,7 +157,7 @@ describe("the forecast's lines (issue 2142)", () => {
     const m = forecastModel(f, false, v, spear, city.pos, [], pooled);
     expect(m).toMatchObject({ hpAfter: 90, defAfter: 46 });
     expect(m.headline.detail).toContain("Your attacks take 54 health from Geneva's Archer garrison.");
-    expect(assaultText(m, v)!.rows).toEqual([]);
+    expect(garrisonHealth(m)).toBeNull();
     expect(assaultText(m, v)!.capture).toContain('Archer garrison survives with 46 health');
   });
 

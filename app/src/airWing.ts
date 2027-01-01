@@ -53,7 +53,7 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
       return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: `${garrison ? `${c.name} (${garrison})` : c.name}${empire === c.name ? '' : ` · ${empire}`}` };
     }),
     ...units.filter((u, i) => !cities.some((c) => hexEq(c.pos, u.pos)) && units.findIndex((o) => hexEq(o.pos, u.pos)) === i)
-      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${rowOwner(view, u.owner).split(' · ')[0]}` })),
+      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${rowOwner(view, u.owner)}` })),
     // Rules 141: an empty barbarian camp in sight can be blown up from the air (no Gold).
     ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
       .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
@@ -70,8 +70,13 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
  * `healing`: resting in the hangar until full health (Heal, H), whatever comes in reach; it asks for orders again once full.
  * `healed`: planes whose Heal ended at full health when this turn's view arrived (the "Healed to full" cue, this turn only). */
 export interface Hold { turn: number; planes: number[]; asleep?: number[]; healing?: number[]; healed?: number[];
+  /** Of `asleep`: those the Empire view's rest button put there on `turn`, which its Undo wakes. A change by hand takes the aircraft out. */
+  rested?: { turn: number; planes: number[] };
   /** What upgrades ordered on `turn` took the place of, so that taking one back restores it. */
   before?: { turn: number; planes: number[]; asleep: number[]; healing: number[] } }
+
+/** What the rest button did this turn, without `changed`. */
+export const restedWithout = (held: Hold | undefined, changed: readonly number[]): Hold['rested'] => held?.rested && { ...held.rested, planes: held.rested.planes.filter((id) => !changed.includes(id)) };
 
 /** Whether the player has already answered this aircraft this turn by keeping it as it is. */
 const isHeld = (held: Hold | undefined, view: PlayerView, plane: number) => held?.turn === view.turn && held.planes.includes(plane);
@@ -432,10 +437,10 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const state = airState(view, city, plane, accepted, held);
   const fighter = isFighter(plane.kind);
   const unlimited = hasUnlimitedAirRange(plane.kind);
-  const reach = spotsIn(view, city, unlimited ? Infinity : strikeRange(plane.kind), orders);
+  const reach = spotsIn(view, city, unlimited ? Infinity : strikeRange(plane.kind), accepted);
   const inReach = reach.hostile.length + reach.peaceful.length;
   // Something here can be struck, or have War declared on it now: not so under a Peace guarantee, or with War on an ally already queued (#2805).
-  const canStrike = reach.hostile.length > 0 || reach.peaceful.some((s) => !warQueuedLater(view, orders, s.team) && 'action' in warDeclaration(view, s.team));
+  const canStrike = reach.hostile.length > 0 || reach.peaceful.some((s) => !warQueuedLater(view, accepted, s.team) && 'action' in warDeclaration(view, s.team));
   const standing = state.kind === 'guard' || state.kind === 'idle';
   const heldNow = standing && state.held;
   const asleep = standing && state.asleep;

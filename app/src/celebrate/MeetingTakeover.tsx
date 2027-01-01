@@ -1,3 +1,4 @@
+import { showEmpire } from '../map/empireOpen';
 import { useEffect, useRef } from 'react';
 import { FACTION_INFO } from '../data';
 import { relationWith } from '../diplomacy';
@@ -63,7 +64,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const vp = them.reduce((n, p) => n + p.vp, 0);
   const where = whereLine(card.where);
   const close = () => { feel.select(); dismiss(); showMeetingPlace(card); };
-  const diplomacy = () => { feel.select(); dismiss(); useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: card.team, reportOpen: false, techOpen: false }); };
+  const diplomacy = () => { feel.select(); dismiss(); useGame.getState().set({ ...(showEmpire(card.team) ? {} : { diplomacyOpen: true, diplomacyTeam: card.team }), reportOpen: false, techOpen: false }); };
   return <div key={moment.id} className={`era-takeover meeting ${reduced ? 'reduced' : ''}`} role="dialog" aria-modal="true" aria-label={`You meet ${name}`}
     data-testid="meeting-takeover" data-people={lead.faction} data-tier={moment.tier}>
     <div className="et-art" aria-hidden="true">

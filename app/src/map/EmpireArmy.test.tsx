@@ -2,8 +2,10 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { armyTypes, compareArmies, sortTypes, waitingUnits } from '../empireArmy';
+import { giveOrder, takeBack } from '../armyUpgrades';
+import { armyTypes, compareArmies, sortTypes, upgradeType, waitingUnits } from '../empireArmy';
 import { unitStatsFor } from '../data';
+import { hexAt } from '../hex';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pendingDecisions } from '../turnFlow';
@@ -17,7 +19,7 @@ import { useEmpirePanel } from './empirePanelShown';
 let root: Root, host: HTMLDivElement, view: PlayerView, like: UnitView, nextId: number;
 const orders = () => useGame.getState().orders[0]!;
 const types = () => [...host.querySelectorAll<HTMLElement>('[data-testid="empire-type"]')];
-const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.trim() === text)!;
+const button = (text: string) => [...host.querySelectorAll('button')].find((b) => b.textContent!.trim() === text || new RegExp(`^${text}(,| to )`).test(b.getAttribute('aria-label') ?? ''))!;
 const press = (b: HTMLElement) => act(() => b.click());
 
 /** `n` resting units of a kind in the capital; with `to`, each can become that for 85 Gold and 10 Munitions. */
@@ -66,7 +68,6 @@ it('gives sixty units of twelve types twelve rows, and opens one type at a time'
   press(types()[0]!.querySelector('button')!);
   press(types()[1]!.querySelector('button')!);
   expect(host.querySelectorAll('[data-testid="empire-unit"]')).toHaveLength(5);
-  expect(host.textContent).toContain('60 units, oldest first');
 });
 
 it('marks exactly the units Return goes through, and counts them on the section button', () => {
@@ -114,6 +115,7 @@ it('counts what other orders spend, and leaves alone a unit with an order of its
   const line = host.querySelector('[data-type="land-Musketman"]')!.parentElement!;
   expect(line.textContent).toContain('Upgrade 2 of 4');
   expect(line.textContent).toMatch(/40 more Gold needed for 1 of them/);
+  // Every unit the button leaves out has its reason beside it, with the type closed.
   expect(line.textContent).toContain('1 has other orders');
   press(button('Upgrade 2 of 4'));
   expect(orders().slice(0, 2)).toEqual(before);
@@ -187,7 +189,6 @@ it('puts what waits first, then upgrades, then the other fighting units, then ci
   const names = () => types().map((t) => t.dataset.type);
   const order = ['land-Tank', 'land-Musketman', 'land-Archer', 'land-Settler'];
   expect(names()).toEqual(order);
-  expect(host.textContent).toContain('5 units, waiting first');
   press(button('Upgrade all 2'));
   expect(names()).toEqual(order);
 });
@@ -232,7 +233,6 @@ it('upgrades several aircraft at once, the highest level first, and Undo gives e
   draw();
   expect(typeText('air-Biplane')).toMatch(/To Fighter · [+−]\d+ air strike · [+−]\d+ against aircraft/);
   expect(typeText('air-Biplane')).toContain('To Bomber');
-  expect(typeText('air-Biplane')).toContain('1 has other orders');
   expect(typeText('air-Biplane')).toContain('70 more Gold needed for 1 of them');
   press(button('Upgrade 2 of 4'));
   expect(planesOrdered()).toEqual([52, 51]);
@@ -272,11 +272,11 @@ it('shows an upgrade the engine refused as failed, with why and a way to take it
 });
 
 it.each<[string, Order, number, string]>([
-  ['a city purchase', { type: 'BuyCity', city: 77 } as Order, 0, '100 more Gold needed for the other 2'],
-  ['a gift', { type: 'GiveGold', to: 1, amount: 250 } as Order, 0, '100 more Gold needed for the other 2'],
-  ['an offer', { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 250 } as Order, 0, '100 more Gold needed for the other 2'],
-  ['a deal you accept', { type: 'RespondToProposal', proposal: 9, accept: true } as Order, 0, '100 more Gold needed for the other 2'],
-  ['a sale by hand', { type: 'MarketSell', kind: 'Munitions', amount: 20 } as Order, 35, '15 more Munitions needed for the other 2'],
+  ['a city purchase', { type: 'BuyCity', city: 77 } as Order, 0, '2 need 100 more Gold'],
+  ['a gift', { type: 'GiveGold', to: 1, amount: 250 } as Order, 0, '2 need 100 more Gold'],
+  ['an offer', { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 250 } as Order, 0, '2 need 100 more Gold'],
+  ['a deal you accept', { type: 'RespondToProposal', proposal: 9, accept: true } as Order, 0, '2 need 100 more Gold'],
+  ['a sale by hand', { type: 'MarketSell', kind: 'Munitions', amount: 20 } as Order, 35, '2 need 15 more Munitions'],
 ])('never spends what %s already takes', (_, order, held, gap) => {
   add('Musketman', 3, 'Rifleman');
   view.economy.gold = held ? 1000 : 300;
@@ -328,8 +328,11 @@ it('says what nothing can pay for, for all of them or for the only one', () => {
   stock(5);
   draw();
   const line = (kind: string) => host.querySelector(`[data-type="land-${kind}"]`)!.parentElement!.textContent!;
-  expect(line('Musketman')).toContain('45 more Munitions needed for all 5');
-  expect(line('Spearman')).toMatch(/5 more Munitions needed$/);
+  expect(line('Musketman')).toBe('Musketman5To Rifleman: 5 need 45 more Munitions');
+  expect(line('Spearman')).toMatch(/: needs 5 more Munitions$/);
+  press(types()[0]!);
+  press(types()[1]!);
+  expect(host.textContent).toContain('45 more Munitions needed for all 5');
 });
 
 it('moves the keyboard to the button that takes the pressed one’s place', async () => {
@@ -353,4 +356,379 @@ it('leaves out the Waiting column while watching, and gives a Scout no class', (
   useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
   draw();
   expect(host.querySelector('th.ea-waiting')).toBeNull();
+});
+
+/** Makes units ask for orders. */
+const ask = (units: UnitView[]) => { for (const u of units) Object.assign(u, { standing_order: null, needs_orders: true }); return units; };
+/** An enemy this many tiles from the units' city. */
+function enemy(tiles: number) {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  for (const r of view.diplomacy.relations) r.state = 'War';
+  view.cities = view.cities.filter((c) => c.owner === view.me);
+  view.units.push({ ...structuredClone(like), id: nextId++, owner: rival.id, kind: 'Musketman', hp: 100, pos: { q: like.pos.q + tiles, r: like.pos.r } });
+}
+const waitingNow = () => pendingDecisions(view, orders(), [], useGame.getState()).filter((d) => d.kind === 'unit' || d.kind === 'air').map((d) => 'id' in d && d.id).sort();
+const hover = (label: string) => { const tip = button(label).closest('.tip-trigger')!; act(() => { tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); tip.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); button(label).focus(); }); };
+/** How many of a type wait, the button in its row, and the line under it. */
+const rest = (key: string) => {
+  const body = host.querySelector(`[data-type="${key}"]`)!.parentElement!, label = (b: Element | null) => b?.getAttribute('aria-label')!.split(', ')[0] ?? '-';
+  return [body.querySelector('.ea-waiting > div')!.firstElementChild?.textContent!.trim() ?? '', label(body.querySelector('.ea-do, .ea-undo')), ...[...body.querySelectorAll('.ea-rest p')].map((p) => p.textContent!.trim())].join(' | ');
+};
+
+it('settles twenty waiting units of four types in four clicks', () => {
+  view.units = [];
+  ask([...add('Musketman', 6), ...add('Cavalry', 6), ...add('Artillery', 5), ...add('Settler', 3)]);
+  draw();
+  expect(waitingNow()).toHaveLength(20);
+  for (const label of ['Fortify all 6', 'Fortify all 6', 'Fortify all 5', 'Skip all 3']) press(button(label));
+  expect(waitingNow()).toEqual([]);
+  expect(orders().map((o) => o.type)).toEqual([...Array(17).fill('SleepUnit'), ...Array(3).fill('SkipUnit')]);
+  expect(orders().some((o) => 'until_healed' in o)).toBe(false);
+});
+
+it('leaves units near an enemy in the queue, says how many, and takes the rest back with Undo', () => {
+  enemy(3);
+  const units = ask(add('Musketman', 5));
+  for (const u of units.slice(0, 3)) u.pos = { q: like.pos.q - 3, r: like.pos.r };
+  draw();
+  expect(rest('land-Musketman')).toBe('5 | Fortify 3 of 5 | 2 near an enemy need your orders.');
+  press(button('Fortify 3 of 5'));
+  expect(orders()).toEqual(units.slice(0, 3).map((u) => ({ type: 'SleepUnit', unit: u.id })));
+  expect(waitingNow()).toEqual(units.slice(3).map((u) => u.id));
+  expect(rest('land-Musketman')).toBe('2 | Undo | Fortifying 3 · 2 left near an enemy');
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent!.startsWith('Fortify'))).toBe(false);
+  press(button('Undo'));
+  expect(orders()).toEqual([]);
+  expect(waitingNow()).toEqual(units.map((u) => u.id));
+});
+
+it.each<[string, (unit: UnitView) => void, boolean]>([
+  ['an enemy as far as the unit moves', (u) => { enemy(5); u.max_moves = 5; }, true],
+  ['an enemy farther than that', (u) => { enemy(6); u.max_moves = 5; }, false],
+  ['an enemy at Peace', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; }, false],
+  ['a declaration of War this turn', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; useGame.setState({ orders: [[{ type: 'DeclareWar', against: view.players.find((p) => p.team !== view.team)!.team }]] }); }, true],
+  ['a declaration of War that was refused', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; useGame.setState({ orders: [[{ type: 'DeclareWar', against: view.players.find((p) => p.team !== view.team)!.team }]], errors: [[{ index: 0, message: 'no' }]] }); }, false],
+  ['an enemy city', () => { enemy(9); const c = structuredClone(view.cities[0]!); view.cities.push({ ...c, id: 999, owner: view.units.at(-1)!.owner, pos: { q: like.pos.q + 3, r: like.pos.r } }); }, true],
+])('asks about %s', (_, stage, near) => {
+  const [unit] = ask(add('Musketman', 1));
+  stage(unit!);
+  draw();
+  expect(rest('land-Musketman')).toBe(near ? '1 | - | 1 near an enemy needs your orders.' : '1 | Fortify');
+});
+
+it('gives each type the order its own card offers', () => {
+  ask([...add('Scout', 2), ...add('Settler', 1), ...add('Archer', 2)]);
+  draw();
+  expect(rest('land-Scout')).toBe('2 | Sleep all 2');
+  expect(rest('land-Settler')).toBe('1 | Skip');
+  // What it does is in the button's tip, and under the type once it is open.
+  press(types().find((t) => t.dataset.type === 'land-Settler')!);
+  expect(rest('land-Settler')).toBe('1 | Skip | Do nothing this turn, then ask again');
+  expect(rest('land-Archer')).toBe('2 | Fortify all 2');
+});
+
+it('leaves a failed order to the player, and an order given by hand alone', () => {
+  const [bad, own, idle] = ask(add('Musketman', 3)), failed: Order = { type: 'MoveUnit', unit: bad!.id, to: { q: 0, r: 0 } }, byHand: Order = { type: 'SleepUnit', unit: own!.id };
+  useGame.setState({ orders: [[failed, byHand]], errors: [[{ index: 0, message: 'no path' }]] });
+  draw();
+  expect(rest('land-Musketman')).toBe('2 | Fortify 1 of 2 | 1 has an order that failed.');
+  press(button('Fortify 1 of 2'));
+  expect(orders()).toEqual([failed, byHand, { type: 'SleepUnit', unit: idle!.id }]);
+  press(button('Undo'));
+  expect(orders()).toEqual([failed, byHand]);
+});
+
+it('gives back the order it replaced, and keeps a promotion in the queue', () => {
+  const [a, b] = ask(add('Musketman', 2)), stop: Order = { type: 'SetAutomation', unit: a!.id, automation: null } as Order;
+  b!.promotion_choices = ['A', 'B'] as never;
+  useGame.setState({ orders: [[stop]] });
+  draw();
+  expect(rest('land-Musketman')).toBe('2 | Fortify all 2');
+  press(button('Fortify all 2'));
+  expect(rest('land-Musketman')).toBe('1 | Undo | Fortifying 2 · 1 has a promotion to choose');
+  press(button('Undo'));
+  expect(orders()).toEqual([stop]);
+});
+
+it('rests aircraft as their card does, leaves those with a target, and takes it back', () => {
+  biplanes(0);
+  const waiting = [50, 51, 52, 53];
+  for (const p of view.aircraft!) p.upgrade_options = [];
+  useGame.setState({ airHeld: { [view.me]: { turn: view.turn, planes: [], asleep: [53], healing: [] } } });
+  draw();
+  press(button('Air superiority: all 3'));
+  expect(useGame.getState().airHeld[view.me]!.asleep).toEqual([53, 50, 51, 52]);
+  expect(waitingNow()).toEqual([]);
+  expect(typeText('air-Biplane')).toContain('Air superiority: 3');
+  press(button('Undo'));
+  expect(useGame.getState().airHeld[view.me]!.asleep).toEqual([53]);
+  expect(waitingNow()).toEqual(waiting.slice(0, 3));
+  enemy(2);
+  view = { ...view };
+  draw();
+  expect(rest('air-Biplane')).toBe('3 | - | 3 with a target need your orders.');
+});
+
+it('wakes only the aircraft the button rested: one changed by hand since is the player’s own', () => {
+  biplanes(0);
+  for (const p of view.aircraft!) Object.assign(p, { upgrade_options: [], hp: 60, resting_heal: { total: 20, parts: [] } });
+  draw();
+  const asleep = () => useGame.getState().airHeld[view.me]!.asleep;
+  hover('Air superiority: all 4');
+  expect(document.body.textContent).toContain('4 heal on turns they don’t fight.');
+  press(button('Air superiority: all 4'));
+  act(() => { useGame.getState().sleepAir(50); useGame.getState().sleepAir(50); });
+  act(() => { useGame.getState().healAir(51); useGame.getState().healAir(51); useGame.getState().sleepAir(51); });
+  act(() => { useGame.getState().holdAir(52); });
+  expect(asleep()).toEqual([52, 53, 50, 51]);
+  expect(typeText('air-Biplane')).toContain('Air superiority: 1');
+  press(button('Undo'));
+  expect(asleep()).toEqual([52, 50, 51]);
+  // Next turn the button's work is done: nothing is left to take back.
+  act(() => useGame.getState().restAir([53], true, true));
+  view = { ...view, turn: view.turn + 1 };
+  draw();
+  expect(host.querySelector('.ea-rest.done')).toBeNull();
+});
+
+it('still upgrades a type it rested, and Undo gives the rest back', () => {
+  const units = ask(add('Musketman', 4, 'Rifleman')), rests = units.map((u) => ({ type: 'SleepUnit', unit: u.id }));
+  draw();
+  expect([...host.querySelectorAll('.btn')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fortify all 4, Musketman', 'Upgrade all 4 to Rifleman, Musketman']);
+  press(button('Fortify all 4'));
+  expect(rest('land-Musketman')).toBe('4 | Undo');
+  expect(host.querySelector('.ea-undo')!.textContent).toBe('Undo');
+  press(button('Upgrade all 4'));
+  expect(orders().map((o) => o.type)).toEqual(Array(4).fill('UpgradeUnit'));
+  expect(host.querySelector('.ea-do, .ea-undo')).toBeNull();
+  press(button('Undo'));
+  expect(orders()).toEqual(rests);
+  press(button('Undo'));
+  expect(orders()).toEqual([]);
+  // Fortify given by hand is the player's choice for that unit.
+  useGame.setState({ orders: [[rests[0] as Order]] });
+  draw();
+  expect(button('Upgrade 3 of 4')).toBeTruthy();
+});
+
+it('keeps an upgrade that only waits for a place or another order for the open type', () => {
+  const units = add('Musketman', 2, 'Rifleman');
+  useGame.setState({ orders: [units.map((u): Order => ({ type: 'SleepUnit', unit: u.id }))] });
+  draw();
+  expect(host.querySelector('.ea-up')).toBeNull();
+  press(types()[0]!);
+  expect(host.querySelector('.ea-up')!.textContent).toContain('2 have other orders');
+});
+
+it('leaves a released garrison’s refused order to the player', () => {
+  const [held, idle] = add('Musketman', 2), move: Order = { type: 'MoveUnit', unit: held!.id, to: { q: 0, r: 0 } };
+  ask([idle!]);
+  useGame.setState({ orders: [[move]], errors: [[{ index: 0, message: 'no path' }]], report: { ...useGame.getState().report, released: [[{ unit: held!.id, city: 'Agra' }]] } as never });
+  draw();
+  expect(rest('land-Musketman')).toBe('2 | Fortify 1 of 2 | 1 has an order that failed.');
+  press(button('Fortify 1 of 2'));
+  expect(orders()).toEqual([move, { type: 'SleepUnit', unit: idle!.id }]);
+});
+
+it('says how a type on land and at sea splits, since a unit at sea can’t fortify', () => {
+  const units = ask(add('Musketman', 5));
+  view.tiles[0] = { ...view.tiles[0]!, terrain: 'Coast' };
+  for (const u of units.slice(3)) u.pos = hexAt(0, view.width);
+  draw();
+  expect(rest('land-Musketman')).toBe('5 | Rest all 5 | 3 fortify, 2 at sea sleep.');
+  press(button('Rest all 5'));
+  expect(orders()).toHaveLength(5);
+  expect(rest('land-Musketman')).toBe('5 | Undo');
+  press(types()[0]!);
+  expect(rest('land-Musketman')).toBe('5 | Undo | Fortifying 3, sleeping 2 at sea');
+  press(button('Undo'));
+  expect(orders()).toEqual([]);
+});
+
+it('offers no rest once ready online, nor to someone who only watches, and keeps a rested type in its place', () => {
+  ask([...add('Archer', 2), ...add('Tank', 2)]);
+  draw();
+  const names = () => types().map((t) => t.dataset.type), before = names();
+  press(button('Fortify all 2'));
+  expect(names()).toEqual(before);
+  useGame.setState({ ready: [true] });
+  draw();
+  expect(host.querySelector('.ea-do, .ea-undo')).toBeNull();
+  useGame.setState({ ready: [false], orders: [[]] });
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
+  draw();
+  expect(host.querySelector('.ea-rest, .ea-do, .ea-undo')).toBeNull();
+});
+
+it('says that hurt units heal, and what resting does when the line has to say what is left', () => {
+  const units = ask(add('Musketman', 3));
+  Object.assign(units[0]!, { hp: 50, resting_heal: { total: 20, parts: [] } });
+  Object.assign(units[1]!, { hp: 50, resting_heal: { total: 0, parts: [] } });
+  draw();
+  hover('Fortify all 3');
+  expect(document.body.textContent).toContain('1 heals while resting; 1 can’t, in closed foreign land.');
+  enemy(3);
+  units[2]!.pos = { q: like.pos.q - 3, r: like.pos.r };
+  view = { ...view };
+  draw();
+  hover('Fortify 1 of 3');
+  expect(document.body.textContent).toContain('It stays until you give orders or a new enemy comes near.');
+});
+
+it('gives a rest back when one unit’s own upgrade is undone, apart from the type’s Undo and an order by hand', () => {
+  const units = ask(add('Musketman', 4, 'Rifleman')), [a, , c, d] = units, byHand: Order = { type: 'SleepUnit', unit: d!.id };
+  useGame.setState({ orders: [[byHand]] });
+  draw();
+  press(button('Fortify all 3'));
+  const rested = orders(), own = () => host.querySelector<HTMLElement>(`[data-unit="${a!.id}"] .link`)!, sorted = (l: Order[]) => [...l].sort((x, y) => ('unit' in x ? x.unit! : 0) - ('unit' in y ? y.unit! : 0));
+  press(types()[0]!.querySelector('button')!);
+  press(own());
+  expect(orders().find((o) => 'unit' in o && o.unit === a!.id)!.type).toBe('UpgradeUnit');
+  // The unit's own Undo stands in its row: the type's button didn't order it.
+  expect(host.querySelector('.ea-up.done .btn')).toBeNull();
+  press(own());
+  expect(sorted(orders())).toEqual(sorted(rested));
+  expect(waitingNow()).toEqual([]);
+  // Both kinds of upgrade at once: each Undo takes back its own.
+  press(own());
+  press(button('Upgrade 2 of 3'));
+  press(button('Undo 2'));
+  expect(orders().filter((o) => o.type === 'UpgradeUnit')).toEqual([{ type: 'UpgradeUnit', unit: a!.id }]);
+  expect(orders().find((o) => 'unit' in o && o.unit === c!.id)!.type).toBe('SleepUnit');
+  press(own());
+  expect(sorted(orders())).toEqual(sorted(rested));
+  press(host.querySelector<HTMLElement>('.ea-undo')!);
+  expect(orders()).toEqual([byHand]);
+});
+
+it('gives an aircraft its rest back when its own upgrade is undone', () => {
+  biplanes(1000);
+  for (const p of view.aircraft!) p.upgrade_options = p.upgrade_options!.slice(0, 1);
+  draw();
+  press(button('Air superiority: all 4'));
+  press(types()[0]!.querySelector('button')!);
+  const own = () => host.querySelector<HTMLElement>('[data-unit="50"] .link')!;
+  press(own());
+  expect(typeText('air-Biplane')).toContain('Air superiority: 3');
+  press(own());
+  expect(typeText('air-Biplane')).toContain('Air superiority: 4');
+  expect(waitingNow()).toEqual([]);
+});
+
+it('keeps a refusal with its own order when a rest before it makes way for an upgrade', () => {
+  const units = ask(add('Musketman', 2, 'Rifleman')), [other] = add('Spearman', 1);
+  const refused: Order = { type: 'MoveUnit', unit: other!.id, to: like.pos }, why = { index: 0, message: 'No way there.' };
+  draw();
+  press(button('Fortify all 2'));
+  for (const list of [[...orders(), refused], [refused, ...orders()], [orders()[0]!, refused, orders()[1]!]]) {
+    const errors = [{ ...why, index: list.indexOf(refused) }] as never;
+    const up = armyTypes(view, list, errors, []).find((t) => t.kind === 'Musketman')!.upgrades[0]!;
+    expect([up.offers.length, up.gold, up.gaps]).toEqual([2, 170, []]);
+    const next = upgradeType(view, list, errors, 'land-Musketman', up.to);
+    expect(next.filter((o) => o.type === 'UpgradeUnit').map((o) => 'unit' in o && o.unit).sort()).toEqual(units.map((u) => u.id));
+    expect(next).toContain(refused);
+  }
+  // Every place in the list keeps the refusal, through giving and taking back.
+  const start = { orders: [...orders(), refused], errors: [{ ...why, index: 2 }] as never };
+  const given = giveOrder(start, { type: 'UpgradeUnit', unit: units[0]!.id }, 'unit'), back = takeBack(given, { id: units[0]!.id, air: false });
+  for (const l of [given, back]) expect(l.errors.map((e) => l.orders[e.index])).toEqual([refused]);
+  // A replaced order takes its refusal with it.
+  expect(giveOrder(start, { type: 'SleepUnit', unit: other!.id }, 'rest').errors).toEqual([]);
+});
+
+it('reports a refused upgrade once, in its own line, and names the type on each upgrade button', () => {
+  const [bad, , other] = ask(add('Musketman', 3, 'Rifleman')), label = (b: string) => host.querySelector(`.ea-up${b} .btn`)!.getAttribute('aria-label');
+  const upgrade: Order = { type: 'UpgradeUnit', unit: bad!.id }, move: Order = { type: 'MoveUnit', unit: other!.id, to: { q: 0, r: 0 } }, why = 'needs 10 Munitions: you have 0';
+  useGame.setState({ orders: [[upgrade]], errors: [[{ index: 0, message: why }]] });
+  draw();
+  expect(rest('land-Musketman')).toBe('3 | Fortify 2 of 3');
+  expect(host.querySelectorAll('.ea-up.refused')).toHaveLength(1);
+  expect([label('.refused'), label(':not(.refused)')]).toEqual(['Cancel upgrade, Musketman', 'Upgrade all 2 to Rifleman, Musketman']);
+  // Any other failed order still counts.
+  act(() => useGame.setState({ orders: [[upgrade, move]], errors: [[{ index: 0, message: why }, { index: 1, message: 'no path' }]] }));
+  expect(rest('land-Musketman')).toBe('3 | Fortify 1 of 3 | 1 has an order that failed.');
+  // Nothing else waits: no line about it at all.
+  view.units = view.units.filter((u) => u.id === bad!.id);
+  view = { ...view };
+  useGame.setState({ orders: [[upgrade]], errors: [[{ index: 0, message: why }]] });
+  draw();
+  expect(rest('land-Musketman')).toBe('1 | -');
+  act(() => useGame.setState({ errors: [[]] }));
+  press(button('Cancel') ?? types()[0]!.querySelector('button')!);
+  press(host.querySelector<HTMLElement>('.ea-unit .link')!);
+  press(button('Upgrade'));
+  expect(label('.done')).toBe('Undo upgrade, Musketman');
+});
+
+it('gives every upgrade button of a screen a name of its own, and counts what Undo and Cancel take back', () => {
+  biplanes(1000);
+  add('Musketman', 3, 'Rifleman');
+  const names = () => [...host.querySelectorAll('.ea-up .btn')].map((b) => b.getAttribute('aria-label'));
+  draw();
+  expect(names()).toEqual(expect.arrayContaining(['Upgrade all 4 to Fighter, Biplane', 'Upgrade all 4 to Bomber, Biplane', 'Upgrade all 3 to Rifleman, Musketman']));
+  press(button('Upgrade all 3'));
+  expect(names()).toContain('Undo 3 upgrades, Musketman');
+  act(() => useGame.setState({ errors: [orders().map((_, index) => ({ index, message: 'no' }))] }));
+  expect(names()).toContain('Cancel 3 upgrades, Musketman');
+});
+
+it('keeps the mark of a badly hurt unit near an enemy when its rest was refused', () => {
+  enemy(2);
+  const [unit] = ask(add('Musketman', 1)), sleep: Order = { type: 'SleepUnit', unit: unit!.id };
+  unit!.hp = 20;
+  const danger = (errors: { index: number; message: string }[]) => armyTypes(view, [sleep], errors as never, [])[0]!.danger;
+  expect(danger([])).toBe(false);
+  expect(danger([{ index: 0, message: 'no' }])).toBe(true);
+});
+
+it('numbers the button when it covers fewer than wait, and lists no units above the table', () => {
+  const [a] = ask(add('Musketman', 2)), [promoted] = add('Musketman', 1);
+  promoted!.promotion_choices = ['A', 'B'] as never;
+  draw();
+  expect(host.querySelector('.ea-do')!.textContent).toBe('Fortify 2');
+  expect(rest('land-Musketman')).toBe('3 | Fortify 2 | 1 has a promotion to choose.');
+  expect([...host.querySelectorAll('.ep-needs li')]).toHaveLength(1);
+  expect(host.textContent).not.toContain('need orders');
+  press(button('Fortify 2'));
+  expect(orders()).toHaveLength(2);
+  expect(orders()[0]).toEqual({ type: 'SleepUnit', unit: a!.id });
+  expect(rest('land-Musketman')).toBe('1 | Undo | Fortifying 2 · 1 has a promotion to choose');
+  // A unit near an enemy with a promotion counts too, and a type that waits for nothing else says so.
+  act(() => useGame.setState({ orders: [[]] }));
+  view.units = view.units.filter((u) => u.id === promoted!.id || u.owner !== view.me);
+  view = { ...view };
+  draw();
+  expect(rest('land-Musketman')).toBe('1 | - | 1 has a promotion to choose.');
+});
+
+it('says what the order does by its name after other words, and names it again in the tip of Undo', () => {
+  enemy(3);
+  const units = ask(add('Musketman', 3));
+  units[0]!.pos = { q: like.pos.q - 3, r: like.pos.r };
+  units[1]!.promotion_choices = ['A', 'B'] as never;
+  draw();
+  press(types()[0]!);
+  expect(rest('land-Musketman')).toBe('3 | Fortify 1 of 3 | 2 near an enemy need your orders. Fortify: stay until an enemy comes near.');
+  press(types()[0]!);
+  press(button('Fortify 1 of 3'));
+  expect(rest('land-Musketman')).toBe('2 | Undo | Fortifying 1 · 2 left near an enemy · 1 has a promotion to choose');
+  hover('Undo');
+  expect(document.body.textContent).toContain('Fortifying 1.');
+});
+
+it('shows someone who only watches what each unit does', () => {
+  const [unit] = add('Musketman', 1);
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
+  draw();
+  press(types()[0]!);
+  expect(host.querySelector(`[data-unit="${unit!.id}"] .ea-status`)!.textContent).toMatch(/\w/);
+});
+
+it('ticks a rested type of aircraft once', () => {
+  biplanes(0);
+  for (const p of view.aircraft!) p.upgrade_options = [];
+  draw();
+  press(button('Air superiority: all 4'));
+  expect(rest('air-Biplane')).toBe(' | Undo | Air superiority: 4');
+  expect(host.querySelectorAll('.ea-table .ui-mark')).toHaveLength(1);
 });

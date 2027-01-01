@@ -28,8 +28,8 @@ import { useOverlays } from '../map/overlays';
 import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
-import { researchChosen } from '../orders';
-import { WONDER_LIST } from '../missions/model';
+import { acceptedOrders, researchChosen } from '../orders';
+import { LANDMARK_BUILD, WONDER_LIST } from '../missions/model';
 import { adviceQuestion, saysMore } from './ask/advice';
 import { openAsk, show, turnOf, useAsk, useCanAsk } from './ask/askState';
 import { askable, advisorSuggestion, eraEntryFromReport, isNewGameScope, itemsForTurn, practiceKind, useAdvisor, type AdvisorTarget, type PracticeKind } from './advisorModel';
@@ -49,6 +49,12 @@ export const openMarketChip = (): string | null => [...document.querySelectorAll
 const RACE = '.game :is(.panel.vp, .ep-race)', PANEL_LEDGER = '.ep-race [data-testid="leader-ribbon-ledger"]';
 /** With another section of that panel open, the way to the race and the missions. */
 const TO_OVERVIEW = '.ep-nav button[data-section="Overview"]:not([aria-current])';
+/** The Diplomacy section of that panel: what you can do on the empire's own page, its row in the list, or the way back to the list. */
+const DIPLOMACY = '[data-testid="empire-diplomacy"]', TO_DIPLOMACY = '.ep-nav button[data-section="Diplomacy"]:not([aria-current])';
+/** A step that names no empire never points at the page of one. */
+/** What a step is about on an empire's page; the whole of what you can do there when it names nothing. */
+const PARTS = { deal: '[data-testid="make-deal"]:not(:disabled)', weariness: '.diplomacy-weariness' };
+const inDiplomacy = (team?: string, part?: keyof typeof PARTS) => (team ? [...(part ? [`${DIPLOMACY}:has(.ed-do[data-team="${team}"]) ${PARTS[part]}`] : []), `${DIPLOMACY} .ed-do[data-team="${team}"]`, `${DIPLOMACY} .ed-met button[data-team="${team}"]`] : [`${DIPLOMACY} .ed-met button`]);
 
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
@@ -66,9 +72,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
       ? first('.seatbar .cta', '[data-advisor-target="turn-end"]')
       : first('.seatbar .cta', '[data-advisor-target="turn-next"]', '[data-advisor-target="turn-end"]');
     case 'race': return first(`${RACE} .leader-ribbon`, `${RACE} .rivals`, '[data-advisor-target="race"]', TO_OVERVIEW);
-    // In the Empire view's panel the faces open Diplomacy: the empire it is about, or the first one met.
+    // In the Empire view's panel: the Diplomacy section, or the face of the empire it is about, which opens that empire there.
     case 'diplomacy': return first(`${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`,
-      ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), '.ep-race button[data-rival-team]', '[data-advisor-target="race"]', TO_OVERVIEW);
+      ...inDiplomacy(target.value, target.part), ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
     case 'coalition': return first(`${RACE} [data-testid="pledge-coalition"]`, `${RACE} [data-testid="join-coalition"]`, `${RACE} [data-testid="coalition-strip"]`, '[data-advisor-target="race"]', TO_OVERVIEW);
     case 'rivalRow': {
       const visibleInTrack = (e: HTMLElement) => {
@@ -84,8 +90,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         ? [...document.querySelectorAll<HTMLElement>(`${RACE} .rivals button.rv-row, ${RACE} .leader-ribbon button[data-rival-team]`)]
           .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
-      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, '.ep-race button[data-rival-team]', '[data-advisor-target="race"]', TO_OVERVIEW);
+      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value, target.part), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
     }
+    case 'panelTrade': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-goods', '.ed');
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
     case 'promote': return first('[data-testid="veteran-promotion-picker"]');
@@ -120,6 +127,9 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, PANEL_LEDGER, '[data-testid="sidebar-missions"]', TO_OVERVIEW);
     // The world wonders a city can build, for the player to choose among (MissionCard.tsx::chooseWonder shows the same place).
     case 'wonders': return first(...WONDER_LIST);
+    // The great deed's landmark, and its action beside the map (MissionCard.tsx::chooseLandmark, GoalActions.tsx).
+    case 'landmark': return first(LANDMARK_BUILD);
+    case 'greatDeed': return first('.goal-action .goal-action-btn:not(:disabled)');
     case 'egyptGrow': return first('.city-panel [data-testid="egypt-grow-instead"]', '.city-panel .production-choice[data-item="p:Grow"] button.prod');
     case 'ranged': return action(/^Ranged attack/i);
     case 'build':
@@ -156,7 +166,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'default';
+export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'panel-section' | 'panel-empire' | 'panel-page' | 'panel-back' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -168,11 +178,22 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.ep-race') && el.matches('[data-testid="leader-ribbon-ledger"]')) return 'panel-ledger';
   if (el.closest('.ep-race') && el.matches('.leader-ribbon [data-rival-team]')) return 'panel-face';
-  if (el.closest('.ep-nav')) return 'panel-overview';
+  if (el.closest('.ep-nav')) return el.dataset.section === 'Overview' ? 'panel-overview' : 'panel-section';
+  if (el.closest(DIPLOMACY)) return el.matches('.ed-back') ? 'panel-back' : el.closest('.ed-do, .ed-stands') ? 'panel-page' : 'panel-empire';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
   if (el.closest('.rivals-foot')) return 'rivals-diplomacy';
   return 'default';
+}
+
+/** A step about Diplomacy, from where the player is in the Empire view's panel: another section, the list of empires, or an empire's page. */
+function diplomacyStep(instruction: string, kind: TargetAnchorKind): string {
+  const named = /^(?:Click|Tap) (.+?) in the (?:leader ribbon|rivals list)(?:, then | to open Diplomacy\.$)(.*)$/.exec(instruction), pick = /\btap\b/i.test(instruction) ? 'tap' : 'click';
+  const rest = named ? named[2]! : instruction.replace(/^(?:Click|Tap) Diplomacy to /, '').replace(' in Diplomacy', '').replace(/^./, (c) => c.toLowerCase());
+  const empire = named ? `${pick} ${named[1]}` : kind === 'panel-empire' ? `${pick} the highlighted empire` : '';
+  const way = [kind === 'panel-section' ? 'open Diplomacy' : kind === 'panel-back' ? 'open All empires' : '', kind === 'panel-page' ? '' : empire, rest.replace(/\.$/, '')].filter(Boolean);
+  const last = way.pop() ?? `see what you can do with ${named?.[1] ?? 'them'}`, said = way.length ? `${way.join(', ')}, then ${last}` : last, text = /[?!]$/.test(said) ? said : `${said}.`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** Match the instruction to the control the player can currently reach. */
@@ -184,6 +205,8 @@ export function stepInstruction(
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (kind === 'panel-overview') return 'Open Overview in the panel to see this.';
+  if (step.target?.kind === 'control' && step.target.name === 'panelTrade') return kind === 'panel-section' ? step.instruction : 'Choose a material.';
+  if (kind === 'panel-section' || kind === 'panel-empire' || kind === 'panel-page' || kind === 'panel-back') return diplomacyStep(step.instruction, kind);
   if (kind === 'materials-button') return step.instruction.replace(/^(Click|Tap) /, '$1 Materials, then ');
   // The Empire view's panel has faces along its top, and Ledger beside them, where the close map has Rivals and See all.
   if (kind === 'panel-ledger') {
@@ -497,6 +520,7 @@ function usePractice(gameKey: string | null) {
   const inSection = useEmpirePanel((s) => s.shown && s.section === 'Cities'), citiesOpen = useGame((s) => s.citiesOpen) || inSection;
   const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const diplomacyTakeover = useGame((s) => s.diplomacyTakeover);
+  const section = useEmpirePanel((s) => (s.shown ? s.section : null)), comparing = useGame((s) => !!s.marketDraft) && section === 'Trade';
   const pings = useGame((s) => s.pings);
   const airHealing = useGame((s) => (view ? s.airHeld[view.me]?.healing?.length ?? 0 : 0));
   const overlays = useOverlays();
@@ -505,12 +529,13 @@ function usePractice(gameKey: string | null) {
   useEffect(() => {
     if (!view) return;
     if (citiesOpen) markSeen('cities', view.turn);
-    if (diplomacyOpen || diplomacyTakeover) markSeen('diplomacy', view.turn);
+    if (diplomacyOpen || diplomacyTakeover || section === 'Diplomacy') markSeen('diplomacy', view.turn);
+    if (comparing) markSeen('quickTrade', view.turn);
     if (overlays.yields) markSeen('mapYields', view.turn);
     if (pings.some((ping) => ping.from === view.me && ping.turn === view.turn)) markSeen('teamPing', view.turn);
     // Heal on an aircraft is a client hold, not an order, so discoveriesUsed cannot see it.
     if (airHealing > 0 && !useAdvisor.getState().seen.includes('airHeal')) markSeen('airHeal', view.turn);
-  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, overlays.yields, pings, view, markSeen, airHealing]);
+  }, [citiesOpen, diplomacyOpen, diplomacyTakeover, section, comparing, overlays.yields, pings, view, markSeen, airHealing]);
   // Turning or tilting the 3D map and putting it back is all its lesson teaches. A player who does it unasked needs no lesson.
   useEffect(() => {
     const asked = useAdvisor.getState().showing === 'tableView';
@@ -643,7 +668,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -658,6 +683,11 @@ export function Advisor() {
       ? (advice?.id === `city:${placingBuild.city}` && placeStep(advice) ? advice : null)
       : advice;
   const activeStep = suggestion?.steps[suggestion.current];
+  // Its way to the market stood in the chip's tip. In the Empire view that opens the material in Trade, and the lesson has done its work.
+  const ticket = useGame((s) => s.marketDraft?.kind ?? null), ticketShown = useEmpirePanel((s) => s.shown && s.section === 'Trade');
+  const learned = suggestion && ticket && ticketShown && ['market', 'stockpiles', 'works', 'keepStock'].includes(suggestion.id)
+    && suggestion.steps.some((step) => step.target?.kind === 'control' && step.target.value === ticket) ? suggestion.id : null;
+  useEffect(() => { if (learned && view) markSeen(learned, view.turn); }, [learned]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
   useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
   // While he talks his card is off the screen, so nothing counts as shown.
@@ -896,10 +926,10 @@ export function Advisor() {
         if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
         // A slow frame can outlast the grace period between two moves of the same drag.
         const panning = performance.now() - moved.current.at < (arrived.current!.done ? 400 : 200) || !!document.querySelector('canvas[data-game-map]:active');
-        // A moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
-        const age = performance.now() - arrived.current!.at;
+        // It waits a moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
         // It is drawn once its place has stopped changing: a bubble that finds no clear place becomes a card for a frame before it takes a looser one.
         const settle = (at: AdvisorPlacement) => {
+          const age = performance.now() - arrived.current!.at;
           if (age > 1600 || !panning && age > 100 && placementEqual(committedPlacement.current, at)) {
             // At rest until the map moves again, though the wait after a move is longer from here.
             if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
@@ -923,6 +953,12 @@ export function Advisor() {
           commit(nextPlacement);
           frame = requestAnimationFrame(measure);
           return;
+        }
+        // The map moved and his bubble no longer fits: the card that replaces it is also drawn only once it has its place,
+        // unless the player is using it (#5119).
+        if (was.beside && arrived.current!.done && !el.contains(document.activeElement)) {
+          arrived.current = { key: stepKey, at: performance.now() };
+          setSettled(null);
         }
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = curTop;

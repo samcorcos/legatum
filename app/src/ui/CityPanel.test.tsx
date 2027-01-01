@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { stockRow } from '../test/stockFixture';
 import { playerQueue } from '../provinces';
 import { bannerMeters } from '../map/render';
@@ -84,7 +84,7 @@ it('names the watched empire on mission and goal lines without offering mission 
     root.render(<CityPanel city={city} view={watched} />);
   });
   const lines = [...container.querySelectorAll('[data-testid="city-mission"]')].map((e) => e.textContent);
-  expect(lines).toEqual([expect.stringContaining('A mission of Egypt names this city'), expect.stringMatching(/^Mission of Egypt:/),
+  expect(lines).toEqual([expect.stringContaining('Target of a mission of Egypt'), expect.stringMatching(/^Mission of Egypt:/),
     expect.stringMatching(/^Mission of Egypt: .*1 VP for holding this city/)]);
   expect(container.querySelector('button[data-testid="city-mission"]')).toBeNull();
   expect(container.querySelector('[data-testid="city-goal-tomb"]')!.textContent).toContain("Egypt's Royal Tomb");
@@ -101,7 +101,7 @@ it('keeps the player’s mission button and hides the mission and tomb of an unm
     royal_tombs: [{ of: 2, holder: 2, city: city.id, name: city.name, at: city.pos }] };
   act(() => root.render(<CityPanel city={city} view={unseen} />));
   expect(container.querySelectorAll('[data-testid="city-mission"]')).toHaveLength(1);
-  expect(container.querySelector('button[data-testid="city-mission"]')!.textContent).toContain('Your mission names this city');
+  expect(container.querySelector('button[data-testid="city-mission"]')!.textContent).toContain('Target of your mission');
   expect(container.querySelector('[data-testid="city-goal-tomb"]')).toBeNull();
 
   const met = { ...unseen, diplomacy: { ...unseen.diplomacy, met: unseen.players.map((p) => p.team) } };
@@ -937,6 +937,20 @@ it('Build replaces the current item; Queue and Shift+click append without spendi
     { kind: 'Unit', unit: 'Archer' }, { kind: 'Unit', unit: 'Scout' }, { kind: 'Unit', unit: 'Spearman' },
   ] });
   expect(client.debugState().cities[0].prod).toBe(before);
+});
+
+it('queueing keeps the card under the pointer in place, however slow the computer', async () => {
+  await renderCity();
+  const button = (label: string) => container.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!;
+  act(() => button('Build Scout').click());
+  // The queue list above the cards grows by 135 px, and every look at the clock takes a second.
+  let now = 0;
+  onTestFinished(() => { vi.restoreAllMocks(); });
+  vi.spyOn(Date, 'now').mockImplementation(() => now += 1000);
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, (useGame.getState().orders[0][0] as { queue: unknown[] }).queue.length > 1 ? 335 : 200, 300, 80));
+  const panel = container.querySelector<HTMLElement>('.city-panel')!, before = panel.scrollTop;
+  act(() => button('Build Spearman').dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true })));
+  expect(panel.scrollTop - before).toBe(135);
 });
 
 it('with a mouse, Shift+click Build queues: no + Queue buttons, a heading hint, and the card says Queued', async () => {

@@ -7,7 +7,7 @@
 - **Red is for what needs you.** A count of hurt units and a missing material are plain; a warning mark shows when an enemy is near a hurt one.
 - **What waits comes from the same list as Return.** The section has no rule of its own for it. The number on the Army button counts units, so one that waits for a promotion and for orders counts once.
 - **One button upgrades a whole type.** The line under a type shows the whole price first. Each upgrade is paid for after everything else ordered this turn. When Gold or a material runs short, the button says "Upgrade 2 of 4", the units with the highest level go first, and the line says what the others lack. The missing material opens its card with the way to the market. Undo takes back what the button ordered; an upgrade ordered by hand has its own Undo, on its unit.
-- **A bulk upgrade says that it uses each unit's turn,** and how many of them wait for you now: in the button's tip, and in the line on a touch screen. The line also says what each unit gains. A badly hurt unit with an enemy near is upgraded last, because it may need its turn to get away.
+- **A bulk upgrade says that it uses each unit's turn,** and how many of them wait for you now: in the button's tip, and in the line on a touch screen. The line also says what each unit gains, when one can upgrade or the type is open. A badly hurt unit with an enemy near is upgraded last, because it may need its turn to get away.
 - **An upgrade or Siege never takes what another order of this turn needs.** Gold and materials for a city purchase, a gift, a deal, a Peace payment, a sale by hand or an early exit from an Alliance are kept aside, and so are materials for a build or purchase ordered in a city. This holds wherever upgrades and Siege are ordered or advised (`pendingSpend`'s `available`), and the cards say what is kept. Only these two are covered: city purchases may still spend promised Gold or materials, as in the engine.
 - **The app picks the same unit as the engine, then asks whether it can be paid for.** An upgrade order names no unit. The engine takes the newest one its stock can pay for when the order is carried out, and knows nothing of a later sale. So the app finds that unit first, also when material from a Siege removed this turn makes a newer one possible. If paying for it would break a promise, the upgrade is not offered and the card says what is short. It does not offer an older unit instead, because the engine would not build that one. When earlier orders already used the material, the engine does stop at an older unit, and the app offers it.
 - **An offer from an earlier turn that still waits for its answer keeps nothing aside,** unless this turn also sells or offers the same material: the engine then counts the older offer first.
@@ -24,7 +24,7 @@ What the Army window does, and where it is here:
 
 | Army window | Army section |
 | --- | --- |
-| How many units | Above the table |
+| How many units | The heading of the first column |
 | A Scout or a civilian has the class "Civilian" | No class, in both: a Scout is not a civilian |
 | Sort by name, class, era and health, both ways; the oldest first | The same, and what you can act on first until a heading is chosen. Class and Era are columns under "All columns" |
 | Sort by status | Sort by Waiting; the status is on each unit |
@@ -33,7 +33,7 @@ What the Army window does, and where it is here:
 | Status of each unit | The same words |
 | Upgrade with its price, materials and what blocks it | For the whole type, and for one unit |
 | Two choices for some aircraft | A line for each |
-| A newer unit that lacks a material | Under the type, when it is open. So is an upgrade that only lacks a technology |
+| A newer unit that lacks a material | Under the type, when it is open. So is an upgrade that lacks only a technology, a place or a free unit |
 | Free upgrades for a people without Gold | "No cost", because "Free" in this panel is what is left of a material |
 | Watching: no orders | The same |
 | "You have no units." | The same, with where they come from |

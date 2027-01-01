@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FACTIONS, TECHS, techHasBenefit } from '../data';
+import { FACTIONS, TECHS, ageName, isDeedBuild, techHasBenefit } from '../data';
+import { missionTree } from '../missions/catalog';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { researchFixture } from '../test/researchFixture';
@@ -37,7 +38,13 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       if (!techHasBenefit(faction, tech)) continue;
       const card = unlockCardFor(view, tech);
       expect(card.tiles.length, `${faction} ${tech}`).toBeGreaterThan(0);
-      for (const tile of card.tiles) if (tile.key) expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it for a mission, on a chosen tile: .+)/);
+      for (const tile of card.tiles) {
+        if (!tile.key) continue;
+        if (tile.item && isDeedBuild(tile.item)) {
+          const mission = missionTree(faction)!.missions.find((m) => m.great_deed !== undefined)!;
+          expect(tile.sentence).toContain(`during the ${ageName(mission.age_name)} mission “${mission.name}”`);
+        } else expect(tile.sentence, `${faction} ${tech} ${tile.name}`).toMatch(/^((Build|Train|Upgrade|Add) ((a|an|the) )?[A-Z][^:]*: .+|Build it for a mission, on a chosen tile: .+)/);
+      }
     }
   });
 
@@ -67,10 +74,9 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
     expect(sentence('Byzantium', 'Philosophy')).toEqual(sentence('India', 'Philosophy'));
     expect(sentence('India', 'Currency')).toEqual([
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
-      'Build the Imperial Diwan once every city you own has a Revenue Office: it can count toward a mission',
+      'Build the Imperial Diwan during the Renaissance Age mission “Count ten years’ crops”. Every city you own needs a Revenue Office',
     ]);
-    // A goal building says where it is built, never "in any city", and never chains two colons.
-    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the Walls of Constantinople in your first capital: stronger Walls, and they can count toward a mission');
+    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the Walls of Constantinople in your first capital during the Medieval Age mission “Break the great siege”. They are stronger than ordinary Walls');
     // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city and bare-land Farms (#526).
     expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual([
       '+1 Food in every city',

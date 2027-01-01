@@ -131,6 +131,14 @@ export interface CombinedAttacker {
   damage_to_defender: number;
   damage_to_attacker: number;
   damage_before_contact?: number;
+  /** Duel at melee contact, before sharing the reply. Absent for older hosts and units that do not fight. */
+  contact?: {
+    attacker_strength: Breakdown;
+    defender_strength: Breakdown;
+    defender_hp: number;
+    win_chance: number;
+    full_reply: number;
+  };
   killed_before_contact?: boolean;
   skipped_after_lethal_volley?: boolean;
 }
@@ -416,6 +424,8 @@ export interface StockpileView {
   peace_reserve?: number;
   /** Never from the core: what the app took off `held` because other orders pay with it later this turn (`pendingSpend`'s `available`). */
   promised?: number;
+  /** Never from the core: the part of what is left that open offers promise, where `promised` has not counted it. An order may still use it; the offer then lapses. */
+  in_offers?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How much more than now can be spent after each of the next 60 turns, once the works have used theirs: add it to `freeStock`, never to `held`. */
@@ -442,7 +452,20 @@ export interface StockPlan {
   mines: unknown[];
   payments: unknown[];
   cities: PlanCity[];
-  sales: { kind: SupplyKind; q: number; by_hand: number; above: number | null; promised: number; paused: boolean }[];
+  trades: { kind: SupplyKind; q: number; by_hand: number; above: number | null; buy: BuyRule | null; promised: number }[];
+  gold?: GoldPlan | null;
+}
+/** What standing purchases can spend (core `market::GoldPlan`). The app writes this turn's orders into it. */
+export interface GoldPlan {
+  /** The treasury once the turn's purchases are paid. */
+  start: number;
+  /** What gifts and offers take from it or may take: once, and each turn. */
+  promised: { gold: number; a_turn: number };
+  /** What the rules leave for upkeep and payments (core `market::upkeep_reserve`). */
+  reserve: number;
+  income: number;
+  /** Whether the empire earns interest on its treasury. */
+  interest: boolean;
 }
 /** A city in a forecast (core `stockpile::WorksCity`). `next`: it finishes its build this turn, or has none, and starts the first of these that it can. */
 export interface PlanCity { id: number; buildings: BuildingKind[]; converting?: boolean; next?: QueuedBuild[]; returns?: readonly Cost[] }
@@ -459,6 +482,10 @@ export interface StandingSale {
   sold: number;
   gold: number;
 }
+/** "Keep at least `keep`, for up to `price` Gold each" (core `market::BuyRule`). */
+export interface BuyRule { keep: number; price: number }
+/** One turn's trades of a material (core `market::MarketNews`): the price before and after, in hundredths of Gold, and who bought how much, or sold when negative. An empire you have not met is null. */
+export interface MarketNews { turn: number; from: number; to: number; trades: [PlayerId | null, number][] }
 /** One material at the world market (core `market::MarketView`). Prices are in hundredths of Gold. */
 export interface MarketView {
   kind: SupplyKind;
@@ -470,6 +497,9 @@ export interface MarketView {
   sell_price: number;
   can_sell: number;
   standing?: StandingSale | null;
+  standing_buy?: BuyRule | null;
+  /** The turns it was traded in, newest first. */
+  news?: MarketNews[];
 }
 
 export type Automation = 'Explore';
@@ -1491,7 +1521,7 @@ export interface MissionTarget {
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
-  wonders?: { option: ProductionOption; other_sites: WonderPreview[] }[];
+  wonders?: MissionWonderOption[];
   city: CityId;
   blocker?: string;
   /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */
@@ -1501,6 +1531,16 @@ export interface MissionCity {
   /** The rival cities the mission would name if it began now. The same for every city of yours. */
   targets?: MissionTarget[];
 }
+
+/** Core `missions::DeedPreview`: the actions and landmark builds that come with the great deed's mission, in any city of yours. */
+export interface DeedPreview {
+  chapter: number;
+  route: number;
+  actions: ActionsView;
+  builds?: { city: CityId; options?: MissionWonderOption[]; unavailable?: UnavailableOption | null }[];
+}
+/** Core `missions::MissionWonder`: one forecast and the other sites that share it. */
+export interface MissionWonderOption { option: ProductionOption; other_sites: WonderPreview[] }
 
 /**
  * A mission as the view shows it: all 16 of your own; for another empire only what is begun or done. Its words (name,
@@ -1586,6 +1626,8 @@ export interface PlayerView {
   faction_goal?: FactionGoalView | null;
   /** The viewer's one-time actions and pending free technologies. */
   actions?: ActionsView;
+  /** What beginning the great deed's mission this turn would open, while a city of yours can begin it. `missionsLaid` lays it over the view. */
+  deed_preview?: DeedPreview | null;
   /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. Its holder's land is open to every empire at Peace. */
   courier_halls?: CourierHallView[];
   imperial_diwans?: ImperialDiwanView[];
@@ -1735,6 +1777,7 @@ export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
+  /** `undo` is the app's own, and the engine skips it: the orders a stop was given over, which "Keep going" goes back to (`missions/plan.ts`). */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
@@ -1771,6 +1814,7 @@ export type Order =
   | { type: 'MarketSell'; kind: SupplyKind; amount: number }
   /** Sell what is free above this every turn; null stops. Persists. */
   | { type: 'SetSellAbove'; kind: SupplyKind; above: number | null }
+  | { type: 'SetStandingBuy'; kind: SupplyKind; rule: BuyRule | null }
   | { type: 'RangedAttack'; unit: UnitId; target: Hex }
   /** An aircraft in a city's hangar strikes a tile within its range (core `rules::air`). A striking Fighter does not intercept that turn. */
   | { type: 'AirStrike'; plane: UnitId; target: Hex }
@@ -1942,7 +1986,7 @@ export type Event =
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   /** Your team's purchase at the world market. */
-  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; amount: number; gold: number }
+  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; amount: number; gold: number; standing?: boolean }
   /** Your team's sale at the world market; `standing`: the part its standing sale sold. */
   | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; amount: number; standing?: number; gold: number }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }
