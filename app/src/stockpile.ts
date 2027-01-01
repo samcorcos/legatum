@@ -27,10 +27,10 @@ export function turnsUntil(s: Pick<StockpileView, 'coming'>, amount: number): nu
   return at < 0 ? null : at + 1;
 }
 
-/** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. */
-export function shortageText(s: StockpileView, amount: number): string {
+/** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. `after`: what took the rest, where that is known. */
+export function shortageText(s: StockpileView, amount: number, after = s.promised ? 'your queued orders' : null): string {
   const free = Math.max(0, freeStock(s));
-  const have = `Needs ${amount} ${s.kind}: you have ${s.promised ? `${free} left after your queued orders` : s.set_aside || peaceReserve(s) ? `${free} free` : s.held}. `;
+  const have = `Needs ${amount} ${s.kind}: you have ${after ? `${free} left after ${after}` : s.set_aside || peaceReserve(s) ? `${free} free` : s.held}. `;
   const income = s.coming[0] ?? 0;
   // A purchase comes once: only what the next turn brings again is "a turn".
   const steady = income > 0 && s.coming[1] === 2 * income;
@@ -48,6 +48,16 @@ export function materialShortage(stock: readonly StockpileView[], costs: readonl
   }
   return null;
 }
+
+/**
+ * The same sentence where the city may still use what a sale or an offer keeps, but "Free" has taken that off: it says how much of
+ * what you have is promised. `promised`: `promisedNow` for a material. The figure after "you have" stays what the build can use.
+ */
+export const sayPromised = (reason: string, promised: (kind: SupplyKind) => number): string =>
+  reason.replace(/(\bneeds \d+ (\w+): you have (\d+))(?: free)?(?=\.)/i, (said: string, start: string, kind: SupplyKind, has: string) => {
+    const kept = Math.min(Number(has), promised(kind));
+    return kept <= 0 ? said : kept === Number(has) ? `${start}, all of it in your sales and offers` : `${start}, but ${kept} of it is in your sales and offers`;
+  });
 
 /** How much is missing in the same sentence: 8 in "Needs 20 Iron: you have 12". */
 export const shortAmount = (reason: string): number => {

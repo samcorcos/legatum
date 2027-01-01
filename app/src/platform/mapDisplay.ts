@@ -19,6 +19,7 @@ function initialMode() {
  * `untold` is the same until the map has said so (map/MapStopped.tsx).
  * `solid` while the 3D map is the one on the screen, which sets the pace of a turn (map/combatFx.ts, `SOLID_PACE`).
  * `starting` from the choice of 3D until its first whole picture is on the screen.
+ * `slow` while that start takes long because the browser has yet to get the map's shaders ready.
  */
 export const useMapDisplay = create<{
   enabled: boolean;
@@ -26,6 +27,7 @@ export const useMapDisplay = create<{
   failed?: 'start' | 'running';
   untold?: 'start' | 'running';
   starting: boolean;
+  slow?: boolean;
   solid?: boolean;
 }>(() => ({
   enabled: initialMode(),

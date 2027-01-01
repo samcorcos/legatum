@@ -1,4 +1,5 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
+import { empireSwitchOn } from '../../empireUnlock';
 import { showEmpire } from '../../map/empireOpen';
 import { dealsOn } from '../../deals';
 import { canTrade, freeNow, goldLedger, howToGet } from '../../market';
@@ -27,11 +28,11 @@ import { FIGHT_RULE, FIGHT_TO_WIN, hasFought } from '../../vp';
 import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget, Suggestion } from '../advisorModel';
 import { adviceLines, adviceQuestion, framing, settlerErrand } from './advice';
-import { waitingTag } from '../forecastWarnings';
+import { waitingBuild, waitingTag } from '../forecastWarnings';
 import { foodHelp, foodHelpFull } from '../foodHelp';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
-import { liveResourceBlocker, pendingSpend } from '../productionPurchases';
+import { cityAdvised, liveResourceBlocker, pendingSpend } from '../productionPurchases';
 import { siegeBlocker, upgradeCheck } from '../UnitImprovements';
 
 export interface AskContext {
@@ -98,12 +99,14 @@ export function buildingNow(c: AskContext, city: CityView): ProductionItem | nul
   const { producing } = city.detail!;
   return sameItem(effectiveProduction(accepted(c), city.id, producing), producing) ? producing : building(c, city, pendingSpend(c.view, c.orders, c.errors))?.item ?? null;
 }
-/** The city's builds that could start now, by what is free this turn. The first in its queue has no card to point at. */
+/**
+ * The builds to recommend in this city: they could start now, and take nothing that a sale, a deal or another city's queue needs this
+ * turn. The first in its queue has no card to point at.
+ */
 function startable(c: AskContext, city: CityView, pending = pendingSpend(c.view, c.orders, c.errors)): ProductionOption[] {
   if (noBuilds(c, city)) return [];
   const now = queueOf(c, city)[0];
-  return city.detail!.options.filter((o) => !o.no_room && !sameItem(o.item, now) && !liveResourceBlocker(c.view, city, o, pending))
-    .map((o) => ({ ...o, resource_blocker: null }));
+  return cityAdvised(c.view, city, pending).detail!.options.filter((o) => !o.no_room && !sameItem(o.item, now) && !o.resource_blocker);
 }
 const onTheWay = (c: AskContext, city: CityView, item: ProductionItem) => comesTo(accepted(c), city.id, queueOf(c, city), item);
 const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show => ({ label: 'Show me', ring: { kind: 'control', name }, go: (s) => {
@@ -159,11 +162,14 @@ function siege(c: AskContext): Answer {
       unitLines(city.detail!.options.map((o) => ({ ...o, resource_blocker: liveResourceBlocker(v, city, o, pending) })), factionOf(v)!)
         .flatMap((line) => options.filter((o) => sameItem(o.item, line.main.item))).map((o) => ({ city, o })))[0];
     if (!start) {
-      const queued = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => x.detail!.options.filter((o) => soldier(o) && sameItem(o.item, queueOf(c, x)[0])).map((o) => ({ x, o })))[0];
-      if (!queued) return { text: [...text, 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };
-      const { x, o } = queued, resource_blocker = liveResourceBlocker(v, x, o, pending);
-      const why = (resource_blocker || o.no_room) && waitingTag({ ...x.detail!, producing: null, production_queue: [o.item], options: [{ ...o, resource_blocker }] });
-      return { text: [...text, `The ${itemName(o.item, factionOf(v))} in ${x.name} is ${why || 'first in its queue'}.`], next: ['iron', 'production', 'capture'] };
+      const queued = ownCities(v).filter((x) => !noBuilds(c, x)).flatMap((x) => {
+        const head = waitingBuild(v, x, pending);
+        return head?.item.kind === 'Unit' && landMilitary(head.item.unit) ? [{ x, head }] : [];
+      })[0];
+      const held = ownCities(v).some((x) => !noBuilds(c, x) && x.detail!.options.some((o) => soldier(o) && !o.no_room && !liveResourceBlocker(v, x, o, pending)));
+      if (!queued) return { text: [...text, held ? 'This turn’s orders leave too little for another soldier.' : 'None of your cities can train a soldier now.'], next: ['production', ...next.slice(0, 2)] };
+      const { x, head } = queued;
+      return { text: [...text, `The ${itemName(head.item, factionOf(v))} in ${x.name} is ${head.block ? waitingTag(head) : 'first in its queue'}.`], next: ['iron', 'production', 'capture'] };
     }
     const unit = itemName(start.o.item, factionOf(v)), under = start === training[0];
     text.push(under ? `${start.city.name} is training ${a(unit)}.` : `Train ${a(unit)} in ${start.city.name}.`);
@@ -194,7 +200,7 @@ function production(c: AskContext): Answer {
   const none = noBuilds(c, city);
   if (none) return { text: [none], next };
   if (!facts || facts.cityId !== city.id) return { text: [`Open ${city.name}, then ask again. I’ll look at what it can build.`], show: openCity(city), next };
-  const r = productionAdvice({ ...facts, view: v });
+  const r = productionAdvice({ ...facts, view: v, errors: c.errors });
   if (r.tomb) return { text: [r.why, r.keep, 'Changing the build won’t free up Food. Pause work on the Royal Tomb to use this city’s surplus Food here.'], next };
   return {
     text: [r.warning, r.why, r.pick?.text ?? 'I don’t see another build that would help right now.', r.keep].filter((t): t is string => !!t),
@@ -343,7 +349,7 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   const income = s.income.total, forge = itemName({ kind: 'Building', building: 'Forge' }, v.players.find((p) => p.id === v.me)?.faction);
   return { text: [`You have ${freeNow(v, orders, errors, 'Iron')} Iron free and get ${income > 0 ? income : 'none'} a turn.${isIndustryMode(v) ? ` A ${forge} costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')} once, then uses ${amountOf(RECIPES.Steel.uses, 'Iron')} every turn to make Steel.` : ` A unit or building that needs Iron costs ${SMALL_COST}.`}`, s.hint,
-    ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in Diplomacy${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
+    ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in ${empireSwitchOn() ? 'Trade' : 'Diplomacy'}${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
       : howToGet(v, 'Iron') ? [`You can also ${howToGet(v, 'Iron', 'it')} with another empire.`] : [])], next };
 }
 

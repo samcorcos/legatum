@@ -92,7 +92,17 @@ fn the_page_lists_all_that_its_shaders_read() {
     });
     let all = between(PAGE, "await Promise.all([", "\n      ]);");
     let (long, short) = all.split_at(all.find("flat(").unwrap());
-    let long = long.split("createRenderPipelineAsync({").skip(1);
+    let long = long.split("build({").skip(1);
+    // The finer copies, which follow in the background. All but the sun's go through one helper.
+    let helper = between(PAGE, "const growing = (", "\n          });");
+    let later = between(PAGE, "following = Promise.allSettled([", "\n        ])");
+    let sun = between(later, "build({", "}),");
+    let later: Vec<String> = later
+        .split(" growing(")
+        .skip(1)
+        .map(|p| format!("{helper} {}", p.split_once(',').unwrap().0))
+        .chain([sun.to_string()])
+        .collect();
     let pipelines: Vec<[&str; 2]> = long
         .map(|p| [between(p, "layout: ", ","), p])
         .chain(
@@ -101,8 +111,9 @@ fn the_page_lists_all_that_its_shaders_read() {
                 .skip(1)
                 .map(|p| [between(p, "", ","), p]),
         )
+        .chain(later.iter().map(|p| [between(p, "layout: ", ","), &**p]))
         .collect();
-    assert_eq!(pipelines.len(), 20, "a pipeline of the page was not read");
+    assert_eq!(pipelines.len(), 25, "a pipeline of the page was not read");
     for [layout, text] in pipelines {
         let groups = format!("const {layout} = device.createPipelineLayout({{ bindGroupLayouts: [");
         let groups: Vec<Vec<String>> = items(between(PAGE, &groups, ");"))

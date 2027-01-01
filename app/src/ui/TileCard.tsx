@@ -18,7 +18,8 @@ import { provinceOf } from '../provinces';
 import { provinceMarks } from '../map/provinceDots';
 import { RESOURCE_INFO, aWorks, bonusYieldName, DEPOSIT_HOLDS, digRate, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, runningLow, tileYields, withThe } from '../resources';
 import { playerColor, playerInk } from '../theme';
-import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
+import { cityAfterPurchases, pendingSpend } from './productionPurchases';
+import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine, startsItself } from './forecastWarnings';
 import { growThenText, productionProgress, projectRate, yieldsText } from '../cityProgress';
 import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
@@ -121,7 +122,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
   // A barbarian camp or unit on an owned tile: it yields nothing to its owner (Civ 6).
   const barbarianHeld = !!owner && !city && (!!camp || units.some((u) => isBarbarian(u.owner)));
   const mover = selection?.kind === 'unit' ? view.units.find((u) => u.id === selection.id && u.owner === view.me && u.military) : undefined;
-  const productionWarning = city?.visible ? cityProductionWarning(city, orders, faction, view) : null;
+  const productionWarning = city?.visible ? cityProductionWarning(city, orders, faction, view, city.owner === view.me ? pendingSpend(view, orders, errors) : undefined) : null;
   const lockWarning = occupationLockWarning(view, mover, city, true);
   const fire = city?.visible ? cityFireStatus(view, city) : null;
   // One status line, from the same check as the map's faded medallion and the picker's count.
@@ -153,7 +154,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ` and no extra ${RESOURCE_INFO[resource].name}` : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(view.stockpiles).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : `In ${possessiveName(withThe(ownerName))} territory`)
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(pendingSpend(view, orders, errors).spare()).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : `In ${possessiveName(withThe(ownerName))} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -306,7 +307,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       {/* Production is private (pillar 6): only your own city's banner meter gets this tooltip line. */}
       {city && city.visible && city.owner === view.me && (() => {
         // This turn's orders applied: a build a mission takes from the governor loses its bonus.
-        const planned = cityAfterOrders(view, city, orders);
+        const planned = cityAfterPurchases(view, cityAfterOrders(view, city, orders), orders, errors);
         const p = productionProgress(planned, faction);
         if (!p) return null;
         const name = p.item ? itemName(p.item, faction) : null;
@@ -329,7 +330,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
         return <div className="tilecard-row" data-testid="tile-city-production">{text}</div>;
       })()}
       {lockWarning && <div className="tilecard-warn" role="alert" data-testid="occupation-lock-warning">{lockWarning}</div>}
-      {productionWarning && <div className="tilecard-row production-warning"><Amounts text={productionWarning} /></div>}
+      {productionWarning && <div className={`tilecard-row${startsItself(productionWarning) ? '' : ' production-warning'}`}><Amounts text={productionWarning} /></div>}
       {city?.constantinople_walls && <div className="tilecard-row tilecard-goal-city" data-testid="tile-constantinople-walls"><Icon name="building-wallsofconstantinople" size={14} /> <Amounts text={constantinopleWallsLine(reader, city)} /></div>}
       {units.map((u) => (
         <div className="tilecard-row tilecard-unit" key={u.id}>
