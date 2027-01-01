@@ -1,6 +1,6 @@
 import { cityAfterOrders } from '../tombForecast';
 import type { CityView, Faction, Hex, Order, OrderError, PlayerView, UnitKind, Yields } from '../types';
-import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, improvementName, isGreatWork, unitEraTier } from '../data';
+import { alpinePassesEnabled, RULES, TERRAIN_YIELDS, FACTION_ADJECTIVE, BUILDING_NAME, WORK_RADIUS, defenseBonus, eraName, isNoGoldPlayer, viewerMoveCost, itemName, ownedName, improvementName, isGreatWork, unitEraTier } from '../data';
 import { improvementKindFor, isDormant } from '../improvements';
 import { shelterNotice } from '../path';
 import { bountyUnit, freedLine } from '../foreignCity';
@@ -39,8 +39,6 @@ import { GOAL_CITY_ICON, goalCities, goalCitiesAt, goalCityLine, tombSiteAt, tom
 import { cityBuyTileLines } from '../buyCity';
 import { blockedCorridorsAt, cityCorridors, corridorCityName, isIndustryMode } from '../industry';
 
-/** "Mongol Scout", but a faction's own piece already carries its name ("Spartan Hoplite"). */
-const ownedName = (adjective: string, unit: string) => unit.startsWith(`${adjective} `) ? unit : `${adjective} ${unit}`;
 export const tileDefenceText = (bonus: number) => `+${bonus} defence`;
 
 /** The Walls of Constantinople on a city's tile: what a capture does. */
