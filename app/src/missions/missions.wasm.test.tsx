@@ -113,7 +113,7 @@ describe('named cities', () => {
       const ring = said.findIndex((w) => w.startsWith('Before the rival city falls'));
       if (ring < 0) continue;
       mine.targets = [{ city: 998, name: 'Delhi', owner: 1 } as MissionTarget];
-      expect(missionNode(v, 0, t).words.mine[ring]).toMatch(/^Before Delhi falls, have units on /);
+      expect(missionNode(v, 0, t).words.mine[ring]).toMatch(/^Before Delhi falls, put units on /);
     }
     const guard = missionTree('Mongols')!.missions.find((t) => t.deeds.some((d) => d.startsWith('Station ')))!;
     const v = stand({ [`${guard.chapter}.${guard.route}`]: ['active', { city: 999, city_name: 'Maragheh' }] });

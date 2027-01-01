@@ -284,7 +284,7 @@ pub fn deed(whose: Whose, faction: Faction, deed: Deed) -> String {
         Deed::Concession(want) => concession(whose, want),
         Deed::Ring(n) => {
             format!(
-                "Before the rival city falls, have units on {n} land tiles beside it, or on all if fewer"
+                "Before the rival city falls, put units on {n} land tiles beside it (all if fewer)"
             )
         }
         Deed::Rout { units, by, place } => {
