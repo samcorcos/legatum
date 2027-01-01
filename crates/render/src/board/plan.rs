@@ -1535,9 +1535,10 @@ mod tests {
                             let way = stretches(square(tile), e);
                             // Trees and houses alike.
                             for p in a.iter().filter(|p| !b.contains(p)) {
-                                // The tree by a village house goes with it.
+                                // The tree by a village house goes with it, and so may one that only came because of other roads.
                                 let hit = way.iter().any(|w| w.meets(p, 0.))
-                                    || look.1 == 0 && !lots[p.lot].house;
+                                    || look.1 == 0
+                                        && (!lots[p.lot].house || !plans[0].places.contains(p));
                                 assert!(hit, "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}");
                             }
                             let [went, came] = [(a, b), (b, a)]
