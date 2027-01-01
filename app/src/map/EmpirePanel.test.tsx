@@ -32,6 +32,9 @@ afterEach(() => {
 it('has one section button, and a row for what Return opens next', () => {
   act(() => root.render(<EmpirePanel view={view()} />));
   expect([...host.querySelectorAll('.ep-nav [aria-current]')].map((b) => b.textContent)).toEqual(['Overview']);
+  // The turn report stands beside the turn button: the top row is the sections' alone.
+  expect(host.querySelector('.ep-nav .last-turn')).toBeNull();
+  expect(host.querySelector('.ep-body + .last-turn')).not.toBeNull();
   const rows = host.querySelectorAll<HTMLButtonElement>('.ep-needs li button');
   expect(rows.length).toBeGreaterThan(0);
   expect(host.querySelector('.ep-gold')?.textContent).toContain('a turn');
