@@ -246,7 +246,7 @@ it('says what the dots round a province mean, on its land and nowhere else', asy
   v.cities = [{ id: 6, owner: 0, name: 'Agra', pos: { q: 2, r: 1 }, detail: { territory: [hex] } } as never];
   expect(await render(v, hex)).not.toContain('province');
   v.provinces = { hand_run: [1, 2, 3, 4, 5], provinces: [{ id: 0, name: 'Bengal', focus: 'Balanced', cities: [6] }], next_name: null, replacements: [], offer: false };
-  expect(await render(v, hex)).toContain('Dots inside the border mark Bengal, a province. Its governor chooses what its cities build.');
+  expect(await render(v, hex)).toContain('Dots inside the border mark Bengal, a province. Its governor chooses builds when you give no orders.');
   v.cities[0]!.detail!.territory = [];
   expect(await render(v, hex)).not.toContain('province');
 });

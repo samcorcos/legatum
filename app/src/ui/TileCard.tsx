@@ -250,7 +250,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
           ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
           : `Striped: ${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. It gives no yield. It blocks rivals.`}
       </div>}
-      {province && !givesUp && <div className="tilecard-row muted" data-testid="tile-province">{provinceMarks(province.id)} inside the border mark {province.name}, a province. Its governor chooses what its cities build.</div>}
+      {province && !givesUp && <div className="tilecard-row muted" data-testid="tile-province">{provinceMarks(province.id)} inside the border mark {province.name}, a province. Its governor chooses builds when you give no orders.</div>}
       {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
       {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
       {blockedCorridorsAt(view, hex).map((c) => (
