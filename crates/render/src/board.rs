@@ -143,6 +143,8 @@ pub struct Board {
     /// Left, top, width and height of the page's marks.
     marks: [f32; 4],
     cities: Vec<City>,
+    /// Only the replacements of standing towns whose new pack is still on its way.
+    waiting_towns: Vec<WaitingTown>,
     improvements: Vec<Improvement>,
     /// What each hex is tilled for: 0 nothing, 1 a farm, 2 a watered farm, 3 grazing.
     fields: Vec<u8>,
@@ -239,6 +241,12 @@ impl Work {
     fn placed(&self) -> works::Placed {
         (self.model, self.turn, self.over)
     }
+}
+
+struct WaitingTown {
+    city: City,
+    /// This change was already there in the turn we went back to.
+    quiet: bool,
 }
 
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
@@ -690,6 +698,7 @@ impl Board {
             view: None,
             marks: [0.; 4],
             cities: vec![],
+            waiting_towns: vec![],
             improvements: vec![],
             fields: vec![],
             burnt: BTreeSet::new(),
@@ -784,6 +793,7 @@ impl Board {
         }
         if another {
             self.settling.look_away();
+            self.waiting_towns.clear();
             self.unveil.clear();
             self.pages.clear();
             self.ground.resize(d, &self.land, size);
@@ -929,6 +939,47 @@ impl Board {
 
     pub fn update_cities(&mut self, json: &str) -> Result<(), String> {
         let cities = packets::rows(json, self.sight()?, |c: &City| c.tile)?;
+        self.set_cities(cities);
+        Ok(())
+    }
+
+    fn set_cities(&mut self, mut cities: Vec<City>) {
+        // Keep a standing town until we can build its replacement. Once the wait starts, even a
+        // remembered town needs its old mesh when another city changes or another pack arrives.
+        let waiting = std::mem::take(&mut self.waiting_towns);
+        let pending = |tile| {
+            waiting
+                .binary_search_by_key(&tile, |w| w.city.tile)
+                .ok()
+                .map(|i| &waiting[i])
+        };
+        let quiet = |city: &City| {
+            pending(city.tile).is_some_and(|w| {
+                w.quiet
+                    && (w.city.id, w.city.faction, w.city.era, w.city.tier)
+                        == (city.id, city.faction, city.era, city.tier)
+            })
+        };
+        for city in &mut cities {
+            if !self.settling.was_seen(city.tile) && pending(city.tile).is_none() {
+                continue;
+            }
+            if self.lots.contains_key(&town(city)) {
+                continue;
+            }
+            if let Ok(i) = self.cities.binary_search_by_key(&city.tile, |c| c.tile) {
+                let old = &self.cities[i];
+                if (old.id, old.faction) == (city.id, city.faction)
+                    && self.towns.contains_key(&city.tile)
+                {
+                    self.waiting_towns.push(WaitingTown {
+                        city: city.clone(),
+                        quiet: quiet(city),
+                    });
+                    (city.era, city.tier, city.walls) = (old.era, old.tier, old.walls);
+                }
+            }
+        }
         if cities != self.cities {
             // A new age that leaves a town its pack ends no dust: its houses stay, or a few change under it.
             let one = |c: &City| (c.tile, c.id, c.faction, c.tier, town(c));
@@ -936,7 +987,7 @@ impl Board {
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
             for city in &cities {
-                if self.settling.town(city.tile).is_some() {
+                if self.settling.town(city.tile).is_some() || quiet(city) {
                     continue;
                 }
                 if let Some(came) = settling::grown(&self.cities, city, town) {
@@ -954,7 +1005,6 @@ impl Board {
             self.cities = cities;
             self.unsettled = true;
         }
-        Ok(())
     }
 
     /// The hexes where something solid that is not a land improvement stands.
@@ -1701,8 +1751,12 @@ impl Board {
 
     /// The packs this board needs and has not got, by folder name.
     pub fn packs_wanted(&self) -> Vec<String> {
-        let mut names: BTreeSet<String> = self.cities.iter().map(town).collect();
-        if self.cities.iter().any(|c| c.walls > 4) {
+        let mut towns = self
+            .cities
+            .iter()
+            .chain(self.waiting_towns.iter().map(|w| &w.city));
+        let mut names: BTreeSet<String> = towns.clone().map(town).collect();
+        if towns.any(|c| c.walls > 4) {
             names.insert(towns::WORKS.into());
         }
         names.extend(self.units.iter().map(|u| piece(u, false).0));
@@ -1821,6 +1875,16 @@ impl Board {
         }
         if let Some(lots) = lots {
             self.lots.insert(name.into(), lots);
+            if self.waiting_towns.iter().any(|w| town(&w.city) == name) {
+                let mut cities = self.cities.clone();
+                for w in &self.waiting_towns {
+                    let i = cities
+                        .binary_search_by_key(&w.city.tile, |c| c.tile)
+                        .unwrap();
+                    cities[i] = w.city.clone();
+                }
+                self.set_cities(cities);
+            }
             self.unsettled = true;
         }
         if let Some(place) = place {
@@ -2154,6 +2218,11 @@ impl Board {
     /// The host shows another moment of the game, not the next one: what differs in it was there before.
     pub fn look_away(&mut self) {
         self.settling.look_away();
+        // A rewind need not resend an identical packet. Keep the standing buildings until
+        // their replacements arrive, but don't play the construction again.
+        for w in &mut self.waiting_towns {
+            w.quiet = true;
+        }
         self.lunged.clear();
         self.close_units.look_away();
         self.caravans.look_away();
@@ -4668,6 +4737,129 @@ mod tests {
         tiles[FISH as usize] = Some(("Coast", true, 0));
         see(&mut board, &tiles);
         assert!(looks(&mut board), "in sight again");
+    }
+
+    #[test]
+    fn a_town_waits_for_its_new_pack_then_changes_under_dust() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let format = TextureFormat::Rgba8Unorm;
+        let mut board = Board::new(d, format);
+        let screen = gpu::Picture {
+            label: "changing town",
+            size: [128, 128, 1],
+            mips: 1,
+            samples: 1,
+            format,
+            usage: TextureUsages::RENDER_ATTACHMENT,
+        }
+        .make(d)
+        .create_view(&Default::default());
+        let land = |seat| {
+            serde_json::json!({"format": packets::FORMAT, "seat": seat, "size": [9, 9],
+            "tiles": vec![("Grassland",true,0);81], "wonders": []})
+            .to_string()
+        };
+        board.update(d, &land(0)).unwrap();
+        let [x, y] = geom::center(4, 4);
+        board.set_view([x, y], 1.25, 46., 0., [128., 128.]).unwrap();
+        let install = |b: &mut Board, name| {
+            b.install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))
+                .unwrap();
+        };
+        let draw = |b: &mut Board, now| b.draw(d, q, &screen, [128, 128], now);
+        let old = r#"[0,[[40,1,2,7,"Rome",1,0]]]"#;
+        let new = r#"[0,[[40,1,3,9,"Rome",2,0]]]"#;
+        let bytes = |b: &Board, name: String| b.models.here(&name).map_or(0, |(_, m)| m.bytes());
+        board.update_cities(old).unwrap();
+        install(&mut board, "town-world-war");
+        draw(&mut board, 1.);
+        let original = bytes(&board, built_town(40));
+        eprintln!(
+            "standing town: {original} mesh bytes, {} bytes per waiting city",
+            size_of::<WaitingTown>()
+        );
+        assert!(original > 0);
+        board.update_cities(new).unwrap();
+        for now in [2., 90.] {
+            draw(&mut board, now);
+            assert_eq!(board.towns(), [40]);
+            assert_eq!(bytes(&board, built_town(40)), original);
+            assert_eq!(bytes(&board, old_town(40)), 0);
+            assert!(board.packs_wanted().iter().any(|n| n == "town-future"));
+            assert!(board.settling.town(40).is_none());
+        }
+        // A city remembered in the fog keeps its buildings when a neighbour burns and when
+        // that neighbour's pack arrives. Neither event brings the first city's pack.
+        board
+            .update_cities(r#"[0,[[40,1,3,9,"Rome",2,0],[60,2,2,7,"Rome",0,0]]]"#)
+            .unwrap();
+        draw(&mut board, 90.1);
+        let pair = |burnt| format!(r#"[0,[[40,1,3,9,"Rome",2,0],[60,2,2,8,"Rome",0,0,{burnt}]]]"#);
+        board.update_cities(&pair(0)).unwrap();
+        let mut fog: serde_json::Value = serde_json::from_str(&land(0)).unwrap();
+        fog["tiles"][40][1] = false.into();
+        board.update(d, &fog.to_string()).unwrap();
+        draw(&mut board, 90.2);
+        assert_eq!(board.waiting_towns.len(), 2);
+        board.update_cities(&pair(1)).unwrap();
+        draw(&mut board, 90.3);
+        assert_eq!(board.towns(), [40, 60]);
+        install(&mut board, "town-modern");
+        draw(&mut board, 90.4);
+        assert_eq!(board.towns(), [40, 60]);
+        assert_eq!(board.waiting_towns.len(), 1);
+        assert_eq!(board.waiting_towns[0].city.tile, 40);
+        board.update(d, &land(0)).unwrap();
+        draw(&mut board, 90.8);
+        // A different owner or removal must cancel the pending change.
+        board
+            .update_cities(r#"[0,[[40,1,2,7,"Sparta",0,0]]]"#)
+            .unwrap();
+        assert!(board.waiting_towns.is_empty());
+        assert_eq!(board.cities[0].walls, 0);
+        board.update_cities(old).unwrap();
+        board.update_cities(new).unwrap();
+        board.update_cities("[0,[]]").unwrap();
+        draw(&mut board, 91.);
+        assert!(board.waiting_towns.is_empty());
+        assert_eq!(bytes(&board, built_town(40)), 0);
+        board.look_away();
+        board.update_cities(old).unwrap();
+        draw(&mut board, 92.);
+        board.update_cities(new).unwrap();
+        assert_eq!(board.waiting_towns.len(), 1);
+        board.look_away();
+        assert_eq!(board.waiting_towns.len(), 1);
+        assert_eq!(board.cities[0].era, 7);
+        assert_eq!(board.waiting_towns[0].city.era, 9);
+        draw(&mut board, 92.5);
+        assert_eq!(board.towns(), [40]);
+        board.update_cities(old).unwrap();
+        draw(&mut board, 93.);
+        board.update_cities(new).unwrap();
+        draw(&mut board, 100.);
+        install(&mut board, "town-future");
+        draw(&mut board, 101.);
+        assert!(board.waiting_towns.is_empty());
+        assert!(board.settling.hidden(Kind::Town, 40, 101.));
+        assert_eq!(bytes(&board, old_town(40)), original);
+        assert!(bytes(&board, built_town(40)) > 0);
+        draw(&mut board, 101.2);
+        assert!(!board.settling.hidden(Kind::Town, 40, 101.2));
+        assert_eq!(bytes(&board, old_town(40)), 0);
+        let city = &board.cities[0];
+        assert_eq!((city.era, city.tier, city.walls), (9, 3, 2));
+        board
+            .update_cities(r#"[0,[[40,1,3,6,"Rome",2,0]]]"#)
+            .unwrap();
+        assert_eq!(board.waiting_towns.len(), 1);
+        board.update(d, &land(1)).unwrap();
+        assert!(board.waiting_towns.is_empty());
+        assert!(board.towns().is_empty());
     }
 
     /// A wonder keeps its hex to itself, whether its pack or the town's comes first. A garrison stands on its own hex from
