@@ -44,6 +44,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       return [el, ...el.querySelectorAll('*')].filter((x) => { const r = x.getBoundingClientRect(); return !x.matches('.sr-only, .sr-only *') && (r.bottom > box.bottom + 1 || r.right > box.right + 1); }).map((x) => x.textContent)
         .concat(el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 ? ['the card scrolls'] : []);
     })).toEqual([]);
+    // The Settler may found a city where it stands: the card keeps off that button.
+    const button = page.locator('.unit-panel').getByRole('button', { name: /^Found City/ });
+    await expect(button).toBeEnabled();
+    const [a, b] = [(await card.boundingBox())!, (await button.boundingBox())!];
+    expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height, JSON.stringify([a, b])).toBe(false);
     await shot(page, size, '06-site-with-every-line');
   });
 
@@ -52,7 +57,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.evaluate((hex) => (window as unknown as { legatum: { getState(): { select(x: null): void; jumpTo(h: unknown): void } } }).legatum.getState().jumpTo(hex), setup.wonder);
     const card = page.locator('.tilecard');
     await aim(page, setup.wonder, card);
-    await expect(card.getByTestId('wonder-owner')).toHaveText(/ would get \+\d+ Food from it each turn\.$/);
+    await expect(card.getByTestId('wonder-offer')).toHaveText(/ would get \+\d+ Food from it each turn\.$/);
     await expect(card).toBeInViewport({ ratio: 1 });
     await shot(page, size, '03-wonder-tile');
   });

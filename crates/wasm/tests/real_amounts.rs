@@ -82,7 +82,8 @@ fn sites(s: &mut GameState, p: PlayerId, most: usize) -> (UnitId, Vec<(Hex, Site
     (settler, found.into_iter().step_by(step).collect())
 }
 
-/// What was not compared, by reason. Each reason is proven before a case is dropped.
+/// Played cases that were not compared, by reason, each read from the played turn. Sites that `sites` passes over, and
+/// those `unsure` accepts because something near could change the amount, are not proven one by one.
 #[derive(Default)]
 struct Tally {
     compared: usize,

@@ -15,7 +15,7 @@
      turn. "Corruption 13 tiles from the capital: −11 Food, −6 Production, −1 Gold at first."
   2. A natural wonder the new city would own at once: "Victoria Falls 1 tile away: +25% Food (+1 at first)".
   3. A natural wonder one of your cities could buy or grow over: "Agra would get +4 Food from it each turn." One you own says
-     something else, the size of its own bonus: "Held by your city Agra, where the +25% is 3 Food a turn."
+     something else, the size of its own bonus: "Held by your city Agra, where that bonus is 3 Food a turn."
   4. Scientific Method and Recursive AI: "+6 Science a turn with today's cities". The advisor says it for Scientific Method too.
 - **"At first", not "or more":** a new city is counted at 1 population. A Revenue Office can later make its loss smaller.
 - **A known zero is said** ("no extra Science at first") and promises nothing later. It differs from "not known", which shows the
@@ -28,8 +28,8 @@
   - Roman veterans and overseas colonies, which start larger;
   - Food from a wonder while Egypt builds the Royal Tomb, which takes the city's surplus Food;
   - Recursive AI for Egypt, which speeds up only what a city is building.
-- **Egypt's extra Food** is "Food or build progress", because it builds while the city builds and grows it otherwise. It is never
-  called Production. A Production wonder says it adds nothing for Egypt, and a Gold wonder says so for the Inca.
+- **Egypt's extra Food** is Food, in the build list's words: "+4 Food. Surplus Food builds." Part can feed the city while the
+  rest builds, so "Food or build progress" was wrong. It is never called Production. A Production wonder says it adds nothing for Egypt, and a Gold wonder says so for the Inca.
 - **Where the numbers come from:** the engine's city yields, worked out with and without the effect, from what the player can
   see (`crates/client/src/founding.rs`, `economy.rs::wonder_gain`, `TechOption.income_change`). The app repeats no formula. The AI
   never computes them.

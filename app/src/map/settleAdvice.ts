@@ -77,7 +77,7 @@ export function siteVerdict(site: Pick<SettlementSite, 'band' | 'potential_yield
 function foundingLines(founding: SettlementSite['founding']): QualityLine[] {
   const lines: QualityLine[] = [], { network, corruption } = founding ?? {};
   const say = (y: Yields | undefined, none: string, unknown: string) => (y ? `${yieldPhrase(y) || none} at first` : unknown);
-  if (network) lines.push({ id: 'network', text: `${network.count === 1 ? '1 city' : `${network.count} cities`} within ${tiles(INDIA_NETWORK_RADIUS)}: ${say(network.yields, 'no extra Food or Production', `+${network.percent}% Food and Production`)}` });
+  if (network) lines.push({ id: 'network', text: `${network.count} ${network.yields ? '' : 'existing '}${network.count === 1 ? 'city' : 'cities'} within ${tiles(INDIA_NETWORK_RADIUS)}: ${say(network.yields, 'no extra Food or Production', `+${network.percent}% Food and Production`)}` });
   if (corruption) lines.push({ id: 'corruption', text: `Corruption ${tiles(corruption.count)} from the capital: ${say(corruption.yields, 'takes nothing', `−${corruption.percent}% of all yields`).replaceAll('+', '−')}` });
   return lines;
 }

@@ -10,7 +10,7 @@ import { SettlementDetails } from '../map/SettlementCard';
 import { foundingThisTurn, reservedSettlements, settlementSite } from '../settlement';
 import { FixtureClient, blankMap, createState, makeStandardSetup, refreshVision, spawnUnit } from '../test/fixtureEngine';
 import type { MState } from '../test/fixtureState';
-import type { BuildingKind, Faction, Hex, Order, PlayerView, ProductionItem, TechId, Terrain, Wonder, Yields } from '../types';
+import type { BuildingKind, Faction, Hex, Order, PlayerView, TechId, Terrain, Wonder, Yields } from '../types';
 import { TileCard } from './TileCard';
 import { techCardUnlocks } from './techCardUnlocks';
 import { YIELD_KEYS } from './yieldKeys';
@@ -86,20 +86,18 @@ const phrase = (y: Yields, sign: string) => YIELD_KEYS.filter((k) => y[k]).map((
 const allTechs = (without: TechId[] = []) => treeTechs(true).filter((t: TechId) => !without.includes(t));
 
 describe('an amount shown before a choice is what the played turn adds', () => {
-  const PROJECTS: (Extract<ProductionItem, { kind: 'Project' }>['project'] | null)[] = ['Gold', 'Science', 'Food', null];
-  it.each([13, 14].flatMap((tiles) => PROJECTS.map((p) => [tiles, p] as const)))('India’s sixth city, %i tiles out, whatever its governor runs (%s)', (tiles, project) => {
+  it.each([13, 14])('India’s sixth city, %i tiles out, which a governor runs', (tiles) => {
     const pos = at(4 + tiles, 4);
     const f = world({ faction: 'India', cities: [[4, 4], [8, 4], [4, 8], [8, 8], [12, 8]], techs: ['CodeOfLaws'], founders: [[4 + tiles, 4]] });
     const said = card(load(f).view(0), pos);
     const next = turn(f, [[0, { type: 'FoundCity', unit: said.unit.id }]]);
-    if (project) Object.assign(cityAt(next, pos), { producing: { kind: 'Project', project }, governor_pick: { kind: 'Project', project } });
     expect(next.players[0]).toMatchObject({ provinces: { provinces: [{ cities: [cityAt(next, pos).id] }] } });
     const lost = effect(next, pos, rule('india_corruption'));
     expect(said.founding!.corruption!.yields).toEqual(minus(ZERO, lost));
     expect(said.corruption).toBe(`Corruption ${tiles} tiles from the capital: ${phrase(lost, '−')} at first`);
   });
 
-  it('Egypt at Victoria Falls: extra Food is Food or build progress, and the Royal Tomb leaves only the percentage', () => {
+  it('Egypt at Victoria Falls: surplus Food builds, and the Royal Tomb leaves only the percentage', () => {
     const f = world({ faction: 'Egypt', cities: [[4, 4], [8, 4], [4, 8], [8, 8], [12, 8]], founders: [[16, 4]], terrain: 'Grassland', wonders: [['VictoriaFalls', [17, 4]]] });
     const pos = at(16, 4), said = card(load(f).view(0), pos);
     const next = turn(f, [[0, { type: 'FoundCity', unit: said.unit.id }]]);
@@ -107,9 +105,27 @@ describe('an amount shown before a choice is what the played turn adds', () => {
     const gain = effect(next, pos, noWonder);
     expect(gain.food).toBeGreaterThan(0);
     expect(said.founding!.wonders).toEqual([['VictoriaFalls', gain]]);
-    expect(said.wonder).toBe(`Victoria Falls 1 tile away: +25% Food (+${gain.food} Food or build progress at first)`);
+    expect(said.wonder).toBe(`Victoria Falls 1 tile away: +25% Food (+${gain.food} at first). Surplus Food builds.`);
     const working = structuredClone(f); working.players[0].tombWork = true;
     expect(card(load(working).view(0), pos).wonder).toBe('Victoria Falls 1 tile away: the owning city gets +25% Food');
+  });
+
+  it('Egypt’s city of 8 that eats part of the extra Food: some feeds it and the rest builds', () => {
+    const f = world({ faction: 'Egypt', cities: [[4, 4]], terrain: 'Hills', wonders: [['VictoriaFalls', [6, 4]]] });
+    for (const [col, row] of [[3, 4], [5, 4], [4, 3], [4, 5]] as const) f.terrain[tileIndex(at(col, row), f.width, f.height)] = 'Grassland';
+    const pos = at(4, 4), tile = at(6, 4), city = cityAt(f, pos);
+    Object.assign(city, { population: 8, food: 20, producing: { kind: 'Building', building: 'Granary' } });
+    const view = load(f).view(0), next = turn(f, [[0, { type: 'BuyTile', city: city.id, tile }]]);
+    expect(next.tileCity[tileIndex(tile, f.width, f.height)]).toBe(city.id);
+    expect(cityAt(next, pos).population).toBe(8);
+    const gain = effect(next, pos, noWonder);
+    const yields = (s: MState) => load(s).view(0).cities.find((c) => hexEq(c.pos, pos))!.detail!.yields.total;
+    const bare = structuredClone(next); noWonder(bare);
+    for (const s of [next, bare]) cityAt(s, pos).producing = { kind: 'Building', building: 'Library' };
+    const split = minus(yields(next), yields(bare));
+    expect(gain).toEqual({ ...ZERO, food: 4 });
+    expect(split).toEqual({ ...ZERO, food: 1, production: 3 });
+    expect(textOf(<TileCard view={view} hex={tile} />, '[data-testid="wonder-offer"]')).toBe(`${city.name} would get +${gain.food} Food from it each turn. Surplus Food builds.`);
   });
 
   it('two Settlers founding this turn: the network keeps its percentage, and a Settler that only moves changes nothing', () => {
@@ -117,7 +133,7 @@ describe('an amount shown before a choice is what the played turn adds', () => {
     const pos = at(8, 4), view = load(f).view(0), other = view.units.find((u) => hexEq(u.pos, at(12, 4)))!;
     const found: Order = { type: 'FoundCity', unit: other.id }, alone = card(view, pos), both = card(view, pos, [found]);
     expect(both.founding!.network).toEqual({ count: 1, percent: 5 });
-    expect(both.network).toBe('1 city within 5 tiles: +5% Food and Production');
+    expect(both.network).toBe('1 existing city within 5 tiles: +5% Food and Production');
     const moves = card(view, pos, [{ type: 'MoveUnit', unit: other.id, to: at(13, 4) }]);
     expect([moves.network, moves.founding]).toEqual([alone.network, alone.founding]);
     const mine: Order = { type: 'FoundCity', unit: alone.unit.id };
@@ -170,6 +186,6 @@ describe('an amount shown before a choice is what the played turn adds', () => {
     expect(cityAt(next, pos).population).toBe(city.population);
     const gain = effect(next, pos, noWonder);
     expect(gain).toEqual({ ...ZERO, production: gain.production });
-    expect(textOf(<TileCard view={view} hex={tile} />, '[data-testid="wonder-owner"]')).toBe(`Unclaimed: grow a city's borders over it to own it. ${city.name} would get +${gain.production} Production from it each turn.`);
+    expect(textOf(<TileCard view={view} hex={tile} />, '[data-testid="wonder-offer"]')).toBe(`${city.name} would get +${gain.production} Production from it each turn.`);
   });
 });

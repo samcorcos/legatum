@@ -72,11 +72,14 @@ export function wonderUseless(wonder: Wonder, faction: string | undefined): stri
   return (faction === 'Egypt' && word === 'Production') || (faction === 'Inca' && word === 'Gold') ? `Your cities make no ${word}, so it adds nothing` : null;
 }
 
-/** "+4 Food", or "no extra Food". While an Egyptian city builds, its extra Food is build progress. */
-export function wonderGainText(wonder: Wonder, gain: Yields, faction: string | undefined): string {
+/** "+4 Food", or "no extra Food". */
+export function wonderGainText(wonder: Wonder, gain: Yields): string {
   const word = wonderYieldWord(wonder), n = gain[WONDER_INFO[wonder].yield];
-  return n ? `+${n} ${word}${faction === 'Egypt' && word === 'Food' ? ' or build progress' : ''}` : `no extra ${word}`;
+  return n ? `+${n} ${word}` : `no extra ${word}`;
 }
+
+/** Egypt: extra Food first feeds the city, and only what is left builds. The same words as the build list's. */
+export const wonderGainNote = (gain: Yields, faction: string | undefined): string => (faction === 'Egypt' && gain.food ? '. Surplus Food builds.' : '');
 
 export interface OwnedWonder { wonder: Wonder; hex: Hex; /** What the city gains per turn, from its own breakdown; null when its detail is not visible. */ amount: number | null }
 

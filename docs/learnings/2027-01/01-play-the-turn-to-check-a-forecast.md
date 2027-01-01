@@ -8,5 +8,5 @@
   match the played turn. Each copy missed another rule (exported Production, the Royal Tomb, a second city founded that turn).
   Saying exactly what the number means, and counting only that, removed the code and the errors.
 - **For the next such test:** compare the played turn with the meaning of the number, not with the city's whole income. Count every
-  case that is not compared, with a proven reason, and assert the counts. Our first version skipped cases without saying so, and
+  case that is not compared, with a checked reason, and assert the counts. Our first version skipped cases without saying so, and
   took a technology away after the turn to make the numbers agree.

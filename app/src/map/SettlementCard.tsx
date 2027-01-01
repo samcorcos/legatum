@@ -1,5 +1,5 @@
 import type { SettlementSite, Wonder } from '../types';
-import { WONDER_INFO, WONDER_PERCENT, wonderGainText, wonderUseless, wonderYieldWord } from '../wonders';
+import { WONDER_INFO, WONDER_PERCENT, wonderGainNote, wonderGainText, wonderUseless, wonderYieldWord } from '../wonders';
 import { useState } from 'react';
 import type { Yields } from '../types';
 import { Icon, YieldIcon, signed } from '../ui/bits';
@@ -18,7 +18,7 @@ function NearbyWonders({ site, faction }: { site: SettlementSite; faction?: stri
     const useless = wonderUseless(wonder, faction), gain = site.founding?.wonders?.find(([w]) => w === wonder)?.[1];
     if (useless) return useless.charAt(0).toLowerCase() + useless.slice(1);
     const bonus = <b>+{WONDER_PERCENT}% {wonderYieldWord(wonder)}</b>;
-    return gain ? <>{bonus} <span className="amt-line">({/* The bonus beside it already names the yield: "(+1 at first)". */}<Amounts text={`${wonderGainText(wonder, gain, faction).replace(/^(\+\d+) \w+$/, '$1')} at first`} />)</span></>
+    return gain ? <>{bonus} <span className="amt-line">({/* The bonus beside it already names the yield: "(+1 at first)". */}<Amounts text={`${wonderGainText(wonder, gain).replace(/^(\+\d+) \w+$/, '$1')} at first`} />)</span>{wonderGainNote(gain, faction)}</>
       : <>the owning city gets {bonus} <YieldIcon k={WONDER_INFO[wonder].yield} size={13} /></>;
   };
   return <ul className="settlement-wonders" data-testid="settle-wonders">{near.map((n, i) => (
@@ -77,7 +77,7 @@ export function SettlementDetails({ site, faction, joins }: { site: SettlementSi
   </>;
 }
 export function SettlementCard({ site, anchor, faction, joins, pinClick }: { pinClick?: 'add' | 'remove'; site: SettlementSite; anchor: CardAnchor; faction?: string; joins?: string }) {
-  const placed = usePlacedCard<HTMLDivElement>(anchor);
+  const placed = usePlacedCard<HTMLDivElement>(anchor, [242]);
   return <div className="tilecard settlement-card" ref={placed.ref} style={placed.style} aria-label="Settlement suitability">
     <SettlementSummary site={site} faction={faction} joins={joins} />
     <p className="muted">{pinClick === 'add' ? 'Click to pin a city here.' : pinClick ? 'Click to remove this pin.' : 'Click the tile for details.'}</p>

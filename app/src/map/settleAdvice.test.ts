@@ -131,7 +131,7 @@ describe('what founding here gains and loses', () => {
       'Corruption 5 tiles from the capital: takes nothing at first',
     ]);
     expect(texts({ network: { count: 2, percent: 10 }, corruption: { count: 5, percent: 10 } })).toEqual([
-      '2 cities within 5 tiles: +10% Food and Production',
+      '2 existing cities within 5 tiles: +10% Food and Production',
       'Corruption 5 tiles from the capital: −10% of all yields',
     ]);
   });

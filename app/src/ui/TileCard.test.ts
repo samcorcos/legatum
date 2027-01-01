@@ -139,7 +139,7 @@ it('names the city that would gain most from an unclaimed wonder, in the engineâ
   const science = (n: number) => ({ food: 0, production: 0, gold: 0, science: n });
   const near = (id: number, name: string, n: number) => ({ id, owner: 0, name, pos: { q: 2 + id, r: 2 }, visible: true, detail: { territory: [], yields: { total: science(9), sources: [] }, buyable_tiles: [{ tile: { q: 1, r: 1 }, ring: 2, price: 50, wonder_gain: science(n) }] } }) as never;
   const some = await wonderCard((v) => { v.cities = [near(1, 'Agra', 2), near(2, 'Delhi', 4)]; });
-  expect(some.text).toContain("Unclaimed: grow a city's borders over it to own it. Delhi would get +4 Science from it each turn.");
+  expect(some.text).toContain("Unclaimed: grow a city's borders over it to own it.Delhi would get +4 Science from it each turn.");
   await act(async () => some.root.unmount());
   const none = await wonderCard((v) => { v.cities = [near(1, 'Agra', 0)]; });
   expect(none.text).toContain('Agra would get no extra Science from it each turn.');
@@ -152,7 +152,7 @@ it('says who holds the wonder, and what it adds to your own city', async () => {
     v.tiles[tileIndex({ q: 1, r: 1 }, v.width, v.height)].wonder_found = true;
     v.cities = [{ id: 1, owner: 0, name: 'Kyoto', pos: { q: 2, r: 2 }, visible: true, detail: { territory: [{ q: 1, r: 1 }], yields: { total: { food: 0, production: 0, gold: 0, science: 15 }, sources: [{ label: 'Grand Canyon (+25%)', yields: { food: 0, production: 0, gold: 0, science: 3 } }] } } } as never];
   });
-  expect(mine.text).toContain('Held by your city Kyoto, where the +25% is 3 Science a turn.');
+  expect(mine.text).toContain('Held by your city Kyoto, where that bonus is 3 Science a turn.');
   expect(mine.text).toContain('Discovery reward already paid');
   await act(async () => mine.root.unmount());
   const theirs = await wonderCard((v) => {

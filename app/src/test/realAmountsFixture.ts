@@ -42,6 +42,10 @@ export function crowdedSite() {
   for (const [col, row, wonder] of [[12, 5, 'GiantsCauseway'], [12, 4, 'VictoriaFalls']] as const) { f.wonder![at(col, row)] = wonder; f.terrain[at(col, row)] = 'Hills'; }
   f.resource ??= f.terrain.map(() => null);
   for (const [col, row, resource] of [[10, 5, 'Wheat'], [12, 6, 'Cattle'], [11, 7, 'Copper'], [10, 7, 'Iron']] as const) f.resource[at(col, row)] = resource;
+  // Allahabad stands one tile farther west, so the Settler may found where it stands and its Found City button is live.
+  const near = f.cities.find((c) => c.name === 'Allahabad')!;
+  f.tileCity[tileIndex(near.pos, f.width, f.height)] = near.id;
+  near.pos = { q: near.pos.q - 1, r: near.pos.r };
   // The Settler sees a rival's border, and its city could stand in the land nobody sees now.
   const rival = f.cities.find((c) => c.owner === 1)!;
   f.owner[at(9, 6)] = 1; f.tileCity[at(9, 6)] = rival.id;

@@ -100,7 +100,7 @@ it('says a known zero, never calls Egypt’s Food Production, and says when a wo
     return text.replace(/^.*? away: /, '');
   };
   expect(rows('Athens', 'MountFuji', {})).toBe('+25% Science (no extra Science at first)');
-  expect(rows('Egypt', 'VictoriaFalls', { food: 6 })).toBe('+25% Food (+6 Food or build progress at first)');
+  expect(rows('Egypt', 'VictoriaFalls', { food: 6 })).toBe('+25% Food (+6 at first). Surplus Food builds.');
   expect(rows('Egypt', 'GiantsCauseway', {})).toBe('your cities make no Production, so it adds nothing');
   expect(rows('Inca', 'Uluru', null)).toBe('your cities make no Gold, so it adds nothing');
 });
