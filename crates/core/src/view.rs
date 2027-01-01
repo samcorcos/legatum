@@ -1127,6 +1127,9 @@ pub struct BuyableTile {
     pub ring: i32,
     /// Gold to buy it now.
     pub price: i32,
+    /// What the natural wonder on it would add to this city each turn, with the city as it is today.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wonder_gain: Option<Yields>,
 }
 
 /// The tile a city's next growth claims, with what it adds.
@@ -2925,6 +2928,7 @@ fn buyable_tiles(state: &GameState, c: &City, buy_candidates: &[Hex]) -> Vec<Buy
             tile,
             ring: tile.distance(c.pos),
             price: crate::rules::cities::tile_price(c, tile),
+            wonder_gain: economy::wonder_gain(state, c, tile),
         })
         .collect();
     tiles.sort_by_key(|b| (b.ring, b.tile));

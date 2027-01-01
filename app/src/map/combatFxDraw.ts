@@ -492,14 +492,20 @@ export function visibleAirAt(p: AirPose | null, v: FxView, plane?: ReturnType<No
 function slipMeeting(x: FxIntercept, v: FxView, ground: Pt) {
   const paintedY = ground.y - v.hexPx * AIR_HEIGHT;
   const away = !v.plane && x.base.x > x.meet.x ? -1 : 1;
-  if (v.far) return { airY: ground.y, rise: 0, away };
+  const inView = (p: Pt) => p.x >= 0 && p.x < v.w && p.y >= 0 && p.y < v.h;
+  if (v.far) return !v.plane || inView(ground) ? { airX: ground.x, airY: ground.y, rise: 0, away } : null;
   const at = (which: 'striker' | 'fighter', t: number) =>
     x[which] && visibleAirAt(interceptPoses(x, t)[which], v, v.plane?.(x, which, t));
   const striker = at('striker', x.tMeet), fighter = at('fighter', x.tMeet);
-  const airY = striker?.y ?? fighter?.y ?? paintedY;
+  // Check the projected exchange, not the ground below it. The result stays by that
+  // meeting as the survivors turn for home, and leaves with it when the camera moves.
+  const anchor = striker && inView(striker) ? striker : fighter && inView(fighter) ? fighter : null;
+  if (v.plane && !anchor) return null;
+  const airX = v.plane && anchor ? anchor.x : ground.x;
+  const airY = v.plane && anchor ? anchor.y : striker?.y ?? fighter?.y ?? paintedY;
   const rise = Math.max(0, airY - (fighter?.y ?? airY), airY - (at('fighter', x.tOut)?.y ?? airY));
   // On the table the base can be out of sight. Break ties away from the visible fighter instead.
-  return { airY, rise, away: v.plane && fighter && fighter.x > ground.x ? -1 : away };
+  return { airX, airY, rise, away: v.plane && fighter && fighter.x > ground.x ? -1 : away };
 }
 
 /** Where the slip may stand, first choice first: hexes aside from the meeting, on the side away from the Fighter's city, and up from its usual height. */
@@ -575,7 +581,9 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   const alpha = inA * Math.min(1, (INTERCEPT_LABEL_MS - dt) / 450);
   const size = Math.round(Math.max(14, Math.min(22, R * 0.5)));
   const sub = Math.max(12, Math.round(size * 0.68));
-  const { airY, rise, away } = slipMeeting(x, v, c);
+  const meeting = slipMeeting(x, v, c);
+  if (!meeting) return;
+  const { airX, airY, rise, away } = meeting;
   const over = v.far ? 1.1 * R : Math.max(1.45 * R, rise + 0.65 * R + size);
   const caption = interceptCaption(x);
   ctx.save();
@@ -589,14 +597,14 @@ export function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept
   const told = easeOut(Math.min(1, Math.max(0, (t - x.tOut) / 300)));
   const tw = w1 + Math.max(0, w2 - w1) * told, padX = size * 0.55;
   const most = Math.max(w1, w2) + padX * 2;
-  // Fit the final two lines and the 5px entrance lift before scoring overlaps. An offscreen fight
+  // Fit the final two lines and the 5px entrance lift before scoring overlaps. On the 2D map an offscreen fight
   // still travels off the map with its caption, instead of leaving a label stuck to the edge.
   const height = size * 1.12 + sub * 1.15;
   const box = (spot: Pt): Box => {
-    const left = c.x + away * R * spot.x - most / 2;
+    const left = airX + away * R * spot.x - most / 2;
     const top = airY - over - R * spot.y - size * 0.9;
     return {
-      x: Math.max(Math.min(0, c.x), Math.min(Math.max(v.w, c.x) - most, left)),
+      x: Math.max(Math.min(0, airX), Math.min(Math.max(v.w, airX) - most, left)),
       // The aircraft can still be in sight when the meeting's ground hex is below the screen.
       y: Math.max(SLIP_LIFT + Math.min(0, c.y), Math.min(Math.max(v.h, airY) - height, top)),
       w: most, h: height,

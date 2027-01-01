@@ -823,10 +823,11 @@ impl Game {
         q: i32,
         r: i32,
         reserved_json: &str,
+        founding_json: Option<&str>,
     ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let view = self.forecast_view(p);
-        settlement_site_for_view(&view, unit, q, r, reserved_json)
+        settlement_site_for_view(&view, unit, q, r, reserved_json, founding_json)
     }
 
     pub fn player_site_blocker_json(&self, player: u8, q: i32, r: i32) -> Result<String, String> {
@@ -1502,20 +1503,35 @@ fn settlement_sites_for_view(
     to_json(&sites)
 }
 
+/// `founding_json`: where other founders are ordered to found a city this turn. `reserved_json` also
+/// has the places units only move to.
 fn settlement_site_for_view(
     view: &PlayerView,
     unit: u32,
     q: i32,
     r: i32,
     reserved_json: &str,
+    founding_json: Option<&str>,
 ) -> Result<String, String> {
     let reserved: Vec<Hex> = serde_json::from_str(reserved_json).map_err(|e| e.to_string())?;
+    #[cfg_attr(not(feature = "browser"), allow(unused_variables))]
+    let founding: Vec<Hex> =
+        serde_json::from_str(founding_json.unwrap_or("[]")).map_err(|e| e.to_string())?;
     let site = view
         .units
         .iter()
         .find(|u| u.id == UnitId(unit))
         .and_then(|u| {
-            legatum_core::settlement::settlement_site(view, u, &reserved, Hex::new(q, r))
+            let site =
+                legatum_core::settlement::settlement_site(view, u, &reserved, Hex::new(q, r))?;
+            #[cfg(feature = "browser")]
+            let site = legatum_core::settlement::SettlementSite {
+                founding: legatum_client::founding::site_founding(
+                    view, u.kind, site.pos, &founding,
+                ),
+                ..site
+            };
+            Some(site)
         });
     to_json(&site)
 }
@@ -1687,10 +1703,11 @@ impl Game {
         q: i32,
         r: i32,
         reserved_json: &str,
+        founding_json: Option<String>,
     ) -> Result<String, BindErr> {
         js(guard(|| {
             let view = parse_view(view_json)?;
-            settlement_site_for_view(&view, unit, q, r, reserved_json)
+            settlement_site_for_view(&view, unit, q, r, reserved_json, founding_json.as_deref())
         }))
     }
 
@@ -1702,9 +1719,17 @@ impl Game {
         q: i32,
         r: i32,
         reserved_json: &str,
+        founding_json: Option<String>,
     ) -> Result<String, BindErr> {
         js(guard(|| {
-            self.player_settlement_site_json(player, unit, q, r, reserved_json)
+            self.player_settlement_site_json(
+                player,
+                unit,
+                q,
+                r,
+                reserved_json,
+                founding_json.as_deref(),
+            )
         }))
     }
 
@@ -3902,9 +3927,9 @@ mod bicycle_two_tests {
             settlement_sites_for_view(&view, unit_id, reserved).unwrap()
         );
         assert_eq!(
-            g.player_settlement_site_json(0, unit_id, pos.q, pos.r, reserved)
+            g.player_settlement_site_json(0, unit_id, pos.q, pos.r, reserved, None)
                 .unwrap(),
-            settlement_site_for_view(&view, unit_id, pos.q, pos.r, reserved).unwrap()
+            settlement_site_for_view(&view, unit_id, pos.q, pos.r, reserved, None).unwrap()
         );
         assert_eq!(
             g.player_site_blocker_json(0, pos.q, pos.r).unwrap(),

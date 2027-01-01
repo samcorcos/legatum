@@ -2971,6 +2971,10 @@ dialog.settings-modal {
   padding: 12px 16px;
   font-size: 13px;
 }
+/* A natural wonder's card is the longest: in a short window it is wider, so it fits beside the selected unit's panel (370 is the least that holds every kind, #4879). */
+@media (min-width: 980px) and (max-height: 700px) {
+  .tilecard:where(:has(> .tilecard-wonder-lead)) { max-width: 380px; }
+}
 .tilecard-head {
   display: flex;
   justify-content: space-between;
