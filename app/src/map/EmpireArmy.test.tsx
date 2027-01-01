@@ -354,3 +354,137 @@ it('leaves out the Waiting column while watching, and gives a Scout no class', (
   draw();
   expect(host.querySelector('th.ea-waiting')).toBeNull();
 });
+
+/** Makes units ask for orders. */
+const ask = (units: UnitView[]) => { for (const u of units) Object.assign(u, { standing_order: null, needs_orders: true }); return units; };
+/** An enemy this many tiles from the units' city. */
+function enemy(tiles: number) {
+  const rival = view.players.find((p) => p.team !== view.team)!;
+  for (const r of view.diplomacy.relations) r.state = 'War';
+  view.cities = view.cities.filter((c) => c.owner === view.me);
+  view.units.push({ ...structuredClone(like), id: nextId++, owner: rival.id, kind: 'Musketman', hp: 100, pos: { q: like.pos.q + tiles, r: like.pos.r } });
+}
+const waitingNow = () => pendingDecisions(view, orders(), [], useGame.getState()).filter((d) => d.kind === 'unit' || d.kind === 'air').map((d) => 'id' in d && d.id).sort();
+const rest = (key: string) => host.querySelector(`[data-type="${key}"]`)!.parentElement!.querySelector<HTMLElement>('.ea-rest');
+
+it('settles twenty waiting units of four types in four clicks', () => {
+  view.units = [];
+  ask([...add('Musketman', 6), ...add('Cavalry', 6), ...add('Artillery', 5), ...add('Settler', 3)]);
+  draw();
+  expect(waitingNow()).toHaveLength(20);
+  for (const label of ['Fortify all 6', 'Fortify all 6', 'Fortify all 5', 'Skip all 3']) press(button(label));
+  expect(waitingNow()).toEqual([]);
+  expect(orders().map((o) => o.type)).toEqual([...Array(17).fill('SleepUnit'), ...Array(3).fill('SkipUnit')]);
+  expect(orders().some((o) => 'until_healed' in o)).toBe(false);
+});
+
+it('leaves units near an enemy in the queue, says how many, and takes the rest back with Undo', () => {
+  enemy(3);
+  const units = ask(add('Musketman', 5));
+  for (const u of units.slice(0, 3)) u.pos = { q: like.pos.q - 3, r: like.pos.r };
+  draw();
+  expect(rest('land-Musketman')!.textContent).toBe('2 near an enemy need your orders.Fortify 3 of 5');
+  press(button('Fortify 3 of 5'));
+  expect(orders()).toEqual(units.slice(0, 3).map((u) => ({ type: 'SleepUnit', unit: u.id })));
+  expect(waitingNow()).toEqual(units.slice(3).map((u) => u.id));
+  expect(host.querySelector('.ea-rest.done')!.textContent).toBe(' Fortifying 3Undo');
+  expect(types()[0]!.querySelector('.ea-waiting')!.textContent).toBe('2');
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent!.startsWith('Fortify'))).toBe(false);
+  press(button('Undo'));
+  expect(orders()).toEqual([]);
+  expect(waitingNow()).toEqual(units.map((u) => u.id));
+});
+
+it.each<[string, (unit: UnitView) => void, boolean]>([
+  ['an enemy as far as the unit moves', (u) => { enemy(5); u.max_moves = 5; }, true],
+  ['an enemy farther than that', (u) => { enemy(6); u.max_moves = 5; }, false],
+  ['an enemy at Peace', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; }, false],
+  ['a declaration of War this turn', () => { enemy(1); for (const r of view.diplomacy.relations) r.state = 'Peace'; useGame.setState({ orders: [[{ type: 'DeclareWar', against: view.players.find((p) => p.team !== view.team)!.team }]] }); }, true],
+  ['an enemy city', () => { enemy(9); const c = structuredClone(view.cities[0]!); view.cities.push({ ...c, id: 999, owner: view.units.at(-1)!.owner, pos: { q: like.pos.q + 3, r: like.pos.r } }); }, true],
+])('asks about %s', (_, stage, near) => {
+  const [unit] = ask(add('Musketman', 1));
+  stage(unit!);
+  draw();
+  expect(rest('land-Musketman')!.textContent).toBe(near ? '1 near an enemy needs your orders.' : 'Stay until an enemy comes nearFortify');
+});
+
+it('gives each type the order its own card offers', () => {
+  ask([...add('Scout', 2), ...add('Settler', 1), ...add('Archer', 2)]);
+  draw();
+  expect(rest('land-Scout')!.textContent).toBe('Stay until an enemy comes nearSleep all 2');
+  expect(rest('land-Settler')!.textContent).toBe('Ask again next turnSkip');
+  expect(rest('land-Archer')!.textContent).toBe('Stay until an enemy comes nearFortify all 2');
+});
+
+it('leaves a failed order to the player, and an order given by hand alone', () => {
+  const [bad, own, idle] = ask(add('Musketman', 3)), failed: Order = { type: 'MoveUnit', unit: bad!.id, to: { q: 0, r: 0 } }, byHand: Order = { type: 'SleepUnit', unit: own!.id };
+  useGame.setState({ orders: [[failed, byHand]], errors: [[{ index: 0, message: 'no path' }]] });
+  draw();
+  expect(rest('land-Musketman')!.textContent).toBe('1 has an order that failed.Fortify 1 of 2');
+  press(button('Fortify 1 of 2'));
+  expect(orders()).toEqual([failed, byHand, { type: 'SleepUnit', unit: idle!.id }]);
+  press(button('Undo'));
+  expect(orders()).toEqual([failed, byHand]);
+});
+
+it('gives back the order it replaced, and keeps a promotion in the queue', () => {
+  const [a, b] = ask(add('Musketman', 2)), stop: Order = { type: 'SetAutomation', unit: a!.id, automation: null } as Order;
+  b!.promotion_choices = ['A', 'B'] as never;
+  useGame.setState({ orders: [[stop]] });
+  draw();
+  expect(rest('land-Musketman')!.textContent).toBe('1 also has a promotion to choose.Fortify all 2');
+  press(button('Fortify all 2'));
+  expect(types()[0]!.querySelector('.ea-waiting')!.textContent).toBe('1');
+  press(button('Undo'));
+  expect(orders()).toEqual([stop]);
+});
+
+it('rests aircraft as their card does, leaves those with a target, and takes it back', () => {
+  biplanes(0);
+  const waiting = [50, 51, 52, 53];
+  for (const p of view.aircraft!) p.upgrade_options = [];
+  useGame.setState({ airHeld: { [view.me]: { turn: view.turn, planes: [], asleep: [53], healing: [] } } });
+  draw();
+  press(button('Air superiority: all 3'));
+  expect(useGame.getState().airHeld[view.me]!.asleep).toEqual([53, 50, 51, 52]);
+  expect(waitingNow()).toEqual([]);
+  expect(typeText('air-Biplane')).toContain('Air superiority: 3');
+  press(button('Undo'));
+  expect(useGame.getState().airHeld[view.me]!.asleep).toEqual([53]);
+  expect(waitingNow()).toEqual(waiting.slice(0, 3));
+  enemy(2);
+  view = { ...view };
+  draw();
+  expect(rest('air-Biplane')!.textContent).toBe('3 with a target need your orders.');
+});
+
+it('offers no rest once ready online, nor to someone who only watches, and keeps a rested type in its place', () => {
+  ask([...add('Archer', 2), ...add('Tank', 2)]);
+  draw();
+  const names = () => types().map((t) => t.dataset.type), before = names();
+  press(button('Fortify all 2'));
+  expect(names()).toEqual(before);
+  useGame.setState({ ready: [true] });
+  draw();
+  expect(host.querySelector('.ea-rest .btn')).toBeNull();
+  useGame.setState({ ready: [false], orders: [[]] });
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 } }));
+  draw();
+  expect(host.querySelector('.ea-rest')).toBeNull();
+});
+
+it('says that hurt units heal, and what resting does when the line has to say what is left', () => {
+  const units = ask(add('Musketman', 3));
+  Object.assign(units[0]!, { hp: 50, resting_heal: { total: 20, parts: [] } });
+  Object.assign(units[1]!, { hp: 50, resting_heal: { total: 0, parts: [] } });
+  const hover = (label: string) => { const tip = button(label).closest('.tip-trigger')!; act(() => { tip.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); tip.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); button(label).focus(); }); };
+  draw();
+  hover('Fortify all 3');
+  expect(document.body.textContent).toContain('1 is hurt and heals. 1 can’t heal in closed foreign land.');
+  enemy(3);
+  units[2]!.pos = { q: like.pos.q - 3, r: like.pos.r };
+  view = { ...view };
+  draw();
+  hover('Fortify 1 of 3');
+  expect(document.body.textContent).toContain('It stays until you give orders or a new enemy comes near.');
+});

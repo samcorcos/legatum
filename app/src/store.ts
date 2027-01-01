@@ -527,6 +527,8 @@ export interface State {
   holdAir(plane: number): void;
   /** Keep a Fighter patrolling until damaged or a Bomber waiting until enemies come within reach. */
   sleepAir(plane: number): void;
+  /** The same for several aircraft at once, or an end to it. The selection stays. */
+  restAir(planes: readonly number[], asleep: boolean): void;
   /** Heal (H): rest a damaged aircraft in its hangar until full health; again to stop. */
   healAir(plane: number): void;
   toggleReady(seat?: Seat): Promise<void>;
@@ -3174,16 +3176,21 @@ export const useGame = create<State>((set, get) => {
     },
 
     sleepAir: (plane) => {
+      const s = get(), view = s.views?.[s.seat];
+      if (isReadOnlyObserver(s) || !view) return;
+      s.restAir([plane], !s.airHeld[view.me]?.asleep?.includes(plane));
+      get().airAnswered(plane);
+    },
+
+    restAir: (planes, asleep) => {
       const s = get();
       if (isReadOnlyObserver(s)) return;
       const { views, seat, airHeld } = s;
       const v = views?.[seat];
       if (!v) return;
-      const now = airHeld[v.me];
-      const asleep = now?.asleep ?? [];
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: (now?.planes ?? []).filter((id) => id !== plane), asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      const now = airHeld[v.me], others = (ids: readonly number[] = []) => ids.filter((id) => !planes.includes(id));
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: others(now?.planes), asleep: [...others(now?.asleep), ...(asleep ? planes : [])], healing: now?.healing && others(now.healing) } }, air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
-      get().airAnswered(plane);
     },
 
     healAir: (plane) => {
