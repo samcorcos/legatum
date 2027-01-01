@@ -330,13 +330,12 @@ it('puts an empire first where the market can’t trade the amount, and says a p
   expect(text(host.querySelector('[data-testid="empire-price"][data-team="1"]'))).toContain('Asks 90 Gold. Need 10 more Gold (you have 80).');
 });
 
-it('takes no press for a moment on what moves under the pointer, whatever its count or length, and takes keys', () => {
+it('takes no press for a moment on what moves under the pointer, whatever its count, and takes keys', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   try {
     open(EmpireTrade);
     act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
-    const send = (el: Element, type: string, detail: number, clientX = 40) => act(() => { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail, clientX, clientY: 40 })); });
-    const press = (el: Element, detail: number, clientX = 40) => send(el, 'click', detail, clientX), made = () => orders().map((o) => o.type);
+    const press = (el: Element, detail: number, clientX = 40) => act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX, clientY: 40 })); }), made = () => orders().map((o) => o.type);
     const again = () => { act(() => { vi.advanceTimersByTime(1000); }); act(() => useGame.setState({ orders: [[]] })); press(button(/^Offer Rome/), 1); };
     press(button(/^Offer Rome/), 1);
     for (const detail of [1, 2]) press(at('market-order')!, detail);
@@ -347,16 +346,25 @@ it('takes no press for a moment on what moves under the pointer, whatever its co
     again();
     press(at('market-order')!, 0);
     expect(made()).toEqual(['ProposeTreaty', 'MarketBuy']);
-    // A second press begun in time and held does nothing either when it is let go.
-    again();
-    send(at('market-order')!, 'pointerdown', 0);
-    vi.advanceTimersByTime(2000);
-    send(at('market-order')!, 'pointerup', 0); press(at('market-order')!, 2);
-    expect(made()).toEqual(['ProposeTreaty']);
     // After the moment the same place works again.
+    again();
     vi.advanceTimersByTime(401);
     press(at('market-order')!, 1);
     expect(made()).toEqual(['ProposeTreaty', 'MarketBuy']);
+  } finally { vi.useRealTimers(); }
+});
+
+it('takes no second press that begins in time and is held, either', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    open(EmpireTrade);
+    act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
+    const send = (el: Element, type: string, detail = 0) => act(() => { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail, clientX: 40, clientY: 40 })); });
+    send(button(/^Offer Rome/), 'click', 1);
+    send(at('market-order')!, 'pointerdown');
+    vi.advanceTimersByTime(2000);
+    send(at('market-order')!, 'pointerup'); send(at('market-order')!, 'click', 2);
+    expect(orders().map((o) => o.type)).toEqual(['ProposeTreaty']);
   } finally { vi.useRealTimers(); }
 });
 
