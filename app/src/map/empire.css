@@ -6,12 +6,46 @@
 .empire-switch button[aria-pressed='true'] { background: var(--ink); color: var(--tip-bg); }
 .empire-switch button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
 /* Under the turn dock, which stays where it is, and under the resource bar. */
-.game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; box-sizing: border-box; padding: calc(var(--race-top, 60px) + 6px) 16px 16px; overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
-.empire-panel h2 { margin: 6px 0 4px; font: 700 17px var(--display); }
-.empire-panel ul { margin: 0 0 14px; padding: 0; list-style: none; }
-.empire-panel li { display: flex; align-items: center; gap: 9px; min-height: 27px; border-top: 1px solid var(--rule); font-size: 13px; }
-.empire-panel li small { margin-left: auto; color: var(--ink-2); font-size: 12px; }
-.empire-panel li i { width: 14px; height: 14px; border: 1px solid var(--ink); }
-.empire-pop { min-width: 20px; text-align: center; font-variant-numeric: lining-nums; }
-/* In a short window the turn dock stands where the second list would be. */
-@media (max-height: 700px) { .empire-panel .empire-others { display: none; } }
+.game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
+.ep-nav { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 16px 0 8px; border-bottom: 1px solid var(--ink); }
+.ep-nav > button:not(.last-turn) { padding: 6px 8px 5px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink); font: 700 17px var(--display); cursor: pointer; }
+.ep-nav > button:not(.last-turn):hover { background: var(--panel-2); }
+.ep-nav > button[aria-current] { border-bottom-color: var(--ink); }
+.ep-nav .last-turn { margin-left: auto; padding: 0; min-height: 24px; gap: 4px; font-size: 11px; }
+.ep-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 10px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+.ep-body > section + section { margin-top: 12px; }
+.ep-body h3 { margin: 0; font: 700 16px/1.25 var(--display); font-variant-numeric: lining-nums; }
+.ep-needs ul { margin: 3px 0 0; padding: 0; list-style: none; }
+.ep-needs li { border-bottom: 1px solid var(--rule); }
+.ep-needs li button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 32px; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ep-needs li button:hover:not(:disabled) { background: var(--panel-2); }
+.ep-needs li button:disabled { color: var(--muted); cursor: default; }
+.ep-needs b { font-weight: 600; }
+.ep-body :is(.siege-alerts, .trade-alerts, .payment-alerts, .weary-alerts) { padding: 0; margin: 0 0 8px; }
+.ep-needs .ui-mark { color: var(--good); }
+.ep-needs small { display: block; color: var(--ink-2); font-size: 12px; }
+.ep-needs i { font: 700 18px/1 var(--display); }
+.ep-gold h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ep-gold .ep-next { font: 500 13px var(--sans); }
+.ep-gold .ep-next b { font-size: 15px; }
+.ep-parts { display: flex; flex-wrap: wrap; gap: 1px 12px; margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
+.ep-parts b { color: var(--ink); font-weight: 600; white-space: nowrap; }
+.empire-panel .neg, .ep-materials .short b { color: var(--bad); }
+.ep-materials table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums lining-nums; }
+.ep-materials :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
+.ep-materials thead th { font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; padding-bottom: 2px; }
+.ep-materials thead th:first-child, .ep-materials tbody th { padding-left: 0; text-align: left; color: var(--ink); font-weight: 500; }
+.ep-materials tbody :is(td, th) { height: 25px; vertical-align: middle; border-top: 1px solid var(--rule); }
+.ep-materials tbody th > * { display: flex; align-items: center; gap: 6px; width: fit-content; line-height: 1; }
+.empire-panel .sidebar-turn-more { margin-top: 12px; }
+.empire-panel .sidebar-turn-more > summary { cursor: pointer; font-size: 12px; }
+@media (max-height: 700px) {
+  .game .empire-panel { padding-bottom: calc(var(--ep-dock, 78px) + 18px); }
+  .ep-body > section + section { margin-top: 8px; }
+  .ep-materials tbody :is(td, th) { height: 22px; }
+  /* One line for each thing that needs you, and lower rows once there are goods too: Gold and every material show without scrolling. */
+  .ep-body { padding-top: 5px; }
+  .ep-needs li button { min-height: 27px; padding: 2px 0; }
+  .ep-needs li span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 19px; }
+}

@@ -272,7 +272,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     homes.current = { view: v, w, h, turn: table.turn, at };
     return at;
   };
-  const crossNow = useRef<(empire: boolean) => void>(() => {});
+  const crossNow = useRef<(empire: boolean, at?: Point) => void>(() => {});
+  /** The zoom the player comes back to from the Empire map: where they played, and never so far out that the change has begun. */
+  const closeZoom = () => Math.max(nearZoom(empireFar()) * 1.05, useWholeMap.getState().zoom ?? 1);
   /** When the pointer last moved over the map. */
   const pointerMoved = useRef(-Infinity), pointerAt = useRef<Point>({ x: 0, y: 0 });
   /** When and where the player last zoomed. */
@@ -1025,9 +1027,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     focused.current = focus;
     manuallyFramed.current = false;
     const start = startCamera();
+    // Out of the Empire view it goes the way the Tactical button does, to this place.
+    const risenFrom = start.table?.empire ? { ...start, table: tableAt(closeZoom(), start.table.board) } : null;
     // From the whole map, back to the zoom the player was playing at.
-    const zoom = useWholeMap.getState().zoom ?? start.zoom;
-    leaveWholeMap();
+    const zoom = risenFrom ? closeZoom() : useWholeMap.getState().zoom ?? start.zoom;
+    if (!risenFrom) leaveWholeMap();
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if ((focus.clear || selection) && canvas && game) {
@@ -1045,9 +1049,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         const visible = withBanner(roomy) ?? withBanner(tight)
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, tight, bounds, obstacles);
-        if (visible) p = panned({ ...start, ...p, zoom }, { w: r.width, h: r.height }, origin, visible);
+        if (visible) p = panned({ ...risenFrom ?? start, ...p, zoom }, { w: r.width, h: r.height }, origin, visible);
       }
     }
+    if (risenFrom) { crossNow.current(false, p); return; }
     const t0 = performance.now();
     // First focus of a game snaps instead of flying across the planet.
     if (still || focus.seq <= 1 || (start.x === 0 && start.y === 0)) {
@@ -2194,8 +2199,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     easeZoom(empire ? empireFar() : wheel && on ? Math.max(near, on.goal) : near, wheel ? NOTCH_RATE : SETTLE_RATE, point ?? { x: w / 2, y: h / 2 });
   };
 
-  // The two buttons. Empire goes to all the land the player knows, Tactical back to where they left.
-  const cross = (empire: boolean) => {
+  // The two buttons. Empire goes to all the land the player knows, Tactical back to where they left, or to `at`, where the game sends them.
+  const cross = (empire: boolean, at?: Point) => {
     const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
     if (!c.table || !v || (c.table.empire ?? 0) === (empire ? 1 : 0) && !(empire && !zooming.current)) return;
     const board = c.table.board, { w, h } = size.current, mid = { x: w / 2, y: h / 2 }, far = empireFar();
@@ -2209,9 +2214,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       goal = far;
     } else {
       // Moved about since, the player goes down where they are now.
-      const { on, home: left, zoom } = useWholeMap.getState();
-      goal = Math.max(nearZoom(far) * 1.05, zoom ?? 1);
-      to = on && left ? groundUnder({ x: left.x, y: left.y, zoom: goal, table: tableAt(goal, board) }, size.current, mid) : groundUnder(c, size.current, openMiddle(size.current));
+      const whole = useWholeMap.getState(), left = at ?? (whole.on ? whole.home : null);
+      goal = closeZoom();
+      to = left ? groundUnder({ x: left.x, y: left.y, zoom: goal, table: tableAt(goal, board) }, size.current, mid) : groundUnder(c, size.current, openMiddle(size.current));
       forgetWholeMap();
     }
     if (tableStill()) {
