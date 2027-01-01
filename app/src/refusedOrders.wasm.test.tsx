@@ -122,8 +122,8 @@ const WHERE: Record<string, string[]> = {
   'give Gold': [TURN, 'a gift'],
   'buy at the market': [TRADE, BUY, 'World market', TURN],
   'sell at the market': [TRADE, SELL, 'World market', TURN],
-  'sell every turn': [SELL, 'World market', TURN],
-  'keep a stock': [BUY, 'World market', TURN],
+  'sell every turn': [TRADE, SELL, 'World market', TURN],
+  'keep a stock': [TRADE, BUY, 'World market', TURN],
 };
 
 /** Every piece of text on the screen, and its check marks. */

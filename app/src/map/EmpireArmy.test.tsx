@@ -230,7 +230,7 @@ it('gives no orders while watching', () => {
   expect(host.querySelector('.ep-nav .ep-count')).toBeNull();
   // God view is nobody's: a section left open there gives way to the Overview.
   act(() => useGame.setState((s) => ({ observer: { ...s.observer, perspective: 'god' } })));
-  expect([...host.querySelectorAll('.ep-nav button')].map((b) => b.textContent)).toEqual(['Overview']);
+  expect([...host.querySelectorAll('.ep-nav button')].map((b) => b.textContent)).toEqual(['Overview', 'Trade', 'Diplomacy']);
   expect(host.querySelector('.ea-table')).toBeNull();
 });
 

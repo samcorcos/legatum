@@ -54,11 +54,14 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
   const bottom = s.foot === s.height ? s.height - 12 : s.foot - 8;
   if (stage === 'audience') {
     // Beside the minimap where there is room, else over it.
-    const from = s.dock.left - 14 - (s.map + 12) >= 620 ? s.map + 12 : 16, width = Math.min(860, s.dock.left - 14 - from);
-    const left = Math.round(Math.max(from, from + (s.dock.left - 14 - from - width) / 2));
+    const maxHeight = Math.min(grow(330, 420), bottom - TOP);
+    // Short of the panels down the right side that reach as low as his words may.
+    const to = Math.min(s.dock.left, ...s.above.filter((r) => r.left > s.width / 2 && r.bottom > bottom - maxHeight).map((r) => r.left)) - 14;
+    const from = to - (s.map + 12) >= 620 ? s.map + 12 : 16, width = Math.min(860, to - from);
+    const left = Math.round(Math.max(from, from + (to - from - width) / 2));
     const w = Math.min(grow(212, 260), Math.round(width * 0.36));
     const height = Math.min(Math.round(w * 1.48), bottom - TOP);
-    return { figure: { left: left + 10, top: bottom - height, width: w, height }, panel: { left, width, bottom, maxHeight: Math.min(grow(330, 420), bottom - TOP) }, overMap: left < s.map };
+    return { figure: { left: left + 10, top: bottom - height, width: w, height }, panel: { left, width, bottom, maxHeight }, overMap: left < s.map };
   }
   /** Standing on the dock with his left side at `left`: as tall as the panels above allow. */
   const stand = (left: number, width: number, wanted: number, least: number): Box | null => {

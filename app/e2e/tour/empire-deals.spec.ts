@@ -41,6 +41,8 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await page.getByRole('button', { name: 'All materials' }).click();
     // A rule that keeps a stock, set on the material's page and named in its row.
     await page.getByTestId('trade-good-Coal').click();
+    // An empire pays more than the market for it, so its page opens on selling.
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Keep a stock' }).check();
     await page.getByRole('spinbutton', { name: 'Keep at least this much Coal' }).fill('100');
     await expect(page.getByTestId('market-keep-forecast')).toContainText('This turn:');
@@ -89,10 +91,10 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await section(page, 'Diplomacy');
     await fits(page);
     await shot(page, size, 'empire-diplomacy-offers');
-    // An answer the game refuses is red, like its reason below.
+    // An answer the game refuses is red, its reason too.
     await page.evaluate(() => { const g = (window as unknown as { legatum: typeof useGame }).legatum, s = g.getState();
       g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [{ type: 'RespondToProposal', proposal: 901, accept: true }] : o)), errors: s.errors.map((e, i) => (i === s.seat ? [{ index: 0, message: 'You have no Coal to spare.' }] : e)) }); });
-    const red = await page.locator('.ep-body .order-error').first().evaluate((e) => getComputedStyle(e).color);
+    const red = await page.evaluate(() => { const e = document.body.appendChild(document.createElement('i')); e.style.color = 'var(--bad)'; const { color } = getComputedStyle(e); e.remove(); return color; });
     await expect(page.getByTestId('answer-row').getByTestId('diplomacy-queued')).toHaveCSS('color', red);
     await fits(page);
     await shot(page, size, 'empire-diplomacy-refused');
@@ -103,7 +105,7 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
 
     // An offer that promises nearly all your Gold, and some that runs for turns.
     await changeView(page, (v) => {
-      v.diplomacy.proposals = [{ id: 903, kind: 'Trade', from: 0, to: 1, proposer: 0, members: [0, 1], needs: [1], respond_by: 122, gold: 6150, gold_per_turn: 6, resources: [{ resource: 'Iron', amount: 20 }, { resource: 'Machines', amount: -10 }] }] as never;
+      v.diplomacy.proposals = [{ id: 903, kind: 'Trade', from: 0, to: 1, proposer: 0, members: [0, 1], needs: [1], respond_by: 122, gold: 6180, gold_per_turn: 6, resources: [{ resource: 'Iron', amount: 20 }, { resource: 'Machines', amount: -10 }] }] as never;
     });
     await expect(page.locator('.ep-body')).toContainText('a turn for 30 turns, and get 10 Machines.');
     await fits(page);

@@ -343,6 +343,30 @@ it('behind a table that has just closed, a new press works at once, the one that
   behind.remove();
 });
 
+it('Return to the map works behind a closed table however slowly the screen is drawn, and neither ends the turn nor presses a button there', async () => {
+  await start({ offer: { kind: 'Alliance' } });
+  const toggleReady = vi.fn(async () => {});
+  useGame.setState({ toggleReady });
+  const map = document.body.appendChild(document.createElement('div')), row = document.body.appendChild(document.createElement('button')), got = vi.fn();
+  for (const e of [map, row]) e.addEventListener('keydown', got);
+  const enter = (at: Element, repeat = false) => { const e = new KeyboardEvent('keydown', { key: 'Enter', repeat, bubbles: true, cancelable: true }); act(() => { at.dispatchEvent(e); }); return e.defaultPrevented; };
+  now += 1000;
+  // No frame comes after the table has closed.
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  press1($('answer-later')!);
+  expect(host.querySelector('dialog.nt')).toBeNull();
+  now += 20;
+  expect(enter(map, true)).toBe(true);
+  expect(enter(row)).toBe(true);
+  expect(got).not.toHaveBeenCalled();
+  expect(enter(map)).toBe(false);
+  expect(got).toHaveBeenCalledTimes(1);
+  act(() => commitReady(0));
+  expect(toggleReady).not.toHaveBeenCalled();
+  expect(useGame.getState().error).toMatch(/turn.*try again/i);
+  map.remove(); row.remove();
+});
+
 it.each([-40, 0])('the last city asked for goes back to their whole offer, by × or by the fix (%s Gold)', async (gold) => {
   for (const take of [() => click('settle-13'), fix]) {
     again();
