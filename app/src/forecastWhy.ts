@@ -4,6 +4,7 @@
 // (ui/forecastWarnings.ts).
 import { liberationLine } from './ui/forecastWarnings';
 import { isFighter } from './airText';
+import { knownFighterWarning } from './knownFighters';
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass } from './data';
 import { capitalFallOf } from './buyCity';
@@ -95,7 +96,9 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (walls && !(breakTogether && walls.tone === 'plain')) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
   if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0 && !capturedNow(m)) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   notes.push(...airDefenceNote(f));
-  if (air && !isFighter(unit.kind as UnitKind) && (!f.air_defence || f.air_defence_teammate)) {
+  const fighter = air && (!f.air_defence || f.air_defence_teammate) ? knownFighterWarning(view, unit.kind as UnitKind, target) : null;
+  if (fighter) note('known-fighter', `${fighter}.`, 'plain', 'unit-fighter');
+  else if (air && !isFighter(unit.kind as UnitKind) && (!f.air_defence || f.air_defence_teammate)) {
     note('air-superiority', unit.kind === 'StealthBomber'
       ? 'After dogfights, a free Stealth Fighter can stop this strike.'
       : 'Fighters duel first. A free enemy Fighter can stop this strike.', 'plain', 'unit-fighter');
