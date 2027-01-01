@@ -33,7 +33,7 @@ import { razeStep } from '../razeOrders';
 import { foodComing, foodHelp, foodHelpFull } from './foodHelp';
 import { isIndustryMode } from '../industry';
 import { thousands } from '../score';
-import { imposeButtons, isOccupied, settlementFront } from '../limitedWars';
+import { canImpose, imposeButtons, isOccupied, settlementFront } from '../limitedWars';
 import { foodEaten } from '../provinces';
 import { allDone, cityOf, deedsLeft, demandWords, missionAt, missionSummary, orList, pursuingGift, savingFor, savingWarning, targetWords, wonderToChoose } from '../missions/model';
 
@@ -559,11 +559,21 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   return null;
 }
 
-function garrisonTip(v: PlayerView, locks: LockLog): Tip | null {
+// A queued settlement can still fail at resolution. Leave the lesson unseen so it can return.
+export function peaceUnderWay(v: PlayerView, orders: readonly Order[], rival: number): boolean {
+  const team = v.players.find((p) => p.id === rival)?.team;
+  if (team == null) return false;
+  if (orders.some((o) => (o.type === 'ProposeSettlement' || (o.type === 'ProposeTreaty' && o.kind === 'Peace')) && o.to === team)) return true;
+  return v.diplomacy.proposals.some((p) => (p.kind ?? 'Peace') === 'Peace'
+    && ((p.from === team && p.to === v.team) || (p.from === v.team && p.to === team))
+    && (!canImpose(v, team) || orders.some((o) => o.type === 'RespondToProposal' && o.proposal === p.id && o.accept)));
+}
+
+function garrisonTip(v: PlayerView, locks: LockLog, orders: readonly Order[]): Tip | null {
   const held = v.units.filter((u) => u.owner === v.me && u.occupation_lock != null
     && v.players.some((p) => p.id === u.occupation_lock && p.alive) && atWar(v, u.occupation_lock));
-  const rival = held.find((u) => held.length >= 2
-    || v.turn - (locks[`${u.id}:${u.occupation_lock}`] ?? v.turn) >= 10)?.occupation_lock;
+  const rival = held.find((u) => (held.length >= 2
+    || v.turn - (locks[`${u.id}:${u.occupation_lock}`] ?? v.turn) >= 10) && !peaceUnderWay(v, orders, u.occupation_lock!))?.occupation_lock;
   if (rival == null) return null;
   const people = withThe(ownerName(v, rival));
   return { key: `garrison:${rival}`, kind: 'garrison', title: 'Free your army',
@@ -885,7 +895,7 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
+  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, events), defenderTip(view, touch, selection, orders, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, plan), peaceTip(view, touch, orders, plan, dealPrice), allyTip(view, touch, orders, plan, dealPrice), aidTip(view, touch, orders, plan), buyTip(view, touch, selection, orders), goldTip(view, touch, selection, orders, plan)].filter((t): t is Tip => !!t);
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');
