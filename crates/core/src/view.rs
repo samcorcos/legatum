@@ -5608,6 +5608,77 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn improvement_promises_match_the_finished_tiles() {
+        use crate::resources::{Resource, stats};
+        // Give every people the same land. No growth, roads, research or changes of ownership.
+        let mut start = test_state(24, 16);
+        let pos = at(5, 5);
+        let id = add_city(&mut start, P0, pos, 6);
+        add_city(&mut start, P2, at(18, 10), 3);
+        let c = start.cities.get_mut(&id).unwrap();
+        c.food_stored = data::growth_threshold(c.population) / 2;
+        c.producing = Some(ProductionItem::Unit {
+            unit: UnitKind::Settler,
+        });
+        start.players[0].techs = TechId::ALL.iter().copied().collect();
+        start.players[0].gold = 10000;
+        let resources = Resource::ALL.map(|r| (stats(r).terrains[0], Some(r)));
+        let terrain = [
+            Terrain::Grassland,
+            Terrain::Hills,
+            Terrain::Forest,
+            Terrain::Coast,
+        ];
+        for (h, (land, resource)) in pos
+            .within(2)
+            .into_iter()
+            .filter(|h| *h != pos)
+            .zip(resources.into_iter().chain(terrain.map(|t| (t, None))))
+        {
+            let t = start.map.get_mut(h).unwrap();
+            t.terrain = land;
+            t.resource = resource;
+            t.city = Some(id);
+            t.owner = Some(P0);
+        }
+        visibility::update_explored(&mut start);
+        for faction in Faction::ALL {
+            start.players[0].faction = faction;
+            let view = player_view(&start, P0);
+            let ai = ai_view(&start, P0);
+            let options = &city(&view, id).unwrap().detail.as_ref().unwrap().options;
+            let decisions = &city(&ai, id).unwrap().detail.as_ref().unwrap().options;
+            let output = |s: &GameState| economy::city_yield_totals(s, &s.cities[&id], None, None);
+            let baseline = output(&crate::resolve_turn(&start, &BTreeMap::new()).0);
+            let mut checked = 0;
+            for o in options {
+                let ProductionItem::Improvement { tile, improvement } = o.item else {
+                    continue;
+                };
+                let choice = decisions.iter().find(|a| a.item == o.item).unwrap();
+                assert!(choice.gain.is_none());
+                assert_eq!(
+                    choice.improvement.as_ref().unwrap().gain,
+                    o.improvement.as_ref().unwrap().gain
+                );
+                let mut built = start.clone();
+                crate::improvements::complete_kind(&mut built, tile, improvement);
+                let after = crate::resolve_turn(&built, &BTreeMap::new()).0;
+                let gain = o.gain.as_ref().unwrap().total;
+                assert_eq!(
+                    output(&built) - output(&start),
+                    gain,
+                    "{faction:?} {:?}",
+                    o.item
+                );
+                assert_eq!(output(&after) - baseline, gain, "{faction:?} {:?}", o.item);
+                checked += 1;
+            }
+            assert!(checked > 0, "{faction:?}");
+        }
+    }
+
+    #[test]
     fn disband_saves_is_the_upkeep_one_unit_fewer_would_save() {
         let mut s = test_state(40, 24);
         add_city(&mut s, P0, at(2, 3), 1);
