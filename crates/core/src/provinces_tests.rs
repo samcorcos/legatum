@@ -660,6 +660,15 @@ fn from_the_industrial_era_the_first_five_may_join_provinces_and_return() {
     // The empire is full, and a province city is not the player's to give.
     assert_eq!(validate_orders(&s, ME, &[take(rest[1])]).len(), 1);
     assert_eq!(validate_orders(&s, ME, &[give(rest[0])]).len(), 1);
+    // Giving one away frees its place for another in the same turn, in that order only.
+    assert_eq!(
+        validate_orders(&s, ME, &[take(rest[1]), give(hand[0])]).len(),
+        1
+    );
+    let (swapped, _) = play(&s, vec![give(hand[0]), take(rest[1])]);
+    let own = &swapped.player(ME).provinces;
+    assert!(own.hand_run.contains(&rest[1]) && own.of(hand[0]).is_some());
+    assert_eq!(own.hand_run.len(), HAND_RUN_CITIES);
 
     // A project would never end, so it stops for the governor. Other work goes on.
     let gold = ProductionItem::Project {
