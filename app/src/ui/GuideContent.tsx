@@ -120,7 +120,7 @@ function MissionPeople({ faction }: { faction: Faction }) {
 function PeopleReading({ people }: { people: Faction }) {
   const tree = useMissionTree(people);
   const fights = tree?.missions.filter(m => m.fights) ?? [];
-  // The Swiss conquest of Vaud connects campaign income with expansion.
+  // The Swiss campaign in Vaud connects military action with income.
   const example = (people === 'Switzerland' && fights.find(m => m.concession !== undefined)) || fights[0];
   return <HistoryArticle article={peopleReading(people)} icon={<FactionSeal faction={people} size={28} />}>
     <p><b>In the game.</b> {peopleInGame(people)}</p>
