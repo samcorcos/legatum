@@ -56,7 +56,7 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
       {teams.length === 0 && <p className="muted">No empires met yet.{!readOnly && ' Explore the map to meet them.'}</p>}
       <ul ref={list} className="ed-list ed-met">{teams.map((team) => {
         const relation = relationWith(view, team), state = relation?.state ?? 'War', s = view.standings.find((x) => x.team === team)!;
-        const runs = runningWith(view, team), step = readOnly ? null : nextStep(view, orders, team, desk.pending, rows, carded.has(team));
+        const runs = runningWith(view, team), step = readOnly ? null : nextStep(view, orders, team, desk.pending, rows, carded.has(team), errors);
         const truce = state !== 'War' && relation && relation.guarantee_until > view.turn ? `truce through turn ${relation.guarantee_until - 1}` : null;
         return <li key={team}><button type="button" className="ed-row" data-team={team} data-testid="met-empire" onClick={() => pick(team)}>
           <EmpireMark view={view} team={team} size={24} />

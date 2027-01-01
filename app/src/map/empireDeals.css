@@ -17,8 +17,8 @@
 .ed-goods thead th { padding-bottom: 2px; font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; }
 .ed-goods :is(thead th:first-child, tbody th) { padding-left: 0; text-align: left; color: var(--ink); font-weight: 500; }
 .ed-goods tbody { border-top: 1px solid var(--rule); }
-.ed-goods tbody[data-good] { cursor: pointer; }
-.ed-goods tbody[data-good]:hover { background: var(--panel-2); }
+.ed-goods tbody[data-good]:not(.plain) { cursor: pointer; }
+.ed-goods tbody[data-good]:not(.plain):hover { background: var(--panel-2); }
 .ed-goods tbody tr:not(.ed-notes) > * { height: 24px; }
 .ed-goods tbody th > * { display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: inherit; }
 .ed-goods tbody th > button:focus-visible, .ed-row:focus-visible, .ed-pay button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 1px; }

@@ -103,7 +103,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
       {better}{title}
       <p><Icon name={refusal ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={`${buying ? 'Buying' : 'Selling'} ${order.amount} ${kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`} /></strong></p>
       {refusal && <p className="market-refused" role="alert"><Amounts text={refusal} /></p>}
-      <Arrives side={buying ? 'buy' : 'sell'} />
+      {!refusal && <Arrives side={buying ? 'buy' : 'sell'} />}
       {!readOnly && <div className="market-actions">
         <button type="button" className="btn" onClick={() => {
           setSide(placed!);

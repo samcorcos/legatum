@@ -1,7 +1,7 @@
 // What the Trade and Diplomacy sections of the Empire view say (issue 4798): the trades of this turn apart from the offers that
 // wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
 // functions as the World market and Diplomacy windows.
-import { bordersOpen, dealsOn, freeGold, openOfferGold, ROAD_REQUIRED, sentOfferGold } from '../deals';
+import { bordersOpen, dealsOn, freeGold, openGoldOffers, ROAD_REQUIRED, sentOfferGold } from '../deals';
 import { incomingOffers, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
 import { imposes, offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
@@ -85,12 +85,12 @@ export function waitingTrades(view: PlayerView, orders: readonly Order[], errors
   return [...sent, ...madeNow(view, orders, errors, false)];
 }
 
-/** Said beside a price that leaves too little Gold for an earlier offer of yours: the engine takes both, and the earlier one then lapses. */
-export function offerAtRisk(view: PlayerView, orders: readonly Order[], gold: number): string | null {
-  const open = openOfferGold(view);
-  if (gold <= 0 || !open || freeGold(view, [...orders]) - gold >= open) return null;
-  const to = [...new Set(view.diplomacy.proposals.filter((p) => p.proposer === view.me && ((p.gold ?? 0) > 0 || (p.settlement?.concession?.payer === view.me && (p.settlement.concession.gold ?? 0) > 0))).map((p) => p.to))];
-  return to.length === 1 ? `Too little Gold is then left for your offer to ${withThe(empireTitle(view, to[0]!))}.` : 'Too little Gold is then left for your earlier offers.';
+/** Said beside a price that leaves less Gold than an unanswered offer of yours promises. The engine takes both. Gold is paid when an offer is accepted,
+ *  so either of two offers can be the one that lapses; what you `buy` at the market is paid first. `orders`: without the one this price would replace. */
+export function offerAtRisk(view: PlayerView, orders: readonly Order[], gold: number, buy = false): string | null {
+  const promised = openGoldOffers(view).filter((p) => !orders.some((o) => o.type === 'WithdrawProposal' && o.proposal === p.id)).reduce((n, p) => n + p.gold, 0);
+  if (gold <= 0 || !promised || freeGold(view, [...orders]) - gold >= promised) return null;
+  return `${buy ? 'This may leave too little Gold for an offer you made.' : 'You may not have enough Gold for all your offers.'} An offer lapses if you can’t pay when it is accepted.`;
 }
 
 export interface Running { key: string; text: string; /** For you: Gold, Food or materials in, or out. */ gain: boolean | null; turns?: number; goods?: boolean }
@@ -115,11 +115,11 @@ export const turnsLeft = (n: number) => `${counted(n, 'turn')} left`;
 
 /** The next step with an empire, in one line: an answer that is due, an order of this turn, an answer you wait for, or what it would agree to.
  *  `onCard`: an offer between you already has its card above, so the line does not say it again. */
-export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamId, pending: readonly number[], rows: ReadonlyMap<TreatyKind, TradeRow[]>, onCard = false): { text: string; due?: boolean } | null {
+export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamId, pending: readonly number[], rows: ReadonlyMap<TreatyKind, TradeRow[]>, onCard = false, errors: readonly OrderError[] = []): { text: string; due?: boolean } | null {
   const due = incomingOffers(view).find((p) => p.from === team && pending.includes(p.id)) ?? view.diplomacy.calls?.find((c) => c.ally === team && pending.includes(c.id));
   if (due) return onCard ? null : { text: `Needs your answer by turn ${due.respond_by}`, due: true };
   const order = orders.find((o) => otherTeam(view, o) === team);
-  if (order) return onCard ? null : { text: `This turn: ${orderTitle(order, view)}` };
+  if (order) return onCard ? null : { text: `${errors.some((e) => orders[e.index] === order) ? 'Not possible' : 'This turn'}: ${orderTitle(order, view)}` };
   const waiting = pendingOfferReason(view, team);
   if (waiting) return onCard ? null : { text: waiting };
   const row = (k: TreatyKind) => rows.get(k)?.find((r) => r.team === team), willing = [...rows.keys()].filter((k) => row(k)?.status === 'willing');

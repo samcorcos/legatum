@@ -2,8 +2,10 @@
 // The Trade and Diplomacy sections of the Empire view against the real engine.
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { goldNextTurn, materialRow, offersWaiting, uncounted } from '../empireOverview';
+import { useDealDraft } from '../dealDraft';
 import { goldToOffer } from '../deals';
 import { freeNow, marketPrice } from '../market';
 import { buildResourceTradeRows, foodLeft } from '../quickTrade';
@@ -11,12 +13,13 @@ import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient } from '../test/fixtureEngine';
 import { marketState } from '../test/marketState';
-import type { Order, PlayerView } from '../types';
+import type { Order, OrderError, PlayerView } from '../types';
 import { destinations } from '../ui/commandDestinations';
+import { QuickTradeView } from '../ui/QuickTradeView';
 import { claimTip } from '../ui/Tip';
 import { stockpileChips } from '../ui/SupplyChips';
 import { WorldMarket } from '../ui/WorldMarket';
-import { imposedPeace, runningWith, sureTrades, waitingTrades } from './empireDeals';
+import { imposedPeace, offerAtRisk, runningWith, sureTrades, waitingTrades } from './empireDeals';
 import EmpireDiplomacy from './EmpireDiplomacy';
 import { showEmpire, showGood, showTrade } from './empireOpen';
 import { EmpirePanel } from './EmpirePanel';
@@ -327,27 +330,34 @@ it('puts an empire first where the market can’t trade the amount, and says a p
   expect(text(host.querySelector('[data-testid="empire-price"][data-team="1"]'))).toContain('Asks 90 Gold. Need 10 more Gold (you have 80).');
 });
 
-it('takes no click for a moment on what moves under the pointer, whatever its count, and takes keys', () => {
-  open(EmpireTrade);
-  act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
-  const press = (el: Element, detail: number, clientX = 40) => act(() => { el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX, clientY: 40 })); });
-  press(button(/^Offer Rome/), 1);
-  for (const detail of [1, 2]) press(at('market-order')!, detail);
-  expect(orders().map((o) => o.type)).toEqual(['ProposeTreaty']);
-  // A click somewhere else is meant, and so is a key.
-  press(at('market-order')!, 1, 300);
-  expect(orders().map((o) => o.type)).toEqual(['ProposeTreaty', 'MarketBuy']);
-  act(() => useGame.setState({ orders: [[]] }));
-  press(button(/^Offer Rome/), 1, 600);
-  press(at('market-order')!, 0);
-  expect(orders().map((o) => o.type)).toEqual(['ProposeTreaty', 'MarketBuy']);
-  // After the moment the same place works again.
-  act(() => useGame.setState({ orders: [[]] }));
-  press(button(/^Offer Rome/), 1, 900);
-  const later = performance.now() + 401, clock = vi.spyOn(performance, 'now').mockReturnValue(later);
-  press(at('market-order')!, 1, 900);
-  clock.mockRestore();
-  expect(orders().map((o) => o.type)).toEqual(['ProposeTreaty', 'MarketBuy']);
+it('takes no press for a moment on what moves under the pointer, whatever its count or length, and takes keys', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+  try {
+    open(EmpireTrade);
+    act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
+    const send = (el: Element, type: string, detail: number, clientX = 40) => act(() => { el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, detail, clientX, clientY: 40 })); });
+    const press = (el: Element, detail: number, clientX = 40) => send(el, 'click', detail, clientX), made = () => orders().map((o) => o.type);
+    const again = () => { act(() => { vi.advanceTimersByTime(1000); }); act(() => useGame.setState({ orders: [[]] })); press(button(/^Offer Rome/), 1); };
+    press(button(/^Offer Rome/), 1);
+    for (const detail of [1, 2]) press(at('market-order')!, detail);
+    expect(made()).toEqual(['ProposeTreaty']);
+    // A click somewhere else is meant, and so is a key.
+    press(at('market-order')!, 1, 300);
+    expect(made()).toEqual(['ProposeTreaty', 'MarketBuy']);
+    again();
+    press(at('market-order')!, 0);
+    expect(made()).toEqual(['ProposeTreaty', 'MarketBuy']);
+    // A second press begun in time and held does nothing either when it is let go.
+    again();
+    send(at('market-order')!, 'pointerdown', 0);
+    vi.advanceTimersByTime(2000);
+    send(at('market-order')!, 'pointerup', 0); press(at('market-order')!, 2);
+    expect(made()).toEqual(['ProposeTreaty']);
+    // After the moment the same place works again.
+    vi.advanceTimersByTime(401);
+    press(at('market-order')!, 1);
+    expect(made()).toEqual(['ProposeTreaty', 'MarketBuy']);
+  } finally { vi.useRealTimers(); }
 });
 
 it('shows as free what the ticket lets you sell, after sales and open offers', () => {
@@ -496,7 +506,7 @@ it('says the same number is free in Trade, the top bar, the Overview and the Wor
   }
 });
 
-it('lets earlier offers’ Gold be offered again where the engine does, and says which offer then lapses', () => {
+it('lets earlier offers’ Gold be offered again where the engine does, and says that one may lapse', () => {
   const poor = (s: ReturnType<typeof marketState>) => { s.players[0]!.gold = 1_000; s.players[2]!.stock = { Machines: 300 }; };
   sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 900, resources: [{ resource: 'Iron', amount: -5 }] }], { change: poor });
   const again: Order = { type: 'ProposeTreaty', to: 2, kind: 'Trade', gold: 500, resources: [{ resource: 'Machines', amount: -10 }] };
@@ -504,12 +514,105 @@ it('lets earlier offers’ Gold be offered again where the engine does, and says
   expect(goldToOffer(view(), [])).toBe(view().economy.gold);
   // Beside a Peace that pays for cities the engine counts them.
   expect(goldToOffer(view(), [{ type: 'ProposeSettlement', to: 2, cities: [], concession: { payer: 0, recipient: 2, gold: 0 } } as Order])).toBe(view().economy.gold - 900);
+  // At the market it is paid first. Beside an offer, either can be the one that lapses: it depends on who accepts first.
   act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
-  const cost = marketPrice(view(), 'Machines', 10)!.buy!;
-  expect(cost).toBeGreaterThan(view().economy.gold - 900);
-  expect(text(host.querySelector('[aria-label="Trade"]'))).toContain('Too little Gold is then left for your offer to Rome.');
+  expect(marketPrice(view(), 'Machines', 10)!.buy!).toBeGreaterThan(view().economy.gold - 900);
+  expect(text(host.querySelector('[aria-label="Trade"]'))).toContain('This may leave too little Gold for an offer you made. An offer lapses if you can’t pay when it is accepted.');
+  expect(offerAtRisk(view(), [], 500)).toBe('You may not have enough Gold for all your offers. An offer lapses if you can’t pay when it is accepted.');
+  // One you take back this turn is no longer promised.
+  expect(offerAtRisk(view(), [{ type: 'WithdrawProposal', proposal: view().diplomacy.proposals[0]!.id } as Order], 500)).toBeNull();
   change((v) => { v.economy.gold = 5_000; });
-  expect(text()).not.toContain('Too little Gold');
+  expect(text()).not.toContain('lapses if you can’t pay');
+});
+
+it.each([[1, 2], [2, 1]])('pays the offer that is accepted first, whichever was made first: empire %i, then %i', (first, then) => {
+  const offers: Record<number, Order> = {
+    1: { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 900, resources: [{ resource: 'Iron', amount: -5 }] },
+    2: { type: 'ProposeTreaty', to: 2, kind: 'Trade', gold: 500, resources: [{ resource: 'Machines', amount: -10 }] },
+  };
+  sent([offers[1]!], { change: (s) => { s.players[0]!.gold = 1_000; s.players[2]!.stock = { Machines: 300 }; } });
+  expect(client.validate(0, [offers[2]!])).toEqual([]);
+  client.endTurn({ 0: [offers[2]!], 1: [], 2: [] });
+  const accept = (by: number) => {
+    const p = client.view(0).diplomacy.proposals.find((x) => x.to === by), before = client.view(0).economy.gold;
+    client.endTurn({ 0: [], 1: [], 2: [], ...(p ? { [by]: [{ type: 'RespondToProposal', proposal: p.id, accept: true }] } : {}) });
+    return before - client.view(0).economy.gold;
+  };
+  const gold = (offers[first] as { gold: number }).gold;
+  expect(client.view(0).diplomacy.proposals).toHaveLength(2);
+  expect(accept(first)).toBeGreaterThan(gold - 50);
+  // Its turn comes too late: nothing is paid.
+  expect(accept(then)).toBeLessThanOrEqual(0);
+});
+
+it('warns about the whole price of a purchase made larger, or made of a sale, and keeps the warning once it is ordered', () => {
+  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 700, resources: [{ resource: 'Iron', amount: -5 }] }], { change: (s) => { s.players[0]!.gold = 1_000; } });
+  const warned = () => text(host.querySelector('[aria-label="Trade"]')).includes('This may leave too little Gold for an offer you made.'), left = view().economy.gold - 700;
+  const price = (n: number) => marketPrice(view(), 'Machines', n)!.buy!;
+  expect([price(1) <= left, price(20) > left, price(20) <= view().economy.gold]).toEqual([true, true, true]);
+  const ask = (order: Order, amount: number) => act(() => useGame.setState({ orders: [[order]], marketDraft: { kind: 'Machines', side: 'buy', amount } }));
+  ask({ type: 'MarketBuy', kind: 'Machines', amount: 1 }, 1);
+  expect(warned()).toBe(false);
+  ask({ type: 'MarketBuy', kind: 'Machines', amount: 1 }, 20);
+  expect(warned()).toBe(true);
+  ask({ type: 'MarketSell', kind: 'Machines', amount: 1 }, 20);
+  expect(warned()).toBe(true);
+  submit();
+  expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 20 }]);
+  expect(at('market-ordered')).not.toBeNull();
+  expect(warned()).toBe(true);
+});
+
+it('says only why an offer is refused once the host’s answer arrives, here and in the old window', () => {
+  open(EmpireTrade);
+  priced({ 1: -9, 2: -9 });
+  const food = (to: number, n: number): Order => ({ type: 'ProposeTreaty', to, kind: 'Trade', food_per_turn: n }), most = view().diplomacy.exportable_food!.find(([id]) => id === 2)![1];
+  const queued = [food(1, most - 1), food(2, 2)], why = client.validate(0, queued);
+  expect(why).toMatchObject([{ index: 1 }]);
+  // A guest's own engine says nothing until the host does.
+  const guest = (errors: OrderError[]) => act(() => useGame.setState({ orders: [queued], errors: [errors], client: Object.assign(Object.create(useGame.getState().client!), { validate: () => [] }), marketDraft: { kind: 'Food', side: 'sell', amount: 2 } }));
+  guest([]);
+  const sparta = () => host.querySelector('[data-testid="empire-price"][data-team="2"]')!;
+  expect(text(sparta())).toMatch(/Your offer is ready\..*You can send up to \d+ Food a turn.*sent when you end the turn/);
+  guest(why);
+  expect(text(sparta())).toMatch(new RegExp(`Sparta${why[0]!.message}Cancel$`));
+  // The same offer for another amount: that one can still be made, and the refused one is named.
+  act(() => useGame.setState({ marketDraft: { kind: 'Food', side: 'sell', amount: 1 } }));
+  expect(text(sparta())).toContain(`Offer Trade to Sparta: ${why[0]!.message}`);
+  expect(text(sparta())).not.toMatch(/sent when you end the turn|You can send up to/);
+  act(() => root.render(<Screen Body={EmpireDiplomacy} />));
+  expect(text(host.querySelector('[data-testid="met-empire"][data-team="2"]'))).toContain('Not possible: Offer Trade to Sparta');
+  act(() => { useGame.setState({ dealsTab: 'sell' }); root.render(<QuickTradeView view={view()} orders={orders()} unmetCount={0} onOpenDeal={() => undefined} />); });
+  click(at('trade-res-food')!);
+  const old = () => text(host.querySelector('[data-testid="trade-res-row"][data-team="2"]'));
+  expect(old()).toContain(why[0]!.message);
+  expect(old()).not.toMatch(/✓|Queued|You can send up to/);
+});
+
+it('says nothing arrives of a purchase that is refused', () => {
+  open(EmpireTrade);
+  const order: Order = { type: 'MarketBuy', kind: 'Coal', amount: 10 };
+  act(() => useGame.setState({ orders: [[order]], errors: [[{ index: 0, message: 'Not enough Gold' }]] }));
+  expect(text(at('trade-good-Coal'))).toContain('Can’t buy 10');
+  act(() => useGame.setState({ marketDraft: { kind: 'Coal' } }));
+  expect(text(at('market-ordered'))).toContain('Not enough Gold');
+  expect(text(at('market-ordered'))).not.toContain('Arrives next turn.');
+});
+
+it('lets a Peace carry the Food the engine takes, beside Food for another empire', () => {
+  open(EmpireTrade);
+  client.endTurn({ 0: [{ type: 'DeclareWar', against: 2 }], 1: [], 2: [] });
+  for (let i = 0; i < 12 && client.view(0).diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Peace' && a.order.to === 2)?.blocked_reason !== null; i++) client.endTurn({ 0: [], 1: [], 2: [] });
+  const v = client.view(0), queued: Order[] = [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', food_per_turn: 1 }], peace = (n: number): Order => ({ type: 'ProposeTreaty', to: 2, kind: 'Peace', food_per_turn: n });
+  expect(client.validate(0, [...queued, peace(1)])).toEqual([]);
+  act(() => useGame.setState({ views: [v], orders: [queued], errors: [[]] }));
+  const { result, unmount } = renderHook(() => useDealDraft(v, 2, { kind: 'Peace', food: 1 }));
+  expect(result.current.kind).toBe('Peace');
+  expect(result.current.blocked).toBeNull();
+  // And no more than it takes.
+  const spare = result.current.ourFood!.spare!;
+  expect([client.validate(0, [...queued, peace(spare)]).length, client.validate(0, [...queued, peace(spare + 1)]).length]).toEqual([0, 1]);
+  unmount();
 });
 
 it('offers only the Food the engine lets go beside this turn’s other offers', () => {
@@ -581,4 +684,30 @@ it('lists a Peace nobody can refuse apart from the offers that wait', () => {
   expect(text(at('imposed-peace'))).toMatch(/^Peace you imposeIt can’t be refused\. Not counted in next turn’s figures\./);
   click(button(/^Cancel: /));
   expect(orders()).toEqual([]);
+});
+
+it('lets an order use what an offer promises, and the offer then lapses', () => {
+  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -60, resources: [{ resource: 'Steel', amount: 10 }] }], { change: (s) => { s.players[0]!.stock = { Steel: 10 }; } });
+  act(() => useGame.setState({ marketDraft: { kind: 'Steel', side: 'sell' } }));
+  expect(text(at('empire-trade'))).toContain('10 promised in offers.');
+  act(() => root.render(<div>{stockpileChips(view(), [], []).find((c) => c.kind === 'Steel')!.tip}</div>));
+  expect(text()).toContain('A build can still use what you promised. An offer lapses if you can’t supply it when it is accepted.');
+  const siege: Order[] = [{ type: 'UpgradeSiege', unit: view().units.find((u) => u.owner === 0)!.id }, { type: 'MarketBuy', kind: 'Coal', amount: 1 }], id = view().diplomacy.proposals[0]!.id;
+  expect(client.validate(0, siege)).toEqual([]);
+  client.endTurn({ 0: siege, 1: [], 2: [] });
+  expect(client.view(0).diplomacy.proposals).toHaveLength(1);
+  const { events } = client.endTurn({ 0: [], 1: [{ type: 'RespondToProposal', proposal: id, accept: true }], 2: [] });
+  expect(JSON.stringify(events)).toContain('did not have 10 Steel');
+});
+
+it('gives somebody who only watches plain rows where a page would say nothing more', () => {
+  open(EmpireTrade);
+  act(() => useGame.setState({ observer: { ...state().observer, active: true }, orders: [[{ type: 'SetSellAbove', kind: 'Iron', above: 150 }]] }));
+  const shown = (good: string) => !!at(`trade-good-${good}`)!.querySelector('button');
+  // Iron has a standing sale to show.
+  expect([shown('Iron'), shown('Oil'), shown('Food')]).toEqual([true, false, false]);
+  click(at('trade-good-Oil')!);
+  expect(state().marketDraft).toBeNull();
+  click(at('trade-good-Iron')!);
+  expect(text()).toContain('Every turn, all Iron above 150 is sold.');
 });

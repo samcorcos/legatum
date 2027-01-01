@@ -11,7 +11,7 @@ import { isOccupied } from '../limitedWars';
 import { Amounts } from './Amounts';
 import { andList } from '../rivalWin';
 import { thousands } from '../score';
-import { costText, freeStock, materialShortage } from '../stockpile';
+import { costText, freeStock, materialShortage, pendingOutgoingResources } from '../stockpile';
 import { goldOnHand, resolveUpgradePlan, siegeCosts, type ResolvedUpgradePlan, type Stock } from './productionPurchases';
 import { missingBefore } from './eraResearch';
 import { BreakdownTable, Icon, Kbd, Tip } from './index';
@@ -36,9 +36,9 @@ export function techsOnTheWay(view: PlayerView, tech: TechId): string | null {
 
 const sentence = (why: string) => `${why.replace(/\.$/, '')}.`;
 
-/** What an order leaves of each material it costs, after the orders before it: "Iron: 10 → 0." Nothing for one it is short of, which the refusal names. */
-function MaterialsAfter({ costs, stock }: { costs: readonly Cost[]; stock: Stock }) {
-  const paid = costs.flatMap(({ kind, amount }) => stock.filter((s) => s.kind === kind && freeStock(s) >= amount).map((s) => `${kind}: ${freeStock(s)} → ${freeStock(s) - amount}.`));
+/** What an order leaves free of each material it costs, after the orders before it: "Iron: 10 → 0." It may use what an offer promises. Nothing for one it is short of, which the refusal names. */
+function MaterialsAfter({ view, costs, stock }: { view: PlayerView; costs: readonly Cost[]; stock: Stock }) {
+  const paid = costs.flatMap(({ kind, amount }) => stock.filter((s) => s.kind === kind && freeStock(s) >= amount).map((s) => { const free = freeStock(s) - pendingOutgoingResources(view, kind); return free >= amount ? `${kind}: ${free} → ${free - amount}.` : `Uses ${kind} you promised in an offer.`; }));
   return paid.length ? <p>{paid.join(' ')}</p> : null;
 }
 
@@ -109,7 +109,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on.</p>}
         {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold.`} /></p>}
-        <MaterialsAfter costs={upgradeNeeds} stock={stock} />
+        <MaterialsAfter view={view} costs={upgradeNeeds} stock={stock} />
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
     {check && held && <div className="upgrade-line unit-better upgrade-held-back" data-better={held.to}>
@@ -122,7 +122,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       summary={<BlockedTip why={siegeWhy} effect={siegeEffect} />}
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>
-        <MaterialsAfter costs={siegeNeeds} stock={siegeStock} />
+        <MaterialsAfter view={view} costs={siegeNeeds} stock={siegeStock} />
         {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold.`} /></p>
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0} givesBack={siegeNeeds}

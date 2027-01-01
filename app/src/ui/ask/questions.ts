@@ -1,7 +1,7 @@
 // The questions the command bar answers, each from the player's own view. No JSX, no order: an answer may only point at a control.
 import { showEmpire } from '../../map/empireOpen';
 import { dealsOn } from '../../deals';
-import { canTrade, goldLedger, howToGet, sellingNow } from '../../market';
+import { canTrade, freeNow, goldLedger, howToGet } from '../../market';
 import { isExploring } from '../../automation';
 import { siegeTier } from '../../combat';
 import { plannedGrowth } from '../../citiesOverview';
@@ -17,7 +17,7 @@ import { missionsOpen, savingWarning } from '../../missions/model';
 import { counted } from '../../plural';
 import { isOccupied } from '../../limitedWars';
 import { itemCosts } from '../../resources';
-import { SMALL_COST, amountOf, freeStock } from '../../stockpile';
+import { SMALL_COST, amountOf } from '../../stockpile';
 import { thousands } from '../../score';
 import { effectiveProduction, effectiveResearchQueue, onTheWay as comesTo, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
@@ -342,7 +342,7 @@ function iron({ view: v, orders, errors }: AskContext): Answer {
   const next = ['siege', 'upgrade', 'settle'];
   if (!s?.revealed) return { text: [`You can’t see Iron yet. ${s?.hint ?? ''}`.trim()], show: s?.revealed_by ? tech(s.revealed_by) : undefined, next };
   const income = s.income.total;
-  return { text: [`You have ${Math.max(0, freeStock(s) - sellingNow(orders, errors, 'Iron'))} Iron free and get ${income > 0 ? income : 'none'} a turn.${isIndustryMode(v) ? ` A Forge costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')}, once.` : ` A unit or building that needs Iron costs ${SMALL_COST}.`}`, s.hint,
+  return { text: [`You have ${freeNow(v, orders, errors, 'Iron')} Iron free and get ${income > 0 ? income : 'none'} a turn.${isIndustryMode(v) ? ` A Forge costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')}, once.` : ` A unit or building that needs Iron costs ${SMALL_COST}.`}`, s.hint,
     ...(canTrade(v, 'Iron') ? [`You can also buy it at the world market in Diplomacy${dealsOn(v) ? ', or from another empire in a deal' : ''}.`]
       : howToGet(v, 'Iron') ? [`You can also ${howToGet(v, 'Iron', 'it')} with another empire.`] : [])], next };
 }

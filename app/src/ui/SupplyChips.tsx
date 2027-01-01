@@ -120,6 +120,7 @@ export function StockpileTip({ s, view, selling = 0, promised = 0, ruleSells = 0
       {i === 1 && !!s.set_aside && (s.set_aside_by ?? []).map(({ city, item }) => { const c = view.cities.find((x) => x.id === city);
         return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
     </Fragment>)}
+    {promised > 0 && <div className="bd-note">A build can still use what you promised. An offer lapses if you can’t supply it when it is accepted.</div>}
     {ruleSells > 0 && <div className="bd-row" data-testid="stockpile-rule-sale"><span>Your market rule will sell</span><span>{ruleSells}</span></div>}
     {s.income.parts.length > 0 && <>
       <div className="bd-row bd-total"><span>{signed(total)} a turn</span></div>

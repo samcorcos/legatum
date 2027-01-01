@@ -63,7 +63,8 @@ function TradeTabIcon({ tab }: { tab: 'sell' | 'buy' | 'treaties' }) {
 }
 
 /** Price summary for a 30-turn trade (Lump Gold or Gold a turn). */
-function resourcePriceSummary(row: ResourceTradeRow): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
+function resourcePriceSummary(row: ResourceTradeRow, refused = false): { tone: 'gain' | 'cost' | 'free' | 'muted'; headline: string; detail?: string } {
+  if (row.status === 'queued' && refused) return { tone: 'muted', headline: 'Can’t be sent' };
   if (row.status === 'queued') {
     const g = row.gold ?? 0;
     const gpt = row.gpt ?? 0;
@@ -115,11 +116,11 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
   row: TradeRow; kind: TreatyKind; empire: string;
   onOpenDeal: OpenDeal;
 }) {
-  const price = priceSummary(row);
+  const price = priceSummary(row), refused = useGame((s) => !!row.queuedOrder && !!s.errors[s.seat]?.some((e) => s.orders[s.seat]?.[e.index] === row.queuedOrder));
   if (row.status === 'queued' && row.action) {
     const cancel = () => useGame.getState().editOrders((current) => current.filter((o) => !sameDiplomaticAction(o, row.action!.order)));
     return <span className="trade-cell queued" data-testid="trade-cell" data-status="queued">
-      <span className="trade-cell-value"><span className="trade-check" aria-hidden="true">✓</span> {price.headline}</span>
+      <span className="trade-cell-value">{refused ? 'Can’t be sent' : <><span className="trade-check" aria-hidden="true">✓</span> {price.headline}</>}</span>
       <button type="button" className="trade-cancel" aria-label={row.reason ? `Cancel: ${row.reason}` : `Cancel the ${treatyLabel(kind)} offer to ${withThe(empire)}`} onClick={cancel}>Cancel</button>
     </span>;
   }
@@ -313,7 +314,7 @@ function ResourceTradeSection({
               {rows.map((row) => {
                 const state = row.relation?.state ?? 'War';
                 const empire = empireTitle(view, row.team);
-                const price = resourcePriceSummary(row);
+                const refused = !!row.queuedOrder && !!errors?.some((e) => orders[e.index] === row.queuedOrder), price = resourcePriceSummary(row, refused);
                 return (
                   <tr
                     key={row.team}
@@ -329,7 +330,7 @@ function ResourceTradeSection({
                           <strong>{empire}</strong>
                           <span className="trade-empire-meta">
                             <RelationBadge kind={state} size={13} />
-                            {isFood && side === 'sell' && row.ourSpare >= quantity && (
+                            {isFood && side === 'sell' && row.ourSpare >= quantity && !refused && (
                               <small className="trade-spare-tag">You can send up to {row.ourSpare} Food a turn</small>
                             )}
                             {side === 'buy' && row.theirSpare > 0 && <small className="trade-spare-tag">{row.theirSpare} {row.resource} free</small>}
@@ -347,7 +348,7 @@ function ResourceTradeSection({
                       <div className="trade-res-actions">
                         {row.queuedQuantity !== null && (
                           <span className="trade-cell queued" data-testid="trade-res-queued">
-                            <span className="trade-cell-value"><span className="trade-check" aria-hidden="true">✓</span> Queued · {row.queuedQuantity} {unit}</span>
+                            <span className="trade-cell-value">{!refused && <><span className="trade-check" aria-hidden="true">✓</span> Queued · </>}{row.queuedQuantity} {unit}</span>
                             <button
                               type="button"
                               className="trade-cancel"

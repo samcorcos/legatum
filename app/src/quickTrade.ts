@@ -3,7 +3,7 @@
 // Reuses core's `view.diplomacy.actions` and the AI's fogged valuation without duplicating rules.
 import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
-import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGpt, goldToOffer, MAX_DEAL_GPT, spareSupplyOf } from './deals';
+import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGpt, goldToOffer, MAX_DEAL_GPT, spareSupplyOf, withDealTerms } from './deals';
 import { pendingOutgoingResources } from './stockpile';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
 import { distance, hexAt } from './hex';
@@ -618,15 +618,19 @@ function describeReplacedTrade(o: Extract<Order, { type: 'ProposeTreaty' }>): st
   return 'Replaces your queued Trade offer';
 }
 
-/** The Food a turn you can still send `team` beside this turn's other offers and answers. Buyers on separate roads eat separate harvests, and only
- *  the engine knows which share one, so it is asked. A guest in an online game can't ask it: the whole amount, until the host refuses the offer. */
-export function foodLeft(view: PlayerView, orders: readonly Order[], client: Partial<Pick<GameClient, 'validate'>> | null | undefined, team: TeamId, partners: readonly { id: PlayerId }[]): number {
+/** How the engine refuses an offer for want of Food (core `check_trade_route`). */
+const FOOD_SHORT = 'Insufficient connected Food surplus';
+/** The Food a turn an offer of this `kind`, with these `resources`, can still send `team` beside this turn's other offers and answers. Buyers on
+ *  separate roads eat separate harvests, and only the engine knows which share one, so it is asked about that very offer. Any other refusal says
+ *  nothing about Food. A guest in an online game can't ask it: the whole amount, until the host refuses the offer. */
+export function foodLeft(view: PlayerView, orders: readonly Order[], client: Partial<Pick<GameClient, 'validate'>> | null | undefined, team: TeamId, partners: readonly { id: PlayerId }[],
+  kind: TreatyKind = 'Trade', resources: readonly ResourceTerm[] = []): number {
   const most = foodCapacity(view, partners), rest = withoutOrdersTo(view, orders, team);
   const sends = (o: Order) => Math.max(0, o.type === 'ProposeTreaty' ? o.food_per_turn ?? 0
     : o.type === 'RespondToProposal' && o.accept ? -(view.diplomacy.proposals.find((p) => p.id === o.proposal)?.food_per_turn ?? 0) : 0);
   const sent = rest.reduce((n, o) => n + sends(o), 0);
   if (!most || !sent || !client?.validate) return most;
-  const fits = (n: number) => !client.validate!(view.me, [...rest, { type: 'ProposeTreaty', to: team, kind: 'Trade', food_per_turn: n }]).some((e) => e.index === rest.length);
+  const fits = (n: number) => !client.validate!(view.me, [...rest, withDealTerms({ type: 'ProposeTreaty', to: team, kind }, 0, 0, resources, n)]).some((e) => e.index === rest.length && e.message.startsWith(FOOD_SHORT));
   if (fits(most)) return most;
   // Usually they share one harvest, and the difference is the answer at once.
   let good = 0, bad = most, probe = Math.max(1, most - sent);

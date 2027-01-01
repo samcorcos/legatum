@@ -80,6 +80,20 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await page.getByTestId('met-empire').first().click();
     await fits(page);
     await shot(page, size, 'empire-diplomacy-offer');
+
+    // An offer that promises nearly all your Gold, and some that runs for turns.
+    await changeView(page, (v) => {
+      v.diplomacy.proposals = [{ id: 903, kind: 'Trade', from: 0, to: 1, proposer: 0, members: [0, 1], needs: [1], respond_by: 122, gold: 6150, gold_per_turn: 6, resources: [{ resource: 'Iron', amount: 20 }, { resource: 'Machines', amount: -10 }] }] as never;
+    });
+    await expect(page.locator('.ep-body')).toContainText('a turn for 30 turns, and get 10 Machines.');
+    await fits(page);
+    await shot(page, size, 'empire-diplomacy-terms');
+    await section(page, 'Trade');
+    await page.getByTestId('trade-good-Iron').click();
+    await expect(page.locator('.ep-body')).toContainText('20 promised in offers.');
+    await expect(page.locator('.ep-body')).toContainText('This may leave too little Gold for an offer you made.');
+    await fits(page);
+    await shot(page, size, 'empire-trade-warning');
   });
 
   test('a late game with six empires met, two of one people', async ({ page }) => {

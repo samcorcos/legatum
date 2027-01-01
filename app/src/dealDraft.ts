@@ -169,7 +169,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const partners = eligibleTeamRecipients(view, team, resources);
   // This draft replaces the order for this team. Other buyers may use entirely separate harvests: the core says what their offers leave.
   const client = useGame((s) => s.client);
-  const spareFood = useMemo(() => foodLeft(view, orders, client, team, partners), [view, orders, client, team, resources]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spareFood = useMemo(() => foodLeft(view, orders, client, team, partners, kind ?? 'Trade', resources), [view, orders, client, team, kind, resources]); // eslint-disable-line react-hooks/exhaustive-deps
   const foodForecast: DealForecast | null = food === 0 ? null : {
     tone: food > 0 ? 'cost' : 'gain',
     text: `You ${food > 0 ? 'supply' : 'get'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`,

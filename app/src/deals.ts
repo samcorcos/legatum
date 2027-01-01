@@ -176,15 +176,17 @@ export function freeGold(view: PlayerView, orders: Order[]): number {
   return goldAfterPurchases(view, orders) - promisedGold(view, orders);
 }
 
-/** The Gold your unanswered offers from earlier turns promise (core `concessions::uncommitted_gold`). */
-export const openOfferGold = (view: PlayerView): number => (view.diplomacy?.proposals ?? []).reduce((n, p) => (p.proposer === view.me ? n + Math.max(0, p.gold ?? 0) + (peacePaidBy(view, p)?.gold ?? 0) : n), 0);
+/** Your unanswered offers from earlier turns that promise Gold, and how much (core `concessions::uncommitted_gold`). */
+export const openGoldOffers = (view: PlayerView): { id: number; to: TeamId; gold: number }[] => (view.diplomacy?.proposals ?? []).filter((p) => p.proposer === view.me)
+  .map((p) => ({ id: p.id, to: p.to, gold: Math.max(0, p.gold ?? 0) + (peacePaidBy(view, p)?.gold ?? 0) })).filter((p) => p.gold > 0);
 /** Whether an order of yours pays for cities coming back (core `diplomacy::gold_out`). */
 const paysForCities = (view: PlayerView, o: Order) => (o.type === 'ProposeSettlement' ? !!peacePaidBy(view, o) : (peacePaidBy(view, o)?.gold ?? 0) > 0);
 
 /** The Gold a new offer can promise. The engine counts Gold in earlier offers only for a Peace that pays for cities (`forCities`) and for
- *  an offer beside one. It takes any other offer, and the earlier one lapses if the Gold is gone. */
+ *  an offer beside one. It takes any other offer. Gold is paid when an offer is accepted, so whichever is accepted once the Gold is gone lapses.
+ *  This turn's other offers are always left out: the engine would take those too, but nobody should promise the same Gold twice in one turn. */
 export const goldToOffer = (view: PlayerView, orders: Order[], forCities = false): number =>
-  freeGold(view, orders) - (forCities || orders.some((o) => paysForCities(view, o)) ? openOfferGold(view) : 0);
+  freeGold(view, orders) - (forCities || orders.some((o) => paysForCities(view, o)) ? openGoldOffers(view).reduce((n, p) => n + p.gold, 0) : 0);
 
 /** Positive net Gold/turn available for new GPT commitments. */
 export function freeGpt(view: PlayerView, orders: Order[]): number {
@@ -335,7 +337,7 @@ export function resourcesForViewer(
 /** What moves once first, then what runs each turn: "40 Gold and 20 Iron and 5 Gold a turn for 30 turns". */
 function formatTerms(lump: number, gpt: number, food: number, resources: { resource: string; amount: number }[] = []): string {
   const parts: string[] = [];
-  if (lump > 0) parts.push(`${lump} Gold`);
+  if (lump > 0) parts.push(`${n(lump)} Gold`);
   for (const r of resources) {
     if (r.amount > 0) parts.push(`${r.amount} ${r.resource}`);
   }
@@ -372,7 +374,8 @@ export function sentOfferGold(p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 
   const res = p.resources ?? [];
   const pays = formatTerms(Math.max(0, g), Math.max(0, gpt), p.food_per_turn ?? 0, res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), -(p.food_per_turn ?? 0), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
-  if (pays && asks) return `You give ${pays} for ${asks}.`;
+  // "For" already counts the turns of a payment that runs.
+  if (pays && asks) return pays.includes(' a turn for ') ? `You give ${pays}, and get ${asks}.` : `You give ${pays} for ${asks}.`;
   if (pays) return `You pay ${pays} if they accept.`;
   if (asks) return `You ask them for ${asks}.`;
   return null;

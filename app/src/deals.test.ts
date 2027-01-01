@@ -77,7 +77,7 @@ it('describes both sides of queued shipments and recurring payments', () => {
   const line = describeOrder({ type: 'ProposeTreaty', to: 1, kind: 'Trade', food_per_turn: -3,
     gold_per_turn: 4, resources: [{ resource: 'Iron', amount: 1 }] }, v);
   expect(line).toContain('4 Gold a turn for 30 turns');
-  expect(line).toContain('You give 1 Iron and 4 Gold a turn for 30 turns for 3 Food a turn for 30 turns.');
+  expect(line).toContain('You give 1 Iron and 4 Gold a turn for 30 turns, and get 3 Food a turn for 30 turns.');
 });
 
 describe('deal Gold', () => {
@@ -113,6 +113,7 @@ describe('deal Gold', () => {
     expect(goldForViewer(view(0), { ...p, gold: 40 })).toBe(40);
     expect(goldForViewer(view(0), { from: 0, gold: 40 })).toBe(-40);
     expect(sentOfferGold({ gold: 40 })).toBe('You pay 40 Gold if they accept.');
+    expect(sentOfferGold({ gold: -6150, resources: [{ resource: 'Iron', amount: 20 }] })).toBe('You give 20 Iron for 6,150 Gold.');
     expect(sentOfferGold({ gold: -40 })).toBe('You ask them for 40 Gold.');
     expect(sentOfferGold({})).toBeNull();
   });
