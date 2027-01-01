@@ -997,7 +997,8 @@ fn roadworks_promise_what_sharing_adds_on_average() {
 /// Two worlds that differ only where the empire has not looked give the same forecast.
 #[test]
 fn a_road_forecast_never_shows_unexplored_land() {
-    let (s, y) = unlinked(&[24, 20, 0]);
+    // The third city is beyond the gap, so its Food counts only where the gap can be crossed.
+    let (s, y) = unlinked(&[24, 0, 20]);
     let gap = Hex::from_offset(10, 5);
     let blocked = |explored: bool| {
         let mut s = s.clone();

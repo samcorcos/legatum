@@ -186,7 +186,8 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await selectThing(page, 'city', near.id);
     const office = page.locator('.city-panel .production-choice[data-item="b:Market"]');
     await office.scrollIntoViewIfNeeded();
-    await expect(office.locator('.prod-effect')).toContainText('+3 Gold. No corruption here to halve');
+    await expect(office.locator('.prod-effect')).toContainText('+3 Gold');
+    await expect(office.locator('.prod-effect')).toContainText('No corruption here to halve');
     await expect(page.getByTestId('city-corruption')).toHaveCount(0);
     await parkMouse(page);
     await shot(page, size, '15-office-no-corruption');

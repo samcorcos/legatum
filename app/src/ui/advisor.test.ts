@@ -46,7 +46,7 @@ describe("India's Revenue Office", () => {
     };
     const office: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Market' } };
     expect(advisorWhy(office, view, city)).toBe(`Revenue Office adds 3 Gold in ${city.name}.`);
-    expect(why('Market', { food: 2, production: 1, gold: 5 }, { food: 2, production: 1, gold: 2 })).toBe(`Revenue Office adds 3 Gold and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
+    expect(why('Market', { food: 2, production: 1, gold: 5 }, { food: 2, production: 1, gold: 2 })).toBe(`Revenue Office adds 3 Gold, and wins back 2 Food, 1 Production and 2 Gold in ${city.name}.`);
     // A building that adds nothing never falls back to its listed yields.
     expect(why('Workshop', {})).toBe(`Workshop adds no extra Production in ${city.name}, but you need it for a Forge.`);
     expect(why('Roadworks', {})).toBe(`Roadworks adds no extra Gold in ${city.name}, but it links cities within 8 tiles (12 with Railways).`);

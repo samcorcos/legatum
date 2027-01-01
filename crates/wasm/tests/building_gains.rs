@@ -1,5 +1,6 @@
 //! What a build row promises is what the city gets (#4777). Real saved games are played one turn with and without each
 //! building, for every people and every building a city can have, and the difference is compared with the promise.
+use legatum_core::industry::SupplyKind;
 use legatum_core::state::GameState;
 use legatum_core::types::{CityId, IndustryProject, ProductionItem, UnitKind, Yields};
 use legatum_core::view::{CityDetail, PlayerView, player_view};
@@ -156,9 +157,14 @@ fn quiet(save: &[u8]) -> GameState {
         p.research_queue.clear();
         // Some of these saves are older than missions that ask for a payment, and can't play one on.
         p.missions.clear();
+        // Every city buys at once, so the empire must have the Steel and the rest for all of them.
+        for kind in SupplyKind::ALL {
+            p.stock.insert(kind, 1_000);
+        }
     }
     for (i, c) in state.cities.values_mut().enumerate() {
-        // What a city makes must not change its number, so one in three trains a Scout and one in three runs a project.
+        // What a city makes must not change its number, so one in three trains a Scout, one in three runs a project
+        // and the rest build nothing. A city that buys what it is building can finish its governor's next pick the same turn.
         match i % 3 {
             0 => {
                 c.producing = Some(ProductionItem::Unit {
@@ -170,8 +176,9 @@ fn quiet(save: &[u8]) -> GameState {
                     project: IndustryProject::Gold,
                 })
             }
-            _ => {}
+            _ => c.producing = None,
         }
+        c.production_queue.clear();
         c.food_stored = legatum_core::data::growth_threshold(c.population) / 2;
     }
     state

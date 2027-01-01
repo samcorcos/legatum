@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildingText, corruptionRule, corruptionText, gainParts, type BuildingTextContext } from './buildingGain';
-import { BUILDING_KINDS, FACTIONS, availableToPlayer, buildingStatsFor, isGreatWork, isProductionBuilding } from './data';
+import { MONGOLS_SILK_ROAD, BUILDING_KINDS, FACTIONS, availableToPlayer, buildingStatsFor, isGreatWork, isProductionBuilding } from './data';
 import { industryBuildingLine } from './data';
 import type { BuildingGain, BuildingKind, CityCorruption, Faction, Yields } from './types';
 import { YIELD_KEYS } from './ui/yieldKeys';
@@ -114,7 +114,8 @@ describe('every building of every people', () => {
       for (const k of YIELD_KEYS) {
         const label = { food: 'Food', production: 'Production', gold: 'Gold', science: 'Science' }[k], n = g.total[k];
         const said = (s: string) => [...s.matchAll(new RegExp(`([+−])(\\d+) ${label}`, 'g'))].map((m) => (m[1] === '+' ? 1 : -1) * Number(m[2]));
-        for (const s of [t.row, t.tip.join(' ')]) if (JSON.stringify(said(s)) !== JSON.stringify(n ? [n] : [])) wrong.push(`${where}${label} ${n} in "${s}"`);
+        // The Silk Road's rule names a Gold that isn't this building's.
+        for (const s of [t.row, t.tip.filter((l) => l !== MONGOLS_SILK_ROAD).join(' ')]) if (JSON.stringify(said(s)) !== JSON.stringify(n ? [n] : [])) wrong.push(`${where}${label} ${n} in "${s}"`);
         if (n && !t.sentence('Agra').includes(`${Math.abs(n)} ${label}`)) wrong.push(`${where}${t.sentence('Agra')}`);
       }
       for (const line of t.tip) {

@@ -84,18 +84,20 @@ export function buildingText(building: BuildingKind, faction: Faction, gain: Bui
   const here = gains && ctx.corrupt && building !== 'Market' ? ' here' : '';
   const office = faction !== 'India' || building !== 'Market' ? ''
     : !ctx.corrupt ? 'No corruption here to halve' : won.length ? '' : 'Too little corruption here to win any back';
-  const rest = ctx.recipe || building === 'FertilizerWorks' ? '' : (gains ? summaryRest(building, faction) : otherUse(building, faction)?.row) ?? '';
+  // Industry words the Fertilizer Works' own yield as if it were a recipe; the gain already says it.
+  const recipe = building === 'FertilizerWorks' ? null : ctx.recipe;
+  const rest = recipe || building === 'FertilizerWorks' ? '' : (gains ? summaryRest(building, faction) : otherUse(building, faction)?.row) ?? '';
   const perFarm = building !== 'FertilizerWorks' ? ''
     : ctx.corrupt ? `${farms ? `${farms} working Farm${farms === 1 ? '' : 's'}, +2 Food each` : '+2 Food for each working Farm'} before corruption`
       : !gains || gain.total.food === ctx.farmFood ? '+2 per working Farm' : '';
-  const row = [[`${headline}${here}${costs ? '' : shared}`, rest].filter(Boolean).join('; '), perFarm || ctx.recipe, costs && `${costs}${shared}`]
+  const row = [[`${headline}${here}${costs ? '' : shared}`, rest].filter(Boolean).join('; '), perFarm || recipe, costs && `${costs}${shared}`]
     .filter(Boolean).join(' · ') + [builds, office].filter(Boolean).map((s) => `. ${s}`).join('');
 
   const silk = gain.silk_road ? `Includes ${gain.silk_road} Gold from the Silk Road` : '';
   const sharing = gain.road_food ? `Your cities would gain about ${gain.road_food} Food a turn from sharing.` : '';
   const tip = [
     [`${[headline, costs].filter(Boolean).join(', ')}${shared}`, builds, office, silk].filter(Boolean).map((s) => `${s}.`).join(' '),
-    ...buildingUse(building, faction, { sharing: !!sharing, silkRoad: !!silk }), sharing, ctx.recipe && !perFarm ? ctx.recipe : '',
+    ...buildingUse(building, faction, { sharing: !!sharing, silkRoad: !!silk }), sharing, ...(recipe ?? '').split(' · '),
   ].filter((line): line is string => !!line);
 
   const sentence = (city: string) => {
