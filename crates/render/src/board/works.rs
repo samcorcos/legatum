@@ -1,5 +1,6 @@
 //! Which solid model stands for each land work, and which way it faces. Every work is built round one side of its hex,
-//! so it turns by whole hex sides to whichever way leaves the water, the tile's roads and a town next door free.
+//! turning by whole hex sides to leave water, roads and neighbouring towns free. Both fishing boats and fish farms
+//! also try a small turn and shift chosen by the hex. A tight shore or a large town can force a farm back to the arc.
 use super::bridges::RAMP;
 use super::pack::Pack;
 use super::packets::SiteKind;
@@ -222,8 +223,9 @@ impl Feet {
     /// The layout and the turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how
     /// far they stray from its middle, and how far a place from its middle lies from what is there now, water or a town
     /// beside it, and from the ground that such a town may yet take. It never changes its size: where no turn keeps all of it
-    /// off the water, that town and the roads, it stands [`close`]. The boats and nets of a fishing place move over towards open
-    /// water where no turn keeps them off the shore.
+    /// off the water, that town and the roads, it stands [`close`]. Fishing boats and fish farms try a small extra turn and shift
+    /// chosen by the hex. They move towards open water if needed. If a jetty or loose group cannot clear the shore,
+    /// the ship and neighbouring towns, try the arc, even if a town has only just grown into the way.
     pub fn place(
         &self,
         model: &'static str,
@@ -297,7 +299,7 @@ impl Feet {
                     return clear;
                 }
             }
-            return whole.1;
+            return arc.map_or(whole.1, |name| best(name).1);
         }
         let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
         let either = [Some(whole), small.map(best)].into_iter().flatten();

@@ -3060,6 +3060,59 @@ fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
     }
 }
 
+/// Look straight down on the most distant pen of a reflected loose group. Its
+/// original spot should be open water, even though we reserve both footprints.
+#[test]
+fn the_loose_pens_are_drawn_on_the_mirrored_side() {
+    use legatum_render::board::works;
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = (2 * SIZE[0]..8 * SIZE[0])
+        .find(|&t| {
+            let name = works::pens(t as u32, SIZE[0] as u32);
+            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32)
+        })
+        .unwrap();
+    let mut board = sea(&gpu, [-1, -1], -400.);
+    let [x, y] = middle(tile);
+    let look = [x, y, 4., 90., 0.];
+    let sea = see(&gpu, &mut board, look);
+    let rows = serde_json::json!([0,[{"tile":tile,"kind":"Aquaculture","upgraded":false,"pillaged":false}]]);
+    board.update_improvements(&rows.to_string()).unwrap();
+    gpu.packs(&mut board);
+    let farm = see(&gpu, &mut board, look);
+    let manifest = include_str!("../../../assets/tabletop/works/manifest.json");
+    let list: serde_json::Value = serde_json::from_str(manifest).unwrap();
+    let feet: works::Feet = serde_json::from_value(list["feet"].clone()).unwrap();
+    let placed = feet.place("fish-floats", tile as usize, (0, [0.; 2]), |_| {
+        [f32::MAX; 2]
+    });
+    let [a, b] = works::moved_by(placed);
+    let (sin, cos) = placed.1.sin_cos();
+    let filled = |side: f32| {
+        // First pen of loose_nets in works.py, after scaling and moving north.
+        let (u, v) = (side * 16. * 0.62, -20.5 * 0.62 - 9.);
+        let at = [
+            x + a + u * cos - v * sin,
+            y + b + u * sin + v * cos,
+            board.ground(x, y),
+        ];
+        let [px, py] = board
+            .view()
+            .unwrap()
+            .project(at)
+            .unwrap()
+            .map(|n| (n * 2.) as u32);
+        (px - 9..=px + 9)
+            .flat_map(|i| (py - 9..=py + 9).map(move |j| [i, j]))
+            .filter(|&p| differs(&sea, &farm, p, 12))
+            .count()
+    };
+    let (left, right) = (filled(-1.), filled(1.));
+    assert!(right > 200 && left < 50, "left {left}, right {right}");
+}
+
 /// A boat in sight rides the swell and asks for the water's own frames. It holds still while the clock does, too far off to be seen
 /// moving, and on water that the seat only remembers; and it goes into a voyage, a shot and a sinking from where it lies.
 #[test]
