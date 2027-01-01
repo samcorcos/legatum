@@ -1,11 +1,25 @@
+import { namedUnitHistory } from './namedUnitHistory';
+import { namedBuildingHistory } from './namedBuildingHistory';
 import { BUILDING_HISTORY } from './buildingHistory';
-import { itemName } from './data';
+import { FACTIONS, SPECIAL_UNIT, BUILDING_KINDS, factionItemName, itemName } from './data';
 import { karakorum, keshig } from './pilotHistory';
 import type { Faction, ProductionItem } from './types';
 import { UNIT_HISTORY } from './unitHistory';
 import { worldWonderHistory, type HistoryReading } from './wonderHistory';
 
-export const namedHistory = new Map<string, HistoryReading>([['Keshig', keshig]]);
+const namedHistory = new Map<string, HistoryReading>(Object.entries({ Keshig: keshig, ...namedUnitHistory, ...namedBuildingHistory }));
+
+export const namedPieces = FACTIONS.flatMap(people => {
+  const unit = SPECIAL_UNIT[people];
+  const items: Extract<ProductionItem, { kind: 'Unit' | 'Building' }>[] = [{ kind: 'Unit', unit }];
+  for (const building of BUILDING_KINDS) {
+    if (factionItemName(people, building)) items.push({ kind: 'Building', building });
+  }
+  return items.map(item => {
+    const name = itemName(item, people);
+    return { name, people, item, article: namedHistory.get(name)! };
+  });
+});
 export const cityHistory = new Map<string, HistoryReading>([['Karakorum', karakorum]]);
 
 /** The same build slot can have different names and histories for different peoples. */

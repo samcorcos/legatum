@@ -3,7 +3,7 @@ import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
 import { HistoryArticle, HistoryLink } from './WonderHistory';
-import { cityHistory, namedHistory } from '../historyLookup';
+import { cityHistory, namedPieces } from '../historyLookup';
 import { worldWonderHistory } from '../wonderHistory';
 import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
@@ -552,8 +552,10 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <p><b>In the game.</b> {unitInGame(unit, faction, industry)}</p>
       </HistoryArticle>)}
       {(Object.keys(PEOPLE_HISTORY) as Faction[]).map(people => <PeopleReading key={people} people={people} />)}
-      {[...namedHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
-        <p><b>In the game.</b> The Mongols train the {name} in place of the {UNIT_NAME[KESHIG_KIND]}. {specialUnitEdge('Mongols')}.</p>
+      {namedPieces.map(({ name, people, item, article }) => <HistoryArticle key={name} article={article}>
+        <p><b>In the game.</b> {FACTION_INFO[people].name}. {item.kind === 'Unit'
+          ? <>{name} replaces the {UNIT_NAME[item.unit]}. {specialUnitEdge(people)}.</>
+          : buildingInGame(item.building, people, industry)}</p>
       </HistoryArticle>)}
       {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
         <p><b>In the game.</b> The Mongols start with {name} as their capital.</p>
