@@ -44,6 +44,14 @@ function marksOf(input: RenderInput): unknown[] {
 
 export class TablePage {
   private readonly canvas = document.createElement('canvas');
+  private readonly frequentReads: boolean;
+
+  constructor(map: HTMLCanvasElement) {
+    // Read the device configured for this map, including after device loss. On Intel the hint cut first-zoom
+    // gaps from 342–370 to 200 ms. On Apple it raised them from 23–27 to 95–113 ms (#4904).
+    this.frequentReads = map.getContext('webgpu')?.getConfiguration?.()?.device.adapterInfo?.vendor === 'intel';
+  }
+
   private marks: unknown[] = [];
   private box: Box | null = null;
   private zoom = 0;
@@ -62,7 +70,7 @@ export class TablePage {
     const dpr = Math.min(input.dpr, Math.sqrt(MOST_PX / (w * h)), MOST_SIDE / w, MOST_SIDE / h);
     this.canvas.width = Math.max(1, Math.round(w * dpr));
     this.canvas.height = Math.max(1, Math.round(h * dpr));
-    const ctx = this.canvas.getContext('2d');
+    const ctx = this.frequentReads ? this.canvas.getContext('2d', { willReadFrequently: true }) : this.canvas.getContext('2d');
     if (!ctx) throw new Error('No canvas for the marks on the land');
     const cam = { x: (land.left + land.right) / 2, y: (land.top + land.bottom) / 2, zoom };
     drawTablePage(ctx, { ...input, cam, width: w, height: h, dpr });

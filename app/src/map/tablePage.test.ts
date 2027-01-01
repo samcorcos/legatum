@@ -21,11 +21,25 @@ beforeEach(() => {
   vi.restoreAllMocks(); host.install_page.mockReset();
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({} as never);
   vi.spyOn(render, 'drawTablePage').mockImplementation(() => {});
-  page = new TablePage();
+  page = new TablePage(document.createElement('canvas'));
   page.update(input(), host);
 });
 
 describe('the page of flat marks', () => {
+  it('requests frequent reads only on the current map’s Intel device', () => {
+    const map = document.createElement('canvas');
+    const getContext = vi.mocked(HTMLCanvasElement.prototype.getContext);
+    for (const vendor of ['intel', 'apple', '', 'amd', undefined]) {
+      // A replacement map can have a different device, or no adapter information.
+      getContext.mockClear().mockReturnValueOnce({ getConfiguration: () => ({ device: { adapterInfo: { vendor } } }) } as never);
+      const next = new TablePage(map);
+      next.update(input(), host);
+      expect(getContext.mock.calls).toEqual([
+        ['webgpu'], vendor === 'intel' ? ['2d', { willReadFrequently: true }] : ['2d'],
+      ]);
+      next.dispose();
+    }
+  });
   it('gives its canvas back when 3D is left', () => {
     const canvas = host.install_page.mock.lastCall![0] as HTMLCanvasElement;
     expect(canvas.width * canvas.height).toBeGreaterThan(0);
