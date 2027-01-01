@@ -253,6 +253,16 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     // A city on 0 health: the garrison takes every queued attack directly, so its column pools them too (#2682).
     : assault?.garrison && assault.garrison.unit === defUnit?.id ? assault.garrison.hp_after
     : Math.max(0, f.defender_hp - hpDealt);
+  // The selected unit must contribute, even when other attacks finish the defender.
+  const share = assault?.shares?.find(a => a.unit === unit.id);
+  const contributed = city && assault?.shares ? share && share.walls + share.city_hp + (share.defenders ?? 0) > 0
+    : dealt > 0 && (!combined || !!combinedRow);
+  const killed = !city ? defAfter === 0
+    : assault ? assault.garrison?.hp_after === 0
+    : f.garrison && !f.garrison.shielded && defAfter === 0;
+  const beneficiary = f.flower_wars_city != null && contributed && hpAfter > 0 && killed
+    ? view.cities.find(c => c.id === f.flower_wars_city) : null;
+  const flowerWars = beneficiary ? `Flower Wars: ${beneficiary.name} gains 1 population` : null;
   const combinedDefDelta = combinedInfo && combined && !intercept && f.defender_hp > combined.hp_after
     ? `−${f.defender_hp - combined.hp_after} combined`
     : undefined;
@@ -431,7 +441,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     risk: headline.kind === 'loss' ? null : risk,
     hpAfter, peak, aftermath, lockWarning, rebelWarning, conquestWarning: fallPoints && backlashText(view, fallPoints, !!assault && assault.attacks > 1),
     // The words say "sack".
-    sacked, sackGold, takenNow,
+    sacked, sackGold, takenNow, flowerWars,
     // A city you founded comes home with its full population when you retake it (#2105).
     home: !!city && homecoming(city, unit, ranged),
     /** Whom this attack frees the city for, by name; null for an ordinary capture. */

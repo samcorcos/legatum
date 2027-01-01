@@ -978,6 +978,24 @@ fn kill_participants(
     participants
 }
 
+/// The victim is a military unit. Damage and survival depend on the whole combat stage.
+pub(crate) fn flower_wars_eligible(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    owner: PlayerId,
+    kind: UnitKind,
+    victim_owner: PlayerId,
+    victim_kind: UnitKind,
+) -> bool {
+    faction == Faction::Aztecs
+        && !owner.is_barbarian()
+        && owner != victim_owner
+        && !victim_owner.is_barbarian()
+        && victim_kind != UnitKind::Scout
+        && !rules.rule_off(FactionRule::AztecsFlowerWars)
+        && data::unit_class(kind) == Some(UnitClass::Melee)
+}
+
 /// One population per slain military unit per participating Aztec empire, never per attacker.
 /// Economic faction rules belong to the owner.
 #[allow(clippy::too_many_arguments)]
@@ -991,9 +1009,6 @@ fn flower_wars(
     stage_start: usize,
     chained: Option<usize>,
 ) {
-    if victim_owner.is_barbarian() || victim_kind == UnitKind::Scout {
-        return;
-    }
     let owners: BTreeSet<_> = kill_participants(
         events,
         victim_id,
@@ -1006,14 +1021,14 @@ fn flower_wars(
     .filter_map(|(_, id)| state.units.get(&id?))
     .filter(|u| {
         u.hp > 0
-            && !u.owner.is_barbarian()
-            && u.owner != victim_owner
-            && state.player(u.owner).faction == Faction::Aztecs
-            && !state
-                .setup
-                .rule_experiments
-                .rule_off(FactionRule::AztecsFlowerWars)
-            && data::unit_class(u.kind) == Some(crate::types::UnitClass::Melee)
+            && flower_wars_eligible(
+                state.setup.rule_experiments,
+                state.player(u.owner).faction,
+                u.owner,
+                u.kind,
+                victim_owner,
+                victim_kind,
+            )
     })
     .map(|u| u.owner)
     .collect();
@@ -1798,6 +1813,64 @@ mod tests {
     use crate::orders::Order;
 
     #[test]
+    fn flower_wars_forecast_matches_the_played_turn() {
+        use crate::forecast::{AttackMode, forecast_attack, forecast_attack_mode_quiet};
+        let mut s = game(&[0, 1]);
+        let me = PlayerId(0);
+        let target = hex(5, 4);
+        let a = unit(&mut s, 0, UnitKind::Spearman, hex(4, 4));
+        let v = unit(&mut s, 1, UnitKind::Spearman, target);
+        s.units.get_mut(&v).unwrap().hp = 19;
+        city(&mut s, 1, hex(10, 8), 1);
+        let occupied = city(&mut s, 0, hex(6, 4), 1);
+        s.cities.get_mut(&occupied).unwrap().occupied_from = Some(PlayerId(1));
+        s.player_mut(me).faction = Faction::Aztecs;
+        let predict = |s: &mut GameState| {
+            visibility::update_explored(s);
+            let view = crate::view::player_view(s, me);
+            forecast_attack(&view, a, target).unwrap().flower_wars_city
+        };
+        assert_eq!(predict(&mut s), None);
+        let first = city(&mut s, 0, hex(2, 4), 1);
+        city(&mut s, 0, hex(8, 4), 1);
+        s.player_mut(me).faction = Faction::Sparta;
+        assert_eq!(predict(&mut s), None);
+        s.player_mut(me).faction = Faction::Aztecs;
+        s.setup.rule_experiments.faction_rules_off =
+            [FactionRule::AztecsFlowerWars].into_iter().collect();
+        assert_eq!(predict(&mut s), None);
+        s.setup.rule_experiments = Default::default();
+        let hash = s.hash();
+        let predicted = predict(&mut s);
+        assert_eq!(predicted, Some(first));
+        let view = crate::view::player_view(&s, me);
+        assert_eq!(
+            forecast_attack_mode_quiet(&view, a, target, AttackMode::Melee)
+                .unwrap()
+                .flower_wars_city,
+            None
+        );
+        assert_eq!(hash, s.hash());
+        let (_, events) = crate::rules::resolve_turn(
+            &s,
+            &orders(
+                0,
+                vec![Order::MoveUnit {
+                    unit: a,
+                    to: target,
+                }],
+            ),
+        );
+        assert_eq!(
+            events.iter().find_map(|e| match e {
+                Event::FlowerWars { city, .. } => Some(*city),
+                _ => None,
+            }),
+            predicted
+        );
+    }
+
+    #[test]
     fn flower_wars_grows_nearest_city_once_and_claims_a_tile() {
         let mut s = game(&[0, 1]);
         s.player_mut(PlayerId(0)).faction = Faction::Aztecs;
@@ -1841,6 +1914,16 @@ mod tests {
             let v = unit(&mut s, 1, victim_kind, hex(4, 3));
             if barbarian {
                 s.units.get_mut(&v).unwrap().owner = PlayerId::BARBARIAN;
+            }
+            if taken == 0 {
+                visibility::update_explored(&mut s);
+                let view = crate::view::player_view(&s, PlayerId(0));
+                assert_eq!(
+                    crate::forecast::forecast_attack(&view, a, hex(4, 3))
+                        .unwrap()
+                        .flower_wars_city,
+                    None
+                );
             }
             let hit = forced_hit(&s, a, v, 100, taken);
             let mut events = vec![];
