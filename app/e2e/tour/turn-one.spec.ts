@@ -492,7 +492,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(tip.locator('.bd-title')).toHaveText('Iron');
     await expect(tip).toContainText('You have4');
     await expect(tip).toContainText('+1 a turn');
-    await expect(tip).toContainText('Iron near');
+    // One row for each deposit, named for the city it is near: what it pays, what is left and for how long (#4768).
+    const deposit = tip.getByTestId('deposits-Iron').locator('.deposit-row');
+    await expect(deposit).toHaveCount(1);
+    await expect(deposit.getByRole('button', { name: 'Near Astra, show on map' })).toBeVisible();
+    await expect(deposit).toContainText('60 turns');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '98a-stockpile-chip');
     await page.keyboard.press('Escape');
