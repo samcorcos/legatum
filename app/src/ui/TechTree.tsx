@@ -16,9 +16,12 @@ import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
 import { YIELD_LABEL } from './yieldKeys';
 import { BreakdownTable } from './bits';
+import { TECHNOLOGY_HISTORY } from '../technologyHistory';
 import { IndiaForecastNote, UnlockDetail } from './TechDetail';
+import { HistoryLink } from './WonderHistory';
 import { techTreeLayout, treeMetrics, TREE_CARD_WIDTH as W, TREE_COLUMN_STEP } from './techTreeLayout';
 import type { TechCardUnlock } from './techCardUnlocks';
+import { techDiscountText } from './techDiscount';
 
 /** What reaching a goal takes: the missing prerequisites and older foundations, then the goal. */
 export function goalForecast(view: PlayerView, goal: TechId): { before: number; turns: number | null; arrival: number | null } {
@@ -217,6 +220,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
   const eyebrow = !option ? '' : known ? 'Researched' : index === 0 ? 'Researching now\u00a0·\u00a01' : index > 0 ? `Research order\u00a0·\u00a0${index + 1}` : option.researchable ? 'Available to research' : `${eraName(option.era)} era`;
   // A date after the last turn says only that: no length beside it (issue 2133).
   const costArrival = slot?.arrivalTurn ?? pathArrival;
+  const discount = option && !known ? techDiscountText(view, option) : null;
   const costLine = !option || !choice ? '' : costArrival && costArrival > lastTurn ? `${thousands(option.cost.total)} Science · ${arrivalText(costArrival, lastTurn, { tight: true })}`
     : `${thousands(option.cost.total)} Science · ${duration(slot ? slot.turns : !option.researchable && index < 0 ? option.turns : solo(choice))}${!option.researchable && index < 0 ? ' once started' : ''}${slot?.arrivalTurn ? ` · ${arrivalText(slot.arrivalTurn, lastTurn, { tight: true })}` : pathArrival ? ` · ${arrivalText(pathArrival, lastTurn, { tight: true })} if started now` : ''}`;
   const renderCard = (t: TechId) => {
@@ -304,9 +308,11 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
       {choice && option && !detailsHidden && <aside className="tree-inspector" aria-label="Selected technology" data-tech={choice}>
         <div className="tree-detail-head"><span>{eyebrow}</span><h3>{tName(choice)}</h3>
           {!known && <p>{costLine}</p>}
+          {discount && <p className="tree-discount" data-testid="tree-discount">{discount}</p>}
         </div>
         <div className="tree-detail-scroll">
           <h4>{watching ? 'What it gives' : 'What you gain'}</h4><BenefitLedger entries={entries} faction={faction} />
+          <HistoryLink article={TECHNOLOGY_HISTORY[choice]} />
           {!!directMissing.length && <section className="tree-requirements"><h4>Needs these technologies</h4><p>{directMissing.map(t => tName(t)).join(', ')}</p></section>}
           {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older {foundationsMissing.length === 1 ? 'technology' : 'technologies'}</summary><p>{foundationsMissing.map(t => tName(t)).join(', ')}</p></details>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}

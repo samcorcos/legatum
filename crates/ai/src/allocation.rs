@@ -312,6 +312,7 @@ pub(crate) mod tests {
             | Order::GiveGold { .. }
             | Order::BuyCity { .. }
             | Order::SetProvinceFocus { .. }
+            | Order::JoinProvince { .. }
             | Order::RunByHand { .. }
             | Order::DeclineForge { .. }
             | Order::SetCampaign { .. }

@@ -183,9 +183,9 @@ export function nameIfMet(view: PlayerView, team: TeamId): string {
   return unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireTitle(view, team);
 }
 
-/** What a screen calls an empire it may not have met: "the Swiss", or "an unknown empire". */
-export function headNameIfMet(view: PlayerView, team: TeamId): string {
-  return unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireHeadName(view, team);
+/** What a screen calls an empire it may not have met: "the Swiss", or "an unknown empire". The engine sends null for one it won't name. */
+export function headNameIfMet(view: PlayerView, team: TeamId | null): string {
+  return team === null || unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireHeadName(view, team);
 }
 
 /** `headNameIfMet` for a list: the empires not met go last and are counted once, "the Swiss, 2 unknown empires". `you` is what

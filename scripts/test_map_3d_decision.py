@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for tools/ci/map_3d_decision.py, its place in ci.yml, and the list of harmless paths it trusts."""
+"""Tests for tools/ci/map_3d_decision.py, its place in ci.yml, and the lists of paths it trusts."""
 import fnmatch
 import os
 import pathlib
@@ -200,6 +200,97 @@ class HarmlessListTest(unittest.TestCase):
             self.assertFalse(decision.harmless(name), name)
 
 
+def read(name):
+    return (ROOT / name).read_text("utf-8", "replace")
+
+
+class UnlikelyListTest(unittest.TestCase):
+    """Code that reaches the website may be listed only if the 3D map does not read it."""
+
+    def test_nothing_the_3d_map_is_built_from_is_listed(self):
+        out = subprocess.check_output([sys.executable, "scripts/wasm-cache-key.py", "--crate", "legatum-map-web", "--profile-args=x",
+                                       "--script", CRATES["legatum-map-web"], "--list-files"], cwd=ROOT, text=True)
+        built = [f for f in out.splitlines() if not f.startswith("crates/core/")]
+        self.assertIn("crates/render/src/board.rs", built)
+        self.assertEqual([f for f in built if decision.unlikely(f)], [])
+
+    def test_what_the_3d_map_reads_from_the_rules_is_not_listed(self):
+        modules = set()
+        for name in tracked():
+            if re.match(r"crates/(render|map-web)/src/.+\.rs$", name):
+                for one, many in re.findall(r"\blegatum_core::(?:(\w+)|\{([^;]*)\})", read(name)):
+                    modules |= {one} if one else set(re.findall(r"(?:^|,)\s*(\w+)", re.sub(r"\{[^{}]*\}", "", many)))
+        self.assertLessEqual({"types", "hex", "data", "wonders", "landmarks"}, modules)
+        for module in modules:
+            self.assertFalse(decision.unlikely(f"crates/core/src/{module}.rs"), module)
+
+    def test_the_rules_are_not_listed(self):
+        """The browser gets views, events and forecasts from all over the rules, so only their unit tests are listed."""
+        files = [f for f in tracked() if re.match(r"crates/(core|client|wasm|render|map-web)/(src/|build\.rs)", f)]
+        self.assertEqual([f for f in files if decision.unlikely(f) and not re.search(r"/(\w+_)?tests(/.+)?\.rs$", f)], [])
+        for name in ("rules/movement.rs", "rules/cities.rs", "rules/new_rule.rs", "rules/air/new_rule.rs", "forecast.rs", "forecast/assault.rs",
+                     "forecast/assault/new.rs", "view/guest.rs", "events.rs", "new_rule.rs"):
+            self.assertFalse(decision.unlikely(f"crates/core/src/{name}"), name)
+
+    def test_computer_players_are_listed_except_where_every_choice_passes(self):
+        for name in ("diplomacy", "deals", "settlement", "byzantium", "runaway", "search/joint_tactics"):
+            self.assertTrue(decision.unlikely(f"crates/ai/src/{name}.rs"), name)
+        for name in ("lib", "scripted"):
+            self.assertFalse(decision.unlikely(f"crates/ai/src/{name}.rs"), name)
+
+    def test_only_these_places_are_listed(self):
+        listed = {"/".join(f.split("/")[:3]) for f in tracked() if decision.unlikely(f) and not re.search(r"tests(/.+)?\.rs$", f)}
+        self.assertEqual({f for f in listed if not f.startswith((".github/workflows/", "scenarios/"))},
+                         {"crates/ai/src", "crates/core/rules-changes", "crates/sim/tests"})
+        for name in ("app/src/store.ts", "app/src/ui/TurnReport.tsx", "app/src/map/render.ts", "app/e2e-hosted/mapSurface.spec.ts",
+                     "assets/tabletop/x", "crates/client/src/plan.rs", "crates/wasm/src/lib.rs", "crates/ai/Cargo.toml", "crates/ai/build.rs",
+                     "crates/core/build.rs", "crates/core/rules-changes/BASE", "crates/core/src/new_rule.rs", "crates/ai/src/x.sh",
+                     ".github/workflows/ci.yml", ".github/actions/x/action.yml"):
+            self.assertFalse(decision.unlikely(name), name)
+
+    def test_the_listed_unit_tests_are_built_only_for_tests(self):
+        files = [f for f in tracked() if re.fullmatch(r"crates/(core|client)/src/.+\.rs", f)]
+        tests = [f for f in files if re.search(r"/(\w+_)?tests\.rs$", f)]
+        self.assertGreater(len(tests), 20)
+        # Every `mod x;` with the lines of attributes above it, under the file it names.
+        built = {}
+        for name in files:
+            for attributes, module in re.findall(r"((?:^[ \t]*#\[.*\]\n)*)^[ \t]*(?:pub(?:\([^)]*\))? )?mod (\w+);", read(name), re.M):
+                path = re.search(r'#\[path = "([^"]+)"\]', attributes)
+                parent, stem = posixpath.split(name[:-3])
+                folder = parent if stem in ("lib", "mod") else f"{parent}/{stem}"
+                target = posixpath.normpath(f"{parent}/{path[1]}" if path else f"{folder}/{module}.rs")
+                built.setdefault(target, []).append("#[cfg(test)]" in attributes)
+        for name in tests:
+            self.assertTrue(decision.unlikely(name), name)
+            self.assertTrue(built.get(name) and all(built[name]), f"{name} is not only for tests")
+
+
+class NotRustListTest(unittest.TestCase):
+    """No Rust crate may name a file that skips the Rust tests."""
+
+    def test_no_crate_names_a_listed_file(self):
+        files = tracked()
+        listed = {f for f in files if decision.listed(f, decision.NOT_RUST) and f.startswith("app/")}
+        self.assertGreater(len(listed), 500)
+        folders = {str(parent) for f in listed for parent in pathlib.PurePosixPath(f).parents} - {"."}
+        bad = set()
+        for name in files:
+            if not re.match(r"crates/.+\.rs$", name):
+                continue
+            for text in re.findall(r'"([^"\n]*\bapp/[^"\n]*)"', read(name)):
+                path = posixpath.normpath(re.sub(r"^.*?(?=\bapp/)", "", text))
+                if path in listed or path in folders and any(decision.listed(f"{path}/x{end}", decision.NOT_RUST) for end in (".ts", ".tsx", ".css")):
+                    bad.add((name, path))
+        self.assertEqual(bad, set(), "A Rust test reads these: take them off NOT_RUST")
+
+    def test_what_rust_tests_read_is_not_listed(self):
+        for name in ("app/src/rules.generated.json", "app/src/map/mapSurface.ts", "app/e2e/saves/x.legatum.gz", "app/src/test/fixtures/x.json", "app/public/x.webp",
+                     "app/package.json", "crates/core/src/lib.rs", "crates/ai/README.md", "crates/core/rules-changes/x.md", "Cargo.lock",
+                     "assets/tabletop/x", ".github/workflows/ci.yml", "tools/ci/rust_test_groups.py", "scenarios/x.json", "new/file"):
+            self.assertFalse(decision.listed(name, decision.NOT_RUST), name)
+
+
 class DecideTest(unittest.TestCase):
     """Real merges in a small repository."""
 
@@ -225,13 +316,34 @@ class DecideTest(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-q", "--allow-empty", "-m", "x")
 
-    def merged(self, change, event="pull_request"):
+    def merged(self, change, event="pull_request", lists=(decision.HARMLESS, decision.UNLIKELY)):
         self.git("checkout", "-q", "-b", "change")
         change()
         self.commit()
         self.git("checkout", "-q", "master")
         self.git("merge", "-q", "--no-ff", "-m", "merge", "change")
-        return decision.decide(event)[0]
+        return decision.decide(event, lists)[0]
+
+    def test_each_job_has_its_own_lists(self):
+        def app():
+            self.write("app/src/a.ts", "x")
+
+        def ai():
+            self.write("crates/ai/src/a.rs", "x")
+        rust = (decision.NOT_RUST,)
+        for change, lists, answer in ((app, rust, "skip"), (ai, rust, "run"), (ai, None, "skip"), (app, None, "run"),
+                                      (lambda: (app(), ai()), rust, "run"), (lambda: (app(), ai()), None, "run")):
+            with self.subTest(change=change, lists=lists):
+                self.assertEqual(self.merged(change, **({"lists": lists} if lists else {})), answer)
+                self.git("reset", "-q", "--hard", "HEAD^1")
+                self.git("branch", "-q", "-D", "change")
+
+    def test_master_and_the_merge_queue_run_both_jobs_whatever_changed(self):
+        self.merged(lambda: (self.write("docs/a.md", "x"), self.write("crates/ai/src/a.rs", "x")))
+        for event in ("push", "merge_group", "schedule", "workflow_dispatch"):
+            for output, _, lists in decision.JOBS:
+                with self.subTest(event=event, output=output):
+                    self.assertEqual(decision.decide(event, lists)[0], "run")
 
     def test_only_listed_files_skips(self):
         self.assertEqual(self.merged(lambda: (self.write("docs/a.md", "x"), self.write("app/src/new.test.ts", "x"))), "skip")
@@ -293,8 +405,8 @@ class DecideTest(unittest.TestCase):
         with mock.patch.dict(os.environ, GITHUB_EVENT_NAME="pull_request", GITHUB_OUTPUT="out", GITHUB_STEP_SUMMARY="summary"), \
                 mock.patch("builtins.print"):
             decision.main()
-        self.assertEqual(pathlib.Path("out").read_text(), "decision=skip\n")
-        self.assertIn("**skipped**, because nothing", pathlib.Path("summary").read_text())
+        self.assertEqual(pathlib.Path("out").read_text(), "decision=skip\nrust-tests=skip\n")
+        self.assertEqual(pathlib.Path("summary").read_text().count("**skipped**, because no changed file"), 2)
 
 
 class WorkflowTest(unittest.TestCase):
@@ -305,23 +417,45 @@ class WorkflowTest(unittest.TestCase):
         job = self.ci.split("\n  map-3d:\n")[1]
         self.assertIn("if: needs.changes.outputs.code == 'true' && needs.changes.outputs.map-3d-tests != 'skip'\n", job)
 
-    def test_ci_ok_accepts_a_skipped_map_3d_only_with_a_reason(self):
+    def test_rust_test_is_skipped_only_on_that_word(self):
+        job = self.ci.split("\n  rust-test:\n")[1]
+        self.assertIn("if: needs.changes.outputs.code == 'true' && needs.changes.outputs.rust-tests != 'skip'\n", job.split("\n  render-3d:\n")[0])
+
+    def test_the_decisions_reach_the_jobs(self):
+        changes = self.ci.split("\n  changes:\n")[1].split("\n  gates:\n")[0]
+        self.assertIn("map-3d-tests: ${{ steps.slow-tests.outputs.decision }}\n", changes)
+        self.assertIn("rust-tests: ${{ steps.slow-tests.outputs.rust-tests }}\n", changes)
+        self.assertRegex(changes, r"id: slow-tests\n +if: steps\.diff\.outputs\.code == 'true'\n +run: python3 tools/ci/map_3d_decision\.py\n")
+        self.assertEqual([output for output, _, _ in decision.JOBS], ["decision", "rust-tests"])
+
+    def test_every_push_to_master_starts_ci_and_only_a_pull_request_is_cancelled(self):
+        self.assertIn("\non:\n  push:\n    branches: [master]\n  pull_request:\n", self.ci)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", self.ci)
+
+    def test_ci_ok_accepts_a_skipped_slow_job_only_with_a_reason(self):
         job = self.ci.split("\n  ci-ok:\n")[1]
         script = "\n".join(line[10:] for line in job.split("        run: |\n")[1].split("\n"))
-        for passes, result, code, answer, others in (
-            (True, "success", "true", "run", "success"), (True, "skipped", "true", "skip", "success"),
-            (True, "skipped", "false", "", "skipped"), (False, "skipped", "true", "run", "success"),
-            (False, "skipped", "true", "", "success"), (False, "skipped", "", "", "success"),
-            (False, "skipped", "", "skip", "success"), (False, "failure", "true", "run", "success"),
-            (False, "cancelled", "true", "run", "success"), (False, "skipped", "true", "skip", "failure"),
-            (False, "skipped", "true", "skip", "cancelled"), (False, "", "", "", "success"),
-        ):
-            text = script.replace("${{ toJSON(needs) }}", "{}").replace("${{ toJSON(needs.*.result) }}", f'["{others}", "{result}"]')
-            self.assertNotIn("${{", text)
-            with self.subTest(result=result, code=code, answer=answer, others=others):
-                done = subprocess.run(["bash", "-e", "-c", text], capture_output=True,
-                                      env={**os.environ, "MAP_3D": result, "CODE": code, "DECISION": answer})
-                self.assertEqual(done.returncode == 0, passes, done)
+        self.assertIn("          CODE: ${{ needs.changes.outputs.code }}\n", job)
+        for variable, word, name, output in (("MAP_3D", "DECISION", "map-3d", "map-3d-tests"), ("RUST", "RUST_DECISION", "rust-test", "rust-tests")):
+            self.assertIn(f"          {variable}: ${{{{ needs.{name}.result }}}}\n", job)
+            self.assertIn(f"          {word}: ${{{{ needs.changes.outputs.{output} }}}}\n", job)
+            self.assertRegex(job, rf"needs: \[[^\]]*\b{name}\b")
+            for passes, result, code, answer, others in (
+                (True, "success", "true", "run", "success"), (True, "skipped", "true", "skip", "success"),
+                (True, "skipped", "false", "", "skipped"), (False, "skipped", "true", "run", "success"),
+                (False, "skipped", "true", "", "success"), (False, "skipped", "", "", "success"),
+                (False, "skipped", "", "skip", "success"), (False, "failure", "true", "run", "success"),
+                (False, "cancelled", "true", "run", "success"), (False, "skipped", "true", "skip", "failure"),
+                (False, "skipped", "true", "skip", "cancelled"), (False, "", "", "", "success"),
+            ):
+                text = script.replace("${{ toJSON(needs) }}", "{}").replace("${{ toJSON(needs.*.result) }}", f'["{others}", "{result}"]')
+                self.assertNotIn("${{", text)
+                # The other slow job ran and passed, so only this one can fail the check.
+                values = {"MAP_3D": "success", "RUST": "success", "DECISION": "run", "RUST_DECISION": "run", "CODE": code,
+                          variable: result, word: answer}
+                with self.subTest(job=variable, result=result, code=code, answer=answer, others=others):
+                    done = subprocess.run(["bash", "-e", "-c", text], capture_output=True, env={**os.environ, **values})
+                    self.assertEqual(done.returncode == 0, passes, done)
 
 
 if __name__ == "__main__":

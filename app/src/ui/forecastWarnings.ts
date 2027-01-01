@@ -16,7 +16,7 @@ import { returnsHome } from '../foreignCity';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { isOccupied } from '../limitedWars';
-import { runsItself } from '../provinces';
+import { movesThisTurn, runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 import { shortKind } from '../stockpile';
@@ -508,7 +508,7 @@ export function cityProductionWarning(city: CityView, orders: Order[] = [], fact
   const focus = view ? cityAutomationFocus(city.id, view, orders) : detail.build_automation;
   const stall = productionStallText(detail.production_stall, producing, faction);
   if (stall) return stall;
-  return focus || (view && runsItself(view, city)) ? null : idleProductionWarning(detail);
+  return focus || (view && runsItself(view, city)) || movesThisTurn(orders, 'JoinProvince', city.id) ? null : idleProductionWarning(detail);
 }
 
 /** Bring the city wasting the most production to the front of the Choose production CTA. */
@@ -518,7 +518,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isOccupied(c) && !runsItself(view, c) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isOccupied(c) && !runsItself(view, c) && !movesThisTurn(orders, 'JoinProvince', c.id) && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);
 }

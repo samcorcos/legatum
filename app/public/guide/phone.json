@@ -684,11 +684,15 @@
     },
     {
      "k": "p",
-     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge."
+     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
     },
     {
      "k": "p",
      "t": "You can start a mission in a province city. The governor then builds what the mission needs first, at normal speed. If you lose a city you run, you may choose a neighbouring province city to run in its place."
+    },
+    {
+     "k": "p",
+     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five."
     },
     {
      "k": "h",
@@ -736,7 +740,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each other empire that already knows it takes 10% off its cost, up to 50%, and the cost breakdown lists the discount. Once you know Education, a technology another empire knows costs a further 5% less. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 10% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
     },
     {
      "k": "dt",
@@ -760,7 +764,7 @@
     },
     {
      "k": "dd",
-     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies another empire knows. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
+     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies that trade roads make cheaper. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
     },
     {
      "k": "dt",
@@ -780,7 +784,7 @@
     },
     {
      "k": "p",
-     "t": "Stored Science carries over when you switch research. Each other empire that knows a technology makes it 10% cheaper for you, up to an ordinary diffusion cap of 50% (or 55% combined once you know Education). This is tech diffusion. Ruins give the first explorer a one-time reward: Gold, Science, population or a free Scout. Every ruin also gives Athens 20 Science."
+     "t": "Stored Science carries over when you switch research. Ruins give the first explorer a one-time reward: Gold, Science, population or a free Scout. Every ruin also gives Athens 20 Science."
     },
     {
      "k": "p",
@@ -1066,7 +1070,7 @@
     },
     {
      "k": "p",
-     "t": "Select or point at a military unit to see its era as a Roman numeral (I for Ancient up to IX for Future). On the 2D map, every military unit always shows it. Each era’s unit has its own figure, so a newer unit of the same class is easy to tell apart at a glance."
+     "t": "Select or point at a military unit to see its era as a Roman numeral (I for Ancient up to IX for Future). On the 2D map, every military unit always shows it. Each era’s unit has its own figure or icon, so a newer unit of the same class is easy to tell apart at a glance."
     },
     {
      "k": "p",
@@ -1146,7 +1150,7 @@
     },
     {
      "k": "p",
-     "t": "Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
+     "t": "Technologies spread along open trade roads too: one costs you less if an empire you have met at the other end knows it. Food and trade can cross neutral territory without Open Borders. An empire at War with either trading partner cuts every route through its territory, even on empty roads. A hostile unit on a road can also block it. A second route keeps supplies moving."
     },
     {
      "k": "p",
@@ -1571,198 +1575,6 @@
      "t": "You build a world wonder for the mission that asks for it, in that mission’s city. It is built with Production (surplus Food for Egypt), on an owned land tile within three tiles of the city. The tile gives up its yield and improvement. A world wonder scores no VP by itself: the mission does."
     },
     {
-     "k": "h4",
-     "t": "World wonders in history"
-    },
-    {
-     "k": "h",
-     "t": "Marib Dam"
-    },
-    {
-     "k": "p",
-     "t": "Marib, Yemen · First millennium BCE onward"
-    },
-    {
-     "k": "p",
-     "t": "In the dry valleys of southern Arabia, the people of Saba built a dam and canals that brought water to extensive fields around Marib. Irrigation helped sustain settlements in an otherwise harsh landscape, alongside the kingdom’s wealth from the incense trade. This was more than a wall across a valley: it was a system for distributing water across farmland. Its remains show the close relationship between engineering, agriculture and organised government."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "UNESCO: Landmarks of the Ancient Kingdom of Saba (https://whc.unesco.org/en/list/1700/)"
-    },
-    {
-     "k": "h",
-     "t": "Library of Alexandria"
-    },
-    {
-     "k": "p",
-     "t": "Alexandria, Egypt · Third century BCE onward"
-    },
-    {
-     "k": "p",
-     "t": "The Ptolemaic kings gathered books and scholars in Alexandria, linking a royal library with the Mouseion, a community devoted to learning. Scholars compared manuscripts and worked to establish reliable editions of Greek writings. Gathering texts in one place made sustained study and exchange possible. Much about the library remains uncertain, including its size, access and changing collections. Its history cannot be reduced confidently to a single fire that destroyed all ancient knowledge."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "University College London (https://www.ucl.ac.uk/museums-static/digitalegypt/writing/library/alexandria.html)"
-    },
-    {
-     "k": "h",
-     "t": "Grand Canal"
-    },
-    {
-     "k": "p",
-     "t": "China · Unified under the Sui in the seventh century"
-    },
-    {
-     "k": "p",
-     "t": "The Grand Canal joined waterways built over many centuries into a vast inland transport network. Grain, raw materials and armies could move between distant regions, helping supply cities and imperial administrations. Successive dynasties expanded and maintained it, while officials controlled traffic and collected taxes. Its historical power lay in connecting farms, markets and political centres. The canal made the movement of bulky supplies a foundation of government across a large territory."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "UNESCO: The Grand Canal (https://whc.unesco.org/en/list/1443/)"
-    },
-    {
-     "k": "h",
-     "t": "Venetian Arsenal"
-    },
-    {
-     "k": "p",
-     "t": "Venice · Medieval origins; Renaissance expansion"
-    },
-    {
-     "k": "p",
-     "t": "Venice’s Arsenal concentrated shipbuilding, repair and the making of naval equipment around protected basins. Carpenters, rope makers and other specialists worked in connected workshops, helping the republic maintain fleets for trade and war. Its growing facilities linked organised production to Venetian power in the Mediterranean. The Arsenal developed over centuries rather than springing from one invention. Its importance was the coordination of skilled labour, materials and waterfront space on an unusually large scale."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "City of Venice: Arsenal history (https://www.comune.venezia.it/it/content/storia-dellarsenale-venezia)"
-    },
-    {
-     "k": "h",
-     "t": "Suez Canal"
-    },
-    {
-     "k": "p",
-     "t": "Egypt · Opened in 1869"
-    },
-    {
-     "k": "p",
-     "t": "The Suez Canal connected the Mediterranean and Red Sea, giving ships a route between them without sailing around Africa. Digging began in 1859, and the waterway opened ten years later. Construction relied initially on forced Egyptian labour before greater mechanisation. Its strategic position made control of the canal a source of international conflict as well as trade. Egypt’s nationalisation in 1956 became a defining struggle over sovereignty and foreign power."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "Suez Canal Authority: canal history (https://www.suezcanal.gov.eg/English/About/SuezCanal/Pages/CanalHistory.aspx)"
-    },
-    {
-     "k": "li",
-     "t": "Oxford University Press: labour and mechanisation (https://academic.oup.com/edited-volume/55995/chapter-abstract/440961490)"
-    },
-    {
-     "k": "h",
-     "t": "Highland Park Ford Plant"
-    },
-    {
-     "k": "p",
-     "t": "Michigan, United States · Moving assembly introduced in 1913"
-    },
-    {
-     "k": "p",
-     "t": "At Highland Park, Ford’s workers assembled cars as parts moved from one task to the next. Drawing on earlier industrial methods, the moving line sharply reduced assembly time and helped lower the price of the Model T. It changed the scale on which cars could be made and bought. The gains came with repetitive, exhausting work that many employees left. This achievement transformed both manufacturing and the daily experience of factory labour."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "Library of Congress: Ford’s moving assembly line (https://guides.loc.gov/this-month-in-business-history/October/Ford)"
-    },
-    {
-     "k": "li",
-     "t": "The Henry Ford: assembly line and workforce (https://www.thehenryford.org/collections/explore/sets/detail/lesson-the-moving-assembly-line-and-work-force)"
-    },
-    {
-     "k": "h",
-     "t": "Bletchley Park"
-    },
-    {
-     "k": "p",
-     "t": "Buckinghamshire, Britain · Second World War"
-    },
-    {
-     "k": "p",
-     "t": "At Bletchley Park, codebreakers and a much larger supporting workforce turned intercepted messages into intelligence for the Allied war effort. Women formed most of the staff, operating machinery, handling communications, translating and analysing information. Machines such as Colossus helped process the enormous volume of work. The achievement depended on organised teams and information moving between them, not one solitary genius. Secrecy concealed much of their contribution during the war and afterwards."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "Bletchley Park: the women of Bletchley Park (https://artsandculture.google.com/story/the-women-of-bletchley-park-bletchley-park/qgVxQIAxvdB-JA?hl=en)"
-    },
-    {
-     "k": "h",
-     "t": "Kennedy Space Center"
-    },
-    {
-     "k": "p",
-     "t": "Florida, United States · Established in 1962"
-    },
-    {
-     "k": "p",
-     "t": "Kennedy Space Center brought together the buildings, test facilities and launch pads needed to send Apollo missions towards the Moon. On Merritt Island, enormous assembly spaces and coordinated ground operations turned spacecraft and rockets into vehicles ready for flight. The centre was one part of a much wider programme of research, manufacturing and mission control. Its contribution was the demanding final preparation and launch of machines that carried people beyond Earth."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "NASA: Kennedy Space Center history (https://www.nasa.gov/kennedy/kennedy-space-center-history/)"
-    },
-    {
-     "k": "h",
-     "t": "Fab 18"
-    },
-    {
-     "k": "p",
-     "t": "Tainan, Taiwan · 3nm volume production milestone in 2022"
-    },
-    {
-     "k": "p",
-     "t": "At Fab 18, TSMC brought its 3nm chipmaking process into volume production in 2022. The advance made denser logic and lower power use possible compared with the company’s preceding 5nm process. A semiconductor fabrication plant turns intricate designs into chips that can be manufactured repeatedly at scale. Its importance lies in that productive capability, built through specialised equipment and engineering. The long-term historical significance of this recent achievement is still unfolding."
-    },
-    {
-     "k": "h4",
-     "t": "Historical sources"
-    },
-    {
-     "k": "li",
-     "t": "TSMC: Fab 18 production announcement (https://pr.tsmc.com/english/news/2986)"
-    },
-    {
      "k": "h",
      "t": "Great deeds"
     },
@@ -1918,7 +1730,7 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. It halves corruption in its city."
+     "t": "**Strength:** Revenue Office replaces the Market and keeps +3 Gold. It halves the corruption rate in its city. The city panel shows what corruption takes, and the build list shows what the Office would win back."
     },
     {
      "k": "p",
@@ -1930,7 +1742,7 @@
     },
     {
      "k": "p",
-     "t": "Revenue Office compared with the Market: corruption in its city is halved."
+     "t": "Revenue Office compared with the Market: it halves the corruption rate in its city."
     },
     {
      "k": "p",
@@ -2426,7 +2238,7 @@
     },
     {
      "k": "p",
-     "t": "Warak'aq replaces the Archer: +20% ranged strength from Hills. Tambos replaces Roadworks: 70 Production, +1 Food. Needs Engineering. Roads link cities within 10 tiles (14 with Railways) for trade and shared Food. Friendly units resting here heal 10 more health."
+     "t": "Warak'aq replaces the Archer: +20% ranged strength from Hills. Tambos replaces Roadworks: 70 Production, +1 Food. Needs Engineering. Roads link cities within 10 tiles (14 with Railways) for trade, cheaper technologies and shared Food. Friendly units resting here heal 10 more health."
     },
     {
      "k": "p",
@@ -2439,6 +2251,384 @@
     {
      "k": "p",
      "t": "Missions: **Four parts, one road**. An army eats every day it stands. How much land can you hold with storehouses and no coin?"
+    }
+   ]
+  },
+  {
+   "id": "history",
+   "label": "History",
+   "blocks": [
+    {
+     "k": "p",
+     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first."
+    },
+    {
+     "k": "h",
+     "t": "History of Iron"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Iron Working reveals Iron on the map. Each Iron deposit inside your borders gives 1 Iron a turn once it has a Mine. It is used by your Forges (50 Iron each)."
+    },
+    {
+     "k": "h",
+     "t": "History of Niter"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Gunpowder reveals Niter on the map. Each Niter deposit inside your borders gives 1 Niter a turn once it has Saltpetre Works. It is used by your Munitions Works and Fertilizer Works."
+    },
+    {
+     "k": "h",
+     "t": "History of Coal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Machinery reveals Coal on the map. Each Coal deposit inside your borders gives 1 Coal a turn once it has a Mine. It is used by your Factories (50 Coal each)."
+    },
+    {
+     "k": "h",
+     "t": "History of Oil"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Combustion reveals Oil on the map. Each Oil deposit inside your borders gives 1 Oil a turn once it has an Oil Well. It is used by your tanks and aircraft."
+    },
+    {
+     "k": "h",
+     "t": "History of Silicon"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Semiconductors reveals Silicon on the map. Each Silicon deposit inside your borders gives 1 Silicon a turn once it has a Quartz Mine. It is used by your Chip Fabs."
+    },
+    {
+     "k": "h",
+     "t": "History of Steel"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Forge costs 50 Iron to build, then makes 1 Steel each turn. A Factory keeps making Steel until you start building a Haber–Bosch Plant. Units that use Steel cost 10 to 20 Steel."
+    },
+    {
+     "k": "h",
+     "t": "History of Munitions"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Munitions Works costs 50 Niter to build, then makes 2 Munitions each turn. Units that use Munitions cost 10 to 30 Munitions."
+    },
+    {
+     "k": "h",
+     "t": "History of Machines"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Factory costs 50 Steel and 50 Coal to build, then makes 1 Machines each turn. Units that use Machines cost 20 to 30 Machines."
+    },
+    {
+     "k": "h",
+     "t": "History of Microchips"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Nuclear Fission adds 1 more. Units that use Microchips cost 30 Microchips."
+    },
+    {
+     "k": "h",
+     "t": "History of Irrigation"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +1 Food in every city. Can build Farms on Grassland and Plains (+1 Food)."
+    },
+    {
+     "k": "h",
+     "t": "History of Bronze Working"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Workshop. Can build Mines on bare Hills (+1 Production)."
+    },
+    {
+     "k": "h",
+     "t": "History of Masonry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Walls and Marib Dam. Quarries upgrade: Deep Quarry (+1 Production)."
+    },
+    {
+     "k": "h",
+     "t": "History of Sailing"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Units can embark onto Coast."
+    },
+    {
+     "k": "h",
+     "t": "History of Currency"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Market."
+    },
+    {
+     "k": "h",
+     "t": "History of Writing"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Library."
+    },
+    {
+     "k": "h",
+     "t": "History of Mathematics"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Phalangite. Spearmen can upgrade to Phalangites. Units can equip Siege: full damage to Walls level I."
+    },
+    {
+     "k": "h",
+     "t": "History of Engineering"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Roadworks and Composite Archer. Archers can upgrade to Composite Archers."
+    },
+    {
+     "k": "h",
+     "t": "History of Iron Working"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Forge. Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal). Reveals Iron on the map."
+    },
+    {
+     "k": "h",
+     "t": "History of Horsemanship"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Cataphract. Horsemen can upgrade to Cataphracts. Pastures +1 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of Code of Laws"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Each city claims its best tile 2 tiles out."
+    },
+    {
+     "k": "h",
+     "t": "History of Philosophy"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Library of Alexandria. +1 Science in every city."
+    },
+    {
+     "k": "h",
+     "t": "History of Feudalism"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Mill and Pikeman. Phalangites can upgrade to Pikemen."
+    },
+    {
+     "k": "h",
+     "t": "History of Machinery"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Crossbowman. Composite Archers can upgrade to Crossbowmen. Siege: full damage to Walls up to level II. Can build Lumber Mills on Forest (+1 Production). Reveals Coal on the map."
+    },
+    {
+     "k": "h",
+     "t": "History of Guilds"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Grand Canal. +1 Production for each Workshop, Forge and Factory."
+    },
+    {
+     "k": "h",
+     "t": "History of Chivalry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Knight. Cataphracts can upgrade to Knights."
+    },
+    {
+     "k": "h",
+     "t": "History of Education"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks University. Technologies from trade roads cost 5% less."
+    },
+    {
+     "k": "h",
+     "t": "History of Crop Rotation"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Wheat Farms and Pastures upgrade: Irrigated Farm, Ranch (+1 Food). +1 Food for each Granary and Mill."
+    },
+    {
+     "k": "h",
+     "t": "History of Gunpowder"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Munitions Works. Reveals Niter on the map."
+    },
+    {
+     "k": "h",
+     "t": "History of Pike and Shot"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Musketman and Arquebusier. Pikemen can upgrade to Musketmen. Crossbowmen can upgrade to Arquebusiers."
+    },
+    {
+     "k": "h",
+     "t": "History of Metallurgy"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Venetian Arsenal and Cuirassier. Knights can upgrade to Cuirassiers. Siege: full damage to Walls up to level III."
+    },
+    {
+     "k": "h",
+     "t": "History of Banking"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Bank. Production Gold purchases cost 10% less. Upgrade Gold costs −50%."
+    },
+    {
+     "k": "h",
+     "t": "History of the Printing Press"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +1 Science for each Library, University and Research Lab. +1 Gold for each Market and Bank."
+    },
+    {
+     "k": "h",
+     "t": "History of the Scientific Method"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +10% Science in cities with a University."
+    },
+    {
+     "k": "h",
+     "t": "History of Rifling"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Rifleman. Musketmen can upgrade to Riflemen: Siege built in."
+    },
+    {
+     "k": "h",
+     "t": "History of Military Science"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Cavalry. Cuirassiers can upgrade to Cavalry. Land units cost 10% less Production."
+    },
+    {
+     "k": "h",
+     "t": "History of Ballistics"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Field Cannon. Arquebusiers can upgrade to Field Cannons. Ranged land units earn 1 more experience per shot at a unit."
+    },
+    {
+     "k": "h",
+     "t": "History of Industrialization"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Factory and Fertilizer Works."
+    },
+    {
+     "k": "h",
+     "t": "History of Steam Power"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Suez Canal. Mines on a resource +1 Production. Each improved Iron deposit gives 1 more Iron a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of Railways"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Units that start a turn on a road get +2 moves. Roadworks link cities within 12 tiles. Shared Food bonus rises to +20%."
+    },
+    {
+     "k": "h",
+     "t": "History of Replaceable Parts"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Trench Infantry. Riflemen can upgrade to Trench Infantry."
+    },
+    {
+     "k": "h",
+     "t": "History of Combustion"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Oil Wells +1 Gold. Reveals Oil on the map."
+    },
+    {
+     "k": "h",
+     "t": "History of the Automobile"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Early Tank. Cavalry can upgrade to Early Tanks."
+    },
+    {
+     "k": "h",
+     "t": "History of Indirect Fire"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Howitzer. Field Cannons can upgrade to Howitzers: fire over terrain at targets your team can see."
+    },
+    {
+     "k": "h",
+     "t": "History of the Assembly Line"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Highland Park Ford Plant. Factories +2 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of Flight"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Biplane. Cities see 1 tile farther."
+    },
+    {
+     "k": "h",
+     "t": "History of Electricity"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Stock Exchange. +1 Science for each University and Research Lab."
     }
    ]
   },
@@ -2712,7 +2902,7 @@
     },
     {
      "k": "p",
-     "t": "Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Numbered roundels identify players 1–8 on units and cities. The separate city square or diamond shows population."
+     "t": "Gameplay shortcuts work from the map or page background. Enter and Space activate the control that has keyboard focus, and Escape returns focus to the map. Panning also works from plain buttons. Dialogs and menus pause gameplay shortcuts. The turn report does not, though the first Return or Escape closes it. While your fights play, that first Escape only skips them. Each empire has its own colour on borders, cities and units. An empire you have not met is grey with a dashed border. On the 2D map, military units are square counters and civilians are round. A city’s banner shows its empire’s emblem and its population."
     },
     {
      "k": "h",

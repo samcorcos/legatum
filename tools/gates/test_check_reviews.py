@@ -52,6 +52,15 @@ class Reviews(unittest.TestCase):
                  "crates/render/tests/board.rs", "crates/render/examples/render_save.rs", "crates/render/Cargo.toml"]
         self.assertEqual(check.classify(".", "HEAD", "HEAD", other)["artimpact"], [])
 
+    def test_3d_models_need_the_art_reviewer(self):
+        models = ["assets/tabletop/unit-gun/manifest.json", "assets/tabletop/unit-gun/mesh.v", "assets/tabletop/unit-gun/paint.webp",
+                  "assets/tabletop/unit-gun/poses.f32", "assets/tabletop/a-new-model/new.file"]
+        kinds = check.classify(".", "HEAD", "HEAD", models)
+        self.assertEqual(kinds["artimpact"], models)
+        self.assertIn("legatum-art-reviewer", [r for _, r, _ in check.required_reviews(kinds)])
+        other = ["assets/tabletop/README.md", "assets/tabletop/unit-gun/NOTES.md", "tools/art/tabletop/gun.py", "assets/other/x.json"]
+        self.assertEqual(check.classify(".", "HEAD", "HEAD", other)["artimpact"], [])
+
     def test_position_only_branch_uses_fast_scenario_gate(self):
         files = ["scenarios/lab/probe.json", "docs/sim-results/scenarios/probe-baseline.md"]
         kinds = check.classify(".", "HEAD", "HEAD", files)

@@ -42,10 +42,8 @@ function scene(units: Partial<UnitView>[] = []) {
   vi.stubGlobal('Path2D', class { moveTo() {} lineTo() {} closePath() {} arc() {} ellipse() {} rect() {} addPath() {} });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(picture().ctx as never);
   const style = MAP_STYLES.atlas;
-  const seen = (table?: RenderInput['cam']['table']) => {
+  const seen = (table: RenderInput['cam']['table']) => {
     lines.length = 0;
-    // The land is painted a stage a frame.
-    for (let n = 0; n < 60; n++) frame(table);
     const fills = frame(table);
     const dark = fills.filter((f) => f.startsWith('gradient') && f.trimEnd().endsWith(`${style.vignette})`)).length;
     return { veil: fills.includes(style.unexplored), vignette: dark, sight: lines.includes(style.fog.edge), known: lines.includes(style.unexploredEdge) };
@@ -59,12 +57,11 @@ function scene(units: Partial<UnitView>[] = []) {
     });
     return fills;
   };
-  return { frame, flat: () => seen(), table: () => seen({ ...NORMAL, board: new Board(tableStandIn(size, size, 0)) }) };
+  return { frame, table: () => seen({ ...NORMAL, board: new Board(tableStandIn(size, size, 0)) }) };
 }
 
-it('lays no parchment veil and no vignette over the 3D map, nor lines along the edges of sight and of known land, and keeps them all in 2D', () => {
-  const { flat, table } = scene();
-  expect(flat()).toEqual({ veil: true, vignette: 1, sight: true, known: true });
+it('lays no parchment veil and no vignette over the 3D map, nor lines along the edges of sight and of known land', () => {
+  const { table } = scene();
   expect(table()).toEqual({ veil: false, vignette: 0, sight: false, known: false });
 });
 

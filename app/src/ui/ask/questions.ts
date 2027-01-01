@@ -18,7 +18,7 @@ import { isOccupied } from '../../limitedWars';
 import { itemCosts } from '../../resources';
 import { SMALL_COST, amountOf, freeStock } from '../../stockpile';
 import { thousands } from '../../score';
-import { effectiveProduction, effectiveResearchQueue, pendingUnitOrder, productionQueue } from '../../orders';
+import { effectiveProduction, effectiveResearchQueue, onTheWay as comesTo, pendingUnitOrder, productionQueue } from '../../orders';
 import type { State } from '../../store';
 import { pendingDecisions } from '../../turnFlow';
 import type { CityView, Order, OrderError, PlayerView, ProductionItem, ProductionOption, UnitView } from '../../types';
@@ -27,6 +27,7 @@ import { holdOf, holdRule, HOLD_TURNS } from '../../victoryHold';
 import type { AdvisorTarget, Suggestion } from '../advisorModel';
 import { adviceLines, adviceQuestion, framing, settlerErrand } from './advice';
 import { waitingTag } from '../forecastWarnings';
+import { foodHelp, foodHelpFull } from '../foodHelp';
 import { unitLines } from '../productionChoices';
 import { productionAdvice, type ProductionFacts } from '../productionAdvice';
 import { liveResourceBlocker, pendingSpend } from '../productionPurchases';
@@ -103,8 +104,7 @@ function startable(c: AskContext, city: CityView, pending = pendingSpend(c.view,
   return city.detail!.options.filter((o) => !o.no_room && !sameItem(o.item, now) && !liveResourceBlocker(c.view, city, o, pending))
     .map((o) => ({ ...o, resource_blocker: null }));
 }
-const onTheWay = (c: AskContext, city: CityView, item: ProductionItem) => queueOf(c, city).some((q) => sameItem(q, item))
-  || accepted(c).some((o) => o.type === 'BuyItem' && o.city === city.id && sameItem(o.item, item));
+const onTheWay = (c: AskContext, city: CityView, item: ProductionItem) => comesTo(accepted(c), city.id, queueOf(c, city), item);
 const pick = (u: UnitView, name: 'siege' | 'heal' | 'upgrade'): Show => ({ label: 'Show me', ring: { kind: 'control', name }, go: (s) => {
   const v = s.views?.[s.seat];
   // A waiting promotion opens over the unit's orders: put it off, as its Later does. Next still asks for it.
@@ -201,10 +201,13 @@ function production(c: AskContext): Answer {
   };
 }
 
-function food({ view: v, orders, city }: AskContext): Answer {
-  const text = ['Surplus Food grows a city. Farms, Pastures and a Granary add Food.'];
-  if (city) {
-    const { surplus, growth, taken, razing } = plannedGrowth(v, city, orders);
+function food(c: AskContext): Answer {
+  const { view: v, orders, city } = c;
+  const help = city?.detail && !noBuilds(c, city) ? foodHelp(v, city, orders, c.errors, plannedGrowth(v, city, accepted(c)).planned.total.food) : null;
+  const planned = city && plannedGrowth(v, city, orders);
+  const text = planned?.razing ? [] : [`Surplus Food grows a city. ${help ? foodHelpFull(help, city!.name) : 'Farms, Pastures and a Granary add Food.'}`];
+  if (city && planned) {
+    const { surplus, growth, taken, razing } = planned;
     const turns = growth?.state === 'growing' ? growth.turns : null, grows = turns ? ` It grows in ${counted(turns, 'turn')}.` : '';
     const tomb = tombOnAfterOrders(v, orders);
     text.push(isOccupied(city) ? `${city.name} is occupied. It doesn’t grow until Peace settles who owns it.` : growth?.state === 'resisting' ? `${city.name} doesn’t grow until its resistance ends.`

@@ -3,7 +3,7 @@
 // Injected visual fixture only; not imported by the app.
 import { fromOffset } from '../hex';
 import { TECHS } from '../data';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { Faction } from '../types';
@@ -18,7 +18,7 @@ export function forgeWallsFixture(viewer: 'Germany' | 'Byzantium', walls: WallsS
   setup.players = setup.players.slice(0, 3).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: factions[i], name: ['Ada', 'Epoch', 'Hive'][i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 2; row <= 9; row++) for (let col = 1; col <= 22; col++) s.terrain[row * s.width + col] = (col + row) % 5 === 0 ? 'Forest' : (col * row) % 7 === 0 ? 'Grassland' : 'Plains';
   for (const p of s.players) p.explored.fill(1);
   const mine: [number, number][] = viewer === 'Germany' ? [[3, 3], [3, 8], [9, 3], [9, 8], [15, 9]] : [[4, 5], [4, 9]];

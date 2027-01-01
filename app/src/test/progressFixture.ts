@@ -2,7 +2,7 @@
 // population 2 next turn (unlocking the Settler and claiming a tile with it),
 // and a second city at population 3 is starving; research is part-way done. Injected visual fixture only; not imported by the app.
 import { fromOffset, within } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { growthThreshold, idxOf, refreshVision } from './fixtureEngine';
 
@@ -12,7 +12,7 @@ export function progressFixture() {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: (['Athens', 'Byzantium'] as const)[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   s.resource?.fill(null);
   for (let row = 2; row <= 11; row++) for (let col = 2; col <= 21; col++) s.terrain[row * s.width + col] = (col + row) % 5 === 0 ? 'Hills' : (col * 3 + row) % 7 === 0 ? 'Forest' : 'Grassland';
   for (const p of s.players) p.explored.fill(1);

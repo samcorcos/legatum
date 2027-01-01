@@ -518,6 +518,26 @@ export interface UpkeepPreview {
 /** Core `economy::BuyBlock`, serialized snake_case. */
 export type BuyBlock = 'already_bought' | 'resistance' | 'settler_population' | 'not_buyable' | 'walls_need_production' | 'no_spawn_tile' | 'resource' | 'not_enough_gold' | 'egypt_buildings_need_food' | 'under_threat';
 
+/** Core `economy::BuildingGain`: what a building changes in a city that loses yields to corruption. */
+export interface BuildingGain {
+  total: Yields;
+  /** The part of `total` that is corruption no longer taken; negative where corruption takes a share of what it makes. */
+  won_back: Yields;
+  /** The city's yields with the building, before Food is shared by road. */
+  after: CityYields;
+}
+/** Core `economy::CityCorruption`: what corruption takes from an Indian city each turn. */
+export interface CityCorruption {
+  distance: number;
+  lost: Yields;
+  /** The 3 Production minimum gives some of it back. */
+  at_minimum: boolean;
+  /** Farther than the distance at which the loss reaches 100%. */
+  at_limit: boolean;
+  /** The city pools Food by road with others of its empire, after these numbers. */
+  shares_food: boolean;
+}
+
 export interface ProductionOption {
   /** Strategic Industry forecasts supplied by the engine for these two buildings only. */
   fertilizer_food?: number;
@@ -535,6 +555,8 @@ export interface ProductionOption {
   buy_block?: BuyBlock;
   buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
+  /** What a building changes once it stands: only in a city with `corruption`, where the listed yields are wrong. */
+  gain?: BuildingGain;
   turns: number;
   /** The strategic resource the item costs. */
   supply_need?: Resource | null;
@@ -592,6 +614,8 @@ export interface ProvincesView {
   replacements: CityId[];
   /** Ask about `replacements` now. After a no they stay available without a prompt. */
   offer: boolean;
+  /** From your Industrial era: any city you run may join a province, and any province city may fill an empty place. */
+  free_choice?: boolean;
 }
 
 /** Where a city founded on a tile would go (core `provinces::Joins`). A null name: the province is named after the city. */
@@ -608,6 +632,8 @@ export interface CityDetail {
   raze_blocker?: string;
   yields: CityYields;
   idle_yields?: CityYields | null;
+  /** Absent close to the capital, and for every people but India. */
+  corruption?: CityCorruption | null;
   food_stored: number;
   growth_threshold: number;
   growth_breakdown?: Breakdown;
@@ -837,8 +863,10 @@ export interface TechOption {
   /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
   missing_foundations?: TechId[];
   income_change?: YieldSource[];
-  /** Other living empires that know it (its diffusion discount). */
+  /** How many other living empires know it. Public, wherever they are: not the discount (`cheaper_from`). */
   known_by: number;
+  /** Players that know it and are joined to you by an open trade road: each makes it cheaper. Missing when none. */
+  cheaper_from?: number[];
 }
 
 export interface TechUnlock {
@@ -1167,8 +1195,8 @@ export interface DiplomacyView {
   calls?: WarCall[];
   /** Public: every betrayal still refusing Alliances. */
   betrayals?: Betrayal[];
-  /** [partner, winner]: an Alliance with `partner` costs no upkeep this turn, because one of you is at War with `winner`, a team close to winning. Omitted when none. */
-  upkeep_waivers?: [TeamId, TeamId][];
+  /** [partner, winner]: an Alliance with `partner` costs no upkeep this turn, because one of you is at War with `winner`, a team close to winning (null: one you have not met). Omitted when none. */
+  upkeep_waivers?: [TeamId, TeamId | null][];
   exploration?: { native_land: number; borrowed_current: number };
   replies?: { proposal: PeaceProposal; accepted: boolean; effective_turn: number }[];
   queued: { player: PlayerId; order: Order }[];
@@ -1670,6 +1698,7 @@ export type Order =
   | { type: 'SetProduction'; city: CityId; item: ProductionItem }
   | { type: 'SetCityAutomation'; city: CityId; focus: CityBuildFocus | null; picked?: ProductionItem | null }
   | { type: 'SetProvinceFocus'; province: number; focus: ProvinceFocus }
+  | { type: 'JoinProvince'; city: CityId }
   | { type: 'RunByHand'; city: CityId | null }
   | { type: 'DeclineForge'; city: CityId }
   | { type: 'SetProductionQueue'; city: CityId; queue: ProductionItem[] }

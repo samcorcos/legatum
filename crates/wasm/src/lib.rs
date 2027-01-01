@@ -2067,17 +2067,14 @@ impl Game {
                 .history
                 .as_mut()
                 .ok_or("No recorded history")?
-                .record_turn_time(history::TurnPlayTime {
+                .record_turn_time(history::TurnPlayTime::from_client(
                     turn,
-                    ended_at: ended_at.to_owned(),
+                    ended_at,
                     active_seconds,
                     era,
-                    session_id: session_id.to_owned(),
-                    // A broken optional counter must not lose the turn's existing clock.
-                    workload: workload_json
-                        .as_deref()
-                        .and_then(|json| serde_json::from_str(json).ok()),
-                })
+                    session_id,
+                    workload_json.as_deref(),
+                ))
         }))
     }
 
@@ -2134,7 +2131,7 @@ impl Game {
         js(guard(|| self.player_game_report_json(player, neutral)))
     }
 
-    /// Market quotes, finished games and turn reports. Each request selects one answer.
+    /// Market quotes and finished games. Each request selects one answer.
     pub fn client_call(view_json: &str, request_json: &str) -> Result<String, BindErr> {
         js(guard(|| client::client_call(view_json, request_json)))
     }
@@ -2855,9 +2852,7 @@ mod tests {
             ai_view.treaty_upkeep(legatum_core::diplomacy::TreatyKind::Alliance, TeamId(0));
         assert!(upkeep > 0, "P2 must have positive Alliance upkeep");
         assert!(
-            ai_view
-                .alliance_upkeep_waived_by(ai_view.team, TeamId(0))
-                .is_none(),
+            !ai_view.alliance_upkeep_waived(TeamId(0)),
             "P2 Alliance upkeep must not be waived"
         );
         assert_eq!(ai_view.economy.gold, 0);

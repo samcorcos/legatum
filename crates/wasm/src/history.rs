@@ -233,8 +233,25 @@ impl TurnFrameTime {
 /// The last era in a turn play time's 1-based `era` (`eras::era_of`): Future.
 const LAST_ERA_1_BASED: u8 = legatum_core::eras::ERA_COUNT as u8;
 
-/// Counts from a single human planning a turn. No event stream or user-supplied strings.
-/// Absent on old recordings and when the client cannot attribute the turn to one player.
+/// Order changes by the kind of decision, from `DECISION_KIND` in `app/src/turnWorkload.ts`. One change
+/// counts once for each kind it touches, so ordering a group is one decision.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TurnDecisions {
+    pub builds: u32,
+    pub purchases: u32,
+    /// Moves and every other unit order that is not an attack.
+    pub units: u32,
+    pub attacks: u32,
+    pub research: u32,
+    pub diplomacy: u32,
+    pub missions: u32,
+    /// Campaigns and provinces.
+    pub strategy: u32,
+}
+
+/// Counts from a single human planning a turn: a solo player, or the host of an online game. No event
+/// stream or user-supplied strings. Absent on old recordings and when the client cannot attribute the turn.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TurnWorkload {
@@ -260,6 +277,12 @@ pub struct TurnWorkload {
     pub invalid_edits: u32,
     pub end_turn_prompts: u32,
     pub automated_orders: u32,
+    /// Absent before 2026-12-31.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decisions: Option<TurnDecisions>,
+    /// Seconds in the Empire view (#4798). Nothing fills it until that view ships.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub empire_seconds: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -273,6 +296,27 @@ pub struct TurnPlayTime {
     pub session_id: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workload: Option<TurnWorkload>,
+}
+
+impl TurnPlayTime {
+    /// A row as the browser hands it over. A broken optional counter must not lose the turn's clock.
+    pub fn from_client(
+        turn: u32,
+        ended_at: &str,
+        active_seconds: u32,
+        era: u8,
+        session_id: &str,
+        workload_json: Option<&str>,
+    ) -> Self {
+        Self {
+            turn,
+            ended_at: ended_at.to_owned(),
+            active_seconds,
+            era,
+            session_id: session_id.to_owned(),
+            workload: workload_json.and_then(|json| serde_json::from_str(json).ok()),
+        }
+    }
 }
 
 mod tape_json {
@@ -988,6 +1032,10 @@ mod tests {
                     partial: true,
                     clicks: 4,
                     production_edits: 2,
+                    decisions: Some(TurnDecisions {
+                        attacks: 3,
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 }),
             })
@@ -1006,6 +1054,10 @@ mod tests {
                     partial: true,
                     clicks: 4,
                     production_edits: 2,
+                    decisions: Some(TurnDecisions {
+                        attacks: 3,
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 }),
             }]
@@ -1014,6 +1066,11 @@ mod tests {
         let mut old_save: serde_json::Value = serde_json::from_str(&saved).unwrap();
         assert_eq!(loaded.state.hash(), before);
         let row = &mut old_save["archive"]["turn_times"][0];
+        assert!(row["workload"].get("empire_seconds").is_none());
+        // Records from before decisions were counted.
+        row["workload"].as_object_mut().unwrap().remove("decisions");
+        let older: TurnPlayTime = serde_json::from_value(row.clone()).unwrap();
+        assert_eq!(older.workload.unwrap().decisions, None);
         row["workload"]["clicks"] = serde_json::json!(-1);
         assert!(serde_json::from_value::<TurnPlayTime>(row.clone()).is_err());
         row.as_object_mut().unwrap().remove("workload");

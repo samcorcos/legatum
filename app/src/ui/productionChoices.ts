@@ -99,10 +99,13 @@ export function missingForQueue(path: ProductionItem[], buildings: readonly stri
     && (isUpgradeWalls(item) ? queue.filter(isUpgradeWalls).length < wallsLeft : !queue.some((q) => sameItem(q, item))));
 }
 
+/** The working Farms a Fertilizer Works would feed. */
+export const fertilizerFarms = (o: ProductionOption): number => o.fertilizer_farms?.length ?? 0;
+
 /** Show the engine's local forecast alongside the permanent commitment on both pickers. */
 export function industryForecast(o: ProductionOption, city: CityId, industry?: IndustryView | null): string | null {
   if (o.fertilizer_food != null) {
-    const farms = o.fertilizer_farms?.length;
+    const farms = fertilizerFarms(o);
     return `+${o.fertilizer_food} Food${farms ? ` from ${farms} Farm${farms === 1 ? '' : 's'}` : ''} · +2 per working Farm`;
   }
   if (o.item.kind !== 'Building' || o.item.building !== 'HaberBoschPlant' || !industry) return null;

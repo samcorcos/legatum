@@ -11,7 +11,3 @@ export function smoulderVisible(city: CityView, hp: number, cam: Camera, w: numb
   const { x, y } = worldToScreen(cam, w, h, at.x, at.y);
   return x >= -hexPx * 2 && x <= w + hexPx * 2 && y >= -hexPx * 3 && y <= h + hexPx * 2;
 }
-
-export function hasVisibleSmoulder(cities: readonly CityView[], cam: Camera, w: number, h: number): boolean {
-  return cities.some((city) => smoulderVisible(city, city.hp, cam, w, h));
-}

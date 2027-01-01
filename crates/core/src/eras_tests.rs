@@ -4,10 +4,10 @@ use crate::eras;
 use crate::events::Event;
 use crate::experiments::RuleExperiments;
 use crate::kind_set::KindSet;
-use crate::rules::cities::{
-    apply_city_orders, process_research, validate_city_order, validate_city_orders,
+use crate::rules::cities::{apply_city_orders, validate_city_order, validate_city_orders};
+use crate::rules::test_support::{
+    city, game, hex, join_by_road, know_eras_before, process_research, unit,
 };
-use crate::rules::test_support::{city, game, hex, know_eras_before, unit};
 use crate::{combat, data, economy, player_view, rules, *};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -957,6 +957,7 @@ fn diffusion_is_ten_percent_per_other_empire_up_to_half() {
     assert_eq!(data::TECH_DIFFUSION_PER_EMPIRE, 10);
     assert_eq!(data::TECH_DIFFUSION_MAX, 50);
     let mut s = game(&[0, 1, 2, 3, 4, 5, 6, 7]);
+    join_by_road(&mut s);
     let tech = TechId::Writing;
     let base = data::tech_stats(s.setup.rule_experiments, tech).cost;
     // Knowing it oneself discounts nothing; each other empire takes 10% off.
@@ -968,7 +969,11 @@ fn diffusion_is_ten_percent_per_other_empire_up_to_half() {
         let quote = economy::tech_cost(&s, P0, tech);
         assert_eq!(quote.total, base * (100 - percent) / 100, "{n} others");
         assert_eq!(quote.parts[0], ("Listed cost".into(), base));
-        assert!(quote.parts[1].0.contains(&format!("{n} empires know it")));
+        let label = match n {
+            1 => "Tech diffusion (1 empire joined by road knows it)".into(),
+            n => format!("Tech diffusion ({n} empires joined by road know it)"),
+        };
+        assert_eq!(quote.parts[1].0, label);
     }
     assert_eq!(economy::tech_known_by(&s, P0, tech), 7);
 }
@@ -976,6 +981,7 @@ fn diffusion_is_ten_percent_per_other_empire_up_to_half() {
 #[test]
 fn diffusion_ignores_eliminated_empires() {
     let mut s = game(&[0, 1, 2]);
+    join_by_road(&mut s);
     let tech = TechId::Currency;
     let base = data::tech_stats(s.setup.rule_experiments, tech).cost;
     s.player_mut(P1).techs.insert(tech);
@@ -990,6 +996,7 @@ fn byzantium_library_keeps_ordinary_diffusion() {
     let mut s = game(&[0, 1]);
     s.player_mut(P0).faction = Faction::Byzantium;
     let home = city(&mut s, 0, hex(2, 2), 3);
+    join_by_road(&mut s);
     let tech = TechId::Writing;
     s.player_mut(P1).techs.insert(tech);
     let before = economy::tech_cost(&s, P0, tech);
@@ -1827,6 +1834,7 @@ fn the_schedule_forecasts_cumulative_arrival_in_queue_order() {
     let mut s = game(&[0, 1]);
     city(&mut s, 0, hex(2, 2), 4);
     city(&mut s, 1, hex(8, 6), 3);
+    join_by_road(&mut s);
     let science = player_view(&s, P0).economy.science_per_turn.total;
     assert!(science > 0);
     let order = [TechId::Writing, TechId::Irrigation, TechId::Currency];

@@ -70,8 +70,15 @@ impl View {
 
     /// The same view with the land pressed so far toward its level ground: 0 not at all, 1 as flat as it goes.
     pub fn flattened(self, flat: f32) -> Self {
-        let flat = if flat.is_finite() { flat.clamp(0., 1.) } else { 0. };
-        Self { rise: 1. - flat * (1. - FLATTEST), ..self }
+        let flat = if flat.is_finite() {
+            flat.clamp(0., 1.)
+        } else {
+            0.
+        };
+        Self {
+            rise: 1. - flat * (1. - FLATTEST),
+            ..self
+        }
     }
 
     /// Where a height of the board is drawn.

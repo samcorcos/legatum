@@ -144,6 +144,8 @@ pub fn wgsl() -> String {
         include_str!("ground_shared.wgsl"),
         include_str!("ground.wgsl"),
         include_str!("cover.wgsl"),
+        include_str!("crag.wgsl"),
+        include_str!("lone.wgsl"),
         include_str!("water.wgsl"),
         include_str!("wind.wgsl"),
         include_str!("crops.wgsl"),
@@ -795,6 +797,44 @@ fn half(v: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Empire map and the flat 2D map have one look, written down once.
+    #[test]
+    fn the_paper_is_the_one_of_the_flat_map() {
+        let look = include_str!("../../../../app/src/map/mapLook.json");
+        let look: serde_json::Value = serde_json::from_str(look).unwrap();
+        let rgb = |c: &serde_json::Value| {
+            let hex = c.as_str().unwrap();
+            [1, 3, 5].map(|i| f32::from(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()) / 255.)
+        };
+        let wgsl = wgsl();
+        let told = |name: &str| -> Vec<f32> {
+            let line = wgsl.lines().find(|l| l.starts_with(name)).unwrap();
+            let all = line.split_once('(').unwrap().1;
+            let all = all.trim_end_matches(");").split(',');
+            all.map(|v| v.parse().unwrap()).collect()
+        };
+        let near = |name: &str, want: &[f32]| {
+            let got = told(name);
+            let same = got.iter().zip(want).all(|(a, b)| (a - b).abs() < 0.002);
+            assert!(
+                same && got.len() == want.len(),
+                "{name}{got:?} is not {want:?}"
+            );
+        };
+        let ground = &look["ground"];
+        near("const PAPER =", &rgb(&ground["paper"]));
+        near("const PAPER_PEN =", &rgb(&ground["coast"]));
+        let [coast, ocean] = ["Coast", "Ocean"].map(|k| rgb(&ground["water"][k]));
+        near(
+            "const PAPER_SEA =",
+            &[0, 1, 2].map(|i| (coast[i] + ocean[i]) / 2.),
+        );
+        let [own, sea] = ["ownWash", "waterWash"].map(|k| look["empire"][k].as_f64().unwrap());
+        near("const PAPER_WASH =", &[own as f32, (own * sea) as f32]);
+        let pen = format!("let wide = {}/zoom;", ground["coastPx"]);
+        assert!(wgsl.contains(&pen), "{pen}");
+    }
 
     /// Apple's compiler refuses the whole shader for a table of a struct that holds a vector (issue 4745). A browser gets by.
     #[test]

@@ -48,7 +48,7 @@ impl CityYields {
         // Only kept sources need an owned label.
         if yields != Yields::ZERO
             || label.as_ref().starts_with("India: local network")
-            || label.as_ref().starts_with("Corruption:")
+            || label.as_ref().starts_with(CORRUPTION_LABEL)
         {
             self.total += yields;
             self.sources.push(YieldSource {
@@ -470,7 +470,7 @@ fn yields_in<const FULL: bool, const NEED_WORKED: bool>(
     squatted: &[Hex],
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> CityYields {
-    let base = yields_base::<FULL, NEED_WORKED>(state, city, research, squatted, wonders);
+    let base = yields_base::<FULL, NEED_WORKED>(state, city, research, squatted, wonders, true);
     yields_for_item::<FULL>(state, city, item, base, 0, research)
 }
 
@@ -483,8 +483,117 @@ pub(crate) fn city_totals_with_wonders_denials_and_export(
     denials: &[Hex],
     corridor_export: i32,
 ) -> Yields {
-    let base = yields_base::<false, false>(state, city, None, denials, Some(wonders));
+    let base = yields_base::<false, false>(state, city, None, denials, Some(wonders), true);
     yields_for_item::<false>(state, city, city.producing, base, corridor_export, None).total
+}
+
+const MIN_PRODUCTION_LABEL: &str = "Minimum city production";
+const CORRUPTION_LABEL: &str = "Corruption:";
+
+/// How far an Indian city is from its capital, where that costs it yields.
+pub(crate) fn corrupt_distance(state: &GameState, city: &City) -> Option<i32> {
+    if state.player(city.owner).faction != Faction::India
+        || (state.setup.rule_experiments).rule_off(FactionRule::IndiaCorruption)
+    {
+        return None;
+    }
+    let distance = state.capital_of(city.owner)?.pos.distance(city.pos);
+    (distance > INDIA_CAPITAL_RADIUS).then_some(distance)
+}
+
+/// What a finished building changes each turn in a city that loses yields to corruption.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuildingGain {
+    /// The city's yields with it, less its yields now.
+    pub total: Yields,
+    /// The part of `total` that is corruption no longer taken. Negative where corruption takes a
+    /// share of what the building makes.
+    pub won_back: Yields,
+    /// The city's yields with it, before Food is shared by road.
+    pub after: CityYields,
+}
+
+/// What corruption costs an Indian city each turn, and why.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CityCorruption {
+    /// Tiles from the capital.
+    pub distance: i32,
+    /// The city's yields without corruption, less its yields now.
+    pub lost: Yields,
+    /// The minimum city Production gives some of it back.
+    pub at_minimum: bool,
+    /// The city is so far away that the loss would pass 100%.
+    pub at_limit: bool,
+    /// The city pools Food by road with others of its empire, after these numbers.
+    pub shares_food: bool,
+}
+
+/// Runs the ordinary yield rules on a city that loses yields to corruption: with and without a
+/// building, and with and without the corruption.
+pub(crate) struct CorruptCity<'a> {
+    state: &'a GameState,
+    city: &'a City,
+    wonders: Vec<(usize, crate::wonders::Wonder)>,
+    denials: Vec<Hex>,
+    corridor_export: i32,
+    now: Yields,
+    pub corruption: CityCorruption,
+}
+
+impl<'a> CorruptCity<'a> {
+    /// `now`: the city's full yields for its build, before Food is shared. None where corruption
+    /// takes nothing.
+    pub fn new(
+        state: &'a GameState,
+        city: &'a City,
+        wonders_and_denials: impl FnOnce() -> (Vec<(usize, crate::wonders::Wonder)>, Vec<Hex>),
+        corridor_export: i32,
+        now: &CityYields,
+        shares_food: bool,
+    ) -> Option<Self> {
+        let distance = corrupt_distance(state, city)?;
+        let beyond = distance - INDIA_CAPITAL_RADIUS;
+        let (wonders, denials) = wonders_and_denials();
+        let mut after_corruption =
+            (now.sources.iter()).skip_while(|s| !s.label.starts_with(CORRUPTION_LABEL));
+        let mut this = Self {
+            state,
+            city,
+            wonders,
+            denials,
+            corridor_export,
+            now: now.total,
+            corruption: CityCorruption {
+                distance,
+                lost: Yields::ZERO,
+                at_minimum: after_corruption.any(|s| s.label == MIN_PRODUCTION_LABEL),
+                at_limit: data::india_distance_loss_percent(beyond)
+                    < data::INDIA_YIELD_PERCENT_PER_HEX * beyond,
+                shares_food,
+            },
+        };
+        this.corruption.lost = this.yields::<false>(city, false).total - now.total;
+        (this.corruption.lost != Yields::ZERO).then_some(this)
+    }
+
+    fn yields<const FULL: bool>(&self, city: &City, corrupt: bool) -> CityYields {
+        let (state, wonders) = (self.state, Some(&self.wonders[..]));
+        let base = yields_base::<FULL, FULL>(state, city, None, &self.denials, wonders, corrupt);
+        let export = self.corridor_export;
+        yields_for_item::<FULL>(state, city, city.producing, base, export, None)
+    }
+
+    pub fn building(&self, building: BuildingKind) -> BuildingGain {
+        let mut built = self.city.clone();
+        install_building(&mut built, building);
+        let after = self.yields::<true>(&built, true);
+        let lost = self.yields::<false>(&built, false).total - after.total;
+        BuildingGain {
+            total: after.total - self.now,
+            won_back: self.corruption.lost - lost,
+            after,
+        }
+    }
 }
 
 /// `city_yields_squatted`, or with `full` false only what decisions read: totals, worked
@@ -515,9 +624,9 @@ pub(crate) fn city_yields_base_mode_with_wonders(
     full: bool,
 ) -> CityYields {
     if full {
-        yields_base::<true, true>(state, city, None, squatted, wonders)
+        yields_base::<true, true>(state, city, None, squatted, wonders, true)
     } else {
-        yields_base::<false, true>(state, city, None, squatted, wonders)
+        yields_base::<false, true>(state, city, None, squatted, wonders, true)
     }
 }
 
@@ -955,13 +1064,15 @@ pub(crate) fn handicap_cut(total: Yields, pct: i32) -> Yields {
 }
 
 /// Everything in a city's yields that doesn't depend on the build (`yields_for_item` adds
-/// the rest). The focus and its reason are placeholders.
+/// the rest). The focus and its reason are placeholders. `corrupt` false leaves India's corruption
+/// out, to show what it takes.
 fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     state: &GameState,
     city: &City,
     research: Option<TechId>,
     squatted: &[Hex],
     wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+    corrupt: bool,
 ) -> CityYields {
     let owner = state.player(city.owner);
     let knows = |tech| owner.techs.contains(&tech) || research == Some(tech);
@@ -1138,6 +1249,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         || {
             state
                 .capital_of(city.owner)
+                .filter(|_| corrupt)
                 .map(|cap| cap.pos.distance(city.pos))
         },
         silk_road(state, city),
@@ -1237,10 +1349,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
     let production_floor = (CITY_MIN_PRODUCTION - y.y.total.production).max(0);
-    y.add(
-        "Minimum city production",
-        Yields::new(0, production_floor, 0, 0),
-    );
+    y.add(MIN_PRODUCTION_LABEL, Yields::new(0, production_floor, 0, 0));
 
     y.add("Citizens", Yields::new(0, 0, 0, population / 2));
     if is_capital {
@@ -1378,14 +1487,14 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
                             } else {
                                 ""
                             };
-                            format!("Corruption: {dist} tiles from the capital (−{loss}%{halved})")
+                            format!("{CORRUPTION_LABEL} {dist} tiles from the capital (−{loss}%{halved})")
                         },
                         penalty,
                     );
                 }
             }
             y.add(
-                "Minimum city production",
+                MIN_PRODUCTION_LABEL,
                 Yields::new(0, (CITY_MIN_PRODUCTION - y.y.total.production).max(0), 0, 0),
             );
         }
@@ -2070,33 +2179,65 @@ pub(crate) fn player_incomes_all(
     incomes
 }
 
-/// Other living empires that know a tech (what drives its diffusion discount).
+/// Whether `o` is alive and knows `tech` from research. A faction that skipped it
+/// (`data::skipped_techs`) never researched it.
+fn researched(state: &GameState, o: &crate::state::Player, tech: TechId) -> bool {
+    o.alive
+        && o.techs.contains(&tech)
+        && !data::tech_skipped(state.setup.rule_experiments, o.faction, tech)
+}
+
+/// Other living empires that know a tech: a public count. Only those joined by a trade road make
+/// it cheaper (`tech_teachers`).
 pub fn tech_known_by(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> i32 {
-    state
-        .players
-        .iter()
-        .filter(|o| o.id != p && o.alive && o.techs.contains(&tech))
-        // A faction that skipped it (`data::skipped_techs`) never researched it.
-        .filter(|o| !data::tech_skipped(state.setup.rule_experiments, o.faction, tech))
+    (state.players.iter())
+        .filter(|o| o.id != p && researched(state, o, tech))
         .count() as i32
 }
 
-/// Science cost of a tech for a player: the base cost, less tech diffusion (each other living
-/// empire that knows it, up to `TECH_DIFFUSION_MAX`).
+/// The empires that make `tech` cheaper for `p`: those that know it and are joined to `p` by an
+/// open trade road.
+pub(crate) fn tech_teachers(
+    state: &GameState,
+    roads: &crate::roads::TradeRoads,
+    p: crate::types::PlayerId,
+    tech: TechId,
+) -> Vec<crate::types::PlayerId> {
+    (roads.joined(p).iter().copied())
+        .filter(|&o| researched(state, state.player(o), tech))
+        .collect()
+}
+
+/// Science cost of a tech for a player on this state's own roads.
 pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> Breakdown {
+    let roads = crate::roads::TradeRoads::of(state);
+    let teachers = tech_teachers(state, &roads, p, tech).len() as i32;
+    tech_cost_from(state, p, tech, teachers)
+}
+
+/// Science cost of a tech for a player: the base cost, less tech diffusion for each of the
+/// `others` that teach it (`tech_teachers`), up to `TECH_DIFFUSION_MAX`.
+pub(crate) fn tech_cost_from(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    tech: TechId,
+    others: i32,
+) -> Breakdown {
     let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
-    let others = tech_known_by(state, p, tech);
     let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
     // Round the discounted cost, not the discount.
     let discounted = base * (100 - pct) / 100;
     let mut b = Breakdown::default();
     b.add("Listed cost", base);
     b.add(
-        format!("Tech diffusion ({others} empires know it)"),
+        match others {
+            1 => "Tech diffusion (1 empire joined by road knows it)".into(),
+            n => format!("Tech diffusion ({n} empires joined by road know it)"),
+        },
         discounted - base,
     );
-    // Education: scholars read abroad. A technology another empire knows costs a further 5% of
-    // its listed cost less.
+    // Education: scholars read abroad. A technology with any diffusion discount costs a further 5%
+    // of its listed cost less.
     if others > 0 && state.player(p).techs.contains(&TechId::Education) {
         let further = base * (100 - pct - data::EDUCATION_DIFFUSION_PERCENT) / 100;
         b.add(
@@ -2125,7 +2266,7 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
 }
 
 /// Total science cost of `tech` for `p` without allocating `Breakdown::parts`, given precomputed
-/// `others = tech_known_by(state, p, tech)` and `extra_cities`.
+/// `others` (how many `tech_teachers`) and `extra_cities`.
 pub(crate) fn tech_cost_total(
     state: &GameState,
     p: crate::types::PlayerId,
@@ -2146,7 +2287,7 @@ pub(crate) fn tech_cost_total(
     if let Some(percent) = state.setup.rule_experiments.tech_cost_percent {
         total = total * i32::from(percent) / 100;
     }
-    debug_assert_eq!(total, tech_cost(state, p, tech).total);
+    debug_assert_eq!(total, tech_cost_from(state, p, tech, others).total);
     total
 }
 
@@ -3748,6 +3889,7 @@ mod tests {
         s.player_mut(PlayerId(1))
             .techs
             .insert(TechId::BronzeWorking);
+        crate::rules::test_support::join_by_road(&mut s);
         // The discounted cost is rounded once: the listed cost times 90 / 100, rounded down.
         let base = data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost;
         assert_eq!(

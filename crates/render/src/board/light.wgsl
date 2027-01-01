@@ -11,6 +11,9 @@ struct Board {
     // How far the map has gone over to the Empire map, each from 0 to 1: the land pressed flat, what stands on it sunk into
     // it, its paint given way to paper, and its units shrunk into their marks. All 0 on the map as it is.
     empire: vec4f,
+    // Page pixels to a map unit in the middle of the view, or 0 if nothing shows more from close by. Then device pixels to one of
+    // the page's.
+    near: vec4f,
     // The balls round the pieces that tall towns make way for (windows.wgsl).
     windows: array<vec4f,64>,
 }

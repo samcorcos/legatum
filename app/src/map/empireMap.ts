@@ -10,6 +10,7 @@ import { turned } from './empire';
 import { drawBadgePulse, factionsOnMap, MARK_ICON, type draw, type RenderInput } from './render';
 import { selectionBreath } from './selectionMark';
 import { drawSiegeSealRing } from './siegeMark';
+import LOOK from './mapLook.json' with { type: 'json' };
 import { drawSprite, FONTS, nameSprite } from './sprites';
 import { ATLAS, mapBorderColor, mapPlayerColor } from './style';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceRank, pieceShape, pieceSpot } from './tableMarks';
@@ -209,9 +210,9 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
       ctx.font = `700 9px ${FONTS.atlas.sans}`;
       const wide = Math.max(11, ctx.measureText(String(count)).width + 6), x = p.x + r - 1, y = p.y - r - 3;
       ctx.beginPath(); ctx.roundRect(x - wide / 2, y - 5.5, wide, 11, 5.5);
-      ctx.fillStyle = T.light; ctx.fill();
-      ctx.strokeStyle = T.ink; ctx.lineWidth = 1; ctx.stroke();
-      ctx.fillStyle = T.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = LOOK.mark.disc; ctx.fill();
+      ctx.strokeStyle = LOOK.mark.ink; ctx.lineWidth = 1; ctx.stroke();
+      ctx.fillStyle = LOOK.mark.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(String(count), x, y + 0.5);
     }
     ctx.restore();
@@ -237,9 +238,9 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
     const level = inp.siege?.get(c.id);
     if (level && down > 0.6) { drawSiegeSealRing(ctx, x, y, r, level, inp.pulseTime ?? inp.time, !!inp.reducedMotion); ctx.globalAlpha = shown; }
     ctx.beginPath(); ctx.roundRect(x - r - 1.6, y - r - 1.6, 2 * r + 3.2, 2 * r + 3.2, corner + 1.6);
-    ctx.fillStyle = T.ink; ctx.fill();
+    ctx.fillStyle = LOOK.city.ink; ctx.fill();
     ctx.beginPath(); ctx.roundRect(x - r - 0.8, y - r - 0.8, 2 * r + 1.6, 2 * r + 1.6, corner + 0.8);
-    ctx.fillStyle = T.light; ctx.fill();
+    ctx.fillStyle = LOOK.city.edge; ctx.fill();
     ctx.beginPath(); ctx.roundRect(x - r + 0.8, y - r + 0.8, 2 * r - 1.6, 2 * r - 1.6, Math.max(0, corner - 0.8));
     ctx.fillStyle = color; ctx.fill();
     ctx.fillStyle = symbolInk(color);

@@ -582,7 +582,7 @@ pub fn resolve_turn_with_upkeep(
         production,
         alliance_upkeep,
     } = cities::process_cities_recorded(&mut s, &mut events);
-    cities::process_research(&mut s, &mut events);
+    cities::process_research(&mut s, state, &mut events);
     // Empires entering the same era this turn: the first is drawn, not the lowest id.
     crate::eras::draw_same_turn_firsts(&mut s, &mut events);
     cities::process_borders(&mut s, &mut events);
@@ -976,6 +976,30 @@ pub(crate) mod test_support {
         );
     }
 
+    /// Everyone at Peace and met, with one road through every city. An empire without one founds it.
+    pub fn join_by_road(s: &mut GameState) {
+        let d = s.diplomacy.as_mut().unwrap();
+        d.contacts = None;
+        for r in &mut d.relations {
+            r.state = crate::diplomacy::RelationState::Peace;
+        }
+        for p in 0..s.players.len() as u8 {
+            if s.cities_of(PlayerId(p)).next().is_none() {
+                let free = |h: &Hex| s.map.get(*h).unwrap().owner.is_none();
+                let at = s.map.hexes().find(free).expect("room for a city");
+                city(s, p, at, 1);
+            }
+        }
+        let cities: Vec<Hex> = s.cities.values().map(|c| c.pos).collect();
+        crate::roads::connect(&mut s.map, cities[0], &cities[1..]);
+    }
+
+    /// `cities::process_research` at the prices of `s` itself.
+    pub fn process_research(s: &mut GameState, events: &mut Vec<Event>) {
+        let start = s.clone();
+        cities::process_research(s, &start, events);
+    }
+
     pub fn set_terrain(s: &mut GameState, h: Hex, t: Terrain) {
         s.map.get_mut(h).unwrap().terrain = t;
     }
@@ -1080,13 +1104,11 @@ pub(crate) mod test_support {
         id
     }
 
-    /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
-    /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
-    /// skipped too, so test empires need no cities; it is tested directly.
-    pub fn resolve_units(
+    /// The shots and the movement of one turn, before anyone heals.
+    fn fights(
         state: &GameState,
         orders: &BTreeMap<PlayerId, Vec<Order>>,
-    ) -> (GameState, Vec<Event>) {
+    ) -> (GameState, Vec<Event>, units::UnitPlan) {
         let mut s = state.clone();
         let mut events = Vec::new();
         let turn_start: BTreeMap<UnitId, Hex> =
@@ -1104,6 +1126,22 @@ pub(crate) mod test_support {
             held,
             &mut events,
         );
+        (s, events, plan)
+    }
+
+    /// The turn's fights without its healing: what a forecast of them is about.
+    pub fn resolve_fights(state: &GameState, orders: &BTreeMap<PlayerId, Vec<Order>>) -> GameState {
+        fights(state, orders).0
+    }
+
+    /// Every unit phase of `resolve_turn`, skipping the city/research/border/scoring calls
+    /// (owned by rules-cities) and founding (only conflict filtering runs). Elimination is
+    /// skipped too, so test empires need no cities; it is tested directly.
+    pub fn resolve_units(
+        state: &GameState,
+        orders: &BTreeMap<PlayerId, Vec<Order>>,
+    ) -> (GameState, Vec<Event>) {
+        let (mut s, mut events, plan) = fights(state, orders);
         occupation::return_unrelieved(&mut s, &mut events);
         let _ = units::found_city_candidates(&s, &plan.found, &mut events);
         units::leave_disbanded(&mut s, &plan.disband, &mut events);

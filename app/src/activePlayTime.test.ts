@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from 'vitest';
-import { ActivePlayClock, onlinePlayTimeKey, resetActivePlayTurn, startActivePlayClock } from './activePlayTime';
+import { ActivePlayClock, onlinePlayTimeKey, resetActivePlayTurn, startActivePlayClock, takeOnlineTurnSeconds } from './activePlayTime';
 
 describe('active play clock', () => {
   it('counts focused time and caps an idle gap at three minutes', () => {
@@ -52,12 +52,15 @@ it('restores online play for the same game and seat, excluding disconnected time
     input();
     now = 95_000;
     expect(clock.seconds()).toBe(40);
+    expect(takeOnlineTurnSeconds()).toBe(40);
     clock.setPlaying(true);
     input();
     resetActivePlayTurn();
     now = 135_000;
     window.dispatchEvent(new Event('pagehide'));
     expect(clock.seconds()).toBe(80);
+    expect(takeOnlineTurnSeconds()).toBe(40); // This turn's part of the 80.
+    expect(takeOnlineTurnSeconds()).toBe(0);
     expect(localStorage.getItem(key)).toBe('80');
   } finally {
     clock.dispose();
@@ -72,6 +75,7 @@ it('restores online play for the same game and seat, excluding disconnected time
     expect(restored.seconds()).toBe(80);
     expect(otherSeat.seconds()).toBe(0);
     expect(newGame.seconds()).toBe(0);
+    expect(takeOnlineTurnSeconds()).toBe(0);
   } finally {
     restored.dispose();
     otherSeat.dispose();

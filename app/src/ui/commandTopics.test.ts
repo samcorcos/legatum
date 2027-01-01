@@ -58,6 +58,15 @@ it('explains Steel: the technology, and with Industry the material first', () =>
   expect(find('steel')[0]!.text!.join(' ')).toContain('then makes 1 Steel each turn');
 });
 
+it('finds a history article, with what the thing does in the game', () => {
+  load(true);
+  expect(rows.some((r) => r.label === 'In the game')).toBe(false);
+  const steel = rows.find((r) => r.label === 'History of Steel')!;
+  expect(steel.body?.join(' ')).toContain('A Forge costs');
+  steel.go();
+  expect(useGuide.getState()).toMatchObject({ section: 'history', heading: 'History of Steel' });
+});
+
 it('opens Research at the technology', () => {
   find('steel')[0]!.go();
   expect(useGame.getState()).toMatchObject({ techOpen: true, techFocus: { tech: 'Steel' } });

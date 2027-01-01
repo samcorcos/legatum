@@ -277,6 +277,8 @@ mod projects_tests;
 #[cfg(test)]
 mod recon_tests;
 #[cfg(test)]
+mod trade_roads_tests;
+#[cfg(test)]
 mod units_tests;
 #[cfg(test)]
 mod walls_tests;
