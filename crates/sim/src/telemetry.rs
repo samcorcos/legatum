@@ -40,6 +40,8 @@ pub const DEFINITIONS: Definitions = Definitions {
 /// Captures of cities and eliminations already have canonical fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collector {
+    az_melee: BTreeSet<legatum_core::UnitId>,
+    az_seat: Option<PlayerId>,
     missions: BTreeMap<(PlayerId, u8, u8), MissionHistory>,
     /// Rival units destroyed and rival cities taken by each seat, never barbarians (#4022).
     fights: BTreeMap<u8, u32>,
@@ -432,6 +434,44 @@ impl Collector {
     }
 
     pub fn observe_event(&mut self, resolved_turn: u32, event: &Event) {
+        use legatum_core::events::Defender;
+        if let Some(p) = self.az_seat
+            && let Some(row) = self
+                .missions
+                .get_mut(&(p, 1, 2))
+                .and_then(|h| h.az_trace.last_mut())
+            && row.turn == resolved_turn
+        {
+            match *event {
+                Event::Battle {
+                    attacker,
+                    attacker_owner,
+                    defender: Defender::Unit { unit, owner, .. },
+                    ..
+                } if !owner.is_barbarian()
+                    && !attacker_owner.is_barbarian()
+                    && (self.az_melee.contains(&unit)
+                        || attacker
+                            .unit()
+                            .is_some_and(|id| self.az_melee.contains(&id))) =>
+                {
+                    row.fought = true
+                }
+                Event::MissionLost {
+                    player,
+                    chapter: 1,
+                    route: 2,
+                    ..
+                } if player == p => row.end = "lost".into(),
+                Event::MissionCompleted {
+                    player,
+                    chapter: 1,
+                    route: 2,
+                    ..
+                } if player == p => row.end = "completed".into(),
+                _ => {}
+            }
+        }
         match *event {
             Event::MissionBegun {
                 player,
@@ -1154,6 +1194,98 @@ impl Collector {
         state: &GameState,
         orders: &legatum_wasm::session::OrderMap,
     ) {
+        use legatum_core::{Faction, UnitClass, missions};
+        self.az_seat = None;
+        self.az_melee.clear();
+        let slot = missions::Slot {
+            chapter: 1,
+            route: 2,
+        };
+        if let Some(p) = state
+            .players
+            .iter()
+            .find(|p| p.alive && p.faction == Faction::Aztecs)
+            && let Some(m) =
+                missions::record(state, p.id, slot).filter(|m| m.active && m.done.is_none())
+        {
+            self.az_seat = Some(p.id);
+            let melee = |k| data::unit_class(k) == Some(UnitClass::Melee);
+            let view = legatum_core::view::ai_view(state, p.id);
+            let mut row = AzTurn {
+                turn: state.turn,
+                age: state.turn.saturating_sub(m.started),
+                kills: m.counts.first().copied().unwrap_or_default(),
+                war: state
+                    .players
+                    .iter()
+                    .any(|q| q.alive && !state.same_team(p.id, q.id) && state.at_war(p.id, q.id)),
+                ..Default::default()
+            };
+            for u in view
+                .units
+                .iter()
+                .filter(|u| u.owner == p.id && melee(u.kind))
+            {
+                self.az_melee.insert(u.id);
+            }
+            row.melee = self.az_melee.len();
+            for e in view.units.iter().filter(|u| {
+                !u.owner.is_barbarian()
+                    && u.military
+                    && u.kind != UnitKind::Scout
+                    && state.at_war(p.id, u.owner)
+            }) {
+                row.visible = true;
+                if view.units.iter().any(|u| {
+                    u.owner == p.id
+                        && u.military
+                        && u.kind != UnitKind::Scout
+                        && data::unit_class(u.kind) != Some(UnitClass::Air)
+                        && view.movement_path(p.id, u.kind, u.pos, e.pos).is_some()
+                }) {
+                    row.reachable = true;
+                    break;
+                }
+            }
+            let submitted = orders.get(&p.id).into_iter().flatten();
+            // Includes work already queued even if the city switches away this turn.
+            row.pending = view.cities.iter().filter(|c| c.owner == p.id).any(|c| {
+                let item = c.detail.as_ref().and_then(|d| d.producing);
+                matches!(item, Some(ProductionItem::Unit { unit }) if melee(unit))
+            });
+            for o in submitted {
+                match *o {
+                    Order::PursueMission {
+                        chapter: 1,
+                        route: 2,
+                        city,
+                    } => {
+                        row.end = if city.is_some() {
+                            "move"
+                        } else if row.age >= 35 && row.kills == 0 && !row.war {
+                            "stalled"
+                        } else {
+                            "stop"
+                        }
+                        .into();
+                    }
+                    Order::SetProduction {
+                        item: ProductionItem::Unit { unit },
+                        ..
+                    }
+                    | Order::BuyItem {
+                        item: ProductionItem::Unit { unit },
+                        ..
+                    } if melee(unit) => row.pending = true,
+                    _ => {}
+                }
+            }
+            self.missions
+                .entry((p.id, 1, 2))
+                .or_default()
+                .az_trace
+                .push(row);
+        }
         if let Some(sparta) = &mut self.sparta {
             let player = PlayerId(sparta.seat);
             let submitted = orders.get(&player);
@@ -1638,12 +1770,28 @@ struct MissionSlot {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct MissionHistory {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    az_trace: Vec<AzTurn>,
     /// Null if the chapter never opened while this seat was alive.
     #[serde(default)]
     legal_city_at_open: Option<bool>,
     begun: Vec<u32>,
     completed: Option<u32>,
     turns_taken: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct AzTurn {
+    turn: u32,
+    age: u32,
+    kills: u32,
+    war: bool,
+    visible: bool,
+    reachable: bool,
+    melee: usize,
+    pending: bool,
+    fought: bool,
+    end: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
