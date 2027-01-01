@@ -107,7 +107,7 @@ export function materialRow(view: PlayerView, orders: readonly Order[], errors: 
   const stock = pendingSpend(view, orders, errors).forecast().find((s) => s.kind === kind)!;
   const answers = certain.filter((o) => o.type === 'RespondToProposal');
   const signedIn = signed(view, answers).reduce((n, p) => n + resourcesForViewer(view, p).reduce((sum, t) => sum + (t.resource === kind ? Math.max(0, t.amount) : 0), 0) + peaceBrings(view, p, kind), 0);
-  const traded = (hand ? hand.type === 'MarketBuy' ? hand.amount : -hand.amount : 0) 
+  const traded = (hand ? hand.type === 'MarketBuy' ? hand.amount : -hand.amount : 0)
     + (market ? (rulePurchases(view, orders, errors).get(kind)?.bought ?? 0) - (ruleSale(view, orders, errors, market)?.sold ?? 0) : 0);
   const deals = signedIn - promisedResources(view, answers, kind);
   const now = freeStock(stock), income = stock.income.total;
