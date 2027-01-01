@@ -16,8 +16,8 @@ yourself to one type. In the actual world, in reality, there are multiple types 
   lower slopes. They have two kinds too, chosen by their own land.
 - **Feet run out into the next hex,** so no hill or lone mountain ends on the side of its hex. A foot gives way to rivers, to roads, and to the
   middle of the hex, where towns, works, deposits and units stand.
-- **Rings lie flat.** Under each of the three places where a unit can stand on a hex the ground is one plane, tilted as the hill is
-  there. Land works keep the ground they level off those places. By a river, a ring at the side of a hex may still bend down the bank.
+- **Rings lie flat.** Under a unit alone on a Hill the ground is one plane, tilted as the hill is there. Where two units share the hex,
+  their rings reach near its sides and may still bend a little there. Land works keep the ground they level off all three places.
 - **Another kind is only another set of numbers** (`LOOKS` in `relief.rs` and `lone.rs`). None is planned here.
 
 **Replaces in part** `31-3d-mountains-one-range.md` (lone mountains no longer keep their earlier look) and

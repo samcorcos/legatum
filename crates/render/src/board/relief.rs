@@ -18,10 +18,15 @@ const TILT: f32 = 0.3;
 /// How far from its middle a hex counts toward how hilly a place is. The neighbours of the hex a place lies in are then all
 /// that can count, so that it never knows of one the next hex does not.
 const COUNTS: f32 = 72.;
+/// The ridges of the country are worked out at places this far apart, the same ones for every hex, and read between those.
+/// Working them out at every place took most of the time it takes to raise the land.
+const STEP: f32 = 5.;
+/// How many of those a hex needs across and down.
+const PLACES: [usize; 2] = [15, 17];
 /// What makes one kind of hills. Another kind is another set of these.
 struct Look {
-    /// How far apart its ridges lie, and the low spurs across them.
-    apart: [f32; 2],
+    /// How far apart its ridges lie.
+    apart: f32,
     /// How far the ridges turn from one part of the country to the next.
     turn: f32,
     /// How much of the way from one ridge to the next is its steep side: a half where both sides are alike.
@@ -30,8 +35,8 @@ struct Look {
     sides: [f32; 2],
     /// From 0 for round crests to 1 for an edge.
     edge: f32,
-    /// How high its lowest valleys stand, its ridges over those, and its spurs.
-    high: [f32; 3],
+    /// How high its lowest valleys stand, and its ridges over those.
+    high: [f32; 2],
     /// How far the beds of stone on the steep side stand out as steps, and how bare that side is.
     steps: f32,
     bare: f32,
@@ -44,24 +49,24 @@ struct Look {
 /// Rolling highland, then rocky ledges: grass climbs slowly to an edge, and under it the beds lie bare.
 const LOOKS: [Look; 2] = [
     Look {
-        apart: [64., 29.],
+        apart: 64.,
         turn: 3.4,
         steep: 0.42,
         sides: [17., 25.],
         edge: 0.3,
-        high: [2.4, 13.5, 1.6],
+        high: [2.9, 13.2],
         steps: 0.,
         bare: 0.,
         cut: 0.,
         foot: [0.2, 0.8],
     },
     Look {
-        apart: [62., 37.],
+        apart: 62.,
         turn: 1.3,
         steep: 0.2,
         sides: [11., 42.],
         edge: 1.,
-        high: [2.2, 15., 1.4],
+        high: [2.6, 14.7],
         steps: 0.09,
         bare: 1.,
         cut: 1.,
@@ -136,6 +141,12 @@ pub fn swell(u: f32, v: f32, salt: i32) -> f32 {
     (c(0, 0) * (1. - s) + c(1, 0) * s) * (1. - t) + (c(0, 1) * (1. - s) + c(1, 1) * s) * t
 }
 
+/// How far aside a ridge takes a place to be, so that it winds.
+fn wander([x, y]: [f32; 2]) -> [f32; 2] {
+    let by = |salt| 15. * swell(x / 43., y / 43., salt) + 4. * swell(x / 15., y / 15., salt + 9);
+    [by(94), by(95)]
+}
+
 /// The crest that every Hill has near its own middle, or the back between two: how high as a share, the way it runs, how it bends, and how far its two
 /// sides reach. Without it a hill far from the ridges of its country would be a hollow.
 struct Crest {
@@ -206,8 +217,14 @@ impl Crest {
     /// How high it is here, how bare, and how much it keeps other ridges from filling the ground under its edge.
     /// `real` is the place itself. Past the hexes beside its own nothing is left of a crest, because others don't know of it.
     fn over(&self, look: &Look, [x, y]: [f32; 2], real: [f32; 2]) -> [f32; 3] {
-        let far = self.middles.map(|m| length(real[0] - m[0], real[1] - m[1]));
+        let far = self
+            .middles
+            .map(|m| (real[0] - m[0]).powi(2) + (real[1] - m[1]).powi(2));
         let far = far[0].max(far[1]);
+        if far >= COUNTS * COUNTS {
+            return [-look.soft(), 0., 0.];
+        }
+        let far = far.sqrt();
         let (dx, dy) = (x - self.at[0], y - self.at[1]);
         let along = dx * self.way[0] + dy * self.way[1];
         let left = (1. - smooth(self.long[0], self.long[1], along.abs()))
@@ -216,7 +233,12 @@ impl Crest {
             return [-look.soft(), 0., 0.];
         }
         let across = dy * self.way[0] - dx * self.way[1] - self.bend * along * along;
-        let across = across + look.cut(along + 31. * self.high, across);
+        // Rain cuts only the edge and what is under it.
+        let by = smooth(-16., -4., across) * (1. - smooth(24., 34., across));
+        let across = match by > 0. {
+            true => across + by * look.cut(along + 31. * self.high, across),
+            false => across,
+        };
         let [steep, gentle] = look.sides.map(|side| self.wide * side);
         // Where it ends it lies under the others, or the soft join would lift them.
         let (high, sunk) = (self.high * left, look.soft() * (1. - left));
@@ -240,6 +262,8 @@ pub struct Hill {
     /// This hex and those round it, each with its look if it is a Hill.
     round: [([f32; 2], Option<u8>); 7],
     crests: Vec<Crest>,
+    /// For each look that is near, the ridges of the country at the places `STEP` apart (`stripes`), then how far those wind.
+    ridges: Vec<(u8, Vec<[f32; 4]>)>,
     /// The hex sides near here that a river runs along.
     rivers: Vec<[[f32; 2]; 2]>,
     /// Whether this hex is a Hill itself, and the planes in which its middle and its other two
@@ -305,10 +329,26 @@ impl Hill {
             middle,
             round,
             crests,
+            ridges: Vec::new(),
             rivers,
             own,
             planes: [[0.; 3]; 3],
         };
+        for look in 0..LOOKS.len() as u8 {
+            if all.iter().any(|h| h.1 == look) {
+                let (kind, [a, b]) = (&LOOKS[usize::from(look)], hill.first());
+                let places = (0..PLACES[0] * PLACES[1]).map(|k| {
+                    let (i, j) = (k % PLACES[0], k / PLACES[0]);
+                    let at = [(a + i as f32) * STEP, (b + j as f32) * STEP];
+                    let (s, c) = kind.run(at[0], at[1]).sin_cos();
+                    let by = wander(at);
+                    let bent = [at[0] + by[0], at[1] + by[1]];
+                    let [rib, change] = stripes(bent, [c, s], kind.apart, 96);
+                    [rib, change, by[0], by[1]]
+                });
+                hill.ridges.push((look, places.collect()));
+            }
+        }
         if own {
             // The mean over where a piece stands. The highest there would stand every one on a knob.
             hill.planes = [0., 1., -1.].map(|k| {
@@ -345,6 +385,15 @@ impl Hill {
         self.planes[0][0]
     }
 
+    /// The last of the places `STEP` apart before this hex, counted from the corner of the map.
+    fn first(&self) -> [f32; 2] {
+        let [x, y] = self.middle;
+        [
+            ((x - geom::HEX_W / 2.) / STEP).floor(),
+            ((y - geom::HEX_SIZE) / STEP).floor(),
+        ]
+    }
+
     /// How much of the land round a place is hill of each look, from 0 to 1.
     fn shares(&self, x: f32, y: f32) -> [f32; LOOKS.len()] {
         let (mut hills, mut all) = ([0.; LOOKS.len()], 0.);
@@ -366,7 +415,6 @@ impl Hill {
         let shares = self.shares(x, y);
         let all: f32 = shares.iter().sum();
         // The foot of the hills wanders in and out over the sides of their hexes.
-        let ragged = 0.2 * swell(x / 23., y / 23., 92) + 0.1 * swell(x / 9., y / 9., 93);
         if all == 0. {
             return [0.; 2];
         }
@@ -374,6 +422,10 @@ impl Hill {
             let part = shares.iter().zip(&LOOKS).map(|(s, look)| s * look.foot[k]);
             part.sum::<f32>() / all
         };
+        if all + 0.15 <= foot(0) {
+            return [0.; 2];
+        }
+        let ragged = 0.2 * swell(x / 23., y / 23., 92) + 0.1 * swell(x / 9., y / 9., 93);
         let share = smooth(foot(0), foot(1), all + ragged);
         if share == 0. {
             return [0.; 2];
@@ -383,13 +435,10 @@ impl Hill {
         if share == 0. {
             return [0.; 2];
         }
-        let wander =
-            |salt| 15. * swell(x / 43., y / 43., salt) + 4. * swell(x / 15., y / 15., salt + 9);
-        let bent = [x + wander(94), y + wander(95)];
         let (mut high, mut bare) = (0., 0.);
         // Two groups with different looks that both reach here run into each other.
         for (look, part) in (0..).zip(shares).filter(|s| s.1 > 0.) {
-            let own = self.ridges(look, [x, y], bent);
+            let own = self.ridges(look, [x, y]);
             high += part / all * own[0];
             bare += part / all * own[1];
         }
@@ -400,15 +449,28 @@ impl Hill {
         ]
     }
 
-    /// The land of one look at a place, which its ridges take for the place `bent`.
-    fn ridges(&self, kind: u8, [x, y]: [f32; 2], bent: [f32; 2]) -> [f32; 2] {
+    /// The land of one look at a place.
+    fn ridges(&self, kind: u8, [x, y]: [f32; 2]) -> [f32; 2] {
         let look = &LOOKS[usize::from(kind)];
-        let (s, c) = look.run(x, y).sin_cos();
-        let [rib, change] = stripes(bent, [c, s], look.apart[0], 96);
+        let Some((_, places)) = self.ridges.iter().find(|r| r.0 == kind) else {
+            return [0.; 2];
+        };
+        let [a, b] = self.first();
+        let (u, v) = (x / STEP - a, y / STEP - b);
+        let i = (u.max(0.) as usize).min(PLACES[0] - 2);
+        let j = (v.max(0.) as usize).min(PLACES[1] - 2);
+        let (u, v) = (u - i as f32, v - j as f32);
+        let line = |j: usize, k: usize| {
+            let [one, next] = [0, 1].map(|n| places[j * PLACES[0] + i + n][k]);
+            one + (next - one) * u
+        };
+        let [rib, change, aside, down] =
+            [0, 1, 2, 3].map(|k| line(j, k) + (line(j + 1, k) - line(j, k)) * v);
+        let bent = [x + aside, y + down];
         // How far down the steep side this is, or how far past it on the way up to the next crest.
         // Ridges run more across the map than up it, and a turn that changes from place to place cannot be measured along.
         let cut = look.cut(bent[0], bent[1]);
-        let turn = (-change).atan2(rib) / TAU + cut / look.apart[0];
+        let turn = (-change).atan2(rib) / TAU + cut / look.apart;
         let turn = turn.rem_euclid(1.);
         let [mut ridge, mut bare] = match turn < look.steep {
             true => look.drop(turn / look.steep, bent),
@@ -432,16 +494,17 @@ impl Hill {
             ridge += (own - ridge) * t + soft * t * (1. - t);
             bare = bare * (1. - t) + stone * smooth(-0.25, 0.05, own - under);
         }
-        let spur = 0.5 + 0.5 * stripes(bent, [-s, c], look.apart[1], 97)[0];
-        let spur = spur * smooth(0.1, 0.5, ridge) * (1. - 0.6 * smooth(0.6, 1., ridge));
         // Turf runs down over the stone here and there.
-        let turf = smooth(
-            -0.5,
-            -0.26,
-            swell(x / 21., y / 21., 103) + 0.4 * swell(x / 7., y / 7., 104),
-        );
-        let [low, tall, side] = look.high;
-        let high = low + tall * ridge * (1. + 0.6 * swell(x / 110., y / 110., 98)) + side * spur;
+        let turf = match bare > 0. {
+            true => smooth(
+                -0.5,
+                -0.26,
+                swell(x / 21., y / 21., 103) + 0.4 * swell(x / 7., y / 7., 104),
+            ),
+            false => 0.,
+        };
+        let [low, tall] = look.high;
+        let high = low + tall * ridge * (1. + 0.6 * swell(x / 110., y / 110., 98));
         [high, look.bare * bare * turf]
     }
 
@@ -505,11 +568,9 @@ mod tests {
                 }
             }
             assert!((9. ..20.).contains(&top), "{top}");
-            // A ring may tilt with the hill, but it lies in one plane. By the sides of the hex a river's bank may bend it.
+            // A ring may tilt with the hill, but it lies in one plane. Where two units share the hex their rings reach near its
+            // sides, and bend a little there: less than half as far as when every hill had one level spot.
             for k in [0., 1., -1.] {
-                if k != 0. && !hill.rivers.is_empty() {
-                    continue;
-                }
                 let at = |r: f32, turn: usize| {
                     let (s, c) = (turn as f32 * PI / 8.).sin_cos();
                     let [x, y] = [0, 1].map(|i| hill.middle[i] + k * PAIR[i]);
@@ -517,7 +578,7 @@ mod tests {
                 };
                 for turn in 0..8 {
                     let bent = (at(11., turn) + at(11., turn + 8)) / 2. - at(0., 0);
-                    let most = if k == 0. { 0.6 } else { 2.2 };
+                    let most = if k == 0. { 0.6 } else { 3.6 };
                     assert!(bent.abs() < most, "{bent} at place {k}");
                 }
             }

@@ -1130,7 +1130,10 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let e = raw_swell(p*.31);
     let g = raw_swell(p*.83);
     let slope_ = normalize(lie.xyz*2.-1.);
-    let ease = eased(slope_,lie.w);
+    // The ledges of a Hill take the light as the rest of it does. Coming from its sides, so that no stone that runs on into the
+    // next hex changes there.
+    let ledges = f32((v.info.z&3u) == HILLS)*smoothstep(0.,8.,31.17-edge_d);
+    let ease = eased(slope_,lie.w*(1.-ledges));
     var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = paint+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(paint,vec3(.3,.6,.1));
     var gloss = c.a;

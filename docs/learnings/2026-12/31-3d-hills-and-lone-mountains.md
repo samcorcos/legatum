@@ -11,3 +11,9 @@
   rock is painted on ground that is no longer steep.
 - **Bringing every hill to a set height where a unit stands makes a cushion of every hex.** Fit a plane to the hill's own slope there
   instead. Only the bend under a ring goes, and the hill keeps its shape.
+- **Work out slow patterns at places a few units apart and read between them.** The direction of the ridges, worked out at every place, made
+  the hills five times as slow to raise as before. At places 5 units apart, the same for every hex, it is 2 to 2.6 times on three saves (at
+  most 0.4 s instead of 0.17 s, once per load, on a busy computer), and the pictures look the same. The places have to reach past the
+  sides of a hex, or two hexes disagree there.
+- **Rock on a Hill needs the hill's light, not a mountain's.** In turned views the light on soft slopes is turned round so that a hill does not
+  look like a pit. Ledges kept their own light, and the far side of a desert hill came out too dark.
