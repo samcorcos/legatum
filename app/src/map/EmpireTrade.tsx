@@ -34,6 +34,7 @@ import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 import { imposedPeace, metEmpires, offerAtRisk, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
 import { showEmpire } from './empireOpen';
 import { useEmpirePanel } from './empirePanelShown';
+import { usingTab } from '../lastInput';
 import './empireDeals.css';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
@@ -63,20 +64,20 @@ export default function EmpireTrade({ view }: { view: PlayerView }) {
   </div>;
 }
 
-/** Back from a page to its list. It takes the keyboard, and the list gives it to the row the page was opened from. */
+/** Back from a page to its list. It takes the keyboard of a player who uses it, and the list gives it to the row the page was opened from. */
 export function Back({ children, onClick }: { children: string; onClick: () => void }) {
   const at = useRef<HTMLButtonElement>(null);
-  useEffect(() => { at.current?.focus({ preventScroll: true }); at.current?.closest('.ep-body')?.scrollTo?.(0, 0); }, []);
+  useEffect(() => { if (usingTab()) at.current?.focus({ preventScroll: true }); at.current?.closest('.ep-body')?.scrollTo?.(0, 0); }, []);
   return <button ref={at} type="button" className="link ed-back" onClick={onClick}>‹ {children}</button>;
 }
 
 function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: ReturnType<typeof tradedKinds>; back: TradeItem | null }) {
   const side = useEmpirePanel((s) => s.side);
   const market = hasMarket(view), list = useRef<HTMLTableElement>(null), closed = kinds.filter((k) => k.blocked), food = tradesFood(view);
-  useEffect(() => { if (back) list.current?.querySelector<HTMLElement>(`[data-good="${back}"] button`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (back && usingTab()) list.current?.querySelector<HTMLElement>(`[data-good="${back}"] button`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const best = useBestOffers(view, orders, errors, kinds, !readOnly), live = acceptedOrders(orders, errors);
-  // A row that names a buyer opens on that sale, and one that sells every turn on selling.
-  const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells ? { side: 'sell' as const, ...sells } : side ? { side } : {}) } });
+  // A row that names a buyer opens on that sale, and one that sells every turn on selling, unless the player asked to buy or to sell.
+  const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells && side !== 'buy' ? { side: 'sell' as const, ...sells } : side ? { side } : {}) } });
   const coin = <Icon name="yield-gold" size={11} color={YIELD_COLORS.gold} />;
   const next = goldNextTurn(view, orders, errors), foodName = <><TradeIcon item="Food" size={16} />Food</>;
   return <>

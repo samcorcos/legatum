@@ -2,7 +2,8 @@
 // The one panel of sections (#5068): where a button, a key or a rival opens it, and how it closes beside a map.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handleOverlayKey, notePointerDown } from './gameplayKeys';
+import DeskShell from './desktop/DeskShell';
+import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from './gameplayKeys';
 import { onGo, shareShown, useEmpire } from './map/empire';
 import { showEmpire, showGood, showTrade } from './map/empireOpen';
 import { closePanel, handOver, keepPanel, openPanel, quietly, resetPanel, slide, toggleCities, useEmpirePanel } from './map/empirePanelShown';
@@ -12,14 +13,16 @@ import { handleGameKey } from './screens/gameKeyHandler';
 import { useGame } from './store';
 import { citiesFixture } from './test/citiesFixture';
 import { viewFromFixture } from './test/fixtureEngine';
+import { pendingDecisions } from './turnFlow';
 import type { PlayerView } from './types';
 import { CitiesButton } from './ui/CitiesOverview';
 import { destinations } from './ui/commandDestinations';
 import { SeatBar } from './ui/SeatBar';
 
 vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
-// The panel has come in, or gone, at once.
-vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
+// The panel has come in, or gone, at once, except where a test is about the time it takes.
+let still = true;
+vi.stubGlobal('matchMedia', (query: string) => ({ matches: still && query.includes('reduce'), addEventListener() {}, removeEventListener() {} }));
 let view: PlayerView;
 const went = vi.fn(), state = () => useGame.getState(), panel = () => useEmpirePanel.getState();
 const tabs = () => [...document.querySelectorAll<HTMLElement>('.ep-nav > [data-section]')].map((b) => b.dataset.section);
@@ -36,21 +39,25 @@ const unit = () => view.units.find((u) => u.owner === view.me)!;
 beforeEach(() => {
   view = viewFromFixture(citiesFixture(), 0);
   useGame.setState({ ...useGame.getInitialState(), screen: 'game', seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false], siegeSeen: {} });
+  still = true;
   resetPanel();
   shareShown(0);
   went.mockClear(); onGo(went); notePointerDown();
   window.addEventListener('keydown', handleOverlayKey, true);
   window.addEventListener('keydown', handleGameKey);
+  window.addEventListener('click', returnFocusAfterPointer, true);
 });
 afterEach(() => {
   cleanup(); onGo(null);
   window.removeEventListener('keydown', handleOverlayKey, true);
   window.removeEventListener('keydown', handleGameKey);
+  window.removeEventListener('click', returnFocusAfterPointer, true);
 });
 
 describe('where it opens', () => {
   it.each([['3D', true], ['2D', false]])('before the Medieval Age, two sections beside the %s map', (_, ready) => {
     start(2, ready);
+    expect(screen.getByTestId('cities-button').title).toBe('Your cities and army (C)');
     key('c');
     expect(tabs()).toEqual(['Cities', 'Army']);
     act(() => { showGood('Iron', 'sell'); });
@@ -74,6 +81,7 @@ describe('where it opens', () => {
   it('for someone who watches one empire it is the same, and God view keeps its windows', () => {
     start(1, false);
     act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
+    expect(screen.getByTestId('cities-button').title).toBe('This empire’s cities and army');
     act(() => { openPanel('Cities'); });
     expect(tabs()).toHaveLength(5);
     act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
@@ -103,16 +111,29 @@ describe('how it closes', () => {
     key('Escape');
     expect(panel()).toMatchObject({ beside: false, shown: false });
   });
-  it('gives the keyboard back to the button that opened it', async () => {
+  it.each([['at once', true], ['while it slides in', false]])('takes the keyboard %s, and gives it back to the button that opened it', async (_, atOnce) => {
+    still = atOnce;
     start(2, false);
     const button = screen.getByTestId('cities-button');
     key('Tab');
     button.focus();
     fireEvent.click(button);
-    await act(async () => { await new Promise((done) => requestAnimationFrame(() => done(null))); });
+    await vi.waitFor(() => expect(slide.k).toBe(1));
     expect(document.activeElement?.getAttribute('data-section')).toBe('Cities');
     key('Escape');
     expect(document.activeElement).toBe(button);
+  });
+  it('leaves the keyboard with the map after a mouse click, and keeps its two sections until it is gone', async () => {
+    still = false;
+    start(2, false);
+    const button = screen.getByTestId('cities-button');
+    button.focus();
+    fireEvent.click(button, { detail: 1 });
+    await vi.waitFor(() => expect(slide.k).toBe(1));
+    expect(document.activeElement?.matches('[data-game-map]')).toBe(true);
+    act(closePanel);
+    expect(tabs()).toEqual(['Cities', 'Army']);
+    await vi.waitFor(() => expect(panel().shown).toBe(false));
   });
   it.each([
     ['a unit is chosen', () => state().select({ kind: 'unit', id: unit().id })],
@@ -145,16 +166,42 @@ describe('Return', () => {
     key('Enter', document.body);
     expect(next).toHaveBeenCalled();
   });
+  const none = () => ({ ...view, units: [], cities: [], research: { ...view.research, current: view.research.available[0]!.tech, queue: [view.research.available[0]!.tech] } }) as PlayerView;
+  it.each([['left', true], ['none left', false]])('after a mouse click in it, with decisions %s, never presses that button', (_, waits) => {
+    start(2, false);
+    const next = vi.fn(), ready = vi.fn(async () => {});
+    act(() => useGame.setState({ nextDecision: next, toggleReady: ready, ...(waits ? {} : { views: [none()] }) }));
+    expect(pendingDecisions(state().views![0]!, [], [], state()).length > 0).toBe(waits);
+    act(() => { showTrade(); });
+    const tab = document.querySelector<HTMLElement>('.ep-nav [data-section="Diplomacy"]')!;
+    tab.focus();
+    fireEvent.click(tab, { detail: 1 });
+    expect(document.activeElement?.closest('.empire-panel')).toBeNull();
+    // Even where the focus stayed on a button.
+    tab.focus();
+    key('Enter');
+    expect([next.mock.calls.length, panel().beside]).toEqual(waits ? [1, true] : [0, false]);
+    expect(ready).not.toHaveBeenCalled();
+  });
+  it('presses the button a player came to with Tab', () => {
+    start(2, false);
+    const next = vi.fn();
+    act(() => useGame.setState({ nextDecision: next }));
+    act(() => { showTrade(); });
+    key('Tab');
+    const tab = document.querySelector<HTMLElement>('.ep-nav [data-section="Diplomacy"]')!;
+    tab.focus();
+    let own = true;
+    act(() => { own = fireEvent.keyDown(tab, { key: 'Enter' }); });
+    expect([own, next.mock.calls.length, panel().beside]).toEqual([true, 0, true]);
+  });
   it('closes it before it can end the turn', () => {
     start(2, false);
     const ready = vi.fn(async () => {});
-    act(() => useGame.setState({ toggleReady: ready, views: [{ ...view, units: [], cities: [], technology: { ...(view as never as { technology: object }).technology } } as never] }));
+    act(() => useGame.setState({ toggleReady: ready, views: [none()] }));
     act(() => { showTrade(); });
-    const waits = document.querySelector('.cta')!.classList.contains('todo');
-    if (!waits) {
-      key('Enter', document.body);
-      expect(panel().beside).toBe(false);
-    }
+    key('Enter', document.body);
+    expect(panel().beside).toBe(false);
     expect(ready).not.toHaveBeenCalled();
   });
 });
@@ -172,5 +219,36 @@ describe('from one map to the other', () => {
     expect(slide.k).toBe(0);
     expect(document.querySelectorAll('.ep-body')).toHaveLength(1);
     act(closePanel); act(handOver);
+  });
+});
+
+describe('beside the desktop frame’s rail', () => {
+  const rail = () => screen.queryByTestId('desk-rail');
+  const list = () => act(() => { fireEvent.click(screen.getByTestId('desk-this-turn')); });
+  const desk = (age: number, ready: boolean) => {
+    view = { ...view, world_age: age };
+    useGame.setState({ views: [view] });
+    useEmpire.setState({ ready, empire: false, under: false });
+    render(<div className="game desk-game"><canvas data-game-map tabIndex={0} /><EmpireView /><DeskShell /></div>);
+  };
+  it('opening one closes the other', () => {
+    desk(2, false);
+    list();
+    expect(rail()).not.toBeNull();
+    key('c');
+    expect([rail(), panel().beside]).toEqual([null, true]);
+    list();
+    expect([!!rail(), panel().beside]).toEqual([true, false]);
+    act(() => { showEmpire(1); });
+    expect([rail(), panel().section]).toEqual([null, 'Diplomacy']);
+    act(() => { fireEvent.click(document.querySelector('.d-face')!); });
+    expect([!!rail(), panel().beside]).toEqual([true, false]);
+  });
+  it('in the Empire view its lists are in the Overview', () => {
+    desk(3, true);
+    act(() => { useEmpire.setState({ empire: true }); shareShown(1); });
+    act(() => { openPanel('Army'); });
+    list();
+    expect([rail(), panel().section]).toEqual([null, 'Overview']);
   });
 });

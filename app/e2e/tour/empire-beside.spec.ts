@@ -11,8 +11,8 @@ import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
 const url = '/?client=wasm&empirezoom=1';
 const EARLY = ['p892-alliance-loop-t20', 20] as const, LATE = ['trade-t120', 120] as const;
-async function open(page: Page, [save, turn]: readonly [string, number]) {
-  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url });
+async function open(page: Page, [save, turn]: readonly [string, number], more = '') {
+  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: url + more });
   await clearOverlays(page);
 }
 const panel = (page: Page) => page.locator('.empire-panel');
@@ -99,6 +99,27 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.locator('.city-panel')).toBeVisible();
   });
 
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+    test('five sections with a large mark on each fit beside the close button', async ({ page }) => {
+      await open(page, LATE);
+      await beginMedievalAge(page);
+      await select(page, null);
+      await page.getByTestId('cities-button').click();
+      await expect(tabs(page)).toHaveCount(5);
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+      await tabs(page).evaluateAll((all) => all.forEach((b) => {
+        const n = { Cities: '12', Army: '24', Diplomacy: '3' }[(b as HTMLElement).dataset.section!];
+        b.querySelector('.ep-count')?.remove();
+        if (n) b.append(Object.assign(document.createElement('b'), { className: 'ep-count', textContent: n }));
+      }));
+      await stands(page);
+      const [nav, close] = await Promise.all([page.locator('.ep-nav').boundingBox(), page.locator('.ep-close').boundingBox()]);
+      expect(close!.x + close!.width).toBeLessThanOrEqual(nav!.x + nav!.width);
+      await shot(page, size, 'beside-five-touch');
+    });
+  });
+
   test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {
     await open(page, LATE);
     await changeView(page, (v) => { v.world_age = 2; });
@@ -160,26 +181,44 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     }
   });
 
-  test('a guest in an online game has the same, and keeps it into the next turn', async ({ page: host, browser, baseURL, relay }) => {
+  test('the desktop frame shows the panel or its rail, never both', async ({ page }) => {
+    await open(page, LATE, '&desk=1');
+    await select(page, null);
+    const rail = page.getByTestId('desk-rail');
+    await page.getByTestId('desk-this-turn').click();
+    await expect(rail).toBeVisible();
+    await page.getByTestId('cities-button').click();
+    await expect(rail).toHaveCount(0);
+    await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
+    // Its last row stays clear of the console.
+    const foot = (await page.locator('.ep-body').boundingBox())!, top = (await page.locator('.d-console').boundingBox())!.y;
+    expect(foot.y + foot.height).toBeLessThanOrEqual(top + 1);
+    await parkMouse(page);
+    await shot(page, size, 'beside-desk-cities');
+    await page.getByTestId('desk-this-turn').click();
+    await expect(panel(page)).toBeHidden();
+    await expect(rail).toBeVisible();
+    await parkMouse(page);
+    await shot(page, size, 'beside-desk-rail');
+  });
+
+  test('a guest in an online game has the same, and keeps it into the next turn', async ({ page: host, guestPage: guest, relay }) => {
     expect(relay).toBeTruthy();
-    const context = await browser.newContext({ baseURL, viewport: size }), guest = await context.newPage();
-    try {
-      for (const p of [host, guest]) await p.addInitScript(() => {
-        localStorage.setItem('legatum.intro.v1', 'off');
-        localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-      });
-      await startOnline(host, guest, undefined, '&empirezoom=1');
-      await select(guest, null);
-      await guest.getByTestId('cities-button').click();
-      await expect(tabs(guest)).toHaveText([/^Cities/, /^Army/]);
-      await stands(guest);
-      await expect(guest.getByTestId('empire-city')).toHaveCount(1);
-      await parkMouse(guest);
-      await shot(guest, size, 'beside-online-guest');
-      for (const p of [host, guest]) await p.evaluate(() => (window as unknown as { legatum: { getState(): { client: { setReady(r: boolean): boolean } } } }).legatum.getState().client.setReady(true));
-      await expect(guest.getByTestId('turn-number')).toHaveText('2', { timeout: 30_000 });
-      await expect(tabs(guest)).toHaveCount(2);
-      await expect(guest.getByTestId('empire-city')).toHaveCount(1);
-    } finally { await context.close(); }
+    for (const p of [host, guest]) await p.addInitScript(() => {
+      localStorage.setItem('legatum.intro.v1', 'off');
+      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    });
+    await startOnline(host, guest, undefined, '&empirezoom=1');
+    await select(guest, null);
+    await guest.getByTestId('cities-button').click();
+    await expect(tabs(guest)).toHaveText([/^Cities/, /^Army/]);
+    await stands(guest);
+    await expect(guest.getByTestId('empire-city')).toHaveCount(1);
+    await parkMouse(guest);
+    await shot(guest, size, 'beside-online-guest');
+    for (const p of [host, guest]) expect(await p.evaluate(() => (window as unknown as { legatum: { getState(): { client: { setReady(r: boolean): boolean } } } }).legatum.getState().client.setReady(true))).toBe(true);
+    await expect(guest.getByTestId('turn-number')).toHaveText('2', { timeout: 30_000 });
+    await expect(tabs(guest)).toHaveCount(2);
+    await expect(guest.getByTestId('empire-city')).toHaveCount(1);
   });
 });

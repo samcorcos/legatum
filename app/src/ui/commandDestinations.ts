@@ -143,10 +143,12 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     cities: row('Cities', 'Overview', 'production buildings population economy change production', overview('cities')),
     army: row('Army', 'Overview', 'military units upgrades aircraft', overview('army')),
   } satisfies Record<State['citiesTab'], Destination>;
+  // The Trade section calls them materials; the old window's rows say resources.
+  const traded = empireSwitchOn() ? { name: 'materials', group: 'Trade', also: true } : { name: 'resources', group: 'Quick deals', also: false };
   const deals = {
     treaties: row('Quick deals', 'Diplomacy', 'trade trading treaties gold', diplomacy('trade')),
-    buy: row('Buy resources', 'Quick deals', 'trade imports', diplomacy('trade', null, 'buy')),
-    sell: row('Sell resources', 'Quick deals', 'trade exports', diplomacy('trade', null, 'sell')),
+    buy: row(`Buy ${traded.name}`, traded.group, `${traded.also ? 'buy resources ' : ''}trade imports`, diplomacy('trade', null, 'buy')),
+    sell: row(`Sell ${traded.name}`, traded.group, `${traded.also ? 'sell resources ' : ''}trade exports`, diplomacy('trade', null, 'sell')),
   } satisfies Record<State['dealsTab'], Destination>;
   const diplomacyTabs = {
     inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies declare war make peace treaty alliance gift send give gold borders' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],

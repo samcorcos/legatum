@@ -254,7 +254,7 @@ it('names the top bar’s button after what it opens', () => {
   expect([b().title, b().getAttribute('aria-haspopup')]).toEqual(['Every city of yours, plus your army and upgrades (C)', 'dialog']);
   page.on = true;
   act(() => useEmpire.setState({ empire: true }));
-  expect([b().title, b().getAttribute('aria-haspopup'), b().getAttribute('aria-expanded')]).toEqual(['Every city of yours (C)', null, 'false']);
+  expect([b().title, b().getAttribute('aria-haspopup'), b().getAttribute('aria-expanded')]).toEqual(['Your cities and army (C)', null, 'false']);
   act(() => b().click());
   expect(b().getAttribute('aria-expanded')).toBe('true');
   expect(b().getAttribute('aria-keyshortcuts')).toBe('C');
@@ -272,7 +272,7 @@ it('calls no city yours to someone who watches through an empire’s eyes, and n
   expect([...host.querySelectorAll('.co-group b')].map((h) => h.textContent)).toEqual(['Run by hand', 'Bihar']);
   page.on = true;
   act(() => useEmpire.setState({ empire: true }));
-  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire', null]);
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army', null]);
 });
 
 it('says who runs each group in plain words to someone who only watches, with nothing to press', () => {

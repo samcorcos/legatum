@@ -44,6 +44,8 @@ export function gameplayFocusAllowed(target: EventTarget | null, key?: string): 
   if (!doc || !gameplayOpen(doc)) return false;
   // A sheet that holds focus on its own container is not a control: its keys are the game's (`data-keys-pass`).
   if (el === doc.body || el?.matches?.('[data-game-map], [data-keys-pass]')) return true;
+  // After a mouse click a button in the panel of sections does not keep Return: it goes to the next decision.
+  if (key === 'Enter' && !usingTab() && el!.closest('.empire-panel :is(button, summary)') && !ownsKeys(el!)) return true;
   return !!key && CONTROL_PASS_KEYS.includes(key.toLowerCase()) && !ownsKeys(el!);
 }
 
@@ -147,7 +149,7 @@ export function handleOverlayKey(e: KeyboardEvent): void {
     if (usingTab() && target.closest('button, a[href], summary, [role="button"], [role="option"], [role="tab"], [role="checkbox"], [role="switch"]')) return;
   }
   // The panel beside the map leaves Return to the next decision. With none left it closes first, so that Return never ends the turn by accident.
-  if (e.key === 'Enter' && name === 'panel' && (target?.closest('.empire-panel button, .empire-panel summary') || decisionWaits())) return;
+  if (e.key === 'Enter' && name === 'panel' && decisionWaits()) return;
   e.preventDefault();
   e.stopPropagation();
   closeDismissibleOverlay(name);

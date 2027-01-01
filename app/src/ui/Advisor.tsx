@@ -12,13 +12,14 @@ import { useCombatFx } from '../feel';
 import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
+import { empireOpenIn } from '../empireUnlock';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
 import { isPaused } from '../pause';
 import type { GameClient } from '../client';
 import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
-import { quietly, useEmpirePanel } from '../map/empirePanelShown';
+import { quietly, sectionsNow, useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
 import { bigMoment, momentShown } from './ask/moments';
 import { useEmpireIntro } from './empireIntro';
@@ -643,7 +644,7 @@ export function Advisor() {
   useEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
   usePractice(gameKey);
   const overlays = useOverlays();
-  const tableView = useStance(tableViewOf), empirePanel = useEmpirePanel((s) => s.shown);
+  const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), section = useEmpirePanel((s) => (s.shown ? s.section : null)), sections = section ? sectionsNow(section, empireOpened) : undefined;
   // Touch skips the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
     if (touch && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');
@@ -665,7 +666,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

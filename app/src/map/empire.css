@@ -22,7 +22,8 @@
 /* Beside a map the player closes it. Five names and the × are one line in the narrow panel. */
 .ep-nav > .ep-close { align-items: center; justify-content: center; width: 28px; margin-left: auto; padding: 0; font: 400 22px/1 var(--sans); }
 .ep-nav:has(> .ep-close) { padding: 0 2px 0 8px; }
-.ep-nav:has(> .ep-close) > button:not(.ep-close) { padding-inline: 3px; font-size: 14px; }
+.ep-nav:has(> .ep-close) > button:not(.ep-close) { padding-inline: 4px; font-size: 14px; }
+@media (pointer: coarse) { .ep-nav:has(> .ep-close) > button:not(.ep-close) { padding-inline: 2px; } }
 .ep-nav:not(:has(> :nth-child(4))):has(> .ep-close) > button:not(.ep-close) { padding-inline: 8px; font-size: 16px; }
 .game:has(.empire-panel[data-beside]) .minimap { visibility: hidden; }
 /* The turn report stands beside the turn button, in every section. */

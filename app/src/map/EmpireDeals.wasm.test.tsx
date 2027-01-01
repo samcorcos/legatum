@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { notePointerDown, noteTab } from '../lastInput';
 import { goldNextTurn, materialRow, offersWaiting, uncounted } from '../empireOverview';
 import { useDealDraft } from '../dealDraft';
 import { goldToOffer } from '../deals';
@@ -14,7 +15,7 @@ import { coreFixture } from '../test/coreFixture';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { marketState } from '../test/marketState';
 import type { Order, OrderError, PlayerView } from '../types';
-import { destinations } from '../ui/commandDestinations';
+import { destinations, searchDestinations } from '../ui/commandDestinations';
 import { QuickTradeView } from '../ui/QuickTradeView';
 import { claimTip } from '../ui/Tip';
 import { stockpileChips } from '../ui/SupplyChips';
@@ -43,6 +44,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   host = document.body.appendChild(document.createElement('div'));
   root = createRoot(host);
+  notePointerDown();
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); resetPanel(); vi.unstubAllGlobals(); });
 const text = (at: Element | null = host) => at!.textContent!.replace(/\u00a0/g, ' ');
@@ -58,6 +60,7 @@ it('buys a material at the market, shows it as certain, and takes it back', () =
   submit();
   expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Coal', amount: 10 }]);
   expect(text()).toContain(`Buying 10 Coal for ${marketPrice(view(), 'Coal', 10)!.buy} Gold`);
+  noteTab();
   click(button(/All materials/));
   expect(document.activeElement?.textContent).toBe('Coal');
   expect(text(at('sure-trades'))).toContain('Arrives next turn.');
@@ -144,6 +147,7 @@ it('says why a material is closed, and gives the Inca their deals without a mark
 });
 
 it('lists only met empires, with what runs and when it ends, and opens one on its page', () => {
+  noteTab();
   open(EmpireDiplomacy);
   change((v) => { v.diplomacy.met = [0, 1]; v.diplomacy.gpt_deals = [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 22 } as never]; });
   const rows = [...host.querySelectorAll('[data-testid="met-empire"]')];
@@ -177,7 +181,7 @@ it('is opened from anywhere, and leaves the old windows closed', () => {
   act(() => { showEmpire(1); });
   expect([useEmpirePanel.getState().section, state().diplomacyTeam]).toEqual(['Diplomacy', 1]);
   const go = (label: string) => act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); });
-  go('Sell resources');
+  go('Sell materials');
   expect([useEmpirePanel.getState().section, useEmpirePanel.getState().side]).toEqual(['Trade', 'sell']);
   click(at('trade-good-Iron')!);
   expect(text(host.querySelector('.trade-subtab[aria-pressed="true"]'))).toBe('Sell');
@@ -197,6 +201,43 @@ it('gives no market order on Return while a better offer has the filled button, 
   expect(orders()).toEqual([]);
   click(at('market-order')!);
   expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Machines', amount: 10 }]);
+});
+
+it.each(['Steel', 'Iron'] as const)('opens %s on the side asked for in the command bar, whoever pays well and whatever sells every turn', (kind) => {
+  open(EmpireTrade);
+  act(() => useGame.setState({ orders: [[{ type: 'SetSellAbove', kind: 'Iron', above: 150 }]] }));
+  expect(text(at(`trade-good-${kind}`))).toMatch(kind === 'Steel' ? /Rome pays/ : /Sells above 150/);
+  for (const side of ['buy', 'sell'] as const) {
+    act(() => { showTrade(side); });
+    click(at(`trade-good-${kind}`)!);
+    expect(state().marketDraft).toMatchObject({ kind, side });
+    expect(button(side === 'buy' ? /^Buy$/ : /^Sell$/).getAttribute('aria-pressed')).toBe('true');
+  }
+  // Nothing asked for: the row chooses.
+  act(() => { showTrade(); });
+  click(at(`trade-good-${kind}`)!);
+  expect(state().marketDraft).toMatchObject({ kind, side: 'sell' });
+});
+
+it('finds the two rows of Trade by “resources” too', () => {
+  open(EmpireTrade);
+  const all = destinations(state(), () => {}, () => {});
+  expect([searchDestinations(all, 'buy resources')[0]!.label, searchDestinations(all, 'sell resources')[0]!.label]).toEqual(['Buy materials', 'Sell materials']);
+  expect(all.find((d) => d.label === 'Buy materials')!.detail).toBe('Trade');
+});
+
+it('says what the button for the largest amount does', () => {
+  open(EmpireTrade);
+  act(() => useGame.setState({ marketDraft: { kind: 'Coal', side: 'buy' } }));
+  expect(button(/the most a turn/).textContent).toBe('Buy 50, the most a turn');
+});
+
+it('leaves the keyboard where it is for a player who uses the mouse', () => {
+  open(EmpireTrade);
+  click(at('trade-good-Coal')!);
+  expect(document.activeElement).toBe(document.body);
+  click(button(/All materials/));
+  expect(document.activeElement).toBe(document.body);
 });
 
 it('opens a row that names a buyer on that sale', () => {
@@ -525,7 +566,7 @@ it('clears windows and pinned breakdowns off the panel it opens, and finds treat
   }
   expect(closed).toHaveBeenCalledTimes(3);
   const section = (label: string) => { act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); }); return useEmpirePanel.getState().section; };
-  expect(['Quick deals', 'Buy resources', 'Sell resources'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade']);
+  expect(['Quick deals', 'Buy materials', 'Sell materials'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade']);
 });
 
 it('opens nobody’s Trade or Diplomacy in God view, and counts nothing for who only watches', () => {

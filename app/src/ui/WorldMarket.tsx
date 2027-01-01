@@ -149,7 +149,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
     <div className="market-field">
       <span className="market-label">Amount</span>
       <GoldStepper value={amountText} onChange={setAmount} grouped max={Math.max(1, most)} label={`${kind} to ${side}`} resource={kind} />
-      {most > 0 && amount !== most && <button type="button" className="link" onClick={() => setAmount(String(most))}>{side === 'sell' && free <= MOST_A_TURN ? `All ${free} free` : `${MOST_A_TURN}, the most a turn`}</button>}
+      {most > 0 && amount !== most && <button type="button" className="link" onClick={() => setAmount(String(most))}>{side === 'sell' && free <= MOST_A_TURN ? `All ${free} free` : `${better === undefined ? '' : side === 'buy' ? 'Buy ' : 'Sell '}${MOST_A_TURN}, the most a turn`}</button>}
     </div>
     {better}{title}
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p>

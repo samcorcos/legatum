@@ -22,12 +22,22 @@ export const slide = { k: 0 };
 /** Changes the section of the panel that is on the screen. */
 export const openSection = (section: SectionName) => useEmpirePanel.setState({ section, side: undefined, relations: undefined });
 
+const SECTION_NAMES: readonly SectionName[] = ['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy'];
 const PAIRS: readonly (readonly SectionName[])[] = [['Cities', 'Army'], ['Diplomacy', 'Trade']];
 /** The sections beside a map before the Empire view opens: the one asked for and the one that goes with it. */
 export const pairOf = (section: SectionName): readonly SectionName[] => PAIRS.find((p) => p.includes(section)) ?? [];
 
+/** The sections it has now: all five once the Empire view is open in this game, and the pair before that. */
+export const sectionsNow = (section: SectionName, open: boolean): readonly SectionName[] => (open ? SECTION_NAMES : pairOf(section));
+
 /** What the keyboard opened it from, for the way back. */
-let opener: HTMLElement | null = null;
+let opener: HTMLElement | null = null, wantsKeys = false;
+/** The keyboard goes into the panel it opened, once its sections are there (`EmpireView.tsx`). A mouse leaves it with the map, where Return goes on with the turn. */
+export function takeKeys() {
+  if (!wantsKeys) return;
+  wantsKeys = false;
+  document.querySelector<HTMLElement>('.ep-nav [aria-current]')?.focus({ preventScroll: true });
+}
 /** Closes what would lie over the panel: the pinned breakdown the link stood in, and any window. */
 const CLEAR = { diplomacyOpen: false, citiesOpen: false, vpExpanded: false, reportOpen: false, techOpen: false };
 /**
@@ -47,8 +57,7 @@ export function openPanel(section: SectionName): boolean {
   if (!beside) {
     const from = document.activeElement;
     opener = usingTab() && from instanceof HTMLElement && from !== document.body && !from.matches('[data-game-map]') ? from : null;
-    // The keyboard goes into the panel it opened. A mouse leaves it with the map, where Return goes on with the turn.
-    if (opener) requestAnimationFrame(() => document.querySelector<HTMLElement>('.ep-nav [aria-current]')?.focus({ preventScroll: true }));
+    wantsKeys = !!opener;
   }
   useEmpirePanel.setState({ beside: true });
   openSection(section);
@@ -58,6 +67,7 @@ export function openPanel(section: SectionName): boolean {
 export function closePanel() {
   if (!useEmpirePanel.getState().beside) return;
   const at = document.activeElement, inside = !at || at === document.body || !!at.closest('.empire-panel');
+  wantsKeys = false;
   useEmpirePanel.setState({ beside: false });
   if (inside) (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-game-map]'))?.focus({ preventScroll: true });
   opener = null;
@@ -96,7 +106,7 @@ export const wideFits = (cityOpen: boolean): boolean => window.innerWidth >= (ci
 const onResize = (change: () => void) => { window.addEventListener('resize', change); return () => window.removeEventListener('resize', change); };
 export const useWideFits = (cityOpen: boolean): boolean => useSyncExternalStore(onResize, () => wideFits(cityOpen));
 /** The panel as a new game finds it. */
-export const resetPanel = () => { slide.k = 0; opener = null; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, side: undefined, relations: undefined }); };
+export const resetPanel = () => { slide.k = 0; opener = null; wantsKeys = false; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, side: undefined, relations: undefined }); };
 
 /** Whether the player is in the panel's list of cities. */
 export const inCities = (): boolean => { const p = useEmpirePanel.getState(); return (p.beside || useEmpire.getState().empire) && p.section === 'Cities'; };

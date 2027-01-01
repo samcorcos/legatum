@@ -213,7 +213,7 @@ export function CitiesButton() {
   const windowOpen = useGame((s) => s.citiesOpen), open = panel || (empire ? section : windowOpen), watching = useGame(isReadOnlyObserver);
   return (
     <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={inPanel ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
-      title={watching ? `Every city of this empire${inPanel ? '' : ', plus its army and upgrades'}` : inPanel ? 'Every city of yours (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
+      title={inPanel ? (watching ? 'This empire’s cities and army' : 'Your cities and army (C)') : watching ? 'Every city of this empire, plus its army and upgrades' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );
