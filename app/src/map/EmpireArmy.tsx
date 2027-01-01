@@ -135,10 +135,10 @@ function UnitRow({ u, type, locked, noGold, wide, watching, touch, then, onUndo 
   };
   const upgrade = (offer: ArmyOffer) => { useGame.getState().editOrders((list, current) => withUpgrade(list, current, current.me, offer)); then(`[data-unit="${u.id}"] .link`); };
   const ordered = u.status === 'Upgrade queued', failed = !!u.refused, place = [u.own, u.place].filter(Boolean).join(', ') || type.name, open = u.offers.filter((o) => !o.blocker);
-  const status = u.waits ? (u.waits.kind === 'promotion' ? 'Promotion' : 'issue' in u.waits && u.waits.issue ? 'Order failed' : 'Needs orders') : failed ? 'Order failed' : ordered ? 'Upgrading' : u.status;
+  const status = u.waits ? (u.waits.kind === 'promotion' ? 'Promotion' : 'issue' in u.waits && u.waits.issue ? 'Order failed' : u.withdrawal ? u.status : 'Needs orders') : failed ? 'Order failed' : ordered ? 'Upgrading' : u.status;
   const price = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold), cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   // A veteran's place has its own line, and so has the price where nothing can hover.
-  const under = [u.own && u.place && cap(u.place), touch && !locked && !ordered && open.map((o) => (u.offers.length > 1 ? `${o.name} ${price(o)}` : price(o))).join(', ')].filter(Boolean).join(' · ');
+  const under = [u.withdrawal, u.own && u.place && cap(u.place), touch && !locked && !ordered && open.map((o) => (u.offers.length > 1 ? `${o.name} ${price(o)}` : price(o))).join(', ')].filter(Boolean).join(' · ');
   // The type's line already says what is short, and Undo stands in the row of an upgrade.
   const blocker = ordered ? null : u.offers.map((o) => o.blocker).find((b) => b && !shortKind(b) && !/Gold|^Research /.test(b));
   const why = blocker ?? (u.level > 0 ? `Level ${u.level}` : '');

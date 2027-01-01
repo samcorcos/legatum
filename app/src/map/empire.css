@@ -154,7 +154,7 @@
 .ea-unit .ec-name > div > button:first-child { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 12.5px var(--sans); text-align: left; white-space: normal; cursor: pointer; }
 .ea-unit small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
 .ea-unit .link { flex: none; font-size: 12px; }
-.ea-table .ea-status { font-size: 12px; }
+.ea-table tbody .ea-status { font-size: 12px; white-space: normal; }
 .ea-table tbody .ea-why { color: var(--ink-2); font-size: 12px; white-space: normal; }
 /* On a touch screen a tap opens a card in the middle of the map: the part of it that the panel leaves free. */
 .game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }

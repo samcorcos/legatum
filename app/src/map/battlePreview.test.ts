@@ -1,9 +1,29 @@
 import { expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
-import { distance, neighbors } from '../hex';
+import { distance, neighbors, tileIndex } from '../hex';
 import type { Hex } from '../types';
 import { turnMaxMoves } from '../movePreview';
 import { assaultAlongside, departingFriendlyUnits, reachesThisTurn } from './battlePreview';
+
+it('counts a default withdrawal as a departure, never a charge or a second move', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+  const view = client.view(0);
+  const unit = view.units.find((u) => u.owner === view.me && u.military)!;
+  const here = view.tiles[tileIndex(unit.pos, view.width, view.height)]!;
+  here.owner = view.players.find((p) => p.team !== view.team)!.id;
+  const to = neighbors(unit.pos)[0];
+  unit.exit_path = [to];
+  expect(departingFriendlyUnits(view, [])).toEqual([unit.id]);
+  expect(assaultAlongside(view, -1, to, [])).toEqual([]);
+  expect(departingFriendlyUnits(view, [{ type: 'MoveUnit', unit: unit.id, to }])).toEqual([unit.id]);
+  expect(departingFriendlyUnits(view, [{ type: 'DisbandUnit', unit: unit.id }])).toEqual([]);
+  unit.exit_path = [];
+  expect(departingFriendlyUnits(view, [])).toEqual([]);
+  unit.exit_path = [to];
+  here.owner = view.me;
+  expect(departingFriendlyUnits(view, [])).toEqual([]);
+});
 
 it('counts a queued charge in the whole fight only when it reaches the target on the coming turn', async () => {
   const client = new FixtureClient();

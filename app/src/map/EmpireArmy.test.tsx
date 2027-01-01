@@ -4,6 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { armyTypes, compareArmies, sortTypes, waitingUnits } from '../empireArmy';
 import { unitStatsFor } from '../data';
+import { renderHook } from '@testing-library/react';
+import { hallFixture } from '../test/hallFixture';
+import { useMapPreview } from './MapCards';
+import { reachTiles } from './reach';
+import { hexAt, tileIndex } from '../hex';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pendingDecisions } from '../turnFlow';
@@ -67,6 +72,48 @@ it('gives sixty units of twelve types twelve rows, and opens one type at a time'
   press(types()[1]!.querySelector('button')!);
   expect(host.querySelectorAll('[data-testid="empire-unit"]')).toHaveLength(5);
   expect(host.textContent).toContain('60 units, oldest first');
+});
+
+it('opens a withdrawing unit with the exit route and legal moves from the game', () => {
+  const { fixture, scout } = hallFixture('rival');
+  const client = new FixtureClient();
+  client.load(JSON.stringify(fixture));
+  view = client.view(0);
+  useGame.setState({ client });
+  useEmpire.setState({ empire: true });
+  draw();
+  press(types()[0]!.querySelector('button')!);
+  press(host.querySelector<HTMLElement>(`[data-unit="${scout}"]`)!);
+  const { selection, mode, orders } = useGame.getState();
+  expect(selection).toEqual({ kind: 'unit', id: scout });
+  const ownSel = view.units.find((u) => u.id === scout)!;
+  const preview = renderHook(() => useMapPreview({ view, ownSel, seat: 0, mode, orders: orders[0]!, orderErrors: [], client,
+    forecastTick: 0, pingMode: false, hover: null, dragTarget: null }));
+  expect(ownSel.exit_path?.length).toBeGreaterThan(0);
+  expect(preview.result.current.pathInfo?.steps?.map((s) => s.hex)).toEqual(ownSel.exit_path);
+  const reach = reachTiles(view, ownSel);
+  expect(reach.has(tileIndex(ownSel.exit_path!.at(-1)!, view.width, view.height))).toBe(true);
+  for (const tile of reach) expect(client.validate(0, [{ type: 'MoveUnit', unit: scout, to: hexAt(tile, view.width) }])).toEqual([]);
+  preview.unmount();
+});
+
+it('asks only for a unit with a way out and offers neither stranded unit an upgrade', () => {
+  const [walking, blocked] = add('Spearman', 2, 'Rifleman');
+  view.tiles[tileIndex(like.pos, view.width, view.height)]!.owner = view.players.find((p) => p.team !== view.team)!.id;
+  for (const u of [walking!, blocked!]) Object.assign(u, { standing_order: null, needs_orders: true, exit_path: [] });
+  walking!.exit_path = [{ q: like.pos.q + 1, r: like.pos.r }];
+  draw();
+  expect(host.querySelector('.ep-needs')!.textContent).toContain('Must leave closed land');
+  expect(types()[0]!.querySelector('.ea-waiting')!.textContent).toBe('1');
+  press(types()[0]!.querySelector('button')!);
+  const rows = host.querySelectorAll('[data-testid="empire-unit"]');
+  expect(rows[0]!.textContent).toContain('Walks out automatically');
+  expect(rows[1]!.textContent).toContain('Waiting for a way out');
+  for (const row of rows) expect(row.textContent).toMatch(/At Peace, leave .+ land\./);
+  expect(host.querySelector('.ea-table')!.textContent).not.toMatch(/Fortified|Sleeping|Skip/);
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent!.includes('Upgrade'))).toBe(false);
+  press(rows[0]!.querySelector('button')!);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: walking!.id });
 });
 
 it('marks exactly the units Return goes through, and counts them on the section button', () => {

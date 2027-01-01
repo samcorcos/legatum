@@ -1,4 +1,5 @@
 // The unit card's orders and status, worked out apart from its drawing (ui/UnitPanel.tsx).
+import { exitStatus } from '../armyStatus';
 import { coarsePointer } from './useCoarsePointer';
 import { isBarbarian } from '../barbarians';
 import { barbariansSpareMe, canEnter } from '../diplomacy';
@@ -135,7 +136,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
     : mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
-    : closed ? unit.exit_path?.length ? 'Walks out automatically' : 'Waiting for a way out'
+    : closed ? exitStatus(unit)
     : exploring ? unit.hp < 100 ? 'Auto-exploring: healing first' : 'Auto-exploring' : unit.goto
       ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'its destination'}`
       : released ? `${releasedFrom} is secure${quiet ? '' : ', needs orders'}`

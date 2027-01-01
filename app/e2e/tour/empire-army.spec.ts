@@ -1,9 +1,12 @@
 // The Army section of the Empire view (issue 4798): what waits, a type opened, a whole type upgraded and taken back, 60 units of 12 types,
 // and every column. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
+import { openGame } from '../autosave';
+import { coreFixture } from '../../src/test/coreFixture';
+import { hallFixture } from '../../src/test/hallFixture';
 import { unitStatsFor } from '../../src/data';
 import type { UnitKind } from '../../src/types';
 import { test, expect } from '../fixtures';
-import { changeView, MAP_ARGS, needsTheMap, openEmpire, share } from './empireMap';
+import { beginMedievalAge, changeView, MAP_ARGS, needsTheMap, openEmpire, share, toEmpire } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 const KINDS = ['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const satisfies readonly UnitKind[];
@@ -19,6 +22,34 @@ test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
 for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test.setTimeout(180_000);
+
+  test('a stranded Scout opens from Army with only the moves that lead out', async ({ page }) => {
+    const { fixture, scout } = hallFixture('rival');
+    await openGame(page, coreFixture(fixture), { turn: 12, url: '/?client=wasm&empirezoom=1', storage: { 'legatum.map-view.v1': '3d' } });
+    await toEmpire(page);
+    // The save selects its only idle unit. Open its card from the Army row instead.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await beginMedievalAge(page);
+    await page.getByRole('button', { name: 'Empire', exact: true }).click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
+    await page.locator('.ep-nav').getByRole('button', { name: 'Army' }).click();
+    await page.locator('[data-type="land-Scout"]').click();
+    const row = page.locator(`[data-testid="empire-unit"][data-unit="${scout}"]`);
+    const why = 'At Peace, leave the Mongols’ land.';
+    await expect(row).toContainText(why);
+    await expect(row).toContainText('Walks out automatically');
+    await expect(row).not.toContainText(/Sleep|Skip|Fortify/);
+    await expect(page.locator('.unit-panel')).toHaveCount(0);
+    await shot(page, size, 'empire-withdrawal');
+    await row.click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+    await page.getByTestId('leave-land').hover();
+    await expect(page.getByTestId('leave-land')).toHaveText(why);
+    const card = page.locator('.unit-panel');
+    await expect(card.getByRole('button', { name: /Sleep|Skip|Fortify|Explore|Heal/ })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
+    await shot(page, size, 'empire-withdrawal-route');
+  });
 
   test('what waits, 12 types, a whole type upgraded and undone, every column, and a unit on the close map', async ({ page }) => {
     await openEmpire(page, 'p892-race-panel-t203', 203);

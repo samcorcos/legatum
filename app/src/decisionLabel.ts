@@ -18,7 +18,7 @@ export function decisionRowLabel(view: PlayerView, d: PendingDecision): string {
   if (d.kind === 'research') return 'Choose what to research';
   if (d.kind !== 'unit' || d.fix || d.released || d.healed) return d.label;
   const unit = view.units.find((u) => u.id === d.id);
-  if (!unit) return d.label;
+  if (!unit || unit.exit_path) return d.label;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
   const place = placeBy(view, unit.pos);
   return place ? `${name} ${place}` : name;

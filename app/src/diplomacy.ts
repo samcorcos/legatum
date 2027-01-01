@@ -2,7 +2,7 @@ import { empireOfPlayer, empireTitle } from './empires';
 import { possessiveName, verbFor } from './plural';
 import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
-import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
+import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind, UnitView } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { unitTileMoveCost } from './data';
 import { bordersOpen } from './deals';
@@ -132,6 +132,14 @@ export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null
   return owner === null || team === view.team || atWar(view, owner)
     || allied || (team !== undefined && bordersOpen(view, team));
 }
+
+/** The owner whose land this unit must still leave after this turn's declarations. */
+export function closedLandOwner(view: PlayerView, u: UnitView): number | null {
+  if (!u.exit_path) return null;
+  const owner = view.tiles[tileIndex(u.pos, view.width, view.height)].owner;
+  return canEnter(view, u.kind, owner) ? null : owner;
+}
+
 /**
  * Another empire's guard in the city at `at` does not stop your soldiers (core `occupation::make_way`): it steps aside
  * for an enemy of the city it isn't at War with, and changes places with the city's own side.
