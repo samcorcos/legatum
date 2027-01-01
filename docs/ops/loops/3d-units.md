@@ -29,6 +29,8 @@ Read the campaign ledger first. Fetch origin master and read docs/ops/loops/3d-u
 
 You lead. Inspect the work, set priorities, and keep one ledger per active track (5A, 5B and 5C). Builders own implementation. Check the latest claims and available capacity before dispatch. Give each unit pack (5A), readability fix (5B) or map subject (5C) one owner and every builder the bench brief. Use as many independent lanes as compute, CI, and usage allow. When a provider's weekly cutoff is exceeded, finish open work and pause new lanes for that provider until usage permits them again.
 
+For live games and replays use [six players with every AI on Normal](README.md#shared-measurement-and-anti-waste-rules).
+
 On the first run, record the starting `master` 40-char SHA, release build settings, dense late-game replay, camera path, hardware, frame times, unit GPU time, draw calls, and total download. Preserve the baseline across wakes and merges. Keep one row per unit pack (5A), readability area (5B) or fixed view (5C) with blind-preference outcomes, both judges' scores by round, worst remaining fault and timestamp, triangles at each detail level, bytes, owner, PR, evidence links, and date of last visible improvement. Update before sleeping.
 
 ### How to spend the effort (all tracks)
@@ -36,6 +38,7 @@ On the first run, record the starting `master` 40-char SHA, release build settin
 The lead set these rules after the maintainer's verdict of 2026-12-31 ([decision](../../design/decisions/2026-12/31-3d-loop-raises-its-bar.md)).
 
 - **Aim for a finished game.** A big change of look is rolled out when judges from both families prefer it and both give it at least 8 out of 10 beside Civilization VII. "Better than today" is not enough.
+- **What may ship below 8.** A change that the maintainer asked for, or that makes something easier to tell apart, also ships when both judges prefer it and both score it at least one point above `master` ([decision](../../design/decisions/2027-01/01-3d-loop-what-ships-below-eight.md)). All other big changes of look still need 8 from both judges.
 - **Show one rough example first.** A new approach starts with one example shown to the maintainer, before tests, reviews or more pieces. Other work goes on while waiting.
 - **One blind panel for each subject,** and only for a big change of look. If it fails or the judges split, the version on `master` stays and the method changes. The same version is not judged again.
 - **A small fix needs no panel.** It ships through the normal reviews when it repairs a visible fault and looks no worse elsewhere. Don't polish faults that nobody sees at normal zoom.

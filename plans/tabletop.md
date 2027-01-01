@@ -257,10 +257,20 @@ One pack holds the four models (`assets/tabletop/caravans`): the packhorse to th
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
 the legs of the Horseman's march, at the stride their speed asks for.
 
+A scholar with a donkey cart comes along the same roads from each empire that makes the seat's current research cheaper (#4757,
+`caravans::scholars`, `PlayerView::scholars`): by a road chosen only from what the seat knows, from the capital or else the
+nearest known city on an open road, and shown only on land in sight. `caravanPacket` sends him in the same rows,
+with his empire's colour in `scholar`, while that empire's goods still go by horse (until the Machine Age). He goes at 3 units a second to the horses' 3.5, and an
+empire never has two out. One on his way moves to the new route where that still has the hex he is on, or is gone. His pack is `assets/tabletop/scholars` (`tools/art/caravans/scholar.py`), wanted only while there is one. Four strides of
+the donkey turn the wheels exactly twice, so they don't slip. The cloth on the cart takes the owner's colour as a unit's paint does. The words
+on the tile card come from `app/src/scholars.ts`.
+
 Nobody goes to or from a place that is fought over or besieged (#4465). The page works out which hexes those are from the seat's own view
 and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one. Whoever is on the way
 there ends its trip in the nearest open town on its road. If that is behind, it turns round in a loop where there is room
 (`Caravans::turn_back`) and drives back on a road of its own (`Way::back`). Those on a road that goods no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
+
+A scholar turns back from a town under attack by the same code. He is gone at once only when his empire's road closes.
 
 ## Fish
 

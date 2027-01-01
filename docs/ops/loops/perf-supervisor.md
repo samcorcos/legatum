@@ -9,6 +9,8 @@ Loop 6 keeps Legatum fast to load, smooth to render, and quick between turns. It
 
 **Principles covered:** [Principles of Design](../../design/principles-of-design.md) and [Principles of Empire Management](../../design/principles-of-empire-management.md).
 
+For game experiments and replay comparisons use [six players with every AI on Normal](README.md#shared-measurement-and-anti-waste-rules).
+
 ## Target budgets and finish line
 
 Active optimization stops when all of the following budgets pass on `origin/master`:

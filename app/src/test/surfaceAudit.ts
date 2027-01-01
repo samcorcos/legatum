@@ -17,7 +17,7 @@ import type { Event, PlayerView } from '../types';
  *   - A built wonder is the one the view lists on that tile, and one being built is as far on as the view says of its city. Both are public
  *     also on land the seat has not explored, so a row is the tile, the name and the stage and nothing else.
  *   - Fish swim on a tile in sight now where the view lists Fish.
- *   - A caravan is one the view lists for this seat, and its road runs over explored tiles by the links the view has there.
+ *   - A caravan or a scholar is one the view lists for this seat, a scholar only from an empire this seat has met, and its road runs over explored tiles by the links the view has there.
  *   - A hex that caravans keep away from is explored. The seat's own events have a fight or a fallen town there or beside its town,
  *     or the view lists that town as attacked last turn or soldiers in sight beside it that are at War with its owner.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
@@ -207,8 +207,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
       seen(row, 'fish');
       if (tiles[row as number]?.resource !== 'Fish') found.push(`fish on tile ${String(row)} that the view does not have`);
     } else if (method === 'update_caravans') {
-      const { path, load, era, ...more } = row as { path: number[]; load: number; era: number };
-      if (!view.caravans?.some((c) => c.load === load && c.era === era && c.path.join() === path.join()) || Object.keys(more).length) found.push(`a caravan the view does not have, from tile ${path[0]}`);
+      const { path, load, era, scholar, ...more } = row as { path: number[]; load: number; era: number; scholar?: number[] };
+      const same = (c: { path: number[]; era: number }) => c.era === era && c.path.join() === path.join();
+      const listed = scholar ? load === 1 && view.scholars?.some((s) => same(s) && !unmet(s.from)) : view.caravans?.some((c) => c.load === load && same(c));
+      if (!listed || Object.keys(more).length) found.push(`a caravan the view does not have, from tile ${path[0]}`);
       path.forEach((tile, k) => {
         const step = path[k + 1], t = tiles[tile], col = tile % width, row = Math.floor(tile / width), odd = row & 1;
         const next = [[1, 0], [odd, 1], [odd - 1, 1], [-1, 0], [odd - 1, -1], [odd, -1]].map(([x, y]) => (row + y!) * width + col + x!);

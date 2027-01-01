@@ -1,3 +1,5 @@
+import { earlyUnitReading } from './earlyUnitReading';
+import { modernUnitReading } from './modernUnitReading';
 import { SPECIAL_UNIT, availableToPlayer, itemDescription, itemName, specialUnitEdge, techName, unitRequires } from './data';
 import type { Faction, UnitKind } from './types';
 import type { HistoryReading } from './wonderHistory';
@@ -335,6 +337,13 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
     ],
   },
 };
+
+// A unit has one introduction and one source list, including the longer reading.
+for (const [kind, reading] of Object.entries({ ...earlyUnitReading, ...modernUnitReading })) {
+  const article = UNIT_HISTORY[kind as UnitKind]!;
+  article.more = reading.more;
+  article.sources = [...article.sources, ...reading.sources];
+}
 
 /** What a unit does in the game, from the live rules: the technology it needs, its numbers and what it is good at. A
  * people's own unit is named, with what sets it apart. */

@@ -323,3 +323,57 @@ it.runIf(job && basename(job) === 'table')('sums up the 864 cases', () => {
     `worse by more than 1 point ${old.filter((r) => most(at(r)) >= 5 && most(at(r)) > most(r) + 1).length}`);
   writeFileSync(`${dir}/table.txt`, `${out.join('\n')}\n`);
 });
+
+// Use the same playback across draws. A new overlay can change every candidate score.
+function siege(zoom: number, falls = false) {
+  const { input } = fight({ kind: 'Spearman', what: 'city', scene: 'crowd', loss: 0, dir: 'E', zoom }, [600], false);
+  const view = { ...input.view, units: [...input.view.units, ...falls ? [] : [{ ...input.view.units[0]!, id: 8, owner: 1, pos: AT }]] };
+  const cues = battleCues([
+    { type: 'Battle', at: AT, defender: { kind: 'City', city: 50, owner: 1 }, damage_to_defender: 33 },
+    { type: 'Battle', at: AT, defender: { kind: 'Unit', unit: 8, owner: 1 }, damage_to_defender: 24 },
+    ...falls ? [{ type: 'UnitDestroyed', at: AT, unit: 8, owner: 1, unit_kind: 'Spearman' }] : [],
+  ] as Event[], view, '3d');
+  return (z: number, panels: Box[] = [], pan = 0, delayCity = false) => {
+    const cam = { ...input.cam, zoom: z, y: input.cam.y - pan / z };
+    cam.table!.board.look(cam, W, H);
+    const labels = new Map<string, Box>();
+    const ctx = paper({ fillText(text: string, x: number, y: number) {
+      if (text.startsWith('−')) labels.set(text, { x: x - 17.5, y: y - 9, w: 35, h: 18 });
+    } });
+    draw(ctx, { ...input, cam, view, fx: null, ended: null, panelFaces: panels, cues: cuesAt(cues.filter((c) => !delayCity || c.unit != null), 700, true) });
+    return { city: labels.get('−33')!, unit: labels.get('−24')! };
+  };
+}
+
+it.each([0.8, 1, 1.25, 1.5, 1.8])('draws the city result beside its garrison at %s and keeps both readable on zoom', (zoom) => {
+  const show = siege(zoom), first = show(zoom);
+  // Measure where the garrison alone would show its loss.
+  const below = siege(zoom)(zoom, [], 0, true).unit;
+  expect(below.x + below.w / 2).toBe(W / 2);
+  expect(below.y).toBeGreaterThan(H / 2);
+  expect(cut(first.city, below)).toBe(0);
+  expect(cut(siege(zoom, true)(zoom).city, below)).toBe(0);
+  expect(first.unit).toEqual(below);
+  expect(cut(first.city, first.unit)).toBe(0);
+  expect(show(zoom, [first.city, first.unit])).toEqual(first);
+  for (const z of [1.8, 2.4, 3.4, 4.8]) {
+    const { city, unit } = show(z);
+    expect(cut(city, unit)).toBe(0);
+  }
+});
+
+it('keeps the city number on screen at the bottom, then releases the edge when panning back', () => {
+  const show = siege(1.25);
+  const { city } = show(1.25, [], 340);
+  expect(city.y).toBeGreaterThan(H - 90);
+  expect(city.y + city.h).toBeLessThanOrEqual(H);
+  const back = show(1.25).city;
+  expect(Math.abs(back.y + back.h / 2 - H / 2)).toBeLessThan(30);
+});
+
+it('protects an earlier result when a city number appears after a zoom', () => {
+  const show = siege(1);
+  show(1, [{ x: 460, y: 310, w: 80, h: 80 }], 0, true);
+  const { city, unit } = show(1.25);
+  expect(cut(city, unit)).toBe(0);
+});

@@ -18,7 +18,7 @@ export interface LiveReportEngine {
 /** Instance methods on a live `WasmGame` that reuse Rust's cached `PlayerView` (`forecast_view`). */
 export interface LiveViewEngine extends LiveReportEngine {
   player_settlement_sites?(player: number, unit: number, reserved: string): string;
-  player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string): string;
+  player_settlement_site?(player: number, unit: number, q: number, r: number, reserved: string, founding?: string): string;
   player_site_blockers?(player: number): string;
   player_units_can_reach?(player: number, units: string, q: number, r: number): string;
   player_city_fire_on_unit?(player: number, unit: number): string;
@@ -178,6 +178,10 @@ export function reservedSettlements(view: PlayerView, unit: number, orders: Orde
   });
 }
 
+/** Where other founders found a city when this turn ends. A Settler that only moves founds nothing yet. */
+export const foundingThisTurn = (view: PlayerView, unit: number, orders: Order[]): Hex[] =>
+  orders.flatMap((o) => o.type === 'FoundCity' && o.unit !== unit ? view.units.filter((u) => u.id === o.unit).map((u) => u.pos) : []);
+
 const settlementScoresCache = new WeakMap<PlayerView, Map<string, SettlementScore[]>>();
 
 export function settlementScores(view: PlayerView, unit: UnitView, reserved: Hex[]): SettlementScore[] {
@@ -216,17 +220,18 @@ export function coloniaSiteKnown(view: PlayerView): boolean | null {
 
 const settlementSiteCache = new WeakMap<PlayerView, Map<string, SettlementSite | null>>();
 
-export function settlementSite(view: PlayerView, unit: UnitView, pos: Hex, reserved: Hex[]): SettlementSite | null {
-  const reservedJson = JSON.stringify(reserved);
-  const key = `${unit.id}|${pos.q},${pos.r}|${reservedJson}`;
+/** `founding` (`foundingThisTurn`) decides which amounts are certain; only a caller that shows them needs it. */
+export function settlementSite(view: PlayerView, unit: UnitView, pos: Hex, reserved: Hex[], founding: Hex[] = []): SettlementSite | null {
+  const reservedJson = JSON.stringify(reserved), foundingJson = JSON.stringify(founding);
+  const key = `${unit.id}|${pos.q},${pos.r}|${reservedJson}|${foundingJson}`;
   let byKey = settlementSiteCache.get(view);
   if (!byKey) settlementSiteCache.set(view, byKey = new Map());
   if (byKey.has(key)) return byKey.get(key)!;
   const live = liveEngineFor(view);
   const site = engineWork(() => JSON.parse(
     live?.engine.player_settlement_site
-      ? live.engine.player_settlement_site(live.player, unit.id, pos.q, pos.r, reservedJson)
-      : Game.settlement_site(JSON.stringify(view), unit.id, pos.q, pos.r, reservedJson),
+      ? live.engine.player_settlement_site(live.player, unit.id, pos.q, pos.r, reservedJson, foundingJson)
+      : Game.settlement_site(JSON.stringify(view), unit.id, pos.q, pos.r, reservedJson, foundingJson),
   ) as SettlementSite | null);
   byKey.set(key, site);
   return site;

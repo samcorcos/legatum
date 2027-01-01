@@ -1,3 +1,5 @@
+.guide-back { margin-left: auto; }
+.history-related { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; color: var(--ink-2); }
 .wonder-history { text-align: left; max-width: 64ch; margin: 18px auto 8px; padding-top: 12px; border-top: 1px solid var(--rule-2); font: 14px/1.55 var(--sans); }
 .wonder-history h3 { margin: 0; font: 600 24px/1.2 var(--display); }
 .wonder-history h3:has(> :first-child) { display: flex; align-items: center; gap: 10px; }
@@ -20,3 +22,15 @@
 
 .moment-world-wonder [data-wonder-history].btn { font-size: 13px; text-transform: none; letter-spacing: normal; color: var(--accent); }
 .moment-world-wonder [data-wonder-history].btn:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 3px; }
+.city-history {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  text-decoration: underline 1px var(--accent);
+  text-underline-offset: 4px;
+}
+.city-history:hover { color: var(--accent); }

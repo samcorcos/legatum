@@ -90,7 +90,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Renaissance | Metallurgy | 208 | Also unlocks the Venetian Arsenal |
 | Renaissance | Banking | 212 | Also halves upgrade Gold (`data::upgrade_discount_tech`) |
 | Renaissance | Printing Press | 216 | |
-| Renaissance | **Scientific Method** (`ScientificMethod`, needs Printing Press) | 220 | +10% Science in cities with a University (`data::SCIENTIFIC_METHOD_PERCENT`) |
+| Renaissance | **Scientific Method** (`ScientificMethod`, needs Printing Press) | 220 | +10% Science in cities with a University (`data::SCIENTIFIC_METHOD_PERCENT`). The technology's details show this and Recursive AI as an amount with today's cities and nothing being built (`TechOption.income_change`, #4879); Egypt's Recursive AI keeps its percentage |
 | Industrial | Rifling, Ballistics | 344, 356 | Need Pike and Shot, not Gunpowder |
 | Industrial | Industrialization | 368 | Factory and Fertilizer Works. Coal is already visible. |
 | Industrial | Railways | 376 | Needs only Steam Power |

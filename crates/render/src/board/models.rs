@@ -1641,6 +1641,7 @@ mod tests {
         others.sort();
         let expected = [
             "caravans",
+            "scholars",
             "unit-artillery",
             "unit-autonomous-armour",
             "unit-carrier",

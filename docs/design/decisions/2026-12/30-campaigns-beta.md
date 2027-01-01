@@ -1,5 +1,7 @@
 # Let the player hand over one city objective
 
+*(Removed on 2027-01-01: [Campaigns (Beta) is removed](../2027-01/01-campaigns-removed.md).)*
+
 The first campaign system sometimes sent units to a second city and
 mistook progress against the garrison for a stalled attack. On 30 December
 2026 the maintainer asked for another attempt behind an optional rule

@@ -20,13 +20,15 @@ import { growThenText, productionProgress, projectRate, yieldsText } from '../ci
 import { Amount, Amounts } from './Amounts';
 import { cityFireStatus } from '../format';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
+import { useMapDisplay } from '../platform/mapDisplay';
+import { scholarLine } from '../scholars';
 import { BARBARIAN_INK, campAt, CAMP_CLEAR_GOLD, isBarbarian } from '../barbarians';
 import { emptyCampLine, guardedCampLine } from '../campPrize';
 import { emptyCampAt } from '../rangedTargets';
 import { isReadOnlyObserver, useGame } from '../store';
 import { buildingIconName, isGrow, sameItem, wallLevelLabel, wonderTileText, MAX_WALL_UPGRADES } from '../data';
 import { atWar, relationKindOf } from '../diplomacy';
-import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderYieldWord } from '../wonders';
+import { WONDER_INFO, cityWonders, holdingCity, wonderArt, wonderBonusParts, wonderDiscoveryLine, wonderGainNote, wonderGainText, wonderOffer, wonderUseless, wonderYieldWord } from '../wonders';
 import { FactionSeal } from '../brand/ornaments';
 import { RankMark } from './RankMark';
 import { buildingArtSlug, slugUrl } from '../unlockArt';
@@ -56,6 +58,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const selection = useGame((st) => st.selection);
   const watching = useGame(isReadOnlyObserver);
+  const solid = useMapDisplay((s) => s.solid);
   const orders = useGame((st) => st.orders[st.seat]) ?? NO_ORDERS;
   const errors = useGame((st) => st.errors[st.seat]) ?? NO_ERRORS;
   // The end of the game names everyone, as on the map: without a record of who was met, every empire counts as met (`unmetTeam`).
@@ -103,6 +106,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
       ? `Road · costs 1 move (${viewerMoveCost(view, t.terrain)} off road)`
       : `Costs ${mc} ${mc === 1 ? 'move' : 'moves'}`;
   const def = defenseBonus(t.terrain);
+  const scholar = solid && !givesUp ? scholarLine(view, hex) : null;
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
   // Fogged land shows its owner now, so that can be an empire you have not met: the card never says who (`unmetTeam`), even once you queue War on it (#4553).
   const unmetOwner = !!owner && unmetPlayer(view, owner.id);
@@ -221,6 +225,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
         {!givesUp && movesLine}
         {!givesUp && def > 0 && ' · '}{def > 0 && tileDefenceText(def)}
       </div>}
+      {scholar && <div className="tilecard-row" data-testid="tile-scholar">{scholar}</div>}
       {!!t.river && (
         <div className="tilecard-row" data-testid="tile-river">
           {city
@@ -368,6 +373,8 @@ function WonderLead({ view, hex, t, watching }: { view: PlayerView; hex: Hex; wa
   const holder = holdingCity(view, hex);
   const mine = holder ? cityWonders(view, holder).find((w) => w.wonder === wonder) : null;
   const owner = t.owner !== null ? view.players.find((p) => p.id === t.owner) : null;
+  const offer = t.owner === null && !watching ? wonderOffer(view, hex) : null;
+  const faction = watching ? undefined : view.players.find((p) => p.id === view.me)?.faction, useless = wonderUseless(wonder, faction);
   const place = placeName(view, hex);
   return (
     <div className="tilecard-wonder-lead" data-testid="natural-wonder">
@@ -382,8 +389,9 @@ function WonderLead({ view, hex, t, watching }: { view: PlayerView; hex: Hex; wa
       <ul className="tilecard-benefits">
         <li data-testid="wonder-bonus">{wonderBonusParts(wonder).lead}<b>{wonderBonusParts(wonder).amount}</b><YieldIcon k={info.yield} />.</li>
         <li data-testid="wonder-owner" className={t.owner === null ? undefined : 'good'}>
-          {t.owner === null ? watching ? 'Unclaimed.' : "Unclaimed: grow a city's borders over it to own it."
-            : holder ? <>{watching && owner ? `Held by ${empireOfPlayer(view, owner.id)} (${holder.name})` : `Held by your city ${holder.name}`}{mine?.amount ? <>: <b>+{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> each turn</> : ''}.</>
+          {t.owner === null ? watching ? 'Unclaimed.' : offer && !useless ? <>Grow a city's borders over this unclaimed tile: {offer.city.name} would get <b><Amounts text={wonderGainText(wonder, offer.gain)} /></b> from it each turn{wonderGainNote(offer.gain, faction) || '.'}</>
+            : <>Unclaimed: grow a city's borders over it to own it.{useless && ` ${useless}.`}</>
+            : holder ? <>{watching && owner ? `Held by ${empireOfPlayer(view, owner.id)} (${holder.name})` : `Held by your city ${holder.name}`}{useless ? `. ${useless}` : mine?.amount ? <>, where that bonus is <b>{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> a turn</> : ''}.</>
             : <>Held by {owner ? empireIfMet(view, owner.id) : 'another empire'}.</>}
         </li>
         <li data-testid="wonder-discovery" className="muted">{wonderDiscoveryLine(wonder, !!t.wonder_found, isNoGoldPlayer(view), watching)}</li>
