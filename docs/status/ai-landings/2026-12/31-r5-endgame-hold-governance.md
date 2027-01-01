@@ -1,6 +1,6 @@
 # Peace and War while a rival is about to win (R5 Lane 1)
 
-**The AI gives less than half as many free Peaces to an empire that is about to win, and more empires fight a holder. Two targets were missed, and wars between coalition partners barely fell (Refs #3937, 2026-12-31, AI only, no rules change).**
+**The AI gives less than half as many free Peaces to an empire that is about to win, and more empires fight a holder. Three targets were missed, including the one for wars between coalition partners, which barely fell (Refs #3937, 2026-12-31, AI only, no rules change).**
 
 - **Weary Peace:** weariness alone no longer signs or offers a Peace that moves no city with an empire one victory point from winning. The exception is a failing city with that empire's soldiers beside it, where both sides can see them.
 - **Open offers:** the AI withdraws its own Peace offer when the recipient starts a Hold, or is one point from winning and the AI no longer wants the Peace.
@@ -16,7 +16,7 @@ The same 180 paired six-player games (seeds `2391001..=2391180`) were played twi
 
 | Measure | First run, before | First run, after | Final run, before | Final run, after | Target |
 |---|---:|---:|---:|---:|---|
-| Holds broken | 11 of 210 (5.2%) | 14 of 207 (6.8%) | 14 of 219 (6.4%) | 23 of 227 (10.1%) | 25% or +8 points: **missed** |
+| Holds broken | 11 of 210 (5.2%) | 14 of 207 (6.8%) | 14 of 219 (6.4%) | 23 of 227 (10.1%) | 25% and +8 points: **missed** |
 | Free Peaces with an empire one point from winning or closer, giver not about to lose a city | 227 | 100 (−56%) | 315 | 134 (−57%) | −80%: **missed** |
 | Of those: giver not in danger, no third empire on a Hold, Peace not wanted by the ordinary judgement | 102 | 6 | 156 | 8 | |
 | The same, without givers whose army had collapsed (3 before in each run) | 99 | 6 | 153 | 8 | |
@@ -33,4 +33,4 @@ Strength, measured on the first run's code only: 2,400 half-roster games (seeds 
 
 - **Holds are still rarely broken.** More were broken in both runs, but both missed the target. Lane 3 dropped the planned rule on passage towards a holder (Fix F), because wars after such passage rose from 1 to 10.
 - **134 free Peaces with a near-winner remain.** In all but 8 the giver was in danger, a third empire was on a Hold, or the ordinary judgement wanted the Peace.
-- **The price on partner wars does little on current master.** The campaign lead accepted the first run's 4 wars (three Campaigns worth more than 500 and one `Contain`) as an exception. The final run has 15: 9 Campaigns and 2 Settler captures worth more than the price, 2 `Contain` plans, and 2 where no plan against the partner was among the AI's three best.
+- **The price on partner wars does little on current master.** The campaign lead accepted the first run's 4 wars (three Campaigns worth more than 500 and one `Contain`) as an exception, and then also accepted the final run's 17 to 15, because the rule is a price of 500 and not a ban (Principle 5). The 15 are: 9 Campaigns and 2 Settler captures worth more than the price, 2 `Contain` plans, and 2 where no plan against the partner was among the AI's three best.
