@@ -94,32 +94,6 @@ impl<'a> Reach<'a> {
         })
     }
 
-    /// Whose land the army may cross today, besides the land of the team it would fight. Only what
-    /// the empire can know counts: a Yam Relay Station opens the land of its holder to everyone,
-    /// but its builder's name is hidden until the two have met (`view::unmet`).
-    fn open_lands(&self) -> BTreeSet<PlayerId> {
-        let (state, p) = (self.state, self.p);
-        let team = state.team_of(p);
-        let known = |q: PlayerId| {
-            (state.diplomacy.as_ref()).is_none_or(|d| d.knows(team, state.team_of(q)))
-        };
-        let stations: BTreeSet<PlayerId> = (state.players.iter())
-            .filter(|q| q.hall_city.is_some())
-            .filter_map(|q| Some((q.id, goals::hall_holder(state, q.id)?)))
-            .filter(|(of, holder)| known(*holder) && known(*of))
-            .map(|(_, holder)| holder)
-            .collect();
-        (state.players.iter().map(|q| q.id))
-            .filter(|q| {
-                state.same_team(p, *q)
-                    || state.at_war(p, *q)
-                    || state.allied(p, *q)
-                    || state.borders_open(p, *q)
-                    || stations.contains(q)
-            })
-            .collect()
-    }
-
     /// The cheapest way to every known city this empire could take from `team`, at War with it alone.
     fn search(&self, team: TeamId) -> Ways {
         #[cfg(test)]
@@ -129,11 +103,10 @@ impl<'a> Reach<'a> {
         let rules = state.setup.rule_experiments;
         let explored = &state.player(p).explored;
         let on_team = |q: PlayerId| !q.is_barbarian() && state.team_of(q) == team;
-        let lands = self.open_lands();
         // By seat; nobody marches through the barbarians' land.
         let mut open = [false; 256];
         for q in state.players.iter().map(|q| q.id) {
-            open[usize::from(q.0)] = on_team(q) || lands.contains(&q);
+            open[usize::from(q.0)] = on_team(q) || state.passage_allowed(p, INFANTRY, Some(q));
         }
         let open = |o: Option<PlayerId>| o.is_none_or(|o| open[usize::from(o.0)]);
         // The bit of an empire whose land counts as crossed: neither side's own.

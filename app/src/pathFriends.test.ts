@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { Hex, Order } from './types';
 import { fromOffset, neighbors, tileIndex } from './hex';
 import { crossingFaults, findPath, hop, pathTurns, planTurns, previewRoute, routeAroundFriends, routeRiskText, routeTurnsText, suresToClear, type CostFn } from './path';
-import { createState, makeStandardSetup, spawnUnit, blankMap } from './test/fixtureEngine';
+import { createState, FixtureClient, keepAliveCity, makeStandardSetup, spawnUnit, blankMap } from './test/fixtureEngine';
 import { idxOf, refreshVision } from './test/fixtureEngine';
 import { viewFromFixture } from './test/fixtureEngine';
 import type { MCity, MState } from './test/fixtureState';
@@ -147,6 +147,46 @@ function addCity(s: MState, owner: number, pos: Hex) {
 }
 
 describe('previewRoute: the screenshot case and its warnings', () => {
+  it.each(['Spearman', 'Scout', 'Settler'] as const)('can follow a %s walking out without a warning that it stays', (kind) => {
+    const s = fixture();
+    for (const relation of s.diplomacy!.relations) relation.state = 'Peace';
+    keepAliveCity(s, 0, fromOffset(1, 4));
+    keepAliveCity(s, 1, fromOffset(9, 4));
+    const front = spawnUnit(s, 0, kind, fromOffset(4, 4), false);
+    const rear = spawnUnit(s, 0, kind, fromOffset(5, 4), false);
+    for (const h of [rear.pos, ...neighbors(rear.pos)]) s.owner[idxOf(s, h)] = 1;
+    refreshVision(s);
+    const client = new FixtureClient();
+    client.load(JSON.stringify(s));
+    const view = client.view(0);
+    const exit = view.units.find((u) => u.id === front.id)!.exit_path;
+    expect(exit).toHaveLength(1);
+    expect(previewRoute(view, rear.pos, front.pos, [], rear.id)).toEqual({ path: [front.pos], risk: null });
+    client.endTurn({ 0: [{ type: 'MoveUnit', unit: rear.id, to: front.pos }], 1: [] });
+    const after = client.view(0);
+    expect(after.units.find((u) => u.id === front.id)!.pos).toEqual(exit![0]);
+    expect(after.units.find((u) => u.id === rear.id)!.pos).toEqual(front.pos);
+  });
+
+  it('reserves the first step of the supplied exit path and lets an order replace it', () => {
+    const s = fixture();
+    for (const relation of s.diplomacy!.relations) relation.state = 'Peace';
+    const front = spawnUnit(s, 0, 'Spearman', { q: 4, r: 4 }, false);
+    const rear = spawnUnit(s, 0, 'Spearman', { q: 5, r: 3 }, false);
+    for (const u of [front, rear]) for (const h of [u.pos, ...neighbors(u.pos)]) s.owner[idxOf(s, h)] = 1;
+    refreshVision(s);
+    const view = viewFromFixture(s, 0);
+    const friend = view.units.find((u) => u.id === front.id)!;
+    const via = { q: 5, r: 4 }, other = { q: 4, r: 5 }, to = { q: 5, r: 5 };
+    const risk = (orders: Order[]) => previewRoute(view, rear.pos, to, orders, rear.id, { exact: [via, to] }).risk;
+    // Both exits end on the same tile. Only one crosses the follower's first step.
+    friend.exit_path = [other, to];
+    expect(risk([])).toBeNull();
+    friend.exit_path = [via, to];
+    expect(risk([])).toMatchObject({ hex: via, reserved: true });
+    expect(risk([{ type: 'MoveUnitPath', unit: friend.id, to, path: [other, to] }])).toBeNull();
+  });
+
   const c = fromOffset(8, 5);
   const bridge = (d: number) => {
     const m = neighbors(c)[d], f = neighbors(c)[(d + 1) % 6];

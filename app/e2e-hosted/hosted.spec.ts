@@ -4,6 +4,7 @@
 // request for the game server's /api or /ws fails the test. A build with LEGATUM_GAMES_URL also sends each
 // game to that upload Worker (src/platform/gameUpload.ts): the test answers those itself, so a test game never
 // lands in the real bucket, and checks that the game was sent.
+import { disableHints } from '../e2e/autosave';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
@@ -291,7 +292,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   expect(licencesText).toContain('Permission is hereby granted, free of charge, to any person obtaining a copy');
 
   // Title: the build label carries the app version; online play is offered when the build has a relay.
-  await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+  await disableHints(page);
   await page.goto('/');
   await expect(page).toHaveTitle(/^Legatum/);
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });

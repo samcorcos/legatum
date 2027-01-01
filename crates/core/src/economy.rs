@@ -1966,6 +1966,101 @@ pub fn swiss_capture_bounty(state: &GameState, city: &City) -> i32 {
     .min(i64::from(state.player(city.owner).gold.max(0))) as i32
 }
 
+/// The rows after city income that can change with a production order. Interest stays
+/// between research and weariness in the breakdown.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct GoldRates {
+    science_to_gold: bool,
+    interest: i32,
+    weariness: i32,
+}
+
+impl GoldRates {
+    fn of(state: &GameState, p: PlayerId) -> Self {
+        let player = state.player(p);
+        let uses_gold = !data::no_gold_rules(
+            state.setup.rule_experiments.faction_rules_off,
+            player.faction,
+        );
+        Self {
+            science_to_gold: uses_gold
+                && crate::recursive_ai::converts_science(player)
+                && player.science_conversion == ScienceConversion::Gold,
+            interest: swiss_interest(state, p),
+            weariness: if uses_gold {
+                crate::limited_wars::highest_weariness(state, p)
+            } else {
+                0
+            },
+        }
+    }
+
+    fn apply(&self, gold: &mut Breakdown, gross: i32, science: i32) {
+        let cut = crate::limited_wars::cut_at_weariness(gross, self.weariness);
+        if self.science_to_gold {
+            gold.add(
+                format!(
+                    "Research after the last technology: {science} Science → {} Gold",
+                    science / 2
+                ),
+                science / 2,
+            );
+        }
+        gold.add("Switzerland: interest", self.interest);
+        gold.add(crate::limited_wars::WEARINESS_ROW, -cut);
+    }
+}
+
+/// Keep zero earners and city ids. Two cities can have the same name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoldForecast {
+    cities: Vec<(CityId, String, i32, i32)>,
+    rates: GoldRates,
+    fixed: Vec<(String, i32)>,
+}
+
+impl GoldForecast {
+    pub(crate) fn new(
+        state: &GameState,
+        p: PlayerId,
+        cities: &[crate::view::CityView],
+        income: &Breakdown,
+    ) -> Option<Self> {
+        let mut plan = Self {
+            cities: cities
+                .iter()
+                .filter(|c| c.owner == p)
+                .filter_map(|c| {
+                    let y = c.detail.as_ref()?.yields.total;
+                    Some((c.id, c.name.clone(), y.gold, y.science))
+                })
+                .collect(),
+            rates: GoldRates::of(state, p),
+            fixed: Vec::new(),
+        };
+        // Keep upkeep and signed payments, including zero payments, exactly as shown.
+        let prefix = plan.forecast(&Default::default());
+        plan.fixed = income.parts.strip_prefix(prefix.parts.as_slice())?.to_vec();
+        Some(plan)
+    }
+
+    pub fn forecast(&self, changes: &std::collections::BTreeMap<CityId, (i32, i32)>) -> Breakdown {
+        let mut result = Breakdown::default();
+        let mut science = 0;
+        for (id, name, gold, research) in &self.cities {
+            let (g, s) = changes.get(id).copied().unwrap_or((*gold, *research));
+            result.add(name.clone(), g);
+            science += s;
+        }
+        let gross = result.total;
+        self.rates.apply(&mut result, gross, science);
+        for (name, amount) in &self.fixed {
+            result.add_shown(name.clone(), *amount);
+        }
+        result
+    }
+}
+
 pub(crate) fn base_player_income_with_yields(
     state: &GameState,
     p: crate::types::PlayerId,
@@ -2000,31 +2095,7 @@ fn base_player_income_inner(
         science.add(c.name.clone(), y.science);
     }
     let upkeep = upkeep(state, p);
-    if !data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(p).faction,
-    ) && crate::recursive_ai::converts_science(state.player(p))
-        && state.player(p).science_conversion == ScienceConversion::Gold
-    {
-        gold.add(
-            format!(
-                "Research after the last technology: {} Science → {} Gold",
-                science.total,
-                science.total / 2
-            ),
-            science.total / 2,
-        );
-    }
-    gold.add("Switzerland: interest", swiss_interest(state, p));
-    if !data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(p).faction,
-    ) {
-        let cut = crate::limited_wars::gold_cut(state, p, cities.gold);
-        if cut > 0 {
-            gold.add(crate::limited_wars::WEARINESS_ROW, -cut);
-        }
-    }
+    GoldRates::of(state, p).apply(&mut gold, cities.gold, science.total);
     let treaties = treaty_upkeep(state, p);
     let feed_camps = warband_feed_camps(state, p);
     let feed = feed_camps * data::CELTS_WARBAND_FEED_GOLD;
@@ -4075,6 +4146,28 @@ mod tests {
         assert!(y.total.food >= 0 && y.total.production >= 0 && y.total.gold >= 0);
         // The capital is unaffected.
         assert_eq!(city_yields(&s, &s.cities[&CityId(1)]).total.gold, 1);
+    }
+
+    #[test]
+    fn project_gold_forecast_restores_a_zero_city_without_replacing_its_namesake() {
+        let plan = GoldForecast {
+            cities: vec![
+                (CityId(1), "Rome".into(), 3, 0),
+                (CityId(2), "Rome".into(), 0, 0),
+            ],
+            rates: GoldRates {
+                science_to_gold: false,
+                interest: 0,
+                weariness: 0,
+            },
+            fixed: vec![("Treaty".into(), 0)],
+        };
+        let after = plan.forecast(&[(CityId(2), (4, 0))].into());
+        assert_eq!(after.total, 7);
+        assert_eq!(
+            after.parts,
+            [("Rome".into(), 3), ("Rome".into(), 4), ("Treaty".into(), 0)]
+        );
     }
 
     #[test]

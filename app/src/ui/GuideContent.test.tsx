@@ -46,7 +46,7 @@ it('defines Peace, Alliance and War in one line each, before the detailed rules'
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
   const ladder = turns.indexOf('guide-ladder');
   expect(ladder).toBeGreaterThan(turns.indexOf('Diplomacy: Peace, Alliance or War'));
-  expect(ladder).toBeLessThan(turns.indexOf('Peace keeps borders closed'));
+  expect(ladder).toBeLessThan(turns.indexOf('At Peace you need an Alliance or Open Borders'));
   for (const kind of ['Peace', 'Alliance', 'War'] as const) expect(turns).toContain(`<b>${kind}</b> ${TREATY_DEFINITION[kind]}`);
 });
 

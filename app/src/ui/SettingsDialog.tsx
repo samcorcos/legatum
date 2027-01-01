@@ -7,7 +7,7 @@ import { DisplaySettings } from './DisplaySettings';
 import { AskSettings } from './ask/AskSettings';
 import { useModalDialog } from './useModalDialog';
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+export function SettingsDialog({ onClose, inGame = false }: { onClose: () => void; inGame?: boolean }) {
   const closeButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const { dialogProps } = useModalDialog({ onClose, initialFocus: closeButton, backdrop: 'click' });
@@ -25,7 +25,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
         </button>
       </header>
       <div className="settings-body">
-        <AdvisorSettings />
+        <AdvisorSettings inGame={inGame} />
         <AskSettings />
         <HapticsSettings />
         <SoundSettings />

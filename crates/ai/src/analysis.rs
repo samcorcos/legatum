@@ -656,7 +656,7 @@ impl<'a> Ctx<'a> {
     /// - Mountains are passable iff `view.can_cross_mountains(defender)` (e.g. Switzerland).
     /// - Borders: unowned tiles, our team's territory (war target), and any owner `defender` may
     ///   legally enter (`passage_allowed`: its own team, allies including the war target, active
-    ///   enemies, open borders, Courier Halls); closed neutral borders block passage.
+    ///   enemies, Open Borders); closed neutral borders block passage.
     pub(crate) fn defender_land_reachable(&self, defender: PlayerId, from: Hex, to: Hex) -> bool {
         let (Some(a), Some(b)) = (self.view.index(from), self.view.index(to)) else {
             return false;

@@ -29,7 +29,7 @@
 .map-touch-card .touch-card-foot:has(+ p) { margin-bottom: -8px; }
 .map-touch-card .settle-preview .btn { width: 100%; }
 /* The summary above Confirm already gives the head: the full card below starts at the sides. */
-.map-touch-card .forecast .forecast-head { display: none; }
+.map-touch-card .forecast :is(.forecast-head, [data-testid="forecast-flower-wars"]) { display: none; }
 /* A shot at an empty city has no sides: the summary has already said all of its card. */
 .map-touch-card .forecast-bombard { display: none; }
 .map-touch-card .forecast, .map-touch-card .tilecard {

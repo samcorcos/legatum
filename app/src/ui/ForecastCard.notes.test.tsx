@@ -8,7 +8,7 @@ import { useGame } from '../store';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import { forecastModel } from '../forecastModel';
 import { forecastLines } from '../forecastWhy';
-import type { BattleForecast, CityAssaultForecast, Faction, Hex, PlayerView, UnitView } from '../types';
+import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Faction, Hex, PlayerView, UnitView } from '../types';
 
 /** Where the card puts each line (the shot alternative and the risk line have their own layout or no testid). */
 const TESTID: Record<string, string> = {
@@ -169,4 +169,40 @@ describe('the desktop forecast card shows the shared lines (issue 2142)', () => 
     expect(wallsText).toContain('100');
     expect(wallsText).not.toContain('100 → 100');
   });
+});
+
+it('shows Flower Wars once per card only for a surviving participant in a kill', async () => {
+  const view = await arenaView('Aztecs');
+  const home = addCity(view, 0, 'Tenochtitlan', { q: 4, r: 5 });
+  const unit = addUnit(view, 0, 'Spearman', { q: 6, r: 5 });
+  const target = { q: 7, r: 5 };
+  const foe = addUnit(view, 2, 'Spearman', target, { hp: 40 });
+  const f = fight({ ranged: false, flower_wars_city: home.id, defender_hp: 40, expected_damage_to_defender: 20 });
+  const check = (shown: boolean, forecast = f, combined?: CombinedUnitForecast, assault?: CityAssaultForecast) => {
+    const props = { view, unit, target, forecast, ranged: false, combined, assault };
+    for (const Card of [ForecastCard, ForecastSummary]) {
+      act(() => root.render(<Card {...props} />));
+      expect(container.textContent?.match(/Flower Wars: Tenochtitlan gains 1 population/g) ?? []).toHaveLength(shown ? 1 : 0);
+    }
+  };
+  check(false);
+  const kill = { ...f, win_chance: 100, expected_damage_to_defender: 40 };
+  check(true, kill);
+  check(false, { ...kill, flower_wars_city: undefined });
+  check(false, { ...kill, loss_chance: 100, expected_damage_to_attacker: 100 });
+  const ally = addUnit(view, 0, 'Spearman', { q: 7, r: 4 });
+  const attacks = [unit, ally].map(u => ({ unit: u.id, kind: u.kind, attack_kind: 'Melee' as const,
+    hp: 100, damage_to_attacker: 10, damage_to_defender: 20 }));
+  const wave: CombinedUnitForecast = { defender: foe.id, defender_owner: foe.owner, defender_kind: foe.kind,
+    defender_hp: 40, hp_after_ranged: 40, hp_after: 0, ranged_damage: 0, city_fire_damage: 0,
+    melee_damage: 40, killed_in_ranged: false, killed: true, total_reply: 20, attacks };
+  check(true, f, wave);
+  check(false, f, { ...wave, killed_in_ranged: true, attacks: [{ ...attacks[0], skipped_after_lethal_volley: true, damage_to_defender: 0 }] });
+  addCity(view, 2, 'Alesia', target);
+  const share = { unit: unit.id, kind: unit.kind, ranged: false, walls: 0, city_hp: 10, defenders: 10, garrison_kill: true };
+  const assault = { shares: [share], attacks: 2, city_hp: 10, city_hp_after: 0, can_capture: true, capture_chance: 100,
+    garrison: { unit: foe.id, owner: foe.owner, kind: foe.kind, hp: 40, hp_after: 0, destroyed_chance: 100, carried: 0 } };
+  check(true, f, undefined, assault);
+  check(false, f, undefined, { ...assault, shares: [{ ...share, garrison_kill: false }] });
+  check(false, f, undefined, { ...assault, garrison: { ...assault.garrison, hp_after: 10, destroyed_chance: 0 } });
 });

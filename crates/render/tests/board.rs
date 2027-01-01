@@ -779,15 +779,22 @@ fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
     let spots: Vec<_> = (0..SIZE[0] * SIZE[1])
         .filter(|&t| known[t as usize])
         .collect();
-    // A Medieval town of the second size, and an Ancient hamlet.
+    // A Renaissance town still needs a new pack for its third size. A Medieval
+    // town already has every size in the pack it wants now.
     let cities = serde_json::json!([
         0,
         [
-            [spots[0], 1, 1, 3, "Rome", 0, 0],
+            [spots[0], 1, 1, 4, "Rome", 0, 0],
+            [spots[1], 3, 1, 3, "Rome", 0, 0],
             [spots[5], 2, 0, 1, null, 0, 0],
         ]
     ]);
     board.update_cities(&cities.to_string()).unwrap();
+    assert!(
+        board
+            .packs_wanted()
+            .contains(&"town-medieval-metropolis".to_owned())
+    );
     let sites = serde_json::json!([0, [[spots[9], "MaribDam", 2], [spots[12], "Fab18"]]]);
     board.update_landmarks(&sites.to_string()).unwrap();
     assert_eq!(
@@ -795,8 +802,8 @@ fn packs_fetched_ahead_follow_from_what_the_seat_knows() {
         [
             "landmark-maribdam",
             "town-ancient-town",
-            "town-medieval-metropolis",
-            "town-renaissance-town",
+            "town-machine",
+            "town-renaissance-city",
         ]
     );
 }

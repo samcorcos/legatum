@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { seedGame, seedSave } from '../autosave';
+import { disableHints, seedGame, seedSave } from '../autosave';
 import { FACTIONS, FACTION_INFO } from '../../src/data';
 import { coreFixture } from '../../src/test/coreFixture';
 import { researchFixture } from '../../src/test/researchFixture';
@@ -111,7 +111,7 @@ test('factions', async ({ page }) => {
 
 test('opening', async ({ page }) => {
   test.skip(!wanted('opening'));
-  await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+  await disableHints(page);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();
@@ -293,7 +293,7 @@ test('era', async ({ page }) => {
 
 test('turns', async ({ page }) => {
   test.skip(!wanted('turns'));
-  await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+  await disableHints(page);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await page.getByRole('radiogroup', { name: 'Map size', exact: true }).getByRole('radio', { name: /^Small/ }).click();

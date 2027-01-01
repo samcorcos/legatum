@@ -5955,7 +5955,7 @@ impl Planner<'_> {
                                 || (self.is_named_by_rival(c.id) && border)
                             {
                                 // A goal's city keeps its points behind walls, and so does the
-                                // Station's city, whose land every empire may cross.
+                                // Station's city.
                                 900 + k.military * 2
                             } else if threatened
                                 || self.assessed_border_threat(c.pos)

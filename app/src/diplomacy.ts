@@ -2,7 +2,7 @@ import { empireOfPlayer, empireTitle } from './empires';
 import { possessiveName, verbFor } from './plural';
 import { withThe } from './resources';
 import { isBarbarian } from './barbarians';
-import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
+import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind, UnitView } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
 import { unitTileMoveCost } from './data';
 import { bordersOpen } from './deals';
@@ -124,15 +124,28 @@ export function peacefulRangedAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'
   return c ? { kind: 'city', owner: c.owner, team: target.team, id: c.id } : null;
 }
 
-/** Own team, War, an Alliance (passage), Open Borders (deals), or the land of a Yam Relay Station's holder (open to every empire). */
+/** Own team, War, an Alliance (passage), or Open Borders (deals). */
 export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null, city = false): boolean {
   const team = owner === null ? undefined : view.players.find((p) => p.id === owner)?.team;
   const allied = team !== undefined && relationWith(view, team)?.state === 'Alliance';
   if (city && team !== undefined && team !== view.team && !atWar(view, owner!)) return false;
   return owner === null || team === view.team || atWar(view, owner)
-    || allied || (team !== undefined && bordersOpen(view, team))
-    || (view.courier_halls ?? []).some((h) => h.holder === owner);
+    || allied || (team !== undefined && bordersOpen(view, team));
 }
+
+/** The owner whose land this unit must still leave after this turn's declarations. */
+export function closedLandOwner(view: PlayerView, u: UnitView): number | null {
+  if (!u.exit_path) return null;
+  const owner = view.tiles[tileIndex(u.pos, view.width, view.height)].owner;
+  return canEnter(view, u.kind, owner) ? null : owner;
+}
+
+/** The engine's default walk for a unit without an order or continuing march. */
+export function automaticExit(view: PlayerView, u: UnitView): Hex[] | undefined {
+  return u.owner === view.me && !u.goto && u.exit_path?.length && closedLandOwner(view, u) != null
+    ? u.exit_path : undefined;
+}
+
 /**
  * Another empire's guard in the city at `at` does not stop your soldiers (core `occupation::make_way`): it steps aside
  * for an enemy of the city it isn't at War with, and changes places with the city's own side.
@@ -248,25 +261,36 @@ export function borderSteps(view: PlayerView, kind: UnitKind, from: Hex): (a: He
   const index = (h: Hex) => tileIndex(h, view.width, view.height);
   const open = (h: Hex) => index(h) >= 0 && canEnter(view, kind, view.tiles[index(h)].owner);
   if (open(from)) return (_, to) => open(to);
-  const dist = new Int32Array(view.tiles.length).fill(0x7fffffff);
-  const queue: number[] = [];
   // A closed city is a wall, not a stepping stone: nobody stops in a foreign city at Peace, so
   // no exit route runs through one (core `path::exit_distances_around`).
   const cityTiles = new Set((view.cities ?? []).map((c) => index(c.pos)));
   const passable = (terrain: PlayerView['tiles'][number]['terrain']) =>
     unitTileMoveCost(view, terrain ?? 'Grassland') !== null;
-  view.tiles.forEach((t, i) => {
-    if (passable(t.terrain) && canEnter(view, kind, t.owner)) {
-      dist[i] = 0; queue.push(i);
+  // Match PlayerView::known_exits. Aim for unexplored land only if
+  // this part of the map has no known way out.
+  const distances = (known: boolean) => {
+    const dist = new Int32Array(view.tiles.length).fill(0x7fffffff);
+    const queue: number[] = [];
+    view.tiles.forEach((t, i) => {
+      if ((!known || t.explored) && passable(t.terrain) && canEnter(view, kind, t.owner)) {
+        dist[i] = 0; queue.push(i);
+      }
+    });
+    for (let head = 0; head < queue.length; head++) {
+      const i = queue[head];
+      for (const nb of neighbors(hexAt(i, view.width))) {
+        const j = index(nb);
+        if (j < 0 || (known && !view.tiles[j].explored) || !passable(view.tiles[j].terrain) || cityTiles.has(j) || dist[j] <= dist[i] + 1) continue;
+        dist[j] = dist[i] + 1; queue.push(j);
+      }
     }
-  });
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head];
-    for (const nb of neighbors(hexAt(i, view.width))) {
-      const j = index(nb);
-      if (j < 0 || !passable(view.tiles[j].terrain) || cityTiles.has(j) || dist[j] <= dist[i] + 1) continue;
-      dist[j] = dist[i] + 1; queue.push(j);
-    }
+    return dist;
+  };
+  const dist = distances(true);
+  if (dist.some((d, i) => d === 0x7fffffff && view.tiles[i].explored && !cityTiles.has(i)
+    && passable(view.tiles[i].terrain) && !canEnter(view, kind, view.tiles[i].owner))) {
+    const frontier = distances(false);
+    dist.forEach((d, i) => { if (d === 0x7fffffff) dist[i] = frontier[i]; });
   }
   return (a, b) => open(b) || (!open(a) && index(a) >= 0 && index(b) >= 0 && dist[index(b)] < dist[index(a)]);
 }
@@ -409,6 +433,11 @@ export function withQueuedWars(v: PlayerView, teams: readonly TeamId[]): PlayerV
     return other !== null && teams.includes(other) && r.state === 'Peace' && v.turn >= r.guarantee_until ? { ...r, state: 'War' as const, queued: true as const } : r;
   });
   const projected = relations.every((r, i) => r === v.diplomacy.relations[i]) ? v : { ...v, diplomacy: { ...v.diplomacy, relations } };
+  // A declaration can open land that grew around a unit. Keep the original exit
+  // in the standing view so cancelling the declaration restores it.
+  if (projected !== v && v.units?.some((u) => u.exit_path)) {
+    projected.units = v.units.map((u) => u.exit_path && closedLandOwner(projected, u) == null ? { ...u, exit_path: undefined } : u);
+  }
   cache.set(key, projected);
   return projected;
 }

@@ -1,7 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cancelWar } from './cancelWar';
+import { sleepSelected } from './commands';
+import { armyRows } from './armyUpgrades';
+import { acceptedOrders } from './orders';
+import { useUnitCard } from './ui/unitCardModel';
+import { warDeclaration } from './diplomacy';
+import { useMapPreview } from './map/MapCards';
+import { pendingDecisions } from './turnFlow';
+import { advisorSuggestion } from './ui/advisorModel';
+import { warPromptTerms } from './warPlate';
 import { fromOffset } from './hex';
 import { undoNotice } from './notice';
 import { useGame } from './store';
@@ -55,6 +64,80 @@ it.each([
   expect(said()).toBe('War on Switzerland cancelled, with 1 order that needed it');
   undoNotice();
   expect(left()).toEqual(orders);
+});
+
+it('cancelling War after a border grew over a unit restores its exit, advice and automatic move', () => {
+  const s = stateFromCore(warPromptCoreSave());
+  s.turn = 12;
+  const spear = s.units.find((u) => u.owner === 0)!;
+  spear.pos = theirs;
+  const target = by(-1, 1);
+  spawnUnit(s, 1, 'Settler', target, false);
+  spawnUnit(s, 1, 'Archer', target, false);
+  refreshVision(s);
+  const client = new FixtureClient();
+  client.load(coreFixture(s));
+  expect(warDeclaration(client.view(0), 1)).toHaveProperty('blocked');
+  Object.assign(s.diplomacy!, { grown_over: { [spear.id]: theirs } });
+  client.load(coreFixture(s));
+  const view = client.view(0), unit = view.units.find((u) => u.id === spear.id)!;
+  expect(warDeclaration(view, 1)).toHaveProperty('action');
+  expect(warPromptTerms({ seat: 0, view, unit: unit.id, target, team: 1 }).attackText).toContain('attacks their Archer');
+  const selection = { kind: 'unit' as const, id: unit.id };
+  useGame.setState({ client, humans: [0], seat: 0, views: [view], orders: [[]], errors: [[]], ready: [false], selection });
+  const decision = () => pendingDecisions(view, left()).find((d) => d.kind === 'unit' && d.id === unit.id);
+  const advice = () => advisorSuggestion({ view, orders: left(), humans: 1, selection, touch: false, plan: [] }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+  const preview = renderHook(() => useMapPreview({ view, ownSel: unit, seat: 0, mode: 'normal', orders: left(), orderErrors: [], client,
+    forecastTick: 0, pingMode: false, hover: null, dragTarget: null }));
+  const route = () => { preview.rerender(); return preview.result.current.pathInfo?.steps?.map((s) => s.hex); };
+  const exit = unit.exit_path!;
+  expect(exit.length).toBeGreaterThan(0);
+  expect(decision()?.label).toContain('must leave closed land');
+  expect(route()).toEqual(exit);
+  useGame.setState({ orders: [[war]] });
+  expect(decision()?.label).not.toContain('must leave');
+  expect(advice()?.title).not.toContain('closed land');
+  expect(route()).toBeUndefined();
+  useGame.setState({ orders: [[war, { type: 'MoveUnit', unit: unit.id, to: target }]] });
+  expect(client.validate(0, left())).toEqual([]);
+  cancelWar(1);
+  expect(left()).toEqual([]);
+  expect(decision()?.label).toContain('must leave closed land');
+  expect(advice()).toMatchObject({ current: 1, title: expect.stringContaining('closed land') });
+  expect(advice()?.steps[1]?.target).toEqual({ kind: 'tile', hex: exit.at(-1) });
+  expect(route()).toEqual(exit);
+  client.endTurn({ 0: [] });
+  expect(client.view(0).units.find((u) => u.id === unit.id)!.pos).toEqual(exit.at(-1));
+});
+
+it('a refused War leaves the border closed on the card, in Army, on the map and when the turn plays', () => {
+  const s = stateFromCore(warPromptCoreSave());
+  const spear = s.units.find((u) => u.owner === 0)!;
+  spear.pos = theirs;
+  Object.assign(s.diplomacy!, { grown_over: { [spear.id]: theirs } });
+  refreshVision(s);
+  const client = new FixtureClient();
+  client.load(coreFixture(s));
+  const view = client.view(0), unit = view.units.find((u) => u.id === spear.id)!;
+  expect(client.validate(0, [war])).toEqual([]);
+  // Only one diplomatic order per empire. The Alliance offer takes the place first.
+  const orders: Order[] = [{ type: 'ProposeTreaty', to: 1, kind: 'Alliance' }, war];
+  const errors = client.validate(0, orders);
+  expect(errors).toMatchObject([{ index: 1 }]);
+  const selection = { kind: 'unit' as const, id: unit.id };
+  useGame.setState({ client, humans: [0], seat: 0, views: [view], orders: [orders], errors: [errors], ready: [false], selection });
+  expect(pendingDecisions(view, orders, errors).find((d) => d.kind === 'unit' && d.id === unit.id)?.label).toContain('must leave closed land');
+  expect(armyRows(view, orders, errors).find((u) => u.id === unit.id)?.status).toBe('Walks out automatically');
+  expect(renderHook(() => useUnitCard(unit, view)).result.current.closed).toBe(true);
+  const preview = renderHook(() => useMapPreview({ view, ownSel: unit, seat: 0, mode: 'normal', orders, orderErrors: errors, client,
+    forecastTick: 0, pingMode: false, hover: null, dragTarget: null })).result.current;
+  expect(preview.attackView?.diplomacy.relations[0]?.state).toBe('Peace');
+  expect(preview.pathInfo?.steps?.map((step) => step.hex)).toEqual(unit.exit_path);
+  sleepSelected();
+  expect(useGame.getState().error).toContain('Move closer to an exit');
+  expect(left()).toEqual(orders);
+  client.endTurn({ 0: acceptedOrders(left(), errors) });
+  expect(client.view(0).units.find((u) => u.id === unit.id)!.pos).toEqual(unit.exit_path!.at(-1));
 });
 
 it('keeps a move that has another way round', () => {

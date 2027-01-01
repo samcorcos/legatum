@@ -583,11 +583,7 @@ impl Collector {
             .observe(resolved_turn, self.barbarian_world_era, event);
         self.borders.observe_event(resolved_turn, event);
         match event {
-            Event::ItemBought {
-                owner,
-                item: ProductionItem::Building { building },
-                ..
-            } if data::is_great_work(*building) => {
+            Event::ItemBought { owner, item, .. } if data::is_great_work_item(*item) => {
                 *self.great_works_bought.entry(owner.0).or_default() += 1;
             }
             Event::RuinExplored { owner, reward, .. } => {
@@ -655,7 +651,8 @@ impl Collector {
                 {
                     *self.aircraft_built.entry(owner.0).or_default() += 1;
                 }
-                if let ProductionItem::Building { building } = item
+                if let ProductionItem::Building { building }
+                | ProductionItem::Wonder { building, .. } = item
                     && data::is_great_work(*building)
                 {
                     self.great_work_turns
@@ -2500,6 +2497,7 @@ mod tests {
                 item,
             },
         );
+        assert_eq!(collector.great_work_turns[&0]["GreatLibrary"], 1);
         assert!(collector.finish(&state(), 0).great_works_bought.is_empty());
         collector.observe_event(
             2,
@@ -2511,6 +2509,37 @@ mod tests {
             },
         );
         assert_eq!(collector.finish(&state(), 0).great_works_bought[&0], 1);
+    }
+
+    #[test]
+    fn great_work_on_a_tile_records_its_purchase_and_completion_once() {
+        let city = legatum_core::CityId(0);
+        let owner = PlayerId(0);
+        let mut collector = Collector::default();
+        for item in [
+            ProductionItem::Wonder {
+                building: BuildingKind::GrandCanal,
+                tile: legatum_core::Hex::new(1, 2),
+            },
+            ProductionItem::Building {
+                building: BuildingKind::Granary,
+            },
+        ] {
+            collector.observe_event(
+                7,
+                &Event::ItemBought {
+                    city,
+                    owner,
+                    item,
+                    gold: 525,
+                },
+            );
+            collector.observe_event(7, &Event::ProductionCompleted { city, owner, item });
+        }
+        let report = collector.finish(&state(), 0);
+        assert_eq!(report.great_works_bought[&0], 1);
+        assert_eq!(report.great_work_turns[&0].len(), 1);
+        assert_eq!(report.great_work_turns[&0]["GrandCanal"], 7);
     }
 
     #[test]

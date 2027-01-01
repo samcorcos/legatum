@@ -6,6 +6,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 **Walls under siege (2027-01-01, #5213).** Saves include fractional wall health. Work after combat adds to the physical bar, including on unfinished Walls. See `cities-and-production.md` and `combat.md`.
 
+**Closed land (2027-01-01).** The Yam Relay Station no longer opens borders. Units in closed territory must make progress toward an exit each turn they can. Missing orders trigger an ordinary walk out. This changes turn results and the rules version.
+
 **Great deeds start with their mission (2027-01-01, #5028).** The Royal Tomb and the other one-time deeds are checked after the turn's mission orders, as they already resolved. The save format is unchanged. See `missions.md`.
 
 **Keshigs at Chivalry (2027-01-01, #4988).** The Mongols now replace the Medieval Knight with the Keshig. Their Classical Cataphract no longer shoots. The save format is unchanged. See `factions.md`.

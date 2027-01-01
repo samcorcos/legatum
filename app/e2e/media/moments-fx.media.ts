@@ -40,7 +40,7 @@ async function loadRaw(page: Page, raw: string, turn: number, prefs: Record<stri
   await page.addInitScript(({ save, prefs }) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', save);
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+    Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     for (const [k, v] of Object.entries(prefs)) localStorage.setItem(k, v);
   }, { save: raw, prefs });
   await page.goto('/?client=wasm');

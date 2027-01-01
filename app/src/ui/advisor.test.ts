@@ -11,11 +11,12 @@ import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { hexEq, neighbors, tileIndex } from '../hex';
 import type { BuildingKind, Order, PlayerView, ProductionOption, TechId, Yields } from '../types';
 import { TECH_NAME } from '../data';
-import { itemName } from '../data';
+import { itemKey, itemName } from '../data';
+import { queueAfterBuild } from '../orders';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/warForecast';
 import type { DiplomaticAction } from '../types';
-import { addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
+import { ADVISOR_KEY, addTurnItems, advisorSuggestion, advisorWhy, EMPTY_TURN_SCOPE, eraEntryFromReport, itemsForTurn, practiceKind, PRACTICE_TURNS, readAdvisorPreferences, useAdvisor, type AdvisorContext } from './advisorModel';
 import type { TurnReport } from '../store';
 
 async function opening(faction: 'Athens' | 'Egypt' = 'Athens') {
@@ -352,7 +353,8 @@ describe('one decision at a time', () => {
 
     it('reviews a technology added this turn only if the order was accepted', async () => {
       const { card } = await lesson();
-      expect(card({ orders: [engineering], errors: [{ index: 0, message: 'Refused' }] })?.steps[0].instruction).toBe(choose);
+      // Refused, it still fills the shown queue, where a click on it does nothing (#5077).
+      expect(card({ orders: [engineering], errors: [{ index: 0, message: 'Refused' }] })?.steps[0].instruction).toBe('Click Research to choose a technology.');
       expect.soft(card({ orders: [engineering] })?.steps[0].instruction).toBe(review);
       expect(card({ orders: [{ type: 'SetResearchQueue', techs: ['CodeOfLaws', 'Engineering'] }], touch: true })?.steps[0].instruction)
         .toBe('Tap Research to review Engineering.');
@@ -659,6 +661,68 @@ describe('one decision at a time', () => {
     const s = advisorSuggestion(ctx([], null, null), ['welcome'], []);
     expect(s).toMatchObject({ id: `city:${city.id}`, title: `Choose a build in ${city.name}` });
     expect(s!.steps[1].instruction).toBe('Choose a unit or building to build.');
+  });
+
+  it('never asks for a build, move or promotion the game has just refused: it is already chosen (#5077)', async () => {
+    const { view, city, unit, build, plan, ctx } = await opening();
+    const seen = ['welcome', 'report', 'howToWin', 'promotion', 'rivers'];
+    /** The card past the "Fix order" decision, with `order` refused and `before` accepted. */
+    const past = (order: Order, before: Order[] = [], chosen: Order[] = plan) =>
+      advisorSuggestion({ ...ctx([...before, order], null, chosen), errors: [{ index: before.length, message: 'The game refused this.' }] }, seen, []);
+    const rings = (card: ReturnType<typeof past>) => (card?.steps ?? []).map((s) => s.target);
+    const first = { kind: 'control', name: 'build', value: itemKey(build) };
+    expect(rings(advisorSuggestion(ctx(), seen, []))).toContainEqual(first);
+    const card = past(plan[0]!);
+    expect(card?.id).toBe(`city:${city.id}`);
+    expect(rings(card)).not.toContainEqual(first);
+    const change = { why: `The game refused your build order in ${city.name}.`, steps: [{}, { instruction: `Change what ${city.name} builds.`, target: null }] };
+    expect(card).toMatchObject(change);
+    // Another build refused there: the plan's is still good advice.
+    const other = city.detail!.options.find((o) => itemKey(o.item) !== itemKey(build))!.item;
+    expect(rings(past({ type: 'SetProduction', city: city.id, item: other }))).toContainEqual(first);
+    // A later item can be what refuses the whole list. Build on the first item keeps that list as it is, so the card still doesn't ask for it.
+    expect(past({ type: 'SetProductionQueue', city: city.id, queue: [build, other] })).toMatchObject(change);
+    expect(queueAfterBuild([build, other], build, build)).toEqual([build, other]);
+
+    const to = (plan[1] as Extract<Order, { type: 'MoveUnit' }>).to;
+    expect(rings(advisorSuggestion(ctx([plan[0]!]), seen, []))).toContainEqual({ kind: 'tile', hex: to });
+    expect(rings(past(plan[1]!, [plan[0]!]))).not.toContainEqual({ kind: 'tile', hex: to });
+    expect(past({ type: 'SleepUnit', unit: unit.id }, [plan[0]!], [])?.id).not.toBe(`unit:${unit.id}`);
+
+    view.turn = 5;
+    Object.assign(unit, { kind: 'Spearman', military: true, promotions: [], promotion_choices: ['Bulwark', 'Shock'] });
+    const promote: Order = { type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' };
+    expect(advisorSuggestion(ctx([plan[0]!], null, [promote]), seen, [])?.id).toBe(`promotion:${unit.id}`);
+    expect(past(promote, [plan[0]!], [promote])?.title ?? '').not.toMatch(/^Promote your /);
+    expect(past({ ...promote, perk: 'Shock' } as Order, [plan[0]!], [promote])?.id).toBe(`promotion:${unit.id}`);
+  });
+
+  it('names no technology the shown queue already holds by a refused order (#5077)', async () => {
+    const { view, plan, ctx } = await opening();
+    const [a, b, c] = view.research.available.map((option) => option.tech) as [TechId, TechId, TechId];
+    const queuePlan: Order[] = [{ type: 'SetResearchQueue', techs: [a, b, c] }];
+    const card = (order: Order, chosen: Order[], seen: string[], drained = false) => advisorSuggestion(
+      { ...ctx([order], null, chosen), techOpen: true, researchQueueDrained: drained, errors: [{ index: 0, message: 'The game refused this.' }] }, seen, []);
+    const core = ['welcome', 'report', 'howToWin'];
+    // The first outside the queue is named alone: a click on it replaces the refused order.
+    for (const seen of [core, [...core, 'researchQueue']]) for (const drained of [false, true]) {
+      expect(card({ type: 'SetResearch', tech: a }, queuePlan, seen, drained)).toMatchObject({ id: 'research', title: `Research ${TECH_NAME[b]}`, current: 1, steps: [{}, { target: { name: 'tech', value: b } }] });
+      const last = card({ type: 'SetResearchQueue', techs: [a, b] }, queuePlan, seen, drained);
+      expect(last).toMatchObject({ id: 'research', steps: [{}, { target: { name: 'tech', value: c } }] });
+      expect(last?.steps).toHaveLength(2);
+      // Nothing of the plan is left: the general advice.
+      expect(card({ type: 'SetResearchQueue', techs: [a, b, c] }, queuePlan, seen, drained)).toMatchObject({ id: 'research', title: 'Choose research', steps: [{}, { instruction: 'Choose a technology.', target: null }] });
+    }
+    // Research already runs, and the order that would replace it is refused: + would add behind the refused one.
+    view.research.current = c; view.research.queue = [c];
+    expect(advisorSuggestion({ ...ctx([], null, plan), techOpen: true }, core, [])?.id).toBe('researchQueue');
+    expect(card({ type: 'SetResearch', tech: a }, queuePlan, core)?.id).not.toBe('researchQueue');
+    // A new era's card doesn't ask for it either.
+    view.turn = 8; view.research.era = 1; view.research.era_name = 'Classical'; view.research.current = null; view.research.queue = [];
+    const tech = view.research.catalog.find((option) => option.era === 1)!.tech;
+    const era = (orders: Order[]) => advisorSuggestion({ ...ctx(orders, null, [{ type: 'SetResearch', tech }]), eraUp: { era: 2, hash: 'x' }, errors: orders.map((_, index) => ({ index, message: 'No.' })) }, core, []);
+    expect(era([])?.steps[0]!.instruction).toBe(`Click Research, then choose ${TECH_NAME[tech]}.`);
+    expect(era([{ type: 'SetResearch', tech }])?.steps[0]?.instruction ?? '').not.toContain(TECH_NAME[tech]);
   });
 
   it('leaves a destination to the unit already going there and restores advice on cancellation', async () => {
@@ -1777,6 +1841,45 @@ it('names enemy units using the enemy owner faction rather than the viewer facti
 });
 
 describe('turn-scoped advisor state & new-game resets', () => {
+  it('ignores a browser-wide opt-out and remembers the switch separately for each game', async () => {
+    const { view } = await opening();
+    const store = new Map([[ADVISOR_KEY, JSON.stringify({
+      gameKey: 'campaign:a', enabled: false, seen: ['welcome'], practice: { move: 3 },
+    })]]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    const initial = useAdvisor.getState();
+    try {
+      const reload = () => useAdvisor.setState({ ...readAdvisorPreferences(), enabled: true, lastObservedTurn: null });
+      const observe = (key: string | null, turn = 1) => {
+        useAdvisor.getState().observeGame({ ...view, turn }, key);
+        return useAdvisor.getState().enabled;
+      };
+      reload();
+      expect(observe('campaign:a')).toBe(true);
+      expect(useAdvisor.getState()).toMatchObject({ seen: ['welcome'], practice: { move: 3 } });
+      useAdvisor.getState().setEnabled(false);
+      expect(observe('campaign:b')).toBe(true);
+      expect(observe('campaign:a', 3)).toBe(false);
+      expect(observe('campaign:a', 1)).toBe(false);
+      reload();
+      expect(observe('campaign:a')).toBe(false);
+      useAdvisor.getState().setEnabled(true);
+      useAdvisor.setState({ tips: { gold: 1 }, locks: { old: 1 } });
+      expect(observe(null)).toBe(true);
+      expect(useAdvisor.getState()).toMatchObject({ tips: {}, locks: {} });
+      useAdvisor.getState().setEnabled(false);
+      expect(observe('online:room')).toBe(false);
+      expect(observe('campaign:a')).toBe(true);
+      expect(observe('online:room')).toBe(false);
+      observe(null);
+      useAdvisor.getState().setEnabled(false);
+      expect(observe('campaign:c')).toBe(true);
+    } finally {
+      useAdvisor.setState(initial);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('pairs skipped and practised items with their turn and expires them on other turns', () => {
     let scope = addTurnItems(EMPTY_TURN_SCOPE, 4, ['a', 'a']);
     expect(scope).toEqual({ kind: 'active', turn: 4, items: ['a'] });

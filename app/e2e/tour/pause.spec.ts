@@ -12,7 +12,7 @@ for (const size of SIZES) test(`pause an online game ${size.name}`, async ({ pag
   try {
     for (const p of [host, guest]) await p.addInitScript(() => {
       localStorage.setItem('legatum.intro.v1', 'off');
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+      Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     });
     // The guest plays in the opt-in desktop frame, so both frames are covered.
     await guest.addInitScript(() => localStorage.setItem('legatum.desk-shell', '1'));

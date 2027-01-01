@@ -304,6 +304,7 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         .rule_experiments
         .unit_stats_for(view.faction_of(city.owner), kind);
     UnitView {
+        exit_path: None,
         id: UnitId(u32::MAX),
         owner: city.owner,
         kind,

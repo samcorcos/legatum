@@ -162,14 +162,7 @@ for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, he
 test('desktop 1000x600 garrison lesson names opening Rivals while ringing the collapsed Rivals toggle', async ({ page }) => {
   await page.setViewportSize({ width: 1000, height: 600 });
   await page.route(/cinematics\.playlegatum\.com/, (r) => r.fulfill({ status: 204, body: '' }));
-  await seedGame(page, unmetCitySave(), { turn: 5 });
-  // Run after seedGame's init script so the advisor starts enabled with opening lessons already seen.
-  await page.addInitScript(() => {
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({
-      enabled: true,
-      seen: ['welcome', 'report', 'howToWin'],
-    }));
-  });
+  await seedGame(page, unmetCitySave(), { turn: 5, hints: true, seenHints: ['welcome', 'report', 'howToWin'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0);

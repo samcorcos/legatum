@@ -228,7 +228,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     expect(relay).toBeTruthy();
     for (const p of [host, guest]) await p.addInitScript(() => {
       localStorage.setItem('legatum.intro.v1', 'off');
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
+      Object.assign(globalThis, { __legatumAdvisorEnabled: false });
     });
     await startOnline(host, guest, undefined, '&empirezoom=1');
     await select(guest, null);

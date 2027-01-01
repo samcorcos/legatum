@@ -111,6 +111,8 @@ export interface AssaultShare {
   walls: number;
   city_hp: number;
   defenders?: number;
+  /** This hit counted toward the garrison kill. */
+  garrison_kill?: boolean;
   /** Population killed by this hit. Omitted at zero or on older hosts. */
   population?: number;
   /** The city's Air Defence stops this strike: it deals nothing. */
@@ -522,6 +524,8 @@ export interface UnitView {
   /** Only for this player's own units. */
   goto: Hex | null;
   path?: Hex[];
+  /** Owner only. This turn's walk out of closed land, empty if blocked. */
+  exit_path?: Hex[];
   path_stop_on_block?: boolean;
   automation?: Automation | null;
   standing_order?: StandingOrder | null;
@@ -919,6 +923,8 @@ interface EconomyView {
   military_purchases?: number;
   gold: number;
   gold_per_turn: Breakdown;
+  /** Opaque inputs for the engine's Gold forecast after production orders. */
+  gold_forecast?: object | null;
   science_per_turn: Breakdown;
   upkeep: number;
   upkeep_breakdown?: Breakdown;
@@ -1629,7 +1635,7 @@ export interface PlayerView {
   actions?: ActionsView;
   /** What beginning the great deed's mission this turn would open, while a city of yours can begin it. `missionsLaid` lays it over the view. */
   deed_preview?: DeedPreview | null;
-  /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. Its holder's land is open to every empire at Peace. */
+  /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. */
   courier_halls?: CourierHallView[];
   imperial_diwans?: ImperialDiwanView[];
   /** Every standing Colonia Victrix (public, through fog and on unexplored land): whose goal it is, who holds it, its city, place and name. */
@@ -1972,7 +1978,7 @@ export type Event =
   | { type: 'CityStarved'; city: CityId; owner: PlayerId; population: number }
   | { type: 'CityLiberated'; city: CityId; from: PlayerId; to: PlayerId; at: Hex; by?: PlayerId }
   /** Limited wars: a guard left its ally's freed city without an order. `at`: the city. `lost`: no tile was free, so it was disbanded. */
-  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' }
+  | { type: 'GuardLeft'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; city: CityId; city_owner: PlayerId; at: Hex; lost: boolean; why: 'Relieved' | 'Attacked' | 'AllianceEnded' | 'WarBegan' }
   /** `decisive` (also on `CityRazed`): the empires your team's blow ended this turn. Core decides it from the full log. */
   | { type: 'CityCaptured'; food?: number; city: CityId; from: PlayerId; to: PlayerId; bounty?: number; decisive?: PlayerId[] }
   | { type: 'AthensCityCaptured'; city: CityId; from: PlayerId; to: PlayerId }
@@ -2071,6 +2077,8 @@ export type Event =
 // ---- forecast.rs ----
 
 export interface BattleForecast {
+  /** City that gains 1 population if this unit survives and helps kill the defender. */
+  flower_wars_city?: CityId;
   /** City forecast including other accepted strikes, attached by warForecast for the air picker. */
   air_assault?: CityAssaultForecast;
   liberated_to?: PlayerId;

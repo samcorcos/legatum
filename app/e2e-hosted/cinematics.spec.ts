@@ -1,3 +1,4 @@
+import { disableHints } from '../e2e/autosave';
 import { test, expect } from '@playwright/test';
 import manifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 
@@ -5,9 +6,7 @@ test.skip(process.env.LEGATUM_LIVE_CINEMATICS !== '1', 'Opt in to real R2 playba
 
 test('a real new game plays the opening film under the shipping CSP', async ({ page, request }) => {
   const violations: string[] = [];
-  await page.addInitScript(() => {
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  });
+  await disableHints(page);
   page.on('console', message => {
     if (/Content Security Policy|Refused to load media/i.test(message.text())) violations.push(message.text());
   });

@@ -1250,6 +1250,25 @@ fn corridor_project_conserves_output_and_forecasts_transfer() {
         full_project_gold
     );
 
+    let donor = v_full
+        .cities
+        .iter()
+        .find(|c| c.id == c1)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    let card = donor
+        .options
+        .iter()
+        .find(|o| Some(o.item) == donor.producing)
+        .unwrap();
+    assert_eq!(card.yields.total.gold, donor.yields.total.gold);
+    assert_eq!(
+        v_full.economy.gold_per_turn.total,
+        res_full_export.player(p0).gold - s.player(p0).gold
+    );
+
     // Partial export: recipient needs only 5 beyond recip_local => donor retains (donor_local - 5)
     // and converts only that retained Production into project Gold!
     let mut partial = s.clone();

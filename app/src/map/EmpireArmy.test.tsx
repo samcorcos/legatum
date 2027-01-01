@@ -5,10 +5,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { giveOrder, takeBack } from '../armyUpgrades';
 import { armyTypes, compareArmies, sortTypes, upgradeType, waitingUnits } from '../empireArmy';
 import { unitStatsFor } from '../data';
-import { hexAt } from '../hex';
+import { renderHook } from '@testing-library/react';
+import { hallFixture } from '../test/hallFixture';
+import { useMapPreview } from './MapCards';
+import { reachTiles } from './reach';
+import { fromOffset, hexAt, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
-import { FixtureClient } from '../test/fixtureEngine';
-import { pendingDecisions } from '../turnFlow';
+import { FixtureClient, idxOf, refreshVision, spawnUnit } from '../test/fixtureEngine';
+import { nextStep, pendingDecisions } from '../turnFlow';
+import { advisorSuggestion } from '../ui/advisorModel';
+import { TurnMore } from '../ui/SeatBar';
 import type { Order, PlayerView, StockpileView, UnitKind, UnitView } from '../types';
 import { buildVpModel } from '../vpModel';
 import { useEmpire } from './empire';
@@ -68,6 +74,94 @@ it('gives sixty units of twelve types twelve rows, and opens one type at a time'
   press(types()[0]!.querySelector('button')!);
   press(types()[1]!.querySelector('button')!);
   expect(host.querySelectorAll('[data-testid="empire-unit"]')).toHaveLength(5);
+});
+
+it('keeps the Scout near Sarai until its move actually happens', () => {
+  const { fixture, scout } = hallFixture('rival');
+  const client = new FixtureClient();
+  client.load(JSON.stringify(fixture));
+  const v = client.view(0), route = v.units.find((u) => u.id === scout)!.exit_path!;
+  const row = (orders: Order[]) => armyTypes(v, orders, [], []).flatMap((g) => g.units).find((u) => u.id === scout)!;
+  expect(row([]).place).toBe('near Sarai');
+  const moving = row([{ type: 'MoveUnit', unit: scout, to: route.at(-1)! }]);
+  expect(moving.place).toBe('near Sarai');
+  expect(moving.status).toBe('Order queued');
+  expect(moving.withdrawal).toBeUndefined();
+});
+
+it('opens a withdrawing unit with the exit route and legal moves from the game', () => {
+  const { fixture, scout } = hallFixture('rival');
+  const client = new FixtureClient();
+  client.load(JSON.stringify(fixture));
+  view = client.view(0);
+  useGame.setState({ client });
+  useEmpire.setState({ empire: true });
+  draw();
+  press(types()[0]!.querySelector('button')!);
+  press(host.querySelector<HTMLElement>(`[data-unit="${scout}"]`)!);
+  const { selection, mode, orders } = useGame.getState();
+  expect(selection).toEqual({ kind: 'unit', id: scout });
+  const ownSel = view.units.find((u) => u.id === scout)!;
+  const preview = renderHook(() => useMapPreview({ view, ownSel, seat: 0, mode, orders: orders[0]!, orderErrors: [], client,
+    forecastTick: 0, pingMode: false, hover: null, dragTarget: null }));
+  expect(ownSel.exit_path?.length).toBeGreaterThan(0);
+  expect(preview.result.current.pathInfo?.steps?.map((s) => s.hex)).toEqual(ownSel.exit_path);
+  const reach = reachTiles(view, ownSel);
+  expect(reach.has(tileIndex(ownSel.exit_path!.at(-1)!, view.width, view.height))).toBe(true);
+  for (const tile of reach) expect(client.validate(0, [{ type: 'MoveUnit', unit: scout, to: hexAt(tile, view.width) }])).toEqual([]);
+  preview.unmount();
+});
+
+it('asks only for a unit with a way out and offers neither stranded unit an upgrade', () => {
+  const [walking, blocked] = add('Spearman', 2, 'Rifleman');
+  view.tiles[tileIndex(like.pos, view.width, view.height)]!.owner = view.players.find((p) => p.team !== view.team)!.id;
+  for (const u of [walking!, blocked!]) Object.assign(u, { standing_order: null, needs_orders: true, exit_path: [] });
+  walking!.exit_path = [{ q: like.pos.q + 1, r: like.pos.r }];
+  draw();
+  expect(rest('land-Spearman')).toBe('1 | - | 1 must leave closed land.');
+  expect(types()[0]!.querySelector('.ea-waiting')!.textContent).toBe('1');
+  press(types()[0]!.querySelector('button')!);
+  const rows = host.querySelectorAll('[data-testid="empire-unit"]');
+  expect(rows[0]!.textContent).toContain('Walks out automatically');
+  expect(rows[1]!.textContent).toContain('Waiting for a way out');
+  for (const row of rows) expect(row.textContent).toMatch(/At Peace, leave .+ land\./);
+  expect(host.querySelector('.ea-table')!.textContent).not.toMatch(/Fortified|Sleeping|Skip/);
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent!.includes('Upgrade'))).toBe(false);
+  press(rows[0]!.querySelector('button')!);
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: walking!.id });
+});
+
+it.each([false, true])('a refused rest stays a failed order in closed land (boxed in: %s)', (boxed) => {
+  const { fixture, scout } = hallFixture('rival');
+  if (boxed) for (const h of neighbors(fixture.units.find((u) => u.id === scout)!.pos)) fixture.terrain[idxOf(fixture, h)] = 'Mountains';
+  const client = new FixtureClient();
+  client.load(JSON.stringify(fixture));
+  view = client.view(0);
+  const unit = view.units.find((u) => u.id === scout)!;
+  expect(unit.exit_path?.length === 0).toBe(boxed);
+  const plan: Order[] = [{ type: 'SleepUnit', unit: scout }], errors = client.validate(0, plan);
+  expect(errors).toHaveLength(1);
+  const selection = { kind: 'unit' as const, id: scout };
+  useGame.setState({ client, views: [view], orders: [plan], errors: [errors], selection });
+  act(() => root.render(<><EmpireArmy view={view} /><TurnMore view={view} open showOrders setShowOrders={() => {}} /></>));
+  press(types()[0]!.querySelector('button')!);
+  const row = host.querySelector(`[data-unit="${scout}"]`)!;
+  expect(row.textContent).toContain('Order failed');
+  expect(row.textContent).toContain('At Peace, leave the Mongols’ land.');
+  expect(host.querySelector('.ea-do')).toBeNull();
+  expect(host.querySelector('.order-item.bad .order-error')!.textContent).toBe(errors[0]!.message);
+  const decisions = pendingDecisions(view, plan, errors);
+  expect(nextStep(decisions, null, view).next).toMatchObject({ kind: 'unit', id: scout, issue: errors[0]!.message });
+  const advice = (orders: Order[]) => advisorSuggestion({ view, orders, errors: client.validate(0, orders), humans: 1, selection, touch: false, plan: [] }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+  if (boxed) expect(advice(plan)?.id).not.toBe(`unit:${scout}`);
+  else {
+    expect(advice(plan)?.title).toContain('out of closed land');
+    // A refused march already points at this exit. Do not ring the same tile again.
+    const to = unit.exit_path!.at(-1)!;
+    const march: Order[] = [{ type: 'MoveUnitPath', unit: scout, to, path: [unit.pos, ...unit.exit_path!] }];
+    expect(client.validate(0, march)).toHaveLength(1);
+    expect(advice(march)?.id).not.toBe(`unit:${scout}`);
+  }
 });
 
 it('marks exactly the units Return goes through, and counts them on the section button', () => {
@@ -375,6 +469,42 @@ const rest = (key: string) => {
   return [body.querySelector('.ea-waiting > div')!.firstElementChild?.textContent!.trim() ?? '', label(body.querySelector('.ea-do, .ea-undo')), ...[...body.querySelectorAll('.ea-rest p')].map((p) => p.textContent!.trim())].join(' | ');
 };
 
+it.each([['Scout', 'Sleep'], ['Spearman', 'Fortify'], ['Settler', 'Skip']] as const)(
+  '%s in three places: %s only the one at home and walk the other out when possible', (kind, label) => {
+    const { fixture, scout } = hallFixture('rival');
+    fixture.units = fixture.units.filter((u) => u.id !== scout);
+    const idle = spawnUnit(fixture, 0, kind, fromOffset(21, 5), false);
+    const walker = spawnUnit(fixture, 0, kind, fromOffset(12, 6), false);
+    const boxed = spawnUnit(fixture, 0, kind, fromOffset(7, 5), false);
+    for (const h of neighbors(boxed.pos)) fixture.terrain[idxOf(fixture, h)] = 'Mountains';
+    refreshVision(fixture);
+    const client = new FixtureClient();
+    client.load(JSON.stringify(fixture));
+    view = client.view(0);
+    useGame.setState({ client });
+    draw();
+    const route = view.units.find((u) => u.id === walker.id)!.exit_path!;
+    expect(route.length).toBeGreaterThan(0);
+    expect(view.units.find((u) => u.id === boxed.id)!.exit_path).toEqual([]);
+    expect(waitingNow()).toEqual([idle.id, walker.id].sort());
+    // Even the boxed-in Spartan can choose a promotion. It never counts as waiting for a move.
+    const expected = kind === 'Spearman' ? '3 | Fortify 1 of 2 | 1 must leave closed land. 1 has a promotion to choose.'
+      : `2 | ${label} 1 of 2 | 1 must leave closed land.`;
+    expect(rest(`land-${kind}`)).toBe(expected);
+    press(button(`${label} 1 of 2`));
+    expect(orders()).toEqual([{ type: label === 'Skip' ? 'SkipUnit' : 'SleepUnit', unit: idle.id }]);
+    expect(waitingNow()).toEqual([walker.id]);
+    expect(host.querySelector('.ea-rest.done')!.textContent).toContain('1 must leave closed land');
+    expect(client.validate(0, orders())).toEqual([]);
+    client.endTurn({ 0: orders() });
+    const after = client.view(0);
+    const pos = (id: number) => after.units.find((u) => u.id === id)!.pos;
+    expect(pos(idle.id)).toEqual(idle.pos);
+    expect(pos(walker.id)).toEqual(route.at(-1));
+    expect(pos(boxed.id)).toEqual(boxed.pos);
+  },
+);
+
 it('settles twenty waiting units of four types in four clicks', () => {
   view.units = [];
   ask([...add('Musketman', 6), ...add('Cavalry', 6), ...add('Artillery', 5), ...add('Settler', 3)]);
@@ -566,7 +696,7 @@ it('says that hurt units heal, and what resting does when the line has to say wh
   Object.assign(units[1]!, { hp: 50, resting_heal: { total: 0, parts: [] } });
   draw();
   hover('Fortify all 3');
-  expect(document.body.textContent).toContain('1 heals while resting; 1 can’t, in closed foreign land.');
+  expect(document.body.textContent).toContain('1 heals while resting.');
   enemy(3);
   units[2]!.pos = { q: like.pos.q - 3, r: like.pos.r };
   view = { ...view };
