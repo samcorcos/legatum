@@ -171,7 +171,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .pt-cities > :nth-child(even) { border-left: 1px solid var(--rule); }
 .pt-cities::-webkit-scrollbar { width: 11px; } .pt-cities::-webkit-scrollbar-thumb { background: var(--ink-2); border: 2px solid var(--panel); } .pt-cities::-webkit-scrollbar-track { background: var(--panel); }
 .nt .pt-city { min-height: 54px; } .pt-city .nt-pic { width: 84px; }
-.nt .pt-city.kept { background: color-mix(in srgb, #b87f67 26%, transparent); }
+.nt .pt-city.kept { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .pt-place { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: inherit; }
 .nt .pt-city small { font-size: 11.5px; line-height: 1.1; }
 .pt-home { font-weight: 600; color: var(--ink-2); }
