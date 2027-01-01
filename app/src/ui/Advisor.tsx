@@ -15,7 +15,7 @@ import { tileOnScreen } from '../map/screenPos';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
 import { isPaused } from '../pause';
 import type { GameClient } from '../client';
-import type { Hex, PlayerView } from '../types';
+import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
