@@ -44,7 +44,7 @@ pub fn look(age: usize, population: u32) -> &'static str {
 pub fn houses(look: &str) -> f32 {
     if matches!(
         look.trim_start_matches("town-"),
-        "ancient" | "medieval-metropolis"
+        "ancient" | "classical-city" | "medieval-metropolis"
     ) {
         1.5
     } else {
@@ -110,7 +110,7 @@ pub fn walled(walls: u8) -> bool {
 
 /// The lots a city of this age and size has, as places in its pack's list: those of `town`, and those that a city of the same
 /// look has only in some ages: where two ages share it, `early` in the first and `late` in the second. An Industrial city has no
-/// gasworks yet. The Classical city's pack still holds what the Ancient one had for its theatre. Two sizes share each look, and its edge tells
+/// gasworks yet. Two sizes share each look, and its edge tells
 /// them apart: `less` at the smaller (gardens, and small houses), `more` at the larger (close houses there instead, and in a
 /// city a second landmark).
 pub fn chosen(lots: &[Lot], age: usize, population: u32) -> Vec<usize> {
@@ -437,6 +437,10 @@ mod tests {
     fn every_town_has_a_pack() {
         for (age, look) in (0..9).flat_map(|age| LOOKS[age].map(|look| (age, look))) {
             let pack = read(&pack(look));
+            if look == "classical-city" {
+                super::super::plan::classical::check_pack(look, &pack);
+                continue;
+            }
             // The small Classical towns are alike but for how many houses they have. The late ages build on streets.
             let grows = look != "ancient-town" && age < INDUSTRIAL;
             let lots = crate::board::plan::lots(&pack).unwrap();

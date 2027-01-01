@@ -317,5 +317,6 @@ pub fn plan(lots: &[Lot], chosen: &[usize], site: &Site) -> Plan {
         early: false,
         village: None,
         worn: Default::default(),
+        planting: Vec::new(),
     }
 }
