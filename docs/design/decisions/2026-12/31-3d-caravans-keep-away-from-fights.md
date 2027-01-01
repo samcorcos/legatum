@@ -15,21 +15,24 @@ city."
 
 **What caravans do.**
 
-- Nobody sets off on a road that leads to, from or through a closed place. Whoever is inside a town stays in.
+- Nobody sets off on a road that leads to, from or through a closed place. Whoever is hidden in a closed town as the fight
+  begins stays in, and so does one in an open town with the closed place ahead. So nobody drives out of a burning town
+  later on, however far out its gates stand.
 - Whoever is on the way there goes to the nearest open town on its own road that it can reach without crossing a closed hex.
   If that town is ahead, it drives on and its trip ends there. If it is behind, the caravan turns round. With no such town
   it goes back to the sender's town, even if that is under attack too.
 - It turns in a loop on open road, at its usual pace: never on a bridge or in a gateway, and only where nobody is in the way.
   Until there is room it drives on. At the last place before the closed hex it turns whoever is in the way, and may touch
   another. It then goes home at the pace, usual or slower, that touches the fewest. Nobody is held up for it.
-- One caravan looks for room in each frame, so that a closing town never costs a frame, and they turn at slightly different
-  moments.
-- One too close to the closed place to turn goes in. One that has just left it drives on, away from it.
+- Everyone at the last place turns in the same frame, so that a slow frame makes nobody miss it. Of those with time left one
+  looks for room in each frame, so that a closing town never costs a frame, and they turn at slightly different moments.
+- One too close to the closed place to turn goes in. One that is on a battlefield already drives on and out of it, and one
+  that has just left a closed town drives on, away from it.
 - When the place is quiet again, those going back finish that trip, and new ones set off.
 - One that turned round does not turn a second time.
 
 **Nobody disappears in plain sight.** Before, a road that was cut, or a delivery that took another way, removed everyone on
-the old road at once. Now nobody new sets off there, and those on the road finish their trip. If the town they were going to
+the old road at once. Now nobody new sets off or comes out of a town there, and those who show finish their trip. If the town they were going to
 is razed, they turn round while its hex is closed. After that they go on and fade out where it stood.
 
 **With Map animations off, or reduced motion,** nobody walks, so a closed road is as empty as a road without goods.
