@@ -949,7 +949,11 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   }
   const override = faction && CARD_SUMMARY[faction]?.[itemKey(item)];
   if (override) return override;
-  if (item.kind === 'Unit') return UNIT_STATS[item.unit].summary;
+  if (item.kind === 'Unit') {
+    const { summary, moves } = UNIT_STATS[item.unit];
+    // The Panzer and the Mongols' units move further than the ordinary unit that the summary describes.
+    return faction ? summary.replace(`${moves} moves`, `${unitStatsFor(faction, item.unit).moves} moves`) : summary;
+  }
   if (item.kind === 'Building' || item.kind === 'Wonder') return buildingGoldText(faction, item.building, BUILDING_STATS[item.building].summary);
   // The Nile: Egypt has no Production, so its Mine is for Copper's Gold and the resource.
   if (item.kind === 'Improvement') return faction === 'Egypt' && item.improvement === 'Mine' ? 'Gives Gold on Copper, and more Iron or Coal a turn' : IMPROVEMENT_SUMMARY[item.improvement];

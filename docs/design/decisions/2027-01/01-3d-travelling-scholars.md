@@ -11,9 +11,10 @@
 - The land and the armies of an empire you haven't met count as closed to him, because you aren't told whom it is at War with.
 - He shows only on land in sight. Nobody sees what another empire researches, and whoever only watches a game sees no scholars.
 - When more or less of his road comes in sight, he goes on where he is. When his road closes he is gone at once, and the next one takes the new road.
+- From a town under attack he turns back like the traders (`2026-12/31-3d-caravans-keep-away-from-fights.md`), by the same code, and none sets off while it lasts. An army that stands on his road closes it, and then he is gone at once.
 - A cloth in the sending empire's colour covers the front of the cart, and the pale rolls show at the open back.
 - Pointing at a hex on his road says what he brings: "Knowledge of Writing from the Mongols: 10% cheaper." Where several empires give the discount but not all their roads cross that hex, the line gives the total they make together.
-- He walks a little slower than the horses. They leave the town later instead of queueing behind him.
+- He walks a little slower than the horses. They leave the town later instead of queueing behind him. The next of them keeps 8 seconds behind one that was held up, because two in a bunch ran into each other when they turned back.
 - He uses the gateways, the size and the frame rate of the caravans.
 
 **Limits for now.** There is one look, for an early age. An empire from the Machine Age on, whose goods go by lorry, sends nobody until later ages have their own look. The scholars follow the research the turn began with. A technology chosen during the turn shows from the next one.

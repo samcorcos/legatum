@@ -236,7 +236,7 @@ steady pace, and one sets off only at a moment when its whole way will be clear 
 leave who goes the same way (`compare`, `clear`). A road between busy ones may so send fewer than its share. They keep to the
 right, make way for one coming towards them and bear out round a piece. They follow the course the ground paints (`bridges::course`). They are drawn only on hexes in sight, and not on a
 natural wonder, whose road has a course of its own. While one is in view it asks for 12 frames a second, and while a
-road with goods is in view with nobody on it, for 3, so that the next one sets off.
+road with goods is in view with nobody on it, for 3, so that the next one sets off. A closed road with nobody left on it asks for none.
 
 Each has one size, which never changes (`caravans::size`). It leaves and enters a town through a covered gateway (#4440), one on each side of
 the town that goods use. `Caravans::lay` finds the place: past the last house beside the road, in the wall of a walled town, and
@@ -255,6 +255,13 @@ with his empire's colour in `scholar`, while that empire's goods still go by hor
 empire never has two out. One on his way moves to the new route where that still has the hex he is on, or is gone. His pack is `assets/tabletop/scholars` (`tools/art/caravans/scholar.py`), wanted only while there is one. Four strides of
 the donkey turn the wheels exactly twice, so they don't slip. The cloth on the cart takes the owner's colour as a unit's paint does. The words
 on the tile card come from `app/src/scholars.ts`.
+
+Nobody goes to or from a place that is fought over or besieged (#4465). The page works out which hexes those are from the seat's own view
+and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one. Whoever is on the way
+there ends its trip in the nearest open town on its road. If that is behind, it turns round in a loop where there is room
+(`Caravans::turn_back`) and drives back on a road of its own (`Way::back`). Those on a road that goods no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
+
+A scholar turns back from a town under attack by the same code. He is gone at once only when his empire's road closes.
 
 ## Fish
 

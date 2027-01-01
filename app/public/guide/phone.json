@@ -2256,7 +2256,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings and units, earliest eras first."
+     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings, units and peoples, earliest first."
     },
     {
      "k": "h",
@@ -3073,6 +3073,262 @@
     {
      "k": "p",
      "t": "**In the game.** Needs Military Science. 53 strength, 4 moves. Riders of the Industrial era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of Trench Infantry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Replaceable Parts. 50 strength, 2 moves. The trench line of the Machine Age. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Howitzer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Indirect Fire. 42 strength, 54 ranged · range 2, 2 moves. Machine Age gun line. Fires over terrain from 2 tiles away. Its built-in Siege does full damage to Walls up to level V."
+    },
+    {
+     "k": "h",
+     "t": "History of the Early Tank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Automobile. 58 strength, 3 moves. The first armour, of the Machine Age. +40% strength charging ranged units, with no penalty charging a city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Biplane"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Flight. 41 strength, 41 ranged · range 3. Its targets can't hit back, but it does 50% damage to city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Infantry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mass Mobilisation. 60 strength, 2 moves. Stronger than Trench Infantry."
+    },
+    {
+     "k": "h",
+     "t": "History of Artillery"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mass Mobilisation. 52 strength, 66 ranged · range 2, 2 moves. World War gun line. Fires over terrain at visible targets. Its built-in Siege does full damage to Walls up to level VI."
+    },
+    {
+     "k": "h",
+     "t": "History of the Tank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Armoured Warfare. 64 strength, 5 moves. Armour of the World War era."
+    },
+    {
+     "k": "h",
+     "t": "History of the Fighter"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Air Power. 70 strength, 70 ranged · range 5. Its targets can't hit back. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Bomber"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Air Power. 43 strength, 73 ranged · range 8. Its targets can't hit back, and it gets +28 against city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Mechanised Infantry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mechanised Warfare. 72 strength, 3 moves. Modern infantry in armoured carriers."
+    },
+    {
+     "k": "h",
+     "t": "History of Rocket Artillery"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guided Missiles. 62 strength, 79 ranged · range 3, 2 moves. Modern rocket launchers. Fire over terrain from 3 tiles away. Their built-in Siege does full damage to Walls up to level VII."
+    },
+    {
+     "k": "h",
+     "t": "History of the Main Battle Tank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mechanised Warfare. 76 strength, 5 moves. Armour of the Modern era, stronger than the Tank."
+    },
+    {
+     "k": "h",
+     "t": "History of the Jet Fighter"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Jet Engines. 84 strength, 75 ranged · range 6. Its targets can't hit back. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Jet Bomber"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Jet Engines. 52 strength, 82 ranged · range 16. Its targets can't hit back, and it gets +39 against city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Hunter-Killer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Robotics. 86 strength, 2 moves. A four-legged armed autonomous robot."
+    },
+    {
+     "k": "h",
+     "t": "History of the Combat Drone"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Autonomous Systems. 77 strength, 97 ranged · range 2, 3 moves. Future strike drones. Quick, and fire over terrain at visible targets. Their built-in Siege does full damage to Walls up to level VIII."
+    },
+    {
+     "k": "h",
+     "t": "History of Autonomous Armour"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Autonomous Systems. 92 strength, 6 moves. Armour of the Future era, stronger than the Main Battle Tank."
+    },
+    {
+     "k": "h",
+     "t": "History of the Stealth Fighter"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Stealth Technology. 89 strength, 89 ranged · range 7. The only aircraft that stops a Stealth Bomber. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of the Stealth Bomber"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Stealth Technology. 55 strength, 95 ranged · strikes anywhere on the map. Its targets can't hit back, and it gets +34 against city health. Stays in a city's hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Egypt"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Egyptian cities get +50% Food, and surplus Food builds what the city is working on. Price: You have no Production. A city that builds stops growing."
+    },
+    {
+     "k": "h",
+     "t": "History of Athens"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Every ruin also gives you 20 Science. Price: Your Markets give +1 Gold a turn instead of +3. A rival that captures one of your cities gets a free technology from you."
+    },
+    {
+     "k": "h",
+     "t": "History of the Celts"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Burning a city pays you 60 Gold per population and raises a warband camp. Price: Celts burn the cities they capture, except original capitals. Each barbarian camp within 3 tiles of your cities costs 6 Gold a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of Sparta"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your military units start at level 1, level up faster and can reach level 6. Price: Settlers and non-military buildings cost 50% more Production."
+    },
+    {
+     "k": "h",
+     "t": "History of Rome"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: A melee veteran at full health can become a city. Price: Rome cannot train or buy Settlers. Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities."
+    },
+    {
+     "k": "h",
+     "t": "History of Byzantium"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Buy a bordering rival city with Gold. The Gold goes to its owner. Price: Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror."
+    },
+    {
+     "k": "h",
+     "t": "History of Switzerland"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Each city earns +1 Gold for every 2 population. Price: Military unit upkeep is triple: 3 Gold a turn instead of 1. A rival that captures one of your cities takes part of your treasury."
+    },
+    {
+     "k": "h",
+     "t": "History of the Mongols"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your military units, Scouts too, get +1 move. Price: Your units get no terrain defence. You never build or upgrade Walls."
+    },
+    {
+     "k": "h",
+     "t": "History of the Inca"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Unit upgrades are free, and your units and Alliances cost no Gold. Price: You have no Gold. Each military unit past two costs 3 Food a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Aztecs"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Flower Wars: when your melee units kill an enemy military unit, your nearest city gains +1 population. Price: You can't train horse-mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of India"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: A city gains 5% Food and Production for every other Indian city within 5 tiles. Price: Corruption: cities lose 10% of their Food, Production, Gold and Science for every tile beyond 4 from your capital."
+    },
+    {
+     "k": "h",
+     "t": "History of Germany"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your strategic deposits give twice as much. Price: Each of your Production buildings eats 1 Food a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of Russia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Strength: Your land military units cost half as much. Price: Each land military unit costs 1 population. Your land military units fight at −10% combat strength."
     }
    ]
   },

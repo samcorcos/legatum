@@ -936,3 +936,43 @@ it('asks for optional packs at the new quality without resizing or sending the s
   expect(boot.map.update).toHaveBeenCalledOnce();
   surface.dispose();
 });
+
+it('tells the board where caravans may not go when only the events of a turn change', async () => {
+  const { start, map } = activation(), surface = await start(), view = land();
+  surface.draw(frame(surface, view));
+  expect(sent(map.update_caravans)).toEqual([0, [], []]);
+  const at = { q: 2, r: 0 }, fight = [{ type: 'Battle', at, attacker_at: null }];
+  surface.draw(frame(surface, view, { events: fight }));
+  expect(sent(map.update_caravans)).toEqual([0, [], [2]]);
+  const calls = map.update_caravans.mock.calls.length;
+  surface.draw(frame(surface, view, { events: fight }));
+  expect(map.update_caravans.mock.calls.length, 'nothing new').toBe(calls);
+});
+
+it('keeps the same hexes closed to caravans while a turn plays back', async () => {
+  const { start, map } = activation(), surface = await start(), settled = land();
+  const town = (attacked_last_turn: boolean) => ({ ...settled, cities: [{ id: 1, owner: 0, name: 'Rome', population: 3, hp: 100, max_hp: 100, pos: { q: 2, r: 0 }, detail: { attacked_last_turn } }] }) as typeof settled;
+  // Attacked the turn before and quiet in this one: the town still looks as it did until its own moment comes.
+  const quiet = town(false), shut = () => sent(map.update_caravans)[2];
+  surface.draw(frame(surface, town(true), { settled: quiet }));
+  expect(shut()).toEqual([]);
+  surface.draw(frame(surface, quiet, { settled: quiet }));
+  expect(shut()).toEqual([]);
+  // And the other way round it is closed from the start.
+  const hit = town(true);
+  surface.draw(frame(surface, quiet, { settled: hit }));
+  expect(shut()).toHaveLength(1);
+  surface.draw(frame(surface, hit, { settled: hit }));
+  expect(shut()).toHaveLength(1);
+});
+
+it('sends traders, a scholar and a town under attack in the form the board reads', async () => {
+  const { start, map } = activation(), surface = await start();
+  const base = land(), road = [0, 1];
+  const view = { ...base, tiles: base.tiles.map((t, i) => ({ ...t, explored: true, terrain: 'Plains', road: [1, 1 << 3, 0][i] })),
+    players: [0, 1].map((id) => ({ id, team: id, name: '', alive: true, faction: id ? 'Rome' : 'Athens', era: 0 })),
+    caravans: [{ path: road, load: 4, era: 0 }], scholars: [{ path: road, from: 1, era: 0, percent: 10 }] } as unknown as typeof base;
+  surface.draw(frame(surface, view, { events: [{ type: 'Battle', at: { q: 1, r: 0 }, attacker_at: null }] }));
+  // The Rust test `the_board_reads_the_traders_and_the_scholar_that_the_page_sends` reads this file.
+  await expect(JSON.stringify([sent(map.update), sent(map.update_caravans)]) + '\n').toMatchFileSnapshot('../../../crates/render/tests/fixtures/caravans-web.json');
+});

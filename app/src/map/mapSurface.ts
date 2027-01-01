@@ -6,6 +6,7 @@ import { GROUND_KINDS, openGround, type GroundTextureKind } from './groundTerrai
 import { ShoreField } from './shoreField';
 import { caravanPacket, fishPacket, improvementPacket, landmarkPacket, sitePacket } from './improvementPacket';
 import { airPacks } from './airFlights';
+import { shutTiles } from './shutRoads';
 import { unitPoser } from './unitPoses';
 import type { MapQuality } from '../platform/mapDisplay';
 import type { RenderInput } from './render';
@@ -100,6 +101,7 @@ function borders({ view: { tiles, width, height }, moments }: RenderInput) {
 
 /** The form of all the packets: `FORMAT` in crates/render/src/board/packets.rs. Whoever changes what one of them holds raises both together. */
 const FORMAT = 7;
+const NO_EVENTS: NonNullable<RenderInput['events']> = [];
 
 /** Surface resources drawn by the 3D board (the `resources` allow-list). */
 const DRAWN_RESOURCES: ReadonlySet<string> = new Set(['Stone', 'Copper', 'Iron', 'Coal', 'Niter', 'Silicon']);
@@ -669,10 +671,14 @@ export async function createMapSurface(
 
   /** What the renderer holds of this seat's view. A turn that plays back changes one thing at a time. */
   let sent = { seat: '', packets: new Map<string, string>() };
+  /** The events of the turn the board was last told of. */
+  let told = NO_EVENTS;
+  /** The view that turn ends in. */
+  let ended: RenderInput['view'] | undefined;
   /** The claims held back when the borders were last sent. */
   let claims = '';
 
-  function send(view: RenderInput['view']) {
+  function send(view: RenderInput['view'], events: NonNullable<RenderInput['events']>, settled: RenderInput['view']) {
     const seat = [view.me, view.width, view.height].join();
     // A failed upload starts over.
     const held = uploaded && sent.seat === seat ? sent.packets : new Map<string, string>(), last = uploaded;
@@ -703,7 +709,7 @@ export async function createMapSurface(
       const roads = Uint8Array.from(view.tiles, (t) => t.explored ? edges(t.road ?? 0) : 0);
       if (changed('update_roads', String(roads))) map.update_roads(roads);
     }
-    put('update_caravans', JSON.stringify([view.me, caravanPacket(view)]));
+    put('update_caravans', JSON.stringify([view.me, caravanPacket(view), shutTiles(settled, events)]));
     if (land && view.tiles.some((t) => t.explored && t.terrain === 'Tundra')) needGround('Tundra');
     uploaded = view;
   }
@@ -722,14 +728,14 @@ export async function createMapSurface(
       }
       stalled = 0;
       fullAt = undefined;
-      const began = performance.now(), fresh = uploaded !== view;
+      const began = performance.now(), events = input.events ?? NO_EVENTS, settled = input.settled ?? view, fresh = uploaded !== view || told !== events || ended !== settled;
       // The board chooses which packs to request before it draws the next frame.
       const changed = level !== quality;
       if (changed) {
         map.set_low_quality(level === 'low');
         quality = level;
       }
-      if (fresh) send(view);
+      if (fresh) send(view, told = events, ended = settled);
       const hold = input.moments?.hold.sig ?? '';
       if (fresh || hold !== claims) {
         const sides = borders(input), packet = String(sides);
