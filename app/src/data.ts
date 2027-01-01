@@ -541,8 +541,12 @@ const piecePrice = (faction: Faction, p: UniquePiece): string => `${costInFactio
 const requiresSentence = (p: UniquePiece): string[] => p.requires ? [`Needs ${p.requires}.`] : [];
 const uniquePieceText = (p: UniquePiece, faction?: Faction): string =>
   [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${faction ? piecePrice(faction, p) : `${p.cost} Production`}, ${p.effect}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ');
+/** Germany's piece with Industry, where a Forge costs less and needs fewer people than the piece's own line says. The build card shows the price. */
+const foundryInIndustry = (effect = ''): string =>
+  `${UNIQUE_PIECE.Germany.name} replaces ${UNIQUE_PIECE.Germany.replaces}${effect}. ${requiresSentence(UNIQUE_PIECE.Germany)[0]} Upgrades a Workshop in a city of ${buildingMinPopulation('Forge', true)} or more. Costs 50 Iron.`;
 /** The unique piece's line without its numbers: what it replaces, its price (in Food for Egypt), the technology it needs and its rules. For a surface whose faction lines already say the numbers. */
-export const uniquePieceBare = (faction: Faction): string => {
+export const uniquePieceBare = (faction: Faction, industry = false): string => {
+  if (industry && faction === 'Germany') return foundryInIndustry();
   const p = UNIQUE_PIECE[faction];
   return p ? [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${piecePrice(faction, p)}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ') : '';
 };
@@ -972,6 +976,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
     return `Improves a worked tile owned by this city.${upgradeNote}`;
   }
   if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
+  if (industry && faction === 'Germany' && item.kind === 'Building' && item.building === 'Forge') return foundryInIndustry(`: ${UNIQUE_PIECE.Germany.effect}`);
   const piece = faction ? FACTION_PIECES[faction] : null;
   const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
   if (faction && pieceText) return pieceText;
@@ -980,7 +985,8 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   if (item.kind === 'Building' && BUILDING_STATS[item.building].predecessor) {
     const stats = BUILDING_STATS[item.building];
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
-    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
+    const people = buildingMinPopulation(item.building, industry);
+    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${people ? ` Needs ${people} population.` : ''}`;
     if (faction === 'Germany' && item.building === 'Factory') return `${text} ${GERMANY_FACTORY_NOTE}`;
     return text;
   }

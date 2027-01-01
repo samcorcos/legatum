@@ -8,7 +8,7 @@ import type { HistoryReading } from './wonderHistory';
 export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   Granary: {
     title: 'History of the Granary', place: 'Dhra’, Jordan', period: 'About 11,300 years ago',
-    summary: 'People stored grain before they farmed it. At Dhra’, near the Dead Sea in Jordan, archaeologists found the remains of a round granary about 11,300 years old. It was built of stone and mud and was about 3 metres across. The floor was raised, so that air could move underneath and rats and mice could not easily get in. Traces of wild barley were found inside. It stood between buildings where people lived and prepared grain. Crops changed by farming appeared about 1,000 years later. The team that studied the site thinks that storing grain was an important step towards farming and village life.',
+    summary: 'People stored wild grain long before farming was fully developed. At Dhra’, near the Dead Sea in Jordan, archaeologists found the remains of a round granary about 11,300 years old. It was built of stone and mud and was about 3 metres across. The floor was raised, so that air could move underneath and rats and mice could not easily get in. Traces of wild barley were found inside. It stood between buildings where people lived and prepared grain. Crops fully changed by farming came about 1,000 years later. The team that studied the site thinks that storing grain was an important step towards farming and village life.',
     sources: [
       { label: 'NBC News and the Associated Press: grain stored before farming', url: 'https://www.nbcnews.com/news/amp/wbna31495610' },
       { label: 'Scientific American: silos of the past', url: 'https://www.scientificamerican.com/blog/news-blog/silos-of-the-past-new-find-reveals-2009-06-24/' },
@@ -26,7 +26,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   Market: {
     title: 'History of the Market', place: 'Rome', period: 'About AD 100 to 112',
-    summary: 'Trajan’s Market is a large building of many floors, set into the side of a hill in Rome. The Emperor Trajan had it built between about AD 100 and 112, next to his new forum. The architect was probably Apollodorus of Damascus. It had about 150 rooms and a great hall with a vaulted roof. Many of the rooms look like Roman shops, which had wide doorways and small displays at the front. It is often called the first shopping centre. The museum there is less sure. Passages join the rooms from inside, so many of them may have been offices.',
+    summary: 'Trajan’s Market is a large building of many floors, set into the side of a hill in Rome. The Emperor Trajan had it built between about AD 100 and 112, next to his new forum. The architect was probably Apollodorus of Damascus. It had more than a hundred rooms and a great hall with a vaulted roof. Many of the rooms look like Roman shops, which had wide doorways and small displays at the front. It is often called the first shopping centre. The museum there is less sure. Passages join the rooms from inside, so many of them may have been offices.',
     sources: [
       { label: 'Macquarie University: the Markets of Trajan', url: 'https://ancient-history-blog.mq.edu.au/cityOfRome/ZoeSimsMarket' },
       { label: 'Trajan’s Markets museum: the imperial era', url: 'https://www.mercatiditraiano.it/en/node/6917' },
@@ -35,7 +35,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   Library: {
     title: 'History of the Library', place: 'Nineveh, now in Iraq', period: '600s BC',
-    summary: 'In the 600s BC King Ashurbanipal of Assyria built up a great library at Nineveh, now in northern Iraq. Its books were clay tablets, marked with the end of a reed. There were letters, laws, lists, medical texts and stories, such as the tale of the hero Gilgamesh. His soldiers took many tablets from Babylon and brought back scribes to work on them. In 612 BC enemies burned Nineveh and the library was buried. The fire may have helped to save it, because baked clay lasts longer. More than 30,000 tablets and pieces were dug up later and are now in the British Museum.',
+    summary: 'In the 600s BC King Ashurbanipal of Assyria built up a great library at Nineveh, now in northern Iraq. Its books were clay tablets, marked with the end of a reed. There were letters, legal texts, lists, medical texts and stories, such as the tale of the hero Gilgamesh. His soldiers took many tablets from Babylon and brought back scribes to work on them. In 612 BC enemies burned Nineveh and the library was buried. The fire may have helped to save it, because baked clay lasts longer. More than 30,000 tablets and pieces were dug up later and are now in the British Museum.',
     sources: [
       { label: 'National Geographic: the library at Nineveh', url: 'https://www.nationalgeographic.com/history/article/ancient-assyria-library-nineveh' },
       { label: 'British Museum: the Flood Tablet', url: 'https://artsandculture.google.com/asset/the-flood-tablet-relating-part-of-the-epic-of-gilgamesh/wQGL1dmyVmXRYA?hl=en' },
@@ -61,7 +61,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   Forge: {
     title: 'History of the Forge', place: 'Saugus, Massachusetts', period: '1640s to 1660s',
-    summary: 'A forge turns raw iron into metal that a blacksmith can use. In the 1640s English colonists built one at Saugus in Massachusetts, beside a blast furnace. The furnace could burn day and night for months, and it made bars called pig iron. In the forge, workers heated these bars again and beat them under a huge iron weight. Water wheels lifted the weight and pumped the bellows. It was dug up in the 1950s and weighs 550 pounds, or about 250 kilograms. Some of the workers were Scottish soldiers taken prisoner in the English Civil War. The works lasted about twenty years.',
+    summary: 'A forge turns raw iron into metal that a blacksmith can use. In the 1640s English colonists built one at Saugus in Massachusetts, beside a blast furnace. The furnace could burn day and night for months, and it made bars called pig iron. In the forge, workers heated these bars again and beat them under a huge iron weight. Water wheels lifted the weight and pumped the bellows. Archaeologists dug up one of these weights around 1950. It weighs about 500 pounds, or 230 kilograms. Some of the workers were Scottish soldiers taken prisoner in the English Civil War. The works lasted about twenty years.',
     sources: [
       { label: 'US National Park Service: Saugus Iron Works', url: 'https://www.nps.gov/sair/learn/historyculture/places.htm' },
       { label: 'Pennsylvania State University: the furnace and the forge', url: 'https://engr.psu.edu/mtah/essays/saugus.htm' },
@@ -86,7 +86,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   YamRelayStation: {
     title: 'History of the Yam Relay Station', place: 'Mongol Empire', period: '1200s',
-    summary: 'The Mongol Empire was so large that news needed a quick way to cross it. The answer was the yam, a chain of post stations along the main roads. It grew under Chinggis Khan’s son Ögedei. New rules about 1240 said that stations must keep horses, meals and helpers ready, so that riders no longer took them from people nearby. Stations were often 30 to 50 kilometres apart, and each had about twenty riders. A traveller needed a special pass, called a payza, to use them. Later, too many people used the stations without good reason, and ordinary people had to bear the cost.',
+    summary: 'The Mongol Empire was so large that news needed a quick way to cross it. The answer was the yam, a chain of post stations along the main roads. It grew under Chinggis Khan’s son Ögedei. New rules about 1240 said that stations must keep horses, meals and helpers ready. They aimed to stop riders taking these from people nearby, but some still did. Stations were often 30 to 50 kilometres apart, and each had about twenty riders. Only travellers allowed by the rulers could use them, and they carried a pass called a payza. Too many people used the stations, and ordinary people had to bear the cost.',
     sources: [
       { label: 'Golden Horde Review: the Mongol postal organisation', url: 'https://journals.rcsi.science/2308-152X/article/view/349578' },
       { label: 'Clemson University: technology in the Mongol Empire', url: 'https://opentextbooks.clemson.edu/sciencetechnologyandsociety/chapter/technological-developments-in-the-mongol-empire/' },
@@ -94,7 +94,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   Mill: {
     title: 'History of the Mill', place: 'Barbegal, near Arles in France', period: 'AD 100s',
-    summary: 'In the 100s AD Roman engineers put sixteen water wheels on one hillside at Barbegal, near Arles in the south of France. The wheels stood in two rows of eight. An aqueduct brought water to the top, and it fell from each wheel to the next. The wheels turned stones that ground grain into flour. One estimate is 25 tonnes a day. Arles was a port, and scientists think that much of the flour was baked into hard biscuits for ships’ crews. The wooden parts rotted away long ago. The water had left a chalky crust on them, and it still shows their shape.',
+    summary: 'In the 100s AD Roman engineers put sixteen water wheels on one hillside at Barbegal, near Arles in the south of France. The wheels stood in two rows of eight. An aqueduct brought water to the top, and it fell from each wheel to the next. The wheels turned stones that ground grain into flour. One estimate is 25 tonnes a day. Arles was a port, and scientists think that much of the flour was baked into hard biscuits for ships’ crews. The wooden parts are gone. The water had left a chalky crust on them, and it still shows their shape.',
     sources: [
       { label: 'Johannes Gutenberg University Mainz: the Barbegal mills', url: 'https://press.uni-mainz.de/the-hydraulics-of-the-worlds-first-industrial-plant-a-unique-construction-in-the-barbegal-water-mills/' },
       { label: 'Science Advances: the Barbegal mill deposits', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6124920' },
@@ -103,7 +103,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   Agoge: {
     title: 'History of the Agoge', place: 'Sparta', period: 'Ancient Greece',
-    summary: 'In Sparta the city took boys from their families and brought them up. This training was called the agoge. A boy joined at seven and stayed in it until he was about thirty. The boys went barefoot and had only one garment to wear all year. They made their beds from river reeds. They were kept a little hungry and were expected to steal. A boy who was caught was whipped, because he had done it badly. The training also taught them to obey, to keep silent and to say a lot in a few words. Only Sparta’s two royal families were excused.',
+    summary: 'In Sparta the city took boys from their families and brought them up. This training was called the agoge. A boy joined at seven and stayed in it until he was about thirty. The boys went barefoot, and by the age of twelve they had only one cloak a year. They made their beds from river reeds. They were kept a little hungry and were expected to steal. A boy who was caught was whipped, because he had done it badly. The training also taught them to obey, to keep silent and to say a lot in a few words. Only Sparta’s two royal families were excused.',
     sources: [
       { label: 'The Collector: the Spartan agoge', url: 'https://www.thecollector.com/spartan-agoge/' },
       { label: 'Xenophon: Constitution of the Lacedaemonians, chapter 2', url: 'https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0210%3Atext%3DConst.%20Lac.%3Achapter%3D2' },
@@ -114,12 +114,13 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
     summary: 'Cambridge University began with a quarrel in another town. In 1209 a woman died in Oxford, and the town hanged some scholars for it. Others fled, and some of them settled in Cambridge. At first they rented rooms in the town. Later they shared hostels, each with a master in charge. By 1226 they had a chancellor and regular courses. Students were usually only 14 or 15. They often caused trouble, and the townspeople charged them too much for rooms and meals. In 1231 King Henry III took the scholars under his protection and tried to stop landlords from cheating them.',
     sources: [
       { label: 'University of Cambridge: early records', url: 'https://www.cam.ac.uk/about-the-university/history/early-records' },
+      { label: 'British History Online: the University of Cambridge', url: 'https://www.british-history.ac.uk/vch/cambs/vol3/pp150-166' },
       { label: 'Wonkhe: the University of Cambridge', url: 'https://wonkhe.com/blogs/higher-education-postcard-university-of-cambridge/' },
     ],
   },
   Bank: {
     title: 'History of the Bank', place: 'Amsterdam', period: '1609 to about 1820',
-    summary: 'In the early 1600s merchants in Amsterdam were paid in coins from many places. Some coins were worn or had been clipped, so it was hard to know what they were worth. In 1609 the city opened its own bank, the Wisselbank. It took in sound coins, kept them safe and wrote each merchant’s balance in its books. Merchants could then pay one another by moving money between accounts, without handling coins. Every bill of 600 guilders or more had to be paid through the bank. The city stood behind it, so foreign merchants trusted it too. It lasted for more than 200 years.',
+    summary: 'In the early 1600s merchants in Amsterdam were paid in coins from many places. Some coins were worn or had been clipped, so it was hard to know what they were worth. In 1609 the city opened its own bank, the Wisselbank. It took in sound coins, kept them safe and wrote each merchant’s balance in its books. Merchants could then pay one another by moving money between accounts, without handling coins. Bills of exchange worth 600 guilders or more had to be paid through the bank. The city stood behind it, so foreign merchants trusted it too. It lasted for more than 200 years.',
     sources: [
       { label: 'New Netherland Institute: the Exchange Bank of Amsterdam', url: 'https://newnetherlandinstitute.org/content/the-amsterdamsche-wisselbank-exchange-bank-of-amsterdam/' },
       { label: 'Federal Reserve Bank of Atlanta: the Bank of Amsterdam', url: 'https://fraser.stlouisfed.org/files/docs/historical/frbatl/wp/frbatl_wp_2005-16.pdf' },
@@ -145,7 +146,7 @@ export function buildingInGame(building: BuildingKind, faction: Faction | undefi
   const replaces = text.indexOf(`${own} replaces `); // a people's own piece: its text may open with another piece
   const tech = buildingRequires(building, industry);
   return [
-    ...(own === itemName(item) || text.includes(own) ? [] : [`Your people build the ${own} instead`]),
+    ...(own === itemName(item) || text.includes(own) ? [] : [`Your people build the ${own} instead`, itemSummary(item, faction, industry)]),
     ...(tech && !text.includes(`Needs ${techName(tech, industry)}`) ? [`Needs ${techName(tech, industry)}`] : []),
     ...(industry && industryBuildingRecipe(building) ? itemSummary(item, faction, industry).split(' · ').filter((line) => !text.includes(line)) : []),
     text.slice(Math.max(0, replaces)),

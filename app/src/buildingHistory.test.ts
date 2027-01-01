@@ -27,9 +27,17 @@ it('takes what each one does from the live rules, in the viewer’s own names', 
   expect(buildingInGame('Forge', undefined, false)).not.toContain('Steel');
   // A people's own building is named, and nothing else of theirs comes with it.
   expect(buildingInGame('Walls', 'Rome', true)).toMatch(/^Castrum replaces Walls/);
-  expect(buildingInGame('Roadworks', 'Inca', true)).toMatch(/^Your people build the Tambos instead\./);
+  for (const industry of [true, false]) expect(buildingInGame('Roadworks', 'Inca', industry)).toMatch(/^Your people build the Tambos instead\. \+1 Food; links cities within 10 tiles.*heal 10 more health\.$/);
   expect(buildingInGame('Agoge', 'Athens', true)).toBe('Only Sparta can build an Agoge.');
   expect(buildingInGame('Market', 'Inca', true)).toBe('Your empire has no use for it, so you never build it.');
+});
+
+it('gives the Forge the population it needs in this game, Germany’s included', () => {
+  expect(buildingInGame('Forge', 'Rome', true)).toContain('Needs 3 population.');
+  expect(buildingInGame('Forge', 'Rome', false)).toContain('Needs 4 population.');
+  expect(buildingInGame('Forge', 'Germany', true)).toContain('Ruhr Foundry replaces Forge: +6 Production. Needs Iron Working. Upgrades a Workshop in a city of 3 or more.');
+  expect(buildingInGame('Forge', 'Germany', true)).not.toContain('320');
+  expect(buildingInGame('Forge', 'Germany', false)).toContain('a city of 4 or more');
 });
 
 it('lists a building only in a game where somebody can build it', () => {
