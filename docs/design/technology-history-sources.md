@@ -1,6 +1,6 @@
 # Sources for the technology history articles
 
-The articles are in `app/src/technologyHistory.ts`, and each one shows its own sources to the player. This page says which source supports which claim. Checked 2026-12-31. Every date is in at least two sources, except where the table says otherwise. The author or the reviewer opened every source and read the passages used.
+The articles are in `app/src/technologyHistory.ts`, and each one shows its own sources to the player. This page says which source supports which claim. Checked 2026-12-31. Every date is in at least two sources, except where the table says otherwise. The author or the reviewer opened every source and read the passages used. The historian reviewer checked every article again on 2027-01-01 (#4839), and eleven were corrected.
 
 An article holds history only. The line under it that starts "In the game" is built from the live rules (`techInGame`), so it is not checked here. The [resource articles](resource-history-sources.md) have their own page.
 
@@ -16,20 +16,23 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Masonry | Kings buried under flat-topped mounds before; Imhotep stacked six of them | *National Geographic* (it gives an earlier date, about 2780 BC, which the article does not use) |
 | Sailing | Wadi al-Jarf harbour, about 4,500 years old, under Khufu; more than 1,000 years older than any other; oldest papyri | *Archaeology Magazine*; Live Science |
 | Sailing | Jetty partly under water; stone anchors from many ships; copper and stone from Sinai; diary of an official | *Archaeology Magazine*; Live Science (anchors and diary) |
+| Currency | The mints stamped and guaranteed the coins, but the mix of metals was hard to see | Archaeological Exploration of Sardis; London Bullion Market Association |
 | Currency | First coins in the late 600s BC, of electrum, to a fixed weight; Croesus's separate coins of pure metal, mid 500s BC | London Bullion Market Association; The Collector |
+| Writing | Egyptian writing is about as old, so the article does not say that Mesopotamia was first | University of Chicago, *Visible Language* |
 | Writing | First script before 3000 BC, on clay tablets from Uruk, mostly accounts | Getty; Metropolitan Museum of Art; Cuneiform Digital Library Initiative |
 | Writing | The tablet with a head and a bowl; later uses | Getty |
 | Mathematics | Plimpton 322, before 1600 BC; right-angled triangles in whole numbers | New York University; University of St Andrews |
 | Mathematics | Euclid at Alexandria, around 300 BC | University of St Andrews (his life); Clay Mathematics Institute (the *Elements*, about 300 BC) |
 | Mathematics | First printed 1482; more than 1,000 editions | University of St Andrews; Folger Shakespeare Library (1482) |
 | Engineering | Aqua Appia, 312 BC, about 16 km, almost all underground; Appius Claudius | Penn Museum; EBSCO; *National Geographic* |
-| Engineering | Nîmes aqueduct: 50 km at an average slope of 1 in 2,941, which is 17 metres | Penn Museum |
+| Engineering | Nîmes aqueduct: 50 km, a drop of 12.27 metres | Pont du Gard; UNESCO management plan for the site (Penn Museum's older slope would give 17 metres) |
+| Engineering | Gravity moved the water, but a siphon could carry it up the far side of a valley | Penn Museum |
 | Engineering | 11 aqueducts at Rome; the Appian Way | *National Geographic* |
 | Iron Working | Cast iron in China by the 400s BC; common in Europe only from the Middle Ages | *Internet Archaeology*; Han Rubin and Chen Jianli (the date); Donald B. Wagner (Europe) |
 | Iron Working | Most iron from blast furnaces; the state monopoly and its ironworks | Donald B. Wagner |
 | Horsemanship | 273 genomes; horses from north of the Caucasus, about 2200 BC; genes linked to calmer behaviour and stronger backs; spread within centuries | CNRS; University of Copenhagen |
 | Horsemanship | Assyrian cavalry in the 800s BC, riding in pairs | EBSCO; University of Pennsylvania (Fuchs, *Assyria at War*) |
-| Code of Laws | Ur-Nammu, king about 2112–2095 BC, about three centuries before Hammurabi; fines for injuries | EBSCO; Live Science |
+| Code of Laws | Named after Ur-Nammu (his son Shulgi may have written it: EBSCO); king about 2112–2095 BC, about three centuries before Hammurabi; fines for injuries | EBSCO; Live Science |
 | Code of Laws | Hammurabi's 282 judgements, about 1750 BC, on black stone over 2 metres tall; taken to Susa; now in the Louvre | Louvre; Live Science (the stone, and the rule about judges) |
 | Philosophy | Trial and death of Socrates, 399 BC | Stanford Encyclopedia of Philosophy; Internet Encyclopedia of Philosophy |
 | Philosophy | The Academy, 380s BC, in a grove named after Academus; "academic"; Aristotle in 367 BC | Internet Encyclopedia of Philosophy (Plato; the Academy); University of St Andrews (the school); University of Washington (367 BC) |
@@ -41,7 +44,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Guilds | Apprentice years by craft; night work forbidden for poor light | *Craft-guilds of the thirteenth century in Paris* |
 | Chivalry | Church limits on private war in the 1000s | Catholic Encyclopedia; Fordham University (a text of 1063) |
 | Chivalry | The vow to protect the weak; training at a lord's court; knighthood at about 21 | Catholic Encyclopedia |
-| Chivalry | Order of the Garter, 1348, Edward III; the ruler, the heir and 24 companions | EBSCO; Encyclopedia.com |
+| Chivalry | Order of the Garter, 1348, Edward III; the ruler, the heir and up to 24 companions | EBSCO; Encyclopedia.com; The Royal Household (the limit of 24) |
 | Education | Bologna, traditionally 1088; begun and paid for by students | University of Bologna; King's College London (the date) |
 | Education | Frederick I's protection for students, 1150s | University of Bologna (1155); King's College London (1158) |
 | Education | Two associations in the 1200s, each called a universitas, with elected heads | University of Bologna |
@@ -66,6 +69,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Military Science | Clausewitz appointed to teach there, 1810 | History of War (October); Encyclopedia.com; Marie von Clausewitz's preface |
 | Military Science | He ran the school from 1818; died 1831; *On War* published by Marie in 1832 | Encyclopedia.com; her own preface, dated 30 June 1832; History of War |
 | Railways | 27 September 1825, Stephenson and Locomotion No. 1 | Heritage Stockton; EBSCO |
+| Railways | First steam train with passengers on a public railway (a steam engine hauled coal on the public Kilmarnock and Troon Railway by about 1816) | National Railway Museum; Historic Environment Scotland (Kilmarnock and Troon) |
 | Railways | The horseman, the one carriage, about 600 aboard, coal for the poor, horse-drawn coaches until 1833 | Heritage Stockton |
 | Railways | Rocket's win, 1829 | BBC History; Encyclopedia.com on George Stephenson |
 | Rifling | Minié's bullet, 1849, and how it worked | HistoryNet; NRA Family |
@@ -91,7 +95,8 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Indirect Fire | Hidden guns found by sound, to within 25 yards | HistoryNet; Australian War Memorial (the method) |
 | Air Power | July to October 1940 | BBC; Imperial War Museums |
 | Air Power | The losses (an estimate); no control of the sky; no invasion | BBC |
-| Air Power | Radar stations on the south and east coasts; low aircraft; smaller stations; observers; one headquarters; fighters sent late | RAF Benevolent Fund; The Battle of Britain (the stations) |
+| Air Power | Radar stations on the south and east coasts; low aircraft; smaller stations; observers; one headquarters; fighters often sent late | RAF Benevolent Fund; The Battle of Britain (the stations) |
+| Air Power | Some fighters did stay on patrol, so the article says "often" | RAF, No. 11 Group instructions of 24 October 1940 |
 | Armoured Warfare | 15 September 1916, first use of tanks; new crews; 2.3 km; Haig asks for more | The Tank Museum; National Army Museum (the date, the trenches, the tank kept secret); History of War (the date) |
 | Armoured Warfare | 49 tanks, not all in the battle; the main street of Flers | History of War |
 | Electronics | Relays and valves; Flowers's finding | IEEE Spectrum |
@@ -128,7 +133,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Semiconductors | December 1947; two contacts on germanium | Computer History Museum; PBS; Nobel Prize, information technology (the date) |
 | Semiconductors | New Jersey | Computer History Museum, 75 years |
 | Semiconductors | Unreliable valves; Shockley's group; the name | Computer History Museum |
-| Semiconductors | Smaller, more reliable, less power; between a conductor and an insulator | Nobel Prize, information technology |
+| Semiconductors | Later transistors smaller, more reliable, less power (the first was fragile: PBS, Computer History Museum); between a conductor and an insulator | Nobel Prize, information technology |
 | Semiconductors | Nobel Prize, 1956 | Nobel Prize, physics 1956; Nobel Prize, information technology |
 | Autonomous Systems | 2004: 15 vehicles, $1 million, none finished | DARPA; IEEE Spectrum (2004, none finished) |
 | Autonomous Systems | About 12 km; no help once started; the museum | IEEE Spectrum (all); DARPA (7.5 miles) |
