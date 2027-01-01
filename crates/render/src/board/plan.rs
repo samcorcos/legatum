@@ -21,6 +21,7 @@ use std::f32::consts::{FRAC_PI_3, PI, TAU};
 pub mod fill;
 mod grid;
 pub mod medieval;
+pub mod streets;
 pub mod village;
 mod worn;
 

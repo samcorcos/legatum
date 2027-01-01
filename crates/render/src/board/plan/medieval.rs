@@ -115,7 +115,12 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             .min_by(|a, b| distance(a).total_cmp(&distance(b)))
             .unwrap_or(first)
     };
-    let angle = small.turn + 0.3 * (town.dice(102, 1) - 0.5);
+    let slant = 0.3 * (town.dice(102, 1) - 0.5);
+    // A tower can displace the chapel on a narrow shore. Keep the market
+    // frontage fixed while laying out the houses around the actual chapel.
+    let frontage = first.turn + slant;
+    let market = offset(first.at, frontage, 0., 6.5);
+    let angle = small.turn + slant;
     let square = offset(small.at, angle, 0., 6.5);
     town.places.push(small);
     // Keep alternative church greens clear from the first terrace onward.
@@ -553,7 +558,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         widest.round(&corners, &here.room)
     });
     places.retain(|p| town.across(p) & here.roads == 0);
-    let mut paths = vec![vec![small.at, square], vec![square, town.square]];
+    let mut paths = vec![vec![small.at, market], vec![market, town.square]];
     for lane in lanes {
         let [x, y] = lane[0];
         let [dx, dy] = [lane[1][0] - x, lane[1][1] - y];
@@ -611,7 +616,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     }
     paths.insert(
         0,
-        vec![square, offset(square, angle, [3.2, 1.9, 3.8][kind], 0.)],
+        vec![market, offset(market, frontage, [3.2, 1.9, 3.8][kind], 0.)],
     );
     Plan {
         places,
@@ -622,36 +627,6 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         village: None,
         worn: Default::default(),
     }
-}
-
-pub fn ground(plan: &Plan, at: [f32; 2], hamlet: bool) -> [f32; 4] {
-    let square = plan.lanes[0][0];
-    let end = plan.lanes[0][1];
-    let plaza = (at[0] - square[0]).hypot(at[1] - square[1])
-        - (end[0] - square[0]).hypot(end[1] - square[1]);
-    let lane = plan
-        .lanes
-        .iter()
-        .skip(1)
-        .map(|way| from_way(at, way) - 1.7)
-        .fold(plaza, f32::min);
-    let wall = plan
-        .walls
-        .as_ref()
-        .map_or(f32::MAX, |w| w.outside(at).abs());
-    let apron = if hamlet { 0.24 } else { 0.12 };
-    let far = (plan.houses(at) - apron).min(wall - 0.55).min(lane - 0.48);
-    let path = smooth(1.2, -0.3, lane);
-    [
-        far,
-        if hamlet {
-            152. - 95. * path
-        } else {
-            161. - 102. * path
-        },
-        wall * 25.,
-        255. * path,
-    ]
 }
 
 fn hamlet(

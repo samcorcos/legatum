@@ -140,6 +140,12 @@ No house moves for the ground that people have worn bare (`plan/worn.rs`): it is
 temple to a path of the town, and from the gate when no road comes in by it. Pens, plots and trees then stand on what is still empty inside
 the Walls. `EARLY` tells ground.wgsl to paint such paths as warm, dry earth with a firm edge, which no town of another age has. To look at plans without a graphics chip, draw the places that `village::plan` returns.
 
+For Medieval towns, `plan/streets.rs` paves the main street from the gate and a market at the original chapel plot.
+On 18 of 60 tiles checked with an east–west road, cottages separated the two paved areas. The last channel of the
+yard map gives signed distance to the paving edge. The `COBBLES` bit tells `ground.wgsl` to use that edge to stop the country road
+at the gate. In an open town, the paving breaks up where it meets the road. The ground page and close view share the outline.
+A new road updates the yard even if all the houses stay in place.
+
 A unit can have a finer copy (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
 bends by those of `unit-<name>`. It grows out of the lighter copy with the zoom, and never cuts over (`growing` in `models.wgsl`): each corner
 also has a start on the coarser copy, which `grow.py` works out as the pack is written. **To add one,** write
