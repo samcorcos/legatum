@@ -230,6 +230,8 @@ pub struct Board {
     worn_anew: bool,
     bridges: Vec<bridges::Bridge>,
     bridges_changed: bool,
+    /// Until all the ground in sight of a new map has been painted once. The player waits for that, so it is painted faster.
+    opening: bool,
     /// Whether what stands on the land has changed since [`Self::settle`].
     unsettled: bool,
     /// Whether this seat's land is still to be drawn for the first time.
@@ -481,6 +483,9 @@ struct Lunge {
 
 /// Squares of land that [`Board::get_ready`] works out at a time, and after them hexes that it plants.
 const STEP: [usize; 2] = [400, 32];
+
+/// Batches of ground painted for one picture while a new map opens and its view stands still.
+const OPENING: usize = 3;
 
 /// Where one unit stands in a frame, and what it is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -773,6 +778,7 @@ impl Board {
             worn_anew: false,
             bridges: vec![],
             bridges_changed: false,
+            opening: true,
             unsettled: false,
             unseen: true,
             hexes_changed: false,
@@ -872,6 +878,7 @@ impl Board {
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
             (self.bridges, self.bridges_changed) = Default::default();
+            self.opening = true;
         }
         self.hexes_changed |= another || !changed.is_empty();
         if another || !changed.is_empty() {
@@ -1205,8 +1212,8 @@ impl Board {
         self.lay_out(most);
     }
 
-    /// Lay out the towns whose pack is here and that have changed. At most so many early towns get their places, which takes
-    /// longer than the rest. The others stay as they are until the next step.
+    /// Lay out the towns whose pack is here and that have changed, at most so many of them. The others stay as they are until the
+    /// next step.
     fn lay_out(&mut self, most: usize) {
         let w = self.size()[0];
         let mut before = std::mem::take(&mut self.towns);
@@ -1224,9 +1231,10 @@ impl Board {
             let old = before.remove(&city.tile);
             let keeps = |old: &Town| !old.stale && (old.of == of || same_but_walls(&old.of, &of));
             let knows = |l: &plan::village::Layout| l.knows(roads, shut, city.walls > 0);
-            let known =
-                old.as_ref().is_some_and(keeps) || layouts.get(&city.tile).is_some_and(knows);
-            if size.1.is_some() && !known {
+            // One that has outgrown its early days has no use for the places it had then.
+            let early = size.1.and_then(|_| layouts.get(&city.tile));
+            let known = old.as_ref().is_some_and(keeps) || early.is_some_and(knows);
+            if !known {
                 if placed == most {
                     self.unsettled = true;
                     self.towns.extend(old.map(|old| (city.tile, old)));
@@ -2488,7 +2496,8 @@ impl Board {
             self.settle(if most == usize::MAX { most } else { 1 });
             self.fish.stale = true;
         }
-        if std::mem::take(&mut self.worn_anew) {
+        // All of them are sent at once, so after the last town.
+        if !self.unsettled && std::mem::take(&mut self.worn_anew) {
             self.send_yards(d, q);
         }
         for [x0, y0, x1, y1] in self.ground.lay(d, q, &mut self.land, most) {
@@ -2515,7 +2524,10 @@ impl Board {
         if std::mem::take(&mut self.bridges_changed) || self.hexes_changed {
             self.caravans.stir();
         }
-        self.send_out();
+        // They follow the lie of the land, so a whole new map needs them only after its last step.
+        if self.land.raised() && !self.unsettled {
+            self.send_out();
+        }
         self.make_way();
         // A whole new map takes many steps, and a town needs only the last. One that still waits for its places has those of its old
         // pack, which the new one may not even have.
@@ -3001,8 +3013,30 @@ impl Board {
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         self.warm_close(d, q);
+        let mut most = pages::shown(density);
+        if self.opening {
+            most = pages::EACH;
+            // The first picture comes as soon as it can, with one batch.
+            let more = if self.pages.still(&view, density) {
+                OPENING - 1
+            } else {
+                0
+            };
+            for _ in 0..more {
+                let list = self.wanted_pages(&view, density, bounds, most);
+                if list.is_empty() {
+                    break;
+                }
+                let all = self.pages.moved().then(|| self.pages.places());
+                let mut encoder = d.create_command_encoder(&Default::default());
+                self.ground
+                    .paint(d, q, &mut encoder, &self.light.blind, &list, all);
+                q.submit([encoder.finish()]);
+            }
+        }
         let mut encoder = d.create_command_encoder(&Default::default());
-        let list = self.wanted_pages(&view, density, bounds, pages::shown(density));
+        let list = self.wanted_pages(&view, density, bounds, most);
+        self.opening &= self.pages.waiting();
         let all = self.pages.moved().then(|| self.pages.places());
         self.ground
             .paint(d, q, &mut encoder, &self.light.blind, &list, all);
@@ -5022,6 +5056,68 @@ mod tests {
         tiles[FISH as usize] = Some(("Coast", true, 0));
         see(&mut board, &tiles);
         assert!(looks(&mut board), "in sight again");
+    }
+
+    /// Planning every town of a late game in one step held the page up for a second.
+    #[test]
+    fn a_new_map_plans_one_town_a_step() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [9, 9],
+            "tiles": vec![("Grassland", true, 0); 81], "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        let name = "town-world-war";
+        (board.install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))).unwrap();
+        // The pack of the second one is still to come, and nothing waits for it.
+        let cities = r#"[0,[[20,1,2,7,"Rome",1,0],[24,1,3,9,"Rome",2,0],[40,1,2,7,"Rome",1,0],[60,1,2,7,"Rome",1,0]]]"#;
+        board.update_cities(cities).unwrap();
+        for planned in 1..=3 {
+            assert!(board.towns.len() < planned);
+            board.get_ready(d, q);
+            assert_eq!(board.towns.len(), planned);
+        }
+        let steps = (0..100).position(|_| board.get_ready(d, q));
+        assert!(steps.is_some(), "never ready");
+        for tile in [20, 40, 60] {
+            assert!(board.models.find(&built_town(tile)).is_some());
+        }
+    }
+
+    /// An early town keeps its places, and was taken for planned when the next age asks for another kind of plan.
+    #[test]
+    fn towns_that_leave_the_ancient_age_together_are_planned_one_a_step() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [9, 9],
+            "tiles": vec![("Grassland", true, 0); 81], "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        for age in [0, 1] {
+            let name = towns::pack(towns::look(age, towns::SIZES[1]));
+            let files = pack::files(&name);
+            (board.install_pack(d, q, &name, &files, &|_, _, _| Ok(()))).unwrap();
+        }
+        let cities = |era: u8| {
+            let rows = [20, 40, 60].map(|t| (t, 1, 1, era, "Rome", 0, 0));
+            serde_json::json!([0, rows]).to_string()
+        };
+        board.update_cities(&cities(1)).unwrap();
+        board.prepare(d, q);
+        assert_eq!(board.layouts.len(), 3);
+        board.update_cities(&cities(2)).unwrap();
+        for planned in 1..=3 {
+            board.get_ready(d, q);
+            let new = board.towns.values().filter(|t| t.of.1 == 1).count();
+            assert_eq!(new, planned);
+        }
+        assert!(board.layouts.is_empty());
     }
 
     #[test]
