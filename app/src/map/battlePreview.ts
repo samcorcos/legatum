@@ -21,7 +21,7 @@ import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { blockedAttackCrossing, planTurns, previewPath, previewRoute, type RouteRisk } from '../path';
-import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import { atWar, borderSteps, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { setUnitOrder, UNIT_ACTIONS } from '../orders';
 import { turnMaxMoves } from '../movePreview';
 
@@ -68,6 +68,14 @@ export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, o
   return chargeRoute(view, unitId, target, orders)?.arrives ?? false;
 }
 
+// Movement holds the tile of a friend fighting a field unit, even if the rear
+// could go around. An idle friend can force a detour instead.
+function chargingFriend(view: PlayerView, orders: readonly Order[], unit: number): boolean {
+  return orders.some((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit
+    && view.units.some((u) => u.military && hexEq(u.pos, o.to) && atWar(view, u.owner))
+    && !view.cities.some((c) => c.hp > 0 && hexEq(c.pos, o.to) && atWar(view, c.owner)));
+}
+
 function chargeRoute(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]) {
   const raw = view.units.find((v) => v.id === unitId);
   if (!raw) return null;
@@ -89,13 +97,18 @@ function chargeRoute(view: PlayerView, unitId: number, target: Hex, orders: read
     const risk = path.length > 1 ? previewRoute(view, raw.pos, target, [...orders], unitId, { exact: path }).risk : null;
     const crossing = blockedAttackCrossing(view, path, mover, crossable);
     const reserved = claimed(risk, path[0]);
-    if (crossing || reserved) {
-      // Behind a field charge even an ordinary route waits. A reserved step is replanned.
-      if (order.stop_on_block || (!reserved && crossing && !view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner)))) return null;
+    // Movement keeps the confirmed steps up to a newly closed border.
+    const allowed = borderSteps(view, raw.kind, raw.pos);
+    const closed = path.findIndex((h, i, steps) => !allowed(i ? steps[i - 1] : raw.pos, h));
+    if (crossing || reserved || closed >= 0) {
+      if (order.stop_on_block) return null;
+      if (!reserved && closed !== 0 && risk?.stays && hexEq(risk.hex, path[0]) && chargingFriend(view, orders, risk.unit.id)) return null;
+      const prefix = crossing || reserved ? [] : path.slice(0, closed);
       const replan = setUnitOrder([...orders], { type: 'MoveUnit', unit: unitId, to: target });
-      const alternate = previewRoute(view, raw.pos, target, replan, unitId);
-      path = alternate.path;
-      if (!path?.length || claimed(alternate.risk, path[0]) || blockedAttackCrossing(view, path, mover, crossable)) return null;
+      const alternate = previewRoute(view, prefix.at(-1) ?? raw.pos, target, replan, unitId);
+      if (!alternate.path?.length || (!prefix.length && claimed(alternate.risk, alternate.path[0]))) return null;
+      path = [...prefix, ...alternate.path];
+      if (blockedAttackCrossing(view, path, mover, crossable)) return null;
     }
   }
   const arrives = planTurns(view, path, raw.pos, maxMoves, crossable, mover).every((step) => step.turn === 1);
