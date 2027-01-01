@@ -9,7 +9,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, cityOf, inTheWay, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, inTheWay, keepWords, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { MissionDemandRow, MissionTargets } from './MissionTargets';
 import { pickCity } from './state';
@@ -73,7 +73,7 @@ export function MissionCardBody({ view, node, tree, mine, orders = [] }: { view:
       {mine && !view.finished && text.gift !== undefined && <MissionGift view={view} node={node} orders={orders} />}
       {home && <p className="ms-keep" data-testid="mission-home">{home} counts as your capital.</p>}
       {work && <p className="ms-keep" data-testid="mission-work">{work}</p>}
-      <p className="ms-keep">{text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} ${city ?? 'the city'}.` : 'Kept for good once scored.'}</p>
+      <p className="ms-keep">{keepWords(text, city, mine)}</p>
       <p className="ms-history">{text.history}</p>
     </div>
   </div>;

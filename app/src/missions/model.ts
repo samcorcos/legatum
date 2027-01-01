@@ -115,7 +115,10 @@ export function cityAfterMission(view: PlayerView, city: CityView, orders: reado
 }
 
 /** A deed as the catalog words it, with the mission's own city in place of "the city" and "here", so it can't be read as the one under attack. */
-const inCity = (words: string, city: string): string => words.replace(/\bthe city\b/g, () => city).replace(/\bhere\b/g, () => `in ${city}`);
+const inCity = (words: string, city: string): string => words.replace(/\b(the city|here)\b/g, (said) => (said === 'here' ? `in ${city}` : city));
+/** How long its VP last: for good, or while its city is held. */
+export const keepWords = (text: MissionText, city: string | null, mine: boolean): string =>
+  (text.held ? `Scores only while ${mine ? 'you hold' : 'they hold'} ${city ?? 'the city'}.` : 'Kept for good once scored.');
 
 export function missionNode(view: PlayerView, player: PlayerId, text: MissionText, orders: readonly Order[] = []): MissionNode {
   const found = viewOf(view, player, text), order = player === view.me ? missionOrder(orders, text) : undefined;
