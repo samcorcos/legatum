@@ -23,9 +23,16 @@ model, so checking the model alone can miss a lost church.
 
 The larger church can still move when a neighbour closes a side and
 the wall cuts off its green. The rear green must also clear paired units
-and aircraft. On tiles 0–39 without roads, at both 8 and 13 people, the
+and aircraft. In the fifth comparison, on tiles 0–39 without roads, at both 8 and 13 people, the
 church moved in 80 of 240 single closures on dry land, 40 by a northern
 river and 80 on an eastern coast. With adjacent pairs closed the counts
 were 120, 80 and 120. The chapel never moved. Neither building moved in
 an open town. These figures compare each closure with the same town
 before any side closed.
+
+Test a growing town against the old town at the same time of day. The
+first frame kept the old buildings but showed new lanes outside the old
+wall. In a 720 × 480 view, wind and light changed 13,891 pixels in a
+second. Growth changed 74,217 before the dust had time to hide it.
+Keep the first ground map until the old buildings go, then upload the
+latest map for that town, even if several packets arrived meanwhile.

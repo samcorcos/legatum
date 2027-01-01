@@ -7,7 +7,7 @@ fn offset([x, y]: [f32; 2], angle: f32, along: f32, across: f32) -> [f32; 2] {
     [x + u, y + v]
 }
 
-const HAMLET: usize = 10;
+const HAMLET: usize = 15;
 const HOMES: [usize; 4] = [HAMLET, 36, 86, 143];
 
 pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
@@ -35,9 +35,10 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         p.large = large;
         p
     };
+    let rear = chapel([-5., -26.], 1.4, 0.60);
     let courtyard = town.dice(740, 0);
     let ring = |i, shut| {
-        // Ten cottages rarely reach the minimum gate clearance. Vary the
+        // The cottages rarely reach the minimum gate clearance. Vary the
         // hamlet's starting radius so tightening does not always put its
         // towers in the same six places. Leave the outer works room at 13.
         let margin = match i {
@@ -47,14 +48,34 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         };
         let reach = towns::reach(towns::MEDIEVAL, towns::SIZES[i], true) - margin;
         let dry = |at| (here.room.dry)(at) - 0.6;
-        Walls::widest(
-            towns::walls("medieval-metropolis"),
-            &Room {
-                reach,
-                shut,
-                dry: &dry,
-            },
-        )
+        let room = Room {
+            reach,
+            shut,
+            dry: &dry,
+        };
+        let scale = towns::walls("medieval-metropolis");
+        // The bank already gives the ring an uneven outline. Keep the
+        // full depth on the opposite side for the second church green.
+        let widest = Walls::widest(scale, &room);
+        if widest.towers().iter().any(|&p| dry(p) < 5.) {
+            return widest;
+        }
+        let wall = Walls::mark_out(here.tile, scale, &room);
+        // Keep the rear church green clear for the garrison on an open plain.
+        let narrow =
+            i == 3 && wall.towers().iter().map(|[x, y]| x.hypot(*y)).sum::<f32>() < 6. * 42.6;
+        if narrow
+            || (i >= 2
+                && shut & 0b110000 == 0
+                && rear
+                    .reach(&lots[church], here.scale * rear.large)
+                    .iter()
+                    .any(|&p| !wall.holds(p)))
+        {
+            widest
+        } else {
+            wall
+        }
     };
     let rings = [0, 1, 2, 3].map(|i| ring(i, 0));
     let inside = |w: &Walls, p: &Place| {
@@ -76,7 +97,6 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     town.places.push(small);
     // Keep alternative church greens clear from the first terrace onward.
     // The rear site clears paired units. A neighbour can close it from behind.
-    let rear = chapel([-5., -26.], 1.4, 0.60);
     let mut greens = vec![small];
     let churches: Vec<_> =
         std::iter::once(rear)
@@ -158,7 +178,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     for j in 0..5 {
         let dir = main + (j as f32 - 2.) * 0.52;
         let a = dir + PI * 0.5;
-        let depth = 28. + town.dice(455, j) * 3.;
+        let depth = 25. + town.dice(455, j) * 3.;
         rows.insert(
             j,
             (
@@ -172,7 +192,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     }
     let primary = rows.clone();
     for &(start, a, len, s, _) in &primary {
-        let gap = 11.6;
+        let gap = 10.2;
         let b = a + (0.39 + 0.29 * town.dice(111, rows.len())) * s;
         let side = offset(start, a, -2., s * gap);
         for sign in [-s, s] {
@@ -191,7 +211,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     for (i, &(start, a, len, s, gap)) in rows.iter().enumerate() {
         let mut cursor = 0.;
         let mut row = Vec::new();
-        for j in 0..6 {
+        for j in 0..5 {
             let k = i * 7 + j;
             let pool = if offset(start, a, cursor + 2., s * (gap + 1.5))
                 .iter()
@@ -203,7 +223,11 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             } else {
                 &homes
             };
-            let mut lot = *pick(pool, town.dice(185, k));
+            let mut lot = if j == 0 && i % 4 == 0 {
+                lots.iter().position(|l| l.model == "town-36").unwrap()
+            } else {
+                *pick(pool, town.dice(185, k))
+            };
             if let Some(prev) = row.last() {
                 let prev: &Place = prev;
                 for n in 0..4 {
@@ -218,14 +242,9 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             if u > len + 0.7 {
                 break;
             }
-            let at = offset(
-                start,
-                a,
-                u,
-                s * (gap + half[1] + 0.36 * town.dice(338, k) - 0.09),
-            );
+            let at = offset(start, a, u, s * (gap + half[1]));
             let p = Place::new(lot, at, a + if s > 0. { PI } else { 0. }, half);
-            cursor += 2. * half[0] + 0.04 + town.dice(116, k) * 0.22;
+            cursor += 2. * half[0] + 0.02;
             if town.room(&p) && !occupied.iter().any(|o| o.meets(&p, 0.)) {
                 row.push(p);
             } else if !row.is_empty() {
@@ -287,7 +306,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         town.places
             .extend(group.into_iter().take(target - town.places.len()));
     }
-    // Continue a terrace round a slight bend before adding isolated cottages.
+    // Continue a terrace along the lane before adding isolated cottages.
     let original = town.places.len();
     for i in 1..original {
         if town.places.len() >= target {
@@ -297,12 +316,12 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         for side in [-1., 1.] {
             let lot = *pick(&homes, town.dice(568, i));
             let half = lots[lot].half.map(|v| v * site.scale);
-            let a = last.turn + side * 0.21;
+            let a = last.turn;
             let at = offset(
                 last.at,
                 last.turn,
-                side * (half[0] + last.half[0] + 0.46),
-                0.24,
+                side * (half[0] + last.half[0] + 0.05),
+                0.,
             );
             let p = Place::new(lot, at, a, half);
             if town.room(&p) && town.clear(&p, 0.04) && !occupied.iter().any(|o| o.meets(&p, 0.)) {
@@ -311,19 +330,46 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             }
         }
     }
+    let mut yards: Vec<Place> = vec![];
+    // Plant the innermost plots first. Keep future house sites free so a
+    // terrace never has to move a tree, even when a neighbour closes a side.
+    let trees = ["village-less-00", "village-less-05", "town-07", "town-09"];
+    for k in 0..1200 {
+        if yards.len() >= 20 {
+            break;
+        }
+        let model = *pick(&trees, town.dice(855, k));
+        let lot = lots.iter().position(|l| l.model == model).unwrap();
+        let large = 1.04 + town.dice(858, k) * 0.43;
+        let half = lots[lot].half.map(|v| v * site.scale * large);
+        let r = town.dice(853, k).sqrt() * if k % 5 == 0 { 26. } else { 17. };
+        let angle = TAU * town.dice(854, k);
+        let mut p = Place::new(lot, turned([r, 0.], angle), angle + PI * 0.5, half);
+        p.large = large;
+        if (r > 18. || rings.iter().all(|w| inside(w, &p)))
+            && town.room(&p)
+            && town.clear(&p, 0.12)
+            && !yards.iter().chain(&occupied).any(|o| o.meets(&p, 0.08))
+        {
+            yards.push(p);
+        }
+    }
+    yards.sort_by_key(|p| (p.at[0].hypot(p.at[1]) * 10.) as usize);
+
+    occupied.extend_from_slice(&yards);
     // Fill the narrow gaps along the bank with the smaller cottages.
     let narrow: Vec<_> = low
         .iter()
         .copied()
         .filter(|&k| lots[k].half[0] <= 1.53)
         .collect();
-    let mut outliers = 0;
+
     for k in 0..6800 {
         if town.places.len() >= target {
             break;
         }
         let a = town.dice(211, k) * TAU;
-        let r = 37. * town.dice(212, k).sqrt();
+        let r = 35. * town.dice(212, k).sqrt();
         let at = turned([r, 0.], a);
         let infill = k >= 4000;
         let lot = *pick(
@@ -347,10 +393,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             && !occupied.iter().any(|o| o.meets(&p, 0.))
         {
             if town.clear(&p, 1.35) {
-                if outliers >= 3 || k < 1700 {
-                    continue;
-                }
-                outliers += 1;
+                continue;
             }
             town.places.push(p);
         }
@@ -365,27 +408,31 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         // Prefer terraces that will still fit behind the ring. Leave the last
         // houses at the edge where they can follow an open street out of town.
         if i > 0 {
-            pool.sort_by_key(|p| (!inside(&rings[i], p), i == 1 && town.across(p) != 0));
+            pool.sort_by_key(|p| {
+                (
+                    !rings[i..].iter().all(|w| inside(w, p)),
+                    i == 1 && town.across(p) != 0,
+                )
+            });
         }
         let can = |p: &Place| stages[i..].iter().all(|stage| stage.room(p));
         let mut count = places.len();
         // Only a short fringe of a street should extend beyond the buildable
         // centre. On a bank the centre has less ground, so the fringe does too.
-        let mut fringe = places.iter().filter(|p| !inside(&rings[i], p)).count();
-        let pool_neighbours = if i == 3 { pool.clone() } else { vec![] };
+        let mut fringe = places
+            .iter()
+            .filter(|p| !rings[i..].iter().all(|w| inside(w, p)))
+            .count();
+
         pool.retain(|p| {
             if count > HOMES[i]
                 || (i == 0 && count > starters && !places.iter().skip(1).any(|h| h.meets(p, 1.3)))
                 || !can(p)
-                || (i == 3
-                    && places
-                        .iter()
-                        .chain(&pool_neighbours)
-                        .all(|other| other.at == p.at || !p.meets(other, 1.9)))
+                || (i == 3 && places.iter().all(|other| !p.meets(other, 2.4)))
             {
                 return true;
             }
-            if !inside(&rings[i], p) {
+            if !rings[i..].iter().all(|w| inside(w, p)) {
                 if fringe >= count / 8 {
                     return true;
                 }
@@ -397,37 +444,11 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         });
         limits[i] = places.len();
     }
-    let mut yards = Vec::new();
+
     let mut spares = Vec::new();
     for p in pool {
         if p.at[0].hypot(p.at[1]) < 37. {
             spares.push(p);
-        }
-    }
-    for (k, h) in places.iter().enumerate().skip(1) {
-        if yards.len() >= 10 {
-            break;
-        }
-        if h.at[0].hypot(h.at[1]) < 12. {
-            continue;
-        }
-        let model = *pick(
-            &["town-07", "town-09", "town-21", "town-28"],
-            town.dice(560, k),
-        );
-        let lot = lots.iter().position(|l| l.model == model).unwrap();
-        let half = lots[lot].half.map(|v| v * site.scale);
-        let at = offset(h.at, h.turn, 0., -h.half[1] - half[1] - 0.36);
-        let p = Place::new(lot, at, h.turn, half);
-        if town.room(&p)
-            && !places
-                .iter()
-                .chain(&yards)
-                .chain(&spares)
-                .any(|o| o.meets(&p, 0.12))
-            && !occupied.iter().any(|o| o.meets(&p, 0.))
-        {
-            yards.push(p);
         }
     }
     let gardens = yards.len();
@@ -455,9 +476,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         match kind {
             0 => {
                 prop("well", 0., 0., 0.);
-                for side in [-1., 1.] {
-                    prop("stall", side * 1.55, -2.55, 0.);
-                }
+                prop("stall", 1.55, -2.55, 0.);
             }
             2 => {
                 for side in [-1., 1.] {
@@ -467,7 +486,8 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             _ => {}
         }
     }
-    let gardens_shown = [0, 3, 7, 10][tier].min(gardens);
+    let gardens_shown =
+        yards[..gardens].partition_point(|p| p.at[0].hypot(p.at[1]) < [17., 22., 30., 35.][tier]);
     yards.drain(gardens_shown..gardens);
     // A wall first takes in all the houses it can. Only houses it displaces
     // get a spare plot. Roads and neighbours can then only remove buildings.
@@ -496,7 +516,11 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     let bounds: Vec<_> = (0..4).map(|i| ring(i, here.room.shut)).collect();
     let allowed = |p: &Place, from: usize| {
         p.corners(0.).into_iter().all(|c| here.room.open(c) > EDGE)
-            && (here.walls.is_none() || bounds[from..].iter().all(|w| inside(w, p)))
+            && (here.walls.is_none()
+                || (bounds[from..]
+                    .iter()
+                    .chain(&rings[from..])
+                    .all(|w| inside(w, p))))
     };
     if tier >= 2
         && let Some(&p) = churches.iter().find(|p| allowed(p, 2))
@@ -515,7 +539,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         widest.round(&corners, &here.room)
     });
     places.retain(|p| town.across(p) & here.roads == 0);
-    let mut paths = vec![vec![square, town.square]];
+    let mut paths = vec![vec![small.at, square], vec![square, town.square]];
     for lane in lanes {
         let [x, y] = lane[0];
         let [dx, dy] = [lane[1][0] - x, lane[1][1] - y];
@@ -547,7 +571,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     }
     // Join each side lane to the nearest street already linked to the square.
     // Split the growing network from the lanes still to be joined.
-    let mut unlinked = paths.split_off(1);
+    let mut unlinked = paths.split_off(2);
     while !unlinked.is_empty() {
         let mut nearest = (f32::MAX, 0, [0.; 2], [0.; 2]);
         for (i, path) in unlinked.iter().enumerate() {
@@ -570,21 +594,6 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             paths.push(vec![start, end]);
         }
         paths.push(unlinked.swap_remove(i));
-    }
-    // A pair of narrow paths fade out behind the last cottages.
-    if here.walls.is_none() && tier > 0 {
-        for sign in [-1., 1.] {
-            let outer = places
-                .iter()
-                .filter(|p| lots[p.lot].house && p.at[0] * sign > 0.)
-                .max_by(|a, b| (sign * a.at[0]).total_cmp(&(sign * b.at[0])));
-            if let Some(p) = outer {
-                let end = offset(p.at, 0., sign * 5., 2.);
-                if here.room.open(end) > 0. {
-                    paths.push(vec![p.at, end, end]);
-                }
-            }
-        }
     }
     paths.insert(
         0,
@@ -610,28 +619,21 @@ pub fn ground(plan: &Plan, at: [f32; 2], hamlet: bool) -> [f32; 4] {
         .lanes
         .iter()
         .skip(1)
-        .map(|way| {
-            if way.len() == 3 {
-                let end = (at[0] - way[1][0]).hypot(at[1] - way[1][1]);
-                from_way(at, &way[..2]) - 0.64 + 3.6 * smooth(4., 0., end)
-            } else {
-                from_way(at, way) - 1.7
-            }
-        })
+        .map(|way| from_way(at, way) - 1.7)
         .fold(plaza, f32::min);
     let wall = plan
         .walls
         .as_ref()
         .map_or(f32::MAX, |w| w.outside(at).abs());
-    let apron = if hamlet { 3.1 } else { 0.75 };
-    let far = (plan.houses(at) - apron).min(wall - 1.4).min(lane - 2.);
+    let apron = if hamlet { 0.24 } else { 0.12 };
+    let far = (plan.houses(at) - apron).min(wall - 0.55).min(lane - 0.48);
     let path = smooth(1.2, -0.3, lane);
     [
         far,
         if hamlet {
-            90. - 45. * path
+            152. - 95. * path
         } else {
-            123. - 76. * path
+            161. - 102. * path
         },
         wall * 25.,
         255. * path,
@@ -685,6 +687,58 @@ fn hamlet(
             break;
         }
     }
+    // On a narrow bank, the corner itself can be lost. Try the strips
+    // between roads before using any site a road might cross.
+    let keep = if (site.room.dry)([0., -18.]) < 8. {
+        5
+    } else {
+        4
+    };
+    for k in 0..800 {
+        if best.len() >= keep {
+            break;
+        }
+        let lot = cottages[best.len()];
+        let half = lots[lot].half.map(|v| v * site.scale);
+        let turn = (k % 6) as f32 * FRAC_PI_3;
+        let at = turned(
+            [
+                (town.dice(718, k) - 0.5) * 5.,
+                -10. - 7. * town.dice(717, k),
+            ],
+            turn,
+        );
+        let p = Place::new(lot, at, turn, half);
+        if fits(&p) && town.across(&p) == 0 && !best.iter().any(|q| q.meets(&p, 0.06)) {
+            best.push(p);
+        }
+    }
+    // Run paired rows down the first street. Build outwards from its
+    // middle so both sides are occupied before either reaches the wall.
+    let turn = (town.dice(719, 0) - 0.5) * 0.42;
+    for side in [-1., 1.] {
+        let start = offset([0.; 2], turn, 0., side * 7.6);
+        lanes.push(vec![
+            offset(start, turn, -12., -side * 3.1),
+            offset(start, turn, 12., -side * 3.1),
+        ]);
+        for sign in [-1., 1.] {
+            let mut cursor = 0.;
+            for _ in 0..4 {
+                if best.len() == HAMLET {
+                    break;
+                }
+                let lot = cottages[best.len()];
+                let half = lots[lot].half.map(|v| v * site.scale);
+                let at = offset(start, turn, sign * (cursor + half[0]), 0.);
+                cursor += 2. * half[0] + 0.03;
+                let p = Place::new(lot, at, turn + if side > 0. { PI } else { 0. }, half);
+                if fits(&p) && town.across(&p) & 9 == 0 && !best.iter().any(|q| q.meets(&p, 0.01)) {
+                    best.push(p);
+                }
+            }
+        }
+    }
     for e in [axis, 0, 1, 2] {
         if best.len() == HAMLET {
             break;
@@ -726,6 +780,52 @@ fn hamlet(
         }
     }
 
+    // Continue an existing row in preference to a detached cottage.
+    for i in keep..best.len() {
+        let h = best[i];
+        'extend: for j in 0..i {
+            let prev = best[j];
+            if best
+                .iter()
+                .enumerate()
+                .any(|(k, q)| k != i && q.meets(&h, 0.12))
+            {
+                break;
+            }
+            for side in [1., -1.] {
+                let at = offset(
+                    prev.at,
+                    prev.turn,
+                    side * (prev.half[0] + h.half[0] + 0.035),
+                    0.,
+                );
+                let p = Place::new(h.lot, at, prev.turn, h.half);
+                if fits(&p)
+                    && town.across(&p) & 9 == 0
+                    && !best
+                        .iter()
+                        .enumerate()
+                        .any(|(k, q)| k != i && q.meets(&p, 0.))
+                {
+                    best[i] = p;
+                    break 'extend;
+                }
+            }
+        }
+    }
+    for k in 0..800 {
+        if best.len() == HAMLET {
+            break;
+        }
+        let lot = cottages[best.len()];
+        let half = lots[lot].half.map(|v| v * site.scale);
+        let turn = town.dice(720, k) * TAU;
+        let at = turned([16. * town.dice(723, k).sqrt(), 0.], turn);
+        let p = Place::new(lot, at, turn, half);
+        if fits(&p) && town.across(&p) & 9 == 0 && !best.iter().any(|q| q.meets(&p, 0.06)) {
+            best.push(p);
+        }
+    }
     town.places.extend(best);
 }
 
@@ -923,4 +1023,46 @@ fn the_two_churches_and_every_plot_survive_growth_by_a_closed_side() {
         }
     }
     assert!(lost.is_empty(), "{lost:?}");
+}
+
+#[test]
+fn dry_hamlets_and_the_share_of_houses_kept_inside_walls() {
+    use crate::board::{pack, towns};
+    let name = towns::look(towns::MEDIEVAL, 1);
+    let pack = Pack::read(&pack::files(&towns::pack(name))).unwrap();
+    let lots = lots(&pack).unwrap();
+    for tile in 0..40 {
+        for tier in [0, 2, 3] {
+            let count = |walled: bool| {
+                let site = Site {
+                    tile,
+                    roads: 0,
+                    walls: walled.then(|| towns::walls(name)),
+                    scale: scale(&lots, towns::houses(name)),
+                    room: Room {
+                        reach: towns::reach(towns::MEDIEVAL, towns::SIZES[tier], walled),
+                        shut: 0,
+                        dry: &|_| f32::MAX,
+                    },
+                };
+                plan(&lots, &site, tier)
+                    .places
+                    .iter()
+                    .filter(|p| lots[p.lot].house)
+                    .count()
+            };
+            let [open, enclosed] = [false, true].map(count);
+            if tier == 0 {
+                assert!(
+                    (15..=17).contains(&open) && (15..=17).contains(&enclosed),
+                    "{tile}: {open}, {enclosed}"
+                );
+            } else {
+                assert!(
+                    enclosed * 100 >= open * 85,
+                    "{tile} {tier}: {enclosed} of {open}"
+                );
+            }
+        }
+    }
 }

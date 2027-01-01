@@ -26,7 +26,7 @@ def roofs(folder, pack):
                 base, _ = level["corners"]
                 faces = vertices[base + indices[first:first + count].reshape(-1, 3)]
                 for face in faces:
-                    if face["p"][:, 2].mean() < 1.5 or face["n"][0, 2] < 53:
+                    if not church and (face["p"][:, 2].mean() < 1.5 or face["n"][0, 2] < 53):
                         continue
                     points = face["uv"] * np.array(image.size) / 65535
                     draw.polygon([tuple(point) for point in points], fill=255)
@@ -34,13 +34,13 @@ def roofs(folder, pack):
         selected = np.asarray(mask.filter(ImageFilter.MaxFilter(3))) > 0
         rgb = pixels[selected]
         slate = rgb[:, 2] > 0.88 * rgb[:, 0]
-        rgb *= 1.29 if church else 1.14
-        rgb[slate] = np.minimum(rgb[slate], [169, 175, 181] if church else [133, 140, 146])
+        rgb *= 1.48 if church else 1.14
+        rgb[slate] = np.minimum(rgb[slate], [192, 195, 199] if church else [133, 140, 146])
         pixels[selected] = rgb
     Image.fromarray(pixels.clip(0, 255).astype("uint8")).save(path, quality=pack["paint"]["quality"])
 
 
-def furnish(folder):
+def furnish(folder, village):
     manifest = folder / "manifest.json"
     pack = json.loads(manifest.read_text())
     roofs(folder, pack)
@@ -91,6 +91,53 @@ def furnish(folder):
     block(0, 0, .26, 2.4, .26, .76, stone)
     block(0, 0, .68, 2.44, .31, .1, red)
     save("yard-wall")
+    gardens(folder, pack, village)
     for name in ("mesh.i", "mesh.v", "paint.webp"):
         pack["sha256"][name] = hashlib.sha256((folder / name).read_bytes()).hexdigest()
     manifest.write_text(json.dumps(pack, sort_keys=True) + "\n")
+
+
+def gardens(folder, pack, village):
+    """Keep the original village trees in the shared atlas."""
+    old = json.loads((village / "manifest.json").read_text())
+    width, height = pack["paint"]["size"]
+    old_width, strip = old["paint"]["size"]
+    assert width == old_width
+    atlas = Image.new("RGB", (width, height + strip))
+    atlas.paste(Image.open(folder / "paint.webp"))
+    atlas.paste(Image.open(village / "paint.webp"), (0, height))
+    atlas.save(folder / "paint.webp", quality=pack["paint"]["quality"])
+    pack["paint"]["size"] = atlas.size
+
+    vertices = np.fromfile(folder / "mesh.v", CORNER)
+    indices = np.fromfile(folder / "mesh.i", "<u2")
+    source = np.fromfile(village / "mesh.v", CORNER)
+    faces = np.fromfile(village / "mesh.i", "<u2")
+    share = height / (height + strip)
+    vertices["uv"][:, 1] = np.rint(vertices["uv"][:, 1] * share)
+    source["uv"][:, 1] = np.rint(65535 * share + source["uv"][:, 1] * (1 - share))
+
+    # Raise the steeple without changing the footprint reserved for the church.
+    church = pack["models"]["town-27"]
+    for level in church["levels"]:
+        start, size = level["corners"]
+        z = vertices["p"][start:start + size, 2]
+        z += 0.45 * np.maximum(0, z - 6)
+    church["high"] += 0.45 * (church["high"] - 6)
+
+    for name in ("less-00", "less-05"):
+        model = old["models"][name]
+        for level in model["levels"]:
+            start, size = level["corners"]
+            first, count = level["indices"]
+            level["corners"][0] = len(vertices)
+            level["indices"][0] = len(indices)
+            vertices = np.concatenate((vertices, source[start:start + size]))
+            indices = np.concatenate((indices, faces[first:first + count]))
+        key = "village-" + name
+        pack["models"][key] = model
+        lot = next(lot for lot in old["lots"] if lot["model"] == name)
+        lot.update(model=key, part="yard")
+        pack["lots"].append(lot)
+    vertices.tofile(folder / "mesh.v")
+    indices.tofile(folder / "mesh.i")
