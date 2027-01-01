@@ -1,3 +1,4 @@
+import { showEmpire } from '../map/empireOpen';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Crest } from '../brand/ornaments';
 import { FACTION_INFO, factionName } from '../data';
@@ -183,7 +184,7 @@ export function AlarmScreen() {
         {warByYouFocus && <button className="btn alarm-diplomacy" onClick={() => jumpToMap(warByYouFocus)}>Show on map</button>}
         {diplomacyTeam !== null && <button className="btn alarm-diplomacy" onClick={() => {
           close();
-          useGame.getState().set({ diplomacyOpen: true, diplomacyTeam, reportOpen: false });
+          useGame.getState().set({ ...(showEmpire(diplomacyTeam) ? {} : { diplomacyOpen: true, diplomacyTeam }), reportOpen: false });
         }}>Open diplomacy</button>}
       </div>
       <div className="alarm-body">

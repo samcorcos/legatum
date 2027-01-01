@@ -24,7 +24,7 @@ import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName, withLocalDiplomacy } from '../diplomacy';
-import { describeOrder, isReplacedOrder, shownOrders } from '../orders';
+import { describeOrder, isReplacedOrder, orderTitle, shownOrders } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
 import { CrestMedallion, PanelHead } from '../brand/ornaments';
@@ -78,7 +78,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
       if (!err && (isReplacedOrder(orders, i) || isMissionRelease(orders, view, o))) return null;
-      const description = describeOrder(o, laid, orders);
+      const description = err ? orderTitle(o, laid, orders) : describeOrder(o, laid, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><OrderText order={o} view={laid} text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else if (o.type === 'DeclareWar') cancelWar(o.against); else editOrders((ord, _, stops) => withoutOrderAt(ord, view, i, stops)); }} title="Cancel" aria-label={`Cancel ${description}`}>
@@ -161,7 +161,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const stopResolving = useGame((s) => s.stopResolving);
   const [showOrders, setShowOrders] = useState(false);
   // In the Empire view This Turn is part of the side panel (map/EmpirePanel.tsx).
-  const inPanel = useEmpirePanel((s) => s.shown);
+  const inPanel = useEmpirePanel((s) => s.shown), openEmpire = useGame((s) => s.diplomacyTeam), inDiplomacy = useEmpirePanel((s) => s.shown && s.section === 'Diplomacy');
   const { scroll: body, overflow: bodyScrolls } = useScrollHint();
   const ctaStill = motionStill(useReducedMotion(), useCombatFx().enabled);
   const touch = useCoarsePointer();
@@ -356,7 +356,9 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
     || (selection?.kind === 'air' && !!view.aircraft?.some((a) => a.id === selection.id && a.owner === view.me));
   // The governor's question on the open city's build list takes Return (governorAnswer.ts).
   const askLeads = !!leadingAsk(useGame.getState());
-  const stepped = returnOwned || askLeads || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
+  // On the page of the empire whose offer is next, the filled button is that offer's own Answer.
+  const offerPage = inDiplomacy && next?.kind === 'diplomacy' && openEmpire !== null && next.team === openEmpire;
+  const stepped = returnOwned || askLeads || offerPage || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders, errors[seat] ?? [])) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view));
   return (

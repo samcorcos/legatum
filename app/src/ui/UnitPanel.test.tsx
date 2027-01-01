@@ -236,6 +236,12 @@ it('puts Gold and material costs beside the benefit, keeping the treasury foreca
   const info = row.querySelector<HTMLButtonElement>('.tip-info')!;
   act(() => info.click());
   expect(document.getElementById(info.getAttribute('aria-controls')!)!.textContent).toContain('Iron: 30 → 20.');
+  // What is free is the top bar's number: an offer keeps some, and this order may still use it.
+  for (const [amount, says] of [[15, 'Iron: 15 → 5.'], [25, 'Uses Iron you promised in an offer.']] as const) {
+    const proposals = [{ id: 1, from: 0, to: 1, proposer: 0, members: [0, 1], needs: [1], kind: 'Trade', respond_by: 99, resources: [{ resource: 'Iron', amount }] }] as never;
+    act(() => root.render(<UnitPanel unit={unit} view={{ ...view, diplomacy: { ...view.diplomacy, proposals } }} />));
+    expect(document.getElementById(info.getAttribute('aria-controls')!)!.textContent).toContain(says);
+  }
 });
 
 it('names Siege once when only Siege is short of Iron', async () => {

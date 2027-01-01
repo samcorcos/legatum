@@ -3,7 +3,7 @@
 import { itemName } from './data';
 import { goldForViewer, promisedGold, promisedResources, resourcesForViewer } from './deals';
 import { decisionRowLabel } from './decisionLabel';
-import { goldLedger, handOrder, ruleSale, tradeQuote } from './market';
+import { goldLedger, handOrder, rulePurchases, ruleSale, tradeQuote } from './market';
 import { acceptedOrders } from './orders';
 import { counted } from './plural';
 import { freeStock } from './stockpile';
@@ -60,14 +60,24 @@ export function goldParts(view: PlayerView, ledger: Breakdown): [string, number]
 
 /** Orders that are sure to happen: an offer the player makes waits for its answer, so it is left out. */
 const sure = (orders: readonly Order[], errors: readonly OrderError[]) => acceptedOrders(orders, errors).filter((o) => o.type !== 'ProposeTreaty' && o.type !== 'ProposeSettlement');
-const signed = (view: PlayerView, orders: readonly Order[]) => orders.flatMap((o) => {
-  const offer = o.type === 'RespondToProposal' && o.accept ? view.diplomacy?.proposals?.find((p) => p.id === o.proposal) : undefined;
-  return offer ? [offer] : [];
-});
+/** The offer an order accepts. The Trade section lists the same ones (`map/empireDeals.ts`). */
+export const offerAccepted = (view: PlayerView, o: Order) => (o.type === 'RespondToProposal' && o.accept ? view.diplomacy?.proposals?.find((p) => p.id === o.proposal) : undefined);
+const signed = (view: PlayerView, orders: readonly Order[]) => orders.flatMap((o) => offerAccepted(view, o) ?? []);
+/** An offer the player makes that would cost or bring Gold, Food or materials. */
+export const offersGoods = (o: Order): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> =>
+  (o.type === 'ProposeTreaty' && !!(o.gold || o.gold_per_turn || o.food_per_turn || o.resources?.length)) || (o.type === 'ProposeSettlement' && !!o.concession);
 
-/** Whether an offer the player makes this turn would cost or bring Gold or materials: the forecasts leave it out and say so. */
+/** Whether the player makes such an offer this turn: the forecasts leave it out and say so. */
 export const offersWaiting = (orders: readonly Order[], errors: readonly OrderError[]): boolean =>
-  acceptedOrders(orders, errors).some((o) => (o.type === 'ProposeTreaty' && !!(o.gold || o.gold_per_turn || o.resources?.length)) || (o.type === 'ProposeSettlement' && !!o.concession));
+  acceptedOrders(orders, errors).some(offersGoods);
+
+/** What the forecasts leave out this turn, in words; null when nothing. */
+export function uncounted(orders: readonly Order[], errors: readonly OrderError[]): string | null {
+  const offers = acceptedOrders(orders, errors).filter(offersGoods), imposed = offers.filter(imposes);
+  return [offers.length > imposed.length ? 'Offers you make this turn are not counted until they are answered.' : '', imposed.length ? 'What a Peace you impose brings or costs is not counted.' : ''].filter(Boolean).join(' ') || null;
+}
+/** A Peace the other side can't refuse. */
+export const imposes = (o: Order): boolean => o.type === 'ProposeSettlement' && !!o.impose;
 
 /** The treasury after this turn: what is in it, less what this turn's orders spend, and what comes in. */
 export function goldNextTurn(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown {
@@ -89,16 +99,18 @@ const peaceBrings = (view: PlayerView, p: { settlement?: Settlement | null }, ki
   return c?.recipient === view.me ? amount : c?.payer === view.me && !c.at_once ? -amount : 0;
 };
 
-/** One material: what you can spend before this turn's trades, what comes in, what trades add or take, and what you can spend next turn. */
-export interface MaterialRow { kind: SupplyKind; now: number; income: number; trades: number; next: number }
+/** One material: what you can spend before this turn's trades, what comes in, what trades add or take, and what you can spend next turn.
+ *  `later`: what trades still add to, or take from, what is free now (`market.ts::freeNow` has taken off a sale by hand and what you give in a deal you accept). */
+export interface MaterialRow { kind: SupplyKind; now: number; income: number; trades: number; later: number; next: number }
 export function materialRow(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): MaterialRow {
   const certain = sure(orders, errors), hand = handOrder(certain, kind), market = view.market?.find((m) => m.kind === kind);
   const stock = pendingSpend(view, orders, errors).forecast().find((s) => s.kind === kind)!;
   const answers = certain.filter((o) => o.type === 'RespondToProposal');
   const signedIn = signed(view, answers).reduce((n, p) => n + resourcesForViewer(view, p).reduce((sum, t) => sum + (t.resource === kind ? Math.max(0, t.amount) : 0), 0) + peaceBrings(view, p, kind), 0);
-  const traded = (hand ? hand.type === 'MarketBuy' ? hand.amount : -hand.amount : 0) - (market ? ruleSale(view, orders, errors, market)?.sold ?? 0 : 0);
+  const traded = (hand ? hand.type === 'MarketBuy' ? hand.amount : -hand.amount : 0)
+    + (market ? (rulePurchases(view, orders, errors).get(kind)?.bought ?? 0) - (ruleSale(view, orders, errors, market)?.sold ?? 0) : 0);
   const deals = signedIn - promisedResources(view, answers, kind);
   const now = freeStock(stock), income = stock.income.total;
   // `coming` already counts the market, what a signed Peace takes and what the next builds cost, but no deal that is accepted only now.
-  return { kind, now, income, trades: traded + deals, next: Math.max(0, now + (stock.coming[0] ?? income + traded) + deals) };
+  return { kind, now, income, trades: traded + deals, later: traded + deals + promisedResources(view, certain, kind), next: Math.max(0, now + (stock.coming[0] ?? income + traded) + deals) };
 }

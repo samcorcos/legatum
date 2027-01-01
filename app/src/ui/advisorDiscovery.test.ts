@@ -408,6 +408,9 @@ describe('feature discovery', () => {
     };
     expect(show(507, rival, 50)).toMatchObject({ id: 'marketNews', title: 'Why Iron got dearer', why: expect.stringMatching(/ bought 50 Iron\. Buying raises prices and selling lowers them\.$/), steps: [{ target: { name: 'diplomacy' } }] });
     expect(show(417, rival, -50)?.title).toBe('Why Iron got cheaper');
+    // The Empire view's panel has no News yet, so the lesson waits for the close map.
+    show(507, rival, 50);
+    expect(discoverySuggestion({ ...ctx, empirePanel: true }, others, [], {})).toBeNull();
     // A small move, your own trade, an empire you have not met, or old news.
     for (const quiet of [show(470, rival, 10), show(507, view.me, 50), show(507, null, 50), show(507, rival, 50, view.turn - 2)]) expect(quiet).toBeNull();
   });
@@ -1121,6 +1124,17 @@ describe('feature discovery', () => {
     expect(advice!.why).toContain('set the amount of Food');
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
+    // The Empire view's panel compares them in its Trade section.
+    const panel = () => discoverySuggestion({ ...ctx, empirePanel: true, canSuggestDeal: true }, afterDeals, [], {});
+    const mine = view.players.find((p) => p.id === view.me)!, people = mine.faction, market = view.market;
+    view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
+    expect(panel()?.id).not.toBe('quickTrade');
+    view.market = [{ kind: 'Iron', q: 0, can_sell: 0 }] as never;
+    mine.faction = 'Inca';
+    expect(panel()?.id).not.toBe('quickTrade');
+    mine.faction = people;
+    expect(panel()).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', steps: [{ target: { kind: 'control', name: 'panelTrade' } }] });
+    view.market = market;
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');

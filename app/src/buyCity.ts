@@ -6,10 +6,11 @@ import { isUnseated } from './capitalMark';
 import { RULES } from './data';
 import { freeGold } from './deals';
 import { barbariansSpareMe } from './diplomacy';
+import { acceptedOrders, heldOrder } from './orders';
 import { empireOfPlayer, unmetPlayer } from './empires';
 import { withThe } from './resources';
 import { thousands } from './score';
-import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, PlayerView } from './types';
+import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, OrderError, PlayerView } from './types';
 
 /** Core `buy_city` constants (exported with the rules). */
 export const BUY_CITY = RULES.buyCity;
@@ -42,19 +43,19 @@ export function publicCityBuy(view: Pick<PlayerView, 'me'> & Partial<Pick<Player
   return view.city_buys?.find((b) => b.city === city && b.buyer !== view.me && !b.blocker);
 }
 
+const isBuy = (o: Order): o is Extract<Order, { type: 'BuyCity' }> => o.type === 'BuyCity';
 /** The BuyCity order queued this turn, if any (one per turn). */
-export const queuedBuy = (orders: readonly Order[]): Extract<Order, { type: 'BuyCity' }> | undefined =>
-  orders.find((o): o is Extract<Order, { type: 'BuyCity' }> => o.type === 'BuyCity');
+export const queuedBuy = (orders: readonly Order[]): Extract<Order, { type: 'BuyCity' }> | undefined => orders.find(isBuy);
 
 /** Queue a purchase for `city`, replacing any other queued purchase (core takes one per turn). */
 export const withBuy = (orders: readonly Order[], city: number): Order[] =>
   [...orders.filter((o) => o.type !== 'BuyCity'), { type: 'BuyCity', city }];
 
-/** Drop the queued purchase. */
 /** The Gold free to buy a city with: the purchase is paid before the ranged phase, so before any aircraft upgrade. */
 export const goldForCity = (view: PlayerView, orders: readonly Order[]): number =>
   freeGold(view, withoutBuy(orders).filter((o) => o.type !== 'UpgradeAircraft'));
 
+/** Drop the queued purchase. */
 export const withoutBuy = (orders: readonly Order[]): Order[] => orders.filter((o) => o.type !== 'BuyCity');
 
 /** The price's lines worth reading: the base always, the others only when they add something. */
@@ -138,26 +139,27 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
 
 /**
  * What the buy button can do for the viewer now: buy `city` for its current price,
- * or the reason it can't (said once, in place). `free` is the Gold left after this turn's other orders.
+ * or the reason it can't (said once, in place). `refused` is why its queued purchase won't happen. `free` is the Gold left after this turn's other orders.
  */
-export function buyChoice(view: PlayerView, city: CityView, orders: readonly Order[]): { price: number; gold: number; free: number; reason: string | null; queued: boolean; never: boolean } | null {
+export function buyChoice(view: PlayerView, city: CityView, orders: readonly Order[], errors: readonly OrderError[] = []): { price: number; gold: number; free: number; reason: string | null; queued: boolean; refused?: string; never: boolean } | null {
   const buy = myCityBuy(view, city);
   if (!buy) return null;
-  const mine = queuedBuy(orders);
-  const queued = mine?.city === city.id;
+  const mine = heldOrder(orders, errors, isBuy);
+  const queued = mine?.order.city === city.id;
   // A capital is never for sale: the panel says so in one quiet line, with no price or button.
   const never = city.is_capital || !!city.original_capital;
-  const free = goldForCity(view, orders);
+  const free = goldForCity(view, acceptedOrders(orders, errors));
   let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
   if (!reason && !queued) {
-    if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;
+    // One that was refused buys nothing: this one takes its place.
+    if (mine && !mine.refused) reason = `Already buying ${view.cities.find((c) => c.id === mine.order.city)?.name ?? 'another city'}: one purchase per turn`;
     else if (free < buy.price) reason = `Costs ${thousands(buy.price)} Gold. You have ${thousands(Math.max(0, free))}.`;
   }
-  return { price: buy.price, gold: buy.price, free, reason, queued, never };
+  return { price: buy.price, gold: buy.price, free, reason, queued, refused: queued && mine?.refused ? renameSeats(view, mine.refused) : undefined, never };
 }
 
 /** Whether the selected city's purchase is the screen's primary action (the turn's call to action steps back). */
-export const buyIsPrimary = (view: PlayerView, city: CityView, orders: readonly Order[]): boolean => {
-  const c = buyChoice(view, city, orders);
+export const buyIsPrimary = (view: PlayerView, city: CityView, orders: readonly Order[], errors: readonly OrderError[] = []): boolean => {
+  const c = buyChoice(view, city, orders, errors);
   return !!c && !c.never && !c.reason && !c.queued;
 };

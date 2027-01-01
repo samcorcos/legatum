@@ -104,7 +104,8 @@ it('keeps another road network’s harvest available when drafting a second sale
   const buyer = view.players.find((p) => p.team === 1)!;
   view.diplomacy.commercial_partners = [buyer.id];
   view.diplomacy.exportable_food = [[buyer.id, 4]];
-  useGame.setState({ client, views: [view], seat: 0, humans: [0], ready: [false], errors: [[]],
+  // The engine takes both offers: each buyer's roads carry a harvest of their own.
+  useGame.setState({ client: Object.assign(Object.create(client) as typeof client, { validate: () => [] }), views: [view], seat: 0, humans: [0], ready: [false], errors: [[]],
     orders: [[{ type: 'ProposeTreaty', kind: 'Trade', to: 2, food_per_turn: 4 }]] });
   const { result } = renderHook(() => useDealDraft(view, 1, { kind: 'Trade' }));
   expect(result.current.ourFood?.spare).toBe(4);

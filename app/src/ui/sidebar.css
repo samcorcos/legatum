@@ -333,13 +333,13 @@
 /* Beside a city alert and a coalition card, the missions take less height and keep every control: a mission that can
    begin shares the heading's line, and one under way is a line of its own with its progress bar under it, which never
    goes (#5028). The coalition card leaves who is at War, why you can't act now, Alliance offers and two or more queued
-   orders to the race table, which its link opens (#4234). */
+   orders, or a refused one, to the race table, which its link opens (#4234). */
 .right-sidebar :is(.rv-coalition-details, .rv-coalition-given) { display: none; }
 .right-sidebar .rv-coalition:focus { outline: none; }
 @media (max-height: 1400px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-details, .rv-coalition-given) { display: inline; }
   /* Join or Declare War stays here. Alliance offers, with their costs, and two or more orders to cancel are in the race table. */
-  .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rival-offer, .rival-waiver, .rv-coalition-folds > .diplomacy-queued) { display: none; }
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rival-offer, .rival-waiver, .rv-coalition-folds .diplomacy-queued) { display: none; }
 }
 @media (max-height: 880px) {
   .right-sidebar:has(.siege-alerts) .lr-coalition-card :is(.rv-coalition-wars, .rv-coalition-blocked) { display: none; }
@@ -368,6 +368,8 @@
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition > .rv-coalition-pact { display: none; }
   /* Beside Join the coalition, declaring War alone is in the race table, so the button and the link share a line. */
   .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-actions:has(.btn) > .link:not(.rv-coalition-details) { display: none; }
+  /* A refused order's line stands close under Join, so the missions keep their progress bars. */
+  .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-folds .rv-coalition-actions { row-gap: 0; line-height: 1.2; }
   .right-sidebar:has(.siege-alerts):has(.sidebar-scroll > :is(.lr-coalition-card, .rv-coalition-against)) {
     & .cta-forecast { display: none; }
     & .turn-details > .ph { padding-block: 2px; min-height: 0; }

@@ -1032,6 +1032,17 @@ it('a War on an ally that starts next turn: the touch card names the unit and a 
   expect(useGame.getState().error).toContain('starts next turn');
 });
 
+it('a refused War on an ally starts nothing: the map still offers to declare it (#4798)', () => {
+  vi.useFakeTimers(); capture();
+  const { client, spear, defender, team } = warSetup('Alliance');
+  act(() => useGame.setState({ views: [client.view(0)], orders: [[{ type: 'DeclareWar', against: team, breach: false }]], errors: [[{ index: 0, message: 'Not enough Gold.' }]], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
+  tap(defender.pos);
+  expect(document.querySelector('.map-touch-card')?.textContent).not.toContain('starts next turn');
+  tap(defender.pos);
+  expect(useGame.getState().error ?? '').not.toContain('starts next turn');
+  expect(useGame.getState().warPrompt?.team).toBe(team);
+});
+
 it('drops Confirm order on a doomed unit preview while keeping Close and Tile details (#1632 item 19)', () => {
   vi.useFakeTimers(); capture();
   const client = useGame.getState().client as FixtureClient;
