@@ -162,6 +162,19 @@ it('measuring a zoomed-out city leaves the names on the 3D map as they are', () 
   expect(nameless(true)).toEqual(before);
 });
 
+it('on the flat map zoomed out a name stands clear of the units in the field, and selecting one moves no name', () => {
+  const o = rome(), flat = { x: o.cam.x, y: o.cam.y, zoom: 0.4 }, at = (pos: { q: number; r: number }, id: number) => ({ id, owner: 0, pos, kind: 'Archer', military: true, hp: 100, level: 1 });
+  const side = (units: object[], more: object = {}, game = { width: 6 }) => {
+    const { bannerRects } = draw(o.ctx, { view: { ...o.view, ...game, units }, cam: flat, width: 1000, height: 600, dpr: 1, time: 0, hover: null, selectedUnit: null, selectedCity: null, path: null, pathAttack: false, pathUnreachable: null, pendingLines: [], pendingMarks: new Map(), rangedTiles: null, unitPos: new Map(), seatColor: '#8c3a32', reducedMotion: true, ...more } as unknown as RenderInput);
+    const c = bannerRects[0]!;
+    return Math.sign(c.x + c.w / 2 - 500);
+  };
+  const east = [at({ q: 3, r: 2 }, 8), at({ q: 4, r: 2 }, 9)];
+  expect(side([])).toBe(1);
+  expect(side(east)).not.toBe(1);
+  expect(side(east, { selectedUnit: 8 })).toBe(side(east));
+});
+
 /** Two fights in the queue: unit 8 strikes Rome from the hex above at 1000, and unit 9 strikes something else at 4000. */
 const queued = (fallen = false) => {
   const none = { volley: 0, stepMs: 400, total: 0, shots: [], clashes: [], deaths: [], captures: [], loots: [], intercepts: [], breaches: [], wallBars: new Map(), moves: new Map(), ghosts: new Map(), cueDelay: new Map(), hp: new Map() };
