@@ -294,6 +294,8 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 /* Marks that hold in every state: the card the details describe, and the way a click would take. */
 .tree-node.selected { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tree-node.previewed { outline: 2.5px dashed #3c697b; outline-offset: 2px; }
+.tree-node[data-size='known'].selected { outline: none; } /* its name is wider than its box, so the disc wears the ring */
+.tree-node[data-size='known'].selected .tn-benefits { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: 2px; }
 .tn-badge, .tn-order { display: grid; place-items: center; border-radius: 50%; background: #3c697b; color: #fff; font: 700 13px/1 var(--sans); font-variant-numeric: lining-nums; }
 .tn-badge { position: absolute; z-index: 2; top: -11px; right: -11px; width: 25px; height: 25px; box-sizing: border-box; border: 2px solid var(--panel); box-shadow: 0 0 0 1px #3c697b; }
 .tn-badge.preview { border: 2px dashed #3c697b; background: var(--panel); color: #2b5262; box-shadow: none; }
