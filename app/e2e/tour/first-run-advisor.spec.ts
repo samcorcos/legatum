@@ -46,9 +46,16 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
         if (now === last) break;
         last = now;
       }
-      const ringBox = await ring.count() ? await ring.boundingBox() : null;
+      // Measure the ring at the widest point of its pulse, not at whatever moment the test arrives (#4937).
+      const ringBox = await ring.count() ? await ring.evaluate((el) => {
+        const pulse = el.getAnimations();
+        for (const a of pulse) { a.pause(); a.currentTime = Number(a.effect!.getComputedTiming().duration) / 2; }
+        const { x, y, width, height } = el.getBoundingClientRect();
+        for (const a of pulse) a.play();
+        return { x, y, width, height };
+      }) : null;
       if (ringBox) {
-        // The ring's glow pulses a few pixels past its box; a 2px touch is not cover.
+        // A 2px touch is not cover.
         const inner = { x: ringBox.x + 2, y: ringBox.y + 2, width: ringBox.width - 4, height: ringBox.height - 4 };
         expect(intersects(box, inner), 'the advisor never covers its ring').toBe(false);
         if (await ring.evaluate((el) => el.classList.contains('map-target'))) tileRadius = ringBox.width / 2;
