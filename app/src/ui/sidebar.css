@@ -82,6 +82,14 @@
   pointer-events: auto;
 }
 
+/* The count sits over the map. Paint its edge without taking height from the drawer. */
+.right-sidebar .sidebar-more {
+  background: var(--panel);
+  color: var(--ink);
+  padding-inline: 8px;
+  box-shadow: inset 0 0 0 1px var(--rule);
+}
+
 /* Floating surface cards under the ribbon (holds, coalition alerts) */
 .right-sidebar .hud-card {
   width: min(312px, calc(100vw - 32px));

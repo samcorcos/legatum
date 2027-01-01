@@ -157,6 +157,7 @@ test.describe('celebration ribbon, sidebar drawer focus, and turn workload', () 
     await expect(drawer.getByTestId('coalition-strip').getByRole('button').first()).toBeVisible();
     await expect(more).toBeVisible();
     await expect(more).toHaveText(/^\+\d+ more empires?$/);
+    await expect(more).toHaveCSS('background-color', await drawer.evaluate((el) => getComputedStyle(el).backgroundColor));
 
     const controls = await drawer.locator('button.rv-row, [data-testid="coalition-strip"] button').all();
     for (const reveal of ['focus', 'scrollIntoView'] as const) {
