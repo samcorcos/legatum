@@ -258,3 +258,25 @@ impl Mountain {
         self.crests.iter().any(near)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::FORMS;
+
+    /// With a second top at its other end it looked like a block with a level crest.
+    #[test]
+    fn the_fourth_form_has_one_summit() {
+        let (ridge, branches) = FORMS[3].split_first().unwrap();
+        let high = |p: &[f32; 3]| p[2];
+        let top = (1..ridge.len() - 1)
+            .max_by(|&a, &b| high(&ridge[a]).total_cmp(&high(&ridge[b])))
+            .unwrap();
+        assert!(ridge[..=top].is_sorted_by(|a, b| high(a) < high(b)));
+        assert!(ridge[top..].is_sorted_by(|a, b| high(a) > high(b)));
+        for branch in branches {
+            assert_eq!(branch[0][..2], ridge[top][..2], "leaves from the summit");
+            assert!(high(&branch[0]) < high(&ridge[top]));
+            assert!(branch.is_sorted_by(|a, b| high(a) > high(b)));
+        }
+    }
+}
