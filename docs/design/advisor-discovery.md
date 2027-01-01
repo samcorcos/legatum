@@ -2,7 +2,7 @@
 
 The advisor teaches useful optional controls as well as mandatory decisions. A feature is discoverable only when ordinary play can reach a relevant trigger and the instruction points at a control the player can use. Text in How to Play alone is reference material, not a trigger.
 
-`app/src/ui/advisorModel.ts::advisorSuggestion` handles mandatory decisions and plan advice. `advisorTips.ts::strategyTip` handles visible strategic situations with cooldowns. `advisorDiscovery.ts::discoverySuggestion` handles one-time optional lessons. The advisor starts on in each new game. Turning it off lasts for that game on this device. The advisor never issues an order and hides while modal decisions or celebrations have control.
+`app/src/ui/advisorModel.ts::advisorSuggestion` handles mandatory decisions and plan advice. `advisorTips.ts::strategyTip` handles visible strategic situations with cooldowns. `advisorDiscovery.ts::discoverySuggestion` handles one-time optional lessons. The advisor starts on in each new game unless the player has changed that default in Settings with a free account. Turning it off lasts for that game on this device. The advisor never issues an order and hides while modal decisions or celebrations have control.
 
 A control's ring keeps a 3 px margin from the window's edge (`AdvisorRing`). The Cities lesson is skipped on touch screens.
 

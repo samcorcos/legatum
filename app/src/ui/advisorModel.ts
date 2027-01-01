@@ -3,6 +3,7 @@ import { buildingText } from '../buildingGain';
 import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
 import { missionsLaid, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
+import { accountsEnabled, getAccountSnapshot } from '../platform/accounts';
 import { localGet, localSet } from '../platform/storage';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
@@ -848,7 +849,8 @@ function rememberAdvisor(key: string, enabled: boolean) {
 
 function newGameAdvisor(): boolean {
   // Browser fixtures start games before they know the generated campaign id.
-  return (globalThis as { __legatumAdvisorEnabled?: boolean }).__legatumAdvisorEnabled ?? true;
+  const fixture = (globalThis as { __legatumAdvisorEnabled?: boolean }).__legatumAdvisorEnabled;
+  return fixture ?? (accountsEnabled() ? getAccountSnapshot().advisorEnabled : undefined) ?? true;
 }
 
 interface AdvisorPreferences { seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
