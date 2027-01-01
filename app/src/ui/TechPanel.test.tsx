@@ -15,6 +15,7 @@ let container: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  localStorage.setItem('legatum.tech-tree-details.v2', 'shown');
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   document.body.innerHTML = '';
   container = document.body.appendChild(document.createElement('div'));
@@ -54,8 +55,7 @@ it('a click queues the technology at once, Civ-style, and numbers it', async () 
   expect(node(t).dataset.state).toBe('researching');
   expect(node(t).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('1');
   expect(node(t).querySelector('[role="progressbar"]')).not.toBeNull();
-  // gate-allow: negative assertion proves the separate Queue button is gone.
-  expect(container.querySelector('[data-testid="tree-queue"]')).toBeNull();
+  expect([...container.querySelectorAll<HTMLElement>('[data-testid="tree-queue"] [data-queue-tech]')].map((el) => el.dataset.queueTech)).toEqual([t]);
 });
 it('lists every benefit on the card, with no "+n more" summary', async () => {
   const v = await game(); render(createElement(TechPanel));
@@ -72,9 +72,9 @@ it('keeps an icon on each of the new effects that has no painting', async () => 
     ['Flight', 'Cities see 1 tile farther'],
     ['MassMobilisation', 'Units heal 10 more in your territory'],
   ] as const) {
-    const row = Array.from(node(tech).querySelectorAll('.tn-chip[data-kind="Effect"]'))
+    const row = Array.from(node(tech).querySelectorAll('.tn-benefit[data-kind="Effect"]'))
       .find((entry) => entry.textContent?.includes(copy));
-    expect(row?.querySelector('.tn-chip-icon .icon')).not.toBeNull();
+    expect(row?.querySelector('.tn-glyph')).not.toBeNull();
     expect(row?.querySelector('img')).toBeNull();
   }
   expect(node('Cannonry').textContent).toContain('Ranged land units earn 1 more experience per shot at a unit.');
@@ -99,7 +99,7 @@ it('plain click replaces the research queue; Shift+click and + button append to 
   // Plain click on an already-queued technology selects it without wiping the queue, so it can be moved first or removed.
   select(c); expect(queue()).toEqual([b, a, c]);
   click(button('research-now')); expect(queue()).toEqual([c, b, a]);
-  select(b); click(container.querySelector('[aria-label^="Remove"]')!);
+  click(container.querySelector(`[data-queue-tech="${b}"] + .tree-queue-remove`)!);
   expect(queue()).toEqual([c, a]);
   expect(node(a).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe('2');
 });
@@ -113,7 +113,7 @@ it('a click one era ahead replaces the path with the whole prerequisite chain; r
   expect(queue().at(-1)).toBe(future);
   expect(queue().length).toBeGreaterThan(1);
   for (const [i, t] of queue().entries()) expect(node(t).querySelector('[data-testid="tree-order-badge"]')?.textContent).toBe(String(i + 1));
-  const first = queue()[0]; select(first); click(container.querySelector('[aria-label^="Remove"]')!);
+  const first = queue()[0]; click(container.querySelector(`[data-queue-tech="${first}"] + .tree-queue-remove`)!);
   expect(queue()).not.toContain(future);
 });
 it('a click several eras ahead queues every technology on the way, never refuses', async () => {
@@ -166,8 +166,11 @@ it('hovering a card previews the order a click would give its path, and hovering
   expect(button('tree-status').textContent).toContain('Click to add');
   expect(node(b).querySelector('[data-testid="tree-preview-badge"]')?.textContent).toBe('2');
 });
-it('the side panel can be hidden and shown again', async () => {
+it('the side panel starts hidden under a mouse, and can be shown and hidden again', async () => {
+  localStorage.removeItem('legatum.tech-tree-details.v2');
   await game(); render(createElement(TechPanel));
+  expect(container.querySelector('.tree-inspector')).toBeNull();
+  click(button('tree-details-toggle'));
   expect(container.querySelector('.tree-inspector')).not.toBeNull();
   click(button('tree-details-toggle'));
   expect(container.querySelector('.tree-inspector')).toBeNull();
@@ -294,7 +297,7 @@ it('keeps the finished tree under the Science choice, with nothing left to resea
   expect(container.querySelector('.science-conversion')).not.toBeNull();
   expect(container.querySelectorAll('.tree-node')).toHaveLength(researchCatalog(v.research).length);
   expect(container.querySelector('[data-testid="tree-status"]')!.textContent).toBe('Click a technology to see what it gives.');
-  expect(container.querySelector('.tree-note')!.textContent).not.toMatch(/switch path|queue/);
+  expect(container.querySelector('[data-testid="tree-queue"]')).toBeNull();
   // The details open on a technology at the head of the era the tree opens on, so its name stays in view.
   const opened = container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech;
   expect(v.research.catalog.find((t) => t.tech === opened)!.era).toBe(v.research.era);
@@ -363,13 +366,14 @@ it('someone only watching is told whose research it is, and the page never says 
   const v = await game(); render(createElement(TechPanel));
   const title = () => container.querySelector('h2')!.textContent;
   expect(title()).toBe('Research');
-  expect(container.textContent).toContain('Your era');
+  expect(container.querySelector('.tree-eras .current')!.getAttribute('aria-label')).toMatch(/, your era$/);
   const none = structuredClone(v);
   none.economy.science_per_turn.total = 0;
   act(() => useGame.setState((s) => ({ views: [none], observer: { ...s.observer, active: true, perspective: 'god' } })));
   expect(title()).toBe("India's research");
   expect(container.textContent).toContain('No Science income.');
   // The page's own words; a technology's rule keeps its wording ("in your territory").
+  expect(container.querySelector('.tree-eras .current')!.getAttribute('aria-label')).toMatch(/, current era$/);
   for (const part of ['.modal-head', '.tree-toolbar', '.tree-inspector', '.modal-foot']) expect(container.querySelector(part)!.textContent).not.toMatch(/\byour?\b/i);
   // With every technology known, neither do the choices for half the Science.
   const all = structuredClone(none);

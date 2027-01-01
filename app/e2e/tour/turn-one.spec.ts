@@ -232,10 +232,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await research.locator('.tree-node[data-tech="Writing"]').click();
     await expect(research.locator('.tree-node[data-tech="Writing"]')).toHaveAttribute('data-state', 'researching');
     await expect(research.locator('.tree-node[data-tech="Writing"]').getByTestId('tree-order-badge')).toHaveText('1');
-    await research.locator('.tree-plan summary').click();
-    await expect(research.locator('.tree-plan li')).toContainText(['Writing']);
+    await expect(research.getByTestId('tree-queue').locator('li')).toContainText(['Writing']);
     // The queue head's text and the first slot are whole at both sizes (8.9.4 review B3).
-    const cut = await research.locator('.tree-plan').evaluate((queue) => [...queue.querySelectorAll<HTMLElement>('summary, li:first-child button, li:first-child small')]
+    const cut = await research.getByTestId('tree-queue').evaluate((queue) => [...queue.querySelectorAll<HTMLElement>('li:first-child b, li:first-child small')]
       .filter((e) => getComputedStyle(e).display !== 'none' && e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className}: ${e.textContent}`));
     expect(cut, 'queue head text and slot 1 are not truncated').toEqual([]);
     await shot(page, size, '12-research');

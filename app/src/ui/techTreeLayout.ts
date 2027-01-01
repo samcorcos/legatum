@@ -10,7 +10,7 @@ const PAD = 24;
 export interface TreeMetrics { scale: number; laneStep: number; cardHeight: number; gap: number }
 /** Five lanes fill the tree's visible height. No height known (tests): full size. */
 export function treeMetrics(visibleHeight: number): TreeMetrics {
-  const laneStep = visibleHeight ? Math.max(76, Math.min(146, Math.floor((visibleHeight - TREE_HEAD - 6) / TREE_LANES))) : 132;
+  const laneStep = visibleHeight ? Math.max(75, Math.min(146, Math.floor((visibleHeight - TREE_HEAD - 6) / TREE_LANES))) : 132;
   const scale = laneStep / 132;
   return { scale, laneStep, cardHeight: Math.round(laneStep - 22 * scale), gap: Math.max(52, Math.round(76 * scale)) };
 }
@@ -217,22 +217,24 @@ export function techTreeLayout(catalog: readonly TechOption[], metrics: TreeMetr
 }
 export type TreeLayout = ReturnType<typeof techTreeLayout>;
 
-/** A link's curve: out of the right of one technology, level through the columns it passes, into the left of the next. */
-export function linkPath(layout: TreeLayout, link: PrerequisiteLink, half: (tech: TechId) => number): string {
+/** A link's curve, and the part of it that breaks any line it passes over: out of the right of one technology, level through the columns it passes, into the left of the next. */
+export function linkPath(layout: TreeLayout, link: PrerequisiteLink, half: (tech: TechId) => number): { line: string; gaps: string } {
   const a = layout.positions.get(link.from)!, b = layout.positions.get(link.to)!;
   const stops = [
     { y: a.y, left: 0, right: a.x + half(link.from) },
     ...link.via.map(({ column, lane }) => { const s = layout.slots[column]!; return { y: layout.laneY(lane), left: s.left, right: s.left + s.width }; }),
     { y: b.y, left: b.x - half(link.to), right: 0 },
   ];
-  let d = `M${stops[0]!.right},${a.y}`;
+  let d = `M${stops[0]!.right},${a.y}`, gaps = '';
   for (let i = 1; i < stops.length; i++) {
     const from = stops[i - 1]!, to = stops[i]!, bend = (x: number) => Math.round(x * 10) / 10;
     // The bend stays in the gutter between the two columns, clear of any card beside it.
     const c = i === 1 ? a.column : link.via[i - 2]!.column, s = layout.slots[c]!, next = layout.slots[c + 1]!;
     const x1 = Math.max(from.right, s.left + s.width), x2 = Math.min(to.left, next.left), mid = (x1 + x2) / 2;
     d += from.y === to.y ? ` H${bend(to.left)}` : ` H${bend(x1)} C${bend(mid)},${from.y} ${bend(mid)},${to.y} ${bend(x2)},${to.y} H${bend(to.left)}`;
+    // The middle of the bend: where it crosses other lines, and never where it joins one.
+    if (from.y !== to.y) { const q = (k: number) => bend(from.y + (to.y - from.y) * k), h = (k: number) => bend(x1 + (x2 - x1) * k); gaps += `M${h(.342)},${q(.216)} C${h(.458)},${q(.384)} ${h(.542)},${q(.616)} ${h(.658)},${q(.784)}`; }
     if (i < stops.length - 1) d += ` H${bend(to.right)}`;
   }
-  return d;
+  return { line: d, gaps };
 }

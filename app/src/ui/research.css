@@ -201,10 +201,10 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 
 /* ---------- The tree: what can be researched now is a card with every benefit pictured; what comes later is pictures
    alone; what is known is a small disc. `--k` is the window's scale (techTreeLayout::treeMetrics), so five lanes fill it. ---------- */
-.tree-toolbar { min-height: 40px; }
+.tree-toolbar { display: flex; align-items: center; gap: 14px; flex: none; box-sizing: border-box; min-height: 40px; padding: 4px 16px 4px 24px; background: var(--field); border-bottom: 1px solid var(--rule-2); font: 13px/1.3 var(--sans); }
 [data-testid='tree-status'] { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree-toolbar .tree-details-toggle { flex: none; min-height: 28px; padding: 3px 10px; }
-.tree-toolbar .tree-eras { gap: 4px; }
+.tree-toolbar .tree-eras { display: flex; flex: none; gap: 4px; }
 .tree-eras button { width: 42px; height: 28px; padding: 0; border: 1px solid var(--rule-2); border-radius: 0; background: var(--panel) center / cover; filter: saturate(.75); cursor: pointer; }
 .tree-eras button:hover, .tree-eras button.current { filter: none; }
 .tree-eras button.current { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -312,7 +312,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-queue { display: flex; align-items: center; gap: 12px; flex: none; box-sizing: border-box; height: 56px; padding: 0 24px; border-top: 1px solid var(--rule-2); background: var(--field); }
 .tree-queue p { margin: 0; color: var(--ink-2); font: 12px/1.35 var(--sans); }
 .tree-queue ol { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 0; padding: 0; overflow-x: auto; scrollbar-width: none; list-style: none; }
-.tree-queue li { display: flex; align-items: center; flex: none; }
+.tree-queue li { position: relative; display: flex; align-items: center; flex: none; }
 .tree-queue li + li::before { content: ''; width: 7px; height: 7px; margin-right: 8px; border: solid var(--rule-2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 .tree-queue-item { display: flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 4px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
 .tree-queue-item b { display: block; font: 600 17px/1.05 var(--display); white-space: nowrap; }
@@ -320,6 +320,11 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-queue-item small { color: var(--ink-2); font: 500 11.5px/1.2 var(--sans); white-space: nowrap; }
 .tree-queue-item :is(img, .tn-glyph) { width: 42px; height: 38px; object-fit: contain; }
 .tn-order { width: 22px; height: 22px; font-size: 12px; flex: none; }
+/* A queued technology that can start today: the date gives way to this under the pointer. */
+.tree-queue-now { position: absolute; z-index: 1; right: 30px; bottom: 1px; padding: 0; border: 0; background: var(--field); color: #2b5262; font: 600 11.5px/1.3 var(--sans); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; cursor: pointer; opacity: 0; pointer-events: none; }
+.tree-queue li:is(:hover, :focus-within) .tree-queue-now { opacity: 1; pointer-events: auto; }
+.tree-queue li:is(:hover, :focus-within):has(.tree-queue-now) small { visibility: hidden; }
+.tree-queue-now:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .tree-queue-remove { width: 24px; height: 28px; padding: 0; border: 0; background: none; color: var(--ink-2); font: 500 17px/1 var(--sans); cursor: pointer; }
 .tree-queue-remove:hover { color: var(--accent); }
 .tree-queue :is(.tree-queue-item, .tree-queue-remove):focus-visible { outline: 2px solid var(--ink); outline-offset: -1px; }
@@ -333,7 +338,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-slip p { margin: 0; color: var(--ink-2); }
 .tree-slip ul { display: grid; gap: 6px; margin: 9px 0 0; padding: 9px 0 0; border-top: 1px solid var(--rule); list-style: none; }
 .tree-slip li { display: flex; align-items: center; gap: 10px; }
-.tree-slip li :is(img, .tn-glyph) { flex: none; width: 46px; height: 40px; object-fit: contain; }
+.tree-slip li > :is(img, .tn-glyph) { flex: none; width: 46px; height: 40px; object-fit: contain; }
 .tree-slip li small { display: block; color: var(--ink-2); font-size: 12px; }
 .tree-slip-links { display: flex; gap: 16px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--rule); }
 .tree-slip-links > div { flex: 1; min-width: 0; }

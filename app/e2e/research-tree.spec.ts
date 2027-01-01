@@ -28,7 +28,6 @@ async function load(page: Page, known: TechId[] = KNOWN, industry = false) {
   f.players[0].research = null as never;
   f.players[0].research_queue = [] as never;
   for (const c of f.cities) c.population = 6;
-  // The default view: no remembered choice.
   await openGame(page, coreFixture(f), { turn: 2, waitTurn: false });
   await dismissInterstitials(page);
   await page.locator('.topbar .research-chip').click();
@@ -66,10 +65,12 @@ for (const size of SIZES) {
       .toEqual([...TECHS].sort());
     const node = (id: string) => tree.locator(`.tree-node[data-tech="${id}"]`);
     await expect(node('Irrigation')).toBeInViewport({ ratio: .98 });
-    // Five rows always fit: the tree never scrolls vertically, and every card shows all its benefits.
+    // Five lanes always fit: the tree never scrolls vertically, and every card shows all its benefits.
     const scroller = page.locator('.tree-scroll');
     expect(await scroller.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await expect(node('Writing')).toBeInViewport({ ratio: .98 });
+    // Writing starts a line of its own, and no line comes into it.
+    await expect(tree.locator('[data-link$="-Writing"]')).toHaveCount(0);
     await expect(tree).not.toContainText('more benefit');
     await expect(node('Masonry')).toContainText('Alpine Redoubt'); // Switzerland's Walls
     for (const card of await cards.all()) {
@@ -99,7 +100,6 @@ for (const size of SIZES) {
     await expect(node('Feudalism').getByTestId('tree-order-badge')).toHaveText(String(toFeudalism.length));
     await shot(page, size, '03-far-path-queued');
     // Back to the two-technology queue for the steps below.
-    await node('Feudalism').click();
     await page.getByRole('button', { name: 'Remove Feudalism from the queue' }).click();
     await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); s.editOrders((o) => o.map((x) => x.type === 'SetResearchQueue' ? { ...x, techs: ['Masonry', 'Writing'] } : x)); });
     expect((await plan(page)).queue).toEqual(['Masonry', 'Writing']);
@@ -132,7 +132,6 @@ for (const size of SIZES) {
     await shot(page, size, '04b-details-hidden');
     await page.getByTestId('tree-details-toggle').click();
     await expect(page.locator('.tree-inspector')).toBeVisible();
-    await node('Writing').click();
     await page.getByRole('button', { name: 'Remove Writing from the queue' }).click();
     expect((await plan(page)).queue).not.toContain('Engineering');
     await page.keyboard.press('Escape');
@@ -166,6 +165,50 @@ for (const size of SIZES) {
     }
   });
 }
+
+test.describe('as a new player finds it', () => {
+  test.use({ techPanel: 'default' });
+  for (const size of SIZES) {
+    test(`a click on a far technology moves nothing at ${size.width}x${size.height} (#5283)`, async ({ page }) => {
+      await page.setViewportSize(size);
+      await load(page, [], true);
+      const tree = page.getByTestId('tech-tree');
+      await expect(page.locator('.tree-inspector')).toHaveCount(0);
+      const far = tree.locator('.tree-node[data-tech="Gunpowder"]');
+      await far.hover();
+      const slip = page.getByTestId('tree-slip');
+      await expect(slip).toContainText('Gunpowder');
+      const box = (await slip.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(size.width);
+      expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+      // Where the tree is scrolled to, and the middle of every technology.
+      const places = () => page.evaluate(() => [document.querySelector('.tree-scroll')!.scrollLeft, ...[...document.querySelectorAll<HTMLElement>('.tree-node')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return `${el.dataset.tech} ${Math.round((r.x + r.width / 2) / 2)} ${Math.round((r.y + r.height / 2) / 2)}`;
+      })]);
+      const before = await places();
+      await far.click();
+      await expect(far).toHaveAttribute('data-size', 'full');
+      expect(await places()).toEqual(before);
+      // The whole way there is queued in the row along the bottom, and × takes the last one out again without moving the tree.
+      const strip = page.getByTestId('tree-queue');
+      const queue = (await plan(page)).queue;
+      expect(queue.at(-1)).toBe('Gunpowder');
+      await expect(strip.locator('li')).toHaveCount(queue.length);
+      await shot(page, size, '10-far-click');
+      await strip.getByRole('button', { name: 'Remove Gunpowder from the queue' }).click();
+      await expect(far).toHaveAttribute('data-size', 'later');
+      expect(await places()).toEqual(before);
+      // A queued technology that can start today can go first.
+      const ready = strip.locator('li', { has: page.locator('[data-queue-tech="Writing"]') });
+      await ready.hover();
+      await ready.getByTestId('tree-queue-now').click();
+      expect((await plan(page)).queue[0]).toBe('Writing');
+    });
+  }
+});
 
 for (const size of SIZES) {
   test(`a queued card keeps its name on one line beside its date at ${size.width} (#2133)`, async ({ page }) => {

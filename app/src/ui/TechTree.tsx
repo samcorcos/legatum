@@ -360,8 +360,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
             {eraHead(era, col)}
           </section>)}
           <svg className="tree-links" width={width} height={total} aria-hidden="true">{links.map((k) => ({ ...k, state: linkState(k.from, k.to) })).sort((a, b) => LINK_ORDER.indexOf(a.state) - LINK_ORDER.indexOf(b.state)).map((k) => {
-            const d = linkPath(layout, k, (t) => boxOf(t).width / 2);
-            return <g key={`${k.from}-${k.to}`} data-link={`${k.from}-${k.to}`} className={k.state || undefined}><path className="halo" d={d} /><path d={d} /></g>;
+            const { line, gaps } = linkPath(layout, k, (t) => boxOf(t).width / 2);
+            return <g key={`${k.from}-${k.to}`} data-link={`${k.from}-${k.to}`} className={k.state || undefined}>{gaps && <path className="halo" d={gaps} />}<path d={line} /></g>;
           })}</svg>
           {columns.flat().map(renderCard)}
         </div>
@@ -400,7 +400,9 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
           <button type="button" className="tree-queue-item" data-queue-tech={t} title={`Show ${tName(t)} on the tree`} onClick={() => { select(t); showChoice(t); }}>
             <span className="tn-order">{i + 1}</span>{first && <BenefitArt entry={first} faction={faction} />}
             <span><b>{tName(t)}</b><small>{schedule[i]?.arrivalTurn ? arrivalText(schedule[i]!.arrivalTurn!, lastTurn, { capital: true }) : 'Needs Science'}</small></span>
-          </button>{!locked && remove(t)}
+          </button>
+          {i > 0 && !locked && detailsHidden && r.catalog.find((c) => c.tech === t)?.researchable && <button type="button" className="tree-queue-now" data-testid="tree-queue-now" aria-label={`Research ${tName(t)} now`} onClick={() => onResearchNow(t)}>Research now</button>}
+          {!locked && remove(t)}
         </li>;
       })}</ol>{onClearQueue && queue.length > 1 && <button type="button" className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear</button>}</>
         : <p>{locked ? 'Nothing is queued.' : touch ? 'Tap a technology to queue the way to it. + adds it to the end.' : 'Click a technology to queue the way to it. Shift+click adds it to the end.'}</p>}

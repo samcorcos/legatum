@@ -71,7 +71,7 @@ test('arrows pan and Return selects decisions after mouse clicks, with the turn 
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   // Leave the next research decision pending so Shift+Enter reviews it.
   await page.locator('.topbar .research-chip').click();
-  await page.locator('.tree-action').getByRole('button', { name: /^Remove .* from the queue$/ }).click();
+  await page.getByTestId('tree-queue').getByRole('button', { name: /^Remove .* from the queue$/ }).click();
   await page.getByRole('button', { name: 'Close research', exact: true }).click();
   await page.keyboard.press('Shift+Enter');
   const confirmation = page.getByRole('dialog', { name: 'End turn with decisions pending?' });

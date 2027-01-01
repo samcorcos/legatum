@@ -33,6 +33,11 @@ export const flatMap = () => {
   try { if (localStorage.getItem('legatum.map-view.v1') === null) localStorage.setItem('legatum.map-view.v1', '2d'); } catch { /* storage is blocked */ }
 };
 
+/** The tree opens with its side panel hidden under a mouse. Tests about what the panel says open it; e2e/research-tree.spec.ts covers the default. */
+export const techDetails = () => {
+  try { if (localStorage.getItem('legatum.tech-tree-details.v2') === null) localStorage.setItem('legatum.tech-tree-details.v2', 'shown'); } catch { /* storage is blocked */ }
+};
+
 /**
  * Mid-game fixtures leave other empires unmet, so their first resolved turn meets them and opens the first-contact
  * plate (celebrate/MeetingTakeover.tsx), which waits for Continue. A test about anything else has it closed at once,
@@ -127,6 +132,7 @@ export async function soloContext(browser: Browser, options: BrowserContextOptio
   const context = await browser.newContext(options);
   await context.addInitScript(skipPeopleIntro);
   await context.addInitScript(flatMap);
+  await context.addInitScript(techDetails);
   await context.addInitScript(soloAutosaves);
   await context.addInitScript(closeMeetingPlates);
   await context.addInitScript(closePromotionCards);
@@ -136,6 +142,8 @@ export async function soloContext(browser: Browser, options: BrowserContextOptio
 type Fixtures = {
   meetings: 'close' | 'show';
   promotions: 'close' | 'show';
+  /** The tech tree's side panel: 'shown' for tests about what it says, 'default' as a new player finds it. */
+  techPanel: 'shown' | 'default';
   saves: 'solo' | 'as-written';
   watchErrors: (context: BrowserContext) => void;
   guestPage: Page;
@@ -209,11 +217,12 @@ ${log}`);
 export const test = testWithFailingRequests.extend<Fixtures>({
   meetings: ['close', { option: true }],
   promotions: ['close', { option: true }],
+  techPanel: ['shown', { option: true }],
   saves: ['solo', { option: true }],
 
   // Installed before navigation, including on a second (guest) context. No error
   // allowlist: resource errors, console.error and uncaught exceptions all fail.
-  watchErrors: [async ({ context, meetings, promotions, saves }, use) => {
+  watchErrors: [async ({ context, meetings, promotions, techPanel, saves }, use) => {
     const errors: string[] = [];
     const watch = (ctx: BrowserContext) => {
       ctx.on('console', (message) => {
@@ -239,6 +248,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     }
     await context.addInitScript(skipPeopleIntro);
     await context.addInitScript(flatMap);
+    if (techPanel === 'shown') await context.addInitScript(techDetails);
     if (saves === 'solo') await context.addInitScript(soloAutosaves);
     if (meetings === 'close') await context.addInitScript(closeMeetingPlates);
     if (promotions === 'close') await context.addInitScript(closePromotionCards);
@@ -251,6 +261,7 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     watchErrors(context);
     await context.addInitScript(skipPeopleIntro);
     await context.addInitScript(flatMap);
+    await context.addInitScript(techDetails);
     try {
       await use(await context.newPage());
     } finally {
