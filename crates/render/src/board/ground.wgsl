@@ -931,7 +931,14 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     let n = near(p);
     let hex = max(n.at,vec2(0));
     let here = shore_at(p);
-    let wet = clamp(.7-here.inland/4.2,0.,1.);
+    // A chipped ice shelf changes only the painted waterline, within
+    // the wet margin. The shore read by boats and works stays put.
+    var chip = 0.;
+    if abs(here.inland) < 3. && here.half_width == 0. && wonder_of(n.hex) == 0u {
+        let frost = smoothstep(.45,.9,grounds_at(p,scale).biome.w);
+        chip = frost*(1.-smoothstep(1.5,3.,abs(here.inland)))*(2.4*grain(p,.13,scale)+.6*grain(p,.4,scale));
+    }
+    let wet = clamp(.7-(here.inland+chip)/4.2,0.,1.);
     let wonder = wonder_of(n.hex);
     var lie = lay_at(p,scale);
     // The board counts a natural wonder as bare rock, for the borders (`natural` in land.rs). Where its paint thins out there is
@@ -978,7 +985,27 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     }
     var water = sea;
     // A wonder's own ground is no beach.
-    if sea < 1. { base = beached(base,p,here,(1.-river.wet)*(1.-bare)*(1.-held),scale); }
+    if sea < 1. {
+        // Keep the dry sand short where it would run into fields or a yard.
+        var free = 1.;
+        if here.inland > 3. && here.inland < 15.75 {
+            // Fade toward nearby fields from either side, including at a three-way corner.
+            let row_ = i32(floor(p.y/DOWN));
+            var room = 54.;
+            for (var r = row_; r <= row_+1; r++) {
+                let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
+                for (var c = col; c <= col+1; c++) {
+                    let t = vec2(c,r);
+                    let h = hex_at(t);
+                    if (h.z&12u) != 0u || (h.w>>8u) != 0u || (h.w&TOWN) != 0u {
+                        room = min(room,distance(p,middle(t)));
+                    }
+                }
+            }
+            free -= (1.-smoothstep(38.,46.,room+4.*grain(p,.09,scale)))*smoothstep(3.,4.7,here.inland);
+        }
+        base = beached(base,p,here,(1.-river.wet)*(1.-bare)*(1.-held)*(1.-road.a)*free,scale);
+    }
     if sea > 0. {
         // A river runs on past the shore and spreads out thin.
         let out = max(-here.inland,0.);
@@ -996,15 +1023,20 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         let foam = smoothstep(.015,.05,by)*(1.-smoothstep(.07,.13,by))*smoothstep(-.12,.10,grain(p,.7,scale)+.5*grain(p,1.7,scale));
         base = mix(base*(1.-.5*sea*smoothstep(.05,.16,by)),vec3(.72,.78,.76),.6*foam*sea*(1.-bare));
     }
-    // A rock in the surf is wet and dark at its foot.
-    if bare > 0. && wet > .5 && wonder == 0u { base *= 1.-.5*bare*smoothstep(.5,.7,wet)*(1.-smoothstep(-1.2,.2,height_at(p))); }
+    // Darken the grooves down the face and the wet foot of the cliff.
+    if bare > 0. && here.inland < 8.5 && wonder == 0u {
+        let z = height_at(p);
+        let side = vec2(-lie.y,lie.x)/max(.1,length(lie.xy));
+        let groove = .5*(height_at(p+side*1.6)+height_at(p-side*1.6))-z;
+        let wet_foot = .5*smoothstep(.5,.7,wet)*(1.-smoothstep(-1.2,.2,z));
+        let crack = .38*smoothstep(.25,1.15,groove)*smoothstep(-.8,1.,z)*(1.-smoothstep(5.,8.5,here.inland));
+        base *= 1.-bare*(wet_foot+crack);
+    }
     // The line round each hex: just enough to count hexes by. Plain water shows it more than land does, so it is fainter there.
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     let known = max(base,vec3(.0005));
     let land = remembered(known,p,sight,sea,scale);
-    // The sand the waves reach is marked as barely wet, so that a frame knows to look for them there. None reach a wonder's
-    // own ground.
-    let paint = vec4(sqrt(land),max(max(water,river.wet),.02*step(here.inland,3.6)*step(held,.5)));
+    let paint = vec4(sqrt(land),max(water,river.wet));
     return Painted(paint,dry.a*clear_of(p,n,trodden.a,here,scale));
 }
 
@@ -1176,7 +1208,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let ease = eased(slope_,lie.w*(1.-ledges));
     var n = normalize(ease.xyz*vec3(vec2(1.-.8*board.empire.x),1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = paint+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(paint,vec3(.3,.6,.1));
-    var gloss = c.a;
+    let gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.
         let seen = f32((own.hex.x&3u) == 2u);
@@ -1203,18 +1235,9 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
             base *= 1.+mix(.45,.9,turn)*flow;
             base = mix(base,vec3(.80,.88,.86),mix(.04,.32,turn)*smoothstep(.08,.24,flow));
         }
-        // No surf where a river runs out.
-        let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
-        if here.inland < 3.6 && here.inland > -15.9 && open > 0. {
-            var surf = surf_at(p,here,live,zoom);
-            // It goes round a wonder's isles.
-            if wonder_of(own.hex) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
-            let film = surf.y*(1.-c.a)*open;
-            base = mix(base,base*.8+vec3(.10,.16,.15),.6*film);
-            base *= 1.+.045*surf.z*open;
-            let foam = mix(vec3(.80,.79,.74),vec3(.93,.96,.94),seen);
-            base = mix(base,foam,surf.x*open*mix(.4,.88,seen));
-            gloss = max(c.a,.8*film)*(1.-.7*surf.x);
+        if here.inland < -1. && here.inland > -15.9 {
+            let wave = sin(6.2831853*(here.inland/WAVES-live*OFTEN+.7*large));
+            base *= 1.+.035*wave*smoothstep(-15.9,-8.,here.inland)*(1.-smoothstep(-4.,-1.,here.inland));
         }
     }
     // The sunny side of a sand hill is painted pale, for warm light. Where the view puts it in the shade it takes on the brown of

@@ -49,20 +49,6 @@ struct Shores {
     texels: Vec<[u8; 4]>,
 }
 
-/// `grain` in ground_shared.wgsl, from close by.
-fn grain(x: f32, y: f32, frequency: f32) -> f32 {
-    let (u, v) = (x * frequency, y * frequency);
-    let seed = |a: i32, b: i32| {
-        let (i, j) = ((u.floor() as i32 + a) as u32, (v.floor() as i32 + b) as u32);
-        let h = (i.wrapping_mul(374_761_393)).wrapping_add(j.wrapping_mul(668_265_263));
-        let h = (h ^ (h >> 13)).wrapping_mul(1_274_126_177);
-        (h ^ (h >> 16)) as f32 / 4_294_967_296. - 0.5
-    };
-    let (s, t) = (smooth(0., 1., u - u.floor()), smooth(0., 1., v - v.floor()));
-    let row = |b| seed(0, b) + (seed(1, b) - seed(0, b)) * s;
-    row(0) + (row(1) - row(0)) * t
-}
-
 impl Shores {
     /// How far inland a place lies, how far from the water of a river, less than 0 in it, and how near its source, where
     /// it is thin, from 0 to 1.
@@ -948,16 +934,9 @@ impl Land {
                 let eased = 8. * (1. - smooth(-0.4, 7.2, river));
                 z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag + eased, inland);
                 if crag > 0. {
-                    // Boulders along the waterline.
-                    // As wide as the land's mesh can round off, and turned from its rows: narrower ones are square posts.
-                    let (u, v) = (0.83 * x + 0.56 * y, 0.83 * y - 0.56 * x);
-                    let lump = swell(u / 6.4, v / 6.4, 91) + 0.25 * swell(x / 3.6, y / 3.6, 92);
-                    let line = smooth(-2.5, 0.5, inland) * (1. - smooth(2., 5.5, inland));
-                    let up = crag * line * smooth(0.02, 0.44, lump);
-                    // Their outer ends lie low and awash.
-                    z += (1.3 + 1.7 * smooth(-3.5, 0.5, inland)) * up;
-                    // Stone from its very foot: water painted up its sides would leave it hanging in the air.
-                    rock = rock.max(STONE * smooth(0.02, 0.12, up));
+                    let cliff = super::cliff::shore(x, y, inland) * crag * smooth(3., 8., river);
+                    z = z.max(SEA + cliff);
+                    rock = rock.max(STONE * smooth(0.06, 0.6, cliff));
                 }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;
@@ -1125,28 +1104,6 @@ impl Land {
     /// How far inland a place lies, less than 0 in the sea.
     pub fn inland(&self, x: f32, y: f32) -> f32 {
         self.shores.at(x, y)[0]
-    }
-
-    /// How far a place lies from the sand of a beach, less than 0 on it: the line that `beached` in water.wgsl paints, as it is close
-    /// by. Its rocky stretches, where sand is narrow, are told apart only where no desert is near (`desert`).
-    pub fn off_sand(&self, x: f32, y: f32, desert: bool) -> f32 {
-        let inland = self.inland(x, y);
-        if inland > 13. {
-            return inland;
-        }
-        let rocky = match desert {
-            true => 0.,
-            false => smooth(
-                0.08,
-                0.34,
-                grain(y + 3., x + 151., 0.011) + 0.08 * grain(x, y, 0.06),
-            ),
-        };
-        let wide = (5.6 + 19. * grain(x + 40., y + 9., 0.013)).max(1.5);
-        let wide = wide + (1.6 - wide) * rocky;
-        let ragged = 2.2 * grain(x, y, 0.21) + 1.1 * grain(x, y, 0.8);
-        // The wash runs up over low land wherever it is.
-        (inland + ragged - wide).min(inland - 4.7)
     }
 
     /// Whether grass grows here: dry land, clear of the water, and no bare rock.

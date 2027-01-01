@@ -51,6 +51,27 @@ pub fn out([x, y]: [f32; 2], high: f32, slope: [f32; 2]) -> f32 {
         / (a + b).max(1e-4)
 }
 
+/// Break the crest at joints in the same scan that shapes the ranges. The
+/// seaward slope spans several mesh samples. A high step in one interval
+/// makes alternate triangles stick out of the water when seen from the side.
+pub fn shore(x: f32, y: f32, inland: f32) -> f32 {
+    use super::relief::{smooth, swell};
+    let (u, v) = (0.83 * x + 0.56 * y, 0.83 * y - 0.56 * x);
+    let fold = swell(u / 16., v / 13., 91);
+    let seam = swell(x / 5.5, y / 6.5, 92);
+    let stone = at(1.2 * u, 1.2 * v);
+    let cut = at(-1.83 * v + 29., 1.83 * u);
+    let ledge = inland + 3.8 * fold + 1.6 * seam + 2. * (stone - 0.5);
+    let broken = smooth(-0.33, -0.05, fold + 0.32 * seam);
+    let joint = smooth(0.23, 0.48, cut);
+    let wall = smooth(0.2, 2.4, ledge) * (3.4 + 3.3 * stone + 1.2 * seam) * (0.42 + 0.58 * joint);
+    let step = smooth(-2.4, -0.55, ledge) * (1.2 + 1.9 * cut);
+    let stack = smooth(0.12, 0.36, seam + 0.55 * fold) * (2.5 + 2.2 * cut);
+    let foot = (inland + 2.5).max(0.);
+    let apron = smooth(-2.5, 1.5, inland) * (1. - smooth(4., 8.5, inland));
+    (apron * broken * wall.max(step).max(stack)).min(foot * 0.55 + 0.22 * foot * foot)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
