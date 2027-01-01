@@ -3183,10 +3183,7 @@ fn raze_forecast_internal(
             .map(|iv| industry::transfers_from_corridors(&iv.active_corridors))
             .unwrap_or_default()
     } else {
-        let max_donors = (stock.free(industry::SupplyKind::Steel, None)
-            / industry::STEEL_PER_CORRIDOR)
-            .max(0) as usize;
-        let has_roads = max_donors > 0 && view.tiles.iter().any(|t| t.road != 0);
+        let has_roads = view.tiles.iter().any(|t| t.road != 0);
         if !has_roads {
             (BTreeMap::new(), BTreeMap::new())
         } else {
@@ -3334,18 +3331,17 @@ fn raze_forecast_internal(
                         },
                     )
                 };
-                let corridors =
-                    industry::match_corridors(max_donors, donors, recipients, |from, to| {
-                        roads::connected_unblocked_from(
-                            view.width,
-                            view.height,
-                            from,
-                            to,
-                            |i| view.tiles[i].road,
-                            tile_allowed,
-                            |i| interdicted[i],
-                        )
-                    });
+                let corridors = industry::match_corridors(donors, recipients, |from, to| {
+                    roads::connected_unblocked_from(
+                        view.width,
+                        view.height,
+                        from,
+                        to,
+                        |i| view.tiles[i].road,
+                        tile_allowed,
+                        |i| interdicted[i],
+                    )
+                });
                 industry::transfers_from_corridors(&corridors)
             }
         }

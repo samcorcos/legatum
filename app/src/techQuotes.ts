@@ -12,6 +12,7 @@ export const TECH_QUOTE: Record<TechId, string> = {
   Writing: 'What is written down outlives the one who wrote it.',
   Mathematics: 'Measure the wall once, and the wall will fall.',
   Engineering: 'The road is the first machine every empire builds.',
+  Mining: 'Follow the seam down, and carry the hill up in baskets.',
   IronWorking: 'The forge has found a metal that holds its edge.',
   Horsemanship: 'Horse and rider learn to move as one.',
   CodeOfLaws: 'Where the law is written, a border needs fewer guards.',

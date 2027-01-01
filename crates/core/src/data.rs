@@ -1182,7 +1182,7 @@ pub fn tech_card_effect_list(
         Electricity => &[("+1 Science per University family", CityScience)],
         Currency | Writing | Industrialization | Electronics => &[],
         // Industry only (`industry_card_effects`).
-        PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors => &[],
+        Mining | PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors => &[],
     }
 }
 
@@ -1344,7 +1344,7 @@ pub fn production_items() -> impl Iterator<Item = ProductionItem> {
 }
 
 /// Rule-aware immediate effects this faction can use, including Industry (Beta) changes
-/// (`SteamPower` on improved Iron deposits, `FusionPower` dropping the obsolete Coal/Oil waiver,
+/// (`SteamPower` and `Electricity` on improved deposits, `FusionPower` dropping the obsolete Coal/Oil waiver,
 /// and `StealthTechnology` retaining the jets’ supply requirements).
 pub fn tech_card_effects_in(
     rules: crate::experiments::RuleExperiments,
@@ -1361,9 +1361,16 @@ pub fn tech_card_effects_in(
     match tech {
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
-                "Each improved Iron deposit gives 2 more Iron a turn"
+                "Iron and Coal Mines give 2 more a turn"
             } else {
-                "Each improved Iron deposit gives 1 more Iron a turn"
+                "Iron and Coal Mines give 1 more a turn"
+            });
+        }
+        TechId::Electricity => {
+            effects.push(if faction == Faction::Germany {
+                "Every Mine and Oil Well on a deposit gives 2 more a turn"
+            } else {
+                "Every Mine and Oil Well on a deposit gives 1 more a turn"
             });
         }
         TechId::FusionPower => {

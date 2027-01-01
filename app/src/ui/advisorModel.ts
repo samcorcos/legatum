@@ -1,6 +1,6 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
 import { buildingText } from '../buildingGain';
-import { isIndustryMode, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS } from '../industry';
+import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
@@ -218,11 +218,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // strictly for the strategic Steel/Machines industrial chain.
       if (faction === 'Egypt' && view.rule_experiments?.industry) {
         if (item.building === 'Workshop') return `Workshop adds no Production for Egypt, but unlocks Forge and Factory in ${city.name} for Steel and Machines.`;
-        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but makes 1 Steel a turn in ${city.name}.`;
+        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but turns ${recipeUses('Steel')} into ${recipeMakes('Steel')} each turn in ${city.name}.`;
         if (item.building === 'Factory') return `Factory adds no Production for Egypt, but makes Machines for armour and aircraft.`;
       }
-      if (item.building === 'ChipFab') return `It makes ${MICROCHIPS_PER_FAB} Microchips every turn and uses nothing up.`;
-      if (item.building === 'MunitionsWorks') return `It makes ${MUNITIONS_PER_WORKS} Munitions every turn and uses nothing up.`;
+      if (item.building === 'ChipFab') return `Each turn it turns ${recipeUses('Microchips')} into ${recipeMakes('Microchips')}.`;
+      if (item.building === 'MunitionsWorks') return `Each turn it turns ${recipeUses('Munitions')} into ${recipeMakes('Munitions')}.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
       const text = buildingText(item.building, faction, here, { corrupt: !!city.detail?.corruption });

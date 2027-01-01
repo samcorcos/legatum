@@ -62,26 +62,28 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, 'e19-no-unrevealed-chip');
   });
 
-  test('Iron Working reveals Iron; Copper is bonus; Silicon names the Quartz Mine', async ({ page }) => {
+  test('Mining reveals Iron; Copper is bonus; Silicon names the Quartz Mine', async ({ page }) => {
     const s = improvementCity({ techs: [] });
+    Object.assign(s.setup, { industry: true, rule_experiments: { industry: true } });
+    s.players[0].techs = ['BronzeWorking'];
     const iron = ring(s.cities[0].pos, 3)[2];
     const copper = ring(s.cities[0].pos, 2)[1];
     await loadFixture(page, coreFixture(s), 12);
     await page.evaluate((h) => { const st = (window as unknown as GameWindow).legatum.getState(); st.set({ techOpen: false }); st.select(null); st.jumpTo(h); }, iron);
     await expect(page.locator('.supply-iron')).toHaveCount(0);
-    await shot(page, size, 'e20-before-iron-working');
+    await shot(page, size, 'e20-before-mining');
 
-    s.players[0].techs.push('IronWorking');
+    s.players[0].techs.push('Mining');
     await loadFixture(page, coreFixture(s), 12);
     await page.evaluate((h) => { const st = (window as unknown as GameWindow).legatum.getState(); st.set({ techOpen: false }); st.select(null); st.jumpTo(h); }, iron);
     await expect(page.locator('.supply-iron')).toBeVisible();
     const at = await hexPoint(page, iron);
     await page.mouse.move(at.x, at.y);
     await expect(page.locator('.tilecard')).toContainText('Iron');
-    await shot(page, size, 'e21-iron-working-reveal');
+    await shot(page, size, 'e21-mining-reveal');
 
     const events: Event[] = [
-      { type: 'TechResearched', player: 0, tech: 'IronWorking' },
+      { type: 'TechResearched', player: 0, tech: 'Mining' },
       { type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: s.cities[0].id, sources: 1, supply: 2 },
     ];
     await stageHallReport(page, events);
@@ -106,7 +108,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
 
     const silicon = ring(s.cities[0].pos, 2)[3];
     put(s, silicon, 'Hills', 'Silicon');
-    s.players[0].techs.push('AutonomousSystems');
+    s.players[0].techs.push('Semiconductors', 'AutonomousSystems');
     await loadFixture(page, coreFixture(s), 12);
     await page.evaluate((h) => { const st = (window as unknown as GameWindow).legatum.getState(); st.set({ techOpen: false }); st.select(null); st.jumpTo(h); }, silicon);
     const si = await hexPoint(page, silicon);

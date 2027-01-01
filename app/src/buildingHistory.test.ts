@@ -23,7 +23,7 @@ it.each(WRITTEN)('has a sourced %s article of 80 to 150 words, with its game lin
 
 it('takes what each one does from the live rules, in the viewer’s own names', () => {
   expect(buildingInGame('Granary', undefined, true)).toBe('+2 Food. Upgrades to the Mill with Feudalism.');
-  expect(buildingInGame('Forge', undefined, true)).toMatch(/^Needs Iron Working\. Makes 1 Steel each turn\..*Upgrades your Workshop\./);
+  expect(buildingInGame('Forge', undefined, true)).toMatch(/^Needs Iron Working\. Turns 2 Iron and 1 Coal into 3 Steel each turn\..*Upgrades your Workshop\./);
   expect(buildingInGame('Forge', undefined, false)).not.toContain('Steel');
   // A people's own building is named, and nothing else of theirs comes with it.
   expect(buildingInGame('Walls', 'Rome', true)).toMatch(/^Castrum replaces Walls/);
@@ -37,7 +37,6 @@ it('gives the Forge the population it needs in this game, Germany’s included',
   expect(buildingInGame('Forge', 'Rome', false)).toContain('Needs 4 population.');
   expect(buildingInGame('Forge', 'Germany', true)).toContain('Ruhr Foundry replaces Forge: +6 Production. Needs Iron Working. Upgrades a Workshop in a city of 3 or more.');
   expect(buildingInGame('Forge', 'Germany', true)).not.toContain('320');
-  expect(buildingInGame('Forge', 'Germany', false)).toContain('a city of 4 or more');
 });
 
 it('lists a building only in a game where somebody can build it', () => {

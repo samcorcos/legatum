@@ -194,7 +194,7 @@ fn each_tree_leaves_out_exactly_the_techs_that_help_no_one_there() {
             .collect::<Vec<_>>()
     };
     assert_eq!(count(standard), [6, 6, 6, 5, 6, 6, 6, 5, 5]);
-    assert_eq!(count(industry), [6, 6, 6, 6, 6, 7, 6, 5, 5]);
+    assert_eq!(count(industry), [7, 6, 6, 6, 6, 7, 6, 5, 5]);
 }
 
 #[test]
@@ -252,14 +252,14 @@ fn industry_never_unlocks_a_unit_with_its_own_material() {
             let (makers, raws) = supply_chain(supply);
             for r in raws {
                 assert_ne!(
-                    crate::resources::revealed_by(rules, *r),
+                    crate::resources::revealed_by(rules, r),
                     Some(tech),
                     "{unit:?} shares {tech:?} with {r:?}"
                 );
             }
             for b in makers {
                 assert_ne!(
-                    data::building_requires(rules, *b),
+                    data::building_requires(rules, b),
                     Some(tech),
                     "{unit:?} shares {tech:?} with {b:?}"
                 );
@@ -268,35 +268,21 @@ fn industry_never_unlocks_a_unit_with_its_own_material() {
     }
 }
 
-/// The buildings that make an Industry (Beta) supply and the raw resources behind it.
-fn supply_chain(
-    supply: crate::industry::SupplyKind,
-) -> (&'static [BuildingKind], &'static [Resource]) {
-    use crate::industry::SupplyKind;
-    match supply {
-        SupplyKind::Iron => (&[], &[Resource::Iron]),
-        SupplyKind::Niter => (&[], &[Resource::Niter]),
-        SupplyKind::Coal => (&[], &[Resource::Coal]),
-        SupplyKind::Oil => (&[], &[Resource::Oil]),
-        SupplyKind::Silicon => (&[], &[Resource::Silicon]),
-        SupplyKind::Steel => (&[BuildingKind::Forge], &[Resource::Iron]),
-        SupplyKind::Munitions => (
-            &[BuildingKind::MunitionsWorks],
-            &[Resource::Niter, Resource::Coal],
-        ),
-        SupplyKind::Machines => (
-            &[BuildingKind::Forge, BuildingKind::Factory],
-            &[Resource::Iron, Resource::Oil],
-        ),
-        SupplyKind::Microchips => (
-            &[
-                BuildingKind::Forge,
-                BuildingKind::Factory,
-                BuildingKind::ChipFab,
-            ],
-            &[Resource::Iron, Resource::Oil, Resource::Silicon],
-        ),
+/// The buildings that make an Industry (Beta) supply and the raw resources behind it, by the recipes.
+fn supply_chain(supply: crate::industry::SupplyKind) -> (Vec<BuildingKind>, Vec<Resource>) {
+    if let Some(raw) = supply.as_resource() {
+        return (Vec::new(), vec![raw]);
     }
+    let mut chain = (
+        vec![crate::stockpile::works_that_make(supply)],
+        Vec::<Resource>::new(),
+    );
+    for cost in crate::industry::recipe(supply).uses {
+        let (makers, raws) = supply_chain(cost.kind);
+        chain.0.extend(makers);
+        chain.1.extend(raws);
+    }
+    chain
 }
 
 // ---------- the current era ----------
@@ -2218,7 +2204,7 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
         needed.insert(tech);
 
         let (converters, raws) = supply_chain(supply);
-        for &b in converters {
+        for b in converters {
             if let Some(b_tech) = data::building_requires(rules, b)
                 && !needed.contains(&b_tech)
             {
@@ -2227,7 +2213,7 @@ fn industry_unlocks_require_converter_and_raw_reveal_techs() {
                 ));
             }
         }
-        for &r in raws {
+        for r in raws {
             if let Some(rev) = crate::resources::revealed_by(rules, r)
                 && !needed.contains(&rev)
             {
@@ -2309,19 +2295,24 @@ fn industry_land_unit_gaps_when_one_resource_is_missing() {
                     .map(|&(e, _)| e)
                     .max()
                     .unwrap();
-                match (faction, era, missing) {
+                let expected = match (faction, era, missing) {
+                    // Every works needs Iron, or a good made from it, so Classical units are the last
+                    // without it.
+                    (_, 3.., Resource::Iron) => 2,
                     // The Aztecs have no mounted alternative to gunpowder.
-                    (Faction::Aztecs, 3 | 4, Resource::Niter | Resource::Coal) => {
-                        assert_eq!(newest, 2)
-                    }
-                    // Machines and Microchips both need Iron and Oil. World War
-                    // Infantry and Artillery can still use Munitions.
-                    (_, 7 | 8, Resource::Iron | Resource::Oil) => assert_eq!(newest, 6),
-                    _ => assert!(
-                        newest >= era.min(7),
-                        "{faction:?} era {era} without {missing:?} falls back to {newest}"
-                    ),
-                }
+                    (Faction::Aztecs, 3 | 4, Resource::Niter) => 2,
+                    // Machines need Coal. World War Infantry and Artillery can still use Munitions.
+                    (_, 7 | 8, Resource::Coal) => 6,
+                    _ => era.min(7),
+                };
+                assert!(
+                    if expected < era.min(7) {
+                        newest == expected
+                    } else {
+                        newest >= expected
+                    },
+                    "{faction:?} era {era} without {missing:?} falls back to {newest}"
+                );
             }
         }
     }

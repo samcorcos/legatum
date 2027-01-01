@@ -699,6 +699,14 @@ describe('event formatting', () => {
     expect(formatEvent(clash, { ...view, team: [0, 3] }).text).toContain(', from 1 tile W:');
   });
 
+  it('keeps a clash between two units of one name short', () => {
+    const clash = { ...battle, attacker_owner: 0, attacker_at: { q: 2, r: 1 }, meeting: true, defender_hp_after: 45,
+      defender: { kind: 'Unit', unit: 9, owner: 3, unit_kind: 'MainBattleTank' } } as const;
+    const { text } = formatEvent(clash, { ...ctx, unitKind: () => 'MainBattleTank', empireOf: () => 'Athens', place: () => '1 tile E of Sounion' });
+    expect(text).toContain(': theirs −55 health, yours −12 health (');
+    expect(copyIssuesIn(text)).toEqual([]);
+  });
+
   it('marks ranged and meeting engagements', () => {
     const r = formatEvent({ ...battle, ranged: true, defender_hp_after: 40 }, ctx);
     expect(r.text).toContain('bombarded');

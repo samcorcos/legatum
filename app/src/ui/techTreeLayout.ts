@@ -21,7 +21,7 @@ export function treeMetrics(visibleHeight: number): TreeMetrics {
 // Presentation order only, for both trees: each game reads the row without the technologies its tree leaves out.
 // Requirements come exclusively from the core catalog.
 const ROWS: TechId[][] = [
-  ['Irrigation', 'Masonry', 'BronzeWorking', 'Currency', 'Writing', 'Sailing'],
+  ['Irrigation', 'Masonry', 'BronzeWorking', 'Mining', 'Currency', 'Writing', 'Sailing'],
   ['Mathematics', 'IronWorking', 'Horsemanship', 'CodeOfLaws', 'Philosophy', 'Engineering'],
   ['Feudalism', 'Machinery', 'Chivalry', 'CropRotation', 'Education', 'Guilds'],
   ['Gunpowder', 'PikeAndShot', 'MilitaryEngineering', 'Metallurgy', 'Banking', 'PrintingPress', 'ScientificMethod'],

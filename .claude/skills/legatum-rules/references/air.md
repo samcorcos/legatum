@@ -41,7 +41,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Mill (Russia Zemstvo: +4 Food, +1 Production) | 200 | +3 Food | Feudalism |
 | University | 240 | +4 Science | Education |
 | Upgrade Walls (`UpgradeWalls`, repeatable; rules 58, stacks since rules 108) | 80 × (k + 3) for upgrade k (0-indexed): 240, 320, 400, 480, 560 (`data::upgrade_walls_cost`) | +10% of the era-scaled Walls bar per stack, up to +50% (`data::MAX_WALL_UPGRADES` 5); repairs a damaged bar; no era cap; Gold-buyable, not while under attack | Walls (no technology of its own) |
-| Forge (Germany Ruhr Foundry: +6 Production) | 320 | +3 Production; costs 50 Iron | Iron Working |
+| Forge (Germany Ruhr Foundry: +6 Production) | 320, or 180 with Industry (`industry::INDUSTRY_FORGE_COST`) | +3 Production; costs 40 Iron and 20 Coal | Iron Working |
 | Air Defence (`AirDefence`) | 320 (`data::AIR_DEFENCE_COST`) | No yield; intercepts one air strike per turn on its city's tile before any Fighter (Stealth Bombers pass it); no materials | Guided Missiles |
 | Stock Exchange (`StockExchange`) | 360 | +6 Gold (the Gold line's third tier, after Market and Bank); population 8 | Electricity |
 | Research Lab (`ResearchLab`) | 360 | +6 Science; population 8 | Electronics |
