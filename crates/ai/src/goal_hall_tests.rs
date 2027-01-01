@@ -542,7 +542,8 @@ fn two_station_sites() -> (PlayerView, CityId, ProductionItem, ProductionItem) {
     let site = planner(&v).hall_site().unwrap().id;
     let begun = hall_item(&v, site);
     let city = v.cities.iter_mut().find(|c| c.id == site).unwrap();
-    let tile = city.pos.neighbors()[3];
+    // Two tiles east: of two equal offers, ordinary spending takes the later tile.
+    let tile = Hex::new(city.pos.q + 2, city.pos.r);
     let options = &mut city.detail.as_mut().unwrap().options;
     let i = options.iter().position(|o| o.item == begun).unwrap();
     let mut option = options[i].clone();

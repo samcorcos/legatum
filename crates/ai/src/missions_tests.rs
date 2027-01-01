@@ -1022,7 +1022,7 @@ fn a_nearly_done_wonder_gives_way_only_to_its_own_better_tile() {
     detail.producing = Some(Item::Building {
         building: B::University,
     });
-    assert_eq!(moves_build(&orders(&v)), None);
+    assert_eq!(build(&v), None);
 }
 
 #[test]
