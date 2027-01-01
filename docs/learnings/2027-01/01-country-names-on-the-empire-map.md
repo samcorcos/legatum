@@ -22,4 +22,5 @@ without crossing one of them.
 
 Work out how much of a name lies on its own land in the same way: cut each hex along the sides of each line's box and add up the areas.
 Counting points along the name passed one with 47% of its letters on its own land as more than half, and counted the empty space beside
-the shorter of two lines. Done without making a list for each cut, the exact sum takes no longer than the points did.
+the shorter of two lines. Done without making a list for each cut, the exact sum added at most about 6 ms
+to a plan in paired measurements.
