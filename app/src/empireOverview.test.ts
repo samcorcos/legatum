@@ -79,11 +79,12 @@ it('says what each shortage is for, the worst first', () => {
   expect(shortFor(view, orders, errors, 'Iron')).toEqual([]);
 });
 
-it('counts what an accepted Peace brings: all of it at once, or its first turn', () => {
+it('counts what an accepted Peace brings or takes: all of it at once, or its first turn', () => {
   const view = game(), stock = { ...view, stockpiles: [iron()] } as PlayerView, accept = { type: 'RespondToProposal', proposal: 7, accept: true } as Order;
   const offered = (concession: object): PlayerView => ({ ...stock, diplomacy: { ...stock.diplomacy, proposals: [{ id: 7, kind: 'Peace', from: 1, to: stock.team, proposer: 1, respond_by: 99, settlement: { cities: [], claims: [], concession } }] } } as unknown as PlayerView);
   const base = materialRow(stock, [], [], 'Iron'), due = { resource: { resource: 'Iron', amount: 6 } };
   for (const at_once of [true, false]) expect(materialRow(offered({ ...due, payer: 1, recipient: stock.me, at_once }), [accept], [], 'Iron')).toMatchObject({ trades: base.trades + 6, next: base.next + 6 });
+  for (const at_once of [true, false]) expect(materialRow(offered({ ...due, payer: stock.me, recipient: 1, at_once }), [accept], [], 'Iron'), `you pay, at once: ${at_once}`).toMatchObject({ trades: base.trades - 6, next: base.next - 6 });
   // Not before it is accepted, not for another empire, and not for another material.
   expect(materialRow(offered({ ...due, payer: 1, recipient: stock.me, at_once: true }), [], [], 'Iron')).toEqual(base);
   expect(materialRow(offered({ ...due, payer: 1, recipient: 2, at_once: true }), [accept], [], 'Iron')).toEqual(base);

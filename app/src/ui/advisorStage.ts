@@ -10,7 +10,7 @@ interface Screen {
   width: number; height: number;
   /** This Turn, the desktop frame's turn block, or the two map buttons beside the Empire view's panel: he stands on its top edge. */
   dock: DOMRect;
-  /** Top of the desktop frame's console, else the window's foot. */
+  /** Top of the desktop frame's console, or of the two map buttons on the close map, else the window's foot. */
   foot: number;
   /** Panels that may stand above the dock. */
   above: DOMRect[];
@@ -36,7 +36,8 @@ export function readScreen(): Screen | null {
   const left = Math.min(...parts.map((r) => r.left)), top = Math.min(...parts.map((r) => r.top)), right = Math.min(width - MARGIN, Math.max(...parts.map((r) => r.right)));
   // The small map is hidden there, and keeps its box.
   return { width, height: innerHeight, dock: new DOMRect(left, top, right - left, innerHeight - top),
-    foot: boxes('.game .d-console')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: panel ? 0 : Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
+    // Over the close map his words stay above the two map buttons.
+    foot: boxes(panel ? '.game .d-console' : '.game .d-console, .game .empire-switch')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: panel ? 0 : Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
 }
 
 export function stageLayout(stage: Stage, s: Screen): StageLayout {
