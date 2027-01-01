@@ -469,20 +469,6 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     agree(core, [{ type: 'DisbandUnit', unit: ids.at(-1)! }, ...orders], pikeman, 'Iron', 10, null);
   });
 
-  it('turning off a city’s automation drops the build it queued, and only that one', () => {
-    const save = coreFixture(world({ Iron: 10 }, { producing: [building('Granary'), null], queues: [[pikeman], []] }).s).replace(
-      '"production_queue":[{"kind":"Unit","unit":"Pikeman"}]',
-      '"build_automation":"Economy","auto_queued":{"kind":"Unit","unit":"Pikeman"},"production_queue":[{"kind":"Unit","unit":"Pikeman"}]',
-    );
-    const core = makeCore();
-    core.load(save);
-    const buy: Order = { type: 'BuyItem', city: 1, item: building('Granary') }, off: Order = { type: 'SetCityAutomation', city: 1, focus: null };
-    agree(core, [off, buy], pikeman, 'Iron', 10, null);
-    agree(core, [buy], pikeman, 'Iron', 0, pikeman);
-    agree(core, [{ type: 'SetCityAutomation', city: 1, focus: 'Economy' }, buy], pikeman, 'Iron', 0, pikeman);
-    agree(core, [{ type: 'SetProductionQueue', city: 1, queue: [building('Granary'), pikeman] }, off, buy], pikeman, 'Iron', 0, pikeman);
-  });
-
   it('a Factory bought this turn lets the Tank queued behind it start', () => {
     const core = makeCore();
     core.load(coreFixture(world({ Machines: 30, Oil: 10, Steel: 50, Coal: 50 }, { industry: true, buildings: [['Workshop', 'Forge'], ['Workshop', 'Forge', 'Factory']] }).s));

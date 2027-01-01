@@ -12,7 +12,7 @@ use legatum_core::{
     state::Map,
 };
 use legatum_wasm::{
-    Game, advisor_orders, city_automation_orders, explore_step,
+    Game, advisor_orders, explore_step,
     history::{Recording, StandInTurn, TurnFrameTime, TurnPlayTime, snapshot},
     host::net::{MAX_GUEST_MESSAGE, NetHost, PRE_JOIN_TIMEOUT_MS, SILENCE_TIMEOUT_MS},
     json as game_json, replay_tape_json, rusher,
@@ -462,11 +462,6 @@ fn hostile_player_view_json_rejected_cleanly_by_all_stateless_entrypoints() {
                 visible_events_json("[]", &valid_view_str, &view_json),
                 label,
                 "visible_events_json(after)",
-            );
-            assert_clean_err(
-                city_automation_orders(&view_json, "[]"),
-                label,
-                "city_automation_orders",
             );
         }));
         assert!(res.is_ok(), "stateless view entrypoint panicked on {label}");

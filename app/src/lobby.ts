@@ -43,15 +43,11 @@ export interface Lobby {
   liveFeedback?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
-  /** Provinces (Beta) opt-in rule experiment (#4107). */
-  provinces?: boolean;
   campaigns?: boolean;
   colonies?: boolean;
 }
 
 export const MIN_SEATS = 2;
-/** Plain-language summary of Provinces (Beta). */
-export const PROVINCES_DESCRIPTION = 'You run your first five cities. Governors develop the rest.';
 /**
  * A level a seat can be recorded with, under its stored name (see `AiDifficulty`). Players are offered three,
  * named by `LEVEL_LABEL`.
@@ -253,15 +249,6 @@ export function setColonies(l: Lobby, on: boolean): Lobby {
   if (on === !!l.colonies) return l;
   const next = applyLobbyChange(l, { m: 'set_colonies', on });
   return on ? next : { ...next, colonies: false };
-}
-
-/**
- * Toggle Provinces (Beta) (`crates/client/src/lobby.rs::set_provinces`).
- */
-export function setProvinces(l: Lobby, on: boolean): Lobby {
-  if (on === !!l.provinces) return l;
-  const next = applyLobbyChange(l, { m: 'set_provinces', on });
-  return on ? next : { ...next, provinces: false };
 }
 
 function sizeFits(size: MapSizeId, players: number): boolean {

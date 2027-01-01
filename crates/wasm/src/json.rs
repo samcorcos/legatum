@@ -893,8 +893,7 @@ mod tests {
     #[test]
     fn a_save_of_the_retired_provinces_beta_upgrades() {
         let owner = legatum_core::PlayerId(0);
-        let mut setup = GameSetup::all_ai(3);
-        setup.rule_experiments.provinces = true;
+        let setup = GameSetup::all_ai(3);
         let state = legatum_core::new_game(&setup);
         let mut old: Value = serde_json::from_str(&state_to_json(&state)).unwrap();
         old["save_version"] = Value::from(198);

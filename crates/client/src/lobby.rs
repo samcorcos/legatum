@@ -160,9 +160,6 @@ pub struct Lobby {
     /// Every seat is an AI: the player watches (solo only).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub observer: bool,
-    /// Provinces (Beta) opt-in rule experiment (#4107).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub provinces: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -226,7 +223,6 @@ pub fn new_lobby_with_search(
         search,
         live_feedback: false,
         observer: false,
-        provinces: false,
         campaigns: false,
         colonies: false,
     };
@@ -442,16 +438,6 @@ pub fn set_map_size(l: &Lobby, size: MapSizeId) -> Lobby {
             next.slots[closed].search = search;
         }
     }
-    next
-}
-
-/// Toggle Provinces (Beta).
-pub fn set_provinces(l: &Lobby, on: bool) -> Lobby {
-    if on == l.provinces {
-        return l.clone();
-    }
-    let mut next = l.clone();
-    next.provinces = on;
     next
 }
 
@@ -723,7 +709,6 @@ pub fn build_setup_with(
     setup.barbarians = true;
     setup.deals = true;
     setup.industry = true;
-    setup.rule_experiments.provinces = l.provinces;
     setup.rule_experiments.campaigns = l.campaigns;
     Ok(setup)
 }
@@ -764,9 +749,6 @@ pub enum Change {
         size: MapSizeId,
     },
     SetColonies {
-        on: bool,
-    },
-    SetProvinces {
         on: bool,
     },
     SetSeed {
@@ -816,7 +798,6 @@ pub fn apply(l: &Lobby, change: Change) -> Lobby {
             next.colonies = on;
             next
         }
-        Change::SetProvinces { on } => set_provinces(l, on),
         Change::SetSeed { seed } => {
             let mut next = l.clone();
             next.seed = seed.trim().to_string();
@@ -1305,18 +1286,5 @@ mod tests {
             build_setup(&apply(&on, Change::SetColonies { on: false })).unwrap(),
             normal
         );
-    }
-
-    #[test]
-    fn provinces_survive_a_new_map_size_beside_industry() {
-        let base = solo();
-        let all = set_provinces(&base, true);
-        assert!(all.provinces);
-        let std_setup = build_setup(&all).unwrap();
-        assert!(std_setup.industry);
-        assert!(std_setup.rule_experiments.provinces);
-
-        let resized = set_map_size(&all, MapSizeId::Large);
-        assert!(resized.provinces);
     }
 }

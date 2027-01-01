@@ -1670,9 +1670,6 @@ pub fn capture_city(
     c.razing = false;
     c.governor_pick = None;
     c.forge_declined = false;
-    c.build_automation = None;
-    c.last_auto_pick = None;
-    c.auto_queued = None;
     // A captured city loses half its population (rounded down, never below 1); one coming home
     // to its founder keeps it all, and only the first capture in a War costs it.
     if c.founder != captor && !occupied_before && !spared {

@@ -598,10 +598,10 @@ fn load_game(args: &mut Args) -> Snapshot {
     let mut file: Value =
         serde_json::from_str(&std::fs::read_to_string(&args.game).expect("read game"))
             .expect("recorded game json");
-    // An older recording may hold actions that left the game (paying an Age card).
+    // An older recording may hold orders that left the game (Automate, paying an Age card).
     for turn in file["turns"].as_array_mut().expect("recorded turns") {
         let orders = turn["orders"].as_array_mut().expect("recorded orders");
-        orders.retain(|o| !legatum_wasm::tape::removed_action(o));
+        orders.retain(|o| !legatum_wasm::tape::removed_order(o));
     }
     let file: GameFixture = serde_json::from_value(file).expect("recorded game json");
     assert_eq!(file.format, GAME_FORMAT, "not a recorded human game");
@@ -877,7 +877,6 @@ fn scope(o: &Order) -> Scope {
         } => Scope::Unit(unit.0),
         Order::Raze { city, .. }
         | Order::SetProduction { city, .. }
-        | Order::SetCityAutomation { city, .. }
         | Order::SetProductionQueue { city, .. }
         | Order::BuyItem { city, .. }
         | Order::BuyTile { city, .. } => Scope::City(city.0),

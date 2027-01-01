@@ -71,7 +71,6 @@ fn eight_cities() -> GameState {
     setup.width = 40;
     setup.height = 26;
     setup.barbarians = false;
-    setup.rule_experiments.provinces = true;
     setup.players.truncate(2);
     setup.players[0].faction = Faction::Switzerland;
     setup.players[1].faction = Faction::Germany;
@@ -103,7 +102,6 @@ fn province_view() -> PlayerView {
         .city(1, ME, off(5, 8), 4)
         .city(2, ME, off(12, 8), 3)
         .build();
-    v.rule_experiments.provinces = true;
     let d = v.cities[1].detail.as_mut().unwrap();
     d.province = Some(0);
     d.governed = true;

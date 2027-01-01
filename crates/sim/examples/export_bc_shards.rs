@@ -383,21 +383,6 @@ fn map_orders_to_targets(
                     }
                 }
             }
-            Order::SetCityAutomation {
-                city,
-                picked: Some(item),
-                ..
-            } => {
-                if let Some(&slot) = city_slots.get(city)
-                    && !city_bought[slot]
-                {
-                    let cat = classify_production_item(state, player, *item);
-                    if cat > 0 && masks.cities[slot][cat as usize] != 0 {
-                        out.economy[slot] = cat;
-                        mapped = true;
-                    }
-                }
-            }
 
             // 3. Diplomacy head
             Order::DeclareWar { against, .. } => {

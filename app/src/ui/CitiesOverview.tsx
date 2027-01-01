@@ -5,7 +5,7 @@
 import { CityMeter } from './CityMeter';
 import { CityStrengthTip } from './CityStrengthTip';
 import { endTurn } from '../gameOutcome';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useGame } from '../store';
 import { Star } from '../brand/ornaments';
 import { YieldIcon, Icon, signed } from './bits';
@@ -13,10 +13,9 @@ import { thousands } from '../score';
 import { ItemArt } from './ItemArt';
 import { Tip } from './Tip';
 import { useModalDialog } from './useModalDialog';
-import type { CityBuildFocus, Faction } from '../types';
+import type { Faction } from '../types';
 import { costYield, isNoGoldPlayer } from '../data';
-import { setCityAutomation } from '../automation';
-import { GOVERNOR_BOOST_PERCENT, provincesOn } from '../provinces';
+import { GOVERNOR_BOOST_PERCENT } from '../provinces';
 import { FocusPicker, ReplacementChoice } from './ProvinceControls';
 import { cityGroups, cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
@@ -60,7 +59,6 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
   if (row.runsItself && !row.build) {
     return <span className="co-building" data-testid="city-province-wait"><b>{row.colony ? 'Colony' : 'The governor'}</b><span className="co-sub">{row.colony ? 'Automatic development' : 'picks at turn end'}</span></span>;
   }
-  if (row.focus && !row.build) return <span className="co-building" data-testid="city-auto-wait">Choosing at Ready</span>;
   if (row.idle || !row.build) {
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
   }
@@ -106,21 +104,15 @@ export function CitiesOverview() {
   const errors = useGame((s) => s.errors[s.seat]);
   const humans = useGame((s) => s.humans);
   const [sort, setSort] = useState<CitySort>(loadSort);
-  const [selected, setSelected] = useState<number[]>([]);
-  const editOrders = useGame((s) => s.editOrders);
   const closeButton = useRef<HTMLButtonElement>(null);
   const act = useCoarsePointer() ? 'Tap' : 'Click';
   const shown = open && !!view;
   const noGold = !!view && isNoGoldPlayer(view);
   const effectiveSort = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort;
   const rows = useMemo(() => (view ? sortRows(cityRows(view, orders ?? []), effectiveSort) : []), [view, orders, effectiveSort]);
-  useEffect(() => setSelected([]), [view?.me]);
-  const governed = !!view && provincesOn(view);
   const groups = view ? cityGroups(view, rows) : [];
   // From the Industrial era any province city may take the place, so each city's own panel has the choice.
   const replacements = view && !view.provinces?.free_choice ? replacementRows(view, rows) : [];
-  const automatableRows = rows.filter((row) => row.automatable !== false);
-  const chosen = selected.filter((id) => automatableRows.some((row) => row.id === id));
   const close = () => set({ citiesOpen: false });
   const { dialogProps } = useModalDialog({
     open: shown, onClose: close, initialFocus: closeButton, backdrop: 'pointerdown',
@@ -139,7 +131,6 @@ export function CitiesOverview() {
     useGame.getState().select({ kind: 'city', id: row.id }, true);
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-game-map]')?.focus({ preventScroll: true }));
   };
-  const apply = (next: CityBuildFocus | null) => editOrders((list) => chosen.reduce((orders, id) => setCityAutomation(orders, id, next), list));
   return (
     <dialog {...dialogProps} className="co-sheet paper-grain" aria-labelledby="co-title" data-dismissible="cities" data-testid="cities-overview">
       <header className="co-head">
@@ -155,22 +146,16 @@ export function CitiesOverview() {
         <button ref={closeButton} className="btn quiet co-close" onClick={close} aria-label={tab === 'cities' ? 'Close cities' : 'Close army'}>Close <kbd className="kbd">Esc</kbd></button>
       </header>
       {tab === 'army' ? <ArmyOverview view={view} orders={orders ?? []} errors={errors ?? []} readOnly={readOnly} /> : <>
-      {governed ? <div className="co-automation" data-testid="cities-provinces">
+      <div className="co-tools" data-testid="cities-provinces">
         {replacements.length > 0 && <div className="co-replace" data-testid="cities-replacements"><b>You can run one more city yourself</b>
           <ReplacementChoice view={view} rows={replacements} orders={orders ?? []} disabled={readOnly} /></div>}
         <p className="co-help">{act} a heading to sort · {act} a city to go to it</p>
-      </div> : <div className="co-automation" aria-label="Automate selected cities" data-chosen={chosen.length || undefined}>
-        <span className="co-auto-label">{chosen.length ? `${chosen.length} selected` : 'Select cities to automate'}</span>
-        <button type="button" className={`btn${chosen.length ? ' primary' : ''}`} disabled={readOnly || !chosen.length} onClick={() => apply('Economy')}>Automate</button>
-        <button type="button" className="btn" disabled={readOnly || !chosen.length} onClick={() => apply(null)}>Stop automating</button>
-        <p className="co-help">{act} a heading to sort · {act} a city to go to it</p>
-      </div>}
+      </div>
       <div className="co-scroll" tabIndex={-1}>
         {rows.length === 0 ? <p className="co-empty">You have no cities yet. Found one with a Settler.</p> : (
-          <table className={`co-table${governed ? ' governed' : ''}`}>
+          <table className="co-table">
             <thead>
               <tr>
-                {!governed && <th className="co-select"><label className="co-check"><input type="checkbox" disabled={readOnly || automatableRows.length === 0} aria-label="Select all cities" checked={chosen.length === automatableRows.length && automatableRows.length > 0} onChange={(e) => setSelected(e.target.checked ? automatableRows.map((r) => r.id) : [])} /></label></th>}
                 {visibleColumns.map((c) => {
                   const active = effectiveSort.key === c.key;
                   return (
@@ -189,17 +174,15 @@ export function CitiesOverview() {
             {groups.map((g) => <tbody key={g.key} data-testid={g.title ? 'city-group' : undefined}>
               {g.title && <tr className="co-group"><th scope="rowgroup" colSpan={visibleColumns.length + 1}><div>
                 <b>{g.title}</b><span className="co-sub">{g.rows.length} {g.rows.length === 1 ? 'city' : 'cities'}</span>
-                {g.province && <FocusPicker province={g.province} orders={orders ?? []} disabled={readOnly} />}
+                {g.province && <FocusPicker province={g.province} faction={faction} orders={orders ?? []} disabled={readOnly} />}
               </div></th></tr>}
               {g.rows.map((row) => (
                 <tr key={row.id} data-testid="city-row" data-city={row.id} className={row.idle && !tomb ? 'idle' : undefined} onClick={() => go(row)}>
-                  {!governed && <td className="co-select" onClick={(e) => e.stopPropagation()}><label className="co-check"><input type="checkbox" disabled={readOnly || row.automatable === false} aria-label={`Select ${row.name}`} checked={row.automatable !== false && selected.includes(row.id)} onChange={(e) => setSelected((ids) => e.target.checked ? [...ids, row.id] : ids.filter((id) => id !== row.id))} /></label></td>}
                   <th scope="row" className="co-name">
                     <button type="button" className="co-city" onClick={(e) => { e.stopPropagation(); go(row); }} aria-label={`Go to ${row.name}`}>
                       {row.isCapital && <span className="co-capital" title="Capital"><Star size={9} /></span>}
                       {row.name}
                     </button>
-                    {row.focus && <span className="co-auto-badge">Automated</span>}
                   </th>
                   <td className="co-pop" data-label="Population"><b>{row.population}</b><span className={`co-sub${row.growthBad ? ' bad' : ''}`}>{row.growthText}</span></td>
                   <td className="co-num" data-label="Food"><span className={row.foodNet < 0 ? 'bad' : undefined}>{signed(row.foodNet)}</span><span className="co-sub" title={`${row.food} Food from tiles, ${row.food - row.foodNet} eaten by its population`}>{row.food} grown</span></td>

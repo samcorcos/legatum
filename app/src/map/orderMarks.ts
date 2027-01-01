@@ -1,8 +1,8 @@
 // What the map marks on units and city banners from the player's queued orders.
 import { plannedGrowth } from '../citiesOverview';
 import type { GrowthProgress } from '../cityProgress';
-import type { CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
-import { isExploring, cityAutomationFocus, cityAutomationPreview } from '../automation';
+import type { CityView, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
+import { isExploring } from '../automation';
 import { UNIT_ACTIONS, airOrderPlane, orderUnit, pendingProduction } from '../orders';
 import { airState, isFighter, type Hold } from '../airWing';
 import type { PendingMark } from './render';
@@ -21,13 +21,6 @@ export function pendingMarksFor(view: PlayerView | null, orders: readonly Order[
     if (mark) m.set(u, o.type === 'SleepUnit' && o.until_healed ? 'heal' : mark);
   }
   return m;
-}
-
-/** A delegated city whose focus excludes every build waits for the player: its banner shows the red Build prompt, not "Auto". */
-export function cityFocusesFor(view: PlayerView | null, orders: readonly Order[]): Map<number, CityBuildFocus | null> {
-  const unchosen = new Set(view ? cityAutomationPreview(view, orders as Order[])?.unchosen_cities ?? [] : []);
-  return new Map<number, CityBuildFocus | null>((view?.cities ?? []).filter((c) => c.owner === view?.me)
-    .map((c) => [c.id, unchosen.has(c.id) ? null : cityAutomationFocus(c.id, view!, orders as Order[])]));
 }
 
 /** A city told what to build this turn shows it on its banner at once, not the red Build prompt until the turn resolves. */

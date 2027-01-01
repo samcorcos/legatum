@@ -1,5 +1,7 @@
 # Your first five cities are yours, and provinces run the rest (2026-12-29)
 
+*Changed on 2026-12-31: provinces are [the rule in every game](31-provinces-standard.md), and Automate is deleted.*
+
 *Changed on 2026-12-31: from the Industrial Age the first five [may join provinces too](31-from-tactical-to-grand-strategy.md), if the player chooses.*
 
 **Decision:** The maintainer set this direction for provinces. Nothing is built yet.

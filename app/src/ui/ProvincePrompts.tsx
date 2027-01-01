@@ -1,4 +1,4 @@
-// Provinces (Beta): after you lose a city you ran, which province city takes its place, in a card over the map that never
+// Provinces: after you lose a city you ran, which province city takes its place, in a card over the map that never
 // blocks the turn. It waits for a full-screen moment and for the governors' questions, which are stops in the turn's
 // queue (`governorAsk.ts`). Its × puts it away until next turn.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
