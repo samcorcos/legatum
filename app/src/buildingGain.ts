@@ -43,6 +43,8 @@ function otherUse(building: BuildingKind, faction: Faction): { row: string; sent
 export interface BuildingTextContext {
   /** The city loses yields to corruption. */
   corrupt?: boolean;
+  /** The game has Industry on. */
+  industry?: boolean;
   /** Industry's recipe line, for a building that has one. */
   recipe?: string | null;
   /** The working Farms a Fertilizer Works would feed, and the Food its rule lists for them. */
@@ -97,7 +99,7 @@ export function buildingText(building: BuildingKind, faction: Faction, gain: Bui
   const sharing = gain.road_food ? `Your cities would gain about ${gain.road_food} Food a turn from sharing.` : '';
   const tip = [
     [`${[headline, costs].filter(Boolean).join(', ')}${shared}`, builds, office, silk].filter(Boolean).map((s) => `${s}.`).join(' '),
-    ...buildingUse(building, faction, { sharing: !!sharing, silkRoad: !!silk }), sharing, ...(recipe ?? '').split(' · '),
+    ...buildingUse(building, faction, { industry: ctx.industry, sharing: !!sharing, silkRoad: !!silk }), sharing, ...(recipe ? recipe.split(' · ').map((s) => (s.endsWith('.') ? s : `${s}.`)) : []),
   ].filter((line): line is string => !!line);
 
   const sentence = (city: string) => {

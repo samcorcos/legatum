@@ -83,6 +83,12 @@ describe('what a building gives any other city', () => {
       '+2 Gold. Includes 1 Gold from the Silk Road.', 'Roads link cities within 8 tiles (12 with Railways).', 'Your cities would gain about 2 Food a turn from sharing.']);
   });
 
+  it('gives an industrial building its own population need and recipe', () => {
+    const tip = (industry: boolean) => text('Forge', 'Rome', gain(y(0, 4)), { industry, recipe: industry ? 'Makes 1 Steel each turn' : null }).tip;
+    expect(tip(true)).toEqual(['+4 Production.', 'Upgrades your Workshop. Needs 3 population.', 'Makes 1 Steel each turn.']);
+    expect(tip(false)).toEqual(['+4 Production.', 'Upgrades your Workshop. Needs 4 population.']);
+  });
+
   it('compares peoples in listed values, whatever this city makes', () => {
     // Printing Press gives every Market 1 more, so the city's number must not stand in the comparison.
     const tip = text('Market', 'Athens', gain(y(0, 0, 2))).tip;
@@ -108,7 +114,7 @@ describe('every building of every people', () => {
   it('says the engine’s number in the row, the details and the advisor’s words, and says it once', () => {
     const wrong: string[] = [];
     for (const [faction, b] of cases) for (const g of gains(faction, b)) for (const industry of [true, false]) {
-      const t = buildingText(b, faction, g, { recipe: industry ? industryBuildingLine(b, faction, []) : null, farms: 3, farmFood: 6 });
+      const t = buildingText(b, faction, g, { industry, recipe: industry ? industryBuildingLine(b, faction, []) : null, farms: 3, farmFood: 6 });
       if (!t) continue;
       const where = `${faction} ${b}: `;
       for (const k of YIELD_KEYS) {

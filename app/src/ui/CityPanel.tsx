@@ -718,7 +718,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const recipeOf = (item: ProductionItem) => industryMode && item.kind === 'Building' ? industryBuildingLine(item.building, owner?.faction, view.research.known) : null;
   /** What a building gives this city, in the engine's own before and after (#4755, #4777). Null where its listed text stands. */
   const textHere = (item: ProductionItem, gain: BuildingGain | undefined, farms = 0, farmFood?: number) =>
-    item.kind === 'Building' && owner ? buildingText(item.building, owner.faction, gain, { corrupt: !!d.corruption, recipe: recipeOf(item), farms, farmFood: farmFood ?? undefined }) : null;
+    item.kind === 'Building' && owner ? buildingText(item.building, owner.faction, gain, { corrupt: !!d.corruption, industry: industryMode, recipe: recipeOf(item), farms, farmFood: farmFood ?? undefined }) : null;
   const fortName = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
   /** `asked`: the governor's question, whose Build answers it and goes on to the next decision. */
   const renderOption = (o: ProductionOption, keeps?: string, asked = false) => {

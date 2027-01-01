@@ -1010,12 +1010,12 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
  * adds to its city. Comparisons with other peoples stay in listed values. `sharing`, `silkRoad`: the row's details say what
  * its roads bring.
  */
-export function buildingUse(building: BuildingKind, faction: Faction, { sharing = false, silkRoad = false } = {}): string[] {
+export function buildingUse(building: BuildingKind, faction: Faction, { industry = false, sharing = false, silkRoad = false } = {}): string[] {
   const name = (b: BuildingKind) => itemName({ kind: 'Building', building: b }, faction);
   const stats = BUILDING_STATS[building];
   const piece = FACTION_PIECES[faction], unique = piece && sameItem(piece.item, { kind: 'Building', building }) ? UNIQUE_PIECE[faction] : null;
   const upgrades = stats.predecessor && `pgrades your ${name(stats.predecessor)}`;
-  const people = stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : '';
+  const needs = buildingMinPopulation(building, industry), people = needs ? ` Needs ${needs} population.` : '';
   const next = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === building);
   if (building === 'Roadworks') {
     const range = faction === 'Inca' ? [RULES.tambosRange, RULES.railwaysTambosRange] : [8, 12];
