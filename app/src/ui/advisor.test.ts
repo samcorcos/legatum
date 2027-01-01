@@ -918,6 +918,8 @@ describe('one decision at a time', () => {
     expect(why).toBe('This attack destroys the target.');
   });
 
+  const stub = (win: number) => (() => ({ win_chance: win })) as unknown as AdvisorContext['forecast'];
+
   it('distinguishes a single strike from the combined attack on a garrison (#5083)', async () => {
     const { view, unit, city } = await opening();
     const rival = view.players.find((p) => p.team !== view.team)!;
@@ -931,7 +933,7 @@ describe('one decision at a time', () => {
     const order: Order = { type: 'MoveUnit', unit: unit.id, to };
     const other: Order = { ...order, unit: friend.id };
     const why = (orders: Order[], win?: number) => advisorWhy(order, view, undefined, unit,
-      win == null ? undefined : (() => ({ win_chance: win })) as AdvisorContext['forecast'], orders);
+      win == null ? undefined : stub(win), orders);
     const survives = 'The target survives this attack alone. Check the combined forecast with your other queued attack.';
     expect(why([other], 0)).toBe(survives);
     expect(why([other], 100)).toBe('This attack alone destroys the target. Check the combined forecast with your other queued attack.');
@@ -958,7 +960,6 @@ describe('one decision at a time', () => {
     rival.team = (view.team ?? 0) + 99;
     view.units.push({ ...unit, id: 9999, owner: rival.id, pos: to });
     const order: Order = { type: 'MoveUnit', unit: unit.id, to };
-    const stub = (win: number) => (() => ({ win_chance: win })) as unknown as AdvisorContext['forecast'];
     const kill = advisorWhy(order, view, undefined, unit, stub(100));
     const hold = advisorWhy(order, view, undefined, unit, stub(0));
     expect(kill).toBe('This attack destroys the target.');
