@@ -7,7 +7,7 @@
 import { canTrade, howToGet } from '../market';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import { siteBlocker } from '../settlement';
-import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
+import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, costYield, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
@@ -476,6 +476,8 @@ const SLOW_GROWTH_TURNS = 12;
  */
 function growthTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   const faction = v.players.find((p) => p.id === v.me)?.faction;
+  // Egypt builds with the Food its city would grow on, so the build itself delays the growth.
+  if (!faction || costYield(faction) === 'Food') return null;
   const cities = buildCities(v).filter((c) => c.detail).map((city) => {
     // As the city panel forecasts it, with this turn's orders.
     const { growth, taken, razing, surplus } = plannedGrowth(v, city, orders);
@@ -485,7 +487,7 @@ function growthTip(v: PlayerView, touch: boolean, selection: { kind: string; id:
   for (const { city, wait, surplus } of cities) {
     const detail = city.detail!;
     const added = (item: ProductionItem) => item.kind !== 'Building' ? 0
-      : detail.options.find((o) => sameItem(o.item, item))?.gain?.total.food ?? (faction ? buildingStatsFor(faction, item.building).yields.food ?? 0 : 0);
+      : detail.options.find((o) => sameItem(o.item, item))?.gain?.total.food ?? buildingStatsFor(faction, item.building).yields.food ?? 0;
     if (productionQueue(orders, city.id, detail.producing, detail.production_queue).some((item) => added(item) > 0)) continue;
     if (orders.some((o) => o.type === 'BuyItem' && o.city === city.id && added(o.item) > 0)) continue;
     const option = detail.options.find((o) => canStart(o) && o.turns > 0 && o.turns < wait && added(o.item) > 0 && added(o.item) * 4 >= surplus);

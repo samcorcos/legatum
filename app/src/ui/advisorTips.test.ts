@@ -311,6 +311,13 @@ describe('situational tips', () => {
     expect(say([], false)?.id).not.toMatch(/^tip:growth/);
     expect(say([{ type: 'SetProduction', city: city.id, item: granary.item }])).toBeNull();
     expect(say([{ type: 'BuyItem', city: city.id, item: granary.item }])).toBeNull();
+    // Egypt would build it with the Food a city on Grow is growing on.
+    const me = v.players.find((p) => p.id === v.me)!, people = me.faction;
+    me.faction = 'Egypt';
+    detail.producing = { kind: 'Project', project: 'Grow' };
+    expect(say()).toBeNull();
+    me.faction = people;
+    detail.producing = null;
     // One finished only after the city has grown anyway is no help, nor is one with no forecast.
     const turns = granary.turns;
     for (const late of [14, 0]) {
