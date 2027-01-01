@@ -9,7 +9,7 @@
 - **The list** is in `tools/ci/map_3d_decision.py`. Each entry has a reason and names the file types it allows, so a settings file such as `package.json` or `tsconfig.json` always runs the tests.
 - **A test checks the list on every pull request.** `scripts/test_map_3d_decision.py` starts from the site build, the 3D tests, the relay and the two WASM packages, follows the paths written in those files, and fails if it reaches a listed file.
 - **What that test can't see:** a path put together while the code runs, code that reads a whole folder holding both listed and other files, and a tool that finds a file without any file naming it. The fixed file types cover the usual cases of the last kind. Review has to catch the rest.
-- **When in doubt, the tests run:** on a change that touches code, any other path, a deleted or renamed file, a symbolic link, an empty list or an error runs them. So does every push to `master` and every merge group that changes code.
+- **When in doubt, the tests run:** on a change that touches code, any other path, a deleted or renamed file, a symbolic link, an empty list or an error runs them. So does every merge group that changes code. On `master` they run every two hours (`31-3d-map-tests-on-master-every-two-hours.md`).
 - **Changes to documents only are separate.** The older rule in `ci.yml` comes first: if a change touches only Markdown in `docs/`, `plans/`, `.claude/` or the top folder, CI skips all builds and tests, `map-3d` included. That holds for pushes, merge groups and deleted files too, and did not change.
 - **`ci-ok` fails** if `map-3d` was skipped on a code change for any other reason.
 

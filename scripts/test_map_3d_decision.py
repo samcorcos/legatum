@@ -338,12 +338,12 @@ class DecideTest(unittest.TestCase):
                 self.git("reset", "-q", "--hard", "HEAD^1")
                 self.git("branch", "-q", "-D", "change")
 
-    def test_master_and_the_merge_queue_run_both_jobs_whatever_changed(self):
+    def test_only_a_push_leaves_a_job_to_the_scheduled_run_and_only_map_3d(self):
         self.merged(lambda: (self.write("docs/a.md", "x"), self.write("crates/ai/src/a.rs", "x")))
         for event in ("push", "merge_group", "schedule", "workflow_dispatch"):
-            for output, _, lists in decision.JOBS:
+            for output, job, lists, scheduled in decision.JOBS:
                 with self.subTest(event=event, output=output):
-                    self.assertEqual(decision.decide(event, lists)[0], "run")
+                    self.assertEqual(decision.decide(event, lists, scheduled)[0], "skip" if (event, job) == ("push", "map-3d") else "run")
 
     def test_only_listed_files_skips(self):
         self.assertEqual(self.merged(lambda: (self.write("docs/a.md", "x"), self.write("app/src/new.test.ts", "x"))), "skip")
@@ -382,7 +382,7 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(decision.decide("pull_request")[0], "run")
 
     def test_other_events_run(self):
-        self.assertEqual(self.merged(lambda: self.write("docs/a.md", "x"), "push"), "run")
+        self.assertEqual(self.merged(lambda: self.write("docs/a.md", "x"), "schedule"), "run")
         for event in ("merge_group", "", None):
             self.assertEqual(decision.decide(event)[0], "run")
 
@@ -426,11 +426,53 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("map-3d-tests: ${{ steps.slow-tests.outputs.decision }}\n", changes)
         self.assertIn("rust-tests: ${{ steps.slow-tests.outputs.rust-tests }}\n", changes)
         self.assertRegex(changes, r"id: slow-tests\n +if: steps\.diff\.outputs\.code == 'true'\n +run: python3 tools/ci/map_3d_decision\.py\n")
-        self.assertEqual([output for output, _, _ in decision.JOBS], ["decision", "rust-tests"])
+        self.assertEqual([output for output, *_ in decision.JOBS], ["decision", "rust-tests"])
 
     def test_every_push_to_master_starts_ci_and_only_a_pull_request_is_cancelled(self):
         self.assertIn("\non:\n  push:\n    branches: [master]\n  pull_request:\n", self.ci)
         self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request' }}\n", self.ci)
+
+    def test_the_scheduled_run_exists_and_no_merge_replaces_it(self):
+        self.assertRegex(self.ci.split("\njobs:\n")[0], r"\n  schedule:\n    - cron: '\d+ \*/2 \* \* \*'")
+        self.assertIn("  group: ci-${{ github.event.pull_request.number || (github.event_name == 'schedule' && 'schedule') || github.ref }}\n", self.ci)
+
+    def scheduled(self, answer, job="changes"):
+        """Run the real step that compares files, as a scheduled run, with `gh` giving this answer (None: it fails)."""
+        text = self.ci.split("      - &classify-changes\n")[1].split("        run: |\n")[1].split("\n      - ")[0]
+        text = "\n".join(line[10:] for line in text.split("\n")).replace("${{ github.event_name }}", "schedule")
+        text = re.sub(r"\$\{\{ github\.event\.[\w.]+ \}\}", "", text)
+        self.assertNotIn("${{", text)
+        gh = pathlib.Path("bin/gh")
+        gh.parent.mkdir(exist_ok=True)
+        gh.write_text("#!/bin/sh\n" + ("exit 1\n" if answer is None else f"echo '{answer}'\n"))
+        gh.chmod(0o755)
+        pathlib.Path("out").write_text("")
+        subprocess.run(["bash", "-e", "-c", text], check=True, capture_output=True, env={
+            **os.environ, "PATH": f"{gh.parent.resolve()}:{os.environ['PATH']}", "GITHUB_OUTPUT": "out", "GITHUB_JOB": job, "PASSED": "x"})
+        return pathlib.Path("out").read_text().split("\n")[0]
+
+    def test_a_scheduled_run_covers_everything_since_the_last_one_that_passed(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
+
+        def commit(name):
+            pathlib.Path(name).parent.mkdir(exist_ok=True)
+            pathlib.Path(name).write_text("x")
+            subprocess.run(["git", "add", name], check=True)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "x"], check=True)
+            return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
+        subprocess.run(["git", "init", "-q"], check=True)
+        before, code, notes = commit("docs/a.md"), commit("app/a.ts"), commit("docs/b.md")
+        # A change to code under a later change to notes is still covered.
+        self.assertEqual(self.scheduled(before), "code=true")
+        self.assertEqual(self.scheduled(code), "code=false")
+        # No scheduled run has passed yet, GitHub does not answer, or the commit is unknown: everything runs.
+        for answer in ("", None, "0" * 40):
+            self.assertEqual(self.scheduled(answer), "code=true")
+        # The jobs that build for the tests always build.
+        self.assertEqual(self.scheduled(notes, "wasm-map"), "code=true")
 
     def test_ci_ok_accepts_a_skipped_slow_job_only_with_a_reason(self):
         job = self.ci.split("\n  ci-ok:\n")[1]

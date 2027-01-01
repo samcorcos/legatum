@@ -17,12 +17,15 @@ on:
     branches: [master]
   pull_request:
   merge_group:
+  schedule:
+    - cron: '23 */2 * * *' # Every two hours on master: the 3D map tests, which a push to master leaves to this run
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  # A scheduled run has its own group, so that a merge never replaces it while it waits to start.
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'schedule' && 'schedule') || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -32,7 +35,7 @@ env:
 jobs:
   changes:
     # Docs-only changes (Markdown outside crates/ and app/) skip the builds and tests. A pull request also skips the slow
-    # jobs below that its files are not likely to affect; a push to master runs them.
+    # jobs below that its files are not likely to affect. A push to master leaves the 3D map tests to the scheduled run.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     outputs:
@@ -51,11 +54,21 @@ jobs:
           persist-credentials: false
       - &classify-changes
         id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PASSED: repos/${{ github.repository }}/actions/workflows/ci.yml/runs?event=schedule&branch=master&status=success&per_page=1
         run: |
           if [ "${{ github.event_name }}" = pull_request ]; then
             base="HEAD^1"  # The base GitHub actually merged for this PR run.
           elif [ "${{ github.event_name }}" = merge_group ]; then
             base="${{ github.event.merge_group.base_sha }}"
+          elif [ "${{ github.event_name }}" = schedule ]; then
+            # Everything since the last scheduled run that passed. If that cannot be read, everything runs. Only `changes`
+            # asks: the jobs that build for it always build, so that they never disagree with it.
+            base=""
+            if [ "$GITHUB_JOB" = changes ]; then
+              base="$(gh api "$PASSED" --jq '.workflow_runs[0].head_sha // empty')" || base=""
+            fi
           else
             base="${{ github.event.before }}"
           fi
@@ -83,7 +96,8 @@ jobs:
             echo "map3d=false" >> "$GITHUB_OUTPUT"
           fi
       - name: Are the 3D map tests and the Rust tests needed?
-        # "skip" only for a pull request whose every changed file is on the script's lists. A push to master runs both.
+        # "skip" only for a pull request whose every changed file is on the script's lists, and for the 3D map tests on a
+        # push to master, which the scheduled run covers.
         id: slow-tests
         if: steps.diff.outputs.code == 'true'
         run: python3 tools/ci/map_3d_decision.py

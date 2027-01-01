@@ -3,8 +3,9 @@
 
 `map-3d` is skipped when every changed file is on HARMLESS (nothing the website or its 3D tests are built from) or on
 UNLIKELY (not what the 3D map draws or what its tests check). `rust-test` is skipped when every changed file is on
-NOT_RUST. Any other path, doubt or error means "run". Only a pull request skips: every push to master that changes code
-runs both. scripts/test_map_3d_decision.py checks the lists against the files that are really read.
+NOT_RUST. Any other path, doubt or error means "run". A push to master always runs `rust-test` and leaves `map-3d` to
+ci.yml's scheduled run on master, which runs both if code changed since the last one that passed.
+scripts/test_map_3d_decision.py checks the lists against the files that are really read.
 """
 import os
 import re
@@ -30,8 +31,8 @@ HARMLESS = [
      "helpers of unit tests; the named helpers are left out, because the 3D tests use them"),
 ]
 # (paths, why a change there is unlikely to change what the 3D map draws or what its tests check). The computer players do
-# reach the website, and the 3D tests play against them, so such a change can still fail a test. Each push to master that
-# changes code runs the tests again. The rest of this list never reaches the website, apart from the rules version.
+# reach the website, and the 3D tests play against them, so such a change can still fail a test. The scheduled run on
+# master tests it again. The rest of this list never reaches the website, apart from the rules version.
 UNLIKELY = [
     (r"crates/ai/src/(?!(lib|scripted)\.rs).+\.(rs|json|md|gz|zst)",
      "the computer players' choices, offers to other players included: the map draws whatever game they play, and no 3D test "
@@ -63,18 +64,21 @@ def unlikely(path):
     return listed(path, UNLIKELY)
 
 
-# The output each job's `if:` reads, the job, and the lists of paths it may be skipped for.
-JOBS = (("decision", "map-3d", (HARMLESS, UNLIKELY)), ("rust-tests", "rust-test", (NOT_RUST,)))
+# The output each job's `if:` reads, the job, the lists of paths it may be skipped for, and whether a push to master leaves
+# it to the scheduled run.
+JOBS = (("decision", "map-3d", (HARMLESS, UNLIKELY), True), ("rust-tests", "rust-test", (NOT_RUST,), False))
 
 
 def git(*args):
     return subprocess.run(["git", *args], check=True, capture_output=True).stdout.decode()
 
 
-def decide(event, lists=(HARMLESS, UNLIKELY)):
+def decide(event, lists=(HARMLESS, UNLIKELY), scheduled=True):
     """Return ("run" or "skip", the reason in plain words) for a job that may be skipped for these lists of paths."""
+    if event == "push" and scheduled:
+        return "skip", "a push to master leaves it to the scheduled run, every two hours."
     if event != "pull_request":
-        return "run", "only a pull request may skip them."
+        return "run", "only a pull request may skip it for the files it changes."
     try:
         # GitHub tests a pull request as a merge whose first parent is the base.
         if len(git("rev-parse", "HEAD^@").split()) != 2:
@@ -94,8 +98,8 @@ def decide(event, lists=(HARMLESS, UNLIKELY)):
 
 
 def main():
-    for output, job, lists in JOBS:
-        decision, reason = decide(os.environ.get("GITHUB_EVENT_NAME"), lists)
+    for output, job, lists, scheduled in JOBS:
+        decision, reason = decide(os.environ.get("GITHUB_EVENT_NAME"), lists, scheduled)
         line = f"`{job}`: **{'skipped' if decision == 'skip' else 'needed'}**, because {reason}"
         print(line)
         for name, text in (("GITHUB_OUTPUT", f"{output}={decision}"), ("GITHUB_STEP_SUMMARY", line + "\n")):
