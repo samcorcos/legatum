@@ -10,6 +10,7 @@ export const cityHistory = new Map<string, HistoryReading>([['Karakorum', karako
 
 /** The same build slot can have different names and histories for different peoples. */
 export function historyOf(item: ProductionItem, owner?: Faction): HistoryReading | undefined {
+  if (item.kind === 'Wonder') return worldWonderHistory(item.building);
   if (item.kind !== 'Unit' && item.kind !== 'Building') return undefined;
   return namedHistory.get(itemName(item, owner)) ?? (item.kind === 'Unit'
     ? UNIT_HISTORY[item.unit]

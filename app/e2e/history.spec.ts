@@ -24,3 +24,19 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     }
   });
 }
+
+for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
+  test(`Switzerland explains the military missions at ${width}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openGame(page, coreFixture(marketState({ faction: 'Switzerland' })), { turn: 120, waitTurn: false });
+    await page.keyboard.type('?');
+    const guide = page.getByRole('dialog', { name: 'How to Play' });
+    await guide.getByRole('button', { name: /The peoples/ }).click();
+    await guide.getByRole('button', { name: 'History of Switzerland' }).click();
+    const article = guide.getByRole('region', { name: 'History of Switzerland' });
+    await article.getByText('Read more', { exact: true }).click();
+    await article.getByText(/Why fight/).click();
+    await expect(article.getByText(/Tigurini/)).toBeVisible();
+    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/swiss-${width}.png` });
+  });
+}

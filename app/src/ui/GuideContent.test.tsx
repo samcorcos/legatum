@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { expect, it } from 'vitest';
+import { missionTree } from '../missions/catalog';
+import { PEOPLE_HISTORY } from '../peopleHistory';
 import { FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
@@ -340,4 +342,17 @@ it.each([false, true])('every related article has one destination with industry=
     act(() => root.unmount());
     useGame.setState({ views, seat });
   }
+});
+
+it('explains combat through a mission from each people’s own tree', () => {
+  const page = document.createElement('div');
+  page.innerHTML = renderToStaticMarkup(<GuideContent section="history" />);
+  for (const [people, article] of Object.entries(PEOPLE_HISTORY)) {
+    const tree = missionTree(people as keyof typeof PEOPLE_HISTORY)!;
+    const fights = tree.missions.filter(m => m.fights);
+    const section = page.querySelector(`section[aria-label="${article.title}"]`)!;
+    expect(section.textContent).toContain(`${fights.length} of ${tree.missions.length} missions require combat`);
+    expect(section.textContent).toContain(fights[0]!.history);
+  }
+  expect(page.textContent).toContain('Bern conquered Vaud');
 });
