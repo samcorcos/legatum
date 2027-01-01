@@ -112,7 +112,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
       const table = page.getByTestId('leader-ribbon-popover');
       await expect(table).toBeVisible({ timeout: 10_000 });
       await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
-      await expect(table.getByRole('button', { name: 'Charts' })).toBeVisible();
+      await expect(table.getByRole('button', { name: 'Score ledger' })).toBeVisible();
       if (from === 'Army') await shot(page, size, 'rivals-from-the-empire-view');
       await table.getByRole('button', { name: 'Close Rivals table' }).click();
       await expect(table).toBeHidden();
@@ -129,6 +129,8 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await beginMedievalAge(page);
     await nothingSelected(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: true } })));
+    // The view is open once its button says so: before that, M still shows the whole map.
+    await expect(page.getByRole('button', { name: 'Empire', exact: true })).toHaveAttribute('aria-keyshortcuts', 'M');
     await page.locator('[data-game-map]').focus();
     for (const to of [1, 0]) {
       await page.keyboard.press('m');
