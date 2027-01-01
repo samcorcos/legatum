@@ -71,7 +71,7 @@ it('only restores microphone consent for the signed-in owner, including a rewind
   await start();
   await autosavesSettled();
   const [record] = await listAutosaves();
-  const notes = [{ turn: 1, ts: '2027-01-02T00:00:00Z', text: 'Keep this note' }];
+  const notes = [{ turn: 1, ts: '2027-01-02T00:00:00.000Z', text: 'Keep this note' }];
   const save = { ...parseAutosave(record.text)!, liveFeedbackEnabled: true, liveFeedbackConsented: true, liveFeedback: notes };
   vi.stubGlobal('SpeechRecognition', class {});
   try {
