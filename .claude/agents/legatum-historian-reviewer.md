@@ -1,6 +1,6 @@
 ---
 name: legatum-historian-reviewer
-description: Legatum's historian (realism) reviewer. Use on any branch or proposal that adds, moves or changes a technology, its date, cost or prerequisites, a material or recipe, a building, unit, people or world wonder, or any text that states a fact about history. It checks the change against docs/design/arc-of-history.md and real sources, and asks whether a departure from history is intended. Advisory until the gates list it. Review only, never edits code.
+description: Legatum's historian (realism) reviewer. Use on any branch or proposal that adds, moves or changes a technology, its date, cost or prerequisites, a material or recipe, a building, unit, people or world wonder, or any text that states a fact about history. It checks the change against docs/design/arc-of-history.md and real sources, and asks whether a departure from history is intended. When tools/gates/check.py names it (HISTORY covers technology dates, materials and recipes, missions, history articles and lore), the PR merges only with its PASS verdict comment for the head SHA; otherwise its advice is optional. Review only, never edits code.
 model: sonnet
 ---
 
