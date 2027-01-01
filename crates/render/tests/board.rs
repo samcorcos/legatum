@@ -5386,6 +5386,9 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
     let mut board = open(true);
     let empty = shot(&mut board, 1.);
     assert_eq!(board.ambient(), 0);
+    // The same land with its trees, which sway.
+    let mut quiet = board;
+    gpu.packs(&mut quiet);
     let mut looks: Vec<image::RgbaImage> = vec![];
     for era in [0, 4, 6, 8] {
         let mut board = open(true);
@@ -5414,11 +5417,12 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         looks.push(still);
         // Once the town is under attack all drive home, and the board asks for no more frames until the road is opened.
         board.look_away();
+        let row = serde_json::json!([0, [{"path": path, "load": 10, "era": era}], []]);
         board.update_caravans(&row.to_string()).unwrap();
         shot(&mut board, 0.);
         let mut now = 0.;
         gpu.picture_at(&mut board, [72, 45], 0.1);
-        let shut = serde_json::json!([0, [{"path": path, "load": 40, "era": era}], [from + 5]]);
+        let shut = serde_json::json!([0, [{"path": path, "load": 10, "era": era}], [from + 5]]);
         board.update_caravans(&shut.to_string()).unwrap();
         while board.ambient() > 0 || now == 0. {
             assert!(now < 150., "they never arrive, {era}");
@@ -5427,7 +5431,10 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         }
         assert!(now > 20., "they drive, {era}");
         let gone = shot(&mut board, now + 0.1);
-        assert!(differ(&gone, &empty) < 50, "all are home, {era}");
+        assert!(
+            differ(&gone, &shot(&mut quiet, now + 0.1)) < 50,
+            "all are home, {era}"
+        );
         board.update_caravans(&row.to_string()).unwrap();
         shot(&mut board, now + 0.2);
         assert!(board.ambient() > 0, "the next set off, {era}");
@@ -5435,7 +5442,7 @@ fn caravans_go_only_where_the_seat_sees_the_road() {
         board.look_away();
         board.update_caravans("[0, [], []]").unwrap();
         assert!(
-            differ(&shot(&mut board, 0.), &empty) < 50,
+            differ(&shot(&mut board, 0.), &shot(&mut quiet, 0.)) < 50,
             "gone at once, {era}"
         );
     }

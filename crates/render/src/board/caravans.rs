@@ -732,7 +732,7 @@ impl Caravans {
     fn turning(&self, i: usize) -> Option<(bool, f32, f32)> {
         let w = self.out[i];
         let (way, (model, _, half)) = (&self.ways[w.route], self.routes[w.route].kind());
-        let n = (way.closed.iter()).position(|&c| w.gone > 0. && c > 0. && w.gone < c + SHUT)?;
+        let n = (way.closed.iter()).position(|&c| w.gone < c + SHUT)?;
         // The nearest open town with no closed hex between.
         let reach = if n > 0 { way.closed[n - 1] } else { -1. }..way.closed[n];
         let open = |g: &&Gate| reach.contains(&g.at) && !self.shut.contains(&g.of[0]);
@@ -1555,6 +1555,23 @@ mod tests {
                 left = all.iter().fold(left, |m, s| m.min(s.at[0]));
             });
             assert!(c.out.is_empty() && left < 24., "era {era}: {left}");
+            // Nor does anyone end its trip in a closed town on the way home.
+            let (mut far, mut through) = (BTreeSet::new(), false);
+            besieged(
+                era,
+                &[(0, 20.), (4, 20.), (8, 20.)],
+                &[4, 8],
+                &[],
+                |c, _| {
+                    for w in c.out.iter().filter(|w| c.routes[w.route].load < 0) {
+                        if w.at[0] > 280. {
+                            far.insert(w.route);
+                        }
+                        through |= w.at[0] < 200. && far.contains(&w.route);
+                    }
+                },
+            );
+            assert!(through, "era {era}");
         }
     }
 
@@ -1604,6 +1621,31 @@ mod tests {
         }
     }
 
+    /// On a full road all look for room at once. Those at their last place still turn in time.
+    #[test]
+    fn on_a_full_road_nobody_misses_the_last_place() {
+        for n in 0..12 {
+            let mut c = Caravans::default();
+            let mut now = 0.;
+            for (shut, seconds) in [(none(), 250. + n as f32 / 4.), ([12].into(), 5.)] {
+                c.set(vec![route(0, 12, 60, 0)], shut);
+                c.lay(spoke, towns(&[(0, 20.), (12, 20.)]), |_| true);
+                for _ in 0..(seconds * 12.) as usize {
+                    now += 1. / 12.;
+                    c.go(now);
+                }
+            }
+            // The last place is about 694 along. Those past it when the town closed have gone 17 more.
+            let missed =
+                |w: &&Walker| c.routes[w.route].load > 0 && (696. ..709.).contains(&w.gone);
+            assert!(
+                c.routes.len() > 1 && !c.out.iter().any(|w| missed(&w)),
+                "{n}: {:?}",
+                c.out
+            );
+        }
+    }
+
     /// Those who leave the closed town drive away, and nobody new comes out. When it opens again trade starts again, and
     /// those going home finish that trip.
     #[test]
@@ -1615,10 +1657,20 @@ mod tests {
                 let away = |s: &&Shown| (s.turn.cos() > 0.) == (shut == 0);
                 let leaving = watch.last.iter().filter(away).count();
                 assert!(leaving > 1);
-                watch.run(&mut c, 10., |_| ());
+                // Whoever is still inside the open town stays in.
+                let least = |all: &[Shown]| {
+                    let coming = all.iter().filter(|s| (s.turn.cos() > 0.) != (shut == 0));
+                    coming.fold(f32::INFINITY, |m, s| m.min(s.rolled))
+                };
+                let first = least(&watch.last);
+                watch.run(&mut c, 10., |all| assert!(least(all) >= first, "{all:?}"));
                 watch.run(&mut c, 10., |all| {
-                    let new = all.iter().filter(away).any(|s| (s.at[0] - x).abs() < 30.);
-                    assert!(!new, "era {era}: {all:?}");
+                    // Not out of the open town either.
+                    let new = |s: &Shown| match s.turn.cos() > 0. {
+                        true => s.at[0] < 30.,
+                        false => s.at[0] > 280.,
+                    };
+                    assert!(!all.iter().any(new), "era {era}: {all:?}");
                 });
                 let back = |c: &Caravans| -> Vec<usize> {
                     let on = c.out.iter().filter(|w| c.routes[w.route].load < 0);
