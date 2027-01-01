@@ -84,7 +84,7 @@ it('names the watched empire on mission and goal lines without offering mission 
     root.render(<CityPanel city={city} view={watched} />);
   });
   const lines = [...container.querySelectorAll('[data-testid="city-mission"]')].map((e) => e.textContent);
-  expect(lines).toEqual([expect.stringContaining('A mission of Egypt names this city'), expect.stringMatching(/^Mission of Egypt:/),
+  expect(lines).toEqual([expect.stringContaining('Target of a mission of Egypt'), expect.stringMatching(/^Mission of Egypt:/),
     expect.stringMatching(/^Mission of Egypt: .*1 VP for holding this city/)]);
   expect(container.querySelector('button[data-testid="city-mission"]')).toBeNull();
   expect(container.querySelector('[data-testid="city-goal-tomb"]')!.textContent).toContain("Egypt's Royal Tomb");
@@ -101,7 +101,7 @@ it('keeps the player’s mission button and hides the mission and tomb of an unm
     royal_tombs: [{ of: 2, holder: 2, city: city.id, name: city.name, at: city.pos }] };
   act(() => root.render(<CityPanel city={city} view={unseen} />));
   expect(container.querySelectorAll('[data-testid="city-mission"]')).toHaveLength(1);
-  expect(container.querySelector('button[data-testid="city-mission"]')!.textContent).toContain('Your mission names this city');
+  expect(container.querySelector('button[data-testid="city-mission"]')!.textContent).toContain('Target of your mission');
   expect(container.querySelector('[data-testid="city-goal-tomb"]')).toBeNull();
 
   const met = { ...unseen, diplomacy: { ...unseen.diplomacy, met: unseen.players.map((p) => p.team) } };

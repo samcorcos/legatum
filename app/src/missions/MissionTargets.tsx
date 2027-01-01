@@ -6,7 +6,7 @@ import { upperFirst } from '../plural';
 import { withThe } from '../resources';
 import type { PlayerView } from '../types';
 import { Icon } from '../ui/bits';
-import { demandNotes, demandWords, empireOf, previewTargets, sumWords, TARGET_ICON, targetWords, wayWords, type MissionNode } from './model';
+import { demandNotes, demandWords, empireOf, previewTargets, sumWords, TARGET_ICON, targetRule, targetWords, wayWords, type MissionNode } from './model';
 
 /** Bring a city into view and open its panel. */
 function showCity(view: PlayerView, id: number): void {
@@ -31,7 +31,7 @@ export function MissionDemandRow({ view, node }: { view: PlayerView; node: Missi
   return <>
     {!begun && <h4>Who would pay</h4>}
     <ul className="ms-targets" data-testid="mission-demand"><li className={d.done ? 'done' : ''}>{city !== undefined && view.cities.some((c) => c.id === city)
-      ? <button type="button" onClick={() => showCity(view, city)} aria-label={`Show ${view.cities.find((c) => c.id === city)!.name} on the map`}>{row}<i aria-hidden="true">Show</i></button>
+      ? <button type="button" onClick={() => showCity(view, city)} aria-label={`Show ${view.cities.find((c) => c.id === city)!.name} on the map`}>{row}<i aria-hidden="true">Show on map</i></button>
       : <div>{row}</div>}</li></ul>
     {mine && demandNotes(view, d).map((note) => <p key={note} className="ms-keep" data-testid="mission-demand-note">{note}</p>)}
     {!begun && <p className="ms-keep" data-testid="mission-provisional">This can change each turn until you begin. Then it stays.</p>}
@@ -43,7 +43,7 @@ export function MissionTargets({ view, node }: { view: PlayerView; node: Mission
   const targets = begun ? node.view?.targets ?? [] : previewTargets(node);
   // Before it begins, the reason it can name none stands beside its button.
   if (node.text.take === undefined || (!begun && !targets.length)) return null;
-  if (!targets.length) return <p className="ms-keep" data-testid="mission-no-target">{mine ? 'It names no city now.' : 'It names a city you do not know.'}</p>;
+  if (!targets.length) return <p className="ms-keep" data-testid="mission-no-target">{mine ? 'It has no target city now.' : 'Its target is a city you do not know.'}</p>;
   const list = <ul className="ms-targets" data-testid="mission-targets">{targets.map((t) => {
     const way = mine ? wayWords(view, t) : '';
     const row = <>
@@ -52,11 +52,16 @@ export function MissionTargets({ view, node }: { view: PlayerView; node: Mission
     </>;
     // A city you sacked is off the map: there is nothing to show.
     return <li key={t.city} className={t.done ? 'done' : ''}>{view.cities.some((c) => c.id === t.city)
-      ? <button type="button" onClick={() => showCity(view, t.city)} aria-label={`Show ${t.name} on the map`} data-testid={`mission-target-${t.city}`}>{row}<i aria-hidden="true">Show</i></button>
+      ? <button type="button" onClick={() => showCity(view, t.city)} aria-label={`Show ${t.name} on the map`} data-testid={`mission-target-${t.city}`}>{row}<i aria-hidden="true">Show on map</i></button>
       : <div data-testid={`mission-target-${t.city}`}>{row}</div>}</li>;
   })}</ul>;
-  return begun ? list : <>
-    <h4>Cities it would name</h4>
+  const rule = mine && begun ? targetRule(node) : null;
+  return begun ? <>
+    <h4>{targets.length > 1 ? 'Target cities' : 'Target city'}</h4>
+    {rule && <p className="ms-keep" data-testid="mission-target-rule">{rule}</p>}
+    {list}
+  </> : <>
+    <h4>{targets.length > 1 ? 'Target cities' : 'Target city'} if you begin now</h4>
     {list}
     <p className="ms-keep" data-testid="mission-provisional">These can change each turn until you begin. Then they stay.</p>
   </>;

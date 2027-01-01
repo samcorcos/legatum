@@ -232,6 +232,74 @@ describe('one decision at a time', () => {
     });
   });
 
+  describe('new era research advice', () => {
+    const engineering: Order = { type: 'SetResearch', tech: 'Engineering' };
+    const clear: Order = { type: 'SetResearchQueue', techs: [] };
+    const replace: Order = { type: 'SetResearch', tech: 'CodeOfLaws' };
+    const review = 'Click Research to review Engineering.';
+    const choose = 'Click Research, then choose Engineering.';
+
+    async function lesson() {
+      const { view, city, ctx } = await opening();
+      view.turn = 48;
+      view.research.era = 1;
+      view.research.era_name = 'Classical';
+      const card = (options: Partial<AdvisorContext> = {}) => advisorSuggestion({
+        ...ctx([], null, [engineering]), eraUp: { era: 2, hash: 'entry' }, ...options,
+      }, ['welcome', 'report', 'howToWin'], []);
+      return { view, city, card };
+    }
+
+    it.each<Pick<PlayerView['research'], 'current' | 'queue'>>([
+      { current: 'Engineering', queue: undefined },
+      { current: 'Engineering', queue: ['Engineering', 'CodeOfLaws'] },
+      { current: 'CodeOfLaws', queue: ['CodeOfLaws', 'Engineering'] },
+    ])('reviews the planned unlock with %o', async ({ current, queue }) => {
+      const { view, card } = await lesson();
+      view.research.current = current;
+      view.research.queue = queue;
+      expect(card()).toMatchObject({
+        id: `era:${view.me}:2:entry`, why: 'Research Engineering for Roadworks and Peltast.', acknowledge: true,
+        steps: [{ instruction: review, target: { kind: 'control', name: 'research' } }],
+      });
+    });
+
+    it('reviews a technology added this turn only if the order was accepted', async () => {
+      const { card } = await lesson();
+      expect(card({ orders: [engineering], errors: [{ index: 0, message: 'Refused' }] })?.steps[0].instruction).toBe(choose);
+      expect.soft(card({ orders: [engineering] })?.steps[0].instruction).toBe(review);
+      expect(card({ orders: [{ type: 'SetResearchQueue', techs: ['CodeOfLaws', 'Engineering'] }], touch: true })?.steps[0].instruction)
+        .toBe('Tap Research to review Engineering.');
+    });
+
+    it('still suggests the technology after removing it or choosing something else', async () => {
+      const { view, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      expect(card({ orders: [clear] })?.steps[0].instruction).toBe(choose);
+      expect(card({ orders: [replace] })?.steps[0].instruction).toBe(choose);
+    });
+
+    it('uses the edited queue for both lines when the plan names no technology', async () => {
+      const { view, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      expect.soft(card({ plan: [], orders: [replace] })).toMatchObject({
+        why: 'Your next technology is Code of Laws.', steps: [{ instruction: 'Click Research to review Code of Laws.' }],
+      });
+      expect(card({ plan: [], orders: [clear] })).toMatchObject({
+        why: 'Choose a Classical era technology.', steps: [{ instruction: 'Click Research to choose a technology.' }],
+      });
+    });
+
+    it('keeps the city step when the planned research is queued', async () => {
+      const { view, city, card } = await lesson();
+      view.research.queue = ['Engineering'];
+      view.research.known.push('IronWorking');
+      const build: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'Forge' } };
+      expect(card({ plan: [build, engineering] })?.steps[0])
+        .toEqual({ instruction: `Click ${city.name} to build Forge.`, target: { kind: 'tile', hex: city.pos } });
+    });
+  });
+
   it('waits for Research to close and urgent choices to be answered', async () => {
     const { view, city, unit, ctx } = await opening();
     view.turn = 8;
@@ -876,6 +944,38 @@ describe('one decision at a time', () => {
     expect(lastStep(move, false)?.instruction).toBe('Right-click Karakorum. On a trackpad, click with two fingers.');
     expect(lastStep(shot, true)?.instruction).toBe('Tap Karakorum.');
     expect(lastStep(shot, false)?.instruction).toBe('Click Karakorum.');
+  });
+
+  it('points to the escort when a civilian shares the target tile (#5105)', async () => {
+    const { view, city, unit, plan, ctx } = await opening();
+    const owner = view.players.find((p) => p.team !== view.team)!.id;
+    const to = neighbors(unit.pos)[0];
+    const settler = { ...unit, id: 9001, owner, pos: to, kind: 'Settler' as const, military: false };
+    const archer = { ...unit, id: 9002, owner, pos: to, kind: 'Archer' as const, military: true };
+    const move: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const shot: Order = { type: 'RangedAttack', unit: unit.id, target: to };
+    const last = (order: Order, touch = false) => {
+      const selected = ctx([plan[0], plan[2]], { kind: 'unit', id: unit.id }, [order]);
+      return advisorSuggestion({ ...selected, touch }, ['welcome', 'autoExplore'], [])?.steps.at(-1);
+    };
+    view.units = [unit, settler];
+    expect(last(move)?.instruction).toContain('Right-click the Settler.');
+    view.units = [unit, archer];
+    expect(last(move)?.instruction).toContain('Right-click the Archer.');
+    for (const pair of [[settler, archer], [archer, settler]]) {
+      view.units = [unit, ...pair];
+      expect(last(move)).toMatchObject({ instruction: expect.stringContaining('Right-click the Archer.'), target: { kind: 'tile', hex: to } });
+      expect(last(shot)?.instruction).toBe('Click the Archer.');
+      expect(last(move, true)?.instruction).toBe('Tap the Archer, then tap it again.');
+      view.units = [{ ...unit, max_moves: 0 }, ...pair];
+      expect(advisorWhy(move, view, undefined, unit)).toContain("can't reach the enemy Archer");
+    }
+    view.units = [unit, settler, archer];
+    const target = { ...city, id: 9003, owner, pos: to, name: 'Nara' };
+    view.cities.push(target);
+    expect(last(move)?.instruction).toContain('Right-click Nara.');
+    target.hp = 0;
+    expect(last(move)?.instruction).toContain('Right-click Nara.');
   });
 
   it('keeps the ring on the planned tile when a soldier leaves its city (#4983)', async () => {

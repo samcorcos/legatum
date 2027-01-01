@@ -76,8 +76,9 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const outrider = !o.ranged && !!m.defUnit && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
   if (m.peak) note('peak', m.peak, 'plain', 'mark-move');
   if (outrider) note('outrider', `If the ${m.defName} moves this turn, it gets away.`, 'bad', 'mark-move');
-  if (m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, view.players.find((p) => p.id === m.defOwner)?.faction, unit.kind as UnitKind, faction, f.defender_strength.total, f.attacker_strength.total))
-    note('era', forecastEraHeadline(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, f.defender_strength.total, f.attacker_strength.total), 'bad', 'ui-alert');
+  const strengths = m.intercepted ? { you: f.attacker_strength, them: f.defender_strength } : m.strengths;
+  if (strengths && m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, view.players.find((p) => p.id === m.defOwner)?.faction, unit.kind as UnitKind, faction, strengths.them.total, strengths.you.total))
+    note('era', forecastEraHeadline(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, strengths.them.total, strengths.you.total), 'bad', 'ui-alert');
   if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
   note('lock', m.lockWarning, 'bad', 'mark-lock');
   note('last-city', m.rebelWarning, 'bad', 'ui-alert');

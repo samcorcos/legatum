@@ -131,6 +131,14 @@ export interface CombinedAttacker {
   damage_to_defender: number;
   damage_to_attacker: number;
   damage_before_contact?: number;
+  /** Duel at melee contact, before sharing the reply. Absent for older hosts and units that do not fight. */
+  contact?: {
+    attacker_strength: Breakdown;
+    defender_strength: Breakdown;
+    defender_hp: number;
+    win_chance: number;
+    full_reply: number;
+  };
   killed_before_contact?: boolean;
   skipped_after_lethal_volley?: boolean;
 }
@@ -1493,7 +1501,7 @@ export interface MissionTarget {
 
 /** One of your own cities as a place for a mission: legal and nearest to done first, the rest with the reason. */
 export interface MissionCity {
-  wonders?: { option: ProductionOption; other_sites: WonderPreview[] }[];
+  wonders?: MissionWonderOption[];
   city: CityId;
   blocker?: string;
   /** Where each deed would stand on the first turn. With a blocker too, only another mission of yours stands in the way. */
@@ -1503,6 +1511,16 @@ export interface MissionCity {
   /** The rival cities the mission would name if it began now. The same for every city of yours. */
   targets?: MissionTarget[];
 }
+
+/** Core `missions::DeedPreview`: the actions and landmark builds that come with the great deed's mission, in any city of yours. */
+export interface DeedPreview {
+  chapter: number;
+  route: number;
+  actions: ActionsView;
+  builds?: { city: CityId; options?: MissionWonderOption[]; unavailable?: UnavailableOption | null }[];
+}
+/** Core `missions::MissionWonder`: one forecast and the other sites that share it. */
+export interface MissionWonderOption { option: ProductionOption; other_sites: WonderPreview[] }
 
 /**
  * A mission as the view shows it: all 16 of your own; for another empire only what is begun or done. Its words (name,
@@ -1588,6 +1606,8 @@ export interface PlayerView {
   faction_goal?: FactionGoalView | null;
   /** The viewer's one-time actions and pending free technologies. */
   actions?: ActionsView;
+  /** What beginning the great deed's mission this turn would open, while a city of yours can begin it. `missionsLaid` lays it over the view. */
+  deed_preview?: DeedPreview | null;
   /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. Its holder's land is open to every empire at Peace. */
   courier_halls?: CourierHallView[];
   imperial_diwans?: ImperialDiwanView[];
@@ -1737,6 +1757,7 @@ export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
+  /** `undo` is the app's own, and the engine skips it: the orders a stop was given over, which "Keep going" goes back to (`missions/plan.ts`). */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */

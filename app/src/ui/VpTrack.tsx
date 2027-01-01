@@ -19,6 +19,7 @@ import { ChartsDialog } from './ChartsDialog';
 import { LeaderRibbon } from './LeaderRibbon';
 import { useRowsBelow } from './useRowsBelow';
 import { SidebarMissions } from '../missions/SidebarMissions';
+import { missionsLaid } from '../missions/model';
 import { openLedger } from '../missions/state';
 import { useEmpirePanel } from '../map/empirePanelShown';
 
@@ -45,7 +46,7 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
   const openerRef = useRef<HTMLElement | null>(null);
   const [rivalsOpen, setRivalsOpen] = useState(false);
   const [chartsOpen, setChartsOpen] = useState(false);
-  const model = useMemo(() => (view ? buildVpModel(view, { neutral: observer.active }) : null), [view, observer.active]);
+  const model = useMemo(() => (view ? buildVpModel({ ...view, players: missionsLaid(view, orders[seat] ?? []).players }, { neutral: observer.active }) : null), [view, orders, seat, observer.active]);
 
   const restoreOpenerFocus = () => {
     const opener = openerRef.current?.isConnected

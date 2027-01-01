@@ -2,7 +2,7 @@
 // ordered, the row that offers it and the confirm that orders it. Drawn in ui/GoalActions.tsx (the
 // sidebar's row and GoalActionDialog).
 // No markup and no store here: every number comes from the view, the wording of the deed from `GREAT_DEED`.
-import { greatDeedOpen } from './missions/model';
+import { greatDeedOpen, missionsLaid } from './missions/model';
 import { GREAT_DEED, greatDeed, itemName } from './data';
 import { empireIfMet } from './empires';
 import { pendingAction, pendingRetire, retireEntry, setAction } from './goalActions';
@@ -16,8 +16,9 @@ export type GoalKind = 'Broadcast' | 'CallTheWild' | 'Tomb';
 /** What the confirm weighs (the store's `goalDialog`). */
 type GoalDialog = 'Broadcast' | 'CallTheWild' | 'RetireVeteran' | 'Tomb' | 'TombPause';
 
-/** Which of the viewer's goal actions exists (the faction's) and whether it can be ordered. */
-export function goalActionState(view: PlayerView, orders: readonly Order[]): { kind: GoalKind; blocker: string | null; ordered: boolean } | null {
+/** Which of the viewer's goal actions exists (the faction's) and whether it can be ordered, with its mission begun this turn too. */
+export function goalActionState(standing: PlayerView, orders: readonly Order[]): { kind: GoalKind; blocker: string | null; ordered: boolean } | null {
+  const view = missionsLaid(standing, orders);
   if (!greatDeedOpen(view)) return null;
   const broadcast = view.actions?.broadcast, wild = view.actions?.wild, tomb = view.actions?.tomb;
   const kind: GoalKind | null = broadcast ? 'Broadcast' : wild ? 'CallTheWild' : tomb ? 'Tomb' : null;
@@ -107,7 +108,8 @@ export type GoalRow =
   | { type: 'standing'; icon: string; goalName: string; held: boolean; line: string; at: Hex }
   | { type: 'retire'; icon: string; goalName: string; unit: UnitId | null; again: boolean; retired: number; target: number; why: string | null };
 
-export function goalRow(view: PlayerView, orders: readonly Order[]): GoalRow | null {
+export function goalRow(standing: PlayerView, orders: readonly Order[]): GoalRow | null {
+  const view = missionsLaid(standing, orders);
   const me = view.players.find((p) => p.id === view.me);
   const goal = me && greatDeed(me.faction);
   if (!goal || view.finished || !me.alive || !greatDeedOpen(view)) return null;
@@ -122,9 +124,9 @@ export function goalRow(view: PlayerView, orders: readonly Order[]): GoalRow | n
     return { type: 'retire', icon: goal.icon, goalName: goal.name, unit: free[0]?.unit ?? null, again: ordered > 0, retired: r.retired, target: r.target, why };
   }
   const tomb = view.actions?.tomb, wild = view.actions?.wild;
-  const standing: GoalCityView | undefined = st.kind === 'Tomb' && tomb?.tomb != null ? (view.royal_tombs ?? []).find((g) => g.of === view.me) : undefined;
-  if (standing) {
-    return { type: 'standing', icon: goal.icon, goalName: goal.name, at: standing.at, ...standingTomb(view, standing) };
+  const tombCity: GoalCityView | undefined = st.kind === 'Tomb' && tomb?.tomb != null ? (view.royal_tombs ?? []).find((g) => g.of === view.me) : undefined;
+  if (tombCity) {
+    return { type: 'standing', icon: goal.icon, goalName: goal.name, at: tombCity.at, ...standingTomb(view, tombCity) };
   }
   const why = st.blocker && !st.ordered ? (st.kind === 'Tomb' ? tombBlockerPhrase(st.blocker) : st.blocker) : null;
   const label = st.kind === 'Tomb' && tomb?.working ? 'Pause the Royal Tomb' : st.kind === 'Tomb' && (tomb?.turns ?? 0) > 0 ? 'Resume the Royal Tomb' : goal.action ?? '';

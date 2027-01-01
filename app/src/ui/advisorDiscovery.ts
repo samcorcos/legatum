@@ -4,7 +4,7 @@ import { isExploring } from '../automation';
 import { missionAt, orList } from '../missions/model';
 import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
-import { siegeTier } from '../combat';
+import { defenderAt, siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
 import { proposeAction } from '../quickTrade';
 import { empireTitle, headNameIfMet } from '../empires';
@@ -496,6 +496,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       if (idx < 0 || !v.tiles[idx]?.visible || !reach.has(idx)) return false;
       // An order onto a city tile attacks the city, whatever its health (#4642).
       if (v.cities.some((c) => hexEq(c.pos, e.pos))) return false;
+      // Check the escort itself so the civilian cannot bypass the Spearman exclusion.
+      if (!e.military && defenderAt(v, e.pos).unit?.military) return false;
       const f = ctx.forecast?.(unit.id, e.pos, 'Melee');
       // When the forecast is available, only advise favourable or even trades (never a losing charge).
       if (f && f.expected_damage_to_defender < f.expected_damage_to_attacker) return false;

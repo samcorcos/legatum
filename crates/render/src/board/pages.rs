@@ -272,6 +272,11 @@ impl Pages {
         out
     }
 
+    /// Whether the last frame was seen from here too, and nothing it showed has changed.
+    pub fn still(&self, view: &View, density: f32) -> bool {
+        self.asked == Some((*view, density))
+    }
+
     /// Whether another frame may have pages in sight to paint, seen from where the last one was. It ends though more is in
     /// sight than there is room for.
     pub fn waiting(&self) -> bool {

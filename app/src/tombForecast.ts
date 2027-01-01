@@ -1,7 +1,7 @@
 // A city as the engine will forecast it once this turn's Royal Tomb order applies. The view knows only the work as it
 // stands, so a Build or Pause ordered now would leave every yield, build time and growth number a turn behind.
 // tombForecast.test.ts holds each number to the engine's own, with the work switched on and off.
-import { cityAfterMission } from './missions/model';
+import { cityAfterMission, standingView } from './missions/model';
 import { sameItem } from './data';
 import { cityAfterTakeover } from './provinces';
 import { tombOnAfterOrders, tombWorking } from './goalCities';
@@ -36,7 +36,7 @@ export function cityAfterOrders(view: PlayerView, city: CityView, orders: readon
 
 export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
   const d = city.detail, on = tombOnAfterOrders(view, orders);
-  if (!d || city.owner !== view.me || on === tombWorking(view)) return city;
+  if (!d || city.owner !== view.me || on === tombWorking(standingView(view))) return city;
   const eaten = 2 * city.population;
   const yields = withWork(d.yields, eaten, on);
   const surplus = yields.total.food - eaten;
@@ -70,7 +70,7 @@ export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: rea
  */
 export function unlockAfterTombOrder(view: PlayerView, orders: readonly Order[], unlock: TechUnlock): TechUnlock {
   const on = tombOnAfterOrders(view, orders);
-  if (!unlock.cities || on === tombWorking(view)) return unlock;
+  if (!unlock.cities || on === tombWorking(standingView(view))) return unlock;
   const cities = unlock.cities.map(({ turns_to_six_after: _six, turns_to_eight_after: _eight, ...c }) => {
     const standing = view.cities.find((x) => x.id === c.city);
     const d = standing && cityAfterTombOrder(view, standing, orders).detail;

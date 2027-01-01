@@ -33,8 +33,9 @@ import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, savingWarning, standWords, stateWords, subsidyCounts, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, savingWarning, standWords, stateWords, subsidyCounts, targetRule, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
+import type { MissionStop } from './stops';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
 import { MissionTree } from './MissionTree';
@@ -126,7 +127,24 @@ describe('named cities', () => {
     const orders = beginIn([], v, m, home);
     expect(targetSeal(v, kiev.city)).toBeNull();
     expect(targetSeal(missionsLaid(v, orders), kiev.city)).toEqual({ of: 0 });
-    expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Your mission names this city: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
+    expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Target of your mission: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
+  });
+  it('says the targets are set already, and that one counts from next turn (#5028)', () => {
+    const tree = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${tree.chapter}.${tree.route}`;
+    const v = (targets: MissionTarget[]) => stand({ [at]: ['active', { city: home, targets, deeds: tree.deeds.map(() => deed(0, 1)) }] });
+    const rule = (targets: MissionTarget[]) => targetRule(missionNode(v(targets), 0, tree));
+    expect(rule([kiev, bern])).toBe('Your targets are set. Take any one of them.');
+    expect(rule([kiev])).toBe('Your target is set. Take it.');
+    // A capture on the turn the mission begins doesn't count.
+    const begun = (targets: MissionTarget[]) => {
+      const open = stand({ [at]: ['available', { cities: [{ city: home, deeds: tree.deeds.map(() => deed(0, 1)), targets }] }] });
+      return targetRule(missionNode(open, 0, tree, beginIn([], open, tree, home)));
+    };
+    expect(begun([kiev, bern])).toBe('Your targets are set. From next turn, take any one of them.');
+    expect(begun([kiev])).toBe('Your target is set. From next turn, take it.');
+    // One is taken and only its terms are left.
+    expect(rule([{ ...kiev, taken: 3 }, bern])).toBeNull();
+    expect(rule([{ ...kiev, done: true }, bern])).toBeNull();
   });
   it('shows the cities it would name before it begins, with the way to each', () => {
     const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${m.chapter}.${m.route}`, owner = view.players.find((p) => p.team !== view.team)!;
@@ -212,7 +230,7 @@ describe('named cities', () => {
   it('names a rival with its article', () => {
     const mission = { player: 1, chapter: 1, route: 1, status: 'active', targets: [{ city: home, name: 'Tver', owner: 0 }] } as MissionView;
     const v: PlayerView = { ...view, players: view.players.map((p) => (p.id === 1 ? { ...p, faction: 'Mongols' } : p)), missions: [mission] };
-    expect(cityMissionLines(v, home)[0]!.text).toMatch(/^A mission of the Mongols names this city: /);
+    expect(cityMissionLines(v, home)[0]!.text).toMatch(/^Target of a mission of the Mongols: /);
   });
   it('only an empire at War, with you at Peace with both sides, counts for a subsidy', () => {
     const [a, b] = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team) as [number, number];
@@ -292,7 +310,7 @@ describe('the model', () => {
       expect(line(begun, v)).toEqual([warrior, granary, warrior]);
       expect(line(withoutMission(begun, v, one), v)).toEqual([granary, warrior, warrior]);
       const edited = setProductionQueue(begun, home, [...line(begun, v), walls], [granary]);
-      expect(line(withoutMission(edited, v, one), v)).toEqual([warrior, granary, warrior, walls]);
+      expect(line(withoutMission(edited, v, one), v)).toEqual([granary, warrior, warrior, walls]);
       // The item only the mission wanted goes with it.
       const plain = beginIn([], v, one, home), more = setProductionQueue(plain, home, [...line(plain, v), walls], [granary]);
       expect(line(withoutMission(more, v, one), v)).toEqual([granary, walls]);
@@ -310,17 +328,17 @@ describe('the model', () => {
       expect(line(begun, v)).toEqual([warrior, granary]);
       expect(withoutMission(saved(begun), v, one)).toEqual(mine);
       const edited = setProductionQueue(saved(begun), home, [...line(begun, v), walls], [granary]);
-      expect(line(withoutMission(saved(edited), v, one), v)).toEqual([warrior, granary, walls]);
+      expect(line(withoutMission(saved(edited), v, one), v)).toEqual([granary, warrior, walls]);
       expect(withoutMission(saved(edited), v, one)).toHaveLength(1);
       // Stopping one, with a queue ordered this turn, and beginning another in its place.
       const cities = [{ city: home, deeds: [deed(0, 2)], next: walls }];
       const both = city(science, [granary], science, 'active');
       both.missions = both.missions!.map((x) => (x.chapter === 1 && x.route === 2 ? { ...x, status: 'available' as const, cities } : x));
       const own = setProductionQueue([], home, [science, warrior, granary], [science, granary]);
-      const swapped = beginIn(stopIn(own, both, one), both, two, home);
+      const notes: MissionStop[] = [], swapped = beginIn(stopIn(own, both, one, notes), both, two, home);
       expect(line(swapped, both)).toEqual([walls, warrior, granary]);
       expect(line(withoutMission(saved(swapped), both, two), both)).toEqual([warrior, granary]);
-      expect(withoutMission(saved(swapped), both, one)).toEqual(own);
+      expect(withoutMission(saved(swapped), both, one, notes)).toEqual(own);
     });
     it('a purchase still comes after the production of its city', () => {
       const v = city(granary, [], warrior), buy: Order = { type: 'BuyItem', city: home, item: granary };
@@ -630,6 +648,12 @@ describe('the advisor', () => {
     expect(stepInstruction(step, targetElement(target))).toBe(step.instruction);
     document.body.innerHTML = '<div class="city-panel"><section><button class="wonder-site" id="yam"></button></section></div>';
     expect(targetElement(target)).toBeNull();
+    document.body.innerHTML = '';
+  });
+  it('rings a great deed’s landmark in its city, and its action beside the map (#5028)', () => {
+    document.body.innerHTML = '<div class="city-panel"><div class="production-choice"><button class="prod"></button></div><div class="production-choice" data-landmark="true"><button class="prod" id="yam"></button></div></div><section class="goal-action"><button class="goal-action-btn" id="tomb"></button></section>';
+    expect(targetElement({ kind: 'control', name: 'landmark' })?.id).toBe('yam');
+    expect(targetElement({ kind: 'control', name: 'greatDeed' })?.id).toBe('tomb');
     document.body.innerHTML = '';
   });
   it('says what is left while its city can’t build the wonder yet', () => {

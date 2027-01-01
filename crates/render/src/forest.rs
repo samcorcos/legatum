@@ -27,6 +27,8 @@ pub struct Tree {
     pub x: f64,
     pub y: f64,
     pub tile: usize,
+    /// The tile itself is boreal or pine, before mixing at the edges.
+    pub cold: bool,
     pub group: usize,
     pub sprite: usize,
     pub scale: f64,
@@ -190,6 +192,11 @@ pub fn trees_on(
         if t != Terrain::Forest && (city || !open(t) || !(0..6).filter_map(near).any(wood)) {
             continue;
         }
+        let cold = t == Terrain::Forest
+            && *types
+                .entry(i)
+                .or_insert_with(|| forest_type(i, w, h, terrain_at))
+                <= 1;
         // The grid points that can fall on this hex. What lies past the map's rim belongs to the tiles along it.
         let (col, row) = (i as i32 % w, i as i32 / w);
         let (cx, cy) = (center_x(i, w) + r_ * 0.5, center_y(i, w) + r_ * 0.5);
@@ -270,6 +277,7 @@ pub fn trees_on(
                     x,
                     y,
                     tile: i,
+                    cold,
                     group,
                     sprite,
                     scale,

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { missionTree } from './missions/catalog';
 import { yamRelayHint } from './wonderLocks';
 import type { CityView, PlayerView } from './types';
 
@@ -18,6 +19,10 @@ describe('the Yam Relay Station line', () => {
     const building = city(2, { producing: { kind: 'Wonder', building: 'YamRelayStation', tile: { q: 0, r: 0 } } });
     expect(yamRelayHint(view([here, building], { faction: 'Mongols' }), here)).toBe('The Yam Relay Station is already being built in C2.');
     expect(yamRelayHint(view([here], { faction: 'Mongols' }), here)).toBe('No tile here can hold the Yam Relay Station.');
+    const text = missionTree('Mongols')!.missions.find((m) => m.great_deed !== undefined)!;
+    const waiting = { ...view([here], { faction: 'Mongols' }), missions: [{ player: 0, chapter: text.chapter, route: text.route, status: 'available' }] } as unknown as PlayerView;
+    expect(yamRelayHint(waiting, here)).toBe(`Begin the mission “${text.name}” first.`);
+    expect(yamRelayHint(waiting, here, [{ type: 'PursueMission', chapter: text.chapter, route: text.route, city: 1 }])).toBe('No tile here can hold the Yam Relay Station.');
     const offers = city(1, { options: [{ item: { kind: 'Wonder', building: 'YamRelayStation', tile: { q: 1, r: 0 } } }] });
     expect(yamRelayHint(view([offers], { faction: 'Mongols' }), offers)).toBeNull();
     expect(yamRelayHint(view([here]), here)).toBeNull();
