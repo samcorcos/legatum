@@ -502,7 +502,8 @@ function usePractice(gameKey: string | null) {
   const techOpen = useGame((s) => s.techOpen);
   const practise = useAdvisor((s) => s.practise);
   const markSeen = useAdvisor((s) => s.markSeen);
-  const citiesOpen = useGame((s) => s.citiesOpen);
+  // The window, or the section that stands for it in the Empire view.
+  const inSection = useEmpirePanel((s) => s.shown && s.section === 'Cities'), citiesOpen = useGame((s) => s.citiesOpen) || inSection;
   const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const diplomacyTakeover = useGame((s) => s.diplomacyTakeover);
   const pings = useGame((s) => s.pings);

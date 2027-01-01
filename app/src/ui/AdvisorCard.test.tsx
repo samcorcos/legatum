@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useMissionsUi } from '../missions/state';
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
@@ -362,6 +363,14 @@ it('while a tile is being placed, shows only the tip that asked for it', () => {
   act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }], place: { city: city.id, building: null, intent: 'tile', pick: null } }));
   render(<Advisor />);
   expect(screen.queryByTestId('advisor')).toBeNull();
+});
+
+it('counts the Cities section of the Empire view as using Cities', () => {
+  act(() => useAdvisor.setState({ enabled: false, seen: [], discoveryTurn: -1 }));
+  render(<Advisor />);
+  act(() => useEmpirePanel.setState({ shown: true, section: 'Cities' }));
+  expect(readAdvisorPreferences().seen).toContain('cities');
+  act(() => useEmpirePanel.setState({ shown: false, section: 'Overview' }));
 });
 
 it('remembers Cities and Yields use after closing them, even with advice disabled', () => {
