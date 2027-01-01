@@ -93,8 +93,7 @@ const STAGGER_CAP = 2600;
 export const worldOf = (h: Hex): Pt => hexToPixel(h, HEX_SIZE);
 const TAIL = 200;
 /**
- * How long the overlay keeps drawing a finished town or walls after the cache takes them back: the cache repaints the
- * chunk within its frame budget, which can take a frame or two, and the town must never blink out meanwhile.
+ * How long the overlay keeps drawing a finished town or walls after the land takes them back, so the town never blinks out between the two.
  */
 export const LINGER = 250;
 

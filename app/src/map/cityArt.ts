@@ -5,7 +5,7 @@
 //
 // The loader never leaves a cube behind: when a file is missing it falls back to the nearest finished era (then the
 // nearest finished size), and while an image is still decoding the caller draws nothing for that frame and is told
-// to repaint (`cityArtEpoch`, `onCityArtLoad`), the same contract as the icon loader.
+// to repaint (`onCityArtLoad`), the same contract as the icon loader.
 
 // The Machine Age's city sprites are sepia-tinted Industrial ones until its own art (increment 2). `modern` is the World War
 // era's; the Modern era (`contemporary`) has no sprites yet and falls back to the nearest finished era, the World War one.
@@ -186,32 +186,6 @@ export function missingCityArt(): string[] {
 
 const images = new Map<string, HTMLImageElement | null>();
 const listeners = new Set<() => void>();
-/** File keys in the order they finished decoding. */
-const arrived: string[] = [];
-let tracing: Set<string> | null = null;
-
-/** Bumped whenever a city image finishes loading: terrain chunks that drew without it repaint. */
-export function cityArtEpoch(): number {
-  return arrived.length;
-}
-
-/** The sprites that finished decoding after the first `since` arrivals (`since` is an earlier `cityArtEpoch()`). */
-export function cityArtArrivals(since: number): string[] {
-  return arrived.slice(since);
-}
-
-/** Runs `draw` and returns the sprites it found still decoding: what the drawing is waiting for, so it repaints when those arrive and not for any other sprite. */
-export function traceCityArt(draw: () => void): Set<string> {
-  const outer = tracing;
-  const waiting = new Set<string>();
-  tracing = waiting;
-  try {
-    draw();
-  } finally {
-    tracing = outer;
-  }
-  return waiting;
-}
 
 /** Called after an image loads (the map asks for a frame). Returns the unsubscribe. */
 export function onCityArtLoad(cb: () => void): () => void {
@@ -228,7 +202,6 @@ export function cityImage(stem: string, size: 64 | 128 | 512): HTMLImageElement 
   if (images.has(key)) {
     const img = images.get(key)!;
     if (img && img.complete && img.naturalWidth > 0) return img;
-    if (img) tracing?.add(key);
     return null;
   }
   if (typeof Image === 'undefined') {
@@ -236,14 +209,11 @@ export function cityImage(stem: string, size: 64 | 128 | 512): HTMLImageElement 
     return null;
   }
   const img = new Image();
-  // A sprite that fails to load is settled too (nothing more will come), so a chunk never waits on it for ever.
   img.onload = img.onerror = () => {
-    arrived.push(key);
     for (const cb of listeners) cb();
   };
   img.src = byKey.get(key)!;
   images.set(key, img);
-  tracing?.add(key);
   return null;
 }
 

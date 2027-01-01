@@ -1,5 +1,5 @@
-// Painted land improvements at normal zoom (a standing Farm has none: its fields are TerrainCache
-// ground that runs across neighbouring farms). The strategic tier remains the resource marker's
+// Painted land improvements at normal zoom (a standing Farm has none: its fields are part of
+// the 3D land). The strategic tier remains the resource marker's
 // solid improvement ring (`resourceIcons.ts`). Images are quiet, transparent ground scenes so
 // terrain shows through their edges; the map clips the scene to its own hex.
 import { afresh, type Hold } from './hold';
@@ -10,7 +10,6 @@ import { centerX, centerY, CITY_UNIT_DROP, HEX_SIZE, STACK_LIFT, tokenHalf } fro
 import { tileIndex } from '../hex';
 import { worldToScreen, type Camera } from './view';
 import { improvementWorldScale } from './worldScale';
-import { improvementGroundTexture } from './groundTerrain';
 import { millPiecesReady } from './millPieces';
 import { minePiecesReady } from './minePieces';
 import { quarryPiecesReady } from './quarryPieces';
@@ -49,7 +48,7 @@ const feathered = new Map<string, HTMLCanvasElement>();
 const listeners = new Set<() => void>();
 
 /** Gentle outer-rim feather (fraction of sprite half-width) so painted sprites stay crisp in the center
- *  while their outermost vignette rim blends softly into the baked TerrainCache improvement ground. */
+ *  while their outermost vignette rim blends softly into the land. */
 function featherProfile(stem: string): [number, number] | null {
   switch (stem) {
     case 'farm':
@@ -109,17 +108,13 @@ export function onImprovementArtLoad(cb: () => void): () => void {
 }
 
 /**
- * Farms read from their painted fields alone (the TerrainCache farm ground, which runs on across
- * neighbouring farm hexes), so a standing Farm draws no disc. A pillaged Farm loses its fields
- * and keeps the disc, so the scorch mark still has something to sit on; so does a Farm whose field
- * texture has not loaded.
+ * Works that draw no disc: a standing Farm, whose fields are part of the 3D land, and works that stand as loose
+ * pieces (`terrain.ts::standWorks`). A pillaged one keeps the disc, so the scorch mark has something to sit on.
  */
 export function fieldsOnly(kind: ImprovementKind, pillaged: boolean, upgraded = false, terrain?: Terrain | null): boolean {
-  // Until (or unless) the art has loaded the terrain cannot paint it, so the disc stays.
   if (pillaged) return false;
-  if (kind === 'Farm') return !!improvementGroundTexture(upgraded ? 'irrigated-farm' : 'farm');
-  // A Lumber Mill is drawn into the forest itself (sawmill and log stacks among the trees, `millPieces.ts`).
-  // The forest pass that draws it runs only on the organic terrain (not with `?terrain=current`, nor before the trees load).
+  if (kind === 'Farm') return true;
+  // A Lumber Mill is drawn into the forest itself (a sawmill among the trees, `millPieces.ts`).
   if (kind === 'LumberMill') return terrain === 'Forest' && millPiecesReady() && isOrganic();
   // A Mine or Deep Mine on Hills is drawn into its hills (a small working and spoil heaps, `minePieces.ts`);
   // off-Hills mines keep their disc.

@@ -121,7 +121,7 @@ export class ShoreField {
           ]);
         }
       }
-      updateCoastField(f.of, null, this.samples, SIGMAS[k] / COAST_GRID, f.from, next);
+      updateCoastField(f.of, this.samples, SIGMAS[k] / COAST_GRID, f.from, next);
       f.from = next;
     });
     if ([...near].some((i) => tiles[i].river || old?.[i].river)) {

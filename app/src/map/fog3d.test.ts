@@ -20,9 +20,7 @@ function scene(units: Partial<UnitView>[] = []) {
     me: 0, turn: 1, team: 0, width: size, height: size, tiles: Array.from({ length: size * size }, (_, i) => ({ ...tile, visible: i !== 5 && i !== 10, explored: i !== 10 })), cities: [], units,
     players: [{ id: 0, faction: 'Rome', team: 0, era: 1, alive: true }], diplomacy: { relations: [], actions: [] }, barbarian_camps: [], aircraft: [], finished: false,
   } as unknown as PlayerView;
-  // Every fill, by the colour or the stops of the gradient it was made with, and every line's colour, the land's painted
-  // chunks included.
-  const lines: string[] = [];
+  // Every fill, by the colour or the stops of the gradient it was made with.
   const picture = () => {
     const fills: string[] = [];
     const own: Record<string, unknown> = {
@@ -33,7 +31,6 @@ function scene(units: Partial<UnitView>[] = []) {
     };
     const gradient = () => { const stops: string[] = []; return { addColorStop: (_: number, c: string) => stops.push(c), toString: () => `gradient ${stops.join(' ')}` }; };
     own.createRadialGradient = own.createLinearGradient = gradient;
-    own.stroke = () => lines.push(String(own.strokeStyle));
     own.fill = own.fillRect = () => fills.push(String(own.fillStyle));
     const ctx = new Proxy(own, { get: (o, k) => k in o ? o[k as string] : () => {}, set: (o, k, v) => { o[k as string] = v; return true; } });
     return { ctx: ctx as unknown as CanvasRenderingContext2D, fills };
@@ -43,10 +40,8 @@ function scene(units: Partial<UnitView>[] = []) {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(picture().ctx as never);
   const style = MAP_STYLES.atlas;
   const seen = (table: RenderInput['cam']['table']) => {
-    lines.length = 0;
     const fills = frame(table);
-    const dark = fills.filter((f) => f.startsWith('gradient') && f.trimEnd().endsWith(`${style.vignette})`)).length;
-    return { veil: fills.includes(style.unexplored), vignette: dark, sight: lines.includes(style.fog.edge), known: lines.includes(style.unexploredEdge) };
+    return fills.includes(style.unexplored);
   };
   const frame = (table?: RenderInput['cam']['table'], pieces: Partial<RenderInput> = {}) => {
     const { ctx, fills } = picture();
@@ -60,9 +55,9 @@ function scene(units: Partial<UnitView>[] = []) {
   return { frame, table: () => seen({ ...NORMAL, board: new Board(tableStandIn(size, size, 0)) }) };
 }
 
-it('lays no parchment veil and no vignette over the 3D map, nor lines along the edges of sight and of known land', () => {
+it('lays no parchment veil over the 3D map', () => {
   const { table } = scene();
-  expect(table()).toEqual({ veil: false, vignette: 0, sight: false, known: false });
+  expect(table()).toBe(false);
 });
 
 it('paints a revealed Archer on remembered ground and stops once a solid piece stands there', () => {

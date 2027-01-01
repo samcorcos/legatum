@@ -27,11 +27,11 @@ import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
 import { onMapFeatureLoad } from './mapFeatures';
 import { onCityArtLoad } from './cityArt';
-import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
-import { onWaterArtLoad } from './groundTerrain';
+import { onGroundArtLoad } from './groundTerrain';
+import { terrainSpritesReady } from './terrainVariant';
 import { enemyAt, moveSelected, rangedSelected, selectedOwnUnit, addWaypointSelected, routeStops } from '../commands';
 import { pointerIntent } from './intent';
 import { MapLensBar, useSettleCard } from './MapLensBar';
@@ -493,7 +493,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     };
     // The painted map stays up and playable meanwhile, so a slow computer gets plenty of time. Errors don't wait for this.
     const startWaiting = () => visibleTimeout(() => lost('No picture after 60 seconds'), 60_000);
-    let stopWaiting = startWaiting();
+    let stopWaiting = () => {};
     // The first pictures may lack pieces that are still loading. The sign stays until one has them all.
     let looking: number | undefined;
     useMapDisplay.setState({ starting: true });
@@ -501,7 +501,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     canvas.dataset.mapStatus = 'loading';
     layer.width = canvas.width;
     layer.height = canvas.height;
-    void import('./mapSurface').then(async ({ createMapSurface }) => {
+    // A game begun on the flat map has not loaded the painted ground and stand-ins yet. That wait ends by itself
+    // (`untilStalled`), so the minute for a first picture starts after it.
+    const art = terrainSpritesReady().then(() => { if (!disposed) stopWaiting = startWaiting(); });
+    void Promise.all([import('./mapSurface'), art]).then(async ([{ createMapSurface }]) => {
       if (disposed) return;
       renderer = await createMapSurface(layer, lost, activation.signal, {
         quality: useMapDisplay.getState().quality,
@@ -1240,11 +1243,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     onIconLoad(() => (dirty.current = true));
     onMapFeatureLoad(() => (dirty.current = true));
     const offCityArt = onCityArtLoad(() => (dirty.current = true));
-    const offRelief = onReliefLoad(() => (dirty.current = true));
     const offImprovementArt = onImprovementArtLoad(() => (dirty.current = true));
     const offLandmarkArt = onLandmarkArtLoad(() => (dirty.current = true));
     const offWonderArt = onWonderArtLoad(() => (dirty.current = true));
-    const offWaterArt = onWaterArtLoad(() => (dirty.current = true));
+    const offGroundArt = onGroundArtLoad(() => (dirty.current = true));
     void document.fonts?.ready.then(() => (dirty.current = true));
     // Where a tile is in the viewport, for DOM overlays that point at the map (the advisor's ring).
     setMapProjector((h: Hex) => {
@@ -1272,7 +1274,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
       perf,
-      /** Terrain chunk bookkeeping after the last draw: cached, renders so far, visible chunks missing or stale. */
+      /** How often the flat map has repainted its land, and how long the last time took. */
       get terrain() { return terrainStats(); },
       /** The report arrow as last drawn (attacker → target, with its fade), or null. */
       get reportArrow() { return drawnArrow.current; },
@@ -1366,11 +1368,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       setMapProjector(null);
       unregister();
       offCityArt();
-      offRelief();
       offImprovementArt();
       offLandmarkArt();
       offWonderArt();
-      offWaterArt();
+      offGroundArt();
       ro.disconnect();
       cancelAnimationFrame(resizeFrame);
     };
