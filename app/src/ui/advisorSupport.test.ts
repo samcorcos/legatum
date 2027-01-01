@@ -1,3 +1,4 @@
+import { DISCOVERY_IDS } from './advisorDiscovery';
 import { describe, expect, it, vi } from 'vitest';
 
 // Lethal walled-city fire is computed by the WASM core (covered in cityFireRoute.wasm.test.ts); here
@@ -97,6 +98,16 @@ describe('advisor: supporting a city', () => {
     expect(tip.id).toBe(`tip:support:${city.id}`);
     expect(tip.why).toMatch(new RegExp(`^Barbarians have 3 military units near ${city.name}\\.`));
     expect(tip.why).not.toMatch(/Empire/);
+  });
+
+  it('can send a second supporter to the same threatened city', async () => {
+    const { v, city, supporter, plan } = await siege();
+    const other = { ...supporter, id: 920, pos: neighbors(city.pos)[1] };
+    v.units.push(other);
+    const orders: Order[] = [{ type: 'MoveUnit', unit: other.id, to: city.pos }];
+    const ctx = { view: v, orders, selection: { kind: 'unit', id: supporter.id }, humans: 1, touch: false, plan };
+    const advice = advisorSuggestion(ctx, ['welcome', ...DISCOVERY_IDS, 'report', 'howToWin'], [`answer:siege:${city.id}`, `tip:support:${city.id}`]);
+    expect(advice).toMatchObject({ id: `unit:${supporter.id}`, title: expect.stringContaining(`Support ${city.name}`) });
   });
 
   it('comes before the city alarm it answers', async () => {

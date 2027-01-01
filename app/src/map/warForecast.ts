@@ -21,7 +21,7 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
       let f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
       if (f && client.assault && view.aircraft?.some((a) => a.id === unit)
         && view.units.some((u) => u.occupation_lock != null && hexEq(u.pos, at))) {
-        const queue = assaultAlongside(view, unit, at, accepted);
+        const queue = assaultAlongside(view, unit, at, orders, errors);
         if (queue.some((a) => a.unit !== unit)) {
           const pooled = wars.length > 0 ? client.assault(view.me, unit, at, mode, queue, pending, wars) : client.assault(view.me, unit, at, mode, queue, pending);
           if (pooled) f = { ...f, air_assault: pooled, liberated_to: pooled.liberated_to };
@@ -35,7 +35,7 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
       const city = view.cities.find((c) => hexEq(c.pos, at));
       if (client.assault && city && city.hp <= 0 && (city.walls_hp ?? 0) <= 0 && f.garrison
         && view.aircraft?.some((a) => a.id === unit)) {
-        const others = assaultAlongside(view, unit, at, accepted).filter((a) => a.unit !== unit && a.mode === 'Ranged');
+        const others = assaultAlongside(view, unit, at, orders, errors).filter((a) => a.unit !== unit && a.mode === 'Ranged');
         const pooled = others.length === 0 ? null
           : wars.length > 0 ? client.assault(view.me, others[0].unit, at, 'Ranged', others, pending, wars) : client.assault(view.me, others[0].unit, at, 'Ranged', others, pending);
         if (pooled?.garrison && pooled.garrison.hp_after <= 0) {

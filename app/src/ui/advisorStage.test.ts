@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest';
-import { bubbleSpots, stageLayout } from './advisorStage';
+import { renderHook } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { bubbleSpots, stageLayout, useStage, type Stage } from './advisorStage';
 
 const laptop = { width: 1000, height: 600, dock: new DOMRect(704, 434, 280, 166), foot: 600, above: [new DOMRect(672, 132, 312, 74)], open: 0, map: 299 };
 const desktop = { width: 1440, height: 900, dock: new DOMRect(1144, 720, 280, 180), foot: 900, above: [new DOMRect(1112, 146, 312, 74)], open: 0, map: 299 };
@@ -18,6 +19,39 @@ it('stands on This Turn, under the panels above it: small at rest, large to spea
 });
 it('gives way when a panel reaches down to This Turn', () => {
   expect(stageLayout('rest', { ...laptop, above: [new DOMRect(672, 60, 312, 372)] }).figure).toBeNull();
+});
+it('only the waiting figure gives way to a pinned map card, including when a small figure can speak', () => {
+  const game = document.body.appendChild(document.createElement('div'));
+  game.className = 'game';
+  const dock = game.appendChild(document.createElement('div')), card = document.createElement('div');
+  dock.className = 'hud-bottom-right';
+  card.className = 'map-touch-card';
+  dock.getBoundingClientRect = () => new DOMRect(704, 470, 280, 130);
+  card.getBoundingClientRect = () => new DOMRect(640, 218, 319, 239);
+  const layout = (stage: Stage, speaking = false) => {
+    const { result, unmount } = renderHook(() => useStage(stage, speaking));
+    unmount();
+    return result.current;
+  };
+  try {
+    vi.stubGlobal('innerWidth', 1000);
+    vi.stubGlobal('innerHeight', 600);
+    const speaking = () => [layout('rest', true), layout('speak'), layout('talk'), layout('audience')];
+    const before = speaking();
+    game.appendChild(card);
+    expect(layout('rest')?.figure).toBeNull();
+    expect(speaking()).toEqual(before);
+    card.getBoundingClientRect = () => new DOMRect(640, 218, 319, 100);
+    expect(layout('rest')?.figure?.height).toBe(116);
+    vi.stubGlobal('innerWidth', 1440);
+    vi.stubGlobal('innerHeight', 900);
+    dock.getBoundingClientRect = () => desktop.dock;
+    card.getBoundingClientRect = () => new DOMRect(639, 64, 320, 820);
+    expect(layout('rest')?.figure?.height).toBe(140);
+  } finally {
+    game.remove();
+    vi.unstubAllGlobals();
+  }
 });
 it('keeps a conversation beside an open unit or city panel where there is room', () => {
   expect(stageLayout('talk', { ...laptop, open: 336 }).panel.left).toBeGreaterThanOrEqual(336);
