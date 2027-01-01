@@ -15,6 +15,10 @@ pub const LENS: f32 = 39.6;
 /// The drawn ground is nowhere higher, or deeper, than this.
 pub const HIGHEST: f32 = 72.;
 pub const DEEPEST: f32 = -12.;
+/// The height open ground lies at (`board::land::LEVEL_GROUND`), which stays where it is while the land is pressed flat.
+pub const LEVEL: f32 = 4.3;
+/// The flattest the land goes. Never quite flat, so that what lies on it still lies on it.
+pub const FLATTEST: f32 = 0.02;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
@@ -27,6 +31,8 @@ pub struct View {
     pub turn: f32,
     pub lens: f32,
     pub size: [f32; 2],
+    /// How high everything stands: 1 as it is, less as the map goes over to the Empire map (`flattened`).
+    pub rise: f32,
 }
 
 /// A point on the ground, and its hex as an offset column and row.
@@ -58,7 +64,26 @@ impl View {
             turn: turn.rem_euclid(360.),
             lens: LENS,
             size,
+            rise: 1.,
         })
+    }
+
+    /// The same view with the land pressed so far toward its level ground: 0 not at all, 1 as flat as it goes.
+    pub fn flattened(self, flat: f32) -> Self {
+        let flat = if flat.is_finite() {
+            flat.clamp(0., 1.)
+        } else {
+            0.
+        };
+        Self {
+            rise: 1. - flat * (1. - FLATTEST),
+            ..self
+        }
+    }
+
+    /// Where a height of the board is drawn.
+    fn drawn(&self, z: f32) -> f32 {
+        LEVEL + (z - LEVEL) * self.rise
     }
 
     fn eye(&self) -> Eye {
@@ -81,8 +106,15 @@ impl View {
         }
     }
 
-    /// The eye's own place over the board, for light and for what stands in the way.
+    /// The eye's own place over the board, for light and for what stands in the way. Of a flattened land it is the place
+    /// from which the land as it is would look the same: every line of sight stays a line.
     pub fn eye_at(&self) -> [f32; 3] {
+        let at = self.eye().at;
+        [at.x, at.y, LEVEL + (at.z - LEVEL) / self.rise]
+    }
+
+    /// Where the eye itself is, over the land as it is drawn: how far off a thing looks goes by this.
+    pub fn camera(&self) -> [f32; 3] {
         self.eye().at.into()
     }
 
@@ -109,12 +141,14 @@ impl View {
             z,
         )
         .transpose()
+            * Mat4::from_translation(Vec3::Z * LEVEL * (1. - self.rise))
+            * Mat4::from_scale(vec3(1., 1., self.rise))
     }
 
     /// Where a point of the board shows on the screen. None behind the eye.
     pub fn project(&self, p: [f32; 3]) -> Option<[f32; 2]> {
         let eye = self.eye();
-        let to = Vec3::from(p) - eye.at;
+        let to = vec3(p[0], p[1], self.drawn(p[2])) - eye.at;
         let deep = to.dot(eye.ahead);
         (deep > 0.).then(|| {
             [
@@ -130,6 +164,7 @@ impl View {
         let to = eye.ahead * eye.depth + eye.right * (px - self.size[0] / 2.)
             - eye.up * (py - self.size[1] / 2.);
         let at = eye.at;
+        let z = self.drawn(z);
         (to.z < 0. && at.z > z).then(|| (at + to * ((z - at.z) / to.z)).truncate().into())
     }
 
@@ -208,7 +243,8 @@ mod tests {
             for turn in [0., 30., 90., 180., 270., 333.] {
                 for size in [SIZE, [390., 844.]] {
                     for zoom in [0.28, 0.62, 1.25, 2.4] {
-                        all.push(View::new([900., 700.], zoom, lean, turn, size).unwrap());
+                        let view = View::new([900., 700.], zoom, lean, turn, size).unwrap();
+                        all.extend([0., 0.6, 1.].map(|flat| view.flattened(flat)));
                     }
                 }
             }
@@ -238,6 +274,7 @@ mod tests {
         for view in views() {
             let [x, y] = view.aim;
             let (sin, cos) = view.turn.to_radians().sin_cos();
+            let view = View { rise: 1., ..view };
             let a = view.project([x - cos, y - sin, 0.]).unwrap();
             let b = view.project([x + cos, y + sin, 0.]).unwrap();
             assert!((b[0] - a[0] - 2. * view.zoom).abs() < 0.01, "{view:?}");
@@ -300,7 +337,7 @@ mod tests {
     #[test]
     fn a_pick_stops_at_the_first_ground_in_the_way() {
         let hill = |x: f32, y: f32| 40. * (-((x - 900.).powi(2) + (y - 700.).powi(2)) / 200.).exp();
-        for view in views() {
+        for view in views().into_iter().filter(|view| view.rise == 1.) {
             let screen = view.project([900., 700., 40.]).unwrap();
             let pick = view.pick(screen, [44, 26], hill).unwrap();
             assert!(close(pick.at, [900., 700.], 1.5), "{pick:?} {view:?}");
@@ -309,6 +346,22 @@ mod tests {
         let behind = low.project([900., 660., 0.]).unwrap();
         let pick = low.pick(behind, [44, 26], hill).unwrap();
         assert!(pick.at[1] > 690., "the hill is in the way: {pick:?}");
+    }
+
+    /// Pressed flat, a peak shows where its foot does, and level ground has not moved at all.
+    #[test]
+    fn a_flattened_land_lies_down_where_it_stood() {
+        for lean in LEANS {
+            let view = View::new([900., 700.], 0.5, lean, 40., SIZE).unwrap();
+            let flat = view.flattened(1.);
+            let level = [960., 640., LEVEL];
+            let (a, b) = (view.project(level).unwrap(), flat.project(level).unwrap());
+            assert!(close(a, b, 0.01), "{a:?} {b:?}");
+            let peak = flat.project([960., 640., 60.]).unwrap();
+            assert!(close(peak, b, 1.), "{peak:?} {b:?}");
+            assert_eq!(view.flattened(0.), view);
+            assert_eq!(view.flattened(f32::NAN), view);
+        }
     }
 
     #[test]

@@ -75,6 +75,11 @@ export class Turning {
 
 /** A pinch is held closely. A wheel's steps, and two fingers that slide, run together. */
 const PINCH_RATE = 50, WHEEL_RATE = 32;
+/** A notch on the way to or from the Empire map changes far more than the size of things, so it builds up over
+ * about a fifth of a second. Its way on to the end keeps the same pace, so the two run together. */
+export const NOTCH_RATE = 6;
+/** Between the 3D map and the Empire map: let go part way, and how long the change alone takes at the press of a button. */
+export const SETTLE_RATE = 7, CROSS_MS = 1050;
 
 /** The view on its way to another zoom, with one place of the ground held under one point of the screen. */
 export class Zooming {
@@ -83,20 +88,53 @@ export class Zooming {
   private last: number;
   private rate = WHEEL_RATE;
   goal: number;
+  /** The game's own move and not the player's: their next step starts from what they see. */
+  own = false;
+  /** Which place of the ground is under `at` at a zoom, for a move that also crosses the land. */
+  path?: (zoom: number) => Point & { z: number };
+  /** How far the map had gone over to the Empire map when it began. */
+  from?: number;
   constructor(from: number, readonly ground: Point & { z: number }, readonly at: Point, now: number, before?: Zooming) {
     this.zoom = { at: Math.log(from), speed: before?.zoom.speed ?? 0 };
     this.goal = from;
     this.last = before?.last ?? now;
+    this.before = Math.log(before?.goal ?? from);
   }
   /** The player, who sees the zoom `saw`, asks for another. */
-  toward(goal: number, pinch: boolean, saw: number): void {
+  toward(goal: number, pinch: boolean, saw: number, changes = false): void {
     this.goal = goal;
     this.zoom = fromSeen(this.zoom, Math.log(saw), Math.log(goal));
-    this.rate = pinch ? PINCH_RATE : WHEEL_RATE;
+    this.rate = pinch ? PINCH_RATE : changes ? NOTCH_RATE : WHEEL_RATE;
   }
+  /** The game takes the zoom to `goal` softly. */
+  ease(goal: number, rate: number): this {
+    this.goal = goal;
+    this.rate = rate;
+    this.own = true;
+    return this;
+  }
+  /** The game takes the zoom to `goal` in `ms`, as slowly at its start as at its end. One that takes over from another move goes on at its speed and loses it softly. */
+  cross(goal: number, ms: number): this {
+    const way = Math.log(goal) - this.zoom.at, left = this.before - this.zoom.at, run = this.zoom.speed * ms / 1000;
+    // Never past the new goal, nor, on the way back, past the one it was going to.
+    const most = run * way >= 0 ? 3 * Math.abs(way) : run * left > 0 ? 27 / 4 * Math.abs(left) : 0;
+    this.goal = goal;
+    this.own = true;
+    this.crossing = { from: this.zoom.at, began: this.last, ms, run: Math.sign(run) * Math.min(Math.abs(run), most) };
+    return this;
+  }
+  private crossing?: { from: number; began: number; ms: number; run: number };
+  /** Where the move before this one was going. */
+  private before: number;
   /** The zoom at `now`. It is there once this is `goal` itself. */
   step(now: number): number {
     const to = Math.log(this.goal);
+    if (this.crossing) {
+      const { from, began, ms, run } = this.crossing, k = Math.min(1, Math.max(0, now - began) / ms);
+      this.last = Math.max(now, this.last);
+      this.zoom = { at: from + (to - from) * k * k * (3 - 2 * k) + run * k * (1 - k) ** 2, speed: ((to - from) * 6 * k * (1 - k) + run * (1 - k) * (1 - 3 * k)) / ms * 1000 };
+      return k === 1 ? this.goal : Math.exp(this.zoom.at);
+    }
     this.zoom = approach(this.zoom, to, this.rate, Math.max(0, now - this.last) / 1000);
     this.last = Math.max(now, this.last);
     return Math.abs(to - this.zoom.at) < 0.0003 ? this.goal : Math.exp(this.zoom.at);

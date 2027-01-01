@@ -54,7 +54,7 @@ pub(crate) fn banner_shift(i: usize, w: i32, h: i32, is_city: &dyn Fn(usize) -> 
     }
 }
 
-/// `millTreeRole`: what one of a mill hex's trees becomes, by its offset from the hex centre.
+/// What one of a mill hex's trees becomes, by its offset from the hex centre.
 fn mill_role(dx: f64, dy: f64, pick: f64, shift: f64) -> u8 {
     if ((dx - shift) / 1.35).hypot(dy) < HEX_SIZE * 0.26 {
         return 0; // cleared
@@ -65,7 +65,7 @@ fn mill_role(dx: f64, dy: f64, pick: f64, shift: f64) -> u8 {
     2
 }
 
-/// `millTreePick` and `millTreeRole` for a tree of a mill hex: its role, and which log stack it may become. Keyed by the
+/// For a tree of a mill hex: its role, and which log stack it may become. Keyed by the
 /// tree's position, so another placing draws the same mill.
 pub(crate) fn mill_tree(tr: &Tree, w: i32, shift: f64) -> (u8, usize) {
     let (ix, iy) = (

@@ -2,6 +2,7 @@
 // is flat, so both are one multiplication. On the 3D table the renderer owns the view and this module only asks it.
 import { hexToPixel, pixelToHex } from '../hex';
 import { HEX_SIZE } from './grid';
+import { boardStages } from './empireStages';
 import type { Hex } from '../types';
 
 export type Point = { x: number; y: number };
@@ -12,12 +13,18 @@ export interface Camera { x: number; y: number; zoom: number; table?: Table }
 
 /** How the table stands to the player. `lean`: degrees above the horizon, 90 straight down. `turn`: degrees, 0 is north up. */
 export interface Stance { readonly lean: number; readonly turn: number }
-export interface Table extends Stance { readonly board: Board }
+export interface Table extends Stance {
+  readonly board: Board;
+  /** How far it has gone over to the Empire map (`empire.ts`), 0 when that is off. */
+  readonly empire?: number;
+}
 
 /** The renderer's own view (crates/map-web). World and screen px as the page counts them. */
 export interface TableRenderer {
   /** Column by column: a world point (x, y, height, 1) to clip space. */
   set_view(aim_x: number, aim_y: number, zoom: number, lean: number, turn: number, width: number, height: number): ArrayLike<number>;
+  /** How far the board has gone over to the Empire map, by its stages. `set_view` comes after it. */
+  set_empire?(flat: number, sunk: number, paper: number, units: number): void;
   ground(x: number, y: number): number;
   /** Where a piece posed at a place stands as seen now: a garrison steps out in front of its town. */
   stand(x: number, y: number): ArrayLike<number>;
@@ -26,7 +33,7 @@ export interface TableRenderer {
 }
 
 type Matrix = ArrayLike<number>;
-type Aim = readonly [x: number, y: number, zoom: number, lean: number, turn: number, w: number, h: number];
+type Aim = readonly [x: number, y: number, zoom: number, lean: number, turn: number, w: number, h: number, empire: number];
 /** Views kept at once: the one on screen, the one coming, and the two a zoom compares. */
 const KEPT = 4;
 /** Far enough behind or beside the view that nothing drawn there shows. */
@@ -49,7 +56,7 @@ export class Board {
   ambient = 0;
   constructor(private readonly renderer: TableRenderer) {}
 
-  private aimOf(cam: Camera, w: number, h: number): Aim { return [cam.x, cam.y, cam.zoom, cam.table!.lean, cam.table!.turn, w, h]; }
+  private aimOf(cam: Camera, w: number, h: number): Aim { return [cam.x, cam.y, cam.zoom, cam.table!.lean, cam.table!.turn, w, h, cam.table!.empire ?? 0]; }
 
   /** Points the renderer at `cam`: before it draws or picks. */
   look(cam: Camera, w: number, h: number): Matrix {
@@ -57,7 +64,9 @@ export class Board {
     const same = (a: Aim | null) => !!a && a.every((v, i) => v === aim[i]);
     const known = this.kept.find((k) => same(k.aim));
     if (known && same(this.set)) return known.m;
-    const m = this.renderer.set_view(...aim);
+    const [x, y, zoom, lean, turn, wide, high, empire] = aim;
+    if (empire !== (this.set?.[7] ?? 0)) this.renderer.set_empire?.(...boardStages(empire));
+    const m = this.renderer.set_view(x, y, zoom, lean, turn, wide, high);
     this.set = aim;
     if (!known) {
       if (this.kept.length >= KEPT) this.kept.shift();
@@ -70,7 +79,7 @@ export class Board {
   private matrix(cam: Camera, w: number, h: number): Matrix {
     for (let i = this.kept.length - 1; i >= 0; i--) {
       const { aim: a, m } = this.kept[i];
-      if (a[0] === cam.x && a[1] === cam.y && a[2] === cam.zoom && a[3] === cam.table!.lean && a[4] === cam.table!.turn && a[5] === w && a[6] === h) return m;
+      if (a[0] === cam.x && a[1] === cam.y && a[2] === cam.zoom && a[3] === cam.table!.lean && a[4] === cam.table!.turn && a[5] === w && a[6] === h && a[7] === (cam.table!.empire ?? 0)) return m;
     }
     return this.look(cam, w, h);
   }

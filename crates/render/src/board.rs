@@ -101,6 +101,7 @@ struct Uniform {
     shadow_texel: f32,
     reach: [f32; 4],
     marks: [f32; 4],
+    empire: [f32; 4],
     near: [f32; 4],
     windows: [[f32; 4]; windows::MOST],
 }
@@ -142,6 +143,11 @@ pub struct Board {
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
     marks: [f32; 4],
+    /// Pages of marks painted ahead of the zoom that shows them, each with its place, and the one whose parts are coming in.
+    kept_pages: [Option<([wgpu::Texture; 2], [f32; 4])>; 2],
+    coming_page: Option<wgpu::Texture>,
+    /// How far the map has gone over to the Empire map ([`Self::set_empire`]).
+    empire: [f32; 4],
     cities: Vec<City>,
     /// Only the replacements of standing towns whose new pack is still on its way.
     waiting_towns: Vec<WaitingTown>,
@@ -697,6 +703,9 @@ impl Board {
             pages: Default::default(),
             view: None,
             marks: [0.; 4],
+            kept_pages: [None, None],
+            coming_page: None,
+            empire: [0.; 4],
             cities: vec![],
             waiting_towns: vec![],
             improvements: vec![],
@@ -799,6 +808,11 @@ impl Board {
             self.ground.resize(d, &self.land, size);
             // The last seat's borders are not this one's to see, and the page lays its own anew.
             self.marks = [0.; 4];
+            let kept = std::mem::take(&mut self.kept_pages).into_iter().flatten();
+            let kept = kept
+                .flat_map(|(page, _)| page)
+                .chain(self.coming_page.take());
+            self.ground.let_go(kept);
             (self.cities, self.improvements, self.sites) = Default::default();
             (self.units, self.poses, self.growth) = Default::default();
             // Nor may a finer pack be asked for because of whom the last seat saw.
@@ -1749,6 +1763,90 @@ impl Board {
         Ok(())
     }
 
+    /// A page of marks that comes in parts, for [`Self::finish_page`]. The one that shows stays until then.
+    pub fn begin_page(&mut self, d: &Device, texels: [u32; 2]) -> Result<(), &'static str> {
+        let limit = d.limits().max_texture_dimension_2d;
+        if texels.iter().any(|t| !(1..=limit).contains(t)) {
+            return Err("Invalid page");
+        }
+        let page = ground::Ground::blank_marks(d, texels);
+        // Let go at once: a browser holds on to a page's memory until it next tidies up, which then takes long.
+        if let Some(old) = self.coming_page.replace(page) {
+            old.destroy();
+        }
+        Ok(())
+    }
+
+    /// Put one part of it, of `size` texels, with its corner at `at`.
+    pub fn page_part(
+        &mut self,
+        at: [u32; 2],
+        size: [u32; 2],
+        copy: impl FnOnce(wgpu::TexelCopyTextureInfo),
+    ) -> Result<(), &'static str> {
+        let page = self.coming_page.as_ref().ok_or("No page")?;
+        let ends = [0, 1].map(|i| at[i].checked_add(size[i]));
+        if ends[0].is_none_or(|v| v > page.width()) || ends[1].is_none_or(|v| v > page.height()) {
+            return Err("Invalid part");
+        }
+        let mut to = page.as_image_copy();
+        (to.origin.x, to.origin.y) = (at[0], at[1]);
+        copy(to);
+        Ok(())
+    }
+
+    /// All its parts are in: it is kept as `slot`, for this rectangle of the board. With `show` it lies there from the
+    /// next frame on; otherwise the one that shows stays.
+    pub fn finish_page(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        slot: usize,
+        marks: [f32; 4],
+        show: bool,
+    ) -> Result<(), &'static str> {
+        let sound = marks.iter().all(|v| v.is_finite()) && marks[2] > 0. && marks[3] > 0.;
+        if !sound || slot >= self.kept_pages.len() {
+            return Err("Invalid page");
+        }
+        let page = self.coming_page.take().ok_or("No page")?;
+        let texel = marks[2] / page.width() as f32;
+        let shown = (!show).then(|| (self.ground.keep_marks(), self.marks));
+        self.ground.take_marks(d, q, page, texel);
+        self.marks = marks;
+        self.keep_page(slot);
+        if let Some((page, marks)) = shown {
+            self.ground.lay_marks(page);
+            self.marks = marks;
+        }
+        Ok(())
+    }
+
+    /// Keep the page that shows as `slot`, for [`Self::show_page`].
+    pub fn keep_page(&mut self, slot: usize) {
+        let page = self.ground.keep_marks();
+        let Some(kept) = self.kept_pages.get_mut(slot) else {
+            return;
+        };
+        let old = kept.replace((page.clone(), self.marks));
+        let still = |t: &wgpu::Texture| {
+            let mut all = self.kept_pages.iter().flatten().flat_map(|(kept, _)| kept);
+            all.any(|kept| kept == t)
+        };
+        for t in old.iter().flat_map(|(old, _)| old) {
+            if !still(t) {
+                t.destroy();
+            }
+        }
+    }
+
+    pub fn show_page(&mut self, slot: usize) {
+        if let Some(Some((page, marks))) = self.kept_pages.get(slot) {
+            self.ground.lay_marks(page.clone());
+            self.marks = *marks;
+        }
+    }
+
     /// The packs this board needs and has not got, by folder name.
     pub fn packs_wanted(&self) -> Vec<String> {
         let mut towns = self
@@ -1930,6 +2028,14 @@ impl Board {
         self.finish.contact = false;
     }
 
+    /// How far the map has gone over to the Empire map, each from 0, as it is, to 1: the land pressed flat, what stands on it
+    /// sunk into it, its paint given way to paper, and its units shrunk into the marks the page draws. The next
+    /// [`Self::set_view`] sees it so.
+    pub fn set_empire(&mut self, flat: f32, sunk: f32, paper: f32, units: f32) {
+        let share = |v: f32| if v.is_finite() { v.clamp(0., 1.) } else { 0. };
+        self.empire = [flat, sunk, paper, units].map(share);
+    }
+
     /// Where the next frames are seen from. None, and nothing changed, for numbers no view can have.
     pub fn set_view(
         &mut self,
@@ -1939,7 +2045,7 @@ impl Board {
         turn: f32,
         size: [f32; 2],
     ) -> Option<Mat4> {
-        let view = View::new(aim, zoom, lean, turn, size)?;
+        let view = View::new(aim, zoom, lean, turn, size)?.flattened(self.empire[0]);
         self.view = Some(view);
         Some(view.matrix())
     }
@@ -2656,6 +2762,7 @@ impl Board {
                 view.depth() * density,
             ],
             marks: self.marks,
+            empire: self.empire,
             near: [
                 if self.shows_close() { view.zoom } else { 0. },
                 density,
@@ -2748,21 +2855,26 @@ impl Board {
         self.caravans.go(seconds);
         self.close_units(d, &view, density, &sees);
         self.close_up(d);
-        self.crowd(&view, density, &sees, &sun.sees());
+        // Flat land has no shadows, so nothing casts one.
+        let lights = sun.sees();
+        let [flat, sunk, paper, _] = self.empire;
+        let sunlit = |p: [f32; 3], radius: f32| flat < 1. && lights(p, radius);
+        self.crowd(&view, density, &sees, &sunlit);
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
-        if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
+        let stirs = |v: f32| v < 1. && seconds > 0.;
+        if paper < 1. && self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && stirs(paper) {
             self.ambient = self.ambient.max(8);
         }
         self.afloat.send(d, q);
         self.rings.send(d, q);
         let near = scale(&view, 1.);
         let windows = &self.windows;
-        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, windows) && seconds > 0. {
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, windows) && stirs(sunk) {
             self.ambient = self.ambient.max(8);
         }
         self.discs.send(d, q);
         self.campfires.light(d, q, &mut self.fires, &view);
-        self.hexes(d, q, &view, density, &sees, &sun.sees());
+        self.hexes(d, q, &view, density, &sees, &sunlit);
         (self.spray).rise(d, q, &self.falls, &self.dust, seconds);
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -2791,7 +2903,11 @@ impl Board {
         let low = !self.high_quality();
         self.models.prepare(d, &self.crowds);
         let targets = self.finish.targets(d, size, low);
+        let [flat, sunk, paper, _] = self.empire;
         for sun in [true, false] {
+            if sun && flat >= 1. {
+                continue;
+            }
             let color = wgpu::RenderPassColorAttachment {
                 view: &targets.color,
                 depth_slice: None,
@@ -2841,8 +2957,12 @@ impl Board {
                     .warm_growing(&mut pass, own, nobody, groups, sun);
             }
             if !sun {
-                self.flags.draw(&mut pass);
-                self.fish.draw(&mut pass, groups);
+                if sunk < 1. {
+                    self.flags.draw(&mut pass);
+                }
+                if paper < 1. {
+                    self.fish.draw(&mut pass, groups);
+                }
                 self.afloat.draw(&mut pass, groups);
                 self.rings.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
@@ -2905,6 +3025,7 @@ impl Board {
         };
         let [w, h] = sight.size;
         let near = scale(view, density);
+        let flat = self.empire[0] >= 1.;
         /// The hexes at each of three finenesses, then their sides that face the unknown.
         type Lists = ([Vec<[f32; 2]>; 3], Vec<[f32; 3]>);
         let mut lists: [Lists; 2] = Default::default();
@@ -2929,6 +3050,7 @@ impl Board {
                 }
             };
             let cut = match terrain {
+                _ if flat => 2,
                 Terrain::Mountains => finer(1.9, 0.9),
                 Terrain::Hills => finer(3.6, 1.1),
                 Terrain::Ocean | Terrain::Coast => 2,
@@ -2976,6 +3098,13 @@ impl Board {
         self.discs.list.clear();
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
+        let [_, sunk, _, units] = self.empire;
+        if sunk >= 1. && units >= 1. {
+            self.windows = Default::default();
+            return;
+        }
+        // Whatever is not a unit has gone into the ground first.
+        let small = 1. - units;
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.feet(p), self.gear(p.gear)))
             .collect();
@@ -3025,6 +3154,9 @@ impl Board {
                        fine: [f32; 2],
                        wide: f32,
                        close: Option<((usize, &pack::Level), [i16; 2])>| {
+            if stand.scale <= 0. {
+                return false;
+            }
             let middle = [
                 stand.at[0],
                 stand.at[1],
@@ -3139,7 +3271,7 @@ impl Board {
                     continue;
                 };
                 let mut body = Stand {
-                    scale,
+                    scale: scale * small,
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -3184,12 +3316,13 @@ impl Board {
                     high: (high - down).max(0.),
                 });
                 let mut body = Stand {
-                    scale,
+                    scale: scale * small,
                     rows,
                     blend,
                     owner: [r, g, b, part],
                     ..Stand::new(
-                        [x, y, at[2] - buried],
+                        // It shrinks onto the ground under its feet, not into the stone it was made on.
+                        [x, y, at[2] - buried + stone * scale * units],
                         p.turn(loaded.base.map_or(0., |b| b.rest)),
                         true,
                     )
@@ -3260,11 +3393,11 @@ impl Board {
                     close,
                 );
                 let much = rings::shown(p.clip, p.share, p.fade);
-                if visible && much > 0. {
+                if visible && much * small > 0. {
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
                         // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
-                        radius: base * (1. + scale) / 2.,
+                        radius: base * (1. + scale) / 2. * small,
                         floor: if feet > ground { feet } else { f32::MIN },
                         color: [r, g, b, (255. * much).round() as u8],
                     });
@@ -3928,7 +4061,7 @@ impl Board {
         let Some((pack, loaded)) = models.find("tufts") else {
             return;
         };
-        let eye_pos = glam::Vec3::from(view.eye_at());
+        let eye_pos = glam::Vec3::from(view.camera());
         let depth = view.depth() * density;
         let mut tuft_cache: Vec<(&'static str, &pack::Model, [usize; 3], [usize; 3])> = Vec::new();
         for &(g, ref range) in &growth {
@@ -4077,7 +4210,7 @@ const BESIDE: f32 = 110.;
 
 /// Device pixels to a map unit at a place on the board.
 fn scale(view: &View, density: f32) -> impl Fn([f32; 3]) -> f32 + use<> {
-    let (eye, depth) = (glam::Vec3::from(view.eye_at()), view.depth() * density);
+    let (eye, depth) = (glam::Vec3::from(view.camera()), view.depth() * density);
     move |at| depth / eye.distance(at.into())
 }
 

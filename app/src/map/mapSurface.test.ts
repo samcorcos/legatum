@@ -16,7 +16,9 @@ function pending() {
 
 // The page has its own tests (tablePage.test.ts), and no painted ground is loaded unless a test hands one over.
 const pageGone = vi.hoisted(() => vi.fn());
-vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() { pageGone(); } } }));
+const pagesForgot = vi.hoisted(() => vi.fn());
+const pageFails = vi.hoisted(() => ({ with: (_: unknown) => {} }));
+vi.mock('./tablePage', () => ({ TablePage: class { constructor(_map: unknown, _redraw: unknown, failed: (why: unknown) => void) { pageFails.with = failed; } update() {} forget() { pagesForgot(); } dispose() { pageGone(); pageFails.with = () => {}; } } }));
 const paintings = vi.hoisted(() => new Set<string>());
 vi.mock('./groundTerrain', async (load) => {
   const ready = (kind: string) => paintings.has(kind) ? { kind } : undefined;
@@ -756,6 +758,23 @@ it('starts over after a rejected upload, and draws nothing of the view it could 
   expect(surface.draw(frame(surface, view))).toBe(true);
   expect(boot.map.update).toHaveBeenCalledTimes(2);
   surface.dispose();
+});
+
+it('lets go of the pages of marks for another seat, and gives up 3D when one painted between frames fails', async () => {
+  const { start, lost } = activation(), surface = await start();
+  surface.draw(frame(surface, land()));
+  pagesForgot.mockClear();
+  surface.draw(frame(surface, land()));
+  expect(pagesForgot).not.toHaveBeenCalled();
+  surface.draw(frame(surface, land(undefined, { me: 1, players: [{ id: 1, team: 1, faction: 'Rome', era: 1 }] })));
+  expect(pagesForgot).toHaveBeenCalledTimes(1);
+  pageFails.with(new Error('No page'));
+  expect(lost).toHaveBeenCalledWith('Error: No page');
+  lost.mockClear();
+  const late = pageFails.with;
+  surface.dispose();
+  late(new Error('No page'));
+  expect(lost).not.toHaveBeenCalled();
 });
 
 it('only renews ambient frames for the last presented view and skips hidden time', async () => {

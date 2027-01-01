@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BANNER_FOCUS_ALPHA, BANNER_OVERLAP_ALPHA, bannerLift, bannerUnitOverlapAlpha, neutralBarbarianCue, tokenAnchor, unitOverlapRect } from './render';
-import { CITY_UNIT_DROP, sealRadius, stackOffset, stackSpacing } from './grid';
+import { CITY_UNIT_DROP, sealRadius, stackOffset, stackSpacing, tokenHalf } from './grid';
 import { BARBARIAN } from '../barbarians';
 
 describe('banner legibility', () => {
@@ -10,7 +10,7 @@ describe('banner legibility', () => {
     expect(at(36)).toEqual({ x: 100, y: 65, lift: 10 });
     expect(at(36, false, true)?.y).toBe(75);
     expect(at(36, true)?.y).toBe(75 + 36 * CITY_UNIT_DROP);
-    expect(at(20, true)).toEqual({ x: 100 + sealRadius(20) * 0.8, y: 75 + sealRadius(20) * 0.7, lift: 0 });
+    expect(at(20, true)).toEqual({ x: 100 + (sealRadius(20) + tokenHalf(20)) * 0.75, y: 75 + (sealRadius(20) + tokenHalf(20)) * 0.75, lift: 0 });
     const o = stackOffset(1, 36, stackSpacing(36));
     expect(tokenAnchor(center, 1000, 600, 36, [{ id: 2 }, { id: 1 }], 1, false, [], false))
       .toEqual({ x: 100 + o.x, y: 75 + o.y, lift: 0 });

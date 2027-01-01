@@ -18,7 +18,7 @@ import { tableStandIn } from './tableStandIn';
 import { POSE_WIDTH } from './poseWidth';
 
 // The page is drawn by the 2D map's own code, which needs a canvas.
-vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() {} } }));
+vi.mock('./tablePage', () => ({ TablePage: class { forget() {} update() {} dispose() {} } }));
 
 type Upload = { method: string; args: unknown[] };
 const text = (name: string) => currentGame((JSON.parse(gunzipSync(readFileSync(fileURLToPath(new URL(`../../e2e/saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8')) as { game: string }).game);

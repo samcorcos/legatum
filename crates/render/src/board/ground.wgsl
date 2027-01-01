@@ -1019,6 +1019,7 @@ struct Ground {
 // What lies hidden is wherever the line of sight comes out of the ground or goes into it again. Ground seen nearly edge
 // on would leave a thread of the line, so there it counts too, less and less, where it runs just below the ground.
 fn hidden_line(p: vec3f) -> vec4f {
+    if board.empire.x >= 1. { return vec4(0.); }
     let down = p.z-3.;
     if board.marks.z == 0. || down < 5. { return vec4(0.); }
     let way = normalize(p-board.eye);
@@ -1093,6 +1094,8 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let a = length(dx);
     let b = length(dy);
     let zoom = 1./max(max(a,b),.001);
+    if board.empire.z >= 1. { return on_paper(p,own,c,mark,lie,zoom,fog(vec3(p,v.at.z))); }
+    let plain = mark;
     // Bare rock keeps its own colours: of the page's marks it takes lines, not the tint of a whole country, which
     // gives way just as the stone is painted.
     // Mount Fuji's meadow runs on up its slope with no line of rock, so there the tint fades by height, from
@@ -1134,7 +1137,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     // next hex changes there.
     let ledges = f32((v.info.z&3u) == HILLS)*smoothstep(0.,8.,31.17-edge_d);
     let ease = eased(slope_,lie.w*(1.-ledges));
-    var n = normalize(ease.xyz+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
+    var n = normalize(ease.xyz*vec3(vec2(1.-.8*board.empire.x),1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = paint+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(paint,vec3(.3,.6,.1));
     var gloss = c.a;
     if c.a > .004 {
@@ -1184,12 +1187,28 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     var color = lit(base*base,n,vec3(p,v.at.z+ease.w),v.clip.xy,mix(.9,.34,gloss),.03,1.);
     let fogs = fogs_on(p,own);
     let veil = fogs.x;
+    var away = vec3f(0.);
     if veil > 0. {
-        color = mix(color,fog(vec3(p,v.at.z)),veil);
+        away = fog(vec3(p,v.at.z));
+        color = mix(color,away,veil);
         // A country's border shows through the fog, and its tint fades into it, but no mark waits for land just found.
         mark *= 1.-fogs.y*(1.-smoothstep(.5,.85,mark.a));
     }
-    return vec4(mark.rgb+color*(1.-mark.a),1.-veil);
+    let whole = vec4(mark.rgb+color*(1.-mark.a),1.-veil);
+    if board.empire.z <= 0. { return whole; }
+    return mix(whole,on_paper(p,own,c,plain,lie,zoom,away),board.empire.z);
+}
+// The same place on the Empire map: the paper, the relief as a light hillshade, and a pen line along the coast.
+fn on_paper(p: vec2f, own: Near, c: vec4f, mark: vec4f, lie: vec4f, zoom: f32, away: vec3f) -> vec4f {
+    let n = normalize(lie.xyz*2.-1.);
+    var color = paper_at(c,mark);
+    color *= 1.+.16*clamp(dot(n.xy,normalize(board.sun.xy)),-.7,.7)*(1.-c.a);
+    let here = shore_at(p);
+    let wide = 1.4/zoom;
+    let coast = 1.-smoothstep(.4*wide,1.2*wide,abs(here.inland));
+    color = mix(color,PAPER_PEN,.55*coast*(1.-smoothstep(.5,.85,mark.a)));
+    let veil = fog_on(p,own);
+    return vec4(mix(color,away,veil),1.-veil);
 }
 
 // ---- the fog's own ground: a skirt from the edge of known land down to a floor that runs past the horizon. The skirt keeps

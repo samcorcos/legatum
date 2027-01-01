@@ -64,7 +64,7 @@ fn shorter(a: vec3f, b: vec3f) -> vec3f {
     // The fog of war shows as little alpha: what stands close by does not darken it, or the land under it would show.
     let c = textureLoad(picture,vec2i(at.xy),0);
     let s = textureSampleLevel(shade,soft,at.xy/vec2f(textureDimensions(picture)),0.).x;
-    return vec4(c.rgb*mix(vec3(1.),vec3(s,s,mix(s,1.,.08)),.85*c.a),1.);
+    return vec4(c.rgb*mix(vec3(1.),vec3(s,s,mix(s,1.,.08)),.85*c.a*(1.-board.empire.x)),1.);
 }
 
 // Low presents the smaller scene without the two contact shade passes.

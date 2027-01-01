@@ -99,7 +99,8 @@ fn roof_color(v: Campfire, pixel: f32) -> vec4f {
 }
 
 // The colour is already multiplied by how much it covers. The glow covers nothing and only adds its light.
-@fragment fn campfire_color(v: Campfire) -> @location(0) vec4f {
+@fragment fn campfire_color(v: Campfire) -> @location(0) vec4f { return (1.-board.empire.y)*fire_color(v); }
+fn fire_color(v: Campfire) -> vec4f {
     let pixel = max(fwidth(v.at.x),fwidth(v.at.y));
     if v.own.w > .5 { return roof_color(v,pixel); }
     let luck = v.own.x;

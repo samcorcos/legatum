@@ -15,8 +15,9 @@ mod wasm {
         sanitize_aim_for_input, sanitize_aim_output, sanitize_ground_output, sanitize_pick_output,
         sanitize_pose_rows, sanitize_screen_point, sanitize_stand_output, sanitize_world_point,
         validate_draw_frame, validate_ground_size, validate_pack_manifest, validate_pack_name,
-        validate_pack_picture_size, validate_packet_json, validate_page, validate_shores,
-        validate_tile_bytes, validate_view_matrices, validate_view_params,
+        validate_pack_picture_size, validate_packet_json, validate_page, validate_page_part,
+        validate_page_place, validate_page_size, validate_shores, validate_tile_bytes,
+        validate_view_matrices, validate_view_params,
     };
 
     /// RAII guard that closes every extracted `ImageBitmap` on normal and error returns
@@ -172,6 +173,12 @@ mod wasm {
                 .map(|m| m.to_cols_array().to_vec())
                 .ok_or_else(|| JsValue::from_str("Invalid view"))?;
             Ok(cols)
+        }
+
+        /// How far the map has gone over to the Empire map, each from 0 to 1: the land pressed flat, what stands on it sunk
+        /// into it, its paint given way to paper, its units shrunk into the marks the page draws. `set_view` comes after it.
+        pub fn set_empire(&mut self, flat: f32, sunk: f32, paper: f32, units: f32) {
+            self.board.set_empire(flat, sunk, paper, units);
         }
 
         /// The height of the drawn ground. Unknown land lies at 0.
@@ -462,6 +469,54 @@ mod wasm {
         /// Whether the last frame left ground to paint, so that another should follow though nothing moves.
         pub fn painting(&self) -> bool {
             self.board.painting()
+        }
+
+        /// A page of marks that comes in parts (`tablePage.ts`), while another one shows.
+        pub fn begin_page(&mut self, w: u32, h: u32) -> Result<(), JsValue> {
+            validate_page_size([w, h], self.device.limits().max_texture_dimension_2d)
+                .map_err(JsValue::from_str)?;
+            (self.board.begin_page(&self.device, [w, h])).map_err(JsValue::from_str)
+        }
+
+        pub fn page_part(
+            &mut self,
+            canvas: web_sys::HtmlCanvasElement,
+            x: u32,
+            y: u32,
+        ) -> Result<(), JsValue> {
+            let (source, size) = picture(canvas);
+            validate_page_part([x, y], [size.width, size.height]).map_err(JsValue::from_str)?;
+            let copy = |to: wgpu::TexelCopyTextureInfo| {
+                let to = to.to_tagged(wgpu::PredefinedColorSpace::Srgb, true);
+                self.queue.copy_external_image_to_texture(&source, to, size);
+            };
+            self.board
+                .page_part([x, y], [size.width, size.height], copy)
+                .map_err(JsValue::from_str)
+        }
+
+        pub fn finish_page(
+            &mut self,
+            slot: usize,
+            left: f32,
+            top: f32,
+            width: f32,
+            height: f32,
+            show: bool,
+        ) -> Result<(), JsValue> {
+            validate_page_place(left, top, width, height).map_err(JsValue::from_str)?;
+            let marks = [left, top, width, height];
+            self.board
+                .finish_page(&self.device, &self.queue, slot, marks, show)
+                .map_err(JsValue::from_str)
+        }
+
+        pub fn keep_page(&mut self, slot: usize) {
+            self.board.keep_page(slot);
+        }
+
+        pub fn show_page(&mut self, slot: usize) {
+            self.board.show_page(slot);
         }
 
         /// Whether dust rises round something just built, so that the next frame should follow at once.
