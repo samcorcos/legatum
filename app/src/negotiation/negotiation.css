@@ -304,6 +304,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
   .pt-why { min-height: 34px; }
   .pt-foot { gap: 3px; padding: 6px 14px 8px; } .nt .pt-foot .btn.nt-act.primary { font-size: 18px; }
   .nt-happens { gap: 9px; padding: 10px 22px; }
+  .nt-deal:has(.nt-foot .units-inside) .nt-happens { padding-block: 5px; }
   .nt-lines { font-size: 14px; gap: 7px; }
   .nt .for-you-list { gap: 6px; }
   .nt-muster { gap: 8px 18px; margin-top: 6px; }

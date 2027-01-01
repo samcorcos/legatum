@@ -20,7 +20,7 @@ import { unitsNeedingOrders } from '../orders';
 import { useGame } from '../store';
 import { discoverySuggestion } from '../ui/advisorDiscovery';
 import { strategyTip } from '../ui/advisorTips';
-import { siegeBlocker } from '../ui/UnitImprovements';
+import { siegeBlocker, upgradeCheck } from '../ui/UnitImprovements';
 import { eligibleUpgradeTarget, pendingSpend } from '../ui/productionPurchases';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -231,6 +231,34 @@ describe.skipIf(!available)('move preview city fire', () => {
     expect(me.upgrade_cost).not.toBeNull();
     expect(cityFireIsLethal(view, me)).toBe(true);
     expect(upgradeSaves(view, me)).toBe(false);
+  });
+
+  it('offers the life-saving upgrade when the Iron comes from a Siege removed this turn (#4798)', () => {
+    const { s, at } = upgradeFixture();
+    s.players[1]!.techs.push('Mathematics');
+    s.players[1]!.stock = { Iron: 0 };
+    const spear = spawnUnit(s, 1, 'Spearman', at, false); spear.hp = 49;
+    const home = fromOffset(3, 10);
+    s.owner[idxOf(s, home)] = 1;
+    const other = spawnUnit(s, 1, 'Spearman', home, false); other.siege = true;
+    const core = load(s), view = core.view(1), me = view.units.find((x) => x.id === spear.id)!;
+    const remove: Order = { type: 'RemoveSiege', unit: other.id }, upgrade: Order = { type: 'UpgradeUnit', unit: spear.id };
+    expect(cityFireIsLethal(view, me)).toBe(true);
+    expect(unitsNeedingOrders(view, []).map((u) => u.id)).not.toContain(spear.id);
+    expect(unitsNeedingOrders(view, [remove]).map((u) => u.id)).toContain(spear.id);
+    const left = pendingSpend(view, [remove]).available(upgrade);
+    expect(upgradeCheck(me, view, left.gold, left.stock)).toMatchObject({ to: 'Phalangite', cost: 60, supplies: [{ kind: 'Iron', amount: 10 }], blocker: null });
+    const before = useGame.getState();
+    try {
+      useGame.setState({ client: core, views: [core.view(0), view], humans: [1], seat: 1, orders: [[], [remove]], errors: [[], []], selection: { kind: 'unit', id: spear.id }, error: null });
+      upgradeSelected();
+      expect(useGame.getState().orders[1]).toEqual([remove, upgrade]);
+    } finally {
+      useGame.setState(before, true);
+    }
+    const { events } = core.endTurn({ 1: [remove, upgrade] });
+    expect(events.find((e) => e.type === 'UnitUpgraded')).toMatchObject({ unit: spear.id, to: 'Phalangite', gold: 60 });
+    expect(core.view(1).units.find((x) => x.id === spear.id)?.kind).toBe('Phalangite');
   });
 
   it('offers the life-saving upgrade and Siege only while the Iron is there, and never takes back what a disbanded unit cost', () => {
