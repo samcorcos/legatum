@@ -83,7 +83,7 @@ import { createCameraDriver, notifyMapCamera, onMapCamera, noteMapTaken, registe
 import { aimedAt, groundUnder, hexOnScreen, hexUnder, panned, screenToWorld, worldToScreen, type Stance, type Table } from './view';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { Drifting, glidePlace, glideShare, type Pull, pulled, NOTCH_RATE, CROSS_MS, SETTLE_RATE, SHORT_PRESS_MS, Turning, Zooming } from './tableMotion';
-import { empireZoomOn, farZoom, kept, knownLand, nearZoom, onGo, openMiddle, rangeFor, risen, shareAt, shareShown, stage, STAGES, useEmpire, zoomOnItsWay, type Range } from './empire';
+import { empireZoomOn, farZoom, kept, knownLand, nearZoom, onGo, onRefit, openMiddle, panelWidth, rangeFor, risen, shareAt, shareShown, stage, STAGES, useEmpire, zoomOnItsWay, type Range } from './empire';
 import { drawEmpire, planAhead, planWaits } from './empireMap';
 import { setOneTier } from './grid';
 import { followQueue } from './queueCamera';
@@ -269,12 +269,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     dirty.current = true;
   };
   /** Where the Empire map stands with all the known land in the open: the same at every zoom, so it is asked for once. */
-  const homes = useRef<{ view: PlayerView; w: number; h: number; turn: number; far: number; at: Point } | null>(null);
+  const homes = useRef<{ view: PlayerView; w: number; h: number; panel: number; turn: number; far: number; at: Point } | null>(null);
   const empireHome = (v: PlayerView, board: Table['board']): Point => {
     const { w, h } = size.current, far = empireFar(), table = tableAt(far, board), known = homes.current;
-    if (known && known.view === v && known.w === w && known.h === h && known.turn === table.turn && known.far === far) return known.at;
+    if (known && known.view === v && known.w === w && known.h === h && known.panel === panelWidth() && known.turn === table.turn && known.far === far) return known.at;
     const land = knownLand(v, table.turn), at = aimedAt({ x: land.x, y: land.y, zoom: far, table }, size.current, { ...land, z: 0 }, openMiddle(size.current));
-    homes.current = { view: v, w, h, turn: table.turn, far, at };
+    homes.current = { view: v, w, h, panel: panelWidth(), turn: table.turn, far, at };
     return at;
   };
   const crossNow = useRef<(empire: boolean, at?: Point) => void>(() => {});
@@ -2249,6 +2249,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const underEmpire = useEmpire((s) => s.under);
   crossNow.current = cross;
   useEffect(() => { onGo((empire) => crossNow.current(empire)); return () => onGo(null); }, []);
+  const refitNow = useRef(refit);
+  refitNow.current = refit;
+  useEffect(() => { onRefit((change) => { refitNow.current(change); dirty.current = true; }); return () => onRefit(null); }, []);
   const empireReady = useEmpire((s) => s.ready), seen = useGame((s) => s.views?.[s.seat]);
   useEffect(() => {
     if (!empireReady || !seen || !window.requestIdleCallback) return;

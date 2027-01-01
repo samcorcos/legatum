@@ -21,24 +21,25 @@ import { cityGroups, cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, sor
 import { growThenText } from '../cityProgress';
 import { tombCityNote, tombOnAfterOrders, tombShort } from '../goalCities';
 import './citiesOverview.css';
+import { toggleCities } from '../map/empirePanelShown';
 import { ArmyOverview } from './ArmyOverview';
 import { useCoarsePointer } from './useCoarsePointer';
 
 const SORT_KEY = 'legatum.cities-sort.v1';
 const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
 
-function loadSort(): CitySort {
+export function loadSort(): CitySort {
   try {
     const raw = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null') as CitySort | null;
     if (raw && KEYS.includes(raw.key) && (raw.dir === 'asc' || raw.dir === 'desc')) return raw;
   } catch { /* storage blocked: the default stands */ }
   return DEFAULT_CITY_SORT;
 }
-function saveSort(sort: CitySort) {
+export function saveSort(sort: CitySort) {
   try { localStorage.setItem(SORT_KEY, JSON.stringify(sort)); } catch { /* storage blocked */ }
 }
 
-const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' | 'gold' | 'science'; hint: string }[] = [
+export const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' | 'gold' | 'science'; hint: string }[] = [
   { key: 'name', label: 'City', hint: 'Sort by name' },
   { key: 'population', label: 'Population', hint: 'Sort by population, with the turns to the next growth' },
   { key: 'food', label: 'Food', yield: 'food', hint: 'Sort by Food' },
@@ -49,7 +50,7 @@ const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' 
   { key: 'build', label: 'Building', hint: 'Sort by what needs you most: idle cities first, then the nearest to finishing' },
 ];
 
-function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
+export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
   // Egypt's Royal Tomb work stops every city: the row says so rather than "Idle".
   if (tomb) {
     const finishes = row.build?.turns === 1;
@@ -206,10 +207,9 @@ export function CitiesOverview() {
 /** The top bar's entry: opens the overview. The shortcut is C. */
 export function CitiesButton() {
   const open = useGame((s) => s.citiesOpen);
-  const set = useGame((s) => s.set);
   return (
     <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="C" aria-label="Cities"
-      title="Every city of yours, plus your army and upgrades (C)" onClick={() => set({ citiesOpen: !open })}>
+      title="Every city of yours, plus your army and upgrades (C)" onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );

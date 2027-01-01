@@ -3,9 +3,9 @@
 import { useEffect, useRef } from 'react';
 import { useGame } from '../store';
 import { decisionHex } from '../turnFlow';
-import { followShare, goTo, PANEL_W, useEmpire } from './empire';
+import { followShare, goTo, PANEL_W, panelWidth, setPanelWidth, useEmpire, WIDE_W } from './empire';
 import { EmpirePanel } from './EmpirePanel';
-import { useEmpirePanel } from './empirePanelShown';
+import { useEmpirePanel, wideFits } from './empirePanelShown';
 import { stage, STAGES } from './empireStages';
 import './empire.css';
 
@@ -18,7 +18,7 @@ export function EmpireView() {
     const node = panel.current, game = node?.closest<HTMLElement>('.game');
     if (!node || !game) return;
     const k = stage(e, ...STAGES.panel);
-    node.style.transform = `translate3d(${((1 - k) * (PANEL_W + 16)).toFixed(2)}px, 0, 0)`;
+    node.style.transform = `translate3d(${((1 - k) * (panelWidth() + 16)).toFixed(2)}px, 0, 0)`;
     node.style.visibility = k ? 'visible' : 'hidden';
     if (useEmpirePanel.getState().shown !== k > 0) useEmpirePanel.setState({ shown: k > 0 });
     // What only the 3D map needs makes room: the small map, the race under which the panel comes in, and This Turn, which is part of the panel.
@@ -30,6 +30,20 @@ export function EmpireView() {
     // `shown`: This Turn has just been drawn again beside the turn button.
   }), [ready, shown]);
   useEffect(() => () => useEmpirePanel.setState({ shown: false }), []);
+  // Every column of the Cities table takes a wider panel. The map makes room as it grows, in the same frame.
+  const cityOpen = useGame((s) => s.selection?.kind === 'city'), wide = useEmpirePanel((s) => s.wide && s.section === 'Cities') && wideFits(cityOpen);
+  useEffect(() => {
+    const from = panelWidth(), to = wide ? WIDE_W : PANEL_W, began = performance.now(), still = !shown || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let frame = 0;
+    const step = (t: number) => {
+      const k = still ? 1 : Math.max(0, Math.min(1, (t - began) / 240)), w = Math.round(from + (to - from) * k * k * (3 - 2 * k));
+      setPanelWidth(w);
+      panel.current?.closest<HTMLElement>('.game')?.style.setProperty('--ep-w', `${w}px`);
+      if (k < 1) frame = requestAnimationFrame(step);
+    };
+    if (from !== to) step(began);
+    return () => cancelAnimationFrame(frame);
+  }, [wide, shown]);
   // The turn button keeps its place over the panel's foot, however tall it is.
   useEffect(() => {
     const dock = panel.current?.closest('.game')?.querySelector<HTMLElement>('.turn-action-dock');
@@ -51,7 +65,7 @@ export function EmpireView() {
         <button type="button" aria-pressed={!empire} onClick={() => goTo(false)}>Tactical</button>
         <button type="button" aria-pressed={empire} onClick={() => goTo(true)}>Empire</button>
       </div>
-      <aside ref={panel} className="empire-panel" aria-label="Your empire" style={{ width: PANEL_W }} aria-hidden={!empire}>
+      <aside ref={panel} className="empire-panel" aria-label="Your empire" aria-hidden={!empire}>
         {shown && <EmpirePanel view={view} />}
       </aside>
     </>

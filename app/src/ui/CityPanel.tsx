@@ -77,6 +77,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { CityRunner, FocusPicker } from './ProvinceControls';
+import { inCities, showCities } from '../map/empirePanelShown';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
 import { FORGE, foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
@@ -668,6 +669,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (pending.some((decision) => decision.kind === 'city' && decision.id === city.id)) return;
     closeTips();
     document.querySelector<HTMLElement>('[data-game-map]')?.focus({ preventScroll: true });
+    // Going down the Empire view's list of cities, the next one that needs a build opens, and nothing else takes the player away.
+    if (inCities()) {
+      const next = pending.find((decision) => decision.kind === 'city');
+      if (next) s.openDecision(next); else s.select(null);
+      return;
+    }
     s.nextDecision();
     if (!pending.length) s.select(null);
   };
@@ -1383,7 +1390,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             </Tip>
           </div>
         </details>
-        {city.owner === view.me && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
+        {city.owner === view.me && <button className="link cp-compare" onClick={showCities}>Compare cities <kbd>C</kbd></button>}
       </div>
       {/* A building city has no picker header, so the tile purchase sits right under the tile count. */}
       {!d.colony && !held && !idleChoice && buyTile('territory')}

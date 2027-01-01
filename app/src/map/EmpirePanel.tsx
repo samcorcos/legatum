@@ -1,8 +1,9 @@
 // The side panel of the Empire view (issue 4798). Its section buttons show only what works; Overview is the first.
 // This Turn is part of it here, and the turn button keeps its place below (`ui/SeatBar.tsx`).
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isNoGoldPlayer } from '../data';
 import { goldNextTurn, goldParts, materialRow, needRows, offersWaiting } from '../empireOverview';
+import { needyCities } from '../empireCities';
 import { goldLedger } from '../market';
 import { thousands } from '../score';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
@@ -20,23 +21,34 @@ import { useCityAlarms } from '../ui/useCityAlarms';
 import { VpTrack } from '../ui/VpTrack';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { WearyAlerts } from '../ui/WearyAlerts';
+import { EmpireCities } from './EmpireCities';
 import { openSection, useEmpirePanel, type SectionName } from './empirePanelShown';
 import { DiplomacySection, TradeSection } from './EmpireSections';
 import { useDecisions } from './useDecisions';
 
-const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode }[] = [{ name: 'Overview', Body: Overview }, { name: 'Trade', Body: TradeSection }, { name: 'Diplomacy', Body: DiplomacySection }];
+/** What a section's count is worked out from. */
+interface Told { view: PlayerView; orders: Order[]; decisions: ReturnType<typeof useDecisions>; alarms: ReturnType<typeof useCityAlarms> }
+/** `count`: how many of the section's rows need the player. */
+const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode; count?: (told: Told) => number }[] = [
+  { name: 'Overview', Body: Overview },
+  { name: 'Cities', Body: EmpireCities, count: (t) => needyCities(t.view, t.orders, t.decisions, t.alarms) },
+  { name: 'Trade', Body: TradeSection },
+  { name: 'Diplomacy', Body: DiplomacySection },
+];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
 export function EmpirePanel({ view }: { view: PlayerView }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
   const { name: open, Body } = SECTIONS.find((x) => x.name === section) ?? SECTIONS[0]!;
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
+  const counts = useMemo(() => SECTIONS.map((x) => x.count?.({ view, orders, decisions, alarms }) ?? 0), [view, orders, decisions, alarms]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
-      {SECTIONS.map(({ name }) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}</button>)}
-      <LastTurnButton />
+      {SECTIONS.map(({ name }, i) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{counts[i]! > 0 && <b className="ep-count" aria-label={`${counts[i]} ${counts[i] === 1 ? 'needs' : 'need'} you`}>{counts[i]}</b>}</button>)}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
+    <LastTurnButton className="ep-report" />
   </>;
 }
 
