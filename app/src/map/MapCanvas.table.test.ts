@@ -12,6 +12,7 @@ import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
+import { empireZoomOn } from './empire';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
 import { buildCombatPlan } from './combatFx';
@@ -31,6 +32,8 @@ import { forgetWholeMap, useWholeMap } from './wholeMap';
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.defineProperty(navigator, 'gpu', { value: {} }); });
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: vi.fn(async () => {}) }));
+vi.mock('./empire', async (original) => ({ ...await original<typeof import('./empire')>(), empireZoomOn: vi.fn(() => false) }));
+vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => drawn), planAhead: vi.fn(), planWaits: () => false }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn() }));
 
 const W = 1200, H = 800;
@@ -316,6 +319,24 @@ it('a zoom turned back goes back at once', () => {
   const far = hook().camera.zoom;
   wheel(at, 240); frame();
   expect(hook().camera.zoom).toBeLessThan(far);
+});
+
+it('a notch of the wheel takes the map all the way to the Empire map, and back, with no frame that stands still and none that leaps', () => {
+  vi.mocked(empireZoomOn).mockReturnValue(true);
+  const at = { x: 600, y: 400 };
+  // To just outside the change.
+  for (let i = 0; i < 40 && hook().camera.zoom > 0.75; i++) { wheel(at, 20); rest(); }
+  for (const [way, end] of [[100, 1], [-100, 0], [100, 1]]) {
+    const moved: number[] = [];
+    let zoom = hook().camera.zoom;
+    wheel(at, way);
+    for (let i = 0; i < 150; i++) { frame(); const next = hook().camera.zoom; moved.push(Math.log(next / zoom) * -Math.sign(way)); zoom = next; }
+    const last = moved.findLastIndex((by) => by !== 0), top = Math.max(...moved);
+    expect(moved[0]).toBeGreaterThan(0);
+    expect(hook().camera.table!.empire ?? 0).toBe(end);
+    for (let i = 1; i < last; i++) { expect(moved[i]).toBeGreaterThan(0); expect(Math.abs(moved[i] - moved[i - 1])).toBeLessThan(top / 4); }
+  }
+  vi.mocked(empireZoomOn).mockReturnValue(false);
 });
 
 it('a drag takes over from a zoom and a turn at once, and holds the ground', () => {

@@ -75,9 +75,9 @@ export class Turning {
 
 /** A pinch is held closely. A wheel's steps, and two fingers that slide, run together. */
 const PINCH_RATE = 50, WHEEL_RATE = 32;
-/** A notch on the way to or from the Empire map changes far more than the size of things, so it goes softer, and then on to the end. */
-const NOTCH_RATE = 12;
-export const CARRY_RATE = 5;
+/** A notch on the way to or from the Empire map changes far more than the size of things, so it builds up over
+ * about a fifth of a second. Its way on to the end keeps the same pace, so the two run together. */
+export const NOTCH_RATE = 6;
 /** Between the 3D map and the Empire map: let go part way, and how long the change alone takes at the press of a button. */
 export const SETTLE_RATE = 7, CROSS_MS = 1050;
 
