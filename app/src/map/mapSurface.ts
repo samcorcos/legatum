@@ -771,7 +771,7 @@ export async function createMapSurface(
       }
       board.waiting = false;
       // Only now have the works been set out.
-      if (moved) { const s = map.work_sides(); workSides = new Map(Array.from({ length: s.length / 4 }, (_, i) => [s[4 * i]!, { x: s[4 * i + 1]!, y: s[4 * i + 2]!, reach: s[4 * i + 3]! }])); moved = false; }
+      if (moved) { const s = map.work_sides?.() ?? []; workSides = new Map(Array.from({ length: s.length / 4 }, (_, i) => [s[4 * i]!, { x: s[4 * i + 1]!, y: s[4 * i + 2]!, reach: s[4 * i + 3]! }])); moved = false; }
       const poses = poser.pose(input, performance.now()), { rows, places, dust, settling } = poses;
       const standing = new Set(map.pose_units(rows));
       input.flyers = poser.looks(poses, standing);
