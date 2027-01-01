@@ -47,7 +47,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | India | 1556, aged thirteen; 1605 | EBSCO; Next IAS |
 | India | Twelve provinces in 1580, and their officials | Next IAS; Tutorials Point; EBSCO (twelve) |
 | India | The tax ended in 1564 | EBSCO; Next IAS |
-| India | Never learned to read or write; the library | EBSCO; Next IAS (struggled to read and write) |
+| India | Said never to have learned to read; the library | EBSCO; Next IAS (struggled to read and write). Scholars do not all agree, so the article says "it is said" |
 | Germany | 1811; the losses; 1826; Alfred at fourteen; the widow | Encyclopedia.com; Thyssenkrupp (the widow) |
 | Germany | The tyres with no join; the guns | Thyssenkrupp; German History in Documents and Images |
 | Germany | About 240 workers, then almost 12,000 | Encyclopedia.com (the only source for both numbers, for 1850 and 1873, so the article leaves those years out) |

@@ -105,7 +105,7 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
   },
   India: {
     title: 'History of India', place: 'The Mughal Empire', period: '1556 to 1605',
-    summary: 'Akbar became emperor of the Mughals in 1556, when he was thirteen. By the time he died in 1605 he ruled much of India. In 1580 he divided his empire into twelve provinces. Each had a governor, but other officials looked after the money, the army and the law, and one sent reports to the court. Akbar was a Muslim, and many of the people he ruled were Hindus. In 1564 he ended a tax that only people who were not Muslims had to pay. He never learned to read or write, yet he collected a large library.',
+    summary: 'Akbar became emperor of the Mughals in 1556, when he was thirteen. By the time he died in 1605 he ruled much of India. In 1580 he divided his empire into twelve provinces. Each had a governor, but other officials looked after the money, the army and the law, and one sent reports to the court. Akbar was a Muslim, and many of the people he ruled were Hindus. In 1564 he ended a tax that only people who were not Muslims had to pay. It is said that he never learned to read, yet he collected a large library.',
     sources: [
       { label: 'EBSCO: Akbar', url: 'https://ebsco.com/research-starters/history/akbar' },
       { label: 'Next IAS: Akbar', url: 'https://www.nextias.com/blog/akbar/' },
