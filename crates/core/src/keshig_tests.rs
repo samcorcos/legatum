@@ -1,8 +1,6 @@
-//! The Keshig, the Mongol horse archer (user, 2026-10-17): the Mongols' Classical mounted unit
-//! (the Cataphract's slot), a mounted unit that can also shoot. One order a turn: a charge (a move onto the enemy) or a shot (a
-//! `RangedAttack`), never both, and a shot never moves it.
+//! The Mongol Keshig can charge or shoot each turn. A shot never moves it.
 use crate::combat;
-use crate::data::{self, KESHIG_KIND, KESHIG_RANGE, KESHIG_RANGED};
+use crate::data::{self, KESHIG_KIND};
 use crate::events::Event;
 use crate::orders::Order;
 use crate::rules::battle::{FightKind, Target, plan_fight};
@@ -20,49 +18,33 @@ fn parts(s: &GameState, a: UnitId, d: UnitId, kind: FightKind) -> (Vec<String>, 
 }
 
 #[test]
-fn the_keshig_is_a_classical_cataphract_with_a_bow_and_the_mongol_horseman_is_ordinary() {
+fn only_the_medieval_mongol_rider_has_a_bow() {
     let k = data::unit_stats_for(Faction::Mongols, KESHIG_KIND);
-    let c = data::unit_stats(UnitKind::Cataphract);
+    assert_eq!(KESHIG_KIND, UnitKind::Knight);
     assert_eq!(
-        KESHIG_KIND,
-        UnitKind::Cataphract,
-        "the Classical mounted slot"
+        (k.strength, k.ranged, k.range, k.moves, k.cost),
+        (38, 20, 2, 5, 223)
     );
-    assert_eq!(
-        (k.strength, k.ranged, k.range),
-        (
-            c.strength,
-            data::era_scaled(KESHIG_RANGED, data::unit_era_tier(KESHIG_KIND)),
-            KESHIG_RANGE
-        )
-    );
-    assert_eq!(k.requires, Some(TechId::Horsemanship));
-    assert_eq!(k.moves, data::MOUNTED_MOVES + 1, "the Mongol +1 move");
-    assert!(k.cost > c.cost, "the bow costs Production");
-    assert_eq!(k.upgrades_to, Some(UnitKind::Knight));
-    assert_eq!(
-        data::unit_stats(UnitKind::Horseman).upgrades_to,
-        Some(KESHIG_KIND),
-        "Mongol Horsemen upgrade into Keshigs"
-    );
+    assert_eq!(k.requires, Some(TechId::Chivalry));
+    assert_eq!(k.upgrades_to, Some(UnitKind::Cuirassier));
     assert_eq!(data::unit_name_for(Faction::Mongols, KESHIG_KIND), "Keshig");
     assert_eq!(data::unit_class(KESHIG_KIND), Some(UnitClass::Mounted));
-    // The Ancient Mongol Horseman is ordinary (plus the Mongol move), the Knight the Keshig
-    // upgrades to has no bow, and nobody else's Cataphract shoots.
-    let h = data::unit_stats_for(Faction::Mongols, UnitKind::Horseman);
-    let base = data::unit_stats(UnitKind::Horseman);
-    assert_eq!(
-        (h.cost, h.strength, h.ranged),
-        (base.cost, base.strength, 0)
-    );
-    assert_eq!(
-        data::unit_name_for(Faction::Mongols, UnitKind::Horseman),
-        "Horseman"
-    );
-    assert_eq!(
-        data::unit_stats_for(Faction::Mongols, UnitKind::Knight).ranged,
-        0
-    );
+    for kind in [
+        UnitKind::Horseman,
+        UnitKind::Cataphract,
+        UnitKind::Cuirassier,
+    ] {
+        let rider = data::unit_stats_for(Faction::Mongols, kind);
+        let base = data::unit_stats(kind);
+        assert_eq!(
+            (rider.cost, rider.strength, rider.ranged, rider.moves),
+            (base.cost, base.strength, 0, base.moves + 1)
+        );
+        assert_eq!(
+            data::unit_name_for(Faction::Mongols, kind),
+            data::unit_name(kind)
+        );
+    }
     for f in Faction::ALL {
         if f != Faction::Mongols {
             assert_eq!(data::unit_stats_for(f, KESHIG_KIND).ranged, 0);
@@ -77,6 +59,48 @@ fn the_keshig_is_a_classical_cataphract_with_a_bow_and_the_mongol_horseman_is_or
     assert!(data::attacks_in_melee(KESHIG_KIND));
     assert!(!data::attacks_in_melee(UnitKind::Archer));
     assert!(data::attacks_in_melee(UnitKind::Spearman));
+}
+
+#[test]
+fn chivalry_upgrades_both_earlier_riders_to_keshigs() {
+    use crate::industry::{SupplyKind, unit_costs};
+    use crate::rules::test_support::stock;
+    use crate::rules::units::upgrade_plan;
+    use UnitKind::{Cataphract, Cuirassier, Horseman};
+
+    for (industry, material) in [(true, SupplyKind::Steel), (false, SupplyKind::Iron)] {
+        let mut s = game(&[0, 1]);
+        mongols(&mut s, 0);
+        let p = PlayerId(0);
+        city(&mut s, 0, hex(4, 4), 2);
+        s.setup.rule_experiments.industry = industry;
+        let rules = s.setup.rule_experiments;
+        s.player_mut(p).techs.insert(TechId::Horsemanship);
+        assert_eq!(upgrade_plan(&s, p, Horseman).unwrap().0, Cataphract);
+        assert!(upgrade_plan(&s, p, Cataphract).is_none());
+
+        s.player_mut(p).techs.insert(TechId::Chivalry);
+        let costs = unit_costs(rules, KESHIG_KIND);
+        assert_eq!(costs.len(), 1);
+        assert_eq!(costs[0].kind, material);
+        for (from, gold) in [(Horseman, 226), (Cataphract, 146)] {
+            let mut start = s.clone();
+            let rider = unit(&mut start, 0, from, hex(4, 5));
+            start.player_mut(p).gold = gold;
+            // In the old tree a Cataphract already paid the Iron.
+            if industry || from == Horseman {
+                stock(&mut start, p, &[(material, 10)]);
+            }
+            let (next, events) =
+                resolve_units(&start, &orders(0, vec![Order::UpgradeUnit { unit: rider }]));
+            assert_eq!(next.units[&rider].kind, KESHIG_KIND, "{events:?}");
+            assert_eq!(next.player(p).gold, 0);
+            assert!(next.player(p).stock.is_empty());
+        }
+        s.player_mut(p).techs.insert(TechId::Metallurgy);
+        let (to, _, price) = upgrade_plan(&s, p, KESHIG_KIND).unwrap();
+        assert_eq!((to, price.total), (Cuirassier, 110));
+    }
 }
 
 #[test]
@@ -246,7 +270,7 @@ fn mongols_horse_discount_exact_integer_costs_and_early_tank_boundary() {
     s.player_mut(PlayerId(1)).faction = Faction::India;
     let mongol_city = city(&mut s, 0, hex(3, 3), 2);
     let india_city = city(&mut s, 1, hex(8, 3), 2);
-    // Unlock techs needed to produce/quote Horseman, Keshig, Knight, Cuirassier, Cavalry (note:
+    // Unlock techs needed to produce/quote Horseman, Cataphract, Keshig, Cuirassier, Cavalry (note:
     // MilitaryScience is tested separately below for modifier ordering; here we check Cavalry via
     // economy::production_cost + buy_cost_for with MilitaryScience off vs on!).
     for p in [PlayerId(0), PlayerId(1)] {
@@ -265,8 +289,8 @@ fn mongols_horse_discount_exact_integer_costs_and_early_tank_boundary() {
     // Exact 67% integer floor (cost * 67 / 100) for pre-Modern horse-mounted units before Military Science.
     for (kind, expected_prod, expected_gold) in [
         (UnitKind::Horseman, 73, 146),    // 110 * 67 / 100 = 73
-        (KESHIG_KIND, 109, 218),          // 164 * 67 / 100 = 109
-        (UnitKind::Knight, 136, 272),     // 204 * 67 / 100 = 136
+        (UnitKind::Cataphract, 100, 200), // 150 * 67 / 100 = 100
+        (KESHIG_KIND, 149, 298),          // 223 * 67 / 100 = 149
         (UnitKind::Cuirassier, 186, 372), // 278 * 67 / 100 = 186
     ] {
         let item = ProductionItem::Unit { unit: kind };

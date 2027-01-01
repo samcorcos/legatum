@@ -74,7 +74,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\baxial\b/i, reason: 'internal map coordinate term', instead: 'describe the player-visible tile rule', source: true },
   { pattern: /takes effect a turn later/i, reason: 'a surprise war at Peace starts before attacks in the same turn', instead: 'can declare War and attack in the same turn', source: true },
   { pattern: /doubles the experience/i, reason: 'a kill doubles only the enemy-strength term of fight XP', instead: 'a kill earns extra experience', source: true },
-  { pattern: /becomes a Cataphract/i, reason: 'the Keshig already occupies the Cataphract slot', instead: 'upgrades to a Knight', source: true },
+  { pattern: /Keshigs? (?:becomes? a |(?:can )?upgrades? to (?:a )?)(?:Cataphract|Knight)/i, reason: 'the Keshig replaces the Knight', instead: 'upgrades to a Cuirassier', source: true },
   { pattern: /only this era.s technologies can be researched/i, reason: 'technologies follow direct prerequisites and the rolling two-era foundation, not a strict era gate', instead: 'Finish all N to enter the next era', source: true },
   { pattern: /\bmake units desert\b|\bwithout battle\b|\brestless\b/i, reason: 'Sparta’s desertion rule was removed on 2026-11-07', instead: 'name the +50% non-military cost as Sparta’s only drawback', source: true },
   { pattern: /\bvalid JSON\b/i, reason: 'a parser detail in a load failure (UI review, 2026-11-10)', instead: 'This file is not a Legatum save. Nothing was changed; choose another file or start a new game.' },
@@ -230,6 +230,13 @@ export const MAX_SEMICOLONS = 2;
 export const EXCEPTIONS: { text: string; rule: string; why: string }[] = [
   { text: 'standing regiments', rule: 'regiments', why: 'lore: the tagmata were regiments' },
   { text: 'trip-hammer', rule: 'hammer', why: 'lore: a real machine' },
+  { text: 'Launch Operations Center', rule: 'Center', why: 'NASA’s official name' },
+  { text: 'gifts of gold', rule: 'gold', why: 'the metal in a historical account' },
+  { text: 'an infantry regiment', rule: 'regiment', why: 'British Civil Wars organisation' },
+  { text: 'male citizens', rule: 'citizens', why: 'legal status in Sparta' },
+  { text: 'assembly of citizens', rule: 'citizens', why: 'political rights in Athens' },
+  { text: 'the soldiers paid for their own food', rule: 'food', why: 'Byzantine mission account of soldiers buying meals' },
+  { text: 'Livy says that when the Romans complained', rule: 'long', why: 'Celtic mission account including the words attributed to Brennus' },
   { text: 'Spartan citizens', rule: 'citizens', why: 'lore: the Spartiates were citizens; this is history, not a city\'s population' },
   { text: ') vs ', rule: 'long', why: 'a battle\'s "Strength A (parts) vs B (parts)" breakdown is a number readout, not a sentence; a veteran with two perks runs past 30 tokens' },
 ];

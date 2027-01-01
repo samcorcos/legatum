@@ -20,6 +20,9 @@ pub fn celts_sack_gold(population: i32) -> i32 {
 pub struct YieldSource {
     pub label: String,
     pub yields: Yields,
+    /// What the city's Science is converted into (`before_conversion`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conversion: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +57,7 @@ impl CityYields {
             self.sources.push(YieldSource {
                 label: label.into(),
                 yields,
+                conversion: false,
             });
         }
     }
@@ -457,6 +461,7 @@ impl<const FULL: bool> YieldsBuilder<FULL> {
             self.y.sources.push(YieldSource {
                 label: label.text(),
                 yields: Yields::ZERO,
+                conversion: false,
             });
         }
     }
@@ -501,16 +506,83 @@ pub(crate) fn corrupt_distance(state: &GameState, city: &City) -> Option<i32> {
     (distance > INDIA_CAPITAL_RADIUS).then_some(distance)
 }
 
-/// What a finished building changes each turn in a city that loses yields to corruption.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// What a finished building changes in its city each turn. Every yield is for the city with nothing
+/// being built, so it never counts what a running project makes of the building's Production, and
+/// Egypt's Food is Food rather than build progress. Food is counted before roads share it, and
+/// Science before it is converted (`before_conversion`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingGain {
-    /// The city's yields with it, less its yields now.
+    /// The city's yields with it, less its yields without it.
     pub total: Yields,
     /// The part of `total` that is corruption no longer taken. Negative where corruption takes a
     /// share of what the building makes.
+    #[serde(default, skip_serializing_if = "is_no_yield")]
     pub won_back: Yields,
-    /// The city's yields with it, before Food is shared by road.
-    pub after: CityYields,
+    /// The city's yields with it, where `research::UnlockCity::yields_after` doesn't say the same:
+    /// under corruption, and with the Silk Road that new Roadworks open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<CityYields>,
+    /// The city shares Food by road, or would with the roads this building lays.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shares_food: bool,
+    /// Gold in `total` that comes from the Silk Road its roads open.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub silk_road: i32,
+    /// Food a turn that sharing over the roads it lays adds across the empire at today's harvest:
+    /// the average over ten turns, rounded down.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub road_food: i32,
+    /// What new Walls do for the city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_walls: Option<NewWalls>,
+    /// What Upgrade Walls does to the full Walls bar.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub walls: Option<WallsGain>,
+}
+
+/// What new Walls give a city in its owner's era, and the strength standard Walls would add then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewWalls {
+    pub strength: i32,
+    pub health: i32,
+    pub standard: i32,
+}
+
+/// Health that one Upgrade Walls adds to the full Walls bar, at the city's Walls level now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WallsGain {
+    pub added: i32,
+    /// The full bar with every upgrade.
+    pub most: i32,
+}
+
+fn is_no_yield(y: &Yields) -> bool {
+    *y == Yields::ZERO
+}
+
+/// Walls in this city. None when it has them, and for a people that never builds them.
+pub(crate) fn new_walls(state: &GameState, city: &City) -> Option<NewWalls> {
+    let (owner, era) = (state.player(city.owner), state.era_of(city.owner));
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let level = crate::rules::cities::era_walls_level(state, city.owner);
+    (city.wall_tier() == 0 && !data::never_walls(off, owner.faction)).then(|| NewWalls {
+        strength: crate::combat::walls_strength(off, owner.faction, era),
+        health: crate::combat::walls_max_hp_upgraded(level, 0, city.has_constantinople_walls()),
+        standard: data::era_scaled(data::building_stats(BuildingKind::Walls).city_strength, era),
+    })
+}
+
+/// The next Upgrade Walls in this city. None without Walls, and when only a repair is left.
+pub(crate) fn walls_gain(city: &City) -> Option<WallsGain> {
+    let bar = |upgrades| {
+        let citadel = city.has_constantinople_walls();
+        crate::combat::walls_max_hp_upgraded(city.wall_tier(), upgrades, citadel)
+    };
+    let now = city.walls_upgrades;
+    (city.wall_tier() > 0 && now < data::MAX_WALL_UPGRADES).then(|| WallsGain {
+        added: bar(now + 1) - bar(now),
+        most: bar(data::MAX_WALL_UPGRADES),
+    })
 }
 
 /// What corruption costs an Indian city each turn, and why.
@@ -535,20 +607,22 @@ pub(crate) struct CorruptCity<'a> {
     city: &'a City,
     wonders: Vec<(usize, crate::wonders::Wonder)>,
     denials: Vec<Hex>,
-    corridor_export: i32,
-    now: Yields,
+    /// Its yields with nothing being built, and what corruption takes from them.
+    idle: Yields,
+    idle_lost: Yields,
     pub corruption: CityCorruption,
 }
 
 impl<'a> CorruptCity<'a> {
-    /// `now`: the city's full yields for its build, before Food is shared. None where corruption
-    /// takes nothing.
+    /// `now`: the city's full yields for its build, before Food is shared; `idle`: with none. None
+    /// where corruption takes nothing.
     pub fn new(
         state: &'a GameState,
         city: &'a City,
         wonders_and_denials: impl FnOnce() -> (Vec<(usize, crate::wonders::Wonder)>, Vec<Hex>),
         corridor_export: i32,
         now: &CityYields,
+        idle: Yields,
         shares_food: bool,
     ) -> Option<Self> {
         let distance = corrupt_distance(state, city)?;
@@ -561,8 +635,8 @@ impl<'a> CorruptCity<'a> {
             city,
             wonders,
             denials,
-            corridor_export,
-            now: now.total,
+            idle,
+            idle_lost: Yields::ZERO,
             corruption: CityCorruption {
                 distance,
                 lost: Yields::ZERO,
@@ -572,28 +646,59 @@ impl<'a> CorruptCity<'a> {
                 shares_food,
             },
         };
-        this.corruption.lost = this.yields::<false>(city, false).total - now.total;
+        let base = this.base::<false>(city, false);
+        this.idle_lost =
+            yields_for_item::<false>(state, city, None, base.clone(), 0, None).total - idle;
+        this.corruption.lost =
+            yields_for_item::<false>(state, city, city.producing, base, corridor_export, None)
+                .total
+                - now.total;
         (this.corruption.lost != Yields::ZERO).then_some(this)
     }
 
+    fn base<const FULL: bool>(&self, city: &City, corrupt: bool) -> CityYields {
+        let wonders = Some(&self.wonders[..]);
+        yields_base::<FULL, FULL>(self.state, city, None, &self.denials, wonders, corrupt)
+    }
+
     fn yields<const FULL: bool>(&self, city: &City, corrupt: bool) -> CityYields {
-        let (state, wonders) = (self.state, Some(&self.wonders[..]));
-        let base = yields_base::<FULL, FULL>(state, city, None, &self.denials, wonders, corrupt);
-        let export = self.corridor_export;
-        yields_for_item::<FULL>(state, city, city.producing, base, export, None)
+        let base = self.base::<FULL>(city, corrupt);
+        yields_for_item::<FULL>(self.state, city, None, base, 0, None)
     }
 
     pub fn building(&self, building: BuildingKind) -> BuildingGain {
         let mut built = self.city.clone();
         install_building(&mut built, building);
         let after = self.yields::<true>(&built, true);
-        let lost = self.yields::<false>(&built, false).total - after.total;
+        let own = |total| before_conversion(self.state.player(self.city.owner), total);
+        let total = own(after.total) - own(self.idle);
+        let uncorrupted =
+            own(self.yields::<false>(&built, false).total) - own(self.idle + self.idle_lost);
         BuildingGain {
-            total: after.total - self.now,
-            won_back: self.corruption.lost - lost,
-            after,
+            total,
+            won_back: total - uncorrupted,
+            after: Some(after),
+            ..BuildingGain::default()
         }
     }
+}
+
+/// What the unowned natural wonder on `tile` would add to `city` each turn if the city owned the
+/// tile: the city's yields with the wonder there, less its yields with the same tile without one,
+/// both with nothing being built and no Science conversion. None for Food the Royal Tomb would take.
+/// It copies the state, so ask only about a tile the city can take now.
+pub(crate) fn wonder_gain(state: &GameState, city: &City, tile: Hex) -> Option<Yields> {
+    state.map.get(tile)?.wonder?;
+    let mut owned = state.clone();
+    let owner = owned.player_mut(city.owner);
+    owner.science_conversion = ScienceConversion::Gold; // adds nothing to a city's own yields
+    let tomb = std::mem::take(&mut owner.tomb_work);
+    let t = owned.map.get_mut(tile)?;
+    (t.owner, t.city) = (Some(city.owner), Some(city.id));
+    let with = city_yield_totals(&owned, city, None, None);
+    owned.map.get_mut(tile)?.wonder = None;
+    let gain = with - city_yield_totals(&owned, city, None, None);
+    (!tomb || gain.food == 0).then_some(gain)
 }
 
 /// `city_yields_squatted`, or with `full` false only what decisions read: totals, worked
@@ -735,6 +840,24 @@ fn yields_for_item<const FULL: bool>(
     y.y
 }
 
+/// What `science` is converted into in its city. Gold is paid to the empire, not the city.
+fn converted(science: i32, to: ScienceConversion) -> Yields {
+    match to {
+        ScienceConversion::Food => Yields::new(science / 2, 0, 0, 0),
+        ScienceConversion::Production => Yields::new(0, science / 2, 0, 0),
+        ScienceConversion::Gold => Yields::ZERO,
+    }
+}
+
+/// A city's `total` without what its Science is converted into: what a building's gain counts.
+pub(crate) fn before_conversion(owner: &crate::state::Player, total: Yields) -> Yields {
+    if crate::recursive_ai::converts_science(owner) {
+        total - converted(total.science, owner.science_conversion)
+    } else {
+        total
+    }
+}
+
 /// Apply all build-dependent and empire-wide city yield modifiers in core's exact order:
 /// Egypt Nile, Inca Mit'a (+25% Production and army Food upkeep), Industry projects,
 /// post-tech-tree Science conversion (Food / Production / Gold), Royal Tomb, and Inca no-Gold.
@@ -820,17 +943,17 @@ fn apply_yields_item_modifiers<const FULL: bool>(
         }
     }
     if converts_science {
-        let converted = y.y.total.science / 2;
-        match science_conversion {
-            ScienceConversion::Food => y.add(
-                "Science conversion: Food (50%)",
-                Yields::new(converted, 0, 0, 0),
-            ),
-            ScienceConversion::Production => y.add(
-                "Science conversion: Production (50%)",
-                Yields::new(0, converted, 0, 0),
-            ),
-            ScienceConversion::Gold => {}
+        let label = match science_conversion {
+            ScienceConversion::Food => "Science conversion: Food (50%)",
+            ScienceConversion::Production => "Science conversion: Production (50%)",
+            ScienceConversion::Gold => "",
+        };
+        let made = converted(y.y.total.science, science_conversion);
+        if made != Yields::ZERO {
+            y.add(label, made);
+            if let Some(source) = y.y.sources.last_mut() {
+                source.conversion = true;
+            }
         }
     }
     if tomb_work {
@@ -2215,6 +2338,16 @@ pub fn tech_cost(state: &GameState, p: crate::types::PlayerId, tech: TechId) -> 
     tech_cost_from(state, p, tech, teachers)
 }
 
+/// The percent that `others` who teach a technology (`tech_teachers`) take off its listed cost, Education's part included.
+pub(crate) fn diffusion_percent(others: i32, has_education: bool) -> i32 {
+    let further = if others > 0 && has_education {
+        data::EDUCATION_DIFFUSION_PERCENT
+    } else {
+        0
+    };
+    (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX) + further
+}
+
 /// Science cost of a tech for a player: the base cost, less tech diffusion for each of the
 /// `others` that teach it (`tech_teachers`), up to `TECH_DIFFUSION_MAX`.
 pub(crate) fn tech_cost_from(
@@ -2276,11 +2409,7 @@ pub(crate) fn tech_cost_total(
     extra_cities: i32,
 ) -> i32 {
     let base = data::tech_stats(state.setup.rule_experiments, tech).cost;
-    let pct = (others * TECH_DIFFUSION_PER_EMPIRE).min(TECH_DIFFUSION_MAX);
-    let mut total = base * (100 - pct) / 100;
-    if others > 0 && has_education {
-        total = base * (100 - pct - data::EDUCATION_DIFFUSION_PERCENT) / 100;
-    }
+    let mut total = base * (100 - diffusion_percent(others, has_education)) / 100;
     if state.setup.rule_experiments.city_research {
         total += (total * extra_cities * 5 + 99) / 100;
     }
@@ -2499,7 +2628,7 @@ fn mongols_horse_discount_for(
 }
 
 /// The Mongols' 33% discount applies to pre-Modern horse-mounted units (`data::is_horse_mounted`:
-/// Horseman, Keshig, Knight, Cuirassier and Cavalry), naturally expiring at Early Tank.
+/// Horseman, Cataphract, Keshig, Cuirassier and Cavalry), naturally expiring at Early Tank.
 pub fn mongols_horse_discount(
     state: &GameState,
     owner: crate::types::PlayerId,
@@ -3890,11 +4019,11 @@ mod tests {
             .techs
             .insert(TechId::BronzeWorking);
         crate::rules::test_support::join_by_road(&mut s);
-        // The discounted cost is rounded once: the listed cost times 90 / 100, rounded down.
+        // The discounted cost is rounded once: the listed cost times 80 / 100, rounded down.
         let base = data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost;
         assert_eq!(
             tech_cost(&s, PlayerId(0), TechId::BronzeWorking).total,
-            base * 90 / 100
+            base * 80 / 100
         );
     }
 

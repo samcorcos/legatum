@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { itemKey, itemName } from '../data';
+import { RULES, itemKey, itemName, treeTechs } from '../data';
 import { coreFixture } from '../test/coreFixture';
 import type { MCity } from '../test/fixtureState';
 import { eightCities } from '../test/revenueOfficeFixture';
@@ -97,7 +97,7 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
     if (food - 2 * city.population >= 0) expect(card).toBeNull();
 
     if (c.trap) {
-      expect(d.options.find((o) => itemKey(o.item) === 'b:Workshop')!.gain!.total.food).toBeGreaterThan(0);
+      expect(d.options.find((o) => itemKey(o.item) === 'b:Workshop')!.gain!.total.food).toBe(0);
       for (const text of [card, tooltip, answer]) expect(text ?? '').not.toContain('Workshop');
     }
     // What each status claims, checked by putting the building in the city with nothing being made.
@@ -129,6 +129,26 @@ describe.skipIf(!available)('Food advice where corruption takes a share', () => 
       if (c.office !== 'locked') expect(text).not.toContain('Currency');
       if (c.road) expect(text).not.toMatch(/\broad\b/);
     }
+  });
+
+  it('names a building for its own Food, never for Science that becomes Food', () => {
+    const help = (to: string, buildings: BuildingKind[]) => {
+      const { fixture: f, noOffice: id } = structuredClone(eight ??= eightCities());
+      f.players[0].techs = treeTechs(false).filter((t) => !(RULES.techsLeftOut as readonly string[]).includes(t));
+      Object.assign(f.players[0], { science_conversion: to });
+      Object.assign(f.cities.find((x) => x.id === id)!, { population: 8, buildings });
+      core.load(coreFixture(f));
+      const view = core.view(0), city = view.cities.find((x) => x.id === id)!;
+      const h = foodHelp(view, city, [], [], city.detail!.yields.total.food)!;
+      return { converts: city.detail!.yields.sources.some((s) => s.label.startsWith('Science conversion: Food')), names: 'option' in h ? itemName(h.option.item, 'India') : h.status };
+    };
+    for (const buildings of [['Market', 'Library'], ['Market', 'Granary', 'Library'], ['StockExchange', 'Supermarket', 'University']] as BuildingKind[][]) {
+      const plain = help('Gold', buildings), food = help('Food', buildings);
+      expect([plain.converts, food.converts]).toEqual([false, true]);
+      expect(food.names, buildings.join()).toBe(plain.names);
+      expect(['University', 'Research Lab']).not.toContain(food.names);
+    }
+    expect(help('Food', ['Market', 'Granary', 'Library']).names).toBe('Mill');
   });
 
   // Razing takes the population itself, and the engine never starves a city it is razing.

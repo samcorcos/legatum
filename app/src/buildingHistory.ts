@@ -139,7 +139,7 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
   },
   Factory: {
     title: 'History of the Factory', place: 'Lowell, Massachusetts', period: '1820s to 1840s',
-    summary: 'From the 1820s large cotton factories were built at Lowell in Massachusetts. Their owners hired young women from farms, who lived together in boarding houses near the mills. Most worked 12 to 14 hours a day, and a bell told them when to start and stop. In October 1836 they were told to pay more for their rooms and meals, which amounted to a pay cut. More than a thousand of them stopped work and marched through the streets, singing. One of them, Harriet Hanson, was only 11 years old. In the end many of the companies gave way, at least in part.',
+    summary: 'From the 1820s large cotton factories were built at Lowell in Massachusetts. Their owners hired young women from farms, who lived together in boarding houses near the mills. Most worked 12 to 14 hours a day, ruled by a bell. In October 1836 they were told to pay more for their rooms and meals, in effect a pay cut. More than a thousand of them stopped work and marched through the streets, singing. One of them, Harriet Hanson, was only 11 years old. In the end many of the companies gave way, at least in part.',
     sources: [
       { label: 'US National Park Service: early strikes in Lowell', url: 'https://www.nps.gov/articles/000/early-strikes-in-lowell.htm' },
       { label: 'US National Park Service: the mill girls of Lowell', url: 'https://www.nps.gov/lowe/learn/historyculture/the-mill-girls-of-lowell.htm' },
@@ -220,7 +220,7 @@ export function buildingInGame(building: BuildingKind, faction: Faction | undefi
   const replaces = text.indexOf(`${own} replaces `); // a people's own piece: its text may open with another piece
   const tech = buildingRequires(building, industry);
   return [
-    ...(own === itemName(item) || text.includes(own) ? [] : [`Your people build the ${own} instead`, itemSummary(item, faction, industry)]),
+    ...(own === itemName(item) || text.includes(own) ? [] : [`${own} replaces ${itemName(item)}`, itemSummary(item, faction, industry)]),
     ...(tech && !text.includes(`Needs ${techName(tech, industry)}`) ? [`Needs ${techName(tech, industry)}`] : []),
     ...(industry && industryBuildingRecipe(building) ? itemSummary(item, faction, industry).split(' · ').filter((line) => !text.includes(line)) : []),
     text.slice(Math.max(0, replaces)),

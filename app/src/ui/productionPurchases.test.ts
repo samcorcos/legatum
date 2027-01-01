@@ -88,6 +88,7 @@ describe('purchase previews', () => {
     option.supply_needs = undefined;
     option.resource_blocker = null;
     view.stockpiles = [stockRow('Oil', 10)];
+    view.stock_plan = null; // The rows are this test's own.
     view.aircraft = [900, 901, 902].map((id) => ({ id, owner: 0, kind: 'Bomber', city: 1, hp: 100 }));
     const disband: Order = { type: 'DisbandUnit', unit: 900 };
     const reason = (orders: Order[], errors: OrderError[] = []) => previews(remote(), view, orders, errors).get(itemKey(bomber))?.reason;
@@ -182,10 +183,10 @@ describe('purchase previews', () => {
     const buy = (city: number): Order => ({ type: 'BuyItem', city, item: works });
     const builds = (city: number, ...orders: Order[]) => pendingSpend(view, orders).effectiveProducing.get(city);
     const buys = (...orders: Order[]) => pendingSpend(view, orders).entries.length;
-    view.stockpiles = [stockRow('Niter', 49, { income: 1 })];
+    view.stockpiles = [stockRow('Niter', 39, { income: 1 }), stockRow('Iron', 40)];
     expect(builds(1, start(1))).not.toEqual(works);
     expect(buys(buy(1))).toBe(0);
-    view.stockpiles = [stockRow('Niter', 50)];
+    view.stockpiles = [stockRow('Niter', 40), stockRow('Iron', 40)];
     expect(builds(1, start(1))).toEqual(works);
     expect(buys(buy(1))).toBe(1);
     // Enough for one, not two.
@@ -683,6 +684,7 @@ describe('tile purchases', () => {
     const view = client.view(0);
     view.economy.gold = 2000;
     view.stockpiles = [stockRow('Niter', 10, { income: 2 }), stockRow('Iron', 10)];
+    view.stock_plan = null; // The rows are this test's own.
     const musket: ProductionItem = { kind: 'Unit', unit: 'Musketman' };
     const c1 = view.cities.find((c) => c.id === 1)!;
     const c2 = view.cities.find((c) => c.id === 2)!;

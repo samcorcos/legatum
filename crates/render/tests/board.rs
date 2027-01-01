@@ -1978,7 +1978,6 @@ fn a_work_is_worked_only_in_sight() {
     let (size, _) = shores(&known, 4., [0; 4]);
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tile = 5 * SIZE[0] + 5;
-    let [x, y] = middle(tile);
     let kinds = [
         ("Farm", true),
         ("Pasture", false),
@@ -1994,8 +1993,14 @@ fn a_work_is_worked_only_in_sight() {
         ("Aquaculture", false),
     ];
     // The inland farm dips a bucket into its well instead of turning a wheel.
-    let sites = kinds.map(|(kind, upgraded)| (kind, upgraded, kind == "Farm"));
-    for (kind, upgraded, riverside) in sites.into_iter().chain([("Farm", true, false)]) {
+    // Three consecutive columns exercise the arc, jetty and loose group.
+    let sites = kinds.map(|(kind, upgraded)| (kind, upgraded, kind == "Farm", tile));
+    for (kind, upgraded, riverside, tile) in sites.into_iter().chain([
+        ("Farm", true, false, tile),
+        ("FishingBoats", true, false, tile - 1),
+        ("FishingBoats", true, false, tile + 1),
+    ]) {
+        let [x, y] = middle(tile);
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
             let mut tiles = vec![("Grassland", live, 0); count as usize];
             if riverside {
@@ -3053,6 +3058,59 @@ fn a_struck_boat_rolls_as_far_with_the_swell_as_without() {
             "{name}: {without} {with}"
         );
     }
+}
+
+/// Look straight down on the most distant pen of a reflected loose group. Its
+/// original spot should be open water, even though we reserve both footprints.
+#[test]
+fn the_loose_pens_are_drawn_on_the_mirrored_side() {
+    use legatum_render::board::works;
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let tile = (2 * SIZE[0]..8 * SIZE[0])
+        .find(|&t| {
+            let name = works::pens(t as u32, SIZE[0] as u32);
+            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32)
+        })
+        .unwrap();
+    let mut board = sea(&gpu, [-1, -1], -400.);
+    let [x, y] = middle(tile);
+    let look = [x, y, 4., 90., 0.];
+    let sea = see(&gpu, &mut board, look);
+    let rows = serde_json::json!([0,[{"tile":tile,"kind":"Aquaculture","upgraded":false,"pillaged":false}]]);
+    board.update_improvements(&rows.to_string()).unwrap();
+    gpu.packs(&mut board);
+    let farm = see(&gpu, &mut board, look);
+    let manifest = include_str!("../../../assets/tabletop/works/manifest.json");
+    let list: serde_json::Value = serde_json::from_str(manifest).unwrap();
+    let feet: works::Feet = serde_json::from_value(list["feet"].clone()).unwrap();
+    let placed = feet.place("fish-floats", tile as usize, (0, [0.; 2]), |_| {
+        [f32::MAX; 2]
+    });
+    let [a, b] = works::moved_by(placed);
+    let (sin, cos) = placed.1.sin_cos();
+    let filled = |side: f32| {
+        // First pen of loose_nets in works.py, after scaling and moving north.
+        let (u, v) = (side * 16. * 0.62, -20.5 * 0.62 - 9.);
+        let at = [
+            x + a + u * cos - v * sin,
+            y + b + u * sin + v * cos,
+            board.ground(x, y),
+        ];
+        let [px, py] = board
+            .view()
+            .unwrap()
+            .project(at)
+            .unwrap()
+            .map(|n| (n * 2.) as u32);
+        (px - 9..=px + 9)
+            .flat_map(|i| (py - 9..=py + 9).map(move |j| [i, j]))
+            .filter(|&p| differs(&sea, &farm, p, 12))
+            .count()
+    };
+    let (left, right) = (filled(-1.), filled(1.));
+    assert!(right > 200 && left < 50, "left {left}, right {right}");
 }
 
 /// A boat in sight rides the swell and asks for the water's own frames. It holds still while the clock does, too far off to be seen
@@ -5241,6 +5299,29 @@ fn a_boat_stands_for_whoever_has_no_figure_yet() {
     );
 }
 
+/// A missing pack leaves the page free to show its painted fallback.
+#[test]
+fn a_boat_is_requested_only_for_the_units_present_and_can_arrive_late() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    for (kind, craft) in [
+        ("Musketman", "unit-hoy"),
+        ("EarlyTank", "unit-landing-craft"),
+    ] {
+        let units = serde_json::json!([{"id": 7, "kind": kind, "color": [40, 90, 160, 255]}]);
+        let mut board = shore(&gpu, units, craft);
+        let wanted = board.packs_wanted();
+        for name in ["unit-ship", "unit-hoy", "unit-landing-craft"] {
+            assert_eq!(wanted.iter().any(|n| n == name), name == craft);
+        }
+        assert!(board.pose_units(&boat(0.)).is_empty());
+        assert_eq!(board.pose_units([man(0.), boat(0.5)].as_flattened()), [7]);
+        gpu.install(&mut board, &[craft.into()]);
+        assert_eq!(board.pose_units(&boat(0.)), [7]);
+    }
+}
+
 /// How much brighter each place of `b` is than the same place of `a`, for each colour.
 fn change(a: &image::RgbaImage, b: &image::RgbaImage) -> Vec<f32> {
     (a.pixels().zip(b.pixels()))
@@ -6628,4 +6709,51 @@ fn switching_quality_keeps_the_view_and_restores_the_full_picture() {
     board.set_low_quality(&gpu.device, false);
     assert!(board.high_quality());
     assert!(gpu.picture(&mut board, size) == high);
+}
+
+/// A scholar's cart shows in the colour of the empire that sends him, and his pack is asked for only then.
+#[test]
+fn a_scholars_cart_wears_his_empires_colour() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let from = 4 * SIZE[0] + 3;
+    let path: Vec<i32> = (from..from + 4).collect();
+    let tiles = vec![("Plains", true, 0); (SIZE[0] * SIZE[1]) as usize];
+    let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles});
+    let size = [
+        ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,
+        (((SIZE[1] - 1) as f32 * 54. + 72.) / 2.).ceil() as u32,
+    ];
+    let texels = [248, 0, 160, 0].repeat((size[0] * size[1]) as usize);
+    let shot = |scholar: serde_json::Value| {
+        let mut board = bare_board(&gpu, &land.to_string(), (size, texels.clone()));
+        let mut roads = vec![0u8; (SIZE[0] * SIZE[1]) as usize];
+        for &t in &path {
+            roads[t as usize] = u8::from(t < from + 3) | u8::from(t > from) << 3;
+        }
+        board.update_roads(&roads).unwrap();
+        let [x, y] = middle(from + 1);
+        let view = [x + 30., y];
+        board.set_view(view, 2.4, 50., 0., [720., 450.]).unwrap();
+        let row =
+            serde_json::json!([0, [{"path": path, "load": 1, "era": 0, "scholar": scholar}], []]);
+        board.update_caravans(&row.to_string()).unwrap();
+        let wanted = board.packs_wanted();
+        let asks = |name: &str| wanted.iter().any(|w| w == name);
+        assert_eq!(asks("scholars"), !scholar.is_null());
+        assert_eq!(asks("caravans"), scholar.is_null());
+        gpu.packs(&mut board);
+        gpu.picture_at(&mut board, [1440, 900], 0.)
+    };
+    let [red, blue] = [[200, 30, 30], [30, 60, 200]].map(|c| shot(serde_json::json!(c)));
+    // The same cart in the same place: only its cloth differs, and that takes the colour.
+    let differ: Vec<_> = (red.pixels().zip(blue.pixels()))
+        .filter(|(a, b)| a.0[0].abs_diff(b.0[0]) > 40)
+        .collect();
+    assert!((40..3000).contains(&differ.len()), "{}", differ.len());
+    let right = |(a, b): &&(&image::Rgba<u8>, &image::Rgba<u8>)| a.0[0] > a.0[2] && b.0[2] > b.0[0];
+    let right = differ.iter().filter(right).count();
+    assert!(right * 10 > differ.len() * 9, "{right} of {}", differ.len());
+    shot(serde_json::Value::Null);
 }

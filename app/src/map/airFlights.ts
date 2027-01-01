@@ -22,7 +22,7 @@ const RUN = HEX_SIZE * 5.5, SWING = 0.38, ASIDE = HEX_SIZE * 0.6, BANK = 0.55, D
 /** On the way out a banked biplane reaches 35 above its level line and a propeller reaches 7 below it. */
 const APART = 46;
 /** Bring simultaneous passes down together so the higher wing clears the ledger at play size.
- * The lower one clears a tower on a hill. Keep the whole formation high over city signs and interceptions. */
+ * The lower one clears a tower on a hill. Larger formations use the room above their target. */
 const LOW_PASS = 84;
 /** Interception heights keep the fighter below the striker even at full bank. */
 const PATROL = 86, APPROACH = 74, STRIKER = 118;
@@ -30,8 +30,8 @@ const PATROL = 86, APPROACH = 74, STRIKER = 118;
 const SURE = HEX_SIZE * 1.7;
 
 export type AirRole = 'striker' | 'fighter';
-/** An aircraft at one moment: over which point, how high its stand would be, its nose (0 south, as a piece faces), its bank and how much of it shows. */
-export interface AirSpot extends Pt { height: number; heading: number; roll: number; alpha: number; clip: 'cruise' | 'strike' | 'fall'; share: number }
+/** An aircraft at one moment: over which point, how high its stand would be, its nose (0 south, as a piece faces), its bank and how much of it shows. The shared lift adds the room the camera allows above a raid. */
+export interface AirSpot extends Pt { height: number; lift?: (cam: Camera, w: number, h: number) => number; heading: number; roll: number; alpha: number; clip: 'cruise' | 'strike' | 'fall'; share: number }
 /** One aircraft and its flight. The first of its `anchors` is what it flies to, the other where it comes from. */
 export interface Flyer { id: number; plane: number; craft: Craft; owner: number; of: FxShot | FxIntercept; role: AirRole; anchors: Pt[]; foe?: number; at(t: number): AirSpot | null }
 type Flight = Pick<Flyer, 'of' | 'role' | 'anchors' | 'foe' | 'at'>;
@@ -47,20 +47,62 @@ const strikeAt = (t: number, at: number): Pick<AirSpot, 'clip' | 'share'> => {
   return share > 0 && share < 1 ? { clip: 'strike', share } : { clip: 'cruise', share: 0 };
 };
 
-/** An air strike: it banks round onto the line to its target, lets go over it, and pulls up and away. */
-function pass(s: FxShot, rank: number, cruise: number): Flight {
-  const far = Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y) || 1;
-  const u = { x: (s.to.x - s.from.x) / far, y: (s.to.y - s.from.y) / far }, side = (rnd(s.seed, 11) < 0.5) === (rank % 2 === 0) ? -1 : 1;
+/** Plan the whole formation once. Keep the aircraft in order across the course
+ * of the longest approach, including those aiming at neighbouring hexes. */
+function formation(raid: FxShot[], meeting: Pt | undefined, canLower: boolean): Map<FxShot, Flight> {
+  const distance = (s: FxShot) => Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
+  const first = raid.reduce((a, b) => distance(a) >= distance(b) ? a : b);
+  const far = distance(first) || 1;
+  const u = { x: (first.to.x - first.from.x) / far, y: (first.to.y - first.from.y) / far };
+  const across = (p: Pt) => (p.y - first.to.y) * u.x - (p.x - first.to.x) * u.y;
+  const large = raid.length >= 3 || raid.length > 1 && !!meeting;
+  const columns: FxShot[][] = [];
+  const targets = new Map<string, FxShot[]>();
+  for (const s of raid) {
+    const key = s.to.x + ',' + s.to.y;
+    if (!targets.has(key)) targets.set(key, []);
+    targets.get(key)!.push(s);
+  }
+  for (const shots of targets.values()) {
+    // At most four abreast, or two beside an interception. Earlier flights lead, so a
+    // staggered launch increases the gap between rows instead of closing it.
+    shots.sort((a, b) => a.launch - b.launch);
+    const width = Math.min(shots.length, meeting ? 2 : 4);
+    for (let i = 0; i < width; i++) columns.push(shots.filter((_, j) => j % width === i));
+  }
+  columns.sort((a, b) => across(a[0].to) - across(b[0].to));
+  const mid = (across(columns[0][0].to) + across(columns[columns.length - 1][0].to)) / 2;
+  const shift = meeting && large ? Math.sign(mid - across(meeting)) * 0.5 : 0;
+  const ends: Pt[] = [], lift = large ? raidLift(ends, !!meeting) : undefined;
+  const out = new Map<FxShot, Flight>();
+  columns.forEach((column, i) => column.forEach((s, j) => {
+    const lane = i - (columns.length - 1) / 2;
+    const spread = mid - across(s.to) + (lane + shift) * HEX_SIZE * 1.6;
+    // A tighter row behind the leader keeps the last release over the city.
+    const row = (column.length - 1) / 2 - j;
+    const lead = column.length > 1 ? (meeting ? row * 42 + 10 : row * 60) : large && !lane ? 18 : 0;
+    const rank = large ? 0 : raid.indexOf(s) + Number(!!meeting);
+    const height = (large || canLower && raid.length > 1 ? LOW_PASS : CRUISE) + APART * rank;
+    const side = Math.sign(lane) || (rnd(s.seed, 11) < 0.5 ? -1 : 1);
+    const at = { x: s.to.x + u.x * lead - u.y * spread, y: s.to.y + u.y * lead + u.x * spread };
+    out.set(s, pass(s, u, at, side, height, lift, ends));
+  }));
+  return out;
+}
+
+/** Bank in and pull out on the original clock. */
+function pass(s: FxShot, u: Pt, at: Pt, side: number, height: number, lift: AirSpot['lift'], ends: Pt[]): Flight {
   const turns = (k: number) => [Math.max(0, 1 - k / SWING), Math.max(0, 1 - (1 - k) / SWING)] as const;
   const over = (k: number): Pt => {
-    const [a, b] = turns(k), along = RUN * (k - 0.5), off = side * ASIDE * (a ** 3 + b ** 3);
-    return { x: s.to.x + u.x * along - u.y * off, y: s.to.y + u.y * along + u.x * off };
+    const [a, b] = turns(k), along = (lift ? HEX_SIZE * 3 : RUN) * (k - 0.5), off = side * (lift ? 8 : ASIDE) * (a ** 3 + b ** 3);
+    return { x: at.x + u.x * along - u.y * off, y: at.y + u.y * along + u.x * off };
   };
+  if (lift) ends.push(over(0), over(1));
   return { of: s, role: 'striker', anchors: [s.to, s.from], foe: s.struck, at: (t) => {
     const k = aircraftPassProgress(s, t);
     if (k == null) return null;
     const p = over(k), q = over(k + 1e-3), [a, b] = turns(k);
-    return { ...p, height: cruise + APART * rank + DIVE * (a * a + b * b), heading: nose(Math.atan2(q.y - p.y, q.x - p.x)), roll: side * BANK * (a + b), alpha: Math.min(1, k * 6, (1 - k) * 6), ...strikeAt(t, s.launch) };
+    return { ...p, lift, height: height + (lift ? 6 : DIVE) * (a * a + b * b), heading: nose(Math.atan2(q.y - p.y, q.x - p.x)), roll: side * BANK * (a + b), alpha: Math.min(1, k * 6, (1 - k) * 6), ...strikeAt(t, s.launch) };
   } };
 }
 
@@ -93,14 +135,20 @@ export function flyersOf(plan: CombatPlan): Flyer[] {
   const strikes = plan.shots.filter((s) => s.kind === 'bombs' && s.flight > 0);
   const near = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y) < HEX_SIZE * 3.5;
   const canLower = !plan.intercepts.length && !strikes.some(s => s.atCity);
-  strikes.forEach((s, i) => {
-    const together = (o: FxShot) => Math.abs(o.launch - s.launch) < (o.flight + s.flight) * 1.3 && near(o.to, s.to);
-    const rank = strikes.slice(0, i).filter(together).length
-      // Those who met there first may still be about.
-      + Number(plan.intercepts.some((x) => s.launch - s.flight * 1.3 < x.tOut + TURN_MS + INTERCEPT_LEAVE_MS && s.launch + s.flight * 1.3 > x.t0 && near(x.meet, s.to)));
-    const low = canLower && strikes.some(o => o !== s && together(o));
-    add(s.shooter ?? -1, s.craft ?? 'Bomber', s.owner ?? -1, pass(s, rank, low ? LOW_PASS : CRUISE));
-  });
+  const flights = new Map<FxShot, Flight>();
+  for (const s of strikes) {
+    if (flights.has(s)) continue;
+    // A can overlap B and B overlap C even when A and C never meet.
+    const group = new Set([s]);
+    for (const a of group) for (const b of strikes) {
+      if (Math.abs(a.launch - b.launch) < (a.flight + b.flight) * 1.3 && near(a.to, b.to)) group.add(b);
+    }
+    const raid = [...group];
+    const meeting = plan.intercepts.find(x => raid.some(o => o.launch - o.flight * 1.3 < x.tOut + TURN_MS + INTERCEPT_LEAVE_MS
+      && o.launch + o.flight * 1.3 > x.t0 && near(x.meet, o.to)));
+    for (const [shot, flight] of formation(raid, meeting?.meet, canLower)) flights.set(shot, flight);
+  }
+  for (const s of strikes) add(s.shooter ?? -1, s.craft ?? 'Bomber', s.owner ?? -1, flights.get(s)!);
   for (const x of plan.intercepts) {
     add(x.strikerId, x.striker, x.strikerOwner ?? -1, met(x, 'striker'));
     if (x.fighter) add(x.fighterId, x.fighter, x.fighterOwner ?? -1, met(x, 'fighter'));
@@ -149,8 +197,32 @@ export function seenIn(plan: CombatPlan, view: PlayerView, looks: ReadonlyMap<nu
 export const planeSeen = (plan: CombatPlan, view: PlayerView, of: FxShot | FxIntercept, role: AirRole, t: number): boolean => seenIn(plan, view, undefined, of, role, t).share > 0;
 /** Whether this seat sees who lets a shot go, on either map. */
 export const launchSeen = (plan: CombatPlan, view: PlayerView, s: FxShot): boolean => s.kind === 'bombs' ? planeSeen(plan, view, s, 'striker', s.launch) : !s.unseen;
+/** Raise a formation together. Use the target throughout the pass so that banking
+ * never changes the cruise height. Both the model and the bombs use this height. */
+function raidLift(ends: Pt[], intercepted: boolean) {
+  let last: { x: number; y: number; zoom: number; lean: number; turn: number; w: number; h: number; lift: number } | undefined;
+  return (cam: Camera, w: number, h: number) => {
+    if (!cam.table) return 0;
+    const { x, y, zoom } = cam, { board, lean, turn } = cam.table;
+    if (last && last.x === x && last.y === y && last.zoom === zoom && last.lean === lean && last.turn === turn && last.w === w && last.h === h) return last.lift;
+    const high = STRIKER + 40;
+    // Fit the highest wing, including its bank and pull-up, below the top bar.
+    const row = (height: number) => Math.min(...ends.map(p => board.at(cam, w, h, p.x, p.y, height + HELD + 6).y));
+    const bottom = row(LOW_PASS), top = row(high);
+    const margin = 52 + 20 * zoom;
+    // Clear the intercepted aircraft while there is room above the target.
+    const cleared = intercepted ? clamp((2.4 - zoom) / (2.4 - 1.25)) : 0;
+    const share = Math.max(cleared, clamp((bottom - margin) / Math.max(1, bottom - top)));
+    const lift = (high - LOW_PASS) * share;
+    last = { x, y, zoom, lean, turn, w, h, lift };
+    return lift;
+  };
+}
+
+export const flightHeight = (cam: Camera, w: number, h: number, spot: AirSpot) => spot.height + (spot.lift?.(cam, w, h) ?? 0);
+
 /** Where the middle of an aircraft is on the screen. Its height is over the sea, whatever land it crosses. */
-export const middleOf = (cam: Camera, w: number, h: number, spot: AirSpot): Pt => cam.table!.board.at(cam, w, h, spot.x, spot.y, spot.height + HELD);
+export const middleOf = (cam: Camera, w: number, h: number, spot: AirSpot): Pt => cam.table!.board.at(cam, w, h, spot.x, spot.y, flightHeight(cam, w, h, spot) + HELD);
 
 export const asPiece = (f: Flyer): UnitView => ({ id: f.id, owner: f.owner, kind: f.craft as UnitKind, pos: pixelToHex(f.anchors[0].x, f.anchors[0].y, HEX_SIZE), hp: 100, military: true }) as UnitView;
 

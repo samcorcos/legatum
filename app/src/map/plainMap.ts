@@ -341,7 +341,7 @@ export class PlainGround {
     g.strokeStyle = C.edge; g.lineWidth = Math.max(0.06 * R, 1.5 * px); g.stroke();
     g.beginPath(); g.arc(x, y, r + g.lineWidth / 2, 0, Math.PI * 2);
     g.strokeStyle = rgba(C.ink, 0.6); g.lineWidth = px; g.stroke();
-    if (c.visible) drawPopulation(g, c.population, x, y, r, symbolInk(color)); else this.icon(g, 'city', symbolInk(color), x, y, r * 1.25, px, dpr);
+    this.icon(g, 'city', symbolInk(color), x, y, r * 1.25, px, dpr);
     g.restore();
   }
 

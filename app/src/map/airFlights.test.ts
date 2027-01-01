@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
 import sizes from '../../../crates/render/unitScale.json';
 import { describe, expect, it } from 'vitest';
-import { hexAt, tileIndex } from '../hex';
+import { DIRECTIONS, hexAt, tileIndex } from '../hex';
 import type { Event, Hex, PlayerView } from '../types';
-import { airPacks, flyersOf, middleOf, seenIn, type AirSpot } from './airFlights';
+import { airPacks, flightHeight, flyersOf, middleOf, seenIn, type AirSpot } from './airFlights';
 import { AIR_CRAFT, buildCombatPlan, INTERCEPT_FALL_MS, interceptImpacts, world, type CombatPlan } from './combatFx';
 import { aircraftPassProgress } from './combatFxDraw';
 import { HEX_SIZE } from './grid';
 import type { RenderInput } from './render';
-import type { Camera } from './view';
+import { Board, type Camera } from './view';
+import { tableStandIn } from './tableStandIn';
 import { POSE_WIDTH } from './poseWidth';
 import { unitPoser } from './unitPoses';
 
@@ -133,6 +134,90 @@ describe('solid aircraft of a fight', () => {
       expect(Math.hypot(a[X] - b[X], a[Y] - b[Y], a[HEIGHT] - b[HEIGHT]), `${t}`).toBeGreaterThan(25);
     }
     expect(both).toBeGreaterThan(50);
+  });
+
+  it.each([[1000, 600], [1440, 900]])('shows the three bombers over the city during a nearby interception at %i×%i', (w, h) => {
+    // The turn 234 raid. Two arrive from the southwest, one from the north.
+    const plan = buildCombatPlan([strike(), intercept()], view(), view())!;
+    const to = world({ q: 21, r: 26 }), board = new Board(tableStandIn(60, 40, 0, undefined, true));
+    const cam = { ...to, zoom: 1.25, table: { lean: 46, turn: 0, board } };
+    plan.intercepts[0].meet = world({ q: 20, r: 25 });
+    plan.shots = [1423, 1615, 1746].map((launch, i) => ({
+      ...plan.shots[0], shooter: 352 + i, seed: [2837, 3225, 3284][i], launch, flight: [813, 819, 779][i],
+      from: world(i === 2 ? { q: 23, r: 21 } : { q: 17, r: 28 }), to, atCity: true,
+    }));
+    const raid = flyersOf(plan).slice(0, 3);
+    const show = table(plan, view(), { cam, width: w, height: h });
+    for (const [i, f] of raid.entries()) {
+      const release = f.at(plan.shots[i].launch)!;
+      const row = show(plan.shots[i].launch).rows.get(AIR + 352 + i)!;
+      expect(middleOf(cam, w, h, release).y).toBeCloseTo(board.at(cam, w, h, row[X], row[Y], row[HEIGHT] + 22).y, 2);
+      expect(row[HEIGHT]).toBeGreaterThan(108);
+      const close = middleOf({ ...cam, zoom: 2.4 }, w, h, release);
+      expect(close.y).toBeGreaterThan(65);
+      expect(close.y).toBeLessThan(h / 2 - 150);
+    }
+    for (let t = 350; t < 2800; t += 10) {
+      const centres = raid.flatMap((f, i) => {
+        const spot = f.at(t);
+        expect(!!spot).toBe(aircraftPassProgress(plan.shots[i], t) != null);
+        return spot && spot.alpha > 0.1 ? [middleOf(cam, w, h, spot)] : [];
+      });
+      for (const [i, p] of centres.entries()) {
+        expect(Math.min(p.x, w - p.x, p.y, h - p.y), String(t)).toBeGreaterThan(32);
+        for (const q of centres.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), String(t)).toBeGreaterThan(50);
+      }
+    }
+  });
+
+  it('keeps neighbouring raids and an interception clear through the whole pass', () => {
+    const centre = { q: 20, r: 20 }, to = world(centre);
+    const cam = { ...to, zoom: 1.25, table: { lean: 46, turn: 0, board: new Board(tableStandIn(60, 40, 0, undefined, true)) } };
+    const plan = buildCombatPlan([strike(), intercept({ attacker_hp_after: 40 })], view(), view())!;
+    const bases = [{ q: 14, r: 20 }, { q: 26, r: 20 }, { q: 23, r: 14 }, { q: 17, r: 26 }, { q: 15, r: 24 }].map(world);
+    const [x] = plan.intercepts;
+    for (const { q, r } of DIRECTIONS) for (const from of bases) {
+      const near = world({ q: centre.q + q, r: centre.r + r });
+      const shots = [0, 1, 2].map(i => ({ ...plan.shots[0], from, to, launch: x.tMeet + 120 * i, flight: 810 }));
+      const neighbour = { ...shots[0], from: bases[0], to: near };
+      for (const group of [[...shots.slice(0, 2), neighbour], [...shots, neighbour], shots.slice(0, 2), shots]) {
+        const intercepts = group.includes(neighbour) ? [] : [{ ...x, meet: near, strikerFrom: from }];
+        const flights = flyersOf({ ...plan, shots: group, intercepts });
+        let least = Infinity, top = Infinity;
+        for (let t = x.tMeet - 1100; t <= x.tMeet + 1400; t += 20) {
+          const spots = flights.map(f => f.at(t));
+          for (const a of spots.slice(0, group.length)) {
+            if (a && a.alpha > 0.3) top = Math.min(top, middleOf(cam, 1000, 600, a).y);
+          }
+          for (let i = 0; i < group.length; i++) for (const b of spots.slice(i + 1)) {
+            const a = spots[i];
+            if (!a || !b || a.alpha < 0.3 || b.alpha < 0.3) continue;
+            least = Math.min(least, Math.hypot(a.x - b.x, a.y - b.y, flightHeight(cam, 1000, 600, a) - flightHeight(cam, 1000, 600, b)));
+          }
+        }
+        if (intercepts.length && from.y === to.y) expect(top).toBeGreaterThan(52);
+        expect(least).toBeGreaterThanOrEqual(40);
+      }
+    }
+  });
+
+  it.each([5, 6, 8])('fits all %i bombers approaching from the side below the top bar', n => {
+    const plan = buildCombatPlan([strike()], view(), view())!, to = world({ q: 20, r: 20 });
+    const cam = { ...to, zoom: 1.25, table: { lean: 46, turn: 0, board: new Board(tableStandIn(60, 40, 0, undefined, true)) } };
+    for (const q of [14, 26]) {
+      const shots = Array.from({ length: n }, (_, i) => ({ ...plan.shots[0], to, from: world({ q, r: 20 }), launch: i * 120, flight: 800 }));
+      const flights = flyersOf({ ...plan, shots });
+      let top = Infinity, least = Infinity;
+      for (let t = -1040; t < n * 120 + 1040; t += 20) {
+        const spots = flights.flatMap(f => f.at(t) ?? []);
+        for (const [i, a] of spots.entries()) {
+          top = Math.min(top, middleOf(cam, 1000, 600, a).y);
+          for (const b of spots.slice(i + 1)) least = Math.min(least, Math.hypot(a.x - b.x, a.y - b.y));
+        }
+      }
+      expect(top).toBeGreaterThan(52 + 20);
+      expect(least).toBeGreaterThanOrEqual(40);
+    }
   });
 
   it('keeps both passes high over a city sign, even when only one targets the city', () => {

@@ -193,7 +193,9 @@ hold a tomb back until the turn's production. Several things in one frame set of
 The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So there is no
 dust in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
 sight in its dust has none when it comes back. A new wonder or town may need a pack that is still loading: it has its dust if
-the pack comes within 2 seconds, and otherwise simply stands there when it comes. Dust ends with what it was for: once that
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. A town already standing keeps its old buildings
+while the next era loads, even in fog. Its dust starts when the pack arrives, however late, if the town is in sight
+on that frame and was in sight on the last one. Dust ends with what it was for: once that
 is gone, is something else, or lies hidden under a tomb or a wonder's site, there is none for it. A new age counts only
 where it changes the look of a town (`towns::look`): one that brings no new house starts no dust and ends none. The page keeps
 the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
@@ -248,10 +250,20 @@ One pack holds the four models (`assets/tabletop/caravans`): the packhorse to th
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
 the legs of the Horseman's march, at the stride their speed asks for.
 
+A scholar with a donkey cart comes along the same roads from each empire that makes the seat's current research cheaper (#4757,
+`caravans::scholars`, `PlayerView::scholars`): by a road chosen only from what the seat knows, from the capital or else the
+nearest known city on an open road, and shown only on land in sight. `caravanPacket` sends him in the same rows,
+with his empire's colour in `scholar`, while that empire's goods still go by horse (until the Machine Age). He goes at 3 units a second to the horses' 3.5, and an
+empire never has two out. One on his way moves to the new route where that still has the hex he is on, or is gone. His pack is `assets/tabletop/scholars` (`tools/art/caravans/scholar.py`), wanted only while there is one. Four strides of
+the donkey turn the wheels exactly twice, so they don't slip. The cloth on the cart takes the owner's colour as a unit's paint does. The words
+on the tile card come from `app/src/scholars.ts`.
+
 Nobody goes to or from a place that is fought over or besieged (#4465). The page works out which hexes those are from the seat's own view
 and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one. Whoever is on the way
 there ends its trip in the nearest open town on its road. If that is behind, it turns round in a loop where there is room
 (`Caravans::turn_back`) and drives back on a road of its own (`Way::back`). Those on a road that goods no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
+
+A scholar turns back from a town under attack by the same code. He is gone at once only when his empire's road closes.
 
 ## Fish
 

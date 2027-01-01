@@ -623,7 +623,7 @@ impl Game {
             let perspective = seat.observer_perspective();
             let view = match perspective {
                 None => legatum_core::view::observer_view_for(&self.session.state, seat.player),
-                Some(target) => player_view(&self.session.state, target),
+                Some(target) => legatum_core::view::watched_view(&self.session.state, target),
             };
             (view, true, perspective)
         } else {
@@ -1483,8 +1483,6 @@ impl Host {
                 let before = game.declared_wars(&game.seats[seat_index]);
                 let seat = &mut game.seats[seat_index];
                 seat.orders = orders;
-                seat.orders
-                    .retain(|o| !matches!(o, Order::CampaignReport { .. }));
                 seat.set_ready(false);
                 let player = seat.player;
                 // A War queued on an unmet empire shows its landmarks, and cancelling it hides them again.
@@ -2660,87 +2658,6 @@ mod tests {
         host.disconnect(1);
         let (sender, _receiver) = outbox::channel();
         assert!(host.connect(sender, true).is_ok());
-    }
-
-    #[test]
-    fn campaign_timer_uses_only_explicit_guest_orders_and_matches_ready() {
-        use legatum_core::{UnitKind, game::spawn_unit};
-        let mut host = two_seat_host();
-        let game = host.game.as_mut().unwrap();
-        let mut state = game.session.state.clone();
-        state.setup.rule_experiments.campaigns = true;
-        state.diplomacy = None;
-        let me = PlayerId(0);
-        let target = state
-            .cities
-            .values()
-            .find(|c| state.at_war(me, c.owner))
-            .unwrap()
-            .clone();
-        let members = target
-            .pos
-            .neighbors()
-            .into_iter()
-            .filter(|&h| {
-                state.map.get(h).is_some_and(|t| t.terrain.is_land())
-                    && state.units_at(h).next().is_none()
-            })
-            .take(3)
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|h| spawn_unit(&mut state, me, UnitKind::Spearman, h))
-            .collect::<Vec<_>>();
-        assert!(!members.is_empty());
-        legatum_core::visibility::update_explored(&mut state);
-        game.session = Session::from_state(state, |_| BrainKind::Scripted);
-        game.turn_timer = TurnTimer::from_seconds(30);
-        let game_id = game.id.clone();
-        let (a, _a) = peer(&mut host);
-        let (b, _b) = peer(&mut host);
-        join(&mut host, a, 0);
-        join(&mut host, b, 1);
-        host.tick_turn_timer(0.0);
-        let explicit = vec![Order::SetCampaign {
-            city: target.id,
-            members,
-        }];
-        let errors = legatum_core::validate_orders(
-            &host.game.as_ref().unwrap().session.state,
-            me,
-            &explicit,
-        );
-        assert!(errors.is_empty(), "{errors:?}");
-        let mut submitted = explicit.clone();
-        submitted.push(Order::CampaignReport { groups: Vec::new() });
-        host.message(
-            a,
-            ClientMessage::Orders {
-                game_id,
-                turn: 1,
-                orders: submitted,
-            },
-        )
-        .unwrap();
-        assert_eq!(host.game.as_ref().unwrap().seats[0].orders, explicit);
-        host.message(a, ready(&host, true)).unwrap();
-        host.message(a, ready(&host, false)).unwrap();
-        let mut resumed = Host::new(Some(&host.save_game().unwrap()), 5).unwrap();
-        let (ea, _ea) = peer(&mut resumed);
-        let (eb, _eb) = peer(&mut resumed);
-        join(&mut resumed, ea, 0);
-        join(&mut resumed, eb, 1);
-        resumed.game.as_mut().unwrap().seats[0].orders = explicit;
-        resumed.message(ea, ready(&resumed, true)).unwrap();
-        resumed.message(eb, ready(&resumed, true)).unwrap();
-        let expected = &resumed.game.as_ref().unwrap().session;
-        host.tick_turn_timer(31_000.0);
-        let actual = &host.game.as_ref().unwrap().session;
-        assert_eq!(actual.state.turn, 2);
-        assert_eq!(actual.state.hash(), expected.state.hash());
-        assert_eq!(actual.last_orders()[&me], expected.last_orders()[&me]);
-        assert!(
-            matches!(actual.last_orders()[&me].last(),Some(Order::CampaignReport{groups}) if groups.len()==1)
-        );
     }
 
     #[test]
@@ -4410,6 +4327,28 @@ mod tests {
         game.session.state.player_mut(player).alive = false;
         game.session.state.units.retain(|_, u| u.owner != player);
         game.session.state.cities.retain(|_, c| c.owner != player);
+    }
+
+    #[test]
+    fn an_eliminated_player_sees_no_scholars_through_others() {
+        let mut host = ffa_two_human_host();
+        let (a, ra) = peer(&mut host);
+        let (b, rb) = peer(&mut host);
+        join(&mut host, a, 0);
+        join(&mut host, b, 1);
+        eliminate_player(&mut host, PlayerId(1));
+        for _ in 0..3 {
+            host.message(a, ready(&host, true)).unwrap();
+        }
+        let learner = crate::tests::teach(&mut host.game.as_mut().unwrap().session.state);
+        for perspective in [Some(learner), None] {
+            host.message(b, ClientMessage::ObserverPerspective { perspective })
+                .unwrap();
+            let view = last_of_type(&drain(&rb), "view");
+            assert_eq!(view["observer"], true);
+            assert!(view["view"].get("scholars").is_none());
+        }
+        drain(&ra);
     }
 
     #[test]

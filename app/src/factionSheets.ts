@@ -6,7 +6,7 @@
 import {
   FLOWER_WARS, AZTEC_NO_HORSES, BUILDING_STATS, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_NETWORK_RADIUS, INDIA_YIELD_PERCENT_PER_HEX, MONGOLS_SILK_ROAD,
   GERMANY_PROJECT_GOLD_PERCENT, GERMANY_PROJECT_SCIENCE_PERCENT, PROJECT_GOLD_PERCENT, PROJECT_SCIENCE_PERCENT, EGYPT_NILE_BUILD_PERCENT,
-  KESHIG_KIND, RULES, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, UNIT_STATS, specialUnitEdge, specialUnitName, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
+  KESHIG_KIND, RULES, effectiveUnitCost, BYZANTIUM_BUY_CITY, BYZANTIUM_COLLAPSE, BYZANTIUM_COLLAPSE_DETAIL, byzantiumBuyCityDetail, SPECIAL_UNIT, TECH_NAME, UNIT_NAME, UNIT_STATS, specialUnitEdge, specialUnitName, itemName, swissInterestRule, swissTollRule, SWISS_CHEAP_BUYS, SWISS_CAPTURE_RULE, SWISS_PASSES, unitStatsFor,
 } from './data';
 import { pieceAgainst } from './pieceCompare';
 import type { BuildingKind, Faction, ProductionItem, TechId } from './types';
@@ -234,7 +234,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       { strength: 'Your military units, Scouts too, get +1 move.', price: 'Your units get no terrain defence.', strengthIcon: 'mark-move', priceIcon: 'fortify' },
       { price: 'You never build or upgrade Walls.', priceIcon: 'building-walls' },
       { strength: 'You start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold.', strengthDetail: 'Your starting military unit is a Horseman instead of a Spearman. Horse-mounted units (Horseman through Cavalry) cost 33% less Production and Gold.', strengthIcon: 'unit-horseman' },
-      { strength: `Horsemanship unlocks it. A Cataphract that can shoot, ${keshig.ranged} ranged strength, ${keshig.range} tiles.`, price: `A Keshig costs ${Math.floor((keshig.cost * RULES.mongolsHorseCostPercent) / 100)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
+      { strength: `Chivalry unlocks the Keshig. It replaces the Knight and can shoot up to ${keshig.range} tiles with ${keshig.ranged} ranged strength.`, price: `A Keshig costs ${effectiveUnitCost('Mongols', KESHIG_KIND)} Production.`, strengthIcon: 'unit-keshig', priceIcon: 'yield-production', onCard: true },
       { strength: MONGOLS_SILK_ROAD, strengthDetail: `Silk Road: ${MONGOLS_SILK_ROAD} It pays from the turn after the road is laid, and war or raiders on the road don’t stop it. A city that is resisting, burning or occupied earns nothing and doesn’t count as the other city.`, strengthIcon: 'building-roadworks' },
     ],
     counteredBy: 'Attack their cities, which never have Walls. Hold behind Walls with Spearmen and Archers.',

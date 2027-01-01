@@ -153,7 +153,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(research.locator('.tree-node')).toHaveCount(TECHS.length);
     await expect(research.getByTestId('tree-order-badge')).toHaveText(['1', '2']);
     await research.locator('.tree-node[data-tech="Writing"]').click();
-    await expect(research.getByTestId('tree-discount')).toHaveText('The Mongols make this 10% cheaper. 1 more empire knows it: meet that empire and open a trade road to save more.');
+    await expect(research.getByTestId('tree-discount')).toHaveText('The Mongols make this 20% cheaper. 1 more empire knows it: meet that empire and open a trade road to save more.');
     await shot(page, size, '89-research-trade-road-discount');
     await research.locator('.tree-inspector summary').filter({ hasText: /^Research cost$/ }).click();
     // gate-allow: data.ts still says it

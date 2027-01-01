@@ -1,5 +1,6 @@
 import { BUILDING_KINDS, UNIT_KINDS, UNIT_STATS, availableToPlayer, itemName, sameItem, unitStatsFor } from '../data';
 import type { GrowthProgress } from '../cityProgress';
+import { recipeMakes, recipeUses } from '../industry';
 import { vowelSound } from '../plural';
 import type { BuildingKind, CityId, Faction, IndustryView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
 import { shortReason } from '../whereToBuild';
@@ -110,7 +111,7 @@ export function industryForecast(o: ProductionOption, city: CityId, industry?: I
   }
   if (o.item.kind !== 'Building' || o.item.building !== 'HaberBoschPlant' || !industry) return null;
   const link = industry.active_corridors?.find(c => c.from === city && !c.blocked_at);
-  return `+2 Niter a turn · −1 Steel a turn${link ? ` · ends ${link.production} Production by road` : ''}`;
+  return `Turns ${recipeUses('Niter')} into ${recipeMakes('Niter')} a turn · makes no Steel${link ? ` · ends ${link.production} Production by road` : ''}`;
 }
 
 /** Faction exclusions use structured eligibility; reason wording can change independently. */
@@ -151,13 +152,13 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
       : required === population + 1 ? `${cityName} grows to ${required} in ${turnsText(turns)}`
         : `${cityName} has ${population}; next growth in ${turnsText(turns)}`;
     const why = u.item.kind === 'Unit' && u.item.unit === 'Settler' ? ' A Settler takes 1 population with it to found the new city.' : '';
-    return { short: `Needs ${required} population`, growth: growthText, line: `Needs ${required} population · ${growthText}`, full: `${name} needs ${required} population; ${cityName} has ${population}.${why} ${growthText}.` };
+    return { short: `Needs ${required} population`, growth: growthText, line: `Needs ${required} population · ${growthText}`, full: `${name} needs ${required} population; ${cityName} has ${population}.${why} ${growthText.replace(`${cityName} has ${population}; next`, 'Next')}.` };
   }
   const tier = /^Requires (.+)$/.exec(u.reason)?.[1];
   const short = tier ? `Build ${tier} here first` : u.reason;
   const reason = short.replace(/\.$/, '');
   const afterColon = SENTENCE_STARTER.test(reason) ? `${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : reason;
-  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : afterColon}.` };
+  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${/^an? /.test(tier) ? '' : vowelSound(tier) ? 'an ' : 'a '}${tier} here first` : afterColon}.` };
 }
 
 /**

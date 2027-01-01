@@ -46,37 +46,6 @@ fn front(s: &GameState, me: PlayerId, enemy: PlayerId) -> limited_wars::WarFront
 }
 
 #[test]
-fn imposed_peace_stops_campaigns_for_both_returned_and_ceded_cities() {
-    let mut w = beaten();
-    w.s.setup.rule_experiments.campaigns = true;
-    let orders = [0, 1].map(|i| {
-        let at = Hex::from_offset(13, 4 + 5 * i);
-        let unit = spawn_unit(&mut w.s, B, UnitKind::Spearman, at);
-        Order::SetCampaign {
-            city: w.b[i as usize],
-            members: vec![unit],
-        }
-    });
-    let (groups, errors) = crate::campaigns::edited(&player_view(&w.s, B), &orders);
-    assert!(errors.is_empty(), "{errors:?}");
-    w.s.player_mut(B).campaigns = groups;
-    let (s, events) = turn(&w.s, &[(A, impose(&w.s, B, &w.b[1..3]))]);
-    assert_eq!(imposed(&events), 1);
-    assert_eq!(owner(&s, w.b[0]), (B, None));
-    assert_eq!(owner(&s, w.b[1]), (A, None));
-    let view = player_view(&s, B);
-    assert_eq!(
-        view.campaigns[0].stopped.as_deref(),
-        Some("The city returned to its owner.")
-    );
-    assert_eq!(
-        view.campaigns[1].stopped.as_deref(),
-        Some("The city was ceded under the Peace terms.")
-    );
-    assert!(crate::campaigns::edited(&view, &[]).0.is_empty());
-}
-
-#[test]
 fn an_empire_with_no_free_city_cannot_refuse() {
     let w = beaten();
     let (view, theirs) = (front(&w.s, A, B), front(&w.s, B, A));

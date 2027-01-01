@@ -336,11 +336,15 @@
     },
     {
      "k": "p",
-     "t": "The city panel’s Tiles details count the tiles worked and owned. Now producing shows the Production so far, Production per turn and turns until completion. Production and world wonders show the Production so far against the Production needed. Walls and Switzerland’s Alpine Redoubt cost 100 Production and cannot be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Hover one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
+     "t": "The city panel’s Tiles details count the tiles worked and owned. Now producing shows the Production so far, Production per turn and turns until completion. Production and world wonders show the Production so far against the Production needed. Walls cost 100 Production. Switzerland’s Alpine Redoubt costs 120. Neither can be bought. Walls levels rise by themselves with your era. Upgrade Walls can be built or bought with Gold. You can switch away from Walls and come back later. The city keeps what you put into them. On the map, each of your city banners carries a Food meter and a Production meter. A walled city’s banner shows its Walls level after its name, from II through IX. Each Upgrade Walls you build fills one of 5 small squares after the level. The Food meter shows the turns until the city grows and claims a tile. Striped own tiles are beyond every own city's work radius: they block rivals but give no yield. Hover one to see which city owns it. The research cell in the top bar fills as Science builds up. When a city grows, the turn report says what the new population unlocks, and a growth that unlocks something gets a card. Each tile a city claims or gives back shows on the map with its terrain and yields."
     },
     {
      "k": "p",
      "t": "A city’s centre and worked tiles always give at least 3 Production in total, before buildings and faction penalties. Workshops add 2 more. Forges add 3 more. Factories add 5 more. Germany’s Ruhr Foundry replaces the Forge and gives +6 Production."
+    },
+    {
+     "k": "p",
+     "t": "In the build list, a building’s line says what it would add to that city each turn. Your people’s rules, your technologies and the city’s natural wonders are counted. What a running project or converting Science would make from it is not. If the city shares Food by road, the line gives the Food before it is shared. World wonders, buildings that need an earlier one first, cities that don’t keep what they make, and every city of an empire building the Royal Tomb show the standard yields."
     },
     {
      "k": "h",
@@ -512,23 +516,23 @@
     },
     {
      "k": "row",
-     "t": "Classical · **Iron** · Forges, which cost Iron and make Steel. Siege costs Steel. Phalangites, Composite Archers and Cataphracts cost no resource · Iron Working"
+     "t": "Classical · **Iron** · Forges, which turn Iron and Coal into Steel. Siege costs Steel. Phalangites, Composite Archers and Cataphracts cost no resource · Mining"
     },
     {
      "k": "row",
-     "t": "Medieval · **Iron** · Crossbowmen and Knights cost Steel. Pikemen cost no resource. Machinery reveals Coal for the next era · Iron Working (Iron continues)"
+     "t": "Medieval · **Iron** · Crossbowmen and Knights cost Steel. Pikemen cost no resource · Mining (Iron continues)"
     },
     {
      "k": "row",
-     "t": "Renaissance · **Niter** · Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which costs Niter. Cuirassiers cost Steel · Gunpowder"
+     "t": "Renaissance · **Niter** · Musketmen and Arquebusiers cost Munitions, from a Munitions Works, which turns Niter and Iron into them. Cuirassiers cost Steel · Gunpowder"
     },
     {
      "k": "row",
-     "t": "Industrial · **Coal** · Factories cost Coal and Steel. Riflemen and Field Cannons cost Munitions. Cavalry cost Steel. Fertilizer Works cost Niter · Machinery"
+     "t": "Industrial · **Coal** · Factories cost Coal and Steel, and turn them into Machines. Riflemen and Field Cannons cost Munitions. Cavalry cost Steel. Fertilizer Works cost Niter and Coal · Iron Working"
     },
     {
      "k": "row",
-     "t": "Machine Age · **Oil** · Early Tanks and Biplanes cost Machines and Oil. Factories, which make Machines, cost Steel and Coal. Trench Infantry and Howitzers cost Munitions · Combustion"
+     "t": "Machine Age · **Oil** · Early Tanks and Biplanes cost Machines and Oil. Trench Infantry and Howitzers cost Munitions · Combustion"
     },
     {
      "k": "row",
@@ -536,7 +540,7 @@
     },
     {
      "k": "row",
-     "t": "Modern · **Silicon** · Chip Fabs cost Silicon and Machines. Mechanised Infantry and Main Battle Tanks cost Machines and Oil. Jets cost Microchips and Oil, and Rocket Artillery costs Microchips. Jet Bombers and Rocket Artillery also cost Munitions · Semiconductors"
+     "t": "Modern · **Silicon** · Chip Fabs cost Silicon and Machines, and turn them into Microchips. Mechanised Infantry and Main Battle Tanks cost Machines and Oil. Jets cost Microchips and Oil, and Rocket Artillery costs Microchips. Jet Bombers and Rocket Artillery also cost Munitions · Semiconductors"
     },
     {
      "k": "row",
@@ -548,15 +552,15 @@
     },
     {
      "k": "p",
-     "t": "Iron Working reveals Iron on the map. Later deposits appear with Machinery (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing. Improve it with a Mine, Saltpetre Works, Oil Well or Quartz Mine. German deposits give 2. The improvement also adds its tile's yield."
+     "t": "Mining reveals Iron on the map. Later deposits appear with Iron Working (Coal), Gunpowder (Niter), Combustion (Oil) and Semiconductors (Silicon). Once revealed, each improved deposit inside your borders gives 1 of its resource every turn, whether or not you work it. An unimproved deposit gives nothing. Improve it with a Mine, Saltpetre Works, Oil Well or Quartz Mine. German deposits give 2. The improvement also adds its tile's yield."
     },
     {
      "k": "p",
-     "t": "**Deposits run out.** A Small deposit holds 30, a Medium one 60, a Large one 120 and a Vast one 250. What a Mine gives comes out of the ground. In German hands only half of it does. On the map a bigger medallion is a bigger deposit. The ring around it shows what is left, and turns red near the end. Click a resource in the top bar to see how long each of your deposits will last. The turn report warns you when one has 10 turns left. When a deposit is empty, the tile is ordinary land again."
+     "t": "**Deposits run out.** A Small deposit holds 50, a Medium one 100, a Large one 200 and a Vast one 400. What a Mine gives comes out of the ground. In German hands only half of it does. On the map a bigger medallion is a bigger deposit. The ring around it shows what is left, and turns red near the end. Click a resource in the top bar to see how long each of your deposits will last. The turn report warns you when one has 10 turns left. When a deposit is empty, the tile is ordinary land again."
     },
     {
      "k": "p",
-     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each thing you build costs its resources once, and uses no more after that. Units up to the Renaissance cost 10 of each resource or good they need. Industrial and Machine Age units cost 20, and later units 30. Units that burn Oil cost 10 Oil at any age. The buildings that make goods cost the most. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. You pay at once when you buy, upgrade or equip Siege. Removing Siege gives what it cost back at once. Disbanding a unit gives nothing back."
+     "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each thing you build costs its resources once. Only the buildings that make goods go on using them. Units up to the Renaissance cost 10 of each resource or good they need. Industrial and Machine Age units cost 20, and later units 30. Units that burn Oil cost 10 Oil at any age. The buildings that make goods cost the most. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. You pay at once when you buy, upgrade or equip Siege. Removing Siege gives what it cost back at once. Disbanding a unit gives nothing back."
     },
     {
      "k": "p",
@@ -584,7 +588,7 @@
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources that no rival owns. A full Medium deposit within 3 tiles counts +12, and a bigger one counts more. Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
+     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources that no rival owns. A full Medium deposit within 3 tiles counts +16, and a bigger one counts more. Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
     },
     {
      "k": "h",
@@ -592,31 +596,35 @@
     },
     {
      "k": "p",
-     "t": "**Steel, Munitions, Machines and Microchips.** Four buildings make goods. You pay for the building once. After that it makes its goods every turn and uses nothing up. Each one also needs Production, like any building."
-    },
-    {
-     "k": "row",
-     "t": "**Building** · **Costs** · **Makes each turn**"
-    },
-    {
-     "k": "row",
-     "t": "Forge (Germany’s Ruhr Foundry) · 50 Iron · 1 Steel"
-    },
-    {
-     "k": "row",
-     "t": "Munitions Works · 50 Niter · 2 Munitions"
-    },
-    {
-     "k": "row",
-     "t": "Factory (upgrades a Forge) · 50 Steel · 50 Coal · 1 Machines, and 1 Steel as before"
-    },
-    {
-     "k": "row",
-     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Microchips"
+     "t": "**Steel, Munitions, Machines and Microchips.** Four buildings make goods, each from two materials. A building costs materials and Production once. After that it uses up materials every turn and makes its goods. When it doesn’t have enough of both, it waits. It never touches what a build has set aside, or what the next build in a city’s queue costs. To save up for something large, add it to a queue."
     },
     {
      "k": "p",
-     "t": "Machinery reveals Coal, and Gunpowder reveals Niter. A Munitions Works needs population 4, and a Chip Fab population 8. Siege costs 10 Steel. Steam Power adds 1 Iron a turn to each improved Iron deposit (2 for Germany). Only cities with a working Factory can build or buy units that cost Machines. Aircraft can upgrade at any base."
+     "t": "These buildings use materials in this order each turn: Haber–Bosch Plants, Forges, Munitions Works, Factories, Chip Fabs. So your Forges can take the last Iron before a Munitions Works gets any. An offer you made holds nothing back either. If a build or one of these buildings uses what you promised, the deal fails."
+    },
+    {
+     "k": "row",
+     "t": "**Building** · **Costs once** · **Uses each turn** · **Makes each turn**"
+    },
+    {
+     "k": "row",
+     "t": "Forge (Germany’s Ruhr Foundry) · 40 Iron · 20 Coal · 2 Iron and 1 Coal · 3 Steel"
+    },
+    {
+     "k": "row",
+     "t": "Munitions Works · 40 Niter · 20 Iron · 2 Niter and 1 Iron · 3 Munitions"
+    },
+    {
+     "k": "row",
+     "t": "Factory (upgrades a Forge) · 50 Steel · 50 Coal · 2 Steel and 1 Coal · 3 Machines"
+    },
+    {
+     "k": "row",
+     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Silicon and 1 Machines · 3 Microchips"
+    },
+    {
+     "k": "p",
+     "t": "A Factory keeps the Forge it was built on, which goes on making Steel. A Munitions Works needs population 4, and a Chip Fab population 8. Siege costs 10 Steel. Steam Power adds 1 a turn to each improved Iron and Coal deposit, and Electricity adds 1 to every improved deposit. Germany gets 2 from each. Faster digging also empties a deposit sooner. Only cities with a working Factory can build or buy units that cost Machines. Aircraft can upgrade at any base."
     },
     {
      "k": "p",
@@ -624,11 +632,11 @@
     },
     {
      "k": "p",
-     "t": "**Niter and fertilizer.** After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It costs 30 Niter. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12."
+     "t": "**Niter and fertilizer.** After Industrialization, build **Fertilizer Works** in a city with a Mill and a working Farm. It costs 20 Niter and 10 Coal. Every worked, unpillaged Farm here adds 2 extra Food per turn, including Wheat Farms. Five Farms add 10 extra Food, six add 12."
     },
     {
      "k": "p",
-     "t": "With Mass Mobilisation, a **Haber–Bosch Plant** makes a working Factory give 2 Niter each turn instead of 1 Steel, for good. The Steel and the city’s road support stop as soon as construction starts."
+     "t": "With Mass Mobilisation, a **Haber–Bosch Plant** turns 2 Coal and 1 Iron into 3 Niter each turn, for good. Its city makes no more Steel. The Steel and the city’s road support stop as soon as construction starts."
     },
     {
      "k": "p",
@@ -636,15 +644,7 @@
     },
     {
      "k": "p",
-     "t": "**Road corridors.** A working Factory city that is building nothing or running a project can send its Production along an open road. Each 10 Steel you have free lets one city do this, and none of it is spent. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
-    },
-    {
-     "k": "p",
-     "t": "**Campaigns (Beta).** Choose Campaigns under Optional rules when setting up a game. In Army, choose a city to take from an enemy you are fighting or one you hold to defend against enemies within three tiles. Assign up to ten combat units. Scouts, aircraft and locked guards cannot join. The army compares three turns of possible moves using your map. Its estimates cannot predict hidden reinforcements. It never starts a war or negotiates."
-    },
-    {
-     "k": "p",
-     "t": "Give any member a direct order and it rejoins when the order finishes. Use Edit units to remove it permanently. From the next turn, units the plan rests within three tiles of the city recover 5 extra health if they can heal normally. The campaign stops when the city changes hands, the war ends, no safe plan remains or the attack makes no progress for three turns. Defence ends after two turns without a visible enemy within three tiles. A campaign also stops when its city is destroyed, or when you order the city you are defending to be razed. Occupation still locks the guard."
+     "t": "**Road corridors.** A working Factory city that is building nothing or running a project can send its Production along an open road. It speeds up a friendly city building a Workshop, Forge or Factory. An enemy military unit standing on the road cuts the link until cleared, unless another open road connects the two cities."
     },
     {
      "k": "p",
@@ -668,7 +668,7 @@
     },
     {
      "k": "p",
-     "t": "**The Peace table.** Every city you hold starts as given back. Switch the ones you want to Keep, then set a payment. Lock the parts you won’t change and select “What else can I get in payment?”. The game adds as much as they would agree to now, changes no city, and stops before 12 conquest points. You can still ask for more yourself."
+     "t": "**The Peace table.** Every city you hold starts as given back, except the one you open the table from. When you impose Peace, you choose for each city. Switch the ones you want to Keep, then set a payment. Lock the parts you won’t change and select “What else can I get in payment?”. The game adds as much as they would agree to now, changes no city, and stops before 12 conquest points. You can still ask for more yourself."
     },
     {
      "k": "p",
@@ -676,7 +676,7 @@
     },
     {
      "k": "p",
-     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose which cities to keep, only from those your team occupies. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target."
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose Keep or Give back for each city your team occupies. If you open the Peace table from an occupied city, that city starts as Keep. You can change it. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",
@@ -736,7 +736,7 @@
     },
     {
      "k": "p",
-     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 10% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
+     "t": "A technology costs its listed Science, less tech diffusion. Each empire you have met takes 20% off its cost if it knows the technology and an open trade road joins you, up to 50% in all. An Alliance gives nothing without a road, and War closes the road. Once you know Education, a technology with this discount costs a further 5% less. Research names the empires that make a technology cheaper. A road that opens or closes changes prices from the next turn. The queue shows the turn each technology arrives, in the order you set. Reorder it and the forecast follows."
     },
     {
      "k": "dt",
@@ -744,7 +744,7 @@
     },
     {
      "k": "dd",
-     "t": "Irrigation (+1 Food in every city, terrain Farms), Bronze Working (Workshops, Hill Mines), Masonry (Walls, the Marib Dam), Sailing (Coast embarkation), Currency (Markets), Writing (Library for Science). The Granary needs no research."
+     "t": "Irrigation (+1 Food in every city, terrain Farms), Bronze Working (Workshops, Hill Mines), Mining (reveals Iron), Masonry (Walls, the Marib Dam), Sailing (Coast embarkation), Currency (Markets), Writing (Library for Science). The Granary needs no research."
     },
     {
      "k": "dt",
@@ -752,7 +752,7 @@
     },
     {
      "k": "dd",
-     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Iron, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
+     "t": "Mathematics unlocks Phalangites (from Spearmen) and Siege. Engineering unlocks Composite Archers (from Archers) and Roadworks. Iron Working reveals Coal, unlocks Forges and improves Mines. Horsemanship unlocks Cataphracts (from Horsemen) and adds 1 Production to Pastures and Ranches. Code of Laws claims every city’s best tile 2 tiles out. Philosophy unlocks the Library of Alexandria and adds 1 Science in every city."
     },
     {
      "k": "dt",
@@ -760,7 +760,7 @@
     },
     {
      "k": "dd",
-     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. It also reveals Coal. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies that trade roads make cheaper. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
+     "t": "Feudalism unlocks Pikemen (from Phalangites) and Mills. Machinery unlocks Crossbowmen and Lumber Mills, and lets Siege do full damage to Walls up to level II. Guilds unlocks the Grand Canal and adds 1 Production for each Workshop, Forge and Factory. Chivalry unlocks Knights and Sparta’s Agoge. Education unlocks Universities and takes a further 5% off technologies that trade roads make cheaper. Crop Rotation upgrades Farms and Pastures and adds 1 Food per Granary."
     },
     {
      "k": "dt",
@@ -792,6 +792,14 @@
     },
     {
      "k": "h",
+     "t": "Amounts shown before you choose"
+    },
+    {
+     "k": "p",
+     "t": "Before you found a city, claim a natural wonder or research a technology, the game can show what the choice would add or take each turn. It compares the city’s own yields with and without it, as if nothing were being built and before roads share or carry anything between cities. It leaves out projects, a governor’s boost, and Science turned into something else. “At first” means a new city’s first turn: the amount changes as the city grows and builds. When an amount isn’t certain, you see the percentage alone."
+    },
+    {
+     "k": "h",
      "t": "Natural wonders"
     },
     {
@@ -800,7 +808,7 @@
     },
     {
      "k": "p",
-     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. Hover one to see who holds it and what is still on offer. The Settle lens counts an unclaimed wonder near a site."
+     "t": "The first empire whose own unit or city sees a natural wonder earns a one-time reward. Aircraft and maps can reveal the wonder without earning the reward. Natural wonders award no VP. Hover one to see who holds it, what it would add to a city that can buy its tile and what is still on offer. The Settle lens counts an unclaimed wonder near a site."
     },
     {
      "k": "dt",
@@ -954,7 +962,7 @@
     },
     {
      "k": "p",
-     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. To charge, right-click an enemy: it rides onto it, and a charge can take a city. To shoot, press R and click a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+     "t": "The Mongols can upgrade Horsemen to Cataphracts with Horsemanship. In the Medieval era, Chivalry lets them upgrade Cataphracts to Keshigs. The Keshig replaces the Knight. Each turn it either charges or shoots, never both. To charge, right-click an enemy: it rides onto it, and a charge can take a city. To shoot, press R and click a target within 2 tiles: 20 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Cuirassier, which loses the bow."
     },
     {
      "k": "h",
@@ -986,7 +994,7 @@
     },
     {
      "k": "li",
-     "t": "**Keshig** (Mongols) replaces the Cataphract: 17 ranged · range 2: shoots or charges each turn."
+     "t": "**Keshig** (Mongols) replaces the Knight: 20 ranged · range 2: shoots or charges each turn."
     },
     {
      "k": "li",
@@ -1250,11 +1258,11 @@
     },
     {
      "k": "p",
-     "t": "Walls are a second bar in front of the city’s health. A city’s banner shows it in stone grey until the Walls fall. Building Walls gives a Walls bar at your current era’s level (Ancient I through Future IX) and +10 city strength. Standing Walls scale up automatically when you enter a new era: level I has 100, level V has 300, and level IX has 500. Entering a new era never heals damaged Walls."
+     "t": "Walls are a second bar in front of the city’s health. A city’s banner shows it in stone grey until the Walls fall. Building Walls gives a Walls bar and extra city strength. Both depend on your current era. Standing Walls scale up automatically when you enter a new era: level I has 100, level V has 300, and level IX has 500. Entering a new era never heals damaged Walls."
     },
     {
      "k": "p",
-     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once."
+     "t": "Upgrade Walls adds +10% to this city’s era-scaled Walls bar (stacking up to +50%) and repairs damaged Walls right away. The first upgrade costs 240 Production, and each further stack costs 80 more. You can queue several upgrades at once. The build list shows the health the next one adds."
     },
     {
      "k": "p",
@@ -1270,7 +1278,7 @@
     },
     {
      "k": "p",
-     "t": "Siege removes the Walls’ +10 city strength. Against Walls above a unit’s Siege level, the attack deals 75% damage to the Walls; otherwise it deals full damage. The city still fires at Siege units until its Walls fall."
+     "t": "Siege removes the city strength added by Walls. Against Walls above a unit’s Siege level, the attack deals 75% damage to the Walls; otherwise it deals full damage. The city still fires at Siege units until its Walls fall."
     },
     {
      "k": "p",
@@ -1452,7 +1460,7 @@
     },
     {
      "k": "p",
-     "t": "**Fighting.** At least seven missions in every tree need a War: you take a rival city or destroy rival units. Without a War you can score nine at most, so no empire wins in peace."
+     "t": "**Fighting.** At least seven missions in every tree require combat. Some ask you to take a city, defeat rival units or win a payment in a peace agreement. Without a War you can score nine at most, so no empire wins in peace."
     },
     {
      "k": "p",
@@ -1492,7 +1500,7 @@
     },
     {
      "k": "p",
-     "t": "**Scoring.** A mission scores when all its deeds are done, but never on the turn it begins. Missions from before the Industrial Age are kept for good. From the Industrial Age on, a mission scores only while you hold its city. If you lose the city, retake it or do the mission again in another. If the mission built a Royal Tomb, an Imperial Diwan or a Yam Relay Station, the city to hold is the one it stands in."
+     "t": "**Scoring.** A mission scores when all its deeds are done, but never on the turn it begins. Missions from before the Industrial Age are kept for good. From the Industrial Age on, a mission scores only while you hold its city. If you lose the city, retake it or do the mission again in another."
     },
     {
      "k": "p",
@@ -1635,6 +1643,10 @@
     {
      "k": "p",
      "t": "Every faction is playable, with a rule it bends and a weakness that pays for it."
+    },
+    {
+     "k": "p",
+     "t": "Every team must fight a rival to win. You can build your strategy around trade or banking, but you still have to defend what you earn or fight for what you need. Defending your city counts as soon as either side takes damage. You don’t have to declare War first."
     },
     {
      "k": "p",
@@ -1818,7 +1830,7 @@
     },
     {
      "k": "p",
-     "t": "Ruhr Foundry replaces Forge. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 50 Iron."
+     "t": "Ruhr Foundry replaces Forge. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 40 Iron and 20 Coal."
     },
     {
      "k": "p",
@@ -1894,11 +1906,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Horsemanship unlocks it. A Cataphract that can shoot, 17 ranged strength, 2 tiles."
+     "t": "**Strength:** Chivalry unlocks the Keshig. It replaces the Knight and can shoot up to 2 tiles with 20 ranged strength."
     },
     {
      "k": "p",
-     "t": "**Price:** A Keshig costs 109 Production."
+     "t": "**Price:** A Keshig costs 149 Production."
     },
     {
      "k": "p",
@@ -1906,11 +1918,11 @@
     },
     {
      "k": "p",
-     "t": "Keshig replaces Cataphract: 109 Production, 31 strength, 17 ranged · range 2, 5 moves."
+     "t": "Keshig replaces Knight: 149 Production, 38 strength, 20 ranged · range 2, 5 moves."
     },
     {
      "k": "p",
-     "t": "Keshig compared with the Cataphract: +17 ranged, costs 41 less Production, shoots or charges each turn, never both."
+     "t": "Keshig compared with the Knight: +20 ranged, costs 55 less Production, shoots or charges each turn, never both."
     },
     {
      "k": "p",
@@ -2256,7 +2268,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings, units and peoples, earliest first."
+     "t": "What the things in the game were in real history, and what each one does here. Browse resources, technologies, buildings, units, peoples, cities and world wonders."
     },
     {
      "k": "h",
@@ -2264,7 +2276,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Iron Working reveals Iron on the map. Each Iron deposit inside your borders gives 1 Iron a turn once it has a Mine. It is used by your Forges (50 Iron each)."
+     "t": "**In the game.** Mining reveals Iron on the map. Each Iron deposit inside your borders gives 1 Iron a turn once it has a Mine. It is used by your Forges and Munitions Works."
     },
     {
      "k": "h",
@@ -2280,7 +2292,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Machinery reveals Coal on the map. Each Coal deposit inside your borders gives 1 Coal a turn once it has a Mine. It is used by your Factories (50 Coal each)."
+     "t": "**In the game.** Iron Working reveals Coal on the map. Each Coal deposit inside your borders gives 1 Coal a turn once it has a Mine. It is used by your Forges and Factories."
     },
     {
      "k": "h",
@@ -2304,7 +2316,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Forge costs 50 Iron to build, then makes 1 Steel each turn. A Factory keeps making Steel until you start building a Haber–Bosch Plant. Units that use Steel cost 10 to 20 Steel."
+     "t": "**In the game.** A Forge costs 40 Iron and 20 Coal to build. Each turn it turns 2 Iron and 1 Coal into 3 Steel. A Factory keeps making Steel until you start building a Haber–Bosch Plant. Units that use Steel cost 10 to 20 Steel."
     },
     {
      "k": "h",
@@ -2312,7 +2324,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Munitions Works costs 50 Niter to build, then makes 2 Munitions each turn. Units that use Munitions cost 10 to 30 Munitions."
+     "t": "**In the game.** A Munitions Works costs 40 Niter and 20 Iron to build. Each turn it turns 2 Niter and 1 Iron into 3 Munitions. Units that use Munitions cost 10 to 30 Munitions."
     },
     {
      "k": "h",
@@ -2320,7 +2332,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Factory costs 50 Steel and 50 Coal to build, then makes 1 Machines each turn. Units that use Machines cost 20 to 30 Machines."
+     "t": "**In the game.** A Factory costs 50 Steel and 50 Coal to build. Each turn it turns 2 Steel and 1 Coal into 3 Machines. Units that use Machines cost 20 to 30 Machines."
     },
     {
      "k": "h",
@@ -2328,7 +2340,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Units that use Microchips cost 30 Microchips."
+     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build. Each turn it turns 2 Silicon and 1 Machines into 3 Microchips. Units that use Microchips cost 30 Microchips."
     },
     {
      "k": "h",
@@ -2345,6 +2357,14 @@
     {
      "k": "p",
      "t": "**In the game.** Unlocks Workshop. Can build Mines on bare Hills (+1 Production)."
+    },
+    {
+     "k": "h",
+     "t": "History of Mining"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Reveals Iron on the map."
     },
     {
      "k": "h",
@@ -2400,7 +2420,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Forge. Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal). Reveals Iron on the map."
+     "t": "**In the game.** Unlocks Forge. Mines upgrade: Deep Mine (+1 Gold on Copper, +1 Production on Iron and Coal). Reveals Coal on the map."
     },
     {
      "k": "h",
@@ -2440,7 +2460,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Crossbowman. Composite Archers can upgrade to Crossbowmen. Siege: full damage to Walls up to level II. Can build Lumber Mills on Forest (+1 Production). Reveals Coal on the map."
+     "t": "**In the game.** Unlocks Crossbowman. Composite Archers can upgrade to Crossbowmen. Siege: full damage to Walls up to level II. Can build Lumber Mills on Forest (+1 Production)."
     },
     {
      "k": "h",
@@ -2560,7 +2580,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Suez Canal. Mines on a resource +1 Production. Each improved Iron deposit gives 1 more Iron a turn."
+     "t": "**In the game.** Unlocks Suez Canal. Mines on a resource +1 Production. Iron and Coal Mines give 1 more a turn."
     },
     {
      "k": "h",
@@ -2624,7 +2644,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Unlocks Stock Exchange. +1 Science for each University and Research Lab."
+     "t": "**In the game.** Unlocks Stock Exchange. +1 Science for each University and Research Lab. Every Mine and Oil Well on a deposit gives 1 more a turn."
     },
     {
      "k": "h",
@@ -2808,7 +2828,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Iron Working. Makes 1 Steel each turn. Machinery unlocks Crossbowmen. Each costs 10 Steel. +3 Production. Upgrades your Workshop. Needs 3 population."
+     "t": "**In the game.** Needs Iron Working. Turns 2 Iron and 1 Coal into 3 Steel each turn. Machinery unlocks Crossbowmen. +3 Production. Upgrades your Workshop. Needs 3 population."
     },
     {
      "k": "h",
@@ -2872,7 +2892,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Gunpowder. Makes 2 Munitions each turn. Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions. For gunpowder infantry, artillery and bombers."
+     "t": "**In the game.** Needs Gunpowder. Turns 2 Niter and 1 Iron into 3 Munitions each turn. Pike and Shot unlocks Musketmen and Arquebusiers. For gunpowder infantry, artillery and bombers."
     },
     {
      "k": "h",
@@ -2880,7 +2900,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Industrialization. Makes 1 Machines each turn. The Forge keeps making Steel. Automobile unlocks Early Tanks. Each costs 20 Machines. +5 Production. Upgrades your Forge. Needs 6 population."
+     "t": "**In the game.** Needs Industrialization. Turns 2 Steel and 1 Coal into 3 Machines each turn. Automobile unlocks Early Tanks. +5 Production. Upgrades your Forge. Needs 6 population."
     },
     {
      "k": "h",
@@ -2904,7 +2924,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Mass Mobilisation. Makes 2 Niter each turn instead of 1 Steel. Once you start it, the Factory makes no Steel and sends no Production by road."
+     "t": "**In the game.** Needs Mass Mobilisation. Turns 2 Coal and 1 Iron into 3 Niter each turn. The city makes no Steel. Once you start it, the Factory makes no Steel and sends no Production by road."
     },
     {
      "k": "h",
@@ -2936,7 +2956,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. For jets, stealth aircraft, rocket artillery and drones."
+     "t": "**In the game.** Needs Semiconductors. Turns 2 Silicon and 1 Machines into 3 Microchips each turn. Builds jets, drones and rocket artillery. For jets, stealth aircraft, rocket artillery and drones."
     },
     {
      "k": "h",
@@ -3329,6 +3349,558 @@
     {
      "k": "p",
      "t": "**In the game.** Strength: Your land military units cost half as much. Price: Each land military unit costs 1 population. Your land military units fight at −10% combat strength."
+    },
+    {
+     "k": "h",
+     "t": "History of the Reisläufer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Switzerland. Reisläufer replaces the Pikeman. +50% against mounted units, on top of the usual bonus."
+    },
+    {
+     "k": "h",
+     "t": "History of the Alpine Redoubt"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Switzerland. Alpine Redoubt replaces Walls: 120 Production, +15 city strength in the Ancient era, adjusted by era. Needs Masonry."
+    },
+    {
+     "k": "h",
+     "t": "History of the War Elephant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** India. War Elephant replaces the Knight. +7 strength, 3 moves instead of 4, no penalty charging a city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Revenue Office"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** India. Revenue Office replaces Market: 60 Production, +3 Gold. Needs Currency. Only India can build the Imperial Diwan after every owned city has one."
+    },
+    {
+     "k": "h",
+     "t": "History of the Tagmatic Soldier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Byzantium. Tagmatic Soldier replaces the Pikeman. +4 strength, +10 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of the Panzer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Germany. Panzer replaces the Tank. +1 move."
+    },
+    {
+     "k": "h",
+     "t": "History of the Ruhr Foundry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Germany. Turns 2 Iron and 1 Coal into 3 Steel each turn. Machinery unlocks Crossbowmen. Ruhr Foundry replaces Forge: +6 Production. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 40 Iron and 20 Coal."
+    },
+    {
+     "k": "h",
+     "t": "History of the Gaesatae"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Celts. Gaesatae replaces the Phalangite. +7 strength attacking, −5 defending."
+    },
+    {
+     "k": "h",
+     "t": "History of the Keshig"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Mongols. Keshig replaces the Knight. 20 ranged · range 2: shoots or charges each turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Spartan Hoplite"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sparta. Spartan Hoplite replaces the Spearman. +5 strength beside another Hoplite."
+    },
+    {
+     "k": "h",
+     "t": "History of the Peltast"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens. Peltast replaces the Composite Archer. 3 moves instead of 2, the same shot."
+    },
+    {
+     "k": "h",
+     "t": "History of the Lyceum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens. Lyceum replaces Library: 70 Production, +5 Science. Needs Writing."
+    },
+    {
+     "k": "h",
+     "t": "History of the Eagle Warrior"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Aztecs. Eagle Warrior replaces the Spearman. +4 strength, +10 Production."
+    },
+    {
+     "k": "h",
+     "t": "History of the Chariot Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Egypt. Chariot Archer replaces the Archer. 3 moves instead of 2, +40% when shooting melee units; entering Forest or Hills takes its whole turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Royal Granary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Egypt. Royal Granary replaces Granary: 50 Food, +3 Food total."
+    },
+    {
+     "k": "h",
+     "t": "History of the Legionary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome. Legionary replaces the Phalangite. A city it founds starts at population 2."
+    },
+    {
+     "k": "h",
+     "t": "History of the Castrum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome. Castrum replaces Walls: 100 Production, +10 city strength. Needs Masonry. Upgrading a melee unit here restores 50 health."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cossack"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Russia. Cossack replaces the Cavalry. +20% combat strength in or next to own territory."
+    },
+    {
+     "k": "h",
+     "t": "History of the Zemstvo"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Russia. Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
+    },
+    {
+     "k": "h",
+     "t": "History of the Warak'aq"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Inca. Warak'aq replaces the Archer. Ignores Hills & Forest movement penalties; +20% ranged strength when attacking from Hills."
+    },
+    {
+     "k": "h",
+     "t": "History of Tambos"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Inca. Tambos replaces Roadworks. +1 Food; links cities within 10 tiles (14 with Railways). Needs Engineering. Units resting here heal 10 more health."
+    },
+    {
+     "k": "h",
+     "t": "History of Karakorum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Karakorum is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Bern"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Bern is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Zürich"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Zürich is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lucerne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lucerne is one of the city names for Switzerland."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Agra"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Agra is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Delhi"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Delhi is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lahore"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lahore is one of the city names for India."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Constantinople"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Constantinople is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Thessalonica"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Thessalonica is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Nicaea"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Nicaea is one of the city names for Byzantium."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Berlin"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Berlin is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Cologne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Cologne is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Hamburg"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Hamburg is one of the city names for Germany."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Alesia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Alesia is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Bibracte"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Bibracte is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Lugdunum"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Lugdunum is one of the city names for Celts."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Sarai"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sarai is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Khanbaliq"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Khanbaliq is one of the city names for Mongols."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Sparta"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Sparta is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Amyclae"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Amyclae is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Therapne"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Therapne is one of the city names for Sparta."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Athens"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Athens is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Piraeus"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Piraeus is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Eleusis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Eleusis is one of the city names for Athens."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Tenochtitlan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Tenochtitlan is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Texcoco"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Texcoco is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Tlacopan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Tlacopan is one of the city names for Aztecs."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Memphis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Memphis is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Thebes"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Thebes is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Heliopolis"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Heliopolis is one of the city names for Egypt."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Rome"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Rome is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Ostia"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Ostia is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Capua"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Capua is one of the city names for Rome."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Moscow"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Moscow is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Saint Petersburg"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Saint Petersburg is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Novgorod"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Novgorod is one of the city names for Russia."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Cusco"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Cusco is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Ollantaytambo"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Ollantaytambo is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "History of the city of Machu Picchu"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Machu Picchu is one of the city names for Inca."
+    },
+    {
+     "k": "h",
+     "t": "Marib Dam"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Masonry. Built for a mission. Its city gains +1 Food."
+    },
+    {
+     "k": "h",
+     "t": "Library of Alexandria"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Philosophy. Built for a mission. Its city gains +1 Science. Needs a Library in its city."
+    },
+    {
+     "k": "h",
+     "t": "Grand Canal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guilds. Built for a mission. Its city gains +2 Gold."
+    },
+    {
+     "k": "h",
+     "t": "Venetian Arsenal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Metallurgy. Built for a mission. Its city gains +2 Production."
+    },
+    {
+     "k": "h",
+     "t": "Suez Canal"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Steam Power. Built for a mission. Its city gains +2 Gold. Needs a Bank in 2 cities, this one included."
+    },
+    {
+     "k": "h",
+     "t": "Highland Park Ford Plant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Assembly Line. Built for a mission. Its city gains +3 Production. Needs a Factory in its city."
+    },
+    {
+     "k": "h",
+     "t": "Bletchley Park"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Electronics. Built for a mission. Its city gains +3 Science."
+    },
+    {
+     "k": "h",
+     "t": "Kennedy Space Center"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guided Missiles. Built for a mission. Its city gains +3 Science."
+    },
+    {
+     "k": "h",
+     "t": "Fab 18"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Robotics. Built for a mission. Its city gains +4 Production."
     }
    ]
   },

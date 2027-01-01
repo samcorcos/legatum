@@ -1,6 +1,4 @@
-// Injected visual fixture only; not imported by the production app. A city of `faction` that knows the techs for its
-// own pieces and has enough Iron in stock (so its Iron pieces are build cards, not "needs Iron" lines),
-// selected with its production list open (using a core-backed fixture).
+// Visual fixture for the production list. The city has the technologies, Iron and Steel for its faction pieces.
 import { FixtureClient } from './fixtureEngine';
 import { useGame } from '../store';
 import { FACTION_INFO } from '../data';
@@ -16,7 +14,7 @@ export async function pieceFixture(faction: Faction, moreTechs: TechId[] = []): 
   const state = client.debugState();
   const techs: TechId[] = ['BronzeWorking', 'Masonry', 'Writing', 'IronWorking', 'Feudalism', 'Chivalry', ...moreTechs];
   state.players[0].techs.push(...techs.filter((t) => !state.players[0].techs.includes(t)));
-  state.players[0].stock = { Iron: 10 };
+  state.players[0].stock = { Iron: 10, Steel: 10 };
   client.load(coreFixture(state));
   const view = client.view(0);
   const city = view.cities.find((c) => c.owner === 0)!;

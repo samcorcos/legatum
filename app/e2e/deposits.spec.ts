@@ -26,7 +26,7 @@ function scene() {
   const saved = coreFixture(s), from = saved.indexOf('"tiles":[') + 8, to = saved.indexOf(']', from) + 1;
   const tiles = JSON.parse(saved.slice(from, to)) as Tile[];
   const own = tiles.findIndex((t) => t.resource === 'Iron' && t.owner === 0);
-  Object.assign(tiles[own], { dug: 52, improved: true });
+  Object.assign(tiles[own], { dug: 92, improved: true });
   const put = (dq: number, dr: number, change: Partial<Tile>) => {
     const hex = { q: at.q + dq, r: at.r + dr }, i = tileIndex(hex, s.width, s.height);
     delete tiles[i].resource;
@@ -58,7 +58,7 @@ for (const size of [{ name: '1000', width: 1000, height: 600 }, { name: '1440', 
     await shot(page, `deposits-box-${size.name}`);
     await page.keyboard.press('Escape');
     await aim(page, s.own, page.getByTestId('tile-ground'));
-    await expect(page.getByTestId('tile-ground')).toHaveText('Medium deposit: 8 of 60 left');
+    await expect(page.getByTestId('tile-ground')).toHaveText('Medium deposit: 8 of 100 left');
     await shot(page, `deposits-tile-${size.name}`);
     await aim(page, s.empty, page.getByTestId('tile-emptied'));
     await expect(page.getByTestId('tile-emptied')).toHaveText('The Iron here has run out.');

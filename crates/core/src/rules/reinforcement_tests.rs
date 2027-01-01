@@ -399,7 +399,7 @@ fn bukhara_t67_each_hit_carries_only_its_unused_share_so_the_relief_holds() {
 #[test]
 fn a_relief_unit_weak_to_the_attackers_class_dies_and_the_assault_captures() {
     // The same 92-HP relief, judged by what the Phalangites deal to its own type: a Phalangite
-    // holds on 5 HP, while a mounted unit (Melee line against mounted, +40% on every hit that
+    // holds, while a same-era Cataphract (Melee line against mounted, +40% on every hit that
     // reaches it) takes a little more and dies inside the city.
     let held = {
         let Bukhara { mut s, relief, .. } = bukhara();
@@ -418,7 +418,7 @@ fn a_relief_unit_weak_to_the_attackers_class_dies_and_the_assault_captures() {
         relief,
         ..
     } = bukhara();
-    s.units.get_mut(&relief).unwrap().kind = data::KESHIG_KIND;
+    s.units.get_mut(&relief).unwrap().kind = UnitKind::Cataphract;
     s.units.get_mut(&relief).unwrap().hp = 92;
     let (next, events) = resolve_units(&s, &no_orders());
     no_contest(&events);

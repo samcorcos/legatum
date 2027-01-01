@@ -15,7 +15,7 @@ const WINNERS: [string, string | null, string][] = [
   ['Phalangite', 'Switzerland', 'phalangite'], ['Phalangite', 'Celts', 'gaesatae'], ['Phalangite', 'Rome', 'legionary'],
   ['Pikeman', 'Rome', 'pikeman'], ['Pikeman', 'Switzerland', 'reislaufer'], ['Pikeman', 'Byzantium', 'tagmatic-soldier'],
   ['Musketman', 'Rome', 'musketman'], ['Arquebusier', 'Rome', 'arquebusier'], ['Rifleman', 'Rome', 'rifleman'], ['TrenchInfantry', 'Rome', 'trench-infantry'], ['Infantry', 'Rome', 'infantry'],
-  ['Horseman', 'Rome', 'horseman'], ['Cataphract', 'Rome', 'cataphract'], ['Cataphract', 'Mongols', 'keshig'], ['Knight', 'Rome', 'rider'], ['Knight', 'India', 'elephant'],
+  ['Horseman', 'Rome', 'horseman'], ['Cataphract', 'Rome', 'cataphract'], ['Cataphract', 'Mongols', 'cataphract'], ['Knight', 'Mongols', 'keshig'], ['Knight', 'Rome', 'rider'], ['Knight', 'India', 'elephant'],
   ['Cuirassier', 'Rome', 'cuirassier'], ['Cavalry', 'Rome', 'cavalry'],
 ];
 const FRAME = 1000 / 30, BLOW = 1700, LEAVES = 982;

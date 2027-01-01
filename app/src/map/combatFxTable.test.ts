@@ -462,9 +462,10 @@ it('follows the solid aircraft of an interception with its smoke and fire, and p
   for (const solid of [true, false]) for (const far of [false, true]) {
     expect(all(far, () => ({ solid, share: 0, at }))).toBe(0);
     // Whoever saw them meet can read what came of it, also when both are gone from sight.
-    const words = (share: number) => calls(plan({ intercepts: [x] }), x.tOut + 500, { far, plane: (_, _w, t) => ({ solid, share: t <= x.tMeet ? share : 0, at }) }).filter((c) => c.name === 'fillText').length;
+    const words = (share: number, at = x.meet) => calls(plan({ intercepts: [x] }), x.tOut + 500, { far, plane: (_, _w, t) => ({ solid, share: t <= x.tMeet ? share : 0, at }) }).filter((c) => c.name === 'fillText').length;
     expect(words(1)).toBeGreaterThan(0);
     expect(words(0)).toBe(0);
+    if (solid && !far) expect(words(1, at)).toBe(0);
   }
   // What this seat may not see leaves no trace.
   expect(draw(1560, { solid: true, share: 0, at }).filter((c) => c.name === 'lineTo')).toEqual([]);
@@ -517,7 +518,7 @@ it('keeps a straight mark on the spearhead and clears it within 70 ms', () => {
 
 it('puts a charging Keshig’s flash at the defender, away from his bow hand', () => {
   const v = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
-  const { tail, strike } = clashStart(v, { kind: 'Cataphract' } as UnitView, 'Mongols', 0);
+  const { tail, strike } = clashStart(v, { kind: 'Knight' } as UnitView, 'Mongols', 0);
   expect(tail).toBe(true);
   expect(strike).toBeUndefined();
   const fight = clash({ guns: false, mounted: true });

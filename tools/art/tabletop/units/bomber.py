@@ -27,8 +27,8 @@ from propellers import (CORNER, DARK, METAL, METAL_PALE, PI, ROOT, YELLOW, Craft
 SOURCE = "7450f6e19f3f2c27316f774be2e4493509fe028f"
 SIZE, STONE_AT = 1024, 768  # The stone's own 256 by 256 picture sits in the sheet's upper right corner.
 K, NOSE, BELLY = 1.8, 15.4, 20.6  # Map units to a metre, and where the nose and the belly lie.
-OLIVE, OLIVE_PALE = np.array([107, 108, 74.0]), np.array([168, 164, 126.0])
-GREY, GREY_PALE = np.array([176, 176, 170.0]), np.array([214, 213, 206.0])
+SILVER, HIGHLIGHT = np.array([202, 206, 209.0]), np.array([243, 242, 235.0])
+GREY, GREY_PALE = np.array([190, 191, 188.0]), np.array([214, 213, 206.0])
 PRIMER = np.array([92, 104, 62.0])
 TURRET, DOORS, BOMBS = 2, (3, 4), (5, 6, 7, 8)
 BONES = 9
@@ -56,7 +56,7 @@ def panels(base, pale, seed, across, along, extra):
         rgb = tone(base, a, y, seed, 0.1)
         i = np.searchsorted(across, a)
         j = np.searchsorted(along, c) if along else 0 * i
-        rgb = rgb * (1 + 0.045 * np.sin(12.9 * i + 7.7 * j + seed))[..., None]
+        rgb = rgb * (1 + 0.09 * np.sin(12.9 * i + 7.7 * j + seed))[..., None]
         d = near_to(a, across)
         rgb = rivets(seam(rgb, d, 0.05, 0.26, 0.09), y, np.abs(d) - 0.2, 0.45, 0.16)
         for share in along:
@@ -149,14 +149,14 @@ def hull(m):
         # Shade under the wing's root, and at the foot of the cockpit.
         rgb = rgb * (1 - 0.4 * np.exp(-np.abs(z - Z(1.02)) / 0.4) * step(Y(9.3), Y(8.8), y) * step(Y(5.0), Y(5.5), y))[..., None]
         box = np.maximum(np.abs(y - Y(12.5)) - 0.42, np.abs(z - Z(1.28)) - 0.36)
-        rgb = over(rgb, OLIVE * 0.72, step(0.2, 0.12, box))
+        rgb = over(rgb, SILVER * 0.72, step(0.2, 0.12, box))
         rgb = over(rgb, [48, 62, 70], step(0.03, -0.03, box))
         rgb = over(rgb, [150, 170, 176], step(0.0, -0.08, box) * np.exp(-((y - Y(12.45) + 0.6 * (z - Z(1.28))) / 0.12) ** 2))
         # The crew's hatches underneath, and the walkway that boots have worn on the back.
         for d in (3.3, 10.9):
             hatch = np.maximum(np.abs(y - Y(d)) - 0.75, (0.93 - t) * 9)
             rgb = seam(rgb, hatch, 0.07, 0.4, 0.1)
-        rgb = over(rgb, OLIVE_PALE, 0.16 * step(0.2, 0.05, t) * step(Y(9.4), Y(9.0), y) * step(Y(4.4), Y(5.0), y))
+        rgb = over(rgb, HIGHLIGHT, 0.16 * step(0.2, 0.05, t) * step(Y(9.4), Y(9.0), y) * step(Y(4.4), Y(5.0), y))
         # Oil and dirt run back along the belly from the bay.
         return over(rgb, [70, 62, 50], 0.35 * step(0.82, 0.97, t) * step(Y(13.5), Y(8.6), y) * step(Y(8.2), Y(8.7), y))
 
@@ -167,7 +167,7 @@ def hull(m):
     t = np.array([-1] + [-v for v in side] + [0] + side[::-1] + [1])
     own = lambda d0, d1: lambda s: HULL.share(mix(Y(d0), Y(d1), s))
     a, b = float(HULL.share(Y(back))), float(HULL.share(Y(front)))
-    paint = fuselage_paint(HULL, line, 211, joints, OLIVE, GREY, flank, OLIVE_PALE)
+    paint = fuselage_paint(HULL, line, 211, joints, SILVER, GREY, flank, HIGHLIGHT)
     y = Y(rows)
     holed = m.fine < 2
     skip = (lambda i, j: j in (0, len(t) - 2) and y[i] > Y(BAY[1]) - 0.01 and y[i + 1] < Y(BAY[0]) + 0.01) if holed else None
@@ -182,7 +182,7 @@ def hull(m):
         r = np.maximum(np.hypot(p[..., 0], p[..., 2] - Z(0.8)), 0.05)
         ribs = np.abs(near_to(t, (0.0, 0.2, 0.4, 0.6))) * PI * r
         bars = np.minimum(np.abs(near_to(p[..., 1], hoops)), np.where(p[..., 1] < hoops[0], ribs, 9)) * 1.25
-        rgb = glazing(1.4 * (t - 0.42), p[..., 1], bars, OLIVE * 1.2, 3, -0.2)
+        rgb = glazing(1.4 * (t - 0.42), p[..., 1], bars, SILVER, 3, -0.2)
         floor = tone(GREY, p[..., 1], 6 * t, 221, 0.1)
         floor = rivets(seam(floor, near_to(p[..., 1], hoops[1:3])), 6 * t, np.abs(near_to(p[..., 1], hoops[1:3])) - 0.2, 0.4)
         return mix(rgb, floor, (step(0.6, 0.615, t) * step(hoops[0] + 0.05, hoops[0], p[..., 1]))[..., None])
@@ -194,7 +194,7 @@ def hull(m):
     def cone(s, t):
         p = HULL(own(16.13, back)(s), t)
         bars = np.minimum(np.abs(p[..., 1] - Y(back + 0.03)), np.abs(near_to(t, (0, 0.33, 0.67, 1))) * 1.9 + 0.09)
-        return glazing(1.6 * (t - 0.4), p[..., 1], bars, OLIVE * 1.15, 5, 0.1)
+        return glazing(1.6 * (t - 0.4), p[..., 1], bars, SILVER, 5, 0.1)
     m.skin("cone", HULL, HULL.share(Y(m.pick([16.13, 16.08, 15.95, 15.75], [16.13, 15.95, 15.75], [16.13, 15.75]))), t2, (24, 52), cone,
            lambda s, t: (s / a, np.abs(t)), None, 60, 210)
 
@@ -213,13 +213,13 @@ def hull(m):
         y, a = mix(Y(4.75), Y(2.12), s), np.abs(2 * t - 1)
         metal = np.maximum(step(marks[0], marks[0] - 0.05, y), step(0.93, 0.95, a))
         spar = step(0.15, 0.12, a) * step(marks[2] + 0.05, marks[2], y)
-        return mix(rgb, tone(OLIVE, y, 4 * t, 225), np.maximum(metal, spar)[..., None])
+        return mix(rgb, tone(SILVER, y, 4 * t, 225), np.maximum(metal, spar)[..., None])
     rows = m.pick([4.75, 4.4, 4.1, 3.7, 3.25, 2.86, 2.65, 2.45, 2.12], [4.75, 4.1, 2.86, 2.45, 2.12], [4.75, 3.9, 2.86, 2.12])
     m.skin("cabin", cabin, cabin.share(Y(rows)), np.linspace(-0.5, 0.5, m.pick(13, 7, 5)), (4.8 * 32, 110),
-           canopy_paint(bars, OLIVE * 1.2, 7, 0.2, roof), lambda s, t: (s, t + 0.5), None, 40, 210)
+           canopy_paint(bars, SILVER, 7, 0.2, roof), lambda s, t: (s, t + 0.5), None, 40, 210)
 
     # What stands on the back: the direction finder's pod and a mast.
-    m.sheet.ask("small", (24, 24), plain(OLIVE * 0.95, 229))
+    m.sheet.ask("small", (24, 24), plain(SILVER * 0.95, 229))
     if m.fine == 0:
         m.turned("small", (0, Y(5.55), Z(2.17)), (0, 1, 0), [(-0.62, 0), (-0.45, 0.17), (0, 0.27), (0.38, 0.2), (0.55, 0)], 8,
                  lambda k, a: (0.2 + 0.15 * k, 0.5 + 0.3 * np.sin(a)), 60, 60)
@@ -237,8 +237,8 @@ def turret(m):
 
     def ball(s, t):
         ribs = np.abs(near_to(t, (0.0, 0.25, 0.5, 0.75, 1.0))) * 3.4 * (1.08 - s)
-        rgb = glazing(1.6 * (t - 0.5), 3 * s, np.minimum(ribs, np.minimum(np.abs(s - 0.52) * 2.3, np.abs(s - 0.13) * 2.3)) * 1.2, OLIVE * 1.2, 9, 0.18)
-        return mix(rgb, tone(OLIVE, 3 * t, 2 * s, 231), step(0.13, 0.1, s)[..., None])
+        rgb = glazing(1.6 * (t - 0.5), 3 * s, np.minimum(ribs, np.minimum(np.abs(s - 0.52) * 2.3, np.abs(s - 0.13) * 2.3)) * 1.2, SILVER, 9, 0.18)
+        return mix(rgb, tone(SILVER, 3 * t, 2 * s, 231), step(0.13, 0.1, s)[..., None])
     m.sheet.ask("ball", (52, 78), ball)
     rows, look = m.pick(([(0, 1.0), (0.3, 1.0), (0.62, 0.9), (0.9, 0.66), (1.06, 0.36), (1.12, 0)], [0, 0.2, 0.42, 0.66, 0.85, 1]),
                         ([(0, 1.0), (0.5, 0.95), (0.95, 0.6), (1.12, 0)], [0, 0.34, 0.72, 1]), ([(0, 1.0), (0.7, 0.85), (1.12, 0)], [0, 0.5, 1]))
@@ -293,7 +293,7 @@ def bay(m):
 def bombs(m):
     """Four of 500 lb, in every copy: they fall where anyone can see them."""
     def shell(s, t):
-        rgb = tone(OLIVE * 0.6, 4 * s, 2 * t, 281, 0.12)
+        rgb = tone(SILVER * 0.6, 4 * s, 2 * t, 281, 0.12)
         return over(rgb, YELLOW, step(0.018, 0.01, np.abs(s - 0.8)))
     m.sheet.ask("bomb", (64, 20), shell)
     rows = m.pick([(-1.02, 0.14), (-0.55, 0.3), (0.45, 0.33), (0.9, 0.22), (1.13, 0)], [(-0.9, 0.16), (0.3, 0.33), (1.13, 0)], [(-1.6, 0.36), (0.3, 0.52), (1.5, 0)])  # Larger than life far off, or they are lost.
@@ -341,13 +341,13 @@ def wings(m):
         rgb = over(rgb, [62, 56, 46], 0.4 * np.exp(-((out - K * 0.5) / 0.3) ** 2) * step(0.1, 0.5, c) * (1 if top else 0.6))
         rgb = rgb * (1 - 0.2 * np.exp(-np.maximum(side - K * 0.6, 0) / 0.2) * step(0.25, 0.1, c) - 0.2 * np.exp(-np.maximum(a - K * 0.72, 0) / 0.3))[..., None]
         if top:
-            rgb = over(rgb, OLIVE_PALE, 0.2 * step(1.35, 1.1, u) * step(0.72, 0.6, c))
+            rgb = over(rgb, HIGHLIGHT, 0.2 * step(1.35, 1.1, u) * step(0.72, 0.6, c))
         # Fuel fillers.
         for q, v in ((4.4, 0.35), (1.6, 0.4)):
             rgb = seam(rgb, np.hypot(a - K * q, (c - v) * 5.5) - 0.2, 0.06, 0.4, 0.1)
         return rgb
     ribs = K * np.array([2.2, 3.72, 5.3, 6.9, 8.3, 9.55])
-    top = panels(OLIVE, OLIVE_PALE, 231, ribs, (0.14, 0.45), lambda *q: work(*q, True))
+    top = panels(SILVER, HIGHLIGHT, 231, ribs, (0.14, 0.45), lambda *q: work(*q, True))
     under = panels(GREY, GREY_PALE, 233, ribs, (0.14, 0.45), lambda *q: work(*q, False))
     stations = K * np.array(m.pick([0.55, 1.4, 2.2, ENGINE, 3.7, 5.0, 6.6, 8.2, 9.55, 9.8, 10.0, 10.14, 10.24, 10.29, 10.2995],
                                    [0.55, ENGINE, 9.55, 10.05, 10.24, 10.298], [0.55, ENGINE, 9.55, 10.15, 10.297]))
@@ -367,7 +367,7 @@ def wings(m):
         u = metre(np.asarray(a, float))
         return Y(np.interp(u, [0, 2.75, 3.4], [15.55, 15.55, 15.25])), Y(np.interp(u, [0, 3.4], [13.55, 14.05]))
     m.wing("tail", lambda a, y, h: np.stack([a, y, Z(1.68) + h], -1), K * 3.4, tail, lambda a: 0.42 - 0.02 * a, K * np.array(m.pick([0, 1.4, 2.75, 3.4], [0, 3.4])),
-           (panels(OLIVE, OLIVE_PALE, 251, K * np.array([0.7, 1.9]), (), elevator), None), 24, gloss=50, chord=m.pick([1, 0.55, 0.25, 0.06, 0], [1, 0.3, 0]))
+           (panels(SILVER, HIGHLIGHT, 251, K * np.array([0.7, 1.9]), (), elevator), None), 24, gloss=50, chord=m.pick([1, 0.55, 0.25, 0.06, 0], [1, 0.3, 0]))
 
     # Two square-shouldered fins, one at each end of it.
     tall = 2.55 * K
@@ -380,13 +380,13 @@ def wings(m):
         return mix(mid, back, r), mix(mid, front, r)
 
     def fin_paint(a, y, c, edge):
-        rgb = tone(OLIVE, y, a, 261)
+        rgb = tone(SILVER, y, a, 261)
         rgb = rivets(seam(rgb, y - Y(15.02), 0.09, 0.55, 0.25), a, np.abs(y - Y(15.02)) - 0.24)
         for h in (0.95, 1.75):
             rgb = seam(rgb, np.where(y > Y(15.02), a - K * h, 9), 0.05, 0.22, 0.08)
         tab = np.maximum(np.abs(a - K * 1.0) - 0.75, y - Y(15.55))
         rgb = seam(rgb, tab, 0.07, 0.4, 0.1)
-        return worn(rgb, edge, OLIVE_PALE, 265, y, a, 0.22, 0.6)
+        return worn(rgb, edge, HIGHLIGHT, 265, y, a, 0.22, 0.6)
     a = tall * np.array(m.pick([0.002, 0.02, 0.06, 0.13, 0.3, 0.7, 0.87, 0.94, 0.98, 0.998], [0.006, 0.09, 0.91, 0.994], [0.01, 0.1, 0.9, 0.99]))
     m.wing("fin", lambda a, y, h: np.stack([K * FIN + h, y, Z(0.71) + a], -1), tall, fin, lambda a: 0.3 + 0 * a, a, (fin_paint, None), 26, gloss=50,
            chord=m.pick([1, 0.5, 0.2, 0.05, 0], [1, 0.3, 0]))
@@ -401,7 +401,7 @@ def engines(m):
     def paint(s, t):
         p = pod(s, t)
         y, z = p[..., 1], p[..., 2]
-        rgb = mix(tone(GREY, y, 5 * t, 242), tone(OLIVE, y, 5 * t, 241), step(Z(0.62), Z(0.68), z)[..., None])
+        rgb = mix(tone(GREY, y, 5 * t, 242), tone(SILVER, y, 5 * t, 241), step(Z(0.62), Z(0.68), z)[..., None])
         for d in (5.75, 7.0, 8.75):
             rgb = rivets(seam(rgb, y - Y(d), 0.07, 0.4), 5 * t, np.abs(y - Y(d)) - 0.24)
         # The wheel's two doors.
@@ -418,7 +418,7 @@ def engines(m):
 
     def cowl(s, t):
         rgb = tone(METAL_PALE, 3 * s, 4.2 * t, 243, 0.09)
-        flap = tone(OLIVE, 3 * s, 4.2 * t, 245)
+        flap = tone(SILVER, 3 * s, 4.2 * t, 245)
         rgb = mix(rgb, seam(flap, near_to(t * 10, np.arange(11)) * 0.42, 0.06, 0.6), step(0.3, 0.28, s)[..., None])
         rgb = seam(rgb, (s - 0.29) * 2.3, 0.07, 0.7)
         rgb = rivets(seam(rgb, (s - 0.7) * 2.3, 0.05, 0.4), 4.2 * t, np.abs(s - 0.7) * 2.3 - 0.17)
@@ -466,7 +466,7 @@ def engines(m):
         lid = loft([(4.0, 0.15, 1.72, 1.45), (4.15, 0.17, 1.76, 1.45), (4.8, 0.17, 1.76, 1.4), (5.6, 0.08, 1.62, 1.4)], 3.2)
 
         def scoop(s, t):
-            return over(tone(METAL_PALE * 0.95, 3 * s, 2 * t, 291, 0.1), OLIVE, step(0.66, 0.6, s))
+            return over(tone(METAL_PALE * 0.95, 3 * s, 2 * t, 291, 0.1), SILVER, step(0.66, 0.6, s))
         t = np.linspace(-0.5, 0.5, m.pick(7, 4))
         m.skin("scoop", lambda s, t: lid(s, t) + shift, lid.share(Y(m.pick([5.6, 5.2, 4.8, 4.15, 4.0], [5.6, 4.8, 4.0]))), t, (52, 26), scoop,
                lambda s, t: (s, t + 0.5), None, 50, 80, mirror=True)

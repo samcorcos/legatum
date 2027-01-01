@@ -2,15 +2,52 @@
 import { openSaveFile } from '../autosave';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
+import { SIZES, aim, hexPoint, loadFixture, parkMouse, shot, type GameWindow } from './helpers';
 import { setMapSeed } from '../mapSeed';
 import { coreFixture } from '../../src/test/coreFixture';
+import { diplomacyState } from '../../src/test/diplomacyFixture';
+import { refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { captureOrdersFixture } from '../../src/test/captureOrdersFixture';
 import { endPlanning } from '../turnActions';
 
 test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
+  const intersects = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+    a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+  test('a Settle forecast covers the advisor ring without losing the Scout', async ({ page }) => {
+    const game = diplomacyState(3, { strangers: true });
+    game.units = game.units.filter((u) => u.owner !== 0);
+    const scout = spawnUnit(game, 0, 'Scout', { q: 9, r: 8 }, false);
+    game.cities[0].producing = { kind: 'Building', building: 'Granary' };
+    game.players[0].research = 'Currency';
+    refreshVision(game);
+    await loadFixture(page, coreFixture(game), game.turn, true);
+    await page.evaluate((pos) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.select(null);
+      s.jumpTo(pos);
+    }, scout.pos);
+    const advisor = page.getByTestId('advisor'), ring = page.locator('.advisor-ring.map-target');
+    await expect(advisor).toHaveAttribute('data-advisor-id', `unit:${scout.id}`);
+    await expect(ring).toBeVisible();
+    await page.getByRole('radio', { name: 'Settle', exact: true }).click();
+    // The card opens to the right of the site, over the Scout two tiles east.
+    const site = page.locator('.settlement-card');
+    await aim(page, { q: scout.pos.q - 2, r: scout.pos.r }, site);
+    await shot(page, size, '06-settle-over-ring');
+    const box = (await site.boundingBox())!, mark = (await ring.boundingBox())!;
+    expect(intersects(box, mark), 'the forecast overlaps the ring').toBe(true);
+    // Both layers ignore pointer events, so hit testing cannot tell which paints on top.
+    const layer = (el: Element) => Number(getComputedStyle(el).zIndex);
+    expect(await site.evaluate(layer)).toBeGreaterThan(await ring.evaluate(layer));
+    await parkMouse(page);
+    await expect(site).toBeHidden();
+    await expect(ring).toBeVisible();
+    const at = await hexPoint(page, scout.pos), after = (await ring.boundingBox())!;
+    expect(Math.abs(after.x + after.width / 2 - at.x)).toBeLessThan(1);
+    expect(Math.abs(after.y + after.height / 2 - at.y)).toBeLessThan(1);
+  });
   test('welcome, build, move, research and end turn', async ({ page }) => {
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
@@ -23,8 +60,6 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
     await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
     const card = page.getByTestId('advisor');
     const ring = page.getByTestId('advisor-ring');
-    const intersects = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
-      a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
     let tileRadius = 24;
     const capture = async (name: string) => {
       await expect(card).toBeVisible();
@@ -46,9 +81,16 @@ for (const size of SIZES) test.describe(`first run with advisor ${size.name}`, (
         if (now === last) break;
         last = now;
       }
-      const ringBox = await ring.count() ? await ring.boundingBox() : null;
+      // Measure the ring at the widest point of its pulse, not at whatever moment the test arrives (#4937).
+      const ringBox = await ring.count() ? await ring.evaluate((el) => {
+        const pulse = el.getAnimations();
+        for (const a of pulse) { a.pause(); a.currentTime = Number(a.effect!.getComputedTiming().duration) / 2; }
+        const { x, y, width, height } = el.getBoundingClientRect();
+        for (const a of pulse) a.play();
+        return { x, y, width, height };
+      }) : null;
       if (ringBox) {
-        // The ring's glow pulses a few pixels past its box; a 2px touch is not cover.
+        // A 2px touch is not cover.
         const inner = { x: ringBox.x + 2, y: ringBox.y + 2, width: ringBox.width - 4, height: ringBox.height - 4 };
         expect(intersects(box, inner), 'the advisor never covers its ring').toBe(false);
         if (await ring.evaluate((el) => el.classList.contains('map-target'))) tileRadius = ringBox.width / 2;
@@ -361,6 +403,8 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
         covered.clear();
       }
       if (now - rest < 500) continue;
+      // His bubble grows a little as it appears: that is not a move.
+      if (document.querySelector('.advisor-card')!.getAnimations().length) continue;
       start ||= now;
       const c = document.querySelector('.advisor-card')!.getBoundingClientRect();
       positions.add([c.x, c.y].join());

@@ -11,14 +11,21 @@ import { useGame } from '../store';
 import { fromOffset } from '../hex';
 import { coreFixture } from '../test/coreFixture';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
+import type { MState } from '../test/fixtureState';
 import { marketState } from '../test/marketState';
-import type { Order, PlayerView } from '../types';
+import { freeStock } from '../stockpile';
+import { sameItem } from '../data';
+import type { BuildingKind, Order, PlayerView, ProductionItem, StockpileView, UnitKind } from '../types';
 import { CityPanel } from './CityPanel';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { pendingSpend } from './productionPurchases';
 import { stockpileChips } from './SupplyChips';
 import { WorldMarket } from './WorldMarket';
 
+const FACTORY: ProductionItem = { kind: 'Building', building: 'Factory' };
+const KNIGHT: ProductionItem = { kind: 'Unit', unit: 'Knight' };
+const MUNITIONS_WORKS: ProductionItem = { kind: 'Building', building: 'MunitionsWorks' };
+const PLANT: ProductionItem = { kind: 'Building', building: 'HaberBoschPlant' };
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 
 function Screen() {
@@ -231,14 +238,14 @@ describe('selling', () => {
   });
 
   it('gives way to a build that wants the same stock: the build goes ahead and the engine refuses the sale', () => {
-    const view = open({ change: (s) => { s.players[0]!.stock = { Iron: 50 }; s.cities[0]!.buildings = ['Workshop']; } });
+    const view = open({ change: (s) => { s.players[0]!.stock = { Iron: 40, Coal: 20 }; s.cities[0]!.buildings = ['Workshop']; } });
     const city = view.cities.find((c) => c.owner === 0)!, option = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Forge')!;
-    const list: Order[] = [{ type: 'MarketSell', kind: 'Iron', amount: 50 }, { type: 'SetProduction', city: city.id, item: option.item }];
+    const list: Order[] = [{ type: 'MarketSell', kind: 'Iron', amount: 40 }, { type: 'SetProduction', city: city.id, item: option.item }];
     expect(client.validate(0, list).map((e) => e.index)).toEqual([0]);
-    expect(pendingSpend(view, list).stock.find((s) => s.kind === 'Iron')).toMatchObject({ held: 50, set_aside: 50 });
+    expect(pendingSpend(view, list).stock.find((s) => s.kind === 'Iron')).toMatchObject({ held: 40, set_aside: 40 });
   });
 
-  const iron = (amount: number): Parameters<typeof marketState>[0] => ({ change: (s) => { s.players[0]!.stock = { Iron: amount, Steel: 14 }; } });
+  const iron = (amount: number): Parameters<typeof marketState>[0] => ({ change: (s) => { s.players[0]!.stock = { Iron: amount, Coal: 10, Steel: 14 }; } });
   it('the next price counts what the rule sells beside a sale by hand', () => {
     const before = open({ change: (s) => { s.players[0]!.stock = { Iron: 160 }; } });
     pick('Iron');
@@ -253,20 +260,23 @@ describe('selling', () => {
     expect(marketPrice(after, 'Iron', 10)!.sell).toBe(next);
   });
 
-  // Works use up nothing, so no order changes what a material brings in a turn.
-  it.each<[string, Parameters<typeof marketState>[0], Order[]]>([
-    ['nothing ordered', iron(10), []],
-    ['a sale that empties the stock', iron(10), [{ type: 'MarketSell', kind: 'Iron', amount: 10 }]],
-    ['a rule that empties the stock', iron(10), [{ type: 'SetSellAbove', kind: 'Iron', above: 0 }]],
-    ['a purchase', iron(0), [{ type: 'MarketBuy', kind: 'Iron', amount: 20 }]],
-    ['an offer that promises the stock', iron(10), [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }]],
-    ['a build that sets the Steel aside', iron(10), [{ type: 'SetProduction', city: 0, item: { kind: 'Unit', unit: 'Knight' } }]],
-  ])('the forecast of each material is what the turn then does: %s', (_, options, queued) => {
+  // A Forge works on what the orders leave: 2 Iron and 1 Coal make 3 Steel.
+  it.each<[string, Parameters<typeof marketState>[0], Order[], number]>([
+    ['nothing ordered', iron(10), [], 3],
+    ['a sale that empties the stock', iron(10), [{ type: 'MarketSell', kind: 'Iron', amount: 10 }], 0],
+    ['a rule that empties the stock', iron(10), [{ type: 'SetSellAbove', kind: 'Iron', above: 0 }], 0],
+    ['a purchase', iron(0), [{ type: 'MarketBuy', kind: 'Iron', amount: 20 }], 0],
+    ['an offer that promises the stock', iron(10), [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }], 3],
+    ['a build that sets the Steel aside', iron(10), [{ type: 'SetProduction', city: 0, item: { kind: 'Unit', unit: 'Knight' } }], 3],
+    ['a sale that leaves too little Coal', iron(10), [{ type: 'MarketSell', kind: 'Coal', amount: 10 }], 0],
+    ['a next build that needs the Iron', iron(41), [{ type: 'SetProductionQueue', city: 0, queue: [{ kind: 'Unit', unit: 'Spearman' }, { kind: 'Building', building: 'MunitionsWorks' }] }], 3],
+    ['a next build that needs all of the Iron', iron(20), [{ type: 'SetProductionQueue', city: 0, queue: [{ kind: 'Unit', unit: 'Spearman' }, { kind: 'Building', building: 'MunitionsWorks' }] }], 0],
+  ])('the forecast of each material is what the turn then does: %s', (_, options, queued, steel) => {
     const before = open(options);
     expect(client.validate(0, queued)).toEqual([]);
-    const forecast = pendingSpend(before, queued).stock;
+    const forecast = pendingSpend(before, queued).forecast();
     const income = (kind: string) => forecast.find((s) => s.kind === kind)!.income;
-    expect([income('Iron').total, income('Steel').total]).toEqual([0, 1]);
+    expect([income('Iron').total, income('Coal').total, income('Steel').total]).toEqual(steel ? [-2, -1, 3] : [0, 0, 0]);
     const { after, events } = report(before, { 0: queued });
     // A chip's tip names every sale that lowers its forecast: the one by hand, and what the rule will sell.
     for (const chip of stockpileChips(before, queued)) {
@@ -282,6 +292,70 @@ describe('selling', () => {
       expect(after.stockpiles!.find((x) => x.kind === s.kind)!.held - s.held - traded, s.kind).toBe(s.income.total);
       expect(s.income.parts.reduce((n, [, v]) => n + v, 0), s.kind).toBe(s.income.total);
     }
+  });
+
+  const factoryCity = (s: MState) => { s.cities[0]!.buildings = ['Workshop', 'Forge', 'Factory']; s.cities[0]!.population = 8; };
+  // The engine works the forecast out from this turn's orders (`StockPlan`), so it holds for the turns after too.
+  it.each<[string, (s: MState) => void, Order[]]>([
+    ['a rule set earlier', (s) => { s.players[0]!.stock = { Iron: 60, Coal: 12 }; s.players[0]!.sell_above = { Iron: 20 }; }, []],
+    ['a rule set earlier, then changed', (s) => { s.players[0]!.stock = { Iron: 60, Coal: 12 }; s.players[0]!.sell_above = { Iron: 20 }; }, [{ type: 'SetSellAbove', kind: 'Iron', above: 5 }]],
+    ['a purchase that pauses the rule', (s) => { s.players[0]!.stock = { Iron: 60, Coal: 12 }; s.players[0]!.sell_above = { Iron: 20 }; }, [{ type: 'MarketBuy', kind: 'Iron', amount: 5 }]],
+    ['a Factory bought this turn', (s) => { s.cities[0]!.population = 8; s.players[0]!.stock = { Steel: 60, Coal: 55 }; }, [{ type: 'BuyItem', city: 0, item: { kind: 'Building', building: 'Factory' } }]],
+    ['a purchase while a rule sells', (s) => { s.players[0]!.stock = { Coal: 1 }; s.players[0]!.sell_above = { Iron: 0 }; s.rest = { ...s.rest, market: { Iron: -570 } }; }, [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }]],
+    ['a Factory finished this turn', (s) => { s.cities[0]!.population = 8; s.cities[0]!.prod = 439; s.cities[0]!.producing = FACTORY; s.players[0]!.stock = { Steel: 60, Coal: 55 }; }, []],
+    ['a Factory finished this turn, with another order queued', (s) => { s.cities[0]!.population = 8; s.cities[0]!.prod = 439; s.cities[0]!.producing = FACTORY; s.players[0]!.stock = { Steel: 60, Coal: 55 }; }, [{ type: 'SetSellAbove', kind: 'Iron', above: 5 }]],
+    ['a Knight that starts once the Walls are done', (s) => { s.cities[0]!.population = 8; s.cities[0]!.prod = 9999; s.cities[0]!.producing = { kind: 'Building', building: 'Walls' }; s.cities[0]!.productionQueue = [KNIGHT, MUNITIONS_WORKS]; s.players[0]!.stock = { Iron: 2, Coal: 1, Steel: 10 }; }, [{ type: 'SetSellAbove', kind: 'Iron', above: 50 }]],
+    ['a Knight that waits for Steel', (s) => { s.cities[0]!.population = 8; s.cities[0]!.prod = 9999; s.cities[0]!.producing = { kind: 'Building', building: 'Walls' }; s.cities[0]!.productionQueue = [KNIGHT, MUNITIONS_WORKS]; s.players[0]!.stock = { Iron: 2, Coal: 1, Steel: 5 }; }, [{ type: 'SetSellAbove', kind: 'Iron', above: 50 }]],
+    ['a Haber–Bosch Plant started', (s) => { factoryCity(s); s.players[0]!.stock = { Iron: 20, Coal: 30, Steel: 5 }; }, [{ type: 'SetProduction', city: 0, item: PLANT }]],
+    ['a Haber–Bosch Plant given up', (s) => { factoryCity(s); s.players[0]!.stock = { Iron: 20, Coal: 30, Steel: 5 }; s.cities[0]!.producing = PLANT; }, [{ type: 'SetProduction', city: 0, item: { kind: 'Unit', unit: 'Spearman' } }]],
+  ])('the outlook holds for the next turns: %s', (name, change, queued) => {
+    let view = open({ change });
+    expect(client.validate(0, queued)).toEqual([]);
+    const forecast = pendingSpend(view, queued).forecast();
+    if (name.includes('finished')) expect(forecast.find((s) => s.kind === 'Machines')!.coming[0]).toBe(3);
+    const kinds = ['Iron', 'Coal', 'Steel', 'Machines', 'Niter'] as const;
+    const free = (rows: StockpileView[], kind: string) => freeStock(rows.find((s) => s.kind === kind)!);
+    for (let turn = 1; turn <= 4; turn++) {
+      client.endTurn(turn === 1 ? { 0: queued } : {});
+      view = client.view(0);
+      expect(kinds.map((k) => free(view.stockpiles!, k)), `turn ${turn}`)
+        .toEqual(kinds.map((k) => free(forecast, k) + forecast.find((s) => s.kind === k)!.coming[turn - 1]!));
+    }
+  });
+
+  // The engine answers for cities no order touches (its own test tries every queue). Here the orders change the plan.
+  it('the forecast after any change of plan is what the turn then does', () => {
+    const building = (b: BuildingKind): ProductionItem => ({ kind: 'Building', building: b }), unit = (u: UnitKind): ProductionItem => ({ kind: 'Unit', unit: u });
+    const items = [building('Walls'), building('Workshop'), building('Forge'), FACTORY, MUNITIONS_WORKS, building('ChipFab'), PLANT, KNIGHT, unit('Musketman'), unit('Spearman')];
+    const kinds = ['Iron', 'Coal', 'Niter', 'Silicon', 'Steel', 'Munitions', 'Machines'] as const;
+    let seed = 1, tried = 0, moved = 0;
+    const pick = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    for (let game = 0; game < 150; game++) {
+      const view = open({ change: (s) => {
+        const c = s.cities[0]!;
+        c.population = 3 + pick(8);
+        c.buildings = (['Workshop', 'Forge', 'Factory'] as BuildingKind[]).slice(0, pick(4));
+        c.prod = [0, 60, 199, 9999][pick(4)]!;
+        c.lastAttackedTurn = pick(4) ? undefined : s.turn - 1;
+        s.players[0]!.stock = Object.fromEntries(kinds.map((k) => [k, [0, 1, 2, 4, 10, 20, 45, 90][pick(8)]!]));
+      } });
+      let queue: ProductionItem[] = [];
+      for (let i = pick(6); i >= 0; i--) {
+        const longer = [...queue, items[pick(items.length)]!];
+        if (!client.validate(0, [{ type: 'SetProductionQueue', city: 0, queue: longer }]).length) queue = longer;
+      }
+      if (!queue.length) continue;
+      const queued: Order[] = [{ type: 'SetProductionQueue', city: 0, queue }];
+      const spend = pendingSpend(view, queued), before = spend.stock, forecast = spend.forecast();
+      const free = (rows: readonly StockpileView[], k: string) => freeStock(rows.find((s) => s.kind === k)!);
+      client.endTurn({ 0: queued });
+      const after = client.view(0).stockpiles!;
+      expect(kinds.map((k) => free(before, k) + forecast.find((s) => s.kind === k)!.coming[0]!), `${game}: ${JSON.stringify(queue)} ${JSON.stringify(view.cities[0]!.detail!.buildings)} ${kinds.map((k) => free(view.stockpiles!, k))}`).toEqual(kinds.map((k) => free(after, k)));
+      tried++;
+      if (!sameItem(client.view(0).cities[0]!.detail!.producing ?? null, queue[0]!)) moved++;
+    }
+    expect(tried).toBeGreaterThan(100);
+    expect(moved).toBeGreaterThan(15);
   });
 
   it('a refused sale changes no forecast', () => {
@@ -336,7 +410,7 @@ it('an offer shows the market’s price for the same amount', () => {
 });
 
 it('a material you lack the technology for says which one, and can’t be chosen', () => {
-  open({ techs: ['BronzeWorking', 'IronWorking'] });
+  open({ techs: ['BronzeWorking', 'Mining', 'IronWorking'] });
   const row = host.querySelector('[data-testid=market-row-Machines]')!;
   expect(row.textContent).toMatch(/You need .+ to trade Machines\./);
   expect(row.querySelector('button')).toBeNull();
@@ -353,6 +427,6 @@ it('the Inca use no Gold: Diplomacy opens on Empires, never on the market', () =
 
 it('says how to get more of a material: the market, a deal, or a trade for the Inca', () => {
   expect(howToGet(open(), 'Iron')).toBe('buy Iron at the world market');
-  expect(howToGet(open({ techs: ['BronzeWorking', 'IronWorking'] }), 'Machines', 'it')).toBe('buy it in a deal');
+  expect(howToGet(open({ techs: ['BronzeWorking', 'Mining', 'IronWorking'] }), 'Machines', 'it')).toBe('buy it in a deal');
   expect(howToGet(open({ faction: 'Inca' }), 'Iron')).toBe('trade for Iron in a deal');
 });

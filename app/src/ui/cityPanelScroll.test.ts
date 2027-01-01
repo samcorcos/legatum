@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
-import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
+import { revealBelowStickyHead, revealIdleProductionPicker, revealUnlockedItem } from './cityPanelScroll';
 
 function rect(top: number, height: number): DOMRect {
   return { x: 0, y: top, top, bottom: top + height, left: 0, right: 300, width: 300, height, toJSON: () => ({}) } as DOMRect;
@@ -83,4 +83,31 @@ it('keeps the red production warning whole below the sticky head', () => {
   expect(revealBelowStickyHead(scroller, warning)).toBe(true);
   expect(warning.getBoundingClientRect().top).toBe(head.getBoundingClientRect().bottom);
   expect(revealBelowStickyHead(scroller, warning)).toBe(false);
+});
+
+it('reveals an older unit below the fold or behind the sticky head', () => {
+  const { scroller, head } = picker(600);
+  scroller.className = 'city-panel';
+  // Five pixels of frame on each side of the 500px panel.
+  Object.defineProperties(scroller, { clientTop: { value: 5 }, clientHeight: { value: 490 } });
+  const row = scroller.lastElementChild as HTMLElement;
+  row.dataset.item = 'u:Spearman';
+  const group = document.createElement('details');
+  group.className = 'unit-line';
+  group.append(row);
+  scroller.append(group);
+  document.body.append(scroller);
+  try {
+    revealUnlockedItem('u:Spearman');
+    expect(group.open).toBe(true);
+    expect(row.getBoundingClientRect().bottom).toBe(595);
+    scroller.scrollTop = 850;
+    revealUnlockedItem('u:Spearman');
+    expect(row.getBoundingClientRect().top).toBe(head.getBoundingClientRect().bottom);
+    const top = scroller.scrollTop;
+    revealUnlockedItem('b:Market');
+    expect(scroller.scrollTop).toBe(top);
+  } finally {
+    scroller.remove();
+  }
 });

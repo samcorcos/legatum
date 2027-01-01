@@ -233,10 +233,10 @@ impl DepositSize {
     /// What it holds before anyone digs.
     pub const fn holds(self) -> i32 {
         match self {
-            DepositSize::Small => 30,
-            DepositSize::Medium => 60,
-            DepositSize::Large => 120,
-            DepositSize::Vast => 250,
+            DepositSize::Small => 50,
+            DepositSize::Medium => 100,
+            DepositSize::Large => 200,
+            DepositSize::Vast => 400,
         }
     }
 
@@ -288,14 +288,16 @@ pub const BORDER_PULL_DEPOSIT: i32 = 3;
 /// ...and an unowned tile next to an unclaimed known deposit in the city's reach this much.
 pub const BORDER_PULL_NEXT: i32 = 2;
 
-/// The technology that reveals the resource under this game's rules. Industry (Beta) reveals
-/// Coal with Machinery and Silicon with Semiconductors, before any unit that uses it (#3784).
+/// The technology that reveals the resource under this game's rules. Industry reveals each one no
+/// later than the technology that opens the first building to use it: Iron with Mining, Coal with
+/// Iron Working (the Forge, #4768) and Silicon with Semiconductors (#3784).
 pub fn revealed_by(
     rules: crate::experiments::RuleExperiments,
     resource: Resource,
 ) -> Option<TechId> {
     match resource {
-        Resource::Coal if rules.industry => Some(TechId::Machinery),
+        Resource::Iron if rules.industry => Some(TechId::Mining),
+        Resource::Coal if rules.industry => Some(TechId::IronWorking),
         Resource::Silicon if rules.industry => Some(TechId::Semiconductors),
         _ => stats(resource).revealed_by,
     }
@@ -487,28 +489,30 @@ pub fn deposit_supply_for(
     paid_for(rules, faction, dig_rate(rules, techs, resource, mined))
 }
 
-/// What a working Mine takes out of the ground a turn: in Industry (Beta), `SteamPower` adds
-/// `STEAM_POWER_IRON_MINE_BONUS` (`+1`) at Iron deposits.
+/// The technologies that let the works on `resource` dig 1 more a turn each: Steam Power pumps and
+/// lifts for Iron and Coal, Electricity for everything.
+pub fn faster_digging(resource: Resource) -> &'static [TechId] {
+    match resource {
+        Resource::Iron | Resource::Coal => &[TechId::SteamPower, TechId::Electricity],
+        _ => &[TechId::Electricity],
+    }
+}
+
+/// What a working Mine takes out of the ground a turn. In Industry each of [`faster_digging`]
+/// adds 1.
 pub fn dig_rate(
     rules: crate::experiments::RuleExperiments,
     techs: &KindSet<TechId>,
     resource: Resource,
     mined: bool,
 ) -> i32 {
-    let steam_bonus = if rules.industry
-        && resource == Resource::Iron
-        && mined
-        && techs.contains(&TechId::SteamPower)
-    {
-        crate::industry::STEAM_POWER_IRON_MINE_BONUS
-    } else {
-        0
-    };
-    if mined {
-        SUPPLY_PER_MINE + steam_bonus
-    } else {
-        0
+    if !mined {
+        return 0;
     }
+    let faster = faster_digging(resource)
+        .iter()
+        .filter(|t| rules.industry && techs.contains(t));
+    SUPPLY_PER_MINE + faster.count() as i32
 }
 
 /// What an empire is paid for `dug` from one deposit. Germany gets twice what leaves the ground.
@@ -662,21 +666,6 @@ pub(crate) fn deposits_under(
         .collect()
 }
 
-/// Niter a turn from the empire's Haber–Bosch Plants.
-pub(crate) fn plant_supply(state: &GameState, p: PlayerId, resource: Resource) -> i32 {
-    if resource != Resource::Niter || !state.setup.rule_experiments.industry {
-        return 0;
-    }
-    state
-        .cities_of(p)
-        .filter(|c| {
-            c.buildings.has_building(BuildingKind::HaberBoschPlant)
-                && building_is_working(state, c, BuildingKind::Factory)
-        })
-        .count() as i32
-        * crate::industry::NITER_PER_PLANT
-}
-
 /// What `deposit` pays its owner a turn, with the reason ("Iron near Lugano, with a Mine").
 pub(crate) fn deposit_row(state: &GameState, p: PlayerId, deposit: &Deposit) -> (String, i32) {
     let resource = deposit.resource;
@@ -694,11 +683,15 @@ pub(crate) fn deposit_row(state: &GameState, p: PlayerId, deposit: &Deposit) -> 
         format!(" ({} pillaged)", improvement_name(resource))
     } else if !deposit.mined {
         format!(" (needs {})", improvement())
-    } else if rules.industry
-        && resource == Resource::Iron
-        && player.techs.contains(&TechId::SteamPower)
+    } else if let Some(tech) = faster_digging(resource)
+        .iter()
+        .rfind(|t| rules.industry && player.techs.contains(t))
     {
-        format!(", with {} (Steam Power)", improvement())
+        format!(
+            ", with {} and {}",
+            improvement(),
+            crate::data::tech_name(*tech)
+        )
     } else {
         format!(", with {}", improvement())
     };

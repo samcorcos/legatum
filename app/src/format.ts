@@ -682,13 +682,20 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
 function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): number | null {
   const events = ctx.events ?? [];
   if (events.some((x) => x.type === 'UnitUpgraded' && x.unit === unitId)) return null;
+  // Battles in one stage share final health. A unit cannot fight again after dying,
+  // so another damaging hit at zero makes the individual losses unknown.
+  if (events.some((x) => x !== e && x.type === 'Battle' && (
+    (x.attacker === unitId && x.damage_to_attacker > 0 && x.attacker_hp_after === 0) ||
+    (x.defender.kind === 'Unit' && x.defender.unit === unitId && x.damage_to_defender > 0 && x.defender_hp_after === 0)
+  ))) return null;
   const idx = events.indexOf(e);
   if (idx > 0) {
     for (let i = idx - 1; i >= 0; i--) {
       const prev = events[i];
       if (prev.type !== 'Battle') continue;
-      if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId) return prev.defender_hp_after;
-      if (typeof prev.attacker === 'number' && prev.attacker === unitId) return prev.attacker_hp_after;
+      // A simultaneous event like the unit's own ranged shot also records its death.
+      if (prev.defender.kind === 'Unit' && prev.defender.unit === unitId && prev.defender_hp_after > 0) return prev.defender_hp_after;
+      if (prev.attacker === unitId && prev.attacker_hp_after > 0) return prev.attacker_hp_after;
     }
   }
   return ctx.unitHpBefore?.(unitId) ?? null;
@@ -839,9 +846,13 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const showAtkLoss = e.damage_to_attacker > 0 && !omitAtkDebit;
   const [atkSide, defSide] = battleSides(ctx, e, e.attacker);
   // Your own loss comes last, next to the health you have left.
+  // Your unit against a rival's of the same name: the sentence has just named both.
+  const twins = d.kind === 'Unit' && [e.attacker_owner, d.owner].includes(ctx.me) && !isBarbarian(e.attacker_owner) && !isBarbarian(d.owner)
+    && unitName(ctx, e.attacker, e.attacker_owner) === unitName(ctx, d.unit, d.owner, d.unit_kind);
+  const loser = (owner: PlayerId, side: string) => (!twins ? side : owner === ctx.me ? 'yours' : 'theirs');
   const sides = [
-    ...(showAtkLoss ? [{ text: `${atkSide} ${toAtk.text}`, hp: [toAtk] }] : []),
-    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${defSide} ${defLossText}`, hp: defMarks }] : []),
+    ...(showAtkLoss ? [{ text: `${loser(e.attacker_owner, atkSide)} ${toAtk.text}`, hp: [toAtk] }] : []),
+    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${loser(d.owner, defSide)} ${defLossText}`, hp: defMarks }] : []),
   ];
   if (mine(e.attacker_owner)) sides.reverse();
   const losses = sides.length ? (involved ? ': ' : '. Losses: ') + sides.map((x) => x.text).join(', ') : '';

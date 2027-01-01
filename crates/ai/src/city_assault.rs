@@ -98,7 +98,7 @@ impl Planner<'_> {
                 .filter(|u| self.ctx.reachable(u.pos, target.pos))
                 .filter(|u| !self.ctx.own_cities.iter().any(|c| c.pos == u.pos))
                 .collect();
-            // The Keshig is the melee wing here, as the Horseman it replaces: it can take the city.
+            // The Keshig is the melee wing here, as the Knight it replaces: it can take the city.
             near.sort_by_key(|u| {
                 (
                     crate::composition::shooter_only(u.kind, u.ranged),
@@ -740,8 +740,8 @@ mod tests {
             .faction(legatum_core::Faction::Mongols)
             .city(9, ENEMY, CITY, 3)
             .walled(9)
-            .unit(1, ME, UnitKind::Cataphract, Hex::new(10, 6))
-            .unit(2, ME, UnitKind::Cataphract, Hex::new(12, 8))
+            .unit(1, ME, legatum_core::data::KESHIG_KIND, Hex::new(10, 6))
+            .unit(2, ME, legatum_core::data::KESHIG_KIND, Hex::new(12, 8))
             .build();
         view.cities[0].hp = 35;
         let mut p = planner(&view);

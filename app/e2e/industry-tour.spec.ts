@@ -21,9 +21,9 @@ const munitionsLabel = '10 Munitions';
 const MACHINE_AGE_STOCK = [
   stockRow('Iron', 32, { income: [['Iron near Berlin, with a Mine', 4]] }),
   stockRow('Niter', 21, { income: 3 }), stockRow('Coal', 40, { income: 4 }), stockRow('Oil', 18, { income: 4 }),
-  stockRow('Steel', 34, { aside: 10, income: [['Ruhr Foundry in Berlin', 1], ['Ruhr Foundry in Cologne', 1]] }),
-  stockRow('Munitions', 16, { income: [['Munitions Works in Berlin', 2]] }),
-  stockRow('Machines', 12, { income: [['Factory in Berlin', 1]] }),
+  stockRow('Steel', 34, { aside: 10, income: [['Made at your Ruhr Foundry', 6], ['Used at your Factory', -2]] }),
+  stockRow('Munitions', 16, { income: [['Made at your Munitions Works', 3]] }),
+  stockRow('Machines', 12, { income: [['Made at your Factory', 3]] }),
 ];
 
 const SHOTS = process.env.LEGATUM_SHOTS;
@@ -179,12 +179,11 @@ for (const vp of VIEWPORTS) {
     test('Research shows material costs from gunpowder through guided missiles', async ({ page }) => {
       await openSave(page, germanyIndustrySave);
       await page.getByRole('button', { name: /^Research/ }).click();
-      await page.locator('.tree-node[data-tech="Machinery"]').click();
+      await page.locator('.tree-node[data-tech="IronWorking"]').click();
       await expect(page.locator('.tree-inspector')).toContainText('Reveals Coal');
       await page.locator('.tree-node[data-tech="Gunpowder"]').click();
       const works = page.locator('.tree-inspector .era-unlock').filter({ hasText: 'Munitions Works' });
-      await expect(works).toContainText('Makes 2 Munitions each turn');
-      await expect(works).toContainText('Pike and Shot unlocks Musketmen and Arquebusiers');
+      await expect(works).toContainText('Turns 2 Niter and 1 Iron into 3 Munitions each turn'); // gate-allow: the app builds this text from the recipe
       await works.scrollIntoViewIfNeeded();
       await shot(page, `industry-works-tech-${vp.name}`);
       await page.locator('.tree-node[data-tech="PikeAndShot"]').click();
@@ -487,15 +486,20 @@ for (const vp of VIEWPORTS) {
       await page.evaluate((id) => {
         (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true);
       }, staged.donorId);
-      await expect(page.getByTestId('city-working-factory')).toContainText('Factory: Makes 1 Machines and 1 Steel each turn');
+      await expect(page.getByTestId('city-working-factory')).toContainText('Factory: Turns 2 Steel and 1 Coal into 3 Machines each turn, and 2 Iron and 1 Coal into 3 Steel');
       await expect(page.getByTestId('city-corridor-out')).toContainText('Sending 12');
       await expect(page.locator('.city-panel')).toContainText('Munitions Works');
-      await expect(page.locator('.city-panel')).toContainText('Makes 2 Munitions each turn');
+      await expect(page.locator('.city-panel')).toContainText('Turns 2 Niter and 1 Iron into 3 Munitions'); // gate-allow: the app builds this text from the recipe
       await expect(page.locator('.city-panel')).toContainText('Machines');
       await expect(page.locator('.city-panel')).toContainText('20 Munitions');
       await shot(page, `industry-donor-munitions-${vp.name}`);
       await page.locator('.city-panel').getByText('Munitions Works', { exact: true }).scrollIntoViewIfNeeded();
-      await expect(page.locator('.city-panel .prod-effect').filter({ hasText: 'Makes 2 Munitions' })).toContainText('Musketmen through Infantry');
+      // What the goods are for is in the row's details.
+      const munitionsInfo = page.locator('.city-panel .production-choice[data-item="b:MunitionsWorks"] .tip-info');
+      await munitionsInfo.click();
+      await expect(page.locator('.tip-bubble:visible')).toContainText('Arms infantry, artillery and bombers');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.tip-bubble:visible')).toHaveCount(0);
       await shot(page, `industry-munitions-card-${vp.name}`);
 
       // Select Cavalry to verify Upgrade to Early Tank shows both of its costs.
@@ -517,14 +521,14 @@ for (const vp of VIEWPORTS) {
       // Each chip's tooltip says what you have, what is set aside and where it comes from.
       await steelChip.click();
       const steelTip = page.getByTestId('stockpile-tip-Steel');
-      for (const line of ['You have34', 'Set aside for builds−10', 'Free to spend24', '+2 a turn', 'Ruhr Foundry in Berlin']) await expect(steelTip).toContainText(line);
+      for (const line of ['You have34', 'Set aside for builds−10', 'Free to spend24', '+4 a turn', 'Made at your Ruhr Foundry']) await expect(steelTip).toContainText(line);
       await shot(page, `industry-hud-steel-${vp.name}`);
       await page.keyboard.press('Escape');
       await munitionsChip.hover();
-      await expect(page.getByRole('tooltip').locator('.tip-summary')).toContainText('Munitions: 16 free, +2 a turn.');
+      await expect(page.getByRole('tooltip').locator('.tip-summary')).toContainText('Munitions: 16 free, +3 a turn.');
       await expect(page.getByRole('tooltip').locator('.tip-summary')).toBeInViewport();
       await munitionsChip.click();
-      await expect(page.getByTestId('stockpile-tip-Munitions')).toContainText('Munitions Works in Berlin');
+      await expect(page.getByTestId('stockpile-tip-Munitions')).toContainText('Made at your Munitions Works');
       await expect(page.getByTestId('stockpile-tip-Munitions')).toBeInViewport();
       await shot(page, `industry-hud-munitions-${vp.name}`);
       await page.keyboard.press('Escape');

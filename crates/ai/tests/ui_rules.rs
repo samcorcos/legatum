@@ -102,10 +102,16 @@ fn industry_tree() -> Value {
             .collect::<BTreeMap<_, _>>(),
         "buildingCosts": building_costs,
         "siegeCost": legatum_core::industry::siege_cost(industry),
-        "steelPerForge": legatum_core::industry::STEEL_PER_FORGE,
-        "machinesPerFactory": legatum_core::industry::MACHINES_PER_FACTORY,
-        "munitionsPerWorks": legatum_core::industry::MUNITIONS_PER_WORKS,
-        "microchipsPerFab": legatum_core::industry::MICROCHIPS_PER_FAB,
+        "fasterDigging": legatum_core::resources::Resource::STRATEGIC.into_iter()
+            .map(|r| (format!("{r:?}"), json!(legatum_core::resources::faster_digging(r))))
+            .collect::<serde_json::Map<_, _>>(),
+        "recipes": legatum_core::SupplyKind::ALL.into_iter()
+            .filter(|kind| kind.as_resource().is_none() || *kind == legatum_core::SupplyKind::Niter)
+            .map(|made| {
+                let recipe = legatum_core::industry::recipe(made);
+                (made.name().to_string(), json!({ "uses": recipe.uses, "makes": recipe.makes }))
+            })
+            .collect::<serde_json::Map<_, _>>(),
         "recursiveAiMicrochips": legatum_core::recursive_ai::COST.amount,
         "techsLeftOut": left_out(industry),
         "techs": techs,

@@ -48,6 +48,7 @@ pub struct Stand {
     pub tip: [i16; 2],
     /// How far it has grown out of its coarser copy (`growing` in models.wgsl), [`GROWN`] for all the way. Then, for a coarser copy that stands
     /// below one that grows, how far it has sunk into itself and into the ground. On a unit, how much of its finer copy has grown at all.
+    /// On a rigid work the second number can be negative to mirror it across its local y axis.
     pub grow: [i16; 2],
 }
 
@@ -1641,6 +1642,7 @@ mod tests {
         others.sort();
         let expected = [
             "caravans",
+            "scholars",
             "unit-artillery",
             "unit-autonomous-armour",
             "unit-carrier",

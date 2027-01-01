@@ -166,7 +166,7 @@ for (const size of SIZES) {
     const card = page.locator('.tilecard');
     await expect(card).toBeVisible();
     await expect(card.getByTestId('wonder-bonus')).toContainText(/The city that owns this tile gets \+25% (Science|Production|Food|Gold)\./);
-    await expect(card.getByTestId('wonder-owner')).toContainText(/Unclaimed|Held by/);
+    await expect(card.getByTestId('wonder-owner')).toContainText(/unclaimed|Held by/i);
     await expect(card.getByTestId('wonder-discovery')).toContainText(/Earn \d+ (Science|Gold) if your unit or city sees it first\.|Discovery reward already paid\./);
     const r = (await card.boundingBox())!;
     expect(r.x).toBeGreaterThanOrEqual(0); expect(r.y).toBeGreaterThanOrEqual(0);
@@ -250,7 +250,7 @@ for (const size of SIZES) {
     const box = (await page.locator('canvas[data-game-map]').boundingBox())!;
     await page.mouse.move(box.x + at.x - 4, box.y + at.y + 3);
     await page.mouse.move(box.x + at.x, box.y + at.y);
-    await expect(page.getByTestId('wonder-owner')).toContainText(`Held by your city ${city.name}: +3 Science each turn.`);
+    await expect(page.getByTestId('wonder-owner')).toContainText(`Held by your city ${city.name}, where that bonus is 3 Science a turn.`);
     await page.screenshot({ path: join(SHOTS, `${size.name}-owned-wonder-tooltip.png`), animations: 'disabled' });
   });
 }

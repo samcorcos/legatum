@@ -102,8 +102,6 @@ impl Tape {
                                     | "BreakTreaty"
                                     | "ProposeTreaty"
                                     | "ProposeSettlement"
-                                    | "SetCampaign"
-                                    | "CampaignReport"
                                     | "RespondToProposal"
                                     | "WithdrawProposal"
                                     | "SetAutomation"
@@ -171,12 +169,12 @@ impl Tape {
     }
 }
 
-/// Whether an order left the game (Automate, or an action): it cannot be decoded and has no
+/// Whether an order left the game (Automate, Campaigns, or an action): it cannot be decoded and has no
 /// equivalent in the current rules, so a reader of an older recording drops it.
 pub fn removed_order(order: &Value) -> bool {
     let action = order.pointer("/action/action").and_then(Value::as_str);
     match order.get("type").and_then(Value::as_str) {
-        Some("SetCityAutomation") => true,
+        Some("SetCityAutomation" | "SetCampaign" | "CampaignReport") => true,
         Some("Action") => matches!(
             action,
             Some("ClaimObjective" | "PayAgeCard" | "Swarm" | "ScorchedEarth" | "Sakoku")
@@ -554,10 +552,13 @@ mod tests {
     #[test]
     fn a_removed_action_does_not_prevent_tape_load() {
         let mut json: Value = serde_json::from_str(&sample().to_json()).unwrap();
+        json["setup"]["rule_experiments"]["campaigns"] = serde_json::json!(true);
         json["turns"][0]["orders"]["0"] = serde_json::json!([
             { "type": "Action", "action": { "action": "ClaimObjective", "card": 0, "era": 6 } },
             { "type": "Action", "action": { "action": "PayAgeCard", "era": 6, "units": [4] } },
             { "type": "Action", "action": { "action": "Swarm" } },
+            { "type": "SetCampaign", "city": 19, "members": [3, 4] },
+            { "type": "CampaignReport", "groups": [] },
             { "type": "SleepUnit", "unit": 3 }
         ]);
         let tape = Tape::from_json(&json.to_string()).unwrap();
@@ -767,11 +768,6 @@ mod tests {
                 city: Some(CityId(35)),
             },
             Order::DeclineForge { city: CityId(36) },
-            Order::SetCampaign {
-                city: CityId(36),
-                members: vec![UnitId(1)],
-            },
-            Order::CampaignReport { groups: Vec::new() },
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
@@ -791,7 +787,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 49;
+    const ORDER_VARIANTS: usize = 47;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -833,17 +829,15 @@ mod tests {
             Order::PromoteUnit { .. } => 35,
             Order::RenameUnit { .. } => 36,
             Order::SetProvinceFocus { .. } => 37,
-            Order::JoinProvince { .. } => 48,
+            Order::JoinProvince { .. } => 44,
             Order::RunByHand { .. } => 38,
             Order::DeclineForge { .. } => 39,
             Order::PursueMission { .. } => 42,
             Order::RemoveSiege { .. } => 43,
             Order::ProposeSettlement { .. } => 40,
             Order::SetSellAbove { .. } => 46,
-            Order::MarketBuy { .. } => 47,
+            Order::MarketBuy { .. } => 45,
             Order::MarketSell { .. } => 15,
-            Order::SetCampaign { .. } => 44,
-            Order::CampaignReport { .. } => 45,
         }
     }
 

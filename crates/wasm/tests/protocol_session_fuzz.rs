@@ -434,7 +434,7 @@ fn hostile_player_view_json_rejected_cleanly_by_all_stateless_entrypoints() {
                 "settlement_sites_full",
             );
             assert_clean_err(
-                Game::settlement_site(&view_json, 1, 0, 0, "[]"),
+                Game::settlement_site(&view_json, 1, 0, 0, "[]", None),
                 label,
                 "settlement_site",
             );
@@ -485,7 +485,10 @@ fn hostile_player_view_json_rejected_cleanly_by_all_stateless_entrypoints() {
                 .is_ok()
         );
         assert!(game.player_site_blocker_json(0, q, r).is_ok());
-        assert!(game.player_settlement_site_json(0, 1, q, r, "[]").is_ok());
+        assert!(
+            game.player_settlement_site_json(0, 1, q, r, "[]", None)
+                .is_ok()
+        );
         assert!(game.player_units_can_reach_json(0, "[1]", q, r).is_ok());
     }
 }

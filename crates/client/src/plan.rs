@@ -129,7 +129,7 @@ fn count_spawn_tiles_view(
 }
 
 /// Mirrors `legatum_core::resources::tile_occupied_by_enemy` / `economy::denied_near` over a `PlayerView`.
-fn tile_occupied_by_enemy_view(view: &PlayerView, edits: &SimMapEdits, at: Hex) -> bool {
+pub(crate) fn tile_occupied_by_enemy_view(view: &PlayerView, edits: &SimMapEdits, at: Hex) -> bool {
     edits.new_camps.contains(&at)
         || view.barbarian_camps.iter().any(|c| c.pos == at)
         || view.units.iter().any(|u| {
@@ -617,7 +617,7 @@ impl<'a> SimCity<'a> {
 }
 
 #[derive(Clone, Default)]
-struct SimMapEdits {
+pub(crate) struct SimMapEdits {
     improved_tiles: BTreeMap<Hex, (ImprovementKind, bool)>,
     cleared_improvements: BTreeSet<Hex>,
     new_landmarks: BTreeSet<Hex>,
@@ -714,16 +714,16 @@ fn sim_working_farms(view: &PlayerView, sim: &SimCity<'_>, edits: &SimMapEdits) 
 /// Sum a city's raw tile yields (`city center + fresh water + worked tiles + river tiles +
 /// resources + improvements`) from `PlayerView` and `SimMapEdits`, matching the tile loop in
 /// `legatum_core::economy::yields_base`.
-fn sim_city_tile_totals(
+pub(crate) fn city_tile_totals(
     view: &PlayerView,
-    sim: &SimCity<'_>,
+    pos: Hex,
+    territory: &[Hex],
     faction: Faction,
     known_techs: &KindSet<TechId>,
     edits: &SimMapEdits,
 ) -> Yields {
-    let c = sim.view;
     let knows = |tech: TechId| known_techs.contains(&tech);
-    let center_tile = view.tile(c.pos);
+    let center_tile = view.tile(pos);
     let center_terrain = center_tile
         .and_then(|t| t.terrain)
         .map(|tr| data::terrain_yields(faction, tr))
@@ -734,14 +734,14 @@ fn sim_city_tile_totals(
     }
     if let Some(tile) = center_tile
         && tile.landmark.is_none()
-        && !edits.new_landmarks.contains(&c.pos)
+        && !edits.new_landmarks.contains(&pos)
         && let Some(r) = tile.resource
     {
         total += improvements::resource_yields(view.rule_experiments, r, knows);
     }
 
-    for &h in &sim.territory {
-        if h == c.pos || h.distance(c.pos) > data::CITY_WORK_RADIUS {
+    for &h in territory {
+        if h == pos || h.distance(pos) > data::CITY_WORK_RADIUS {
             continue;
         }
         let Some(tile) = view.tile(h) else {
@@ -807,8 +807,8 @@ fn sim_city_yields_with_tile_bonus(
     if d.resistance > 0 || sim.occupied {
         return Yields::ZERO;
     }
-    let tile_totals =
-        sim_city_tile_totals(view, sim, faction, known_techs, edits) + extra_tile_yields;
+    let tile_totals = city_tile_totals(view, c.pos, &sim.territory, faction, known_techs, edits)
+        + extra_tile_yields;
     let wonders: Vec<legatum_core::wonders::Wonder> = sim
         .territory
         .iter()
@@ -1434,10 +1434,15 @@ fn sim_next_release(
 }
 
 /// Mirrors `legatum_core::rules::cities::next_claim` (when `ring_filter` is `None`) and
-/// `claim_code_of_laws_tile` (when `ring_filter` is `Some(2)`) on `PlayerView` + `SimCity`.
-fn sim_next_claim_in_ring(
+/// `claim_code_of_laws_tile` (when `ring_filter` is `Some(2)`) on `PlayerView`,
+/// for a city at `pos` that owns `territory`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn next_claim_in_ring(
     view: &PlayerView,
-    sim: &SimCity<'_>,
+    pos: Hex,
+    territory: &[Hex],
+    population: i32,
+    producing: Option<ProductionItem>,
     faction: Faction,
     known_techs: &KindSet<TechId>,
     claimed_tiles: &BTreeSet<Hex>,
@@ -1445,7 +1450,7 @@ fn sim_next_claim_in_ring(
     ring_filter: Option<i32>,
 ) -> Option<Hex> {
     let mut candidates = BTreeSet::new();
-    for &h in &sim.territory {
+    for &h in territory {
         for n in h.neighbors() {
             if tile_is_unowned_view(view, claimed_tiles, edits, n) {
                 candidates.insert(n);
@@ -1454,12 +1459,12 @@ fn sim_next_claim_in_ring(
     }
     let ring = match ring_filter {
         Some(r) => r,
-        None => candidates.iter().map(|h| h.distance(sim.view.pos)).min()?,
+        None => candidates.iter().map(|h| h.distance(pos)).min()?,
     };
     let focus = if faction == Faction::Egypt && view.rule_experiments.egypt_nile() {
         legatum_core::CityFocus::Growth
     } else {
-        economy::auto_focus_for(sim.population, sim.producing)
+        economy::auto_focus_for(population, producing)
     };
     let is_unclaimed_deposit = |x: Hex| {
         tile_is_unowned_view(view, claimed_tiles, edits, x)
@@ -1470,18 +1475,19 @@ fn sim_next_claim_in_ring(
                 })
             })
     };
-    let border_pull =
-        |h: Hex| {
-            if is_unclaimed_deposit(h) {
-                resources::BORDER_PULL_DEPOSIT
-            } else if h.neighbors().into_iter().any(|n| {
-                n.distance(sim.view.pos) <= data::CITY_WORK_RADIUS && is_unclaimed_deposit(n)
-            }) {
-                resources::BORDER_PULL_NEXT
-            } else {
-                0
-            }
-        };
+    let border_pull = |h: Hex| {
+        if is_unclaimed_deposit(h) {
+            resources::BORDER_PULL_DEPOSIT
+        } else if h
+            .neighbors()
+            .into_iter()
+            .any(|n| n.distance(pos) <= data::CITY_WORK_RADIUS && is_unclaimed_deposit(n))
+        {
+            resources::BORDER_PULL_NEXT
+        } else {
+            0
+        }
+    };
     let claim_score = |h: Hex| {
         let Some(t) = view.tile(h) else {
             return 0;
@@ -1494,7 +1500,7 @@ fn sim_next_claim_in_ring(
     };
     candidates
         .into_iter()
-        .filter(|h| h.distance(sim.view.pos) == ring)
+        .filter(|h| h.distance(pos) == ring)
         .max_by_key(|h| (claim_score(*h), std::cmp::Reverse(*h)))
 }
 
@@ -2764,9 +2770,12 @@ fn raze_forecast_internal(
                         for cid in cids {
                             let claimed = {
                                 let sim = &sim_cities[&cid];
-                                sim_next_claim_in_ring(
+                                next_claim_in_ring(
                                     view,
-                                    sim,
+                                    sim.view.pos,
+                                    &sim.territory,
+                                    sim.population,
+                                    sim.producing,
                                     faction,
                                     &known_techs,
                                     &claimed_tiles,
@@ -3174,10 +3183,7 @@ fn raze_forecast_internal(
             .map(|iv| industry::transfers_from_corridors(&iv.active_corridors))
             .unwrap_or_default()
     } else {
-        let max_donors = (stock.free(industry::SupplyKind::Steel, None)
-            / industry::STEEL_PER_CORRIDOR)
-            .max(0) as usize;
-        let has_roads = max_donors > 0 && view.tiles.iter().any(|t| t.road != 0);
+        let has_roads = view.tiles.iter().any(|t| t.road != 0);
         if !has_roads {
             (BTreeMap::new(), BTreeMap::new())
         } else {
@@ -3325,18 +3331,17 @@ fn raze_forecast_internal(
                         },
                     )
                 };
-                let corridors =
-                    industry::match_corridors(max_donors, donors, recipients, |from, to| {
-                        roads::connected_unblocked_from(
-                            view.width,
-                            view.height,
-                            from,
-                            to,
-                            |i| view.tiles[i].road,
-                            tile_allowed,
-                            |i| interdicted[i],
-                        )
-                    });
+                let corridors = industry::match_corridors(donors, recipients, |from, to| {
+                    roads::connected_unblocked_from(
+                        view.width,
+                        view.height,
+                        from,
+                        to,
+                        |i| view.tiles[i].road,
+                        tile_allowed,
+                        |i| interdicted[i],
+                    )
+                });
                 industry::transfers_from_corridors(&corridors)
             }
         }

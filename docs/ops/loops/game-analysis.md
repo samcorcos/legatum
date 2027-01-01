@@ -2,6 +2,8 @@
 
 Loop 1 is Legatum's **shared diagnostic feeder and verifier**. It combines daily analysis of uploaded human games from Cloudflare R2 (this file) with desktop browser playtesting ([playtest.md](playtest.md), [playtest-setup.md](playtest-setup.md)).
 
+For “run the human gameplay loop”, follow [the desktop loop lead instructions](playtest.md#running-the-human-gameplay-loop). The daily stub below runs only the upload pass. Starting desktop play leaves the upload schedule and ledger owner unchanged.
+
 **Goal:** Find verified defects, player friction, misleading forecasts, repetitive late-game work, and AI blind spots in real human games and live desktop play, route them to Loops 2–7, and verify that shipped fixes actually solved them.
 
 **Principles covered:** All gameplay charters in [design-doc.md](../../design/design-doc.md#principles-charters) and [Principles of Design](../../design/principles-of-design.md).
@@ -41,11 +43,12 @@ Run one pass of Loop 1 (Human gameplay and playtesting — daily uploaded-game a
 - Bound every build, replay and analysis subprocess with an explicit timeout (matching `analyse_games.run`: e.g. `timeout=600` for `legatum-analyze`, `timeout=1800` max for builds/replay) so a crafted tape cannot hang the pass or hold `.lock`.
 
 2. Poll Cloudflare R2 and select recent due games (max 5 per daily pass)
-- Poll `https://archive.playlegatum.com/v1/read/games` inside the bounded local parser script using `tools/games/analyse_games.py` helpers (`read_token()`, `list_games(DEFAULT_URL, token)`, `merge_listing(merged, listing)`, `due(entry, now)`). Do not use unfiltered `analyse_games.py poll` for this daily loop: it applies neither age cutoff nor difficulty priority, writes `last_poll` on quiet runs, and marks entries analysed even with `--no-review`.
+- Poll `https://archive.playlegatum.com/v1/read/games` inside the bounded local parser script using `tools/games/analyse_games.py` helpers (`read_token()`, `list_games(DEFAULT_URL, token)`, `merge_listing(merged, listing)`, `due(entry, now)`). Do not use unfiltered `analyse_games.py poll` for this daily loop: it applies neither the age cutoff nor the game setup filter, writes `last_poll` on quiet runs, and marks entries analysed even with `--no-review`.
 - Recent-commits-only filter (skip stale backlog — apply both age checks and `origin/master` ancestry **before** ranking and capping, then replay only that selection):
   - Only consider due games uploaded in the last **48 hours** whose `engine_commit` is a trusted ancestor of `refs/remotes/origin/master` (`analyse_games.commit_trusted`) committed within the last **7 days**.
   - Selection criteria (`analyse_games.due`): human seat (`*` in `seats`), `>= 10` turns, new `etag` not yet analysed, finished/abandoned (`"final"`) or in-progress & idle `>= 6` hours with new turns, not excluded, and fewer than 3 failures on the same `etag`.
-  - Ordering: finished (`"final"`) games first, games on **Normal** (stored as `:Hard` in `seats`) ahead of games on Easy (stored as `:Normal`) and Very Easy (stored as `:Easy`), then newest `uploaded` timestamp first. Cap at **5 games** per daily pass.
+  - Before ranking, keep only games with six seats in total. Count human seats marked `*` toward the six. Every AI seat must show `:Hard` (Normal in the game). A stored `:Normal` means Easy. Skip games whose setup cannot be verified.
+  - Order finished (`"final"`) games first, then newest `uploaded` timestamp first. Cap at **5 games** per daily pass.
 - Always key entries inside `ledger["games"]` by the full R2 key (`games/YYYY-MM/web-....json.gz`), never bare game IDs. Record canonical fields: `analysed_at`, `analysed_etag`, `analysed_kind`, `analysed_turns`, `reviewer`, `note`, and pop `attempts`.
 - **Quiet-tick stop rule:** if no recent games are due, update nothing (do not write `last_poll`), release `.lock`, exit without invoking extra analysis or model turns, re-arm the next daily trigger per your runner notes, and reply with one line: `Game loop (YYYY-MM-DD HH:MMZ): no new due human games on recent builds`.
 

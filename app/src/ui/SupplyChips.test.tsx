@@ -46,6 +46,13 @@ it('shows only revealed resources, and none before the first city', () => {
   expect(chipStockpiles(view(2, rows, {}, { cities: [] }))).toEqual([]);
 });
 
+it('shows a good that a building waits for, before you have any', () => {
+  const fab = (waits: boolean) => stockRow('Microchips', 0, { works: { standing: 1, running: 0, ...(waits ? { waits_for: 'Machines' as const } : {}) } });
+  const kinds = (waits: boolean) => chipStockpiles(view(7, [stockRow('Machines', 0), fab(waits)])).map((s) => s.kind);
+  expect(kinds(false)).not.toContain('Machines');
+  expect(kinds(true)).toContain('Machines');
+});
+
 it('all nine materials have a chip, and more than five close up', () => {
   const kinds = ['Iron', 'Niter', 'Coal', 'Oil', 'Silicon', 'Steel', 'Munitions', 'Machines', 'Microchips'] as const;
   const root = dom(renderToStaticMarkup(<SupplyChips view={view(7, kinds.map((k) => stockRow(k, 120, { income: 4 })))} />));

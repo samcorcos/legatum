@@ -22,6 +22,8 @@ export interface MapCue {
   rise: number;
   /** An interception's result: the combat playback says it on its own plate, so this cue is for a map without it. */
   air?: boolean;
+  /** Shared by the frame copies of one 3D result, never by another turn or replay. */
+  placement?: { tile?: Point; base?: Point & { above: boolean; side: number } };
 }
 
 export const CUE_HOLD_MS = 3500;
@@ -82,6 +84,7 @@ export function battleCues(events: Event[], view: PlayerView, map: '2d' | '3d' =
       put(e.at, 'Destroyed', false, true);
     }
   }
+  if (map === '3d') for (const cue of cues) cue.placement = {};
   return cues;
 }
 
@@ -92,7 +95,12 @@ export function replayCues(beat: Pick<FxBeat, 'events' | 'hexes'>, view: PlayerV
 
 type Box = { x: number; y: number; w: number; h: number };
 type Point = { x: number; y: number };
+const overlap = (at: Box, boxes: readonly Box[]) => boxes.reduce((area, b) => area +
+    Math.max(0, Math.min(at.x + at.w, b.x + b.w) - Math.max(at.x, b.x)) *
+    Math.max(0, Math.min(at.y + at.h, b.y + b.h) - Math.max(at.y, b.y)), 0);
+
 interface TableCueLayout {
+  placement?: MapCue['placement'];
   bodies?: readonly Box[];
   markers?: readonly Box[];
   loss?: boolean;
@@ -109,16 +117,24 @@ const FIGHT_SHOWS = 0.1;
  * Keep each result nearer to its own unit than to a bystander. Try below the base, then just above
  * the banner. In a crowd the result may cross a body but must leave the banners clear. */
 export function tableCueSpot(front: Point, piece: Box, width: number, size: number, w: number, h: number,
-  banners: readonly Box[], { bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front, fight = [], own = fight, from }: TableCueLayout = {}) {
+  banners: readonly Box[], { placement, bodies = [], markers = [], loss, travel = { x: 0, y: 0 }, now = front, fight = [], own = fight, from }: TableCueLayout = {}) {
   if (now.x < 0 || now.x > w || now.y < 0 || now.y - piece.h > h) return;
   const half = width / 2 + 3, high = size / 2 + 3;
   const fitX = (x: number) => Math.max(half, Math.min(w - half, x));
   const fitY = (y: number) => Math.max(high, Math.min(h - high, y));
+  const reserve = (x: number, y: number) => ({
+    x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y),
+    w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y),
+  });
+  // Keep the offset from the projected base, not a screen position. The charge still moves
+  // the number, and the space it reserves follows both ends of the charge as the view turns.
+  if (placement?.base) {
+    const { base } = placement;
+    const x = base.x + base.side * piece.w / 2, y = base.y - (base.above ? piece.h : 0);
+    return { x: fitX(now.x + x), y: fitY(now.y + y), box: reserve(fitX(front.x + x), fitY(front.y + y)) };
+  }
   const x = front.x, y = front.y + high + 2;
   const beside = front.y - high;
-  const overlap = (at: Box, boxes: readonly Box[]) => boxes.reduce((area, b) => area +
-    Math.max(0, Math.min(at.x + at.w, b.x + b.w) - Math.max(at.x, b.x)) *
-    Math.max(0, Math.min(at.y + at.h, b.y + b.h) - Math.max(at.y, b.y)), 0);
   // Measure to the upright line from the base to the banner. A casualty and a winner sharing a
   // base are told apart by the symbol. Check both ends of the charge before choosing a side.
   const neighbours = bodies.filter((b) => Math.abs(b.x + b.w / 2 - front.x) > b.w / 2 || Math.abs(b.y + b.h - front.y) > high);
@@ -129,15 +145,14 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     return neighbours.some((b) => distance(x, y, b) <= own || distance(x + travel.x, y + travel.y, b) <= own);
   };
   // `best` rests by the base. Only the drawing below moves it with its unit: near an edge a moved place, once clamped, no longer tells where it rests.
-  let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, detached = true, least = Infinity;
+  let best: { x: number; y: number; box: Box; raw: Point } | undefined, blocked = Infinity, detached = true, least = Infinity;
   const tryAt = (cx: number, cy: number) => {
     const x = fitX(cx), y = fitY(cy);
     // Reserve the entire line a winner's number travels, so another label never has to jump aside.
-    const box = { x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y),
-      w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
+    const box = reserve(x, y);
     const ink = overlap(box, banners), away = nearerOther(x, y), score = overlap(box, bodies) + overlap(box, markers);
     if (ink < blocked || ink === blocked && (away !== detached ? !away : score < least)) {
-      best = { x, y, box };
+      best = { x, y, box, raw: { x: cx, y: cy } };
       blocked = ink;
       detached = away;
       least = score;
@@ -174,21 +189,63 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     return Math.max(0, ...fight.map((b) => { const share = overlap(words, [b]) / (b.w * b.h); return share < (b.most ?? FIGHT_SHOWS) ? 0 : share; }));
   };
   if (!best) return;
-  const drawn = (at: { x: number; y: number; box: Box }) => ({ x: fitX(at.x + now.x - front.x), y: fitY(at.y + now.y - front.y), box: at.box });
+  const drawn = (at: { raw: Point; box: Box }) => {
+    const x = at.raw.x - front.x, y = at.raw.y - front.y;
+    if (placement) {
+      // A spot outside the silhouette follows that edge as the piece grows or shrinks.
+      const above = at.raw.y < piece.y, side = !loss && Math.abs(x) > piece.w / 2 ? Math.sign(x) : 0;
+      placement.base = { x: x - side * piece.w / 2, y: y + (above ? piece.h : 0), above, side };
+    }
+    return { x: fitX(now.x + x), y: fitY(now.y + y), box: at.box };
+  };
   let hidden = hides(best.x, best.y), nearest = Infinity;
   if (!hidden) return drawn(best);
   const all = own.map((b) => ({ ...b, x: b.x - step.x, y: b.y - step.y }));
   const left = Math.min(piece.x, ...all.map((b) => b.x)) - half - 2, right = Math.max(piece.x + piece.w, ...all.map((b) => b.x + b.w)) + half + 2;
   const under = Math.max(front.y, ...all.map((b) => b.y + b.h)) + high + 2;
   for (const [cx, cy] of [[x, y], [x + half - high, y], [x - half + high, y], [x, under], ...[piece.x + piece.w + half + 2, piece.x - half - 2, right, left].flatMap((x) => [[x, beside], [x, beside - high * 2]]), [x, piece.y - high - 2]] as [number, number][]) {
-    const x = fitX(cx), y = fitY(cy), box = { x: x - half + Math.min(0, travel.x), y: y - high + Math.min(0, travel.y), w: half * 2 + Math.abs(travel.x), h: high * 2 + Math.abs(travel.y) };
+    const x = fitX(cx), y = fitY(cy), box = reserve(x, y);
     if (overlap(box, banners) || nearerOther(x, y)) continue;
     const hide = hides(x, y), far = Math.hypot(Math.max(0, Math.abs(x - front.x) - half), Math.max(0, piece.y - y, y - front.y)) + (overlap(box, neighbours) + overlap(box, markers)) / 20;
     if (hide > hidden || hide === hidden && far >= nearest) continue;
-    best = { x, y, box };
+    best = { x, y, box, raw: { x: cx, y: cy } };
     hidden = hide; nearest = far;
   }
   return drawn(best);
+}
+
+/** Keep a town's number within its tile, including when a garrison occupies the centre.
+ * The sign can be well behind the town, over the attackers in the next row. */
+export function townCueSpot(cue: MapCue, tile: Point, hexPx: number, size: number, width: number,
+  covers: readonly Box[], bodies: readonly Box[], w: number, h: number, garrison?: { front: number; width: number }, held: readonly Box[] = []) {
+  // Fit the whole pop and drift on screen. Keep the original tile offset for later pans.
+  const half = width / 2 + 2, high = size / 2 + 2;
+  const spot = (offset: Point) => ({
+    x: Math.max(half, Math.min(w - half, tile.x + offset.x * hexPx)),
+    y: Math.max(high + CUE_DRIFT, Math.min(h - high - 6, tile.y + offset.y * hexPx)),
+    down: true, under: null,
+  });
+  if (cue.placement?.tile) return spot(cue.placement.tile);
+  // Reserve the entire line under the base, including the margin used by tableCueSpot.
+  const below = garrison && { x: tile.x - garrison.width / 2 - 3, y: garrison.front + 2, w: garrison.width + 6, h: size + 6 };
+  const reserved = below ? [...held, below] : held;
+  let best = { x: 0, y: 0 }, least = Infinity, blocked = Infinity;
+  for (const y of [0, 0.3, -0.3, 0.55, -0.75]) for (const x of [0, -0.35, 0.35, -0.65, 0.65]) {
+    // Use the back edge only if a result blocks every nearer place.
+    if (y === -0.75 && !blocked) break;
+    if (garrison && x === 0) continue;
+    const at = spot({ x, y });
+    const box = { x: at.x - width / 2 - 2, y: at.y - size / 2 - CUE_DRIFT, w: width + 4, h: size + CUE_DRIFT + 6 };
+    const score = overlap(box, covers) * 10 + overlap(box, bodies) + Math.hypot(x, 2 * y);
+    const ink = overlap(box, reserved);
+    if (ink < blocked || ink === blocked && score < least) {
+      best = { x, y };
+      least = score;
+      blocked = ink;
+    }
+  }
+  if (cue.placement && cue.alpha > 0) cue.placement.tile = best;
+  return spot(best);
 }
 
 /** Start at this unit's fatal blow, even if another blow landed on the same hex first. */

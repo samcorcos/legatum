@@ -230,15 +230,8 @@ pub fn validate_shores(
     Ok((size, place))
 }
 
-/// Validate `install_page` canvas texels and world rectangle before GPU texture allocation/upload.
-pub fn validate_page(
-    texels: [u32; 2],
-    left: f32,
-    top: f32,
-    width: f32,
-    height: f32,
-    device_max_dim: u32,
-) -> Result<(), &'static str> {
+/// Validate the texels of a page of marks before its GPU texture is made.
+pub fn validate_page_size(texels: [u32; 2], device_max_dim: u32) -> Result<(), &'static str> {
     let cap = device_max_dim.clamp(1, MAX_SURFACE_DIM);
     if texels[0] == 0
         || texels[1] == 0
@@ -248,6 +241,29 @@ pub fn validate_page(
     {
         return Err("Invalid page");
     }
+    Ok(())
+}
+
+/// Validate one part of a page that comes in parts. The browser refuses to copy an empty canvas, and whether the
+/// part lies on the page is for the board, which knows the page.
+pub fn validate_page_part(at: [u32; 2], size: [u32; 2]) -> Result<(), &'static str> {
+    let inside = |i: usize| {
+        size[i] > 0 && (at[i].checked_add(size[i])).is_some_and(|end| end <= MAX_SURFACE_DIM)
+    };
+    if inside(0) && inside(1) {
+        Ok(())
+    } else {
+        Err("Invalid part")
+    }
+}
+
+/// Validate the world rectangle a page of marks covers.
+pub fn validate_page_place(
+    left: f32,
+    top: f32,
+    width: f32,
+    height: f32,
+) -> Result<(), &'static str> {
     let all = [left, top, width, height];
     if !all.iter().all(|v| v.is_finite())
         || left.abs() > MAX_WORLD_COORD
@@ -262,6 +278,19 @@ pub fn validate_page(
         return Err("Invalid page");
     }
     Ok(())
+}
+
+/// Validate `install_page` canvas texels and world rectangle before GPU texture allocation/upload.
+pub fn validate_page(
+    texels: [u32; 2],
+    left: f32,
+    top: f32,
+    width: f32,
+    height: f32,
+    device_max_dim: u32,
+) -> Result<(), &'static str> {
+    validate_page_size(texels, device_max_dim)?;
+    validate_page_place(left, top, width, height)
 }
 
 /// Validate an open-ground canvas is strictly 1024x1024 before copying into the 1024x1024 GPU array layer.

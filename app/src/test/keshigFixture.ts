@@ -33,11 +33,12 @@ export function keshigFixture() {
   f.cities[0].name = 'Karakorum';
   f.cities[1].name = 'Athens';
   for (const r of f.diplomacy!.relations) r.state = 'War';
-  f.players[0].techs.push('BronzeWorking', 'Masonry', 'IronWorking');
+  f.players[0].techs.push('Irrigation', 'BronzeWorking', 'Masonry', 'Sailing', 'Currency', 'Writing',
+    'IronWorking', 'Horsemanship', 'Mathematics', 'CodeOfLaws', 'Feudalism', 'Chivalry');
   const at = (col: number, row: number) => fromOffset(col, row);
   const free = (h: Hex) => f.terrain[tileIndex(h, f.width, f.height)] !== 'Ocean' && !f.units.some((u) => hexEq(u.pos, h)) && !f.cities.some((c) => hexEq(c.pos, h));
   const put = (owner: number, kind: UnitKind, h: Hex) => { if (!free(h)) throw new Error(`occupied ${h.q},${h.r}`); return spawnUnit(f, owner, kind, h, false); };
-  const keshig = put(0, 'Cataphract', at(13, 6));
+  const keshig = put(0, 'Knight', at(13, 6));
   const east = neighbors(keshig.pos).filter(free).sort((a, b) => b.q - a.q)[0];
   const spearman = put(1, 'Spearman', east);
   const far = [at(16, 5), at(16, 6), at(16, 7), at(16, 4)].find(free)!;

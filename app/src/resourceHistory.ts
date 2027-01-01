@@ -6,7 +6,7 @@ import type { HistoryReading } from './wonderHistory';
 
 /** History articles for the strategic resources and the goods made from them (#4839). They hold history only: what each one
  * does in the game comes from `resourceInGame`, so a change to the rules can't make an article wrong. What each source
- * supports is listed in docs/design/resource-history-sources.md. */
+ * supports is listed in docs/design/resource-history-sources.md and docs/design/technology-choices.md. */
 export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
   Iron: {
     title: 'History of Iron', place: 'Near East', period: 'From about 1200 BC',
@@ -21,7 +21,12 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
   Niter: {
     title: 'History of Niter', place: 'India, then Chile', period: '1700s to the First World War',
     summary: 'Niter, also called saltpetre, is the main ingredient of gunpowder. The others are charcoal and sulphur. In the 1700s Europe could not find enough of its own, so its trading companies competed to buy it in Bengal and Bihar. Later the largest supply was a similar mineral from the Atacama Desert. Chile won that land in a war, then supplied nitrates for farms and explosives around the world. In 1913 a factory at Oppau in Germany began to make ammonia using nitrogen from the air. After the First World War the new method spread, and Chile’s mines could not compete.',
+    more: [
+      'The ships carrying Chilean nitrate mattered as much as the mines. When the British navy cut Germany off from Chile during the First World War, German factories could already make ammonia. They used it to make nitric acid for explosives. The same chemical industry that supplied farmers could now supply an army under blockade.',
+      'Legatum groups several sources of nitrogen under the name Niter. Chilean saltpetre was mainly sodium nitrate. A Haber–Bosch plant makes ammonia. In an Industry game the plant produces Niter, representing the ammonia that could replace imported nitrate.',
+    ],
     sources: [
+      { label: 'International Encyclopedia of the First World War: the nitrate blockade', url: 'https://encyclopedia.1914-1918-online.net/wp-content/uploads/2023/01/ams/958561/pdf/1914-1918-Online-nitrate-2014-10-08.pdf#page=2' },
       { label: 'Banglapedia: saltpetre', url: 'https://en.banglapedia.org/index.php/Saltpetre' },
       { label: 'Queen’s University: Indian saltpetre, 1700–1850', url: 'https://queensu.scholaris.ca/items/1bced4d8-4dc5-4409-966a-22fb5e353e97' },
       { label: 'Stanford University: the history of gunpowder, page 99', url: 'https://ojs.stanford.edu/ojs/index.php/herodotus/article/download/1376/1168/5764#page=105' },
@@ -32,7 +37,14 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
   Coal: {
     title: 'History of Coal', place: 'Britain', period: 'From the 1700s',
     summary: 'For most of history, iron makers burned charcoal, which is made from wood. In 1709 Abraham Darby smelted iron at Coalbrookdale in England with coke, which is made from coal. Deep coal mines had another problem: they filled with water. In 1712 Thomas Newcomen built a steam engine near Dudley Castle that pumped the water out. It burned coal to help miners dig more coal. More than 100 of his engines were built during his lifetime. This was the first practical steam engine with a piston, and coal became the fuel of the Industrial Revolution.',
+    more: [
+      'People in Roman Britain already burned coal. Archaeologists have found it at metalworking sites and beside heating systems under floors. What changed centuries later was how much coal people could move and burn. Canals and railways carried it to more buyers. Britain used about 20 million tonnes in 1820 and 160 million in 1900.',
+      'In Legatum you can see a coalfield before you can build a steam engine. That gives you time to decide whether to settle there. The game also uses one fuel for jobs that once took different fuels. Charcoal came from wood, so iron makers could use it even where there was no coal seam.',
+    ],
+    related: ['History of Steam Power', 'History of the Factory'],
     sources: [
+      { label: 'Britannia: coal at Roman sites in England and Wales', url: 'https://www.cambridge.org/core/journals/britannia/article/abs/provenance-of-coals-from-roman-sites-in-england-and-wales/F99A11A465B51B13EDC76BD26C11C1CB' },
+      { label: 'Our World in Data: coal use in Britain', url: 'https://ourworldindata.org/london-air-pollution' },
       { label: 'Environment & Society Portal: coke in blast furnaces', url: 'https://www.environmentandsociety.org/tools/keywords/coke-blast-furnaces' },
       { label: 'EBSCO: the invention of coke smelting', url: 'https://www.ebsco.com/research-starters/history/invention-coke-smelting' },
       { label: 'Institution of Mechanical Engineers: Newcomen’s engines', url: 'https://imeche.org/news/news-article/raising-water-by-fire' },
@@ -54,7 +66,12 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
   Silicon: {
     title: 'History of Silicon', place: 'United States', period: 'From 1954',
     summary: 'Silicon is the second most common element in the Earth’s crust, after oxygen. Sand and most rocks contain it. Electronics need it extremely pure. The first transistors were made of germanium, which stopped working well when it grew hot. In 1954 Texas Instruments began to sell silicon transistors, which could stand far more heat. Silicon for chips is melted in pots made from very pure quartz. Quartz that pure forms in few places. One of them is Spruce Pine in North Carolina. A Silicon deposit in the game stands for quartz like this.',
+    more: [
+      'A chip maker needs silicon in a very particular form. A small crystal, called a seed, touches molten silicon. As a machine slowly draws the seed upwards, more silicon solidifies on it. A single large crystal grows. Workers slice it into thin discs called wafers on which the circuits will be built.',
+      'Quartz has two jobs here. Manufacturers can extract silicon from it. They also need exceptionally pure quartz to make the vessel that holds the melt. This second use explains why a place like Spruce Pine matters even though ordinary sand is plentiful.',
+    ],
     sources: [
+      { label: 'Semiconductor Industry Association: growing and slicing a crystal', url: 'https://www.semiconductors.org/wp-content/uploads/2024/08/SIA-Comments-on-ANPRM-Sec.-5949-FINAL.pdf#page=3' },
       { label: 'Royal Society of Chemistry: silicon', url: 'https://periodic-table.rsc.org/element/14/silicon' },
       { label: 'Computer History Museum: silicon transistors, 1954', url: 'https://www.computerhistory.org/siliconengine/silicon-transistors-offer-superior-operating-characteristics/' },
       { label: 'IEEE Spectrum: the first silicon transistors', url: 'https://spectrum.ieee.org/the-lost-history-of-the-transistor' },
