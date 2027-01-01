@@ -1,6 +1,7 @@
 /* Minimap (map/Minimap.tsx). Pinned to the bottom-left corner with the
    compact Lens strip docked directly along its top edge (#992 Stage 1). An open city hides it, and so does
-   a unit in a window too short for both (unitPanel.css). Only a lens legend moves it, beside the open panel. */
+   a unit in a window too short for both (unitPanel.css). Only the lens bar moves, beside the open panel: with a lens
+   legend on, or for a selected unit that can found a city. */
 .game .minimap {
   position: absolute;
   left: 16px;
