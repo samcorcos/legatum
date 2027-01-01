@@ -34,7 +34,8 @@ env:
 
 jobs:
   changes:
-    # Docs-only changes (Markdown outside crates/ and app/) skip the builds and tests. A pull request also skips the slow
+    # Docs-only changes (Markdown outside crates/ and app/) skip the builds and tests, except that a scheduled run always
+    # prepares the two WASM packages. A pull request also skips the slow
     # jobs below that its files are not likely to affect. A push to master leaves the 3D map tests to the scheduled run.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
@@ -78,9 +79,16 @@ jobs:
             echo "map3d=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          files="$(git diff --name-only --no-renames "$base"...HEAD)"
+          if [ "${{ github.event_name }}" = schedule ]; then
+            # Every commit's own files, so that a change and its later removal both count.
+            files="$(git log --first-parent --diff-merges=first-parent --format= --name-only --no-renames "$base"..HEAD)"
+          else
+            files="$(git diff --name-only --no-renames "$base"...HEAD)"
+          fi
           echo "$files"
-          if [ -n "$files" ] && ! echo "$files" | grep -vqE '^(docs|plans|\.claude)/.*\.md$|^[^/]+\.md$'; then
+          if [ "${{ github.event_name }}" = schedule ] && [ "$base" = "$(git rev-parse HEAD)" ]; then
+            echo "code=false" >> "$GITHUB_OUTPUT"  # Nothing was merged since the last scheduled run that passed.
+          elif [ -n "$files" ] && ! echo "$files" | grep -vqE '^(docs|plans|\.claude)/.*\.md$|^[^/]+\.md$'; then
             echo "code=false" >> "$GITHUB_OUTPUT"
           else
             echo "code=true" >> "$GITHUB_OUTPUT"

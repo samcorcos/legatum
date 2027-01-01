@@ -6,12 +6,12 @@
 
 **How it works**
 
-- The scheduled run covers everything merged since the last scheduled run that passed. If only notes changed, it skips the tests, as any other run does. If it can't tell what changed, it runs them.
+- The scheduled run covers everything merged since the last scheduled run that passed. If nothing or only notes were merged, it skips the tests. It still builds the two WASM packages, which takes no Mac. If it can't tell what changed, it runs them.
 - After a failure it runs again every two hours until it passes.
 - It also runs when merges have stopped, so the last merges are always tested. A merge never replaces it in the queue.
 - It runs the other tests too. They still run after merges as before.
 - `ci-ok` still fails if `map-3d` is skipped for any other reason.
 
-**What it costs:** a fault in the 3D map that reaches `master` is found about an hour later on average, and about two hours later at worst. From 26 December to 1 January no failure on `master` was shown to be a real fault that only these tests found there.
+**What it costs:** a fault in the 3D map that reaches `master` is found later. For the seven failures examined, the replay estimated 61 minutes more on average and 128 at most, before any extra wait for a Mac. A missed schedule can delay it further. From 26 December to 1 January no failure on `master` was shown to be a real fault that only these tests found there.
 
 **Why two hours:** every hour saves about half as much in the busy period. Every four hours saves under a minute more and doubles the delay.

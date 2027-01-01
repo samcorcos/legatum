@@ -1,6 +1,6 @@
 ## 2026-12-31: How often the 3D map tests need to run on master (#4908)
 
-- **Few Mac jobs can cause a long wait.** From 04:00 to 10:00 UTC on 31 December, `master` used only 9% of the Mac minutes, but all five Macs were busy for 330 of 360 minutes. In a replay, without those jobs a pull request's typical wait falls from 19.8 to 13.0 minutes. In a quiet period `master` used 29% of the minutes, and the wait was under two minutes anyway.
+- **Few Mac jobs can cause a long wait.** From 04:00 to 10:00 UTC on 31 December, `master` used only 9% of the Mac minutes (158 of 1,812), but all five Macs were busy for 330 of 360 minutes. In a replay, without those jobs a pull request's typical wait falls from 19.8 to 13.0 minutes. In a quiet period (21:50 to 01:25 UTC) `master` used 29% of them (256 of 882, counting jobs still running; 235 of 830, or 28%, for finished jobs only), and the wait was under two minutes anyway.
 - **Most `map-3d` failures on `master` were probably chance.** Of 7 failures in 269 runs from 26 December to 1 January, 6 were a single test, and the next run passed. The seventh was an app that did not compile, which four other kinds of job also caught.
 - **Running them only for merges whose pull request skipped them saves little:** 17.2 minutes instead of 19.8. Each run on `master` covers several merges, and one of them had often skipped the tests.
 - **A rule tied to merges leaves the last merges untested** when merging stops, so it would need a schedule as well. A schedule alone covers both.

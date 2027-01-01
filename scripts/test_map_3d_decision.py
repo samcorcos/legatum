@@ -457,9 +457,9 @@ class WorkflowTest(unittest.TestCase):
         self.addCleanup(os.chdir, os.getcwd())
         os.chdir(folder.name)
 
-        def commit(name):
+        def commit(name, text="x"):
             pathlib.Path(name).parent.mkdir(exist_ok=True)
-            pathlib.Path(name).write_text("x")
+            pathlib.Path(name).write_text(text)
             subprocess.run(["git", "add", name], check=True)
             subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "-qm", "x"], check=True)
             return subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
@@ -468,11 +468,18 @@ class WorkflowTest(unittest.TestCase):
         # A change to code under a later change to notes is still covered.
         self.assertEqual(self.scheduled(before), "code=true")
         self.assertEqual(self.scheduled(code), "code=false")
+        # Nothing was merged since.
+        self.assertEqual(self.scheduled(notes), "code=false")
         # No scheduled run has passed yet, GitHub does not answer, or the commit is unknown: everything runs.
         for answer in ("", None, "0" * 40):
             self.assertEqual(self.scheduled(answer), "code=true")
         # The jobs that build for the tests always build.
         self.assertEqual(self.scheduled(notes, "wasm-map"), "code=true")
+        # A change to code that was undone again still counts.
+        commit("app/a.ts", "y")
+        commit("app/a.ts")
+        commit("docs/c.md")
+        self.assertEqual(self.scheduled(notes), "code=true")
 
     def test_ci_ok_accepts_a_skipped_slow_job_only_with_a_reason(self):
         job = self.ci.split("\n  ci-ok:\n")[1]

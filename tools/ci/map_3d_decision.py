@@ -3,8 +3,8 @@
 
 `map-3d` is skipped when every changed file is on HARMLESS (nothing the website or its 3D tests are built from) or on
 UNLIKELY (not what the 3D map draws or what its tests check). `rust-test` is skipped when every changed file is on
-NOT_RUST. Any other path, doubt or error means "run". A push to master always runs `rust-test` and leaves `map-3d` to
-ci.yml's scheduled run on master, which runs both if code changed since the last one that passed.
+NOT_RUST. Any other path, doubt or error means "run". A push to master that changes code runs `rust-test` and leaves
+`map-3d` to ci.yml's scheduled run on master, which runs both if code changed since the last one that passed.
 scripts/test_map_3d_decision.py checks the lists against the files that are really read.
 """
 import os
