@@ -126,7 +126,7 @@ function handleEscapeKey(s: State, e: KeyboardEvent, readOnly: boolean): void {
 export function handleGameKey(e: KeyboardEvent) {
   if (!gameplayKeyAllowed(e) || e.repeat) return;
   const s = useGame.getState();
-  // Observer mode: Space toggles Play/Pause, F fits world, H toggles clean HUD, L toggles Turn Report, M the whole map or the Empire view, Y the Yields, Esc restores HUD or closes overlays.
+  // Observer mode: Space toggles Play/Pause, F fits world, H toggles clean HUD, L toggles Turn Report, C its Cities, M the whole map or the Empire view, Y the Yields, Esc restores HUD or closes overlays.
   if (s.observer.active) {
     if (e.key === ' ') {
       e.preventDefault();
@@ -155,6 +155,10 @@ export function handleGameKey(e: KeyboardEvent) {
       if (!s.observer.cleanHud) toggleLastTurnReport();
       return;
     }
+    if (e.key === 'c' || e.key === 'C') {
+      if (!s.observer.cleanHud) toggleCities();
+      return;
+    }
     if ((e.key === '[' || e.key === ']') && s.reportOpen && s.report) {
       stepReport(e.key === '[' ? -1 : 1);
       return;
@@ -169,6 +173,10 @@ export function handleGameKey(e: KeyboardEvent) {
   if (isReadOnlyObserver(s)) {
     if (e.key === 'l' || e.key === 'L') {
       toggleLastTurnReport();
+      return;
+    }
+    if (e.key === 'c' || e.key === 'C') {
+      toggleCities();
       return;
     }
     if (e.key === 'y' || e.key === 'Y') {

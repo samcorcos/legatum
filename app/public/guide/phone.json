@@ -4006,7 +4006,7 @@
     },
     {
      "k": "dd",
-     "t": "In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press Space to play or pause. Press F to fit the whole map, H to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, and press L for the Turn report. The advisor stays off because spectators give no orders."
+     "t": "In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press Space to play or pause. Press F to fit the whole map, H to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, press C for the cities of the empire you watch and L for the Turn report. The advisor stays off because spectators give no orders."
     },
     {
      "k": "dt",

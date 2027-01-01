@@ -16,10 +16,10 @@
 - **Someone who watches one empire has all five sections in every Age**, without orders. God view has three of them (below).
 - **Wars and Alliances** in the command bar (once called Relations, which still finds it) opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy materials and Sell materials open Trade, and a material chosen there opens on that side.
 - **The advisor only points at sections that are there.** With Cities and Army open, a lesson about Diplomacy, Trade, the race or the missions waits until the panel closes. While the panel is closed, the lesson on comparing prices leads through Diplomacy to Trade and a material.
-- **The 2D map says once when two sections become five.** The advisor tells the player when the Medieval Age begins there, in the place where he introduces the Empire view on the 3D map. Someone who changes to the 3D map later still gets that introduction. While he talks, the card of a tapped tile is hidden, and he ends short of the missions.
+- **The 2D map says once when two sections become five.** The advisor tells the player when the Medieval Age begins there, in the place where he introduces the Empire view on the 3D map. Someone who changes to the 3D map later still gets that introduction. No everyday tip follows either introduction in the same turn; only what can't wait does, such as a city under attack or a call to arms. His tips start again the next turn. While he talks, the card of a tapped tile is hidden, and he ends short of the missions.
 - **The advisor's card stays off the panel** at every width (#5111).
 - **With `?desk=1`** the rail and the panel stand in the same place, so opening one closes the other.
-- **Buying a material that is also sold every turn** shows the standing sale and a link to change it. With both rules on one material, every screen names the amount really kept, the higher of the two, as the engine does.
+- **Buying a material that is also sold every turn** shows the standing sale and a link to change it. Once an order is given, both rules for every turn stand below it, so setting one needs no form. With both rules on one material, every screen names the amount really kept, the higher of the two, as the engine does.
 
 ## God view shows only what is true of every empire
 
@@ -33,6 +33,7 @@ God view is the first empire's view with the whole map revealed. So the old wind
 | World market | Trade: the price of every material |
 | Cities, Army, Quick deals | Not there. Choose an empire under Spectating |
 
+- C opens the cities of the empire you watch. In God view it says “Pick an empire to see its cities.”
 - Going from one empire's cities or army to God view opens the Overview.
 - Beside the 2D map, God view has no button for the panel. It is there after opening it through one empire's eyes. On the 3D map the Empire view shows it.
 - A way to pick an empire inside Cities and Army was considered and left out: Spectating already does it.

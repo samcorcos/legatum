@@ -7,7 +7,7 @@
 - **What an order does is in the button's tip, and under the type once it is open.** The orders have the names their unit cards use. A touch screen has no tip, so there the open type says it. After other words it starts with the order's name ("Fortify: stay until an enemy comes near."), because it is not about the units that are left.
 - **Aircraft keep the button on a line of its own:** "Air superiority" and "Wait for target" don't fit in the row, and another name for the same order would confuse.
 - **An upgrade that no unit can have now is one short line:** "To Early Tank: needs 20 more Machines" for a type of one unit, "To Rifleman: 5 need 45 more Munitions" for several, so that the sum is not read as the price of one. What it gains, and the units that are in the wrong place or have other orders show once the type is open.
-- **Where some can upgrade, every reason for the others is written out** under the button ("40 more Gold needed for 1 of them", "1 has other orders"), with the type closed.
+- **Where some can upgrade, every reason for the others is written out** under the button ("40 more Gold needed for 1 of them", "1 has other orders"), with the type closed. Where several lack Gold, it says what the cheapest needs ("the cheapest needs 9 more Gold"): the price of them all would hide that one is nearly paid for.
 - **Nothing above the table repeats it.** "20 units need orders" is gone from this section, and so is the heading "Needs you this turn"; a promotion keeps its row. The number of units is the heading of the first column. Army points and "All columns" share a line.
 - **Each button has a name of its own for screen readers:** "Upgrade all 4 to Fighter, Biplane", "Undo 3 upgrades, Musketman".
 

@@ -277,12 +277,12 @@ it('names the top bar’s button after what it opens', () => {
   expect(b().getAttribute('aria-keyshortcuts')).toBe('C');
 });
 
-it('calls no city yours to someone who watches through an empire’s eyes, and names no key that does nothing', () => {
+it('calls no city yours to someone who watches through an empire’s eyes, with the same key', () => {
   Object.assign(mine()[1]!.detail!, { producing: null, production_queue: [] });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true, perspective: view.me } }));
   act(() => root.render(<><CitiesButton /><CitiesOverview /></>));
   const b = () => host.querySelector('button')!;
-  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire, plus its army and upgrades', null]);
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire, plus its army and upgrades (C)', 'C']);
   act(() => useGame.setState({ citiesOpen: true }));
   expect([...host.querySelectorAll('.co-idle')].map((c) => c.textContent)).toEqual(['!Idle']);
   expect(host.querySelector('.co-kick')!.textContent).toMatch(/^\s*Empire · turn/);
@@ -291,7 +291,7 @@ it('calls no city yours to someone who watches through an empire’s eyes, and n
   expect([...host.querySelectorAll('.co-group b')].map((h) => h.textContent)).toEqual(['Run by hand', 'Bihar']);
   page.on = true;
   act(() => useEmpire.setState({ empire: true }));
-  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army', null]);
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army (C)', 'C']);
 });
 
 it('says who runs each group in plain words to someone who only watches, with nothing to press', () => {
