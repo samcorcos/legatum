@@ -8,7 +8,7 @@ import { clearUnitOrder } from '../orders';
 import { previewPath } from '../path';
 import { assaultFixture } from '../test/assaultFixture';
 import { coreFixture } from '../test/coreFixture';
-import { spawnUnit } from '../test/fixtureEngine';
+import { idxOf, refreshVision, spawnUnit } from '../test/fixtureEngine';
 import type { Hex, Order } from '../types';
 import { Game } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
@@ -71,6 +71,40 @@ function battle({ fixture, open, garrison }: ReturnType<typeof assaultFixture>, 
   }
   return { client, view, open, garrison, saved, target, move, preview, follow, third, card, play };
 }
+
+it('reserves the automatic exit before counting attacks through that tile', () => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = open.pos;
+  const at = (q: number, r: number) => ({ q: target.q + q, r: target.r + r });
+  const front = fixture.units.find((u) => u.id === open.first)!;
+  front.pos = at(0, -1);
+  fixture.units.find((u) => u.id === open.second)!.pos = at(-2, 0);
+  fixture.units.find((u) => u.id === garrison)!.hp = 45;
+  fixture.cities.find((c) => c.id === open.city)!.hp = 10;
+  const third = spawnUnit(fixture, 0, 'Spearman', at(1, 0), false).id;
+  // Switzerland is at Peace. The only free way out leads onto the second Spearman's approach.
+  const via = at(-1, 0);
+  for (const r of fixture.diplomacy!.relations) if (r.a === 2 || r.b === 2) r.state = 'Peace';
+  for (const h of [front.pos, ...neighbors(front.pos)]) {
+    if (!hexEq(h, target) && !hexEq(h, via)) fixture.owner[idxOf(fixture, h)] = 2;
+  }
+  refreshVision(fixture);
+  const { view, card, play } = battle(game, target);
+  expect(view.units.find((u) => u.id === front.id)!.exit_path).toEqual([via]);
+  const orders: Order[] = [
+    { type: 'MoveUnitPath', unit: open.second, to: target, path: [via, target], stop_on_block: true },
+    { type: 'MoveUnit', unit: third, to: target },
+  ];
+  const forecast = card(third, orders);
+  const { hp, city } = play(orders);
+  expect(hp(open.second)).toBe(100);
+  expect(hp(garrison)).toBeGreaterThan(0);
+  expect(forecast.hpAfter).toBe(hp(third));
+  expect(forecast.assault).toMatchObject({
+    attacks: 1, garrison: { hp_after: hp(garrison) }, capture_chance: city.owner === 0 ? 100 : 0,
+  });
+});
 
 it('matches capture, garrison and both losses with one new charge and one saved route (#5010)', () => {
   const { client, view, open, garrison, saved, target, move, preview } = attack();

@@ -347,7 +347,15 @@ fn a_plain_peace_returns_everything_and_carries_no_gold() {
     w.s.player_mut(A).gold = 500;
     refused(&w.s, A, peace(50));
     let (s, _) = turn(&w.s, &[(A, peace(0))]);
+    let at = s.cities[&town].pos;
+    let guard = s.units_at(at).next().unwrap().id;
     let (s, _) = turn(&s, &[(B, answer(&s, true))]);
+    assert_eq!(s.units[&guard].pos, at);
+    assert!(s.units[&guard].needs_orders);
+    let (walked, _) = turn(&s, &[]);
+    assert!(
+        (1..=s.unit_moves_of(&s.units[&guard])).contains(&at.distance(walked.units[&guard].pos))
+    );
     assert_eq!(
         (s.cities[&town].owner, s.cities[&town].occupied_from),
         (B, None)
@@ -2265,6 +2273,8 @@ fn units_in_occupied_land_hold_up_a_war_on_its_occupier_only() {
     for r in &mut d.relations {
         r.guarantee_until = 0;
     }
+    // Keep passage during negotiations so the test measures the transfer of ownership.
+    d.open_borders.insert(pair(TeamId(0), TeamId(2)));
     take(&mut s, b[1], A);
     let at = s.cities[&b[1]].pos.neighbor(0);
     spawn_unit(&mut s, C, UnitKind::Spearman, at);

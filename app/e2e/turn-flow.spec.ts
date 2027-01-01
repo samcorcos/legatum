@@ -38,6 +38,8 @@ test('Shift+Return reviews every pending decision; Return on its default control
   await page.keyboard.press('Shift+Enter');
   const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
   await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText('Units without orders stay put and come back next turn.');
+  await expect(dialog).not.toContainText('closed land');
   await expect(dialog).toContainText('Spearman #0: needs orders');
   await expect(dialog).toContainText('Scout #4: needs orders');
   await expect(dialog).toContainText(/Choose what .+ builds/);

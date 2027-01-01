@@ -10,7 +10,7 @@ import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireView, cityFireIsLethal } from '../cityFire';
 import { placeName, unmetPlayer } from '../empires';
-import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
+import { atWar, automaticExit, closedLandOwner, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
 import { canImpose, lastCitiesOccupied, limitedWars, wearinessPercent } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -146,7 +146,8 @@ function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orde
     const action = pendingUnitOrder(orders, other.id);
     if (action) return (action.type === 'MoveUnit' || action.type === 'MoveUnitPath') && hexEq(action.to, to);
     // Core clears a march before resolving a shot, even if the shot fails.
-    return !!other.goto && hexEq(other.goto, to) && !ctx.orders.some((o) => o.type === 'RangedAttack' && o.unit === other.id);
+    const target = other.goto ?? automaticExit(v, other)?.at(-1);
+    return !!target && hexEq(target, to) && !ctx.orders.some((o) => o.type === 'RangedAttack' && o.unit === other.id);
   });
 }
 
@@ -448,11 +449,21 @@ function researchSuggestion(ctx: AdvisorContext, techs: TechId[], queue: TechId[
   return { id: 'research', title, why: firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
     about: firstTech ? { tech: firstTech } : undefined, current: ctx.techOpen ? 1 + done : 0, steps };
 }
-function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
+function unitSuggestion(ctx: AdvisorContext, unit: UnitView, refused: readonly Order[], order?: Order): Suggestion | null {
   // Walled-city fire destroys this unit before anyone moves: skip doomed units except for a ranged shot that still lands (#1632 item 22).
-  if (cityFireIsLethal(cityFireView(ctx.view, validOrders(ctx)), unit) && order?.type !== 'RangedAttack') return null;
+  const fire = cityFireView(ctx.view, validOrders(ctx));
+  if (cityFireIsLethal(fire, unit) && order?.type !== 'RangedAttack') return null;
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
+  if (order?.type !== 'PromoteUnit' && closedLandOwner(fire, unit) != null) {
+    const to = automaticExit(fire, unit)?.at(-1);
+    if (!to || refused.some((o) => sameUnitOrder(o, { type: 'MoveUnit', unit: unit.id, to }))) return null;
+    return { id: `unit:${unit.id}`, current, title: `Move your ${name} out of closed land`,
+      why: 'It walks out automatically if you end the turn without orders.',
+      steps: [first, { instruction: ctx.touch ? 'Tap the ringed tile twice.' : 'Right-click the ringed tile.', target: tile(to) }] };
+  }
+  // A refused Sleep rules out the rest advice below, but still leaves a way out above.
+  if (!order && refused.some((o) => o.type === 'SleepUnit' && o.unit === unit.id)) return null;
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
   const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders, ctx.errors) : UNIT_ORDER_FALLBACK };
   const canFortify = canUnitFortify(ctx.view, unit);
@@ -782,7 +793,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       }
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
       if (planned && !refused.some((o) => o.type === 'PromoteUnit' && o.unit === unit.id && planned.type === 'PromoteUnit' && o.perk === planned.perk)) {
-        const suggestion = unitSuggestion(ctx, unit, planned);
+        const suggestion = unitSuggestion(ctx, unit, refused, planned);
         // Its own id: Not now puts off the promotion, not the unit's order for the turn.
         if (suggestion) return withTouchPanHint({ ...suggestion, id: `promotion:${unit.id}` });
       }
@@ -796,9 +807,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)
         || destinationTaken(ctx, unit, planned, orders) || refused.some((o) => sameUnitOrder(o, planned))) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
-      // Without a plan the card points at Fortify or Sleep, which a refused one already holds.
-      if (!choice && refused.some((o) => o.type === 'SleepUnit' && o.unit === unit.id)) continue;
-      const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
+      const suggestion = unitSuggestion(ctx, unit, refused, choice) ?? unitSuggestion(ctx, unit, refused);
       if (suggestion) return withTouchPanHint(suggestion);
     }
   }

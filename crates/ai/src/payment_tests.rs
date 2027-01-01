@@ -815,8 +815,6 @@ fn the_payment_it_expects_is_the_one_that_is_counted() {
     }
 }
 
-/// A Yam Relay Station opens its holder's land. Of an empire A never met, that changes neither the
-/// missions A is shown nor the one it chooses.
 #[test]
 fn a_strangers_station_changes_no_mission() {
     let mut w = stage(&War { lost: 0, ..WON });
@@ -852,8 +850,7 @@ fn a_strangers_station_changes_no_mission() {
         let chosen = |s: &GameState| brain(s, A, level).orders(&legatum_core::ai_view(s, A));
         assert_eq!(chosen(&w.s), chosen(&built), "{level:?}");
     }
-    // Of an empire it has met, the station is no secret.
-    assert_ne!(shown(&met), shown(&with(&met)));
+    assert_eq!(shown(&met), shown(&with(&met)));
 }
 
 /// The world market comes last in a turn: it sells no Iron and spends no Gold that a Peace takes.

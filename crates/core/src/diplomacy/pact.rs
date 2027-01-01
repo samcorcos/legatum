@@ -1365,6 +1365,12 @@ mod tests {
                 .unwrap()
         };
         let clear = next.clone();
+        // B still has passage so the unit can stay inside across both launches.
+        next.diplomacy
+            .as_mut()
+            .unwrap()
+            .open_borders
+            .insert(super::super::pair(team(B), team(LEADER)));
         // One of B's units stands in the leader's first ring.
         let id = *next.units.iter().find(|(_, u)| u.owner == B).unwrap().0;
         next.units.get_mut(&id).unwrap().pos = Hex::from_offset(13, 5);

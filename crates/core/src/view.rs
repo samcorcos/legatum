@@ -625,6 +625,9 @@ pub struct UnitView {
     /// Only the viewer's own confirmed route; other players' plans are private.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub path: Vec<Hex>,
+    /// This turn's default walk out of closed land. Only the owner sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_path: Option<Vec<Hex>>,
     /// Only the owner knows whether this route stops instead of replanning.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub path_stop_on_block: bool,
@@ -742,6 +745,7 @@ impl UnitView {
             max_moves: self.max_moves,
             goto: self.goto,
             path: Vec::new(),
+            exit_path: None,
             path_stop_on_block: false,
             automation: self.automation,
             standing_order: self.standing_order,
@@ -1883,8 +1887,7 @@ pub struct PlayerView {
     /// What beginning the great deed's mission this turn would open. Full views only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deed_preview: Option<Box<crate::missions::DeedPreview>>,
-    /// Every standing Yam Relay Station (public): who holds it and in which city. Its holder's land is
-    /// open to every empire at Peace (`passage_allowed`).
+    /// Every standing Yam Relay Station (public): who holds it and in which city.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub courier_halls: Vec<CourierHallView>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2054,9 +2057,7 @@ impl PlayerView {
         a != b && (self.diplomacy.legacy || self.diplomacy.is_war(a, b))
     }
 
-    /// Mirrors `GameState::passage_allowed`: own team, War, an Alliance, Open Borders, land the mover's
-    /// land of a
-    /// Yam Relay Station's holder (open to every empire).
+    /// Mirrors `GameState::passage_allowed`.
     #[inline]
     pub fn passage_allowed(
         &self,
@@ -2069,9 +2070,7 @@ impl PlayerView {
             a == b
                 || self.teams_at_war(a, b)
                 || (!player.is_barbarian()
-                    && (self.teams_allied(a, b)
-                        || self.diplomacy.has_open_borders(a, b)
-                        || self.courier_halls.iter().any(|h| h.holder == o)))
+                    && (self.teams_allied(a, b) || self.diplomacy.has_open_borders(a, b)))
         })
     }
 
@@ -2306,9 +2305,7 @@ impl PlayerView {
                 city_bits.set(ci);
             }
         }
-        crate::path::exit_distances_on_grid(
-            map.width,
-            map.height,
+        self.known_exits(
             |i| {
                 (can_embark && map.tiles[i].terrain == Terrain::Coast)
                     || (self.can_cross_ocean(owner) && map.tiles[i].terrain == Terrain::Ocean)
@@ -2335,9 +2332,7 @@ impl PlayerView {
                 city_bits.set(ci);
             }
         }
-        crate::path::exit_distances_on_grid(
-            self.width,
-            self.height,
+        self.known_exits(
             |i| {
                 let p = packed[i];
                 (can_embark && (p & PACKED_COAST) != 0) || (p >> PACKED_COST_SHIFT) != 0
@@ -2345,6 +2340,36 @@ impl PlayerView {
             open_idx,
             |i| city_bits.get(i),
         )
+    }
+
+    // A frontier can look like an exit until the next step reveals more
+    // closed land. Prefer explored routes in every component that has one.
+    fn known_exits(
+        &self,
+        passable: impl Fn(usize) -> bool,
+        open: impl Fn(usize) -> bool,
+        city: impl Fn(usize) -> bool,
+    ) -> Vec<i32> {
+        let distances = |known: bool| {
+            crate::path::exit_distances_on_grid(
+                self.width,
+                self.height,
+                |i| (!known || self.tiles[i].explored) && passable(i),
+                &open,
+                &city,
+            )
+        };
+        let mut best = distances(true);
+        if best.iter().enumerate().any(|(i, d)| {
+            *d == i32::MAX && self.tiles[i].explored && !open(i) && passable(i) && !city(i)
+        }) {
+            for (d, frontier) in best.iter_mut().zip(distances(false)) {
+                if *d == i32::MAX {
+                    *d = frontier;
+                }
+            }
+        }
+        best
     }
 
     /// Only known owners constrain this route; unknown terrain is potentially passable.
@@ -3362,6 +3387,13 @@ pub fn player_view_cached(
     let mut view = build_player_view(state, me, public, mode, Some(cache));
     if detail == ViewDetail::Decisions {
         unmet::hide_unmet(&mut view);
+    } else if detail == ViewDetail::Full {
+        let mut exits = crate::rules::movement::exit_plans(&view);
+        if !exits.is_empty() {
+            for u in view.units.iter_mut() {
+                u.exit_path = exits.remove(&u.id).map(|plan| plan.path);
+            }
+        }
     }
     view
 }
@@ -4370,6 +4402,11 @@ pub fn watched_view(state: &GameState, target: PlayerId) -> PlayerView {
 fn watched_view_with(state: &GameState, target: PlayerId, public: &PublicView) -> PlayerView {
     let mut view = player_view_with(state, target, public);
     view.scholars.clear();
+    // Starting a mission and choosing a way out are private planning previews.
+    view.deed_preview = None;
+    for unit in view.units.iter_mut() {
+        unit.exit_path = None;
+    }
     view
 }
 
@@ -4576,6 +4613,7 @@ fn unit_view(
         max_moves: state.unit_moves_of(u),
         goto: if own { u.goto } else { None },
         path: if own { u.path.clone() } else { Vec::new() },
+        exit_path: None,
         path_stop_on_block: own && u.path_stop_on_block,
         automation: if own { u.automation } else { None },
         standing_order: if own { u.standing_order } else { None },

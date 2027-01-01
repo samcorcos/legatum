@@ -495,6 +495,7 @@ impl ViewBuilder {
     pub fn unit_hp(mut self, id: u32, owner: PlayerId, kind: UnitKind, pos: Hex, hp: i32) -> Self {
         let s = data::unit_stats_for(self.view.faction_of(owner), kind);
         self.view.units.push(UnitView {
+            exit_path: None,
             upgrade_to: None,
             upgrade_steps: Vec::new(),
             upgrade_breakdown: None,

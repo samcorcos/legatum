@@ -251,7 +251,6 @@ fn answers(s: &GameState) -> Vec<Result<(), String>> {
         .collect()
 }
 
-/// A Yam Relay Station opens its holder's land to everybody. Of an empire never met, it says nothing.
 #[test]
 fn a_strangers_station_changes_nothing_a_player_is_told() {
     let mut f = field();
@@ -282,10 +281,9 @@ fn a_strangers_station_changes_nothing_a_player_is_told() {
     assert_eq!(told(&f.s), told(&with));
     assert_eq!(answers(&f.s), answers(&with));
     assert_eq!(way(&with, f.near), None);
-    // Of an empire it has met, the station is known and opens the way.
     assert_eq!(way(&met, f.near), None);
     build(&mut met);
-    assert_eq!(way(&met, f.near).unwrap().through, [P2]);
+    assert_eq!(way(&met, f.near), None);
 }
 
 /// A game saved and loaded each turn goes on as the one never saved: the names stay, the way is cut

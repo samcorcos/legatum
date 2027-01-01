@@ -132,13 +132,13 @@ const toPromote = (n: number) => n > 0 && `${n} ${n === 1 ? 'has' : 'have'} a pr
 /** "Fortifying 2 · 4 left near an enemy". `promote`: how many of the type have a promotion to choose. */
 function restedText(d: TypeRested, left: TypeRest | null, air: boolean, promote = 0): string {
   return [d.atSea ? `Fortifying ${d.units.length - d.atSea}, sleeping ${d.atSea} at sea` : `${RESTING[d.order]} ${d.units.length}`,
-    left?.near && `${left.near} left ${air ? 'with a target' : 'near an enemy'}`, left?.failed && `${left.failed} left with a failed order`,
+    left?.leaving && `${left.leaving} must leave closed land`, left?.near && `${left.near} left ${air ? 'with a target' : 'near an enemy'}`, left?.failed && `${left.failed} left with a failed order`,
     toPromote(promote)].filter(Boolean).join(' · ');
 }
-/** "2 heal while resting; 1 can’t, in closed foreign land." A Fighter that meets an enemy doesn't heal that turn. */
-function healText({ order, units, heal, noHeal }: TypeRest): string {
-  if (!heal) return noHeal ? `${units.length === 1 ? 'It' : noHeal} can’t heal in closed foreign land.` : '';
-  return `${units.length === 1 ? 'It heals' : `${heal} ${heal === 1 ? 'heals' : 'heal'}`} ${order !== 'Air superiority' ? 'while resting' : heal === 1 ? 'on turns it doesn’t fight' : 'on turns they don’t fight'}${noHeal ? `; ${noHeal} can’t, in closed foreign land` : ''}.`;
+/* A Fighter that meets an enemy doesn't heal that turn. */
+function healText({ order, units, heal }: TypeRest): string {
+  if (!heal) return '';
+  return `${units.length === 1 ? 'It heals' : `${heal} ${heal === 1 ? 'heals' : 'heal'}`} ${order !== 'Air superiority' ? 'while resting' : heal === 1 ? 'on turns it doesn’t fight' : 'on turns they don’t fight'}.`;
 }
 /** What the order does, in a few words. */
 const DOES: Record<RestOrder, string> = { Skip: 'Do nothing this turn, then ask again', 'Air superiority': 'Guard until damaged', 'Wait for target': 'Wait for an enemy in reach', Fortify: 'Stay until an enemy comes near', Rest: 'Stay until an enemy comes near', Sleep: 'Stay until an enemy comes near' };
@@ -157,7 +157,7 @@ function RestButton({ r, name, waiting, touch, onRest }: { r: TypeRest; name: st
 function RestLine({ r, promote, air, locked, open, touch, span, children }: { r: TypeRest | null; promote: number; air: boolean; locked: boolean; open: boolean; touch: boolean; span: number; children: ReactNode }) {
   const n = r?.units.length ?? 0, act = n > 0 && !locked;
   const left = r && [r.near > 0 && (air ? `${r.near} with a target ${r.near === 1 ? 'needs' : 'need'} your orders.` : `${r.near} near an enemy ${r.near === 1 ? 'needs' : 'need'} your orders.`),
-    r.failed > 0 && `${r.failed} ${r.failed === 1 ? 'has an order' : 'have orders'} that failed.`].filter(Boolean).join(' ');
+    r.leaving > 0 && `${r.leaving} must leave closed land.`, r.failed > 0 && `${r.failed} ${r.failed === 1 ? 'has an order' : 'have orders'} that failed.`].filter(Boolean).join(' ');
   // A unit at sea can't fortify.
   const split = act && !!r && r.atSea > 0 && `${n - r.atSea} ${n - r.atSea === 1 ? 'fortifies' : 'fortify'}, ${r.atSea} at sea ${r.atSea === 1 ? 'sleeps' : 'sleep'}.`;
   const first = [left, split, promote > 0 && `${toPromote(promote)}.`].filter(Boolean).join(' ');
@@ -206,10 +206,10 @@ function UnitRow({ u, type, locked, noGold, wide, watching, touch, then, onUndo 
   };
   const upgrade = (offer: ArmyOffer) => { useGame.getState().editOrders((list, current) => withUpgrade(list, current, current.me, offer)); then(`[data-unit="${u.id}"] .link`); };
   const ordered = u.status === 'Upgrade queued', failed = !!u.refused, place = [u.own, u.place].filter(Boolean).join(', ') || type.name, open = u.offers.filter((o) => !o.blocker);
-  const status = u.waits ? (u.waits.kind === 'promotion' ? 'Promotion' : 'issue' in u.waits && u.waits.issue ? 'Order failed' : 'Needs orders') : failed ? 'Order failed' : ordered ? 'Upgrading' : u.status;
+  const status = u.waits ? (u.waits.kind === 'promotion' ? 'Promotion' : 'issue' in u.waits && u.waits.issue ? 'Order failed' : u.withdrawal ? u.status : 'Needs orders') : failed ? 'Order failed' : ordered ? 'Upgrading' : u.status;
   const price = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold), cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   // A veteran's place has its own line, and so has the price where nothing can hover.
-  const under = [u.own && u.place && cap(u.place), touch && !locked && !ordered && open.map((o) => (u.offers.length > 1 ? `${o.name} ${price(o)}` : price(o))).join(', ')].filter(Boolean).join(' · ');
+  const under = [u.withdrawal, u.own && u.place && cap(u.place), touch && !locked && !ordered && open.map((o) => (u.offers.length > 1 ? `${o.name} ${price(o)}` : price(o))).join(', ')].filter(Boolean).join(' · ');
   // The type's line already says what is short, and Undo stands in the row of an upgrade.
   const blocker = ordered ? null : u.offers.map((o) => o.blocker).find((b) => b && !shortKind(b) && !/Gold|^Research /.test(b));
   const why = blocker ?? (u.level > 0 ? `Level ${u.level}` : '');

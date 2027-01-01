@@ -2,13 +2,17 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS, UNIT_KINDS } from '../data';
-import { canEnter } from '../diplomacy';
+import { missionTree } from '../missions/catalog';
+import { missionsLaid } from '../missions/model';
+import { canEnter, automaticExit } from '../diplomacy';
+import { reachTiles } from '../map/reach';
+import { unitsNeedingOrders } from '../orders';
 import { damage } from '../combat';
 import { distance, fromOffset, hexEq, neighbors, within } from '../hex';
 import type { CityView, Faction, Order, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
 import { idxOf, productionCost, loadFixturePair, blankMap } from './fixtureEngine';
-import { beginGreatDeed, createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { beginGreatDeed, scoreMissions, createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
 const available = existsSync(fileURLToPath(new URL('../wasm-pkg/legatum.js', import.meta.url)));
@@ -276,7 +280,34 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     });
   });
 
-  describe('the open road: passage through the holder’s land', () => {
+  describe('the Station leaves borders closed', () => {
+    it('starts the Station and walks out of foreign land on the same turn', () => {
+      const s = fixture('Mongols', 'India', 200);
+      city(s, 0, 4, 4);
+      const home = city(s, 0, 12, 4, { population: 8 });
+      const rival = city(s, 1, 16, 16);
+      const scout = spawnUnit(s, 0, 'Scout', neighbors(rival.pos)[0]!, false);
+      const { chapter, route } = missionTree('Mongols')!.missions.find((m) => m.great_deed !== undefined)!;
+      scoreMissions(s, 0, 2 * (chapter - 1));
+      s.world_age = chapter + 1;
+      const { core } = loadFixturePair(s, makeCore);
+      const view = core.view(0);
+      const begin: Order = { type: 'PursueMission', chapter, route, city: home.id };
+      const laid = missionsLaid(view, [begin]);
+      const item = listing(laid, home.id).options[0]!.item;
+      const orders: Order[] = [begin, { type: 'SetProduction', city: home.id, item }];
+      const unit = laid.units.find((u) => u.id === scout.id)!;
+      const exit = automaticExit(laid, unit)!;
+      expect(exit).toEqual(view.units.find((u) => u.id === scout.id)!.exit_path);
+      expect(exit).toHaveLength(1);
+      expect(core.validate(0, orders)).toEqual([]);
+      core.endTurn({ 0: orders, 1: [] });
+      const after = core.view(0);
+      expect(cityOf(after, home.id).detail!.producing).toEqual(item);
+      expect(after.units.find((u) => u.id === scout.id)!.pos).toEqual(exit[0]);
+      expect(canEnter(core.view(1), 'Scout', 0)).toBe(false);
+    });
+
     /** Player 0 holds a city with (or without) a Yam Relay Station of the Mongols empire; a unit of player 1 stands two hexes outside it and is told to step one hex in. */
     function crossing(holder: 'Mongols' | 'India', kind: UnitKind, hall: boolean) {
       const mover = holder === 'Mongols' ? 'India' : 'Mongols';
@@ -296,26 +327,48 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const { s, unit, target } = crossing(holder, kind, hall);
       const core = load(s);
       const order: Order[] = [{ type: 'MoveUnit', unit: unit.id, to: target }];
+      const allowed = core.validate(1, order).length === 0;
       core.endTurn({ 1: order });
       const entered = hexEq(core.view(1).units.find((u) => u.id === unit.id)!.pos, target);
-      // The view-side rule (diplomacy.canEnter) reads courier_halls and agrees with what the core did.
+      // The view-side rule (diplomacy.canEnter) agrees with what the core did.
       // The core refuses a move order into closed land up front.
-      expect(core.validate(1, order).length === 0, `${kind} hall=${hall}`).toBe(entered);
+      expect(allowed, `${kind} hall=${hall}`).toBe(entered);
       expect(canEnter(core.view(1), kind, 0), `view ${kind} hall=${hall}`).toBe(entered);
       return entered;
     }
 
-    it.each(MOVERS)('%s: a India mover is shut out of Mongols land at Peace, and let in once a Hall stands there', (kind) => {
+    it.each(MOVERS)('%s: an Indian unit stays outside Mongol land with or without a Station', (kind) => {
       expect(cross('Mongols', kind, false)).toBe(false);
-      expect(cross('Mongols', kind, true)).toBe(true);
+      expect(cross('Mongols', kind, true)).toBe(false);
     });
 
-    it.each(MOVERS)('%s: a Mongols mover enters an India holder’s land with the Hall but is shut out without it', (kind) => {
+    it.each(MOVERS)('%s: a Mongol unit stays outside Indian land with or without a Station', (kind) => {
       expect(cross('India', kind, false)).toBe(false);
-      expect(cross('India', kind, true)).toBe(true);
+      expect(cross('India', kind, true)).toBe(false);
     });
 
-    it('opens only the holder’s land: once a rival holds it, the Mongols’ own cities are shut to everyone but their own team', () => {
+    it('shows the Scout a legal exit, excludes the way back and lets a trapped unit wait', () => {
+      for (const trapped of [false, true]) {
+        const { s, unit, target } = crossing('Mongols', 'Scout', true);
+        unit.pos = target;
+        if (trapped) for (const h of neighbors(target)) spawnUnit(s, 0, 'Spearman', h, false);
+        const core = load(s);
+        const v = core.view(1), scout = v.units.find((u) => u.id === unit.id)!;
+        const stops = reachTiles(v, scout);
+        expect(unitsNeedingOrders(v, []).some((u) => u.id === scout.id)).toBe(!trapped);
+        expect(scout.exit_path).toBeDefined();
+        expect(stops.size === 0).toBe(trapped);
+        for (const h of neighbors(target)) {
+          const order: Order = { type: 'MoveUnit', unit: unit.id, to: h };
+          expect(stops.has(idxOf(s, h))).toBe(core.validate(1, [order]).length === 0);
+        }
+        const to = scout.exit_path?.at(-1) ?? target;
+        core.endTurn({});
+        expect(core.view(1).units.find((u) => u.id === unit.id)?.pos).toEqual(to);
+      }
+    });
+
+    it('a captured Station leaves both borders closed', () => {
       const s = fixture('Mongols', 'India');
       city(s, 0, 3, 3);
       const hall = hallCity(s, 0, 1, 14, 14);
@@ -325,7 +378,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       expect(canEnter(v, 'Spearman', 1)).toBe(true);
       const w = core.view(0);
       expect(canEnter(w, 'Spearman', 0)).toBe(true);
-      expect(canEnter(w, 'Spearman', 1)).toBe(true);
+      expect(canEnter(w, 'Spearman', 1)).toBe(false);
       expect(w.courier_halls).toMatchObject([{ of: 0, holder: 1, city: hall.id }]);
     });
   });

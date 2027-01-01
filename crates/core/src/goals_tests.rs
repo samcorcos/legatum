@@ -417,16 +417,14 @@ fn the_hall_belongs_to_the_owner_of_its_city_and_moves_with_it() {
     raise_hall(&mut s, a);
     assert!(met(&s, P0));
     assert_eq!(pv(&s), (1, 1));
-    // A rival takes the city: the open road goes with it.
+    // A rival takes the city: the Station goes with it.
     transfer_hall_city(&mut s, a, P1);
     assert_eq!(hall_holder(&s, P0), Some(P1));
     assert!(!met(&s, P0));
     assert_eq!(pv(&s), (0, 1));
-    assert!(holds_open_road(&s, P1) && !holds_open_road(&s, P0));
     // Retaken.
     transfer_hall_city(&mut s, a, P0);
     assert!(met(&s, P0));
-    assert!(!holds_open_road(&s, P1));
     // Razed: nobody holds it until the Mongols build another.
     s.cities.remove(&a);
     for tile in &mut s.map.tiles {
@@ -437,11 +435,10 @@ fn the_hall_belongs_to_the_owner_of_its_city_and_moves_with_it() {
         }
     }
     assert_eq!(hall_holder(&s, P0), None);
-    assert!(!holds_open_road(&s, P0));
 }
 
 #[test]
-fn the_hall_opens_its_holders_land_to_every_unit_at_peace() {
+fn the_hall_never_opens_borders_at_peace() {
     let mut s = test_game(&[(Faction::Mongols, 0), (Faction::India, 1)]);
     let a = found(&mut s, P0, at(3, 3));
     found(&mut s, P1, at(12, 12));
@@ -458,7 +455,7 @@ fn the_hall_opens_its_holders_land_to_every_unit_at_peace() {
     }
     raise_hall(&mut s, a);
     for kind in UnitKind::ALL {
-        assert!(s.passage_allowed(P1, kind, Some(P0)), "{kind:?}");
+        assert!(!s.passage_allowed(P1, kind, Some(P0)), "{kind:?}");
         assert!(!s.passage_allowed(P0, kind, Some(P1)), "{kind:?}");
     }
     // The view agrees with the factory, and lists the Station publicly.
@@ -474,8 +471,8 @@ fn the_hall_opens_its_holders_land_to_every_unit_at_peace() {
             s.passage_allowed(P1, kind, Some(P0))
         );
     }
-    // Captured: the road moves to the captor's land, and the old holder's closes.
+    // Capture does not change passage either.
     transfer_hall_city(&mut s, a, P1);
-    assert!(s.passage_allowed(P0, UnitKind::Spearman, Some(P1)));
+    assert!(!s.passage_allowed(P0, UnitKind::Spearman, Some(P1)));
     assert!(!s.passage_allowed(P1, UnitKind::Spearman, Some(P0)));
 }

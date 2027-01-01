@@ -366,7 +366,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActions?: ReadonlyMap<UnitId, OrderError>): UnitView[] {
   const fire = cityFireView(view, orders);
   let spend: ReturnType<typeof pendingSpend> | null = null;
-  return view.units
+  return fire.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
@@ -386,6 +386,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActi
       }
       // A standing order can keep running after its replacement fails. Give the player a chance to fix it.
       if (failedActions?.has(u.id)) return true;
+      if (u.exit_path) return !u.goto && u.exit_path.length > 0;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);

@@ -417,7 +417,7 @@ pub struct DiplomacyState {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub open_borders: BTreeSet<(TeamId, TeamId)>,
     /// Units that stood on open land as another empire claimed it, and the tile. They never walked
-    /// in, so they don't hold up their owner's War (`units_inside`) until they move.
+    /// in, so they don't hold up their owner's War (`units_inside`) while waiting or walking out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub grown_over: BTreeMap<crate::UnitId, crate::Hex>,
     /// Active Gold-per-turn obligations from signed deals, in deterministic insertion order.
@@ -870,12 +870,7 @@ impl GameState {
         })
     }
 
-    /// Whether `mover`'s unit of `kind` may stand in land owned by `land_owner`: unowned land,
-    /// its own team's, an enemy's (War), an ally's, an Open Borders partner's (deals), or land
-    /// its faction crosses at Peace
-    /// or the
-    /// land of a Yam Relay Station's holder, which is open to every empire's units, military
-    /// included (`goals::holds_open_road`). This is the single passage rule.
+    /// Unclaimed land, our team, enemies, allies and Open Borders partners.
     pub fn passage_allowed(
         &self,
         mover: PlayerId,
@@ -885,10 +880,7 @@ impl GameState {
         land_owner.is_none_or(|o| {
             self.same_team(mover, o)
                 || self.at_war(mover, o)
-                || (!mover.is_barbarian()
-                    && (self.allied(mover, o)
-                        || self.borders_open(mover, o)
-                        || crate::goals::holds_open_road(self, o)))
+                || (!mover.is_barbarian() && (self.allied(mover, o) || self.borders_open(mover, o)))
         })
     }
 
@@ -1120,6 +1112,23 @@ pub(crate) fn grow_over(state: &mut GameState, tile: crate::Hex, owner: PlayerId
         }
     }
     state.diplomacy = Some(d);
+}
+
+/// Keep the border-growth exception only for steps out through the same
+/// team's closed land. A voluntary move or a different host ends it.
+pub(crate) fn follow_withdrawal(state: &mut GameState, id: crate::UnitId, to: crate::Hex) {
+    let Some(&at) = state.diplomacy.as_ref().and_then(|d| d.grown_over.get(&id)) else {
+        return;
+    };
+    let u = &state.units[&id];
+    let leaving =
+        at == u.pos && !state.unit_in_open_land(u) && land_team(state, at) == land_team(state, to);
+    let tracked = &mut state.diplomacy.as_mut().unwrap().grown_over;
+    if leaving {
+        tracked.insert(id, to);
+    } else {
+        tracked.remove(&id);
+    }
 }
 
 /// End of turn: forget the units in `DiplomacyState::grown_over` that are gone or have moved, and

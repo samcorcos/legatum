@@ -1,7 +1,8 @@
 // The unit card's orders and status, worked out apart from its drawing (ui/UnitPanel.tsx).
+import { exitStatus } from '../armyStatus';
 import { coarsePointer } from './useCoarsePointer';
 import { isBarbarian } from '../barbarians';
-import { atWar, barbariansSpareMe, canEnter } from '../diplomacy';
+import { barbariansSpareMe, canEnter } from '../diplomacy';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerView, UnitView } from '../types';
 import { hexEq, tileIndex } from '../hex';
@@ -9,7 +10,7 @@ import { comingTurnMoves, moveBonusSource } from '../path';
 import { cityFireAdvice, cityFireView, cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
 import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
-import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
+import { acceptedOrders, canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';
 import { placeName, unmetSeats } from '../empires';
@@ -69,16 +70,14 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const onWater = isWaterTerrain(unitTile?.terrain);
   const ground = unitTile?.terrain;
   const canFortify = canUnitFortify(view, unit);
-  const closed = mine && !canEnter(view, unit.kind, unitTile?.owner ?? null);
+  const warView = cityFireView(view, acceptedOrders(orders, errors));
+  const closed = mine && !canEnter(warView, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
   // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have
   // until the game ends, as on the map.
   const unmet = unmetSeats(view).has(unit.owner);
   // A unit standing in a city: one click opens the city (the hex itself selects the units first).
   const cityHere = view.cities.find((c) => hexEq(c.pos, unit.pos));
-  // Standing on a Yam Relay Station holder's land at Peace: the road is open now and closes if the Station changes hands.
-  const roadOwner = mine ? unitTile?.owner ?? null : null;
-  const onRoad = roadOwner !== null && view.players.find((p) => p.id === roadOwner)?.team !== view.team && !!view.courier_halls?.some((h) => h.holder === roadOwner) && !atWar(view, roadOwner);
   // The moves this unit has in the turn being planned (the view's moves_left is last turn's leftover).
   const moves = comingTurnMoves(view, unit);
   const moveBonus = moveBonusSource(view, unit);
@@ -108,7 +107,6 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const laid = missionsLaid(view, orders), veteran = mine && greatDeedOpen(laid) ? retireEntry(laid, unit.id) : undefined;
   const retiring = !!pendingRetire(orders, unit.id);
   const locked = mine && unit.occupation_lock != null;
-  const warView = cityFireView(view, orders);
   const cityFire = mine ? unitCityFireText(warView, unit) : null;
   const doomed = !!cityFire && cityFireIsLethal(warView, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
@@ -138,6 +136,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
     : mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
+    : closed ? exitStatus(unit)
     : exploring ? unit.hp < 100 ? 'Auto-exploring: healing first' : 'Auto-exploring' : unit.goto
       ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'its destination'}`
       : released ? `${releasedFrom} is secure${quiet ? '' : ', needs orders'}`
@@ -159,7 +158,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
     : !roleAction && unit.siege_offer && !siegeBlocked ? 'siege' : null;
   // Occupation lock: a unit holding its captured city fortifies by itself, so the card offers only what the lock still allows (Heal, Upgrade, a shot).
-  const movePrimary = !roleAction && !improvePrimary && !doomed;
+  const movePrimary = !doomed && (closed ? !!unit.exit_path?.length : !roleAction && !improvePrimary);
   // From the player's knowledge only: an order that is certain to fail is not offered.
   const canFound = mine && isFounderCandidate(view, unit);
   const readyToFound = mine && isReadyFounder(view, unit);
@@ -175,8 +174,8 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
   const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && s.tileTarget);
-  const lead = unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
+  const lead = closed ? (movePrimary && !pending ? 'move' : null) : unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, roadOwner, onRoad, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, ground, canFortify, closed, owner, unmet, shoots, range, cityHere, moves, moveBonus, level, teammate, exploring, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, deedView, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, primaryImprovement };
 }
