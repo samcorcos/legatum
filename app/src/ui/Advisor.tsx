@@ -339,7 +339,7 @@ export type AdvisorPlacement =
   | { readonly kind: 'in-dialog'; readonly rect: DialogBox | null }
   | { readonly kind: 'in-placement'; readonly rect: PlacementBox | null }
   | { readonly kind: 'desktop'; readonly top: number | null; readonly left: number | null;
-    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
+    /** Speaking as a bubble from the figure, drawn large, or small where the large one would cover what he is talking about. */ readonly beside?: 'large' | 'small'; /** A narrower bubble, where a panel is open. */ readonly slim?: boolean; /** A bubble without its “Only important tips” link, where it fits only without that row. */ readonly bare?: boolean; /** It may cover a city's banner, because the card would too. */ readonly loose?: boolean;
     /** The card had to stand where he does: his face on it speaks for him. */ readonly over?: boolean };
 
 export type AdvisorPlacementMode = AdvisorPlacement['kind'];
@@ -382,7 +382,7 @@ export function placementEqual(a: AdvisorPlacement, b: AdvisorPlacement): boolea
     }
     case 'desktop': {
       const bd = b as Extract<AdvisorPlacement, { kind: 'desktop' }>;
-      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
+      return a.top === bd.top && a.left === bd.left && a.beside === bd.beside && !!a.slim === !!bd.slim && !!a.bare === !!bd.bare && !!a.loose === !!bd.loose && !!a.over === !!bd.over;
     }
   }
 }
@@ -576,7 +576,7 @@ function usePractice(gameKey: string | null) {
  * The bubble's place beside the figure: where it is while that is clear, else the nearest clear one. He stands smaller where
  * his full size would cover what he is talking about. Null where neither fits: the card then finds a place by itself.
  */
-function besideHim(el: HTMLElement, box: DOMRect, subject: DOMRect[], clear: DOMRect[], was: { beside?: 'large' | 'small'; slim?: boolean }, moving: boolean): { at: DOMRect; size: 'large' | 'small'; slim: boolean } | null {
+function besideHim(el: HTMLElement, box: DOMRect, subject: DOMRect[], clear: DOMRect[], was: { beside?: 'large' | 'small'; slim?: boolean; bare?: boolean }, moving: boolean): { at: DOMRect; size: 'large' | 'small'; slim: boolean; bare: boolean } | null {
   const screen = readScreen();
   if (!screen || moving && !was.beside) return null;
   const men = (['large', 'small'] as const).flatMap((size) => {
@@ -584,15 +584,16 @@ function besideHim(el: HTMLElement, box: DOMRect, subject: DOMRect[], clear: DOM
     return man && !cardCovers(subject, new DOMRect(man.left + man.width * 0.15, man.top, man.width * 0.85, man.height)) ? [{ size, man }] : [];
   });
   const now = men.find((m) => m.size === was.beside)?.man;
-  if (now && box.left >= 12 && box.top >= 64 && box.bottom <= screen.foot - 4 && box.right <= now.left && now.left - box.right < 140 && !cardCovers(clear, box)) return { at: box, size: was.beside!, slim: !!was.slim };
+  if (now && box.left >= 12 && box.top >= 64 && box.bottom <= screen.foot - 4 && box.right <= now.left && now.left - box.right < 140 && !cardCovers(clear, box)) return { at: box, size: was.beside!, slim: !!was.slim, bare: !!was.bare };
   // A bubble is wider and lower than the card, so it is measured as one.
-  const classes = el.className, sizes = [false, true].map((slim) => {
-    el.classList.add('beside'); el.classList.toggle('slim', slim);
-    return { slim, width: el.offsetWidth, height: el.offsetHeight };
-  });
+  const classes = el.className, sizes = [false, true].flatMap((bare) => [false, true].map((slim) => {
+    el.classList.add('beside'); el.classList.toggle('slim', slim); el.classList.toggle('bare', bare);
+    return { bare, slim, width: el.offsetWidth, height: el.offsetHeight };
+  }));
   el.className = classes;
-  for (const { size, man } of men) for (const { slim, width, height } of sizes)
-    for (const at of bubbleSpots(man, screen.dock, screen.foot, width, height)) if (!cardCovers(clear, at)) return { at, size, slim };
+  // The link goes before the words have to leave his side.
+  for (const bare of [false, true]) for (const { size, man } of men) for (const { slim, width, height } of sizes.filter((s) => s.bare === bare))
+    for (const at of bubbleSpots(man, screen.dock, screen.foot, width, height)) if (!cardCovers(clear, at)) return { at, size, slim, bare };
   return null;
 }
 
@@ -948,7 +949,7 @@ export function Advisor() {
           if (compact || !el.getAnimations) return null;
           const clear = panning ? every.filter(isMust) : [...every, ...panels];
           const spot = besideHim(el, box, [control ?? target, selectedTile, inspectedTile, heldTile, ...race].filter((r): r is DOMRect => !!r && r.width > 0), loose ? clear.filter((r) => !ownCities.includes(r)) : clear, was, panning);
-          return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, loose };
+          return spot && { kind: 'desktop' as const, top: Math.round(spot.at.top), left: Math.round(spot.at.left + spot.at.width / 2), beside: spot.size, slim: spot.slim, bare: spot.bare, loose };
         };
         const spot = bubble(was.beside && was.loose);
         if (spot) {
@@ -1110,7 +1111,7 @@ export function Advisor() {
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}`}
+    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {person}
@@ -1138,7 +1139,7 @@ export function Advisor() {
               : <button className="btn primary" onClick={() => skip(suggestion.id, view!.turn)}>Got it</button>)
             : lesson && !inPlacement ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
-        {!compact && <button className="advisor-link" onClick={() => setImportantOnly(!importantOnly)}>{importantOnly ? 'Show all tips' : 'Only important tips'}</button>}
+        {!compact && <button className="advisor-link advisor-fewer" onClick={() => setImportantOnly(!importantOnly)}>{importantOnly ? 'Show all tips' : 'Only important tips'}</button>}
       </div>
     </aside>
   </>;
