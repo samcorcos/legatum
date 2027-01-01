@@ -1179,8 +1179,8 @@ describe('feature discovery', () => {
     expect(advice!.why.split(/\s+/).length).toBeLessThanOrEqual(25);
     expect(advice!.steps[0].instruction).toContain('Right-click the Archer to charge.');
 
-    // Mongol Keshig (Cataphract) also triggers Harrying.
-    horse.kind = 'Cataphract';
+    // Mongol Keshig (Knight) also triggers Harrying.
+    horse.kind = 'Knight';
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
 
     // Early Tank, Tank, and foot infantry never trigger Harrying.

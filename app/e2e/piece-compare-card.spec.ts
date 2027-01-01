@@ -51,18 +51,19 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await page.waitForTimeout(250);
       await page.screenshot({ path: path.join(out, `card-${c.faction.toLowerCase()}-${size.width}.png`) });
     }
-    // Mongols Keshig build card (replaces Cataphract at Horsemanship).
+    // Mongols Keshig build card (replaces Knight at Chivalry).
     await page.evaluate(async () => {
       const file = '/src/test/pieceFixture.ts';
       const { pieceFixture } = await import(/* @vite-ignore */ file);
       await pieceFixture('Mongols', ['Horsemanship']);
     });
-    const keshig = page.locator('.city-panel .production-choice[data-item="u:Cataphract"]');
+    const keshig = page.locator('.city-panel .production-choice[data-item="u:Knight"]');
     await keshig.scrollIntoViewIfNeeded();
     await expect(keshig).toContainText('Keshig');
     await keshig.locator('.tip-info').click();
-    await expect(page.locator('.tip-bubble:not([hidden])').getByTestId('piece-vs')).toContainText('vs Cataphract: +17 ranged');
+    await expect(page.locator('.tip-bubble:not([hidden])').getByTestId('piece-vs')).toContainText('vs Knight: +20 ranged');
     expect(await keshig.locator('.prod').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: path.join(out, `card-mongols-${size.width}.png`) });
   });
 }
 
@@ -110,7 +111,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
         setTechOpen(false);
       });
     }
-    // Mongols Horsemanship unlocks the Keshig and upgrades Horsemen into it.
+    // Horsemanship grants ordinary Cataphracts. Chivalry grants the bow.
     await page.evaluate(async () => {
       const file = '/src/test/pieceFixture.ts';
       const { pieceFixture, setTechOpen } = await import(/* @vite-ignore */ file);
@@ -122,16 +123,22 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await dialog.locator('.tree-node[data-tech="Horsemanship"]').click();
     const horsemanship = dialog.locator('.tree-inspector');
     await horsemanship.scrollIntoViewIfNeeded();
-    await expect(horsemanship).toContainText('Keshig');
+    await expect(horsemanship).toContainText('Cataphract');
     await expect(horsemanship.locator('.era-unlock.unit')).toContainText('From Horseman');
-    await expect(horsemanship).not.toContainText('Horsemen can upgrade to Keshigs');
-    await expect(horsemanship).not.toContainText('Cataphract');
+    await expect(horsemanship).not.toContainText('Keshig');
+    await dialog.locator('.tree-node[data-tech="Chivalry"]').click();
+    const chivalry = dialog.locator('.tree-inspector');
+    await expect(chivalry).toContainText('Keshig');
+    await expect(chivalry).not.toContainText('Cataphracts can upgrade to Keshigs');
     await page.mouse.move(0, 0);
-    await horsemanship.locator('.era-unlock.unit', { hasText: 'From Horseman' }).hover();
+    await chivalry.locator('.era-unlock.unit', { hasText: 'From Cataphract' }).hover();
     const hover = page.getByTestId('unlock-card');
     await expect(hover).toBeVisible();
     await expect(hover).toContainText('Keshig');
-    await expect(hover.getByTestId('uc-upgrade')).toContainText('Horseman');
+    await expect(hover.getByTestId('uc-upgrade')).toContainText('Cataphract');
+    await expect(hover).not.toContainText('4 moves');
+    expect(await hover.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: path.join(out, `hover-mongols-${size.width}.png`) });
   });
 }
 
@@ -144,7 +151,7 @@ const PICKER_SAYS: Record<(typeof FACTIONS)[number], string[]> = {
   Byzantium: ['(Pikeman: 152)', '(Pikeman: 29)'],
   Germany: ['Ruhr Foundry replaces Forge', '(Forge: +3)', 'Panzer replaces Tank', '(Tank: 5)'],
   Celts: ['Gaesatae replaces Phalangite', '+7 strength when attacking.', '−5 strength when defending.'],
-  Mongols: ['(Cataphract: 150)', '(Cataphract: 0)', 'Shoots or charges each turn, never both'],
+  Mongols: ['Keshig replaces Knight', 'Needs Chivalry.', '(Knight: 204)', '(Knight: 0)', 'Shoots or charges each turn, never both'],
   Sparta: ['+5 strength next to another Hoplite (the phalanx).', 'It is lost on upgrade.', 'Agoge only Sparta can build it', 'start one level higher'],
   Athens: ['(Library: 80)', '(Library: +3)', 'Peltast replaces Composite Archer', '(Composite Archer: 2)'],
   Egypt: ['Royal Granary replaces Granary', 'Chariot Archer replaces Archer'],

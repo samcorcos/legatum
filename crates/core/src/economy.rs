@@ -2628,7 +2628,7 @@ fn mongols_horse_discount_for(
 }
 
 /// The Mongols' 33% discount applies to pre-Modern horse-mounted units (`data::is_horse_mounted`:
-/// Horseman, Keshig, Knight, Cuirassier and Cavalry), naturally expiring at Early Tank.
+/// Horseman, Cataphract, Keshig, Cuirassier and Cavalry), naturally expiring at Early Tank.
 pub fn mongols_horse_discount(
     state: &GameState,
     owner: crate::types::PlayerId,

@@ -1199,7 +1199,7 @@ fn harrying_keshig_charge_overtakes_but_ranged_shot_stays_put() {
     let tiles = lay_road(&mut s, start, 0, 6);
     let target_start = tiles[2];
     let far = tiles[6];
-    let keshig = unit(&mut s, 0, UnitKind::Cataphract, start);
+    let keshig = unit(&mut s, 0, crate::data::KESHIG_KIND, start);
     let scout = unit(&mut s, 1, UnitKind::Scout, target_start);
     s.units.get_mut(&scout).unwrap().moves_left = 4;
 

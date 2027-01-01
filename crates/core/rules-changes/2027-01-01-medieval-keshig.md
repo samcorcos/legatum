@@ -1,0 +1,1 @@
+The Mongol Keshig replaces the Medieval Knight at Chivalry. It has 38 melee and 20 ranged strength and costs 149 Production after the horse discount. Horsemanship now gives the Mongols ordinary Cataphracts. The save format is unchanged.

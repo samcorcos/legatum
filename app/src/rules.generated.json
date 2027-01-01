@@ -7017,7 +7017,7 @@
       "Market": "Revenue Office"
     },
     "Mongols": {
-      "Cataphract": "Keshig"
+      "Knight": "Keshig"
     },
     "Rome": {
       "Phalangite": "Legionary",
@@ -9994,11 +9994,11 @@
         "upgradesTo": "JetBomber"
       },
       "Cataphract": {
-        "cost": 164,
+        "cost": 150,
         "military": true,
         "moves": 5,
-        "range": 2,
-        "ranged": 17,
+        "range": 0,
+        "ranged": 0,
         "requires": "Horsemanship",
         "strength": 31,
         "upgradesTo": "Knight"
@@ -10144,11 +10144,11 @@
         "upgradesTo": "StealthFighter"
       },
       "Knight": {
-        "cost": 204,
+        "cost": 223,
         "military": true,
         "moves": 5,
-        "range": 0,
-        "ranged": 0,
+        "range": 2,
+        "ranged": 20,
         "requires": "Chivalry",
         "strength": 38,
         "upgradesTo": "Cuirassier"
@@ -13376,10 +13376,10 @@
   "jetBomberRange": 16,
   "jetFighterStrikeRange": 6,
   "keshig": {
-    "cost": 164,
-    "kind": "Cataphract",
+    "cost": 223,
+    "kind": "Knight",
     "range": 2,
-    "ranged": 18
+    "ranged": 22
   },
   "maxWallTier": 9,
   "mechanisedInfantryMoves": 3,
@@ -14225,7 +14225,7 @@
     "Germany": "Tank",
     "Inca": "Archer",
     "India": "Knight",
-    "Mongols": "Cataphract",
+    "Mongols": "Knight",
     "Rome": "Phalangite",
     "Russia": "Cavalry",
     "Sparta": "Spearman",

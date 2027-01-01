@@ -572,7 +572,7 @@ fn embarked_ranged_units_cannot_shoot_but_melee_and_disembarked_shots_work() {
     s.map.get_mut(coast_keshig).unwrap().terrain = Terrain::Coast;
 
     let archer = spawn_unit(&mut s, P0, UnitKind::Archer, coast_archer);
-    let keshig = spawn_unit(&mut s, P0, UnitKind::Horseman, coast_keshig);
+    let keshig = spawn_unit(&mut s, P0, data::KESHIG_KIND, coast_keshig);
     let foe_a = spawn_unit(&mut s, P1, UnitKind::Spearman, target_a);
     let foe_k = spawn_unit(&mut s, P1, UnitKind::Spearman, target_k);
     reveal_all(&mut s);

@@ -162,7 +162,7 @@ export const unitClass = (kind: UnitKind): UnitClass | null => UNIT_DATA[kind].c
 /** Whether an aircraft can strike visible enemies and scout anywhere on the map (core `data::has_unlimited_air_range`). Its `range` figure means nothing to a player. */
 export const hasUnlimitedAirRange = (kind: UnitKind): boolean => (RULES.unlimitedAirRange as readonly string[]).includes(kind);
 /** Core `data::attacks_in_melee`: the melee line, mounted units (the Keshig too, though it can also shoot) and Scouts close in and can take a city; a shooter's charge is a desperate one. */
-/** Core `data::KESHIG_KIND`: the unit the Mongol Keshig is (the Classical mounted slot, the Cataphract's). */
+/** Core `data::KESHIG_KIND`: the unit the Mongol Keshig is (the Medieval mounted slot, the Knight's). */
 export const KESHIG_KIND = RULES.keshig.kind as UnitKind;
 export const attacksInMelee = (kind: UnitKind): boolean => UNIT_STATS[kind].ranged === 0 || unitClass(kind) === 'Mounted';
 /** The era a unit arrives in (rules `eraTier`, 0 = Ancient). */
@@ -505,7 +505,7 @@ const factionInfo = (id: string, name: string, motto: string, ability: string, u
  * about this piece only, `other` whole sentences about a sibling piece.
  */
 interface UniquePiece { name: string; replaces: string | null; lead?: string; cost: number; effect: string; requires?: string; rules: string[]; other?: string[] }
-/** What sets the Keshig apart from a Cataphract besides its numbers (core: one order a turn, `data::attacks_in_melee`): the comparison prints the choice; the build card and hovercard state the limit of a shot. */
+/** What sets the Keshig apart from a Knight besides its numbers (core: one order a turn, `data::attacks_in_melee`): the comparison prints the choice; the build card and hovercard state the limit of a shot. */
 export const KESHIG_CHOICE = 'Shoots or charges each turn, never both.';
 export const KESHIG_SHOT_LIMIT = 'A shot never moves it and cannot take a city.';
 const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & { Aztecs: null; Celts: null } = {
@@ -518,10 +518,10 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   },
   Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 50 Iron.'] },
   Celts: null,
-  // The Keshig's numbers are the Cataphract's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
+  // The Keshig's numbers are the Knight's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
   get Mongols(): UniquePiece {
     const s = unitStatsFor('Mongols', KESHIG_KIND);
-    return { name: 'Keshig', replaces: 'Cataphract', cost: effectiveUnitCost('Mongols', KESHIG_KIND), effect: `${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves`, rules: [] };
+    return { name: 'Keshig', replaces: UNIT_NAME[KESHIG_KIND], cost: effectiveUnitCost('Mongols', KESHIG_KIND), effect: `${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves`, rules: [] };
   },
   Sparta: { name: 'Spartan Hoplite', replaces: 'Spearman', cost: 80, effect: '20 strength, 2 moves', rules: [], other: ['Military units trained at the Agoge start one level higher.'] },
   Athens: { name: 'Lyceum', replaces: 'Library', cost: 70, effect: '+5 Science', requires: 'Writing', rules: [] },
@@ -597,7 +597,7 @@ const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
  * the production list (the tooltip keeps the full text). */
 const CARD_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Mongols: {
-    'u:Cataphract': `Also shoots, at range ${RULES.keshig.range} with no return fire; a shot cannot take a city. Replaces Cataphract.`,
+    [`u:${KESHIG_KIND}`]: `Shoots at range ${RULES.keshig.range} without return fire. A shot cannot take a city.`,
   },
   Sparta: {
     'u:Spearman': '20 strength, 2 moves. Replaces Spearman.',
@@ -611,7 +611,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Byzantium: { 'u:Pikeman': 'Stronger Pikeman; holds ground and takes cities' },
   Celts: { 'u:Phalangite': `+${RULES.specialUnitNumbers.gaesataeAttack} strength attacking, −${-RULES.specialUnitNumbers.gaesataeDefense} defending; takes cities` },
   Germany: { 'b:Forge': '+6 Production', 'b:Factory': '+5 Production; upgrades your Ruhr Foundry' },
-  Mongols: { 'u:Cataphract': 'Rides or shoots at range 2; a shot cannot take a city' },
+  Mongols: { [`u:${KESHIG_KIND}`]: `Charges or shoots at range ${RULES.keshig.range}. A shot cannot take a city` },
   Athens: { 'b:Library': '+5 Science', 'b:Market': '+1 Gold' },
   Egypt: { 'b:Granary': '+3 Food', 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
   Russia: { 'b:Mill': '+4 Food, +1 Production; upgrades your Granary', 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
@@ -814,13 +814,13 @@ const FAMILY_NAMES: Record<string, string> = {
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
   family === 'Workshop' ? `Workshop, ${itemName({ kind: 'Building', building: 'Forge' }, faction)} and Factory` : FAMILY_NAMES[family];
-/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
+/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols upgrade Cataphracts to Keshigs, which lose their bows on the next upgrade. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
   const text = label
     .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|Bank|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
     .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out');
   return faction === 'Mongols'
-    ? text.replace(/^Horsemen can upgrade to Cataphracts$/, 'Horsemen can upgrade to Keshigs').replace(/^Cataphracts can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
+    ? text.replace(/^Cataphracts can upgrade to Knights$/, 'Cataphracts can upgrade to Keshigs').replace(/^Knights can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
     : text;
 };
 /** Immediate research effects of a tech (generated from core), in the faction's own words. */
@@ -838,7 +838,7 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
   Byzantium: { item: { kind: 'Unit', unit: 'Pikeman' }, name: 'Tagmatic Soldier' },
   Germany: { item: { kind: 'Building', building: 'Forge' }, name: 'Ruhr Foundry' },
   Celts: null,
-  Mongols: { item: { kind: 'Unit', unit: 'Cataphract' }, name: 'Keshig' },
+  Mongols: { item: { kind: 'Unit', unit: KESHIG_KIND }, name: 'Keshig' },
   Sparta: { item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spartan Hoplite' },
   Athens: { item: { kind: 'Building', building: 'Library' }, name: 'Lyceum' },
   Egypt: { item: { kind: 'Building', building: 'Granary' }, name: 'Royal Granary' },
@@ -1085,7 +1085,7 @@ export function itemKey(item: ProductionItem): string {
 const FACTION_UNIT_ICON: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> = {
   Byzantium: { Pikeman: 'unit-tagmatic' },
   Rome: { Phalangite: 'unit-legionary' },
-  Mongols: { Cataphract: 'unit-keshig' }, Sparta: { Spearman: 'unit-spartanhoplite' },
+  Mongols: { [KESHIG_KIND]: 'unit-keshig' }, Sparta: { Spearman: 'unit-spartanhoplite' },
   Aztecs: { Spearman: 'unit-eaglewarrior' }, Egypt: { Archer: 'unit-chariot-archer' }, Celts: { Phalangite: 'unit-gaesatae' }, Athens: { CompositeArcher: 'unit-peltast' },
   India: { Knight: 'unit-warelephant' }, Switzerland: { Pikeman: 'unit-reislaufer' }, Germany: { Tank: 'unit-panzer' },
   Inca: { Archer: 'unit-archer' },

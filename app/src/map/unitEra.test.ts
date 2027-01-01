@@ -62,12 +62,11 @@ describe('era cues', () => {
 
   it('marks what a Keshig can shoot and what it can reach, and counts the spear line bonus only against its charge', async () => {
     const v = await arenaView('Mongols');
-    const keshig = addUnit(v, 0, 'Cataphract', { q: 8, r: 5 });
+    const keshig = addUnit(v, 0, 'Knight', { q: 8, r: 5 });
     const near = addUnit(v, 2, 'Spearman', { q: 9, r: 5 });
     const far = addUnit(v, 2, 'Spearman', { q: 11, r: 5 });
     expect(shoots(keshig, near)).toBe(true);
     expect(shoots(keshig, far)).toBe(false);
-    // An Archer shoots everything within its range and nothing else; a Cataphract never shoots.
     expect(attackableEnemies(v, keshig).map((u) => u.id).sort()).toEqual([near.id, far.id].sort());
     const base = unitDefenseStrength('Spearman', 100, 'Grassland', 0, 'Byzantium', 0).total;
     expect(matchupStrength(near, 'Byzantium', keshig, false)).toBe(base);

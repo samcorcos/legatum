@@ -39,8 +39,8 @@ fn signatures_survive_current_defaults() {
     let scout = data::unit_stats_for(Faction::Mongols, UnitKind::Scout);
     assert_eq!((scout.cost, scout.strength, scout.moves), (60, 5, 4));
     let keshig = data::unit_stats_for(Faction::Mongols, data::KESHIG_KIND);
-    let cataphract = data::unit_stats(UnitKind::Cataphract);
-    assert_eq!(keshig.strength, cataphract.strength);
+    let knight = data::unit_stats(UnitKind::Knight);
+    assert_eq!(keshig.strength, knight.strength);
     assert!(keshig.ranged > 0 && keshig.range >= 1);
     assert_eq!(
         data::unit_stats_for(Faction::Mongols, UnitKind::Settler).moves,

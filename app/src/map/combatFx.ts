@@ -24,7 +24,7 @@ import { BLOW_MS, crossingsOf, fighterSteps, lay, overAt, sortOut, type Crossing
 import { isDogfight, isFighter } from '../airText';
 import { attackerUnit } from '../types';
 import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
-import { isWaterTerrain, unitClass, unitEraTier } from '../data';
+import { isWaterTerrain, KESHIG_KIND, unitClass, unitEraTier } from '../data';
 import { siegePropFor } from '../siegeProps';
 import { HEX_SIZE } from './grid';
 import { isArmourKind, isGunKind } from './gunKind';
@@ -245,7 +245,7 @@ export function rnd(seed: number, i: number): number {
 export function shotKindFor(kind: UnitKind | null, era: number, siege: string | null, atCity: boolean): ShotKind {
   if (atCity && siege) return siege === 'bombard' ? 'ball' : 'stone';
   switch (kind) {
-    case 'Archer': case 'CompositeArcher': case 'Cataphract': return 'arrows';
+    case 'Archer': case 'CompositeArcher': case KESHIG_KIND: return 'arrows';
     case 'Crossbowman': return 'bolts';
     case 'Arquebusier': return 'shot';
     case 'FieldCannon': return 'ball';

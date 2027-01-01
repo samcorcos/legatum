@@ -5,7 +5,7 @@
 // hovercard, the Guide) renders this one comparison, so they never disagree. Legatum-ui: a unique piece always
 // says how it differs from what it replaces, and never restates what the replaced item also does.
 import {
-  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor, theName,
+  HOPLITE_PHALANX_STRENGTH, KESHIG_CHOICE, KESHIG_KIND, RULES, effectiveUnitCost, itemKey, itemName, standardBuildingStatsFor, standardUnitStatsFor, buildingStatsFor, unitStatsFor, theName,
 } from './data';
 import { YIELD_KEYS, YIELD_LABEL, type YieldKey } from './ui/yieldKeys';
 import type { BuildingKind, Faction, ProductionItem, UnitKind } from './types';
@@ -76,7 +76,7 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
     'b:Forge': { against: building('Forge') },
     'u:Tank': { against: unit('Tank') },
   },
-  Mongols: { 'u:Cataphract': { against: unit('Cataphract'), rules: [{ text: KESHIG_CHOICE, tone: 'good' }] } },
+  Mongols: { [`u:${KESHIG_KIND}`]: { against: unit(KESHIG_KIND), rules: [{ text: KESHIG_CHOICE, tone: 'good' }] } },
   Sparta: {
     'u:Spearman': {
       against: unit('Spearman'),

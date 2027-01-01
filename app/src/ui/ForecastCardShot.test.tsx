@@ -44,7 +44,7 @@ const byTestId = (id: string) => container.querySelector(`[data-testid="${id}"]`
 
 async function scene(targetKind: UnitKind = 'Spearman') {
   const v = await arenaView('Mongols');
-  const keshig = addUnit(v, 0, 'Cataphract', at(8, 5));
+  const keshig = addUnit(v, 0, 'Knight', at(8, 5));
   const target = addUnit(v, 2, targetKind, at(9, 5));
   return { v, keshig, target };
 }
