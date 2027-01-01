@@ -389,7 +389,7 @@ it('leaves units near an enemy in the queue, says how many, and takes the rest b
   press(button('Fortify 3 of 5'));
   expect(orders()).toEqual(units.slice(0, 3).map((u) => ({ type: 'SleepUnit', unit: u.id })));
   expect(waitingNow()).toEqual(units.slice(3).map((u) => u.id));
-  expect(host.querySelector('.ea-rest.done')!.textContent).toBe(' Fortifying 3Undo');
+  expect(host.querySelector('.ea-rest.done')!.textContent).toBe(' Fortifying 3 · 2 left near an enemyUndo');
   expect(types()[0]!.querySelector('.ea-waiting')!.textContent).toBe('2');
   expect([...host.querySelectorAll('button')].some((b) => b.textContent!.startsWith('Fortify'))).toBe(false);
   press(button('Undo'));
@@ -415,7 +415,7 @@ it('gives each type the order its own card offers', () => {
   ask([...add('Scout', 2), ...add('Settler', 1), ...add('Archer', 2)]);
   draw();
   expect(rest('land-Scout')!.textContent).toBe('Stay until an enemy comes nearSleep all 2');
-  expect(rest('land-Settler')!.textContent).toBe('Ask again next turnSkip');
+  expect(rest('land-Settler')!.textContent).toBe('Do nothing this turn, then ask againSkip');
   expect(rest('land-Archer')!.textContent).toBe('Stay until an enemy comes nearFortify all 2');
 });
 
@@ -435,8 +435,9 @@ it('gives back the order it replaced, and keeps a promotion in the queue', () =>
   b!.promotion_choices = ['A', 'B'] as never;
   useGame.setState({ orders: [[stop]] });
   draw();
-  expect(rest('land-Musketman')!.textContent).toBe('1 also has a promotion to choose.Fortify all 2');
+  expect(rest('land-Musketman')!.textContent).toBe('Stay until an enemy comes nearFortify all 2');
   press(button('Fortify all 2'));
+  expect(host.querySelector('.ea-rest.done')!.textContent).toBe(' Fortifying 2 · 1 has a promotion to chooseUndo');
   expect(types()[0]!.querySelector('.ea-waiting')!.textContent).toBe('1');
   press(button('Undo'));
   expect(orders()).toEqual([stop]);
@@ -467,7 +468,7 @@ it('wakes only the aircraft the button rested: one changed by hand since is the 
   draw();
   const asleep = () => useGame.getState().airHeld[view.me]!.asleep;
   hover('Air superiority: all 4');
-  expect(document.body.textContent).toContain('4 are hurt. They heal if they aren’t in a fight this turn.');
+  expect(document.body.textContent).toContain('4 heal on turns they don’t fight.');
   press(button('Air superiority: all 4'));
   act(() => { useGame.getState().sleepAir(50); useGame.getState().sleepAir(50); });
   act(() => { useGame.getState().healAir(51); useGame.getState().healAir(51); useGame.getState().sleepAir(51); });
@@ -481,6 +482,34 @@ it('wakes only the aircraft the button rested: one changed by hand since is the 
   view = { ...view, turn: view.turn + 1 };
   draw();
   expect(host.querySelector('.ea-rest.done')).toBeNull();
+});
+
+it('still upgrades a type it rested, and Undo gives the rest back', () => {
+  const units = ask(add('Musketman', 4, 'Rifleman')), rests = units.map((u) => ({ type: 'SleepUnit', unit: u.id }));
+  draw();
+  expect([...host.querySelectorAll('.btn')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Fortify all 4, Musketman', 'Upgrade all 4']);
+  press(button('Fortify all 4'));
+  expect(host.querySelector('.ea-rest .btn')!.getAttribute('aria-label')).toBe('Undo, Musketman');
+  press(button('Upgrade all 4'));
+  expect(orders().map((o) => o.type)).toEqual(Array(4).fill('UpgradeUnit'));
+  expect(host.querySelector('.ea-rest')).toBeNull();
+  press(button('Undo'));
+  expect(orders()).toEqual(rests);
+  press(button('Undo'));
+  expect(orders()).toEqual([]);
+  // Fortify given by hand is the player's choice for that unit.
+  useGame.setState({ orders: [[rests[0] as Order]] });
+  draw();
+  expect(button('Upgrade 3 of 4')).toBeTruthy();
+});
+
+it('keeps an upgrade that only waits for a place or another order for the open type', () => {
+  const units = add('Musketman', 2, 'Rifleman');
+  useGame.setState({ orders: [units.map((u): Order => ({ type: 'SleepUnit', unit: u.id }))] });
+  draw();
+  expect(host.querySelector('.ea-up')).toBeNull();
+  press(types()[0]!);
+  expect(host.querySelector('.ea-up')!.textContent).toContain('2 have other orders');
 });
 
 it('leaves a released garrison’s refused order to the player', () => {
@@ -527,7 +556,7 @@ it('says that hurt units heal, and what resting does when the line has to say wh
   Object.assign(units[1]!, { hp: 50, resting_heal: { total: 0, parts: [] } });
   draw();
   hover('Fortify all 3');
-  expect(document.body.textContent).toContain('1 is hurt. It heals if it isn’t in a fight this turn. 1 can’t heal in closed foreign land.');
+  expect(document.body.textContent).toContain('1 heals while resting; 1 can’t, in closed foreign land.');
   enemy(3);
   units[2]!.pos = { q: like.pos.q - 3, r: like.pos.r };
   view = { ...view };

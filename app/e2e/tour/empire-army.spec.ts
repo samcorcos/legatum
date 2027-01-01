@@ -95,7 +95,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     for (let left = clicks - 1; left >= 0; left--) { await buttons.first().click(); await expect(buttons).toHaveCount(left); }
     const { orders, errors } = await state();
     expect(errors).toEqual([]);
-    const near = (await page.locator('.ea-rest:not(.done) p').allTextContents()).reduce((n, t) => n + Number(/^(\d+) near an enemy/.exec(t)?.[1] ?? 0), 0);
+    const near = (await page.locator('.ea-rest p').allTextContents()).reduce((n, t) => n + Number(/(\d+) (?:left )?near an enemy/.exec(t)?.[1] ?? 0), 0);
     expect(near).toBeGreaterThan(0);
     expect(orders + near).toBe(20);
     await page.mouse.move(300, size.height - 4);

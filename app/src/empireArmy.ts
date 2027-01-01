@@ -2,7 +2,7 @@
 // upgrades or rests a whole type. Prices, blockers and what is left to spend come from the same functions as the unit cards.
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { isFighter } from './airText';
-import { OTHER_ORDERS, armyRows, type ArmyOffer, type ArmyUnitRow } from './armyUpgrades';
+import { OTHER_ORDERS, armyRows, restedBy, type ArmyOffer, type ArmyUnitRow } from './armyUpgrades';
 import { placeBy } from './decisionLabel';
 import { isThreat, queuedWarTeams, relationWith, withQueuedWars } from './diplomacy';
 import { distance } from './hex';
@@ -20,13 +20,15 @@ export interface ArmyUnit extends ArmyUnitRow { place: string | null; level: num
 /** Why some units of a type stay as they are: "15 more" + Munitions + "needed for the other 2". `kind`: the material to buy. */
 export interface UpgradeGap { text: string; kind?: SupplyKind; after?: string }
 /** What one click upgrades, its whole price, and what keeps the others from it. */
-export interface TypeUpgrade { to: string; gain?: string; /** How many of `offers` wait for orders or a promotion, and whether a badly hurt one near an enemy is among them. */ waiting: number; danger: boolean; offers: ArmyOffer[]; gold: number; needs: Cost[]; /** Units with this upgrade, those it can't pay for too. */ of: number; gaps: UpgradeGap[]; /** Only a technology is missing. */ locked: boolean }
+export interface TypeUpgrade { to: string; gain?: string; /** How many of `offers` wait for orders or a promotion, and whether a badly hurt one near an enemy is among them. */ waiting: number; danger: boolean; offers: ArmyOffer[]; gold: number; needs: Cost[]; /** Units with this upgrade, those it can't pay for too. */ of: number; gaps: UpgradeGap[]; /** No click here can change what it lacks: a technology, a place or another order. */ locked: boolean }
 /** The order that rests a type, as its unit card names it. `Rest`: some fortify, and those at sea sleep. */
 export type RestOrder = 'Fortify' | 'Rest' | 'Sleep' | 'Skip' | 'Air superiority' | 'Wait for target';
 /** What one click rests, and why the other units that wait for orders are left to the player. */
 export interface TypeRest { order: RestOrder; units: ArmyUnit[]; /** Of `units`: those at sea, when the others fortify. */ atSea: number; /** All that wait for orders. */ of: number; /** Left out: an enemy is near, or an aircraft has a target. */ near: number; /** Left out: the order given failed. */ failed: number;
-  /** Of `units`: those that also choose a promotion, those that heal as they rest, and hurt ones that can't. */ promote: number; heal: number; noHeal: number }
-export interface ArmyType { key: string; air: boolean; kind: ArmyUnitRow['kind']; name: string; class: string; era: number; units: ArmyUnit[]; waiting: number; worst: number; danger: boolean; /** Null when none waits for orders. */ rest: TypeRest | null; /** What the button rested this turn: what its Undo takes back. */ rested: Pick<TypeRest, 'order' | 'units' | 'atSea'> | null;
+  /** Of `units`: those that heal as they rest, and hurt ones that can't. */ heal: number; noHeal: number }
+/** What the button rested. `promote`: those that still have a promotion to choose. */
+export interface TypeRested extends Pick<TypeRest, 'order' | 'units' | 'atSea'> { promote: number }
+export interface ArmyType { key: string; air: boolean; kind: ArmyUnitRow['kind']; name: string; class: string; era: number; units: ArmyUnit[]; waiting: number; worst: number; danger: boolean; /** Null when none waits for orders. */ rest: TypeRest | null; /** What the button rested this turn: what its Undo takes back. */ rested: TypeRested | null;
   upgrades: TypeUpgrade[]; /** Upgrades ordered this turn. */ queued: { to: string[]; count: number; gold: number; needs: Cost[]; /** Those the button ordered: what Undo takes back. The others have their own. */ undo: ArmyUnit[] } | null; /** Upgrades the engine refuses, by reason. */ refused: { to: string[]; units: ArmyUnit[]; why: string }[]; /** Newer units passed over for want of a material. */ heldBack: string[] }
 
 const isArmy = (d: PendingDecision) => d.kind === 'unit' || d.kind === 'air' || d.kind === 'promotion';
@@ -46,6 +48,9 @@ const upgradeOf = (orders: Order[], u: Pick<ArmyUnitRow, 'id' | 'air'>) => {
 };
 const withOffer = (orders: Order[], o: ArmyOffer) => (o.order.type === 'UpgradeAircraft' ? setAirOrder(orders, o.order) : setUnitOrder(orders, o.order));
 const is = (n: number) => (n === 1 ? 'is' : 'are');
+
+/** What no click here can change: a technology, a place or another order. */
+const QUIET = new RegExp(`^(Research |${[UPGRADE_TERRITORY, UPGRADE_INCA_CITY, OTHER_ORDERS].join('|')})|occupied city`);
 
 /** As many of `units` as can become `to` this turn, the highest level first and a badly hurt one near an enemy last, as it may need its turn. Each is paid for after everything ordered so far. */
 function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], units: ArmyUnit[], to: string): TypeUpgrade {
@@ -81,7 +86,7 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
     if (why === OTHER_ORDERS) return { text: `${n} ${n === 1 ? 'has' : 'have'} other orders` };
     return { text: why.replace(/\.$/, '') };
   });
-  return { to, gain: wanting[0]?.offers.find((o) => o.name === to)?.gain, waiting: taken.filter((u) => u.waits).length, danger: taken.some((u) => u.danger), offers, gold: offers.reduce((n, o) => n + (o.cost ?? 0), 0), needs: addCosts(offers.map((o) => o.needs)), of: wanting.length, gaps, locked: rest.length > 0 && !offers.length && rest.every((r) => /^Research /.test(r.why)) };
+  return { to, gain: wanting[0]?.offers.find((o) => o.name === to)?.gain, waiting: taken.filter((u) => u.waits).length, danger: taken.some((u) => u.danger), offers, gold: offers.reduce((n, o) => n + (o.cost ?? 0), 0), needs: addCosts(offers.map((o) => o.needs)), of: wanting.length, gaps, locked: rest.length > 0 && !offers.length && rest.every((r) => QUIET.test(r.why)) };
 }
 
 /** An enemy this close to a unit is near, or as far as the unit moves or shoots when that is more. */
@@ -92,8 +97,6 @@ function enemyNear(war: PlayerView, u: UnitView): boolean {
   return war.units.some((e) => e.military && e.hp > 0 && distance(e.pos, u.pos) <= reach && isThreat(war, e.owner))
     || war.cities.some((c) => distance(c.pos, u.pos) <= NEAR && isThreat(war, c.owner));
 }
-/** The orders the rest button gave this turn, each with the order it replaced: a Scout told to stop exploring still waits for orders. */
-const restedBy = new WeakMap<Order, { was?: Order }>();
 const restedOrder = (orders: Order[], u: Pick<ArmyUnitRow, 'id' | 'air'>) => { const o = u.air ? undefined : pendingUnitOrder(orders, u.id); return o && restedBy.has(o) ? o : undefined; };
 
 /** One order for a type: a Scout can't fortify, nor can a unit at sea. A civilian only skips the turn, so nobody forgets a Settler. */
@@ -107,6 +110,7 @@ function restOrder(view: PlayerView, units: readonly ArmyUnit[]): Pick<TypeRest,
 export function restUnits(orders: Order[], units: readonly ArmyUnit[], order: RestOrder): Order[] {
   return units.filter((u) => !u.air).reduce((list, { id: unit }) => {
     const rest: Order = { type: order === 'Skip' ? 'SkipUnit' : 'SleepUnit', unit };
+    // A Scout told to stop exploring has an order, and still waits for one.
     restedBy.set(rest, { was: pendingUnitOrder(list, unit) });
     return setUnitOrder(list, rest);
   }, orders);
@@ -154,7 +158,7 @@ export function armyTypes(view: PlayerView, orders: Order[], errors: OrderError[
     if (!waiting.length) return null;
     const heals = list.map(healing);
     return { ...restOrder(view, list.length ? list : waiting), units: list, of: waiting.length, near: waiting.filter((u) => asks.get(u.id) === 'near').length, failed: waiting.filter((u) => asks.get(u.id) === 'failed').length,
-      promote: list.filter((u) => promotes.has(u.id)).length, heal: heals.filter((n) => n !== null && n > 0).length, noHeal: heals.filter((n) => n !== null && n <= 0).length };
+      heal: heals.filter((n) => n !== null && n > 0).length, noHeal: heals.filter((n) => n !== null && n <= 0).length };
   };
   const resting = (u: ArmyUnit) => {
     if (u.air) return held?.rested?.turn === view.turn && held.rested.planes.includes(u.id) && !!held.asleep?.includes(u.id) && !asks.has(u.id) && !pendingAirOrder(orders, u.id);
@@ -175,25 +179,25 @@ export function armyTypes(view: PlayerView, orders: Order[], errors: OrderError[
     const reasons = [...new Set(units.flatMap((u) => u.refused ?? []))].map((why) => { const list = units.filter((u) => u.refused === why); return { why, units: list, to: [...new Set(list.flatMap((u) => target(u, upgradeOf(orders, u)!)))] }; });
     const ordered = units.filter((u) => !u.refused).flatMap((u) => { const o = upgradeOf(orders, u); return o ? [{ u, o, paid: entries.find((e) => e.order === o) }] : []; });
     const rested = units.filter(resting);
-    return { key, air: one.air, rest: restOf(units), rested: rested.length ? { ...restOrder(view, rested), units: rested } : null, kind: one.kind, name: one.name, class: one.class, era: one.era, units, waiting: units.filter((u) => u.waits).length, worst: Math.min(...units.map((u) => u.hp)), danger: units.some((u) => u.danger),
+    return { key, air: one.air, rest: restOf(units), rested: rested.length ? { ...restOrder(view, rested), units: rested, promote: rested.filter((u) => promotes.has(u.id)).length } : null, kind: one.kind, name: one.name, class: one.class, era: one.era, units, waiting: units.filter((u) => u.waits).length, worst: Math.min(...units.map((u) => u.hp)), danger: units.some((u) => u.danger),
       upgrades: targets.map((to) => planUpgrade(view, orders, errors, units, to)), heldBack: [...new Set(units.flatMap((u) => u.heldBack ?? []))],
       refused: reasons, queued: ordered.length ? { undo: ordered.filter((x) => byButton.has(x.o)).map((x) => x.u), count: ordered.length, gold: ordered.reduce((n, x) => n + (x.paid?.gold ?? 0), 0), needs: addCosts(ordered.map((x) => x.paid?.supplies ?? [])),
         to: [...new Set(ordered.flatMap(({ u, o }) => target(u, o)))] } : null };
   });
 }
 
-/** The upgrades a type's button ordered. One ordered by hand is not its to take back. */
-const byButton = new WeakSet<Order>();
+/** The upgrades a type's button ordered, each with the rest it replaced. One ordered by hand is not its to take back. */
+const byButton = new WeakMap<Order, { rest?: Order }>();
 /** The orders with a whole type's upgrade added, worked out again from the orders as they are now. */
 export function upgradeType(view: PlayerView, orders: Order[], errors: OrderError[], key: string, to: string): Order[] {
   const type = armyTypes(view, orders, errors, []).find((t) => t.key === key);
   const offers = type?.upgrades.find((u) => u.to === to)?.offers ?? [];
-  for (const o of offers) byButton.add(o.order);
+  for (const { order } of offers) { const was = 'unit' in order ? pendingUnitOrder(orders, order.unit) : undefined; byButton.set(order, { rest: was && restedBy.has(was) ? was : undefined }); }
   return offers.reduce(withOffer, orders);
 }
 /** The orders without the upgrades of `units`: each goes back to what it was doing. */
 export const undoUpgrades = (orders: Order[], units: readonly Pick<ArmyUnitRow, 'id' | 'air'>[]): Order[] =>
-  units.filter((u) => upgradeOf(orders, u)).reduce((list, u) => (u.air ? clearAirOrder(list, u.id) : clearUnitOrder(list, u.id)), orders);
+  units.filter((u) => upgradeOf(orders, u)).reduce((list, u) => { const rest = byButton.get(upgradeOf(list, u)!)?.rest; return u.air ? clearAirOrder(list, u.id) : rest ? setUnitOrder(list, rest) : clearUnitOrder(list, u.id); }, orders);
 
 /** Your army beside those of the empires you have met, from the same public numbers as the Rivals table. Those at War with you come first, then the strongest. */
 export interface ArmyRival { name: string; army: number; war: boolean; strong: boolean }

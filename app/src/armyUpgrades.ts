@@ -26,6 +26,9 @@ function airGain(faction: Parameters<typeof unitStatsFor>[0], from: UnitKind, to
   return `${more(b.ranged - a.ranged)} air strike · ${more(b.strength - a.strength)} against aircraft`;
 }
 
+/** The orders the Empire view's rest button gave, each with the order it replaced. One of them never blocks an upgrade: it is no choice made for that unit. */
+export const restedBy = new WeakMap<Order, { was?: Order }>();
+
 /** View-owned prices and the same reservations as the individual unit cards. `of`: only that one. */
 export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[], of?: { id: number; air: boolean }): ArmyUnitRow[] {
   const spend = pendingSpend(view, orders, errors);
@@ -34,7 +37,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const name = (kind: Parameters<typeof unitClass>[0]) => itemName({ kind: 'Unit', unit: kind }, faction);
   const ground = view.units.filter((u) => u.owner === view.me && only(u.id, false)).map((u): ArmyUnitRow => {
-    const pending = pendingUnitOrder(orders, u.id);
+    const own = pendingUnitOrder(orders, u.id), pending = own && !restedBy.has(own) ? own : undefined;
     const order = { type: 'UpgradeUnit' as const, unit: u.id };
     const balance = spend.available(order);
     const check = upgradeCheck(u, view, balance.gold, balance.stock);
