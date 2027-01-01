@@ -984,6 +984,35 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   resetMapSurfaceWarmForTest();
 });
 
+it('a map that starts while the title gets its shaders ready takes that work over', async () => {
+  const { load: renderer, open } = activation();
+  const canvas = { width: 1440, height: 900 } as HTMLCanvasElement;
+  resetMapSurfaceWarmForTest();
+  const building: (() => void)[] = [];
+  const createRenderPipelineAsync = vi.fn(() => new Promise((done) => building.push(() => done({}))));
+  const requestDevice = vi.fn(async () => ({
+    createBindGroupLayout: vi.fn(), createPipelineLayout: vi.fn(), createShaderModule: vi.fn(), createRenderPipelineAsync,
+    pushErrorScope: vi.fn(), popErrorScope: vi.fn(async () => null), destroy: vi.fn(),
+  }));
+  vi.stubGlobal('navigator', { gpu: { requestAdapter: vi.fn(async () => ({ requestDevice })) } });
+  const load = async () => ({ ...await renderer(), shader_sources: () => ['', '', '', '', ''] });
+  const title = new AbortController(), shared = { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' };
+  const warming = warmMapSurface(title.signal, { idleMs: 0, waitFilm: async () => true, quality: 'low', runtime: shared });
+  await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20));
+  title.abort();
+  vi.useFakeTimers();
+  const starting = createMapSurface(canvas, vi.fn(), new AbortController().signal, { runtime: shared });
+  await vi.advanceTimersByTimeAsync(100);
+  expect(open).not.toHaveBeenCalled();
+  vi.useRealTimers();
+  building.forEach((done) => done());
+  await warming;
+  (await starting).dispose();
+  expect(requestDevice).toHaveBeenCalledOnce();
+  expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
+  resetMapSurfaceWarmForTest();
+});
+
 it('asks for optional packs at the new quality without resizing or sending the seat again', async () => {
   const pack = vi.fn(async () => ({}));
   const boot = activation(pack), surface = await boot.start('low'), view = land();

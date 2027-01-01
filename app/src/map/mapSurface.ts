@@ -528,9 +528,10 @@ function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean): Pr
 }
 
 /**
- * From the setup/staging screens when 3D is enabled: once any warming opening film has buffered
+ * From the title, setup and staging screens when 3D is enabled: once any warming opening film has buffered
  * and the player pauses briefly, fetch the 3D renderer WASM and asynchronously pre-compile the
  * heaviest WebGPU shaders off the compositor thread without touching any canvas or game state (#4086).
+ * `signal` calls it off only until the fetch begins. After that the work goes on, because a map that starts meanwhile takes it over.
  */
 export async function warmMapSurface(
   signal?: AbortSignal,
@@ -566,15 +567,12 @@ export async function warmMapSurface(
     if (signal?.aborted || shadersWarmed) return;
     const url = new URL(runtime.wasm, document.baseURI);
     const renderer = await runtime.load();
-    if (signal?.aborted) return;
     const init = wasmQueue.then(async () => {
-      if (signal?.aborted) return;
-      const binary = new Request(url, { mode: 'same-origin', redirect: 'error', signal });
+      const binary = new Request(url, { mode: 'same-origin', redirect: 'error' });
       await renderer.default({ module_or_path: binary });
     });
     wasmQueue = init.catch(() => {});
     await init;
-    if (signal?.aborted) return;
     await precompileHeavyShaders(renderer, quality === 'high');
   } catch {
     // Speculative warm-up must never surface errors or disable 3D.
