@@ -20,7 +20,7 @@ function toward(from: Hex, to: Hex): number {
 }
 
 /** Whether units of these two owners would fight, as far as this seat may know: an empire in `unmet` shows neither its wars nor its people. */
-function hostile(view: PlayerView, unmet: ReadonlySet<number>, a: number, b: number): boolean {
+export function hostile(view: PlayerView, unmet: ReadonlySet<number>, a: number, b: number): boolean {
   if (a === b || unmet.has(a) || unmet.has(b) || !atWar(view, b, a)) return false;
   // Barbarians and the Celts leave each other alone.
   const celts = [a, b].some(id => view.players.find(p => p.id === id)?.faction === 'Celts');
