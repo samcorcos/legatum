@@ -10,19 +10,25 @@ import { Game } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
 import { assaultAlongside, useBattlePreview, type BattlePreview } from './battlePreview';
 
-function attack(field = false) {
+function attack(position: 'city' | 'field' | 'column' = 'city') {
   const { fixture, open, garrison } = assaultFixture();
-  const target = field ? { q: open.pos.q - 1, r: open.pos.r - 1 } : open.pos;
+  const target = position !== 'city' ? { q: open.pos.q - 1, r: open.pos.r - 1 } : open.pos;
   const guard = fixture.units.find((u) => u.id === garrison)!;
   guard.pos = target;
-  if (!field) {
+  if (position === 'city') {
     fixture.cities.find((c) => c.id === open.city)!.hp = 10;
     guard.hp = 35;
   }
   const route = fixture.units.find((u) => u.id === open.second)!;
   route.pos = { ...open.pos, r: open.pos.r - 1 };
-  route.goto = target;
-  route.path = [target];
+  if (position === 'column') {
+    const rear = fixture.units.find((u) => u.id === open.first)!;
+    rear.pos = { ...route.pos, r: route.pos.r - 1 };
+    route.goto = { q: route.pos.q + 1, r: route.pos.r - 1 };
+  } else {
+    route.goto = target;
+  }
+  route.path = [route.goto];
   const client = new WasmClient(Game);
   client.load(coreFixture(fixture));
   const view = client.view(0);
@@ -110,8 +116,25 @@ it('checks saved steps even beside the city, with movement promotions and owner 
 });
 
 it('pools a charge when a field enemy stands on the saved destination', () => {
-  const { open, saved, preview } = attack(true);
+  const { client, open, saved, preview, move, garrison } = attack('field');
   const { combined, partners } = preview(open.first, []);
   expect(combined?.attacks.map((a) => a.unit).sort()).toEqual([open.first, saved.id].sort());
   expect(partners.map((p) => p.unit)).toEqual([saved.id]);
+  client.endTurn({ 0: [move], 1: [], 2: [] });
+  const next = client.view(0);
+  expect(next.units.find((u) => u.id === garrison)?.hp).toBe(combined!.hp_after);
+  for (const a of combined!.attacks) {
+    expect(next.units.find((u) => u.id === a.unit)?.hp).toBe(a.hp - a.damage_to_attacker);
+  }
+});
+
+it('keeps the front tile occupied when a charge replaces a saved march away', () => {
+  const { client, open, saved, target, preview, garrison } = attack('column');
+  const follow: Order = { type: 'MoveUnitPath', unit: open.first, to: target, path: [saved.pos, target] };
+  const { combined, forecast } = preview(saved.id, [follow]);
+  expect(combined).toBeNull();
+  client.endTurn({ 0: [follow, { type: 'MoveUnit', unit: saved.id, to: target }], 1: [], 2: [] });
+  const next = client.view(0);
+  expect(next.units.find((u) => u.id === garrison)?.hp).toBe(forecast!.defender_hp - forecast!.expected_damage_to_defender);
+  expect(next.units.find((u) => u.id === open.first)?.hp).toBe(100);
 });

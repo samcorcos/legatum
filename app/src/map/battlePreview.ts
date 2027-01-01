@@ -228,7 +228,8 @@ export function useBattlePreview(
       : null;
     const attacks = combinedAttacksAt(view, target, plan, hovered);
     if (attacks.length === 0) return null;
-    const departing = departingFriendlyUnits(view, plan);
+    // The hovered attack replaces this unit's march. Core checks whether the attack itself moves it.
+    const departing = departingFriendlyUnits(view, plan).filter((id) => id !== hovered?.unit);
     try {
       const res = client.combinedForecast(view.me, target, attacks, queueRev, departing, ...extra());
       if (!res) return null;
