@@ -8,6 +8,7 @@ import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Hex, Or
 import { attacksInMelee, itemName } from './data';
 import { assaultAlongside } from './map/battlePreview';
 import { capitalMark } from './capitalMark';
+import { cityFireIsLethal, cityFireView, routeCityFireText } from './cityFire';
 import { cityFireStatus } from './format';
 import { defenderAt, exactOdds, damage } from './combat';
 import { peakAttackCost, previewPath } from './path';
@@ -122,8 +123,8 @@ export function forecastHeadline(p: {
       ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence stops the strike: ${target} takes no damage.`, title: `Your ${p.unitLabel} will be destroyed` }
       : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `Your ${p.unitLabel} loses ${p.youLose} health; ${target} takes no damage.`, title: 'Air Defence stops the strike' };
   }
-  // Both die: a melee kill whose counterattack also destroys the attacker. Nothing advances.
   if (p.win >= 100 && p.loss >= 100 && !p.cityName) {
+    if (p.ranged) return { kind: 'loss', tone: 'bad', tradeTone: 'even', detail: `Your ${p.unitLabel} destroys ${target} as the city fires.`, title: 'Both units will be destroyed' };
     return { kind: 'loss', tone: 'bad', tradeTone: 'even', detail: `Your ${p.unitLabel} destroys ${target}, and its counterattack destroys your ${p.unitLabel}.`, title: 'Both units will be destroyed' };
   }
   if (p.loss >= 100) {
@@ -168,6 +169,11 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const shotTarget = city && f.city_strike ? cityShotTarget(view, city) : null;
   const elsewhere = shotTarget && shotTarget.id !== unit.id ? shotTarget : null;
   const fire = elsewhere ? null : cityFireOutcome(f, faction, unit.kind);
+  // The target's own shot is already in the battle forecast. Another city can kill the
+  // shooter too. Its shot still lands, so keep the attack and correct the shooter's health.
+  const shooter = ranged && unit.ranged > 0 && !fire?.loss && view.units.some((u) => u.id === unit.id);
+  const fireView = shooter && cityFireView(view, orders);
+  const otherFire = fireView && cityFireIsLethal(fireView, unit) ? routeCityFireText(fireView, unit, null, target) : null;
   // Your other melee attacks on this tile that land this turn, each with its own core forecast (useBattlePreview
   // counts a partner only if it reaches the target this turn). Without them the card shows this attack alone.
   const mates = ranged ? [] : partners ?? [];
@@ -216,11 +222,11 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? assault.can_capture ? 'capture the city' : spillWin ?? (assault.garrison ? 'destroy the garrison' : 'drop it to 0 health')
     : spillWin ?? forecastWinLabel(f, !!city, ranged, !attacksInMelee(unit.kind));
   // An upper bound never becomes certain death: only an exact share decides the loss.
-  const taken = intercept ? intercept.expected_damage_to_attacker
+  const taken = otherFire ? f.attacker_hp : intercept ? intercept.expected_damage_to_attacker
     : combinedMe ? preContactDamage + combinedMe.damage_to_attacker
     : (fire?.fire ?? 0) + (sharedCounter ?? fullCounter);
   const loss = intercept ? intercept.loss_chance
-    : killedBeforeContact ? 100
+    : killedBeforeContact || otherFire ? 100
     : shared ? (taken >= f.attacker_hp ? 100 : 0)
     : fire?.loss ?? f.loss_chance;
   // Core's expected_damage_to_defender is the Walls bar's share plus the city's health loss; the city fire
@@ -238,7 +244,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
       ? fire.canDie ? `Your ${unitLabel} will be destroyed (city fire included).` : null
       : attackerRisk(f, unitLabel);
   const strike = city ? cityStrikeWarning(f, city.name, unitLabel, fire?.fire) : null;
-  const hpAfter = killedBeforeContact ? 0 : fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
+  const hpAfter = killedBeforeContact || otherFire ? 0 : fire && !shared ? fire.hpAfter : Math.max(0, f.attacker_hp - taken);
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
   // When a combined field-unit forecast is active, show one ending-health figure for the combined
   // sequence rather than projecting a conflicting single-attack ending health.
@@ -416,7 +422,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   return {
     strengths, intercepted: !!intercept,
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
-    preContactDamage,
+    preContactDamage, otherFire,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
@@ -448,7 +454,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
  * the attack part is above 0.
  */
 export function healthSplit(f: BattleForecast, m: ReturnType<typeof forecastModel>): { fire: number; attack: number } | null {
-  const before = m.fire?.fire ?? (m.preContactDamage > 0 ? m.preContactDamage : null);
+  const before = m.otherFire ? f.attacker_hp : m.fire?.fire ?? (m.preContactDamage > 0 ? m.preContactDamage : null);
   if (before === null) return null;
   const fire = Math.min(before, f.attacker_hp);
   return { fire, attack: Math.max(0, f.attacker_hp - m.hpAfter - fire) };

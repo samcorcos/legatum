@@ -19,7 +19,7 @@ import type { Hex, PlayerView } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { useEmpirePanel } from '../map/empirePanelShown';
-import { bubbleSpots, readScreen, stageLayout } from './advisorStage';
+import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
 import { bigMoment } from './ask/moments';
 import { Kbd } from './index';
 import { useGuide } from './guideState';
@@ -285,11 +285,6 @@ export function tileCardTops(target: DOMRect, cardHeight: number, windowHeight: 
   const above = target.top - 12 - cardHeight;
   const below = target.bottom + 12;
   return target.top + target.height / 2 >= windowHeight / 2 ? [above, below] : [below, above];
-}
-
-/** Whether the card covers any of `rects`. */
-export function cardCovers(rects: DOMRect[], card: DOMRect): boolean {
-  return rects.some((r) => card.left < r.right && card.right > r.left && card.top < r.bottom && card.bottom > r.top);
 }
 
 /** Find a map edge, or else a place right beside one of `panels`, that covers none of `rects` with the card's top at `top`. */
@@ -1071,7 +1066,7 @@ export function Advisor() {
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}`}
+    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {person}

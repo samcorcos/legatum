@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useGame } from '../store';
 import type { Hex, Order, PlayerView, SettlementSite, UnitView } from '../types';
 import { distance, hexEq, tileIndex } from '../hex';
-import { cityFireIsLethal, routeCityFireText } from '../cityFire';
+import { cityFireView, cityFireIsLethal, routeCityFireText, unitCityFireText } from '../cityFire';
 import { shelterNotice, chariotTerrainNote, joinRoute, previewPath, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
 import { emptyCampAt, shootsOnTap } from '../rangedTargets';
 import { campClearLine } from '../campPrize';
@@ -115,10 +115,12 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     : null), [view, ownSel, waypointBase]);
   // Walled enemy cities destroy the selected unit before anyone moves: the move preview drops its path line
   // and every line about what the unit would do afterwards (arrival, detours, captures).
-  const previewDoomed = !!view && !!ownSel && aim !== 'ranged' && cityFireIsLethal(view, ownSel);
+  const fireView = useMemo(() => view && cityFireView(view, orders, queuedWars), [view, orders, queuedWars]);
+  const previewDoomed = !!fireView && !!ownSel && aim !== 'ranged' && cityFireIsLethal(fireView, ownSel);
   // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
-    if (!warView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
+    if (!warView || !fireView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
+    if (previewDoomed) return { steps: null, unreachable: null, risk: null, warning: unitCityFireText(fireView, ownSel) };
     let exact: Hex[] | undefined;
     if (waypointBase?.length) {
       const end = waypointBase[waypointBase.length - 1];
@@ -131,8 +133,8 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     }
     const { steps, risk, danger } = plannedRoute(warView, ownSel, previewTarget, orders, queuedWars, exact);
     if (!steps) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
-    return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
-  }, [warView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
+    return { steps, unreachable: null, risk, warning: [routeCityFireText(fireView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
+  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
@@ -293,7 +295,8 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
             if (!activePreview) return place ?? 'Tile';
             if (aim === 'ranged') return `Ranged strike ${target ?? place ?? 'here'}`;
             // No attack this turn (a later-turn attack, or a unit city fire destroys first): the title promises none (#1632).
-            if (pathAttack && !previewPeace && (previewDoomed || (reachTurnsAt(activePreview.target) ?? 1) > 1)) return `Move toward ${target ?? place ?? 'here'}`;
+            if (previewDoomed && !previewPeace) return target ?? place ?? 'Tile';
+            if (pathAttack && !previewPeace && (reachTurnsAt(activePreview.target) ?? 1) > 1) return `Move toward ${target ?? place ?? 'here'}`;
             // A War that starts next turn (on an ally) allows no attack now: the title names the unit, not an attack.
             if (previewPeace && warQueuedLater(view, orders ?? [], previewPeace.team)) {
               const d = defenderAt(view, touchInfo.hex);
