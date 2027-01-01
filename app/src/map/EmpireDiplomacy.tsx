@@ -1,0 +1,102 @@
+// The Diplomacy section of the Empire view's side panel (issue 4798): what needs an answer, every empire you have met with what
+// runs between you, and the next step. An empire opens its own page, with the Diplomacy window's own terms and actions; deals,
+// Peace and War open the negotiating table.
+import { useEffect, useRef } from 'react';
+import { shownAiLevel } from '../aiLevel';
+import { relationWith } from '../diplomacy';
+import { empireMembers, empireTitle } from '../empires';
+import { buyableResources } from '../quickTrade';
+import { spareSupplyOf } from '../deals';
+import { MATERIALS } from '../resources';
+import { thousands } from '../score';
+import { isReadOnlyObserver, useGame } from '../store';
+import { playerInk } from '../theme';
+import type { Order, OrderError, PlayerView, SupplyKind, TeamId } from '../types';
+import { Amounts } from '../ui/Amounts';
+import { DiplomacyInbox, DiplomacyRules, DiplomaticReplies, EmpireActions, EmpireNotes, RelationLines, RelationsView } from '../ui/diplomacyParts';
+import { EmpireMark, EmpireWhere } from '../ui/EmpireIdentity';
+import { TeamGifts } from '../ui/GiveGold';
+import { useTradeRows } from '../ui/dealQuotes';
+import { RelationBadge } from '../ui/ringMedallion';
+import { SupplyIcon } from '../ui/SupplyChips';
+import { VpPips } from '../ui/vpParts';
+import { Back, useDesk } from './EmpireTrade';
+import { metEmpires, nextStep, runningWith, turnsLeft } from './empireDeals';
+import { showGood } from './empireOpen';
+import './empireDeals.css';
+
+const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
+const pick = (team: TeamId | null) => useGame.getState().set({ diplomacyTeam: team });
+
+export default function EmpireDiplomacy({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
+  const chosen = useGame((s) => s.diplomacyTeam), { teams, unmet } = metEmpires(view), last = useRef<TeamId | null>(null);
+  const team = chosen !== null && teams.includes(chosen) ? chosen : null;
+  useEffect(() => { if (team !== null) last.current = team; }, [team]);
+  if (view.diplomacy.legacy) return <div className="ed diplomacy-panel"><p>This save uses the original permanent-war rules.</p></div>;
+  return <div className="ed diplomacy-panel" data-testid="empire-diplomacy">
+    {team !== null ? <Empire key={team} view={view} orders={orders} errors={errors} team={team} /> : <Empires view={view} orders={orders} errors={errors} teams={teams} unmet={unmet} back={last.current} />}
+  </div>;
+}
+
+interface Turn { view: PlayerView; orders: Order[]; errors: OrderError[] }
+const levelOf = (view: PlayerView, team: TeamId) => {
+  const ai = empireMembers(view, team).filter((p) => !p.is_human && shownAiLevel(p, view.players));
+  return ai.map((p) => (ai.length === 1 ? `AI · ${shownAiLevel(p, view.players)}` : `${p.name}: ${shownAiLevel(p, view.players)}`)).join(' · ');
+};
+
+function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: TeamId[]; unmet: number; back: TeamId | null }) {
+  const desk = useDesk(view, orders, errors), rows = useTradeRows(view, orders), list = useRef<HTMLUListElement>(null), readOnly = useGame(isReadOnlyObserver);
+  useEffect(() => { if (back !== null) list.current?.querySelector<HTMLElement>(`[data-team="${back}"]`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return <>
+    {!readOnly && <DiplomacyInbox view={view} orders={orders} desk={desk} />}
+    {desk.errors.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
+    <section aria-label="Empires"><h3>Empires</h3>
+      {teams.length === 0 && <p className="muted">No empires met yet. Explore the map to meet them.</p>}
+      <ul ref={list} className="ed-list ed-met">{teams.map((team) => {
+        const relation = relationWith(view, team), state = relation?.state ?? 'War', s = view.standings.find((x) => x.team === team)!;
+        const runs = runningWith(view, team), step = readOnly ? null : nextStep(view, orders, team, desk.pending, rows);
+        const truce = state !== 'War' && relation && relation.guarantee_until > view.turn ? `truce through turn ${relation.guarantee_until - 1}` : null;
+        return <li key={team}><button type="button" className="ed-row" data-team={team} data-testid="met-empire" onClick={() => pick(team)}>
+          <EmpireMark view={view} team={team} size={24} />
+          <span><span className="ed-who"><b>{empireTitle(view, team)}</b><RelationBadge kind={state} size={13} /><span className="ed-vp">{s.vp} VP</span></span>
+            {(runs.length > 0 || truce) && <small>{[...runs.map((r) => `${r.text}${r.turns ? `, ${turnsLeft(r.turns)}` : ''}`), ...(truce ? [truce] : [])].join(' · ').replace(/^t/, 'T')}</small>}
+            {step && <small className={step.due ? 'strong' : undefined}><Amounts text={step.text} /></small>}</span><i aria-hidden="true">›</i>
+        </button></li>;
+      })}</ul>
+      {unmet > 0 && teams.length > 0 && <p className="muted" data-testid="unmet-empires">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet.</p>}
+    </section>
+    <TeamGifts view={view} />
+    <details className="ed-more"><summary>Wars and Alliances between all empires</summary><RelationsView view={view} /></details>
+    <DiplomaticReplies view={view} />
+    <DiplomacyRules view={view} />
+  </>;
+}
+
+/** What an empire has free to sell, as everybody can see. */
+const freeOf = (view: PlayerView, team: TeamId): [SupplyKind, number][] => {
+  const sold = new Set(buyableResources(view).map((r) => r.resource));
+  return MATERIALS.filter((k) => sold.has(k)).map((k): [SupplyKind, number] => [k, Math.max(0, ...empireMembers(view, team).map((p) => spareSupplyOf(view, p.id, k) ?? 0))]).filter(([, n]) => n > 0);
+};
+
+function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
+  const desk = useDesk(view, orders, errors), readOnly = useGame(isReadOnlyObserver), name = empireTitle(view, team), lead = empireMembers(view, team)[0];
+  const relation = relationWith(view, team), s = view.standings.find((x) => x.team === team)!, free = freeOf(view, team), level = levelOf(view, team);
+  // Only what concerns this empire is asked here; the list has the rest.
+  const about = (p: { from?: TeamId; to?: TeamId; ally?: TeamId }) => p.from === team || p.to === team || p.ally === team;
+  const mine = { ...desk, open: desk.open.filter(about), ended: desk.ended.filter(about), sent: desk.sent.filter(about), teammates: [] };
+  const asked = mine.open.some(({ id }) => id === desk.current);
+  return <>
+    <Back onClick={() => pick(null)}>All empires</Back>
+    <header className="ed-title"><EmpireMark view={view} team={team} size={30} /><div><h3>{name}</h3>{level && <small>{level}</small>}</div>
+      <RelationBadge kind={relation?.state ?? 'War'} size={15} /></header>
+    <p className="ed-standing"><VpPips vp={s.vp} target={s.target} perRow={10} ink={playerInk(lead?.id ?? 0)} /> <span>{s.vp} of {s.target} VP</span></p>
+    {!readOnly && <DiplomacyInbox view={{ ...view, diplomacy: { ...view.diplomacy, superseded: [] } }} orders={orders} desk={mine} />}
+    <section className="ed-stands" aria-label={`Between you and ${name}`}><RelationLines view={view} team={team} /><EmpireNotes view={view} team={team} /></section>
+    {!readOnly && <section className="ed-do" aria-label={`What you can do with ${name}`}><EmpireActions view={view} team={team} orders={orders} desk={{ ...desk, current: asked ? desk.current! : undefined! }} /></section>}
+    {desk.errors.map((e, i) => <p className="order-error" key={i}>{e}</p>)}
+    {free.length > 0 && <section aria-label={`What ${name} has free to sell`}><h4>Free to sell</h4>
+      <p className="ed-free">{free.map(([k, n]) => <button type="button" key={k} className="link" aria-label={`${n} ${k}. Buy ${k}`} onClick={() => showGood(k, 'buy')}><SupplyIcon resource={k} size={14} />{thousands(n)} {k}</button>)}</p></section>}
+    <p className="ed-where"><EmpireWhere view={view} team={team} /></p>
+  </>;
+}

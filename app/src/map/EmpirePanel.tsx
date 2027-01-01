@@ -21,9 +21,10 @@ import { VpTrack } from '../ui/VpTrack';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { WearyAlerts } from '../ui/WearyAlerts';
 import { openSection, useEmpirePanel, type SectionName } from './empirePanelShown';
+import { DiplomacySection, TradeSection } from './EmpireSections';
 import { useDecisions } from './useDecisions';
 
-const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode }[] = [{ name: 'Overview', Body: Overview }];
+const SECTIONS: { name: SectionName; Body: (props: { view: PlayerView }) => ReactNode }[] = [{ name: 'Overview', Body: Overview }, { name: 'Trade', Body: TradeSection }, { name: 'Diplomacy', Body: DiplomacySection }];
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
 export function EmpirePanel({ view }: { view: PlayerView }) {

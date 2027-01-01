@@ -57,7 +57,7 @@ export const Terms = ({ items, className }: { items: ForYou[]; className?: strin
  * themselves. `gold` (deals) is the Gold an offer carries, from our side: positive we pay it,
  * negative we ask for it (`DealGold`).
  */
-function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn = 0 }: { action: DiplomaticAction; view: PlayerView; orders: Order[]; compact?: boolean; gold?: number; goldPerTurn?: number }) {
+export function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn = 0 }: { action: DiplomaticAction; view: PlayerView; orders: Order[]; compact?: boolean; gold?: number; goldPerTurn?: number }) {
   const queuedOrder = orders.find((o) => sameDiplomaticAction(o, action.order));
   const queued = !!queuedOrder;
   const justQueued = useJustQueued(queued);

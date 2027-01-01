@@ -15,14 +15,14 @@ import { pendingSpend } from './productionPurchases';
 import { SupplyIcon } from './SupplyChips';
 import './WorldMarket.css';
 
-type Side = 'buy' | 'sell';
+export type Side = 'buy' | 'sell';
 /** The table prices this many, the least anything costs: one alone would round to a price no larger order pays. */
-const LOT = SMALL_COST;
-const lotPrice = (row: Pick<MarketView, 'kind' | 'q'>, side: Side): string => {
+export const LOT = SMALL_COST;
+export const lotPrice = (row: Pick<MarketView, 'kind' | 'q'>, side: Side): string => {
   const quote = tradeQuote(row, LOT), gold = quote && (side === 'buy' ? quote.cost : quote.receipt);
   return gold === null ? '—' : thousands(gold);
 };
-const wholeNumber = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text) : null);
+export const wholeNumber = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text) : null);
 
 export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders: Order[]; errors: OrderError[] }) {
   const draft = useGame((s) => s.marketDraft);
@@ -71,9 +71,9 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
   </div>;
 }
 
-/** Buy or sell the material by hand: the form, or the order once it is given. */
-function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0 }: {
-  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number;
+/** Buy or sell the material by hand: the form, or the order once it is given. The Empire view's Trade section shows it too, with what the empires pay for the same trade (`onDraft`). */
+export function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0, onDraft }: {
+  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; onDraft?: (side: Side, amount: number) => void;
 }) {
   const { kind } = row;
   const order = handOrder(orders, kind);
@@ -85,6 +85,8 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
   const [amountText, setAmount] = useState(String(amount0 ?? (other ? 10 : order?.amount ?? 10)));
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
   const refusal = order && errors.find((e) => orders[e.index] === order)?.message;
+  const shown = order && !editing ? order.amount : wholeNumber(amountText) ?? 0, shownSide = order && !editing ? placed! : side;
+  useEffect(() => { onDraft?.(shownSide, shown); }, [shownSide, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (order && !editing) {
     const buying = order.type === 'MarketBuy', quote = tradeQuote(row, order.amount), gold = quote && (buying ? quote.cost : quote.receipt);
@@ -151,7 +153,7 @@ function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amoun
 const Arrives = ({ side }: { side: Side }) => <p className="market-arrives">{side === 'buy' ? 'Arrives next turn.' : 'The Gold arrives next turn.'}</p>;
 
 /** The rule that sells a surplus every turn, apart from the order above. */
-function Standing({ view, row, orders, errors, readOnly }: { view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean }) {
+export function Standing({ view, row, orders, errors, readOnly }: { view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean }) {
   const { kind } = row;
   const above = sellAbove(row, orders);
   const [text, setText] = useState(String(above ?? 50));

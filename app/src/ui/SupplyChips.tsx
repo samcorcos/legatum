@@ -5,6 +5,7 @@
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
 import { canTrade, ruleSale, sellable, sellingNow } from '../market';
+import { showGood } from '../map/empireOpen';
 import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow } from '../resources';
@@ -67,7 +68,7 @@ export const waitingBuilds = (view: PlayerView): ProductionOption[] => view.citi
 /** One click from a material's chip to the form that buys it, or sells it while there is some to sell. */
 function MarketLinks({ kind, sell }: { kind: SupplyKind; sell: boolean }) {
   const link = (side: 'buy' | 'sell') => <button type="button" className="btn" data-testid={`stockpile-${side}-${kind}`}
-    onClick={() => useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind, side } })}>{side === 'buy' ? 'Buy' : 'Sell'} {kind}</button>;
+    onClick={() => { if (!showGood(kind, side)) useGame.getState().set({ diplomacyOpen: true, diplomacyTab: 'market', marketDraft: { kind, side } }); }}>{side === 'buy' ? 'Buy' : 'Sell'} {kind}</button>;
   return <div className="market-links">{link('buy')}{sell && link('sell')}</div>;
 }
 

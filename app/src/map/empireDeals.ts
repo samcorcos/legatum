@@ -1,0 +1,108 @@
+// What the Trade and Diplomacy sections of the Empire view say (issue 4798): the trades of this turn apart from the offers that
+// wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
+// functions as the World market and Diplomacy windows.
+import { bordersOpen, dealsOn, sentOfferGold } from '../deals';
+import { incomingOffers, otherTeam, relationWith } from '../diplomacy';
+import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
+import { handOrder, hasMarket, ruleSale, sellAbove, tradeQuote } from '../market';
+import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
+import { describeOrder } from '../orders';
+import { runningPayments } from '../peacePayments';
+import { counted } from '../plural';
+import type { TradeRow } from '../quickTrade';
+import { withThe } from '../resources';
+import { thousands } from '../score';
+import { allianceUpkeep } from '../treaties';
+import type { Order, OrderError, PlayerView, SupplyKind, TeamId, TreatyKind } from '../types';
+import { chipStockpiles } from '../ui/SupplyChips';
+
+/** Every empire you have met and can deal with, in the order of the race, and how many you have not met. */
+export function metEmpires(view: PlayerView): { teams: TeamId[]; unmet: number } {
+  const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team)).map((s) => s.team);
+  const teams = living.filter((t) => !hiddenEmpire(view, t));
+  return { teams, unmet: living.length - teams.length };
+}
+
+/** The materials of the Trade section: the market's, or for a people without Gold the ones it can trade in a deal. */
+export const tradedKinds = (view: PlayerView): { kind: SupplyKind; blocked?: string }[] =>
+  hasMarket(view) ? view.market!.map((m) => ({ kind: m.kind, blocked: m.blocked ?? undefined })) : chipStockpiles(view).map((s) => ({ kind: s.kind }));
+
+export interface SureTrade { key: string; text: string; note: string; refused?: string; /** Takes the order back. A standing sale is changed on the material's page. */ cancel?: (orders: Order[]) => Order[]; kind?: SupplyKind }
+
+/** Trades that happen when the turn ends, whatever anybody answers: market orders, standing sales and offers you accept. */
+export function sureTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): SureTrade[] {
+  const out: SureTrade[] = [], drop = (o: Order) => (all: Order[]) => all.filter((x) => x !== o);
+  for (const row of hasMarket(view) ? view.market! : []) {
+    const order = handOrder(orders, row.kind), sale = ruleSale(view, orders, errors, row);
+    if (order) {
+      const quote = tradeQuote(row, order.amount), buying = order.type === 'MarketBuy', gold = quote && (buying ? quote.cost : quote.receipt);
+      out.push({
+        key: row.kind, kind: row.kind, cancel: drop(order), refused: errors.find((e) => orders[e.index] === order)?.message,
+        text: `${buying ? 'Buying' : 'Selling'} ${order.amount} ${row.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, note: buying ? 'Arrives next turn.' : 'The Gold arrives next turn.',
+      });
+    }
+    if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellAbove(row, orders)!)}.` });
+  }
+  for (const o of orders) {
+    const p = o.type === 'RespondToProposal' && o.accept ? view.diplomacy.proposals.find((x) => x.id === o.proposal) : undefined;
+    if (p?.kind === 'Trade') out.push({ key: `accept-${p.id}`, text: `Accepting the trade with ${withThe(empireTitle(view, p.from))}`, note: theirTerms(p), cancel: drop(o), refused: errors.find((e) => orders[e.index] === o)?.message });
+  }
+  return out;
+}
+
+/** The terms of an offer made to you, from your side. */
+const theirTerms = (p: Parameters<typeof sentOfferGold>[0]): string => {
+  const flip = (n: number | undefined) => (n ? -n : undefined);
+  const mine = sentOfferGold({ gold: flip(p.gold), gold_per_turn: flip(p.gold_per_turn), food_per_turn: flip(p.food_per_turn), resources: p.resources?.map((r) => ({ ...r, amount: -r.amount })) });
+  return (mine ?? '').replace(' if they accept.', '.').replace('You ask them for', 'You get').replace('ask them for', 'get');
+};
+
+export interface WaitingTrade { key: string; team: TeamId; terms: string; when: string; refused?: string; /** Not sent yet: this takes it back. */ cancel?: (orders: Order[]) => Order[]; /** Sent: its number, to withdraw it. */ proposal?: number }
+
+/** Offers you made that carry Gold, Food or materials and need an answer. Nothing of them is in a forecast. */
+export function waitingTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): WaitingTrade[] {
+  const queued = orders.flatMap((o): WaitingTrade[] => {
+    const terms = o.type === 'ProposeTreaty' ? sentOfferGold(o) : null;
+    return terms && o.type === 'ProposeTreaty' ? [{ key: `to-${o.to}`, team: o.to, terms, when: 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
+  });
+  const sent = view.diplomacy.proposals.flatMap((p): WaitingTrade[] => {
+    const terms = p.from === view.team ? sentOfferGold(p) : null;
+    return terms ? [{ key: `sent-${p.id}`, team: p.to, terms, when: `Waiting for an answer until turn ${p.respond_by}.`, proposal: p.id }] : [];
+  });
+  return [...sent, ...queued];
+}
+
+export interface Running { key: string; text: string; /** For you: Gold, Food or materials in, or out. */ gain: boolean | null; turns?: number; goods?: boolean }
+
+/** What runs each turn between you and an empire, and how long it still does. `goods`: a deal, and not a treaty. */
+export function runningWith(view: PlayerView, team: TeamId): Running[] {
+  const teamOf = (id: number) => view.players.find((p) => p.id === id)?.team, out: Running[] = [];
+  const relation = relationWith(view, team), sign = (gain: boolean) => (gain ? '+' : '−');
+  if (bordersOpen(view, team)) out.push({ key: 'borders', text: 'Open Borders', gain: null });
+  const upkeep = relation?.state === 'Alliance' && !upkeepWaiver(view, team) ? allianceUpkeep(view, team) : 0;
+  if (upkeep) out.push({ key: 'upkeep', text: `−${upkeep} Gold a turn for the Alliance`, gain: false });
+  const deal = (unit: string) => (d: { from: number; to: number; turns_left: number; n: number }, i: number) => {
+    const gain = d.to === view.me && teamOf(d.from) === team;
+    if (d.turns_left > 0 && (gain || (d.from === view.me && teamOf(d.to) === team))) out.push({ key: `${unit}-${i}`, text: `${sign(gain)}${d.n} ${unit} a turn`, gain, turns: d.turns_left, goods: true });
+  };
+  (view.diplomacy.gpt_deals ?? []).map((d) => ({ ...d, n: d.gold_per_turn })).forEach(deal('Gold'));
+  (view.diplomacy.food_deals ?? []).map((d) => ({ ...d, n: d.food_per_turn })).forEach(deal('Food'));
+  for (const c of runningPayments(view, team)) out.push({ key: c.id, text: c.title, gain: !c.title.startsWith('You pay'), turns: c.turns - c.done, goods: true });
+  return out;
+}
+export const turnsLeft = (n: number) => `${counted(n, 'turn')} left`;
+
+/** The next step with an empire, in one line: an answer that is due, an order of this turn, an answer you wait for, or what it would agree to. */
+export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamId, pending: readonly number[], rows: ReadonlyMap<TreatyKind, TradeRow[]>): { text: string; due?: boolean } | null {
+  const due = incomingOffers(view).find((p) => p.from === team && pending.includes(p.id)) ?? view.diplomacy.calls?.find((c) => c.ally === team && pending.includes(c.id));
+  if (due) return { text: `Needs your answer by turn ${due.respond_by}`, due: true };
+  const order = orders.find((o) => otherTeam(view, o) === team);
+  if (order) return { text: `This turn: ${describeOrder(order, view).split(' · ')[0]!}` };
+  const waiting = pendingOfferReason(view, team);
+  if (waiting) return { text: waiting };
+  const willing = [...rows].filter(([, r]) => r.find((x) => x.team === team)?.status === 'willing').map(([k]) => (k === 'OpenBorders' ? 'Open Borders' : k));
+  return willing.length ? { text: `Would agree to ${willing.length > 1 ? `${willing.slice(0, -1).join(', ')} or ${willing.at(-1)}` : willing[0]}` } : null;
+}
+
+/** Whether Food or Gold a turn can be agreed in this game. */
+export const tradesFood = (view: PlayerView): boolean => !view.diplomacy.legacy && dealsOn(view);
