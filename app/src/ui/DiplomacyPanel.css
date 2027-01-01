@@ -540,7 +540,7 @@ dialog.diplomacy-takeover::backdrop {
 .deal-gift .muted { margin: 4px 0 0; font-size: 12px; }
 /* Ready line for offers, answers and gifts. */
 .diplomacy-queued { flex-basis: 100%; margin: 0; font-size: 13px; }
-.diplomacy-queued.bad { color: var(--bad); }
+.diplomacy-queued.bad, .diplomacy-panel .answer-row .diplomacy-queued.bad { color: var(--bad); }
 .diplomacy-queued-check { color: var(--good); vertical-align: -2px; }
 .diplomacy-queued strong { font-weight: 700; }
 /* The hostile action comes last, below a rule. */

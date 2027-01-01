@@ -2,6 +2,7 @@
 // `EmpireDeals.wasm.test.tsx` runs everywhere; this needs a graphics card.
 // trade-t120 is `src/test/marketState.ts` as a save: Germany with most materials, and Rome and Sparta met and joined to it by road.
 import type { Page } from '@playwright/test';
+import type { useGame } from '../../src/store';
 import { test, expect } from '../fixtures';
 import { changeView, MAP_ARGS, needsTheMap, openEmpire } from './empireMap';
 import { shot, SIZES } from './helpers';
@@ -77,6 +78,14 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await section(page, 'Diplomacy');
     await fits(page);
     await shot(page, size, 'empire-diplomacy-offers');
+    // An answer the game refuses is red, like its reason below.
+    await page.evaluate(() => { const g = (window as unknown as { legatum: typeof useGame }).legatum, s = g.getState();
+      g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [{ type: 'RespondToProposal', proposal: 901, accept: true }] : o)), errors: s.errors.map((e, i) => (i === s.seat ? [{ index: 0, message: 'You have no Coal to spare.' }] : e)) }); });
+    const red = await page.locator('.ep-body .order-error').first().evaluate((e) => getComputedStyle(e).color);
+    await expect(page.getByTestId('answer-row').getByTestId('diplomacy-queued')).toHaveCSS('color', red);
+    await fits(page);
+    await shot(page, size, 'empire-diplomacy-refused');
+    await page.evaluate(() => { const g = (window as unknown as { legatum: typeof useGame }).legatum, s = g.getState(); g.setState({ orders: s.orders.map(() => []), errors: s.errors.map(() => []) }); });
     await page.getByTestId('met-empire').first().click();
     await fits(page);
     await shot(page, size, 'empire-diplomacy-offer');

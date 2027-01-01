@@ -570,8 +570,10 @@ it('counts a market trade, a signed Peace, an open offer and an upgrade once eac
     }
     const m = materialRow(view(), all, [], 'Oil');
     expect([m.trades, m.later]).toEqual([bought - sold, bought]);
+    const gold = goldNextTurn(view(), all, []).total;
     client.endTurn({ 0: all, 1: [], 2: [] });
     expect(freeStock(oil(client.view(0).stockpiles!))).toBe(m.next);
+    expect(client.view(0).economy.gold).toBe(gold);
     expect(m.next).toBe(60 - 4 - 4 - sold + bought - takes);
     // And over the next turns: what the top bar's stock, and the card's without the upgrade, say will be free then.
     const bar = oil(pendingSpend(view(), all).forecast()), card = oil(pendingSpend(view(), [...list]).available(upgrade).stock);
@@ -580,6 +582,23 @@ it('counts a market trade, a signed Peace, an open offer and an upgrade once eac
     // The older offer is kept back from what is free, but it has not gone: the stock to come still has it.
     expect(ahead([...list]).map((n, i) => n - gives - card.coming[i]!)).toEqual(Array(4).fill(freeStock(card)));
   }
+});
+
+it('frees what an open offer kept on the turn after its last one to be answered', () => {
+  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: -60, resources: [{ resource: 'Oil', amount: 5 }] }]);
+  const last = view().diplomacy.proposals[0]!.respond_by, stock = () => freeStock(view().stockpiles!.find((s) => s.kind === 'Oil')!);
+  expect(last).toBeGreaterThan(view().turn);
+  const kept: number[] = [];
+  while (view().turn <= last + 1) {
+    kept.push(stock() - freeNow(view(), [], [], 'Oil'));
+    expect(view().diplomacy.proposals).toHaveLength(view().turn <= last ? 1 : 0);
+    const next = materialRow(view(), [], [], 'Oil').next;
+    client.endTurn({ 0: [], 1: [], 2: [] });
+    act(() => useGame.setState({ views: [client.view(0)], orders: [[]] }));
+    // The offer running out moves no stock.
+    expect(stock()).toBe(next);
+  }
+  expect(kept).toEqual([...Array(kept.length - 1).fill(5), 0]);
 });
 
 it('says the same number is free in Trade, the top bar, the Overview and the World market, and it adds up', () => {
