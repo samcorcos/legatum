@@ -15,12 +15,15 @@ git rev-parse --git-dir >/dev/null 2>&1 || exit 0
 
 # A content digest from whichever tool exists; with none, stay quiet.
 if command -v shasum >/dev/null 2>&1; then
-  digest() { shasum "$@" 2>/dev/null; }
+  hasher=shasum
 elif command -v sha256sum >/dev/null 2>&1; then
-  digest() { sha256sum "$@" 2>/dev/null; }
+  hasher=sha256sum
 else
   exit 0
 fi
+digest() { "$hasher" "$@" 2>/dev/null; }
+# Digest every file named on stdin with one process: one per file took over 30 s for 1,400 files.
+digest_list() { tr '\n' '\0' | xargs -0 "$hasher" 2>/dev/null || true; }
 
 state_file=".claude/hooks/.last-learnings-check"
 non_code='^(docs/|plans/|CLAUDE\.md|AGENTS\.md|\.claude/|\.gitignore)'
@@ -30,7 +33,7 @@ if [ -f "$state_file" ]; then
   read -r last_head last_fp last_learn < "$state_file" || true
 fi
 head=$(git rev-parse --verify -q HEAD 2>/dev/null || echo none)
-learn=$( { digest docs/learnings.md; find docs/learnings -name '*.md' -type f 2>/dev/null | sort | while IFS= read -r f; do digest "$f"; done; } \
+learn=$( { digest docs/learnings.md; find docs/learnings -name '*.md' -type f 2>/dev/null | sort | digest_list; } \
   | digest | cut -d' ' -f1)
 [ -n "$learn" ] || learn=none
 

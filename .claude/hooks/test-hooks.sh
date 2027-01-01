@@ -52,6 +52,36 @@ fi
 out=$(printf '{"transcript_path":"/nonexistent"}' | CLAUDE_PROJECT_DIR="$repo" PATH="$bin" bash "$here/docs-check.sh"; echo "exit=$?")
 check "docs-check without jq: silent exit 0" "$out" "exit=0"
 
+# With as many documents as the repository has, both hooks finish well within their 30-second limit
+# and still notice a change. One process per document took over 30 s (issue 4997).
+if command -v jq >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+  mkdir -p "$repo/docs/learnings/many" "$repo/docs/playtests" "$repo/docs/design/decisions" "$repo/.claude/skills"
+  for i in $(seq 1500); do echo "$i" > "$repo/docs/learnings/many/a $i.md"; done
+  touch "$repo/CLAUDE.md" "$repo/docs/playtests/human-reasoning.md"
+  memory="$tmp/home/.claude/projects/$(cd "$repo" && pwd | sed 's#[/.]#-#g')/memory"
+  mkdir -p "$memory"
+  ask() { printf '{"type":"user","uuid":"%s","message":{"content":"from now on use blue"}}\n' "$1" > "$tmp/talk.jsonl"; }
+  run_docs() { printf '{"transcript_path":"%s"}' "$tmp/talk.jsonl" | HOME="$tmp/home" CLAUDE_PROJECT_DIR="$repo" bash "$here/docs-check.sh"; echo "exit=$?"; }
+  blocked() { case "$1" in *'"decision": "block"'*exit=0) echo yes ;; exit=0) echo no ;; *) echo "$1" ;; esac; }
+
+  start=$SECONDS
+  run_learn "$PATH" > /dev/null
+  echo changed > "$repo/docs/learnings/many/a 700.md"
+  echo "fn main() { 3; }" > "$repo/src/a.rs"
+  check "many documents: a changed learning counts" "$(run_learn "$PATH")" "exit=0"
+  echo "fn main() { 4; }" > "$repo/src/a.rs"
+  case "$(run_learn "$PATH")" in *Reminder*) r=reminder ;; *) r=none ;; esac
+  check "many documents: code alone gives the reminder" "$r" "reminder"
+  ask one
+  check "many documents: an unrecorded decision blocks once" "$(blocked "$(run_docs)")" "yes"
+  check "many documents: the same message does not block again" "$(blocked "$(run_docs)")" "no"
+  ask two
+  echo changed > "$repo/docs/learnings/many/a 800.md"
+  check "many documents: a recorded decision does not block" "$(blocked "$(run_docs)")" "no"
+  [ $((SECONDS - start)) -lt 20 ] && q=quick || q="$((SECONDS - start)) s"
+  check "many documents: six hook runs take under 20 s" "$q" "quick"
+fi
+
 # Tests for pr-merged-check.sh
 out=$(printf '{}' | CLAUDE_PROJECT_DIR="$repo" PATH="$bin" bash "$here/pr-merged-check.sh"; echo "exit=$?")
 check "pr-merged-check without gh/jq: silent exit 0" "$out" "exit=0"

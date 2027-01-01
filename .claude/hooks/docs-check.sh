@@ -10,12 +10,15 @@ set -uo pipefail
 command -v jq >/dev/null 2>&1 || exit 0
 command -v python3 >/dev/null 2>&1 || exit 0
 if command -v shasum >/dev/null 2>&1; then
-  digest() { shasum "$@" 2>/dev/null; }
+  hasher=shasum
 elif command -v sha256sum >/dev/null 2>&1; then
-  digest() { sha256sum "$@" 2>/dev/null; }
+  hasher=sha256sum
 else
   exit 0
 fi
+digest() { "$hasher" "$@" 2>/dev/null; }
+# Digest every file named on stdin with one process: one per file took over 30 s for 1,800 files.
+digest_list() { tr '\n' '\0' | xargs -0 "$hasher" 2>/dev/null || true; }
 
 input=$(cat)
 if [ "$(printf '%s' "$input" | jq -r '.stop_hook_active // false')" = "true" ]; then
@@ -69,7 +72,7 @@ PY
 
 fp=$( {
   find .claude/skills CLAUDE.md docs/playtests/human-reasoning.md docs/learnings.md docs/learnings docs/design/decisions "$memory_dir" \
-    -type f \( -name '*.md' -o -name '*.json' \) 2>/dev/null | sort | while IFS= read -r f; do digest "$f"; done
+    -type f \( -name '*.md' -o -name '*.json' \) 2>/dev/null | sort | digest_list
 } | digest | cut -d' ' -f1)
 
 last_msg=""; last_fp=""
