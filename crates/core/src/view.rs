@@ -4755,7 +4755,7 @@ fn worded(
 /// What each building this city hasn't got would change here (`ProductionOption::gain`). Left out, so
 /// that the listed yields stand: a building whose lower tier is missing, since the two would be
 /// counted together, and every building that makes yields in a city that doesn't pay its owner
-/// (`pays`), is being razed, is held by an occupation, or gives its yields to the Royal Tomb.
+/// (no idle baseline), is being razed, is held by an occupation, or gives its yields to the Royal Tomb.
 fn building_gains(
     state: &GameState,
     c: &City,

@@ -177,7 +177,15 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
     expect(repair.improvement!.repair).toBe(true);
     expect(repair.gain!.total.production).toBe(3);
     f.land[tile] = { terrain_improvement: 'Farm' };
-    expect(mine().option.gain!.total).toMatchObject({ production: 3, food: -1 });
+    const replacement = mine();
+    expect(replacement.option.gain!.total).toMatchObject({ production: 3, food: -1 });
+    showCity(replacement.v, 0);
+    const change = panel.querySelector('[data-item^="i:Mine:"]:not([data-terrain-place])')!;
+    expect(change.querySelector('.prod-effect')!.textContent).toMatch(/[−-]1 Food, \+3 Production/);
+    act(() => change.querySelector<HTMLElement>('[data-tip-info]')!.click());
+    const details = document.querySelector('.tip-bubble:not([hidden])')!.textContent!;
+    expect(details).toMatch(/[−-]1 Food, \+3 Production/);
+    expect(details).not.toContain('The tile itself');
     f.improved = undefined;
     // The city's minimum Production absorbs an early Mine's whole gain.
     f.terrain.fill('Grassland');

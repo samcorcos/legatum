@@ -842,10 +842,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // The engine has already applied this people's rules to the city gain.
     const tileGain = imp && preview ? nileYields(owner?.faction, preview.gain) : null;
     const cityGain = tileGain && o.gain?.total;
-    const terrainTile = terrainAuto && imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
-    const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, terrainTile?.terrain, preview.gain) : null;
+    const improvementTile = imp ? view.tiles[tileIndex(imp.tile, view.width, view.height)] : undefined;
+    const terrainChange = terrainAuto && preview ? terrainYieldChange(owner?.faction, improvementTile?.terrain, preview.gain) : null;
     const supplyGain = imp && preview?.resource && isStrategic(preview.resource)
-      ? `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode, view.tiles[tileIndex(imp.tile, view.width, view.height)]?.ground?.left)} ${RESOURCE_INFO[preview.resource].name} a turn`
+      ? `+${depositSupply(preview.resource, owner?.faction, view.research.known, industryMode, improvementTile?.ground?.left)} ${RESOURCE_INFO[preview.resource].name} a turn`
       : '';
     const tileProducts = tileGain ? YIELD_KEYS.filter((k) => tileGain[k]) : [];
     const changes = cityGain ?? tileGain;
@@ -854,7 +854,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       : tileProducts.length ? `No extra ${tileProducts.map((k) => YIELD_LABEL[k]).join(' or ')} here` : '';
     const shared = cityGain?.food && o.gain?.shares_food ? ' (before Food is shared)' : '';
     const gains = [gainYields, supplyGain].filter(Boolean).join(hasGain ? ' and ' : ' · ') + shared;
-    const tileNote = tileGain && cityGain && !terrainChange && tileProducts.length > 0 && YIELD_KEYS.some((k) => tileGain[k] !== cityGain[k])
+    // A replacement's tile preview leaves out what was lost, such as a Farm's Food.
+    const replacing = improvementTile?.improvement && !improvementTile.improvement.pillaged;
+    const tileNote = tileGain && cityGain && !terrainChange && !replacing && tileProducts.length > 0 && YIELD_KEYS.some((k) => tileGain[k] !== cityGain[k])
       ? `The tile itself gives ${yieldsText(tileGain)}.` : null;
     const repair = !!preview?.repair;
     const upgradeGain = imp && preview?.upgrade ? nileYields(owner?.faction, preview.upgrade.gain) : null;
