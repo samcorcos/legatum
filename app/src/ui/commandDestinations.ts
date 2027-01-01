@@ -129,7 +129,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const trade = !view.diplomacy.legacy && dealsOn(view);
   const cityTabs = {
     cities: row('Cities', 'Overview', 'production buildings population economy change production', () => (useEmpire.getState().empire ? openSection('Cities') : overview('cities')())),
-    army: row('Army', 'Overview', 'military units upgrades aircraft', overview('army')),
+    army: row('Army', 'Overview', 'military units upgrades aircraft', () => (useEmpire.getState().empire ? openSection('Army') : overview('army')())),
   } satisfies Record<State['citiesTab'], Destination>;
   const deals = {
     treaties: row('Quick deals', 'Diplomacy', 'trade trading treaties gold', diplomacy('trade')),

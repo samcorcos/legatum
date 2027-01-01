@@ -1128,9 +1128,29 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   // A click can open the left panel over its own unit. Once selection/focus motion settles,
   // reveal the unit and its adjacent destinations; resize follows the same measured HUD bounds.
+  const madeRoom = useRef<number | null>(null);
   useEffect(() => {
     manuallyFramed.current = false;
-    if (!selection || !view) return;
+    if (!selection) {
+      // The Empire map that made room for a panel goes back to show all the land, unless the player has moved it since.
+      const from = startCamera(), moves = madeRoom.current;
+      madeRoom.current = null;
+      if (!view || moves !== handMoves.current || from.table?.empire !== 1 || zooming.current) return;
+      const home = { ...empireHome(view, from.table.board), zoom: from.zoom }, t0 = performance.now();
+      const token = cameraDriver.enterGlide('reveal', (tok, setRaf, finish) => {
+        const step = (t: number) => {
+          if (!cameraDriver.is(tok)) return;
+          const k = tableStill() ? 1 : Math.min(1, Math.max(0, t - t0) / 300);
+          Object.assign(cam.current, glidePlace(from, home, glideShare(k, true)));
+          dirty.current = true;
+          if (k < 1) setRaf(requestAnimationFrame(step));
+          else finish();
+        };
+        step(t0);
+      });
+      return () => cameraDriver.cancelIf(token);
+    }
+    if (!view) return;
     const at = selection.kind === 'unit' ? view.units.find((u) => u.id === selection.id)?.pos
       : view.cities.find((c) => c.id === (selection.kind === 'air'
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
@@ -1182,6 +1202,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const to = panned(from, { w: r.width, h: r.height }, origin, visible), dx = to.x - from.x, dy = to.y - from.y;
       // Nor is rounding: on the 3D table even a move by nothing comes back a last digit off.
       if ((Math.abs(dx) + Math.abs(dy)) * from.zoom < .001) return;
+      if (from.table?.empire === 1 && !zooming.current) {
+        const home = empireHome(view, from.table.board);
+        if (Math.hypot(home.x - from.x, home.y - from.y) * from.zoom < 1) madeRoom.current = handMoves.current;
+      }
       // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
       const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
       let done = 0;

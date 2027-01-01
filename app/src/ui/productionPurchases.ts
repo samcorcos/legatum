@@ -10,6 +10,7 @@ import type { Breakdown, BuildingKind, CityView, Cost, Order, OrderError, Player
 import { itemCosts, upgradeCosts } from '../resources';
 import { SMALL_COST, amountOf, freeStock, materialShortage, shortKind } from '../stockpile';
 import { isIndustryMode } from '../industry';
+import { promisedGold, promisedResources } from '../deals';
 import { purchaseCost } from '../market';
 import { thousands } from '../score';
 
@@ -387,15 +388,31 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
       stock: stockBefore(p, at),
     };
   };
+  const accepted = orders.filter((_, i) => !rejected.has(i));
+  /**
+   * What an upgrade or Siege may use: `has`, less what this turn's orders promise and pay later (a city purchase, gifts, deals,
+   * Peace payments, sales by hand, leaving an Alliance early). Those are paid after the city orders, so materials the cities free
+   * (`end`) go to them first. City purchases keep their own rule: they may spend what a gift or a deal promised, as in the core.
+   */
+  const keepPromises = (has: { gold: number; stock: StockpileView[] }, end: readonly StockpileView[] = has.stock) => ({
+    gold: has.gold - Math.min(Math.max(0, has.gold), promisedGold(view, accepted)),
+    stock: has.stock.map((s, i) => {
+      const promised = promisedResources(view, accepted, s.kind);
+      const taken = promised && Math.min(Math.max(0, freeStock(s)), Math.max(0, promised - (freeStock(end[i]!) - freeStock(s))));
+      return taken ? { ...s, held: s.held - taken } : s;
+    }),
+  });
   /** Spendable if this action is added now; an already selected action gets its own Gold and materials back. */
   const available = (order: SpendOrder, index = orders.length): { gold: number; stock: StockpileView[] } => {
     const own = entries.find((entry) => entry.index === index && entry.order.type === order.type);
     const unitOrder = order.type === 'UpgradeUnit' || order.type === 'UpgradeSiege';
     if (own) {
       const [p, at] = rank(own.order, own.index);
-      return { gold: gold + own.gold, stock: unitOrder ? stockBefore(p, at) : stockAfter((m) => m.phase !== p || m.at !== at || m.held === 0) };
+      const end = stockAfter((m) => m.phase !== p || m.at !== at || m.held === 0);
+      return unitOrder ? keepPromises({ gold: gold + own.gold, stock: stockBefore(p, at) }, end)
+        : order.type === 'UpgradeAircraft' ? keepPromises({ gold: gold + own.gold, stock: end }) : { gold: gold + own.gold, stock: end };
     }
-    if (!unitOrder) return { gold, stock };
+    if (!unitOrder) return order.type === 'UpgradeAircraft' ? keepPromises({ gold, stock }) : { gold, stock };
     // Dispatching via `setUnitOrder` replaces the unit's own queued action, so quote the queue without it.
     if (orders.some((o) => actionUnit(o) === order.unit)) {
       const kept = orders.map((o, i) => ({ o, i })).filter(({ o }) => actionUnit(o) !== order.unit);
@@ -406,7 +423,7 @@ export function pendingSpend(view: PlayerView, orders: readonly Order[], errors:
     }
     // Unit orders pay first: they can't use what a later city order gives back, and shouldn't take what one already claims.
     const then = stockBefore(0, orders.length);
-    return { gold, stock: then.map((s, i) => (freeStock(s) <= freeStock(stock[i]!) ? s : stock[i]!)) };
+    return keepPromises({ gold, stock: then.map((s, i) => (freeStock(s) <= freeStock(stock[i]!) ? s : stock[i]!)) }, stock);
   };
   return { gold, stock, entries, before, available, disbandedAircraft, effectiveProducing };
 }

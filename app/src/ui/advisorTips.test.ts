@@ -625,6 +625,8 @@ describe('siege tip', () => {
     expect(strategyTip(v, {}, false, null, spent)?.title).not.toBe('Equip Siege to break Walls');
     v.economy = { ...v.economy, gold: 110 };
     expect(strategyTip(v, {}, false, null, spent)?.title).toBe('Equip Siege to break Walls');
+    // Nor when an offer promises that Gold (#4798).
+    expect(strategyTip(v, {}, false, null, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 61 }])?.title).not.toBe('Equip Siege to break Walls');
     v.units.pop();
     // A unit city fire destroys before anyone moves is offered no Siege (#1632).
     fire.lethal = true;
@@ -765,6 +767,8 @@ describe('upgrade and buy tips follow the AI\'s plan', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).toBe('tip:upgrade');
     fire.saves = false;
     fire.lethal = false;
+    // Not when an offer promises the Gold (#4798).
+    expect(strategyTip(v, {}, false, null, [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 41 }], null, {}, [], plan)?.id).not.toBe('tip:upgrade');
     // Not without the plan, not when already ordered, not when short of Gold.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:upgrade');

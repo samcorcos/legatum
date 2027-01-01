@@ -4,9 +4,9 @@ import { useGame } from '../store';
 import type { PendingDecision } from '../turnFlow';
 import { useEmpire } from './empire';
 
-export type SectionName = 'Overview' | 'Cities' | 'Trade' | 'Diplomacy';
+export type SectionName = 'Overview' | 'Cities' | 'Army' | 'Trade' | 'Diplomacy';
 /** The Empire view's side panel. `shown`: any of it is on the screen; This Turn is drawn there then, and beside the turn button otherwise. `section`: the one that is open.
- *  `wide`: the player asked for every column of the Cities table. */
+ *  `wide`: the player asked for every column of the Cities or the Army table. */
 export const useEmpirePanel = create<{ shown: boolean; section: SectionName; wide: boolean }>(() => ({ shown: false, section: 'Overview', wide: false }));
 
 /** Opens a section of the panel, from anywhere. */

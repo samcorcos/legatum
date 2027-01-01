@@ -13,11 +13,11 @@
 .ep-nav > button:hover { background: var(--panel-2); }
 .ep-nav > button[aria-current] { border-bottom-color: var(--ink); }
 /* The turn report stands beside the turn button, in every section. */
-.empire-panel > .ep-report { position: absolute; left: 8px; bottom: 12px; width: 80px; min-height: 44px; padding: 4px 2px 4px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 3px; text-align: left; white-space: normal; font-size: 11px; line-height: 1.2; letter-spacing: .03em; }
+.empire-panel > .ep-report { position: absolute; left: 8px; bottom: 12px; width: 80px; min-height: 44px; padding: 4px 2px 4px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 3px; text-align: left; white-space: normal; font-size: 11px; line-height: 1.2; letter-spacing: 0; }
 .ep-report .last-turn-counts { gap: 3px; letter-spacing: 0; }
 .ep-report .last-turn-label { flex-basis: 100%; }
 /* After "Report", so the counts have their line to themselves and nothing nears the turn button. */
-.ep-report .kbd { position: absolute; top: 15px; left: 60px; margin: 0; }
+.ep-report .kbd { position: absolute; top: 15px; left: 58px; min-width: 0; margin: 0; padding: 0 3px; }
 .ep-report .last-turn-of { display: none; }
 .ep-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 10px; border-bottom: 1px solid var(--rule); font-size: 13px; }
 .ep-body > section + section { margin-top: 12px; }
@@ -102,6 +102,53 @@
 .ec-replace summary { font-weight: 600; cursor: pointer; }
 .ec-more { max-width: 260px; }
 .ec-more p { margin: 0 0 6px; }
+/* Army: the Cities table's look, a type to a row, with what it can upgrade to under it. */
+.ea-rivals { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; line-height: 18px; margin: 0 0 4px; color: var(--ink-2); font-variant-numeric: lining-nums; }
+/* The War mark stands on the line of the name and the figure. */
+:is(.ea-rivals > span, .ea-armies li) { display: flex; align-items: center; gap: 4px; }
+.ea-rivals .empire-relation, .ea-armies .empire-relation { line-height: inherit; }
+.ea-table td .tip-trigger { display: inline-flex; align-items: center; justify-content: flex-end; vertical-align: middle; }
+.ea-rivals b { color: var(--ink); font-weight: 600; }
+.ea-rivals b.neg, .ea-armies b.neg { color: var(--bad); }
+/* Nothing needs someone who only watches. */
+.empire-panel .ea-table.watching .neg { color: inherit; }
+.ea-rivals > span { white-space: nowrap; }
+.ea-armies { max-width: 240px; }
+.ea-armies :is(p, ul) { margin: 4px 0 0; padding: 0; list-style: none; }
+.ep-needs + .ea-rivals { margin-top: 8px; }
+.ea-table thead :is(.ea-name, .ea-class, .ea-era) button { justify-content: flex-start; }
+.ea-table thead .ea-name button { padding-left: 6px; }
+.ea-table thead .ea-count { width: 38px; }
+.ea-table thead .tip-trigger { display: block; }
+.game .empire-panel .ea-table thead th button { min-width: 0; }
+.ea-table thead .ea-waiting { width: 52px; }
+.ea-table thead .ea-worst { width: 60px; }
+.ea-table tbody > tr > * { vertical-align: middle; }
+.ea-table .ec-name button { vertical-align: middle; }
+.ea-table thead :is(.ea-class, .ea-era) { width: 96px; }
+.ea-table tbody :is(.ea-class, .ea-era, .ea-why) { padding-left: 14px; text-align: left; }
+.ea-table thead :is(.ea-class, .ea-era) button { padding-left: 14px; }
+.ea-table .ea-full { color: var(--muted); font-weight: 400; }
+.ea-table :is(.ea-waiting, .ea-status) b { color: var(--accent); }
+.ea-table td .icon { margin-right: 3px; vertical-align: -1px; }
+.ea-table tbody .ea-up, .ec-table.ea-table tbody tr.ea-up:hover > * { cursor: default; background: none; }
+.ea-table .ea-up > td { padding: 2px 0 4px 20px; text-align: left; white-space: normal; font-size: 12px; }
+.ea-up > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ea-up p { margin: 0; }
+.ea-up small { display: inline-block; margin-right: 10px; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.ea-notes:empty { display: none; }
+.ea-tip { flex: none; display: inline-flex; }
+.ea-up .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
+.ea-up .ui-mark { color: var(--good); }
+.ea-up.refused .ui-mark { color: var(--bad); }
+.ea-price { white-space: normal; }
+.ea-material { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.ea-unit .ec-name > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-left: 20px; }
+.ea-unit .ec-name > div > button:first-child { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 12.5px var(--sans); text-align: left; white-space: normal; cursor: pointer; }
+.ea-unit small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.ea-unit .link { flex: none; font-size: 12px; }
+.ea-table .ea-status { font-size: 12px; }
+.ea-table tbody .ea-why { color: var(--ink-2); font-size: 12px; white-space: normal; }
 /* What someone who only watches controls stands over the two map buttons, clear of the panel. */
 .game:has(.empire-switch):has(.observer-bar:not(.clean)) { --obs-bar-room: 98px; }
 .game:has(.empire-switch) .observer-bar:not(.clean) { left: auto; right: calc(var(--ep-beside, 352px) + 16px); bottom: 62px; max-width: calc(100% - var(--ep-beside, 352px) - 32px); }

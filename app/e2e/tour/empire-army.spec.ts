@@ -1,0 +1,66 @@
+// The Army section of the Empire view (issue 4798): what waits, a type opened, a whole type upgraded and taken back, 60 units of 12 types,
+// and every column. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
+import { test, expect } from '../fixtures';
+import { changeView, MAP_ARGS, needsTheMap, openEmpire, share } from './empireMap';
+import { shot, SIZES, type GameWindow } from './helpers';
+
+needsTheMap();
+test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
+
+for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+  test.setTimeout(180_000);
+
+  test('what waits, 12 types, a whole type upgraded and undone, every column, and a unit on the close map', async ({ page }) => {
+    await openEmpire(page, 'p892-race-panel-t203', 203);
+    // The engine has never heard of the units added below, and would refuse their orders. Another client starts the panel afresh, so this comes first.
+    const tab = (name: string) => page.locator('.ep-nav').getByRole('button', { name });
+    await tab('Cities').click();
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ client: Object.assign(Object.create(s.client!), { validate: () => [] }) } as never);
+    });
+    await expect(tab('Overview')).toHaveAttribute('aria-current', 'page');
+    await tab('Army').click();
+    const types = page.getByTestId('empire-type'), panel = page.locator('.ep-body');
+    await expect(types.first()).toBeVisible();
+    await shot(page, size, 'empire-army');
+
+    await changeView(page, (v) => {
+      const like = v.units.find((u) => u.owner === v.me && u.military)!, cities = v.cities.filter((c) => c.owner === v.me);
+      v.units = v.units.filter((u) => u.owner !== v.me);
+      // Each on a tile of its own, and never on a rival's.
+      const taken = new Set(v.units.map((u) => `${u.pos.q},${u.pos.r}`));
+      const free = v.tiles.flatMap((t, i) => {
+        const r = Math.floor(i / v.width), pos = { q: i % v.width - Math.floor(r / 2), r };
+        return t.owner === v.me && !['Ocean', 'Coast', 'Mountain'].includes(t.terrain as string) && !taken.has(`${pos.q},${pos.r}`) ? [pos] : [];
+      });
+      (['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const).forEach((kind, k) => {
+        for (let i = 0; i < 5; i++) v.units.push({ ...structuredClone(like), id: 9000 + k * 10 + i, kind, pos: free[k * 5 + i] ?? cities[i % cities.length]!.pos, hp: 100 - ((k * 7 + i * 13) % 60), level: i,
+          standing_order: 'Sleep', needs_orders: false, promotion_choices: null, upgrade_to: k ? null : 'Rifleman', upgrade_steps: k ? [] : ['Rifleman'], upgrade_cost: k ? null : 85,
+          upgrade_breakdown: k ? null : { total: 85, parts: [['Base upgrade Gold', 85]] }, upgrade_supply_needs: k ? [] : [{ kind: 'Munitions', amount: 10 }], upgrade_supply_blocker: null, upgrade_held_back: null });
+      });
+      v.research.known.push('Rifling', 'ReplaceableParts');
+      const stock = v.stockpiles!;
+      stock.splice(0, stock.length, ...stock.filter((p) => p.kind !== 'Munitions'), { ...stock[0]!, kind: 'Munitions', revealed: true, held: 25, set_aside: 0, set_aside_by: [], income: { total: 0, parts: [] }, coming: [0], deposits: [] });
+    });
+    await expect(types).toHaveCount(12);
+    expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+    await shot(page, size, 'empire-army-12-types');
+    await page.getByRole('button', { name: 'Upgrade 2 of 5' }).click();
+    await page.mouse.move(300, size.height - 4);
+    await expect(page.locator('.ea-up.done')).toContainText('Upgrading 2');
+    await shot(page, size, 'empire-army-upgraded');
+    await page.locator('.ea-up.done').getByRole('button', { name: 'Undo' }).click();
+    await expect(page.locator('.ea-up.done')).toHaveCount(0);
+
+    await page.getByRole('button', { name: 'All columns' }).click();
+    await expect.poll(async () => (await page.locator('.empire-panel').boundingBox())!.width).toBe(560);
+    await types.first().click();
+    await expect(page.getByTestId('empire-unit')).toHaveCount(5);
+    expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+    await shot(page, size, 'empire-army-all-columns');
+    await page.getByTestId('empire-unit').first().click();
+    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+  });
+});

@@ -21,7 +21,7 @@ import { RingMedallion } from './ringMedallion';
 import { Star } from '../brand/ornaments';
 
 /** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
-const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
+export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
 /** The core's words for Siege outside the owner's territory. */
 const SIEGE_TERRITORY = 'Siege is equipped only in your own territory';
 /** Why an Inca Mit'a upgrade is blocked outside the owner's cities (core `rules::units::check_upgrade`). */

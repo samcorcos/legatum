@@ -2,6 +2,7 @@
 // Gold gifts to any met empire not at War, and Open Borders. Pure helpers for the diplomacy
 // panel and the report; nothing here works out a rule the core does not state.
 import { isNoGoldPlayer } from './data';
+import { diplomaticCost } from './diplomacy';
 import { empireMembers } from './empires';
 import { MATERIALS, withThe } from './resources';
 import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } from './stockpile';
@@ -139,7 +140,7 @@ export const treatyNoun = (kind: TreatyKind | null | undefined): string =>
 
 /**
  * Gold already promised by queued orders: gifts, offers we pay
- * for (`gold > 0`), and accepting an offer that asks us for Gold. Every Gold forecast takes it off the treasury (UI review of PR 184).
+ * for (`gold > 0`), accepting an offer that asks us for Gold, and the price of leaving an Alliance early. Every Gold forecast takes it off the treasury (UI review of PR 184).
  */
 export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'city_buys'>>, orders: Order[]): number {
   return orders.reduce((n, o) => {
@@ -147,6 +148,8 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
     // Byzantium's city purchase: its price leaves the treasury when the turn ends.
     if (o.type === 'BuyCity') return n + (view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price ?? 0);
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold ?? 0);
+    // Leaving an Alliance inside its protected turns, or declaring War on the ally.
+    if (o.type === 'BreakTreaty' || o.type === 'DeclareWar') return n + (diplomaticCost(view, o) ?? 0);
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
       return n + (p ? Math.max(0, -goldForViewer(view, p)) : 0) + (peacePaidBy(view, o)?.gold ?? 0);

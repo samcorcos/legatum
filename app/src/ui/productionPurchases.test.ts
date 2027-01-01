@@ -517,6 +517,48 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     expect(upgradeCheck(second, view, left.gold, left.stock)?.blocker).toContain('Needs 10 Munitions: you have 0');
   });
 
+  it('material a city frees covers a sale first, so an upgrade or Siege the core accepts is offered (#4798)', () => {
+    const { s, ids } = world({ Munitions: 20 }, { industry: true, producing: [musketman, null], units: [{ kind: 'Pikeman', pos: fromOffset(4, 5) }] });
+    const core = makeCore();
+    core.load(coreFixture(s));
+    const view = core.view(0), unit = view.units.find((u) => u.id === ids[0])!, upgrade = { type: 'UpgradeUnit' as const, unit: unit.id };
+    const sale: Order = { type: 'MarketSell', kind: 'Munitions', amount: 10 }, freed: Order = { type: 'SetProduction', city: 1, item: building('Granary') };
+    const free = (orders: Order[], index?: number) => freeStock(pendingSpend(view, orders).available(upgrade, index).stock.find((r) => r.kind === 'Munitions')!);
+    expect(free([])).toBe(10);
+    // Without the city's order the sale needs the last 10.
+    expect(free([sale])).toBe(0);
+    expect(core.validate(0, [freed, sale, upgrade])).toEqual([]);
+    expect(free([freed, sale])).toBe(10);
+    expect(free([freed, sale, upgrade], 2)).toBe(10);
+    expect(upgradeCheck(unit, view, 20000, pendingSpend(view, [freed, sale]).available(upgrade).stock)?.blocker).toBeNull();
+    core.endTurn({ 0: [freed, sale, upgrade] });
+    expect(core.view(0).units.find((u) => u.id === unit.id)!.kind).not.toBe('Pikeman');
+    expect(core.view(0).stockpiles!.find((r) => r.kind === 'Munitions')!.held).toBe(0);
+  });
+
+  it('U upgrades a unit when a city frees the material that a sale takes (#4798)', () => {
+    const { s, ids } = world({ Munitions: 20 }, { industry: true, producing: [musketman, null], units: [{ kind: 'Pikeman', pos: fromOffset(4, 5) }] });
+    const core = makeCore();
+    core.load(coreFixture(s));
+    const earlier: Order[] = [{ type: 'SetProduction', city: 1, item: building('Granary') }, { type: 'MarketSell', kind: 'Munitions', amount: 10 }], saved = useGame.getState();
+    try {
+      useGame.setState({ client: core, views: [core.view(0)], humans: [0], seat: 0, orders: [earlier], errors: [[]], selection: { kind: 'unit', id: ids[0]! }, error: null });
+      upgradeSelected();
+      expect(useGame.getState().error).toBeNull();
+      expect(useGame.getState().orders[0]).toEqual([...earlier, { type: 'UpgradeUnit', unit: ids[0] }]);
+    } finally { useGame.setState(saved, true); }
+  });
+
+  it('only an upgrade leaves promised Gold alone: a city purchase may still spend it, as in the core (#4798)', () => {
+    const { client } = fixture();
+    const view = client.view(0), gift: Order = { type: 'GiveGold', to: 1, amount: 400 };
+    const spend = pendingSpend(view, [gift]);
+    expect(spend.gold).toBe(1000);
+    expect(spend.available({ type: 'BuyItem', city: 1, item: spearman }).gold).toBe(1000);
+    expect(spend.available({ type: 'UpgradeUnit', unit: 1 }).gold).toBe(600);
+    expect(pendingSpend(view, [gift], [{ index: 0, message: 'No.' }]).available({ type: 'UpgradeUnit', unit: 1 }).gold).toBe(1000);
+  });
+
   it('Recursive AI again pays its Microchips once however often it is ordered', () => {
     const { s, ids } = world({ Microchips: 60, Machines: 20, Oil: 10 }, { industry: true, units: [{ kind: 'Cavalry', pos: fromOffset(4, 5) }] });
     s.players[0].techs = treeTechs(true);

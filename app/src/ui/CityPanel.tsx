@@ -182,7 +182,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
   const observerActive = useGame(isReadOnlyObserver);
-  const godView = useGame(isGodView);
+  const godView = useGame(isGodView), watching = useGame(isReadOnlyObserver);
   // Apply contact limits before removing the watched seat’s identity.
   // A queued War shows the city's unique landmarks, but not who owns it.
   const landmarks = hideUnmetLandmarks(view, withDeclaredWars(view, orders, errors));
@@ -1385,7 +1385,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             </Tip>
           </div>
         </details>
-        {city.owner === view.me && <button className="link cp-compare" onClick={showCities}>Compare cities <kbd>C</kbd></button>}
+        {!godView && city.owner === view.me && <button className="link cp-compare" onClick={showCities}>Compare cities{!watching && <> <kbd>C</kbd></>}</button>}
       </div>
       {/* A building city has no picker header, so the tile purchase sits right under the tile count. */}
       {!d.colony && !held && !idleChoice && buyTile('territory')}

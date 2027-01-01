@@ -120,12 +120,13 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const preferShot = !bow && !pending && hasRangedShot(warView, unit, false);
   const lastShot = doomed && canShoot;
   const spend = pendingSpend(view, orders ?? [], errors ?? []);
-  const upgradeOrder: Order = { type: 'UpgradeUnit', unit: unit.id };
-  const siegeOrder: Order = { type: 'UpgradeSiege', unit: unit.id };
+  const upgradeOrder = { type: 'UpgradeUnit', unit: unit.id } as const;
+  const siegeOrder = { type: 'UpgradeSiege', unit: unit.id } as const;
   const upgradeAt = orders?.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === unit.id) ?? -1;
   const siegeAt = orders?.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === unit.id) ?? -1;
-  const upgradeBalance = spend.available(upgradeOrder, upgradeAt < 0 ? orders?.length ?? 0 : upgradeAt);
-  const siegeBalance = spend.available(siegeOrder, siegeAt < 0 ? orders?.length ?? 0 : siegeAt);
+  const free = (order: typeof upgradeOrder | typeof siegeOrder, at: number) => spend.available(order, at < 0 ? orders?.length ?? 0 : at);
+  const upgradeBalance = free(upgradeOrder, upgradeAt);
+  const siegeBalance = free(siegeOrder, siegeAt);
   const gold = upgradeBalance.gold;
   const siegeGold = siegeBalance.gold;
   const upgrade = upgradeCheck(unit, view, gold, upgradeBalance.stock);
