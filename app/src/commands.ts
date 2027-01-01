@@ -484,7 +484,7 @@ export function foundCitySelected() {
     setTimeout(() => {
       const now = seatView();
       if (!now || st().selection !== null || st().orders !== plan) return;
-      const rest = unitsNeedingOrders(now, st().orders[st().seat] ?? []).filter((x) => !hexEq(x.pos, tile));
+      const rest = unitsNeedingOrders(now, acceptedSeatOrders()).filter((x) => !hexEq(x.pos, tile));
       const next = rest.find((x) => x.id > settler) ?? rest[0];
       if (next) st().select({ kind: 'unit', id: next.id }, true);
     }, 120);

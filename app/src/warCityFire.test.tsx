@@ -202,3 +202,13 @@ it('a refused War leaves the card, hover and Sleep command available (#5194)', (
   sleepSelected();
   expect(useGame.getState().orders[0]).toContainEqual(expect.objectContaining({ type: 'SleepUnit', unit: ownSel.id }));
 });
+
+it('both ranged cards ignore city fire from a refused War (#5194)', () => {
+  const { view, ownSel, target, preview } = scene('shootScout');
+  useGame.setState({ errors: [[{ index: 0, message: 'Not enough Gold.' }]] });
+  for (const Card of [ForecastCard, ForecastSummary]) {
+    const card = render(<Card forecast={preview.forecast!} ranged view={view} target={target} unit={ownSel} />);
+    expect.soft(card.container.textContent).not.toContain('Harmonia destroys this unit');
+    card.unmount();
+  }
+});

@@ -73,10 +73,11 @@ function where(v: PlayerView, u: UnitView): string {
   return unitName(v, u) + (home ? (distance(home.pos, u.pos) ? ' near ' : ' in ') + home.name : '');
 }
 /** Why a unit's card offers no Siege, Heal or Upgrade, so no answer points at one. `saved`: an upgrade survives city fire. */
-function noOrders({ view: v, orders }: AskContext, u: UnitView, saved = false): string | null {
+function noOrders(c: AskContext, u: UnitView, saved = false): string | null {
+  const v = c.view;
   const held = occupationRefusal(v, u);
   if (held) return `${held}.`;
-  return !saved && cityFireIsLethal(cityFireView(v, orders), u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
+  return !saved && cityFireIsLethal(cityFireView(v, accepted(c)), u) ? `City fire will destroy your ${where(v, u)} this turn.` : null;
 }
 /** Why this is no city to choose builds in, so no answer points at one. */
 function noBuilds({ view: v, orders }: AskContext, city: CityView): string | null {
@@ -274,7 +275,7 @@ function upgrade(c: AskContext): Answer {
       if (u.id === chosen) text.push(why); else blocked ??= why;
     }
     if (!check || check.blocker || check.cost == null) continue;
-    const why = noOrders(c, u, upgradeSaves(cityFireView(v, orders), u, check.to));
+    const why = noOrders(c, u, upgradeSaves(cityFireView(v, given), u, check.to));
     if (why) { if (u.id === chosen) text.push(why); else held ??= why; continue; }
     text.push(`Your ${where(v, u)} can become ${a(itemName({ kind: 'Unit', unit: check.to }, factionOf(v)))} now${inca ? '' : ` for ${thousands(check.cost)} Gold`}.`);
     const saving = !inca && check.cost > 0 ? savingWarning(v, orders) : null;
