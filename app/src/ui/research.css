@@ -245,6 +245,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-node img { display: block; object-fit: contain; object-position: 50% 100%; }
 .tn-head b { font: 600 calc(7px + 16px * var(--k))/1.1 var(--display); white-space: nowrap; }
 .tn-glyph { display: grid; place-items: center; align-self: center; border-radius: 50%; background: var(--panel-2); color: var(--ink-2); }
+.tn-glyph .mask-icon { width: 62% !important; height: 62% !important; } /* the icon sets its own size inline; it must stay inside its disc */
 .tn-benefits { display: flex; justify-content: center; align-items: flex-end; min-width: 0; }
 .tn-benefit { position: relative; display: flex; flex-direction: column; align-items: center; min-width: 0; }
 
