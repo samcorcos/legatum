@@ -32,10 +32,11 @@ import type {
   TurnResult,
 } from './types';
 import { addAutomatedOrders, automatedUnits } from './automation';
-import { airOrderPlane, extendsQueue, nextUnitNeedingOrders, pendingAirOrder } from './orders';
+import { acceptedOrders, airOrderPlane, extendsQueue, nextUnitNeedingOrders, pendingAirOrder } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import type { AskedForges } from './governorAsk';
-import { topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
+import { openMissions, resetMissions } from './missions/state';
+import { missionDecision, topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
 import { aircraftNeedingOrders, effectiveRange, holdAfterEdit, isFighter, restedWithout, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
@@ -3290,6 +3291,10 @@ export const useGame = create<State>((set, get) => {
       const jump = !useEmpire.getState().empire || needsCloseMap(decision);
       // An offer or a call to arms opens on its own table.
       if (decision.kind === 'diplomacy') set({ selection: null, ...mapToolFields({ kind: 'idle' }), diplomacyOpen: false, diplomacyTakeover: { mode: 'offer', id: decision.id }, reportOpen: false, techOpen: false });
+      else if (decision.kind === 'mission') {
+        set({ selection: null, ...mapToolFields({ kind: 'idle' }), reportOpen: false, techOpen: false });
+        openMissions({ slot: decision.slot });
+      }
       else if (decision.kind === 'research') set({ selection: null, ...mapToolFields({ kind: 'idle' }), techOpen: true });
       else if (decision.kind === 'freeTechs') set({ selection: null, ...mapToolFields({ kind: 'idle' }), freeTechsOpen: true });
       else if (decision.kind === 'promotion') {
@@ -3355,21 +3360,27 @@ export const useGame = create<State>((set, get) => {
           if (get().client === client && get().busy === 'Planning automation…') set({ busy: null });
         }
       }
-      const r = [...ready];
-      if (remote && get().client === remote) {
+      // Recheck the actual plan after automation and validation. A refused start can leave
+      // the other route to choose. Taking Ready back and observer turns always go through.
+      const r = [...ready], e = [...errors], list = submitted[s] ?? [];
+      r[s] = !r[s];
+      const online = get().client === remote ? remote : null;
+      if (r[s] && !observer) {
+        if (!online) e[s] = list.length ? validateSeat(s, list) : [];
+        if (seatView.mission_choice && missionDecision(seatView, list, acceptedOrders(list, e[s]))) {
+          set({ errors: e, endTurnConfirmation: { seat: s, view: seatView, orders: list } });
+          return;
+        }
+      }
+      if (online) {
         // Online: the server resolves the turn once every human seat is Ready.
-        if (s !== 0 || remote.state !== 'open') return;
-        r[s] = !r[s];
-        remote.syncOrders(observer ? [] : withAirHealing(seatView, submitted[s] ?? [], get().airHeld[seatView.me]));
-        if (!remote.setReady(r[s])) return;
+        if (s !== 0 || online.state !== 'open') return;
+        online.syncOrders(observer ? [] : withAirHealing(seatView, list, get().airHeld[seatView.me]));
+        if (!online.setReady(r[s])) return;
         set({ ready: r, ...(observer ? { orders: [[]], errors: [[]] } : {}) });
         return;
       }
-      r[s] = !r[s];
-      const e = [...errors];
-      // Every error names an order, so a turn without orders has none. Asking would load the whole save on this thread.
-      const list = submitted[s] ?? [];
-      if (r[s]) e[s] = observer || !list.length ? [] : validateSeat(s, list);
+      if (r[s] && observer) e[s] = [];
       set({ ready: r, errors: e });
       if (allReady(views, r)) resolveTurn();
     },
@@ -3821,6 +3832,7 @@ useGame.subscribe((state, previous) => {
 });
 
 useGame.subscribe((state, previous) => {
+  if (state.sessionResets !== previous.sessionResets || state.seat !== previous.seat) resetMissions();
   if (state.screen !== previous.screen || state.client !== previous.client || state.seat !== previous.seat) cancelTurnFeedback();
   if (state.endTurnConfirmation && !previous.endTurnConfirmation) workloadFor(state)?.prompted();
   if (state.selection?.kind === 'city' && (previous.selection?.kind !== 'city' || previous.selection.id !== state.selection.id)) {

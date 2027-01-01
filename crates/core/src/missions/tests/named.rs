@@ -224,6 +224,7 @@ fn a_mission_that_cannot_be_done_is_cancelled() {
     let slot = take_slot(&mut f.s, f.town);
     let faction = f.s.player(P0).faction;
     let title = slot.mission(faction).name;
+    f.s.player_mut(P0).is_human = true;
     begin(&mut f.s, slot, f.town);
     f.s.player_mut(P0)
         .missions
@@ -253,6 +254,7 @@ fn a_mission_that_cannot_be_done_is_cancelled() {
     }
     assert!(record(&f.s, P0, slot).is_none());
     assert_eq!(status(&f.s, P0, slot), Status::Available);
+    assert_eq!(f.s.player(P0).stopped_mission_chapter, slot.chapter);
     let why = city_blocker(&f.s, P0, slot, f.town).unwrap();
     assert!(why.contains("Explore"), "{why}");
     let later = found(&mut f.s, P1, at(16, 10));
