@@ -413,7 +413,8 @@ city assault block shows the pooled hits and the part that carries to the garris
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3
 Spartan Hoplites. The attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
 reads "Tessitura fell to a combined assault by …; its garrison was destroyed and the city
-captured."
+captured." The headline counts only attackers who took damage, omits the counterattack when
+none did and leaves each unit's damage in the expanded report.
 
 **City strike** (default on; **walls only** since 2026-10-03, user decision, as in Civ 6): only a
 city with Walls fires. Any level counts: Walls, its repeatable upgrades, and the Swiss Alpine
