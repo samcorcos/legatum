@@ -10,7 +10,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
 import type { CityPlan } from './orderMarks';
-import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, unitIconName, itemIcon, itemName, sameItem, unitClass } from '../data';
@@ -42,7 +42,7 @@ import { siegePropFor } from '../siegeProps';
 import { attackableEnemies, drawEraPlaque, drawStrengthChip, matchupStrength, plaqueHeight, unitEra } from './unitEra';
 import type { Boarding } from './unitPoses';
 import { rankLevel } from '../rankInsignia';
-import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, drawBarbarianToken, drawLabel, farRankRect, drawPromotion, rankWidth, drawRankInsignia, drawSprite, drawTag, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
+import { FONTS, type BannerSpec, type GoalSeal, bannerMetersSize, bannerRect, drawBadge, drawBanner, drawBannerMeters, type BannerMeter, drawBarbarianToken, drawLabel, farRankRect, drawPromotion, rankWidth, drawRankInsignia, drawSprite, drawToken, drawTokenHealth, drawVeteranName, veteranNameBox, veteranNameLayout, veteranNameTop, fontEpoch, miniatureGeometry, nameSprite, sealSprite, TOKEN_INK, capitalSealRadius, CAPITAL_GILT } from './sprites';
 import { mapFeatureImage, RUIN_MASS } from './mapFeatures';
 import { BARBARIAN, isBarbarian } from '../barbarians';
 import type { Rect } from './compass';
@@ -250,7 +250,6 @@ export interface RenderInput {
   /** Natural wonders with ground of their own on the 3D board, which need no painting. */
   modeledWonders?: ReadonlySet<number>;
   view: PlayerView;
-  cityFocuses?: ReadonlyMap<number, import('../types').CityBuildFocus | null>;
   /** What each own city was told to build this turn (an order not yet resolved), so its banner shows the choice at once. */
   cityBuilds?: ReadonlyMap<number, ProductionItem>;
   /** Own cities whose growth forecast this turn's orders change. */
@@ -515,7 +514,7 @@ interface ViewRenderCache {
   banners: {
     camX: number; camY: number; table?: Camera['table']; zoom: number; w: number; h: number; dpr: number; look: LookId;
     selectedCity: number | null; siege: ReadonlyMap<number, SiegeLevel>;
-    cityFocuses: RenderInput['cityFocuses']; cityBuilds: RenderInput['cityBuilds']; cityPlans: RenderInput['cityPlans']; tombOrder: RenderInput['tombOrder']; epoch: string;
+    cityBuilds: RenderInput['cityBuilds']; cityPlans: RenderInput['cityPlans']; tombOrder: RenderInput['tombOrder']; epoch: string;
     solid?: ReadonlySet<number>; moves?: boolean; plane?: number; items: ReturnType<typeof cityBanners>; covers: Rect[]; liftCovers: Rect[];
   } | null;
   landmarkBoxes: {
@@ -694,7 +693,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
   const bannerView = held?.size ? { ...view, cities: view.cities.map((c) => held.has(c.id) ? { ...c, owner: held.get(c.id)! } : c) } : view;
-  const focusOf = buildFocusOf(inp);
   const canCacheBanners = !held?.size && !moments?.hold.unscored.size;
   const spriteEpoch = `${fontEpoch()}|${iconEpoch()}`;
   const solidTowns = table ? inp.modeledCities : undefined, solidWorks = table ? inp.modeledImprovements : undefined, solidLandmarks = table ? inp.modeledLandmarks : undefined;
@@ -708,11 +706,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (canCacheBanners && bc
       && bc.camX === cam.x && bc.table === table && bc.camY === cam.y && bc.zoom === z && bc.w === w && bc.h === h && bc.dpr === dpr
       && bc.look === look && bc.selectedCity === inp.selectedCity && bc.siege === siege
-      && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.moves === inp.viewMoves && bc.plane === plane?.id) && bc.epoch === spriteEpoch) {
+      && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.solid === solidTowns && (!table || bc.moves === inp.viewMoves && bc.plane === plane?.id) && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
     const flags = table && isFar(hexPx) ? restingBadges(view, cam, w, h, vc.factionOf, vc.byTile, plane, planeAlarm).map((p) => p.badge) : [];
-    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
+    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder, flags, !!inp.viewMoves);
     if (table && !isFar(hexPx)) platesOnTable(banners, view, cam, w, h, dpr, looks, siege);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
     const bannerCovers = banners.map((b) => b.cover);
@@ -720,7 +718,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     if (canCacheBanners) {
       vc.banners = {
         camX: cam.x, camY: cam.y, table, zoom: z, w, h, dpr, look,
-        selectedCity: inp.selectedCity, siege, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds, cityPlans: inp.cityPlans, tombOrder: inp.tombOrder,
+        selectedCity: inp.selectedCity, siege, cityBuilds: inp.cityBuilds, cityPlans: inp.cityPlans, tombOrder: inp.tombOrder,
         solid: solidTowns, moves: inp.viewMoves, plane: plane?.id, epoch: spriteEpoch, items: banners, covers: bannerCovers, liftCovers,
       };
     }
@@ -1440,10 +1438,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
 
   // Zoomed out, the names go over the units, so a stack never hides a city's name.
   for (const { far: city, alpha } of banners) if (city?.name) drawSprite(ctx, city.name.sprite, city.name.x, city.name.y, alpha);
-  // Zoomed out, an automated city wears an "Auto" tag above its seal (zoomed in, the banner's meter strip carries it).
-  for (const { c, far } of banners) {
-    if (far && focusOf(c)) drawTag(ctx, look, far.x, far.y - far.seal.ay - 15, 'Auto', 'neutral');
-  }
 
   // Zoomed in, every banner above the units; a city under attack also wears its alarm: a ring
   // (steady under reduced motion) and a siege badge, on top of the banner or seal at both zoom levels.
@@ -2283,7 +2277,7 @@ const q24 = (f: number) => Math.round(Math.max(0, Math.min(1, f)) * 24) / 24;
 const OCCUPIED_METER: BannerMeter = { kind: 'production', fraction: null, text: 'Occupied', icon: 'fortify', inkIcon: true };
 
 /** Growth (the territory bar: each growth claims a tile) and production meters for an own city's banner, from the same forecasts as the city panel. */
-export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFocus | null = null, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, self = false): BannerMeter[] {
+export function bannerMeters(c: CityView, faction?: Faction, chosen: ProductionItem | null = null, tomb: TombStatus | null = null, planned?: GrowthProgress, self = false): BannerMeter[] {
   if (c.razing) {
     return [{
       kind: 'production',
@@ -2320,16 +2314,14 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
       text: option && option.turns > 0 ? String(option.turns) : '–', icon: itemIcon(chosen, faction),
     });
   } else if (production) {
-    const auto = focus ? { label: 'Auto', icon: 'building-workshop' } : undefined;
     out.push(production.state === 'idle'
-      // An automated idle city, a province's or a colony chooses at Ready: never show the red "Build" prompt.
-      ? auto ? { kind: 'production', fraction: 0, text: 'Auto', paused: true, icon: auto.icon, inkIcon: true }
-        : self ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
+      // A province's idle city or a colony's picks at the end of the turn: never show the red "Build" prompt.
+      ? self ? { kind: 'production', fraction: 0, text: c.detail?.colony ? 'Colony' : 'Province', paused: true, icon: 'building-workshop', inkIcon: true }
         : { kind: 'production', fraction: 0, text: 'Build', bad: true, icon: null }
       : {
         kind: 'production', fraction: q24(production.needed > 0 ? production.stored / production.needed : 0),
         text: production.state === 'building' ? (production.turns !== null ? String(production.turns) : '–') : '–',
-        bad: production.state === 'stalled', paused: production.state === 'waiting', icon: itemIcon(production.item!, faction), auto,
+        bad: production.state === 'stalled', paused: production.state === 'waiting', icon: itemIcon(production.item!, faction),
       });
   }
   return out;
@@ -2364,7 +2356,7 @@ export function bannerOffScreen(p: { x: number; y: number }, w: number, h: numbe
 }
 
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
-export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null, flags: readonly Rect[] = [], moves = false) {
+export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null, flags: readonly Rect[] = [], moves = false) {
   const hexPx = HEX_SIZE * cam.zoom;
   const far = isFar(hexPx);
   const fs = Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2;
@@ -2397,7 +2389,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, c))
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth, runsItself(view, plans?.get(c.id)?.city ?? c))
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : isOccupied(c) ? [OCCUPIED_METER] : [])
@@ -2457,16 +2449,13 @@ function platesOnTable(items: ReturnType<typeof cityBanners>, view: PlayerView, 
   }
 }
 
-const buildFocusOf = ({ view, cityFocuses }: Pick<RenderInput, 'view' | 'cityFocuses'>) => (c: CityView) =>
-  c.owner === view.me ? (cityFocuses?.has(c.id) ? cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
-
 /** How far a city's banner, with its bars and meters, reaches from the centre of its tile at this zoom, in screen pixels. */
-export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityFocuses' | 'cityBuilds' | 'cityPlans' | 'tombOrder' | 'modeledCities'>, zoom: number, on?: { cam: Camera; w: number; h: number }) {
+export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityBuilds' | 'cityPlans' | 'tombOrder' | 'modeledCities'>, zoom: number, on?: { cam: Camera; w: number; h: number }) {
   const { x, y } = hexToPixel(c.pos, HEX_SIZE), siege = inp.siege ?? NO_SIEGE;
   // The view centred on the city. On the flat map, and for a seal, a screen of no size does: its tile is at 0, 0.
   // A zoomed-out table would also keep the name's side from here, where the city stands alone.
   const flat = !on?.cam.table || isFar(HEX_SIZE * zoom), cam = flat ? { x, y, zoom } : { ...on.cam, x, y, zoom }, w = flat ? 0 : on.w, h = flat ? 0 : on.h;
-  const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
+  const items = cityBanners({ ...inp.view, cities: [c] }, cam, w, h, 1, 'atlas', null, siege, undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
   // The 3D table sets the plate over the skyline, higher than the flat map's, and an alarm goes round it.
   if (!flat) platesOnTable(items, inp.view, cam, w, h, 1, inp.modeledCities?.has(tileIndex(c.pos, inp.view.width, inp.view.height)) ? new Map([[c.id, townLook(inp.view, c)]]) : new Map(), siege);
   const at = worldToScreen(cam, w, h, x, y), plate = items[0]!.cover;

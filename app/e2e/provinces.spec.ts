@@ -1,4 +1,4 @@
-// Provinces (Beta, issue #4107) on the real engine: five cities you run, a province whose governor builds, its focus,
+// Provinces (issue #4107) on the real engine: five cities you run, a province whose governor builds, its focus,
 // the Settler's preview, the Forge question, the offer of a city to run by hand, and an occupied city.
 // PROVINCES_SHOTS=<dir> keeps the pictures.
 import { mkdirSync } from 'node:fs';
@@ -59,12 +59,11 @@ function provincesSave(era = 2) {
   spawnUnit(f, 0, 'Spearman', taken.pos, false);
   const near = spawnUnit(f, 0, 'Settler', fromOffset(19, 8), false), far = spawnUnit(f, 0, 'Settler', fromOffset(22, 16), false);
   for (const r of f.diplomacy!.relations) r.state = 'War';
-  f.setup.rule_experiments = { ...f.setup.rule_experiments, provinces: true };
   refreshVision(f);
-  const save = (own: object) => coreFixture(f)
-    .replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1')
-    // The game's own player list follows the map; the setup has one too.
-    .replace(/("map":\{.*?"players":\[\{)/s, `$1"provinces":${JSON.stringify(own)},`);
+  const save = (own: object) => {
+    Object.assign(f.players[0]!, { provinces: own });
+    return coreFixture(f).replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1');
+  };
   const province = (cities: number[]) => ({ provinces: [{ id: 0, name: 'Gallia Narbonensis', focus: 'Balanced', cities }], next_id: 1 });
   return {
     game: save({ hand_run: hand, ...province(governed) }),

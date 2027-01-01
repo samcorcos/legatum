@@ -5,7 +5,6 @@ import { bearing, empireOfPlayer, hideUnmetLandmarks, UNKNOWN_EMPIRE, unmetPlaye
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
-import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview, setCityAutomation } from '../automation';
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionItem, ProductionOption, Resource, ImprovementKind, UnavailableOption } from '../types';
 import { pieceAgainst, pieceComparison } from '../pieceCompare';
 import { PieceVsLine } from './PieceVs';
@@ -76,7 +75,7 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { CityRunner, FocusPicker } from './ProvinceControls';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
-import { FORGE, foodEaten, governedNote, governorNext, onlyGovernor, OWN_PICK_NOTE, mayJoinProvince, playerQueue, provinceOf, provincesOn, runsItself } from '../provinces';
+import { FORGE, foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
@@ -158,10 +157,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const [notice, setNotice] = useState<{ city: number; key: string; text: string; tone: 'good' | 'bad' } | null>(null);
   /** Why a blocked queue move or remove was refused, shown in place inside the queue section. */
   const [queueNotice, setQueueNotice] = useState<{ city: number; queueSig: string; text: string } | null>(null);
-  const buildFocus = cityAutomationFocus(city.id, view, orders);
-  const automationPlan = buildFocus ? cityAutomationPreview(view, orders) : null;
-  const plannedPick = automationPlan?.orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city.id);
-  const autoPick = plannedPick?.type === 'SetCityAutomation' ? plannedPick.picked : null;
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const client = useGame((s) => s.client);
   const editOrders = useGame((s) => s.editOrders);
@@ -262,8 +257,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id)) return;
     revealIdleProductionPicker(scroller);
   }, [city.id, city.owner, view.me]);
-  // A production warning that appears while the panel is scrolled to the build list (Ready with an automated
-  // city that has nothing to pick) would sit half under the sticky head: scroll it whole into view once.
+  // A production warning that appears while the panel is scrolled to the build list would sit half under the
+  // sticky head: scroll it whole into view once.
   const shownWarning = useRef<string | null>(null);
   useLayoutEffect(() => {
     const scroller = panel.current, warning = scroller?.querySelector<HTMLElement>('.production-warning') ?? null;
@@ -577,7 +572,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.short);
   const standingQueue = [...(d.producing ? [d.producing] : []), ...(d.production_queue ?? [])];
   const queueSig = queue.map(itemKey).join('|');
-  const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, playerQueue(city, queue, items), standingQueue), 'queue'); };
+  const changeQueue = (items: ProductionItem[]) => { setQueueNotice(null); editOrders((o) => setProductionQueue(o, city.id, playerQueue(standing, queue, items), standingQueue), 'queue'); };
   const refuseQueueEdit = (text: string) => { feel.invalid(); setQueueNotice({ city: city.id, queueSig, text }); };
   const queueEditCtx = { producing: d.producing, buildings: d.buildings, options: listOptions, unavailable: listUnavailable, nameOf: placedName };
   const append = (item: ProductionItem, from?: Element | null) => {
@@ -1140,25 +1135,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
   /** Idle with nothing queued: the control sits on the "Choose what ... builds" line, so it never scrolls out of view above the cards and costs no extra row. */
   const idleChoice = city.owner === view.me && !producing && queue.length === 0;
-  // An automated idle city is not asking for a choice: the heading names its next pick, and the reason is one hover away,
-  // so the production choices keep their room at 1000x600.
-  const automating = !!buildFocus && idleChoice && productionWarning !== AUTOMATION_NO_CHOICE;
-  const autoHeading = !automating ? null : autoPick ? `Automate: ${itemName(autoPick, owner?.faction)} next` : 'Automate picks at Ready';
-  const autoPickReason = !automating || !autoPick ? null : autoPick.kind === 'Project' && autoPick.project === 'Gold'
-    ? 'Earns Gold while further investment would not pay back soon enough. Automate picks again at Ready.'
-    : autoPick.kind === 'Project' ? 'Grows sooner to work another tile. Automate picks again at Ready.'
-      : 'Invests in income and useful growth. Automate picks again at Ready.';
-  const automatable = !provincesOn(view) && !d.colony;
-  const autoSelect = <button type="button" className="btn" id={`city-automation-${city.id}`} data-advisor="automate"
-    aria-label={`Automate ${city.name}`} aria-pressed={!!buildFocus} title="Chooses economic buildings and tile improvements. Your queue goes first."
-    disabled={view.finished} onClick={() => editOrders((list) => setCityAutomation(list, city.id, buildFocus ? null : 'Economy'))}>
-    Automate <kbd className="kbd">I</kbd>
-  </button>;
-  const autoReason = buildFocus && !idleChoice ? <p className="cp-automation-reason">Your queue goes first. When it empties, the city chooses economic investments.</p> : null;
-  const automationRow = automatable && !observerActive && city.owner === view.me ? <section className="cp-automation" aria-label="City building automation">
-    {autoSelect}
-    {autoReason}
-  </section> : null;
 
   const availableWonderCards: ReactNode[] = [];
   for (const building of GREAT_WORKS) {
@@ -1229,13 +1205,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       <Tip content={`Gold available for purchases this turn. Gold/turn: ${signed(ledger.total)}.`}><span><Amount n={purchases.gold} unit="Gold" /> to spend</span></Tip>
     </div>}
     {saving && <p className="cp-saving" data-testid="saving-warning">{saving}</p>}
-    {idleChoice && automatable && <div className="cp-automation-inline" role="group" aria-label="City building automation">
-      {autoSelect}
-    </div>}
   </div>;
   const enemy = view.players.find((p) => p.id === city.occupied_from)?.team;
   const held = isOccupied(city) && city.owner === view.me;
-  const province = held || city.owner !== view.me ? undefined : provinceOf(view, city.id);
+  const province = held || city.owner !== view.me || movesThisTurn(orders, 'RunByHand', city.id) ? undefined : provinceOf(view, city.id);
   const next = province ? governorNext(view, city, orders, queue) : null;
   const tombFinishes = tombStopped && !!producing && buildTurns === 1;
   // Nothing chosen and nothing queued: the heading below asks for the choice, so the empty bar and queue line would only
@@ -1348,7 +1321,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace', ask: city.id } })}>{settleButton(view, enemy, city.id)}</button>}
       </section>}
       {held && !observerActive && razeControl}
-      {!held && !idleChoice && automationRow}
       {city.owner === view.me && based.length > 0 && <div className="city-hangar" aria-label={`City hangar: ${based.length} of ${hangarCap} slots used`} data-testid="city-hangar">
         {/* A capacity of 2 or 3 is a slot count: one slot per place, filled with the aircraft's icon and a health tick, empty slots outlined. */}
         <Tip content={`Aircraft based in ${city.name}: ${based.length} of ${hangarCap} hangar slots used.`}><b>Hangar</b></Tip>
@@ -1414,10 +1386,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
         <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
-        <FocusPicker province={province} orders={orders} disabled={observerActive || view.finished} />
+        <FocusPicker province={province} faction={faction} orders={orders} disabled={observerActive || view.finished} />
         {!observerActive && <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />}
       </section>}
-      {!observerActive && !held && city.owner === view.me && mayJoinProvince(view, city.id) && <section className="cp-block" aria-label="Who runs this city">
+      {!observerActive && !held && city.owner === view.me && (mayJoinProvince(view, city.id) || movesThisTurn(orders, 'RunByHand', city.id)) && <section className="cp-block" aria-label="Who runs this city">
         <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />
       </section>}
       {!held && nowBlock}
@@ -1515,7 +1487,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {!d.colony && razeControl}
       <div className="cp-block production-choose-block">
         {/* How Build and Queue differ is one hover away, so the choices start right under the title. */}
-        <Tip as="div" className="cp-choose-title" content={autoPickReason ?? BUILD_RULE}>{autoHeading ?? (province ? 'Choose a build yourself' : tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`)}</Tip>
+        <Tip as="div" className="cp-choose-title" content={BUILD_RULE}>{province ? 'Choose a build yourself' : tombStopped ? 'Queue for after the Royal Tomb' : `Choose what ${city.name} builds`}</Tip>
         {storedNote && <Tip content={`${d.production_stored} ${costYield(faction ?? 'India')} stored, up to ${d.idle_production_cap}. Your next build starts with it.`}><span className="cp-stored" data-testid="city-stored">{storedNote}</span></Tip>}
         {!touch && !idleHead && !tombStopped && <span className="cp-queue-hint" data-testid="queue-hint">Shift+click to queue</span>}
       </div>

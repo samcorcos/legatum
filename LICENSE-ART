@@ -45,9 +45,9 @@ What this does not cover
 - Source code, scripts, build tooling, scenarios, saves, test fixtures,
   simulation results and engineering documentation: these are licensed under
   the PolyForm Noncommercial License 1.0.0 (see LICENSE).
-- Third-party audio (app/public/audio/): all shipped music and sound effects
-  (123 files) are third-party works that remain under their respective licences
-  (CC0 1.0, CC BY 3.0, CC BY 4.0, CC BY-SA 3.0, and GPL 2.0 or later). See
+- Third-party audio (app/public/audio/): 122 of the 125 shipped music and sound
+  files are third-party works that remain under their respective licences
+  (public domain, CC0 1.0, CC BY 3.0, CC BY 4.0 and CC BY-SA 3.0). See
   app/public/audio/CREDITS.md, app/public/audio/licenses/ and
   THIRD_PARTY_NOTICES.md.
 - The walk of the 3D map's foot soldiers, and how some of them stand: CC0 1.0

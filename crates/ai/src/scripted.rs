@@ -1572,7 +1572,6 @@ impl ScriptedBrain {
             orders.retain(|order| match order {
                 Order::SetProduction { city, .. }
                 | Order::SetProductionQueue { city, .. }
-                | Order::SetCityAutomation { city, .. }
                 | Order::BuyItem { city, .. }
                 | Order::BuyTile { city, .. }
                 | Order::Raze { city, .. } => !view

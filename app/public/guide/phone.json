@@ -396,14 +396,6 @@
     },
     {
      "k": "p",
-     "t": "Automate chooses economic buildings and tile improvements, favoring Gold, then Science and Production. It also considers growth when more population will help the city develop. It never trains units or spends Gold. World Wonder placement stays your choice."
-    },
-    {
-     "k": "p",
-     "t": "Your manual queue goes first, and so does a mission’s work. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
-    },
-    {
-     "k": "p",
      "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any progress kept for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its kept progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 kept). The city panel lists all kept progress, and choosing a different build tells you what is kept or carries over. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all its kept progress."
     },
     {
@@ -684,7 +676,7 @@
     },
     {
      "k": "p",
-     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
+     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
     },
     {
      "k": "p",
@@ -1484,7 +1476,7 @@
     },
     {
      "k": "p",
-     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Automate chooses nothing there while the mission has work for the city. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
+     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
     },
     {
      "k": "p",
@@ -2851,14 +2843,6 @@
     {
      "k": "dd",
      "t": "Toggle Auto-explore for a Scout or any land military unit. The A badge marks an exploring unit; manual orders take control."
-    },
-    {
-     "k": "dt",
-     "t": "I"
-    },
-    {
-     "k": "dd",
-     "t": "Toggle Automate for the selected city. It chooses economic buildings and tile improvements, favoring Gold, then Science and Production. Growth comes first when it helps the city develop. Your queue goes first, and automation never spends Gold. Select several cities in Cities to automate them together."
     },
     {
      "k": "dt",

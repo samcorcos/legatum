@@ -88,7 +88,7 @@ Portrait (96 px), name, class and level, health and moves, strength; then up to 
 
 ### City [`city`]
 Console: name, one line (capital, population, growth), four yields; what it is building with its meter; the next thing in the queue; Buy [B].
-Rail: tabs Units, Buildings, Improvements, Wonders; a list of rows; a foot with Gold to spend, `Buy a tile` and `Automate`.
+Rail: tabs Units, Buildings, Improvements, Wonders; a list of rows; a foot with Gold to spend and `Buy a tile`.
 
 - Click a row to build it now (replacing the current build, with Undo in the console for that turn). Shift+click queues it. B buys the hovered or current item.
 - Hover a row for its detail slip to the left of the rail: what it does in one sentence, its numbers, cost, buy price, upkeep. The slip never covers the rail or the console.
@@ -150,7 +150,7 @@ Small events (a city grew, a building finished, a camp cleared) are lines in the
 
 ## 11. Keys
 
-Every key the Guide lists today keeps its meaning (`ui/GuideContent.tsx`, Controls): Return and Shift+Return, Esc, T Research, C Cities, L Turn report with [ and ], ? Guide, Y Yields, P Ping, E Auto-explore, I Automate, H Heal, B Found city, F Fortify or Sleep, R Ranged attack, U Upgrade, G goal action, V Auto-fire, Space Skip, Backspace cancel order, Shift+P Pillage, Shift+X Disband, A and D to answer an offer, Z Undo. A rewrite that drops one is a regression.
+Every key the Guide lists today keeps its meaning (`ui/GuideContent.tsx`, Controls): Return and Shift+Return, Esc, T Research, C Cities, L Turn report with [ and ], ? Guide, Y Yields, P Ping, E Auto-explore, H Heal, B Found city, F Fortify or Sleep, R Ranged attack, U Upgrade, G goal action, V Auto-fire, Space Skip, Backspace cancel order, Shift+P Pillage, Shift+X Disband, A and D to answer an offer, Z Undo. A rewrite that drops one is a regression.
 
 New in this design:
 

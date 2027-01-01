@@ -1,4 +1,4 @@
-// Provinces (Beta, core `provinces`): which cities you run by hand, what each province's governor puts first, and the
+// Provinces (core `provinces`): which cities you run by hand, what each province's governor puts first, and the
 // orders that change either. The view is the whole truth: a client never picks for a governor. No JSX.
 import { itemName, sameItem } from './data';
 import { isOccupied } from './limitedWars';
@@ -11,10 +11,12 @@ export const GOVERNOR_BOOST_PERCENT = 10;
 /** The most cities you run yourself (core `HAND_RUN_CITIES`). */
 const HAND_RUN_CITIES = 5;
 export const PROVINCE_FOCUSES: readonly ProvinceFocus[] = ['Balanced', 'Food', 'Industry', 'Gold', 'Science'];
-/** The rule behind the five choices, once for them all. */
+/** What a people's governors can put first: the Inca use no Gold, and Egypt builds with surplus Food instead of Production. */
+export const provinceFocuses = (faction: Faction | undefined): readonly ProvinceFocus[] =>
+  PROVINCE_FOCUSES.filter((f) => !(faction === 'Inca' && f === 'Gold') && !(faction === 'Egypt' && f === 'Industry'));
+/** The rule behind the choices, once for them all. */
 export const FOCUS_RULE = 'The governor puts this first, but still builds the rest.';
 
-export const provincesOn = (view: Pick<PlayerView, 'rule_experiments'>): boolean => !!view.rule_experiments?.provinces;
 export const provinceOf = (view: Pick<PlayerView, 'provinces'>, city: CityId): Province | undefined =>
   view.provinces?.provinces.find((p) => p.cities.includes(city));
 
@@ -88,6 +90,30 @@ export const governedNote = (faction: Faction | undefined, item: ProductionItem 
 /** Over the build list of a province's city. */
 export const OWN_PICK_NOTE = 'Your choice builds at normal speed. Then the governor carries on.';
 
+/**
+ * A city that changes hands this turn. A mission that wants what the governor is building takes the build over, and so do
+ * you when you run the city yourself: it goes on without the boost (core `missions::auto::take_up`). A city you run leaves
+ * its province, and a project only its governor wanted ends (core `provinces::apply_order`).
+ */
+export function cityAfterTakeover(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
+  if (!city.detail || city.owner !== view.me) return city;
+  const mine = movesThisTurn(orders, 'RunByHand', city.id);
+  const d = mine ? { ...city.detail, province: undefined, governor_next: undefined } : city.detail;
+  if (!d.governed || !d.normal_speed) return mine ? { ...city, detail: d } : city;
+  const wanted = orders.some((o) => o.type === 'PursueMission' && o.city === city.id && sameItem(d.producing,
+    view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route)?.cities?.find((c) => c.city === city.id)?.next));
+  if (!mine && !wanted) return city;
+  const ends = !wanted && d.producing?.kind === 'Project';
+  const yields = ends ? d.idle_yields ?? d.normal_speed.yields : d.normal_speed.yields;
+  const surplus = yields.total.food - foodEaten(city), still = d.resistance > 0 || !!city.razing;
+  return { ...city, detail: {
+    ...d, governed: false, yields, producing: ends ? null : d.producing,
+    turns_to_complete: ends || d.turns_to_complete === null ? null : d.normal_speed.turns,
+    turns_to_grow: still ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : surplus > 0 ? Math.ceil((d.growth_threshold - d.food_stored) / surplus) : null,
+    turns_to_starve: !still && surplus < 0 && city.population > 1 ? Math.floor(d.food_stored / -surplus) + 1 : null,
+  } };
+}
+
 /** What the governor builds after the current item, by name; null once an order this turn changes it. */
 export function governorNext(view: PlayerView, city: CityView, orders: readonly Order[], queue: readonly ProductionItem[]): string | null {
   const d = city.detail, province = provinceOf(view, city.id);
@@ -113,9 +139,9 @@ export function withForge(orders: readonly Order[], city: CityView): Order[] {
 }
 
 const joins = new WeakMap<PlayerView, { json: string; at: Map<string, ProvinceJoins | null> }>();
-/** Where a city founded at `hex` would go; null without provinces and overseas. */
+/** Where a city founded at `hex` would go; null overseas. */
 export function provinceJoins(view: PlayerView, hex: Hex): ProvinceJoins | null {
-  const wasm = provincesOn(view) ? loadedWasmModule() : null;
+  const wasm = loadedWasmModule();
   if (!wasm?.province_joins) return null;
   const known = joins.get(view) ?? { json: JSON.stringify(view), at: new Map<string, ProvinceJoins | null>() };
   joins.set(view, known);
@@ -136,7 +162,7 @@ export function joinsText(j: ProvinceJoins): string {
 export const joinLabel = (j: ProvinceJoins | null): string =>
   !j || j === 'HandRun' ? 'Join a province' : 'Province' in j ? `Join ${j.Province.name}` : j.NewProvince.name ? `Start a new province, ${j.NewProvince.name}` : 'Start a new province';
 
-/** That line for a tile; undefined without provinces. */
+/** That line for a tile; undefined overseas. */
 export function joinsNote(view: PlayerView, hex: Hex): string | undefined {
   const j = provinceJoins(view, hex);
   return j ? joinsText(j) : undefined;

@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { provincePattern } from './map/provinceDots';
 import { productionQueue } from './orders';
-import { beforeRunByHand, effectiveFocus, mayJoinProvince, mayRunByHand, FORGE, forgeAnswer, governedNote, joinLabel, joinsText, onlyGovernor, runByHandAnswer, withForge, withProvinceFocus, withRunByHand } from './provinces';
-import type { Order, ProductionItem, Province } from './types';
+import { beforeRunByHand, cityAfterTakeover, effectiveFocus, FORGE, forgeAnswer, governedNote, joinLabel, joinsText, mayJoinProvince, mayRunByHand, onlyGovernor, runByHandAnswer, withForge, withoutMove, withProvinceFocus, withRunByHand } from './provinces';
+import type { CityView, Order, PlayerView, ProductionItem, Province } from './types';
 
 const P: Province = { id: 7, name: 'Raetia', focus: 'Food', cities: [3] };
 
@@ -72,4 +72,36 @@ it('puts a focus and a declined Forge before the city you take over, whose provi
   const taken = withRunByHand([], 3);
   expect(withProvinceFocus(taken, P, 'Gold').map((o) => o.type)).toEqual(['SetProvinceFocus', 'RunByHand']);
   expect(beforeRunByHand(taken, { type: 'DeclineForge', city: 3 }).map((o) => o.type)).toEqual(['DeclineForge', 'RunByHand']);
+});
+
+it('drops the governor’s boost from a build a mission or the player takes over', () => {
+  const gold: ProductionItem = { kind: 'Project', project: 'Gold' }, science: ProductionItem = { kind: 'Project', project: 'Science' };
+  const yields = (g: number, food = 10) => ({ total: { food, production: 20, gold: g, science: 0 }, sources: [] });
+  const city = { id: 3, owner: 0, population: 4, detail: { governed: true, producing: gold, yields: yields(11), idle_yields: yields(5), normal_speed: { yields: yields(10), turns: null },
+    turns_to_complete: null, turns_to_grow: 1, food_stored: 0, growth_threshold: 9, resistance: 0 } } as unknown as CityView;
+  const view = (next: ProductionItem) => ({ me: 0, missions: [{ player: 0, chapter: 7, route: 2, status: 'available', cities: [{ city: 3, next }] }] }) as unknown as PlayerView;
+  const begin: Order = { type: 'PursueMission', chapter: 7, route: 2, city: 3 };
+  const after = (orders: Order[], next = gold) => cityAfterTakeover(view(next), city, orders).detail!;
+  expect(after([])).toBe(city.detail);
+  // The Mongols’ tank brigade, begun where the governor already runs its Gold project.
+  expect(after([begin])).toMatchObject({ governed: false, producing: gold, yields: yields(10), turns_to_grow: 5 });
+  expect(after([begin], science)).toBe(city.detail);
+  expect(after([{ ...begin, city: 4 }])).toBe(city.detail);
+  // Run by hand, the governor's project ends and the city waits for a choice.
+  expect(after([{ type: 'RunByHand', city: 3 }])).toMatchObject({ governed: false, producing: null, yields: yields(5) });
+  expect(after([{ type: 'RunByHand', city: null }])).toBe(city.detail);
+  // A mission that begins there first owns the project, so it goes on.
+  for (const both of [[begin, { type: 'RunByHand', city: 3 }], [{ type: 'RunByHand', city: 3 }, begin]] as Order[][])
+    expect(after(both)).toMatchObject({ governed: false, producing: gold, yields: yields(10) });
+});
+
+it('hands over each of two cities taken in one turn, and undoes them one at a time', () => {
+  const y = { total: { food: 8, production: 5, gold: 2, science: 0 }, sources: [] };
+  const at = (id: number) => ({ id, owner: 0, population: 3, detail: { province: 1, governed: true, producing: FORGE, governor_next: FORGE, yields: y, normal_speed: { yields: y, turns: 9 }, turns_to_complete: 8, food_stored: 0, growth_threshold: 9, resistance: 0 } }) as unknown as CityView;
+  const view = { me: 0, missions: [] } as unknown as PlayerView, both: Order[] = [{ type: 'RunByHand', city: 3 }, { type: 'RunByHand', city: 4 }];
+  const governed = (orders: Order[]) => [3, 4].map((id) => { const d = cityAfterTakeover(view, at(id), orders).detail!; return [d.governed, d.province, d.turns_to_complete]; });
+  const governor = [true, 1, 8], yours = [false, undefined, 9];
+  expect(governed(both)).toEqual([yours, yours]);
+  expect(governed(withoutMove(both, 'RunByHand', 3))).toEqual([governor, yours]);
+  expect(governed(withoutMove(both, 'RunByHand', 4))).toEqual([yours, governor]);
 });
