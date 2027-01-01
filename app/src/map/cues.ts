@@ -131,7 +131,7 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
   if (placement?.base) {
     const { base } = placement;
     const x = base.x + base.side * piece.w / 2, y = base.y - (base.above ? piece.h : 0);
-    return { x: fitX(now.x + x), y: fitY(now.y + y), box: reserve(front.x + x, front.y + y) };
+    return { x: fitX(now.x + x), y: fitY(now.y + y), box: reserve(fitX(front.x + x), fitY(front.y + y)) };
   }
   const x = front.x, y = front.y + high + 2;
   const beside = front.y - high;
@@ -145,14 +145,14 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     return neighbours.some((b) => distance(x, y, b) <= own || distance(x + travel.x, y + travel.y, b) <= own);
   };
   // `best` rests by the base. Only the drawing below moves it with its unit: near an edge a moved place, once clamped, no longer tells where it rests.
-  let best: { x: number; y: number; box: Box } | undefined, blocked = Infinity, detached = true, least = Infinity;
+  let best: { x: number; y: number; box: Box; raw: Point } | undefined, blocked = Infinity, detached = true, least = Infinity;
   const tryAt = (cx: number, cy: number) => {
     const x = fitX(cx), y = fitY(cy);
     // Reserve the entire line a winner's number travels, so another label never has to jump aside.
     const box = reserve(x, y);
     const ink = overlap(box, banners), away = nearerOther(x, y), score = overlap(box, bodies) + overlap(box, markers);
     if (ink < blocked || ink === blocked && (away !== detached ? !away : score < least)) {
-      best = { x, y, box };
+      best = { x, y, box, raw: { x: cx, y: cy } };
       blocked = ink;
       detached = away;
       least = score;
@@ -189,11 +189,11 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     return Math.max(0, ...fight.map((b) => { const share = overlap(words, [b]) / (b.w * b.h); return share < (b.most ?? FIGHT_SHOWS) ? 0 : share; }));
   };
   if (!best) return;
-  const drawn = (at: { x: number; y: number; box: Box }) => {
-    const x = at.x - front.x, y = at.y - front.y;
+  const drawn = (at: { raw: Point; box: Box }) => {
+    const x = at.raw.x - front.x, y = at.raw.y - front.y;
     if (placement) {
       // A spot outside the silhouette follows that edge as the piece grows or shrinks.
-      const above = at.y < piece.y, side = !loss && Math.abs(x) > piece.w / 2 ? Math.sign(x) : 0;
+      const above = at.raw.y < piece.y, side = !loss && Math.abs(x) > piece.w / 2 ? Math.sign(x) : 0;
       placement.base = { x: x - side * piece.w / 2, y: y + (above ? piece.h : 0), above, side };
     }
     return { x: fitX(now.x + x), y: fitY(now.y + y), box: at.box };
@@ -208,7 +208,7 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
     if (overlap(box, banners) || nearerOther(x, y)) continue;
     const hide = hides(x, y), far = Math.hypot(Math.max(0, Math.abs(x - front.x) - half), Math.max(0, piece.y - y, y - front.y)) + (overlap(box, neighbours) + overlap(box, markers)) / 20;
     if (hide > hidden || hide === hidden && far >= nearest) continue;
-    best = { x, y, box };
+    best = { x, y, box, raw: { x: cx, y: cy } };
     hidden = hide; nearest = far;
   }
   return drawn(best);
@@ -217,14 +217,21 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
 /** Keep a town's number within its tile, including when a garrison occupies the centre.
  * The sign can be well behind the town, over the attackers in the next row. */
 export function townCueSpot(cue: MapCue, tile: Point, hexPx: number, size: number, width: number,
-  covers: readonly Box[], bodies: readonly Box[]) {
-  const spot = (offset: Point) => ({ x: tile.x + offset.x * hexPx, y: tile.y + offset.y * hexPx, down: true, under: null });
+  covers: readonly Box[], bodies: readonly Box[], w: number, h: number, garrison: boolean) {
+  // Fit the whole pop and drift on screen. Keep the original tile offset for later pans.
+  const half = width / 2 + 2, high = size / 2 + 2;
+  const spot = (offset: Point) => ({
+    x: Math.max(half, Math.min(w - half, tile.x + offset.x * hexPx)),
+    y: Math.max(high + CUE_DRIFT, Math.min(h - high - 6, tile.y + offset.y * hexPx)),
+    down: true, under: null,
+  });
   if (cue.placement?.tile) return spot(cue.placement.tile);
   let best = { x: 0, y: 0 }, least = Infinity;
   for (const y of [0, 0.3, -0.3, 0.55]) for (const x of [0, -0.35, 0.35, -0.65, 0.65]) {
+    // The place below the base belongs to the unit, even if its own number appears later.
+    if (garrison && x === 0) continue;
     const at = spot({ x, y });
     const box = { x: at.x - width / 2 - 2, y: at.y - size / 2 - CUE_DRIFT, w: width + 4, h: size + CUE_DRIFT + 6 };
-    // A number directly below a garrison looks like its own loss. Prefer a gap to its side.
     const score = overlap(box, covers) * 10 + overlap(box, bodies) + Math.hypot(x, 2 * y);
     if (score < least) { best = { x, y }; least = score; }
   }

@@ -289,10 +289,10 @@ it('keeps city damage inside the town, clear of the garrison and the attacker be
   const [cue] = battleCues([battle({ defender: { kind: 'City', city: 3, owner: 2 } })], view, '3d');
   const plate = { x: 400, y: 170, w: 200, h: 40 }, tank = { x: 466, y: 95, w: 68, h: 75 };
   const garrison = { x: 475, y: 250, w: 50, h: 75 };
-  const first = townCueSpot(cue, { x: 500, y: 300 }, 90, 18, 48, [plate], [tank, garrison]);
+  const first = townCueSpot(cue, { x: 500, y: 300 }, 90, 18, 48, [plate], [tank, garrison], 1000, 600, true);
   expect(Math.abs(first.x - 500)).toBeGreaterThan(49);
   expect(Math.hypot(first.x - 500, first.y - 300)).toBeLessThan(90);
-  const moved = townCueSpot(cue, { x: 420, y: 230 }, 45, 18, 48, [], []);
+  const moved = townCueSpot(cue, { x: 420, y: 230 }, 45, 18, 48, [], [], 1000, 600, true);
   expect(moved.x - 420).toBeCloseTo((first.x - 500) / 2);
   expect(moved.y - 230).toBeCloseTo((first.y - 300) / 2);
 });
@@ -322,4 +322,12 @@ it('reserves separate rows for two fallen units and their badges on the same til
       b.x + b.w <= at.box.x || at.box.x + at.box.w <= b.x)).toBe(true);
     boxes.push(at.box);
   }
+});
+
+it('releases the viewport adjustment when a unit comes back from the edge', () => {
+  const placement = {};
+  const at = (x: number) => tableCueSpot({ x, y: 300 }, { x: x - 15, y: 230, w: 30, h: 70 },
+    36, 18, 1000, 600, [], { placement })!;
+  expect(at(3).x).toBe(21);
+  expect(at(500).x).toBe(500);
 });

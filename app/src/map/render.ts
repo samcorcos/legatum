@@ -1629,15 +1629,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     const bodies = all.map((p) => p.rect);
     ctx.save();
     ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
-    for (const c of cues) {
-      if (c.unit != null) continue;
-      const spot = townCueSpot(c, S2(c.hex), hexPx, cueSize, ctx.measureText(c.text).width, covers, bodies);
-      const box = cueBox(c.text, cueSize, spot);
-      covers.push(box);
-      figureBoxes.push(box);
-      figures.push({ cue: c, text: c.text, own: true, spot });
-      spots.push(spot);
-    }
     // The fight is known from the plan, during the playback and after it: a label keeps its place.
     const played = inp.fx?.plan ?? inp.ended, fights = played && !inp.reducedMotion && played.seat === view.me && played.turn === view.turn ? fightSpaces(inp, played, vc.factionOf) : [];
     const leavers = fights.length ? played!.crossings : undefined;
@@ -1645,9 +1636,23 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       const f = factionOf.get(u.owner), spot = pieceSpot(cam, w, h, hxCenter(pos), pieceShape(view, { ...u, pos }, f)), badge = badgeRect(spot.badge, badgeRadius(hexPx), u, f, false, false);
       return { pos, badge, rect: pieceRect(spot, badge, z) };
     };
-    // A survivor keeps the space by its base while a loss beside it fades.
-    for (const c of [...cues].sort((a, b) => Number(!!a.fallen) - Number(!!b.fallen))) {
-      if (c.unit == null) continue;
+    // Reserve held results first. Among new results the town chooses before its garrison,
+    // and a survivor keeps the space by its base while a loss beside it fades.
+    const order = (c: MapCue) => c.placement?.base || c.placement?.tile ? 0 : c.unit == null ? 1 : c.fallen ? 3 : 2;
+    for (const c of [...cues].sort((a, b) => order(a) - order(b))) {
+      if (c.unit == null) {
+        const tile = S2(c.hex), sign = banners.find((b) => hexEq(b.c.pos, c.hex))?.cover;
+        if ((tile.x < -hexPx || tile.x > w + hexPx || tile.y < -hexPx || tile.y > h + hexPx) &&
+          (!sign || !rectsMeet(sign, { x: 0, y: 0, w, h }))) continue;
+        const garrison = resting.some((p) => hexEq(p.pos, c.hex));
+        const spot = townCueSpot(c, tile, hexPx, cueSize, ctx.measureText(c.text).width, covers, bodies, w, h, garrison);
+        const box = cueBox(c.text, cueSize, spot);
+        covers.push(box);
+        figureBoxes.push(box);
+        figures.push({ cue: c, text: c.text, own: true, spot });
+        spots.push(spot);
+        continue;
+      }
       const lost = losses.get(c.unit);
       if (c.fallen && !lost && !inp.reducedMotion) continue;
       const alpha = lost?.alpha ?? c.alpha;
