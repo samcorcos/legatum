@@ -1601,9 +1601,9 @@ impl Board {
             let [x, y] = sum.map(|s| s / ground.len().max(1) as f32);
             let far = ground.iter().map(|g| (g[0] - x).hypot(g[1] - y));
             let far = far.fold(0., f32::max);
-            // A mine or a quarry bends round the free middle. A circle round all of it would take the far side of the hex too, so
+            // A work that faces the player bends round the free middle. A circle round all of it would take the far side of the hex too, so
             // this one ends at the middle.
-            let most = match works::dug(work.model) {
+            let most = match works::faces_player(work.model) {
                 true => x.hypot(y),
                 false => f32::MAX,
             };
@@ -1785,7 +1785,7 @@ impl Board {
         let old = std::mem::replace(&mut self.borders, sides.to_vec());
         for tile in (0..sides.len()).filter(|&i| sides[i] != old[i]) {
             self.replant(tile as u32, 1);
-            // A mine or a quarry may stand in the line's way.
+            // A work may stand in the line's way.
             let colour = works::colour(tile as u32, wide);
             let minds = |t: &Turned| works::swings(t.0.0, colour);
             self.unsettled |= self.turns.get(&(tile as u32)).is_some_and(minds);
@@ -3378,6 +3378,7 @@ impl Board {
             visible
         };
         let mut room = Vec::new();
+        let mut wide_units = BTreeSet::new();
         let mut shown = Vec::new();
         for (p, ((name, piece), [x, y], gear_at)) in self.poses.iter().zip(pieces) {
             let unit = &self.units[p.unit];
@@ -3591,6 +3592,10 @@ impl Board {
                 );
                 let much = rings::shown(p.clip, p.share, p.fade);
                 if visible && much * small > 0. {
+                    if base > 15.624 {
+                        // Wider than a Horseman.
+                        wide_units.insert(p.home);
+                    }
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
                         // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
@@ -3978,6 +3983,15 @@ impl Board {
                     },
                     false => (*work, model, z),
                 };
+                let model = if wide_units.contains(&tile) {
+                    loaded
+                        .pack
+                        .models
+                        .get(works::beside_wide_unit(work.model))
+                        .unwrap_or(model)
+                } else {
+                    model
+                };
                 let [a, b] = works::moved_by(work.placed());
                 let [x, y] = [x + a, y + b];
                 let fire = (seen && work.model == "camp")
@@ -4178,6 +4192,22 @@ impl Board {
                     };
                     if scale > 0. {
                         let [x, y] = tree.at;
+                        // A low tree left beside a wide base can still cover the ring with its crown.
+                        if !near_room.is_empty()
+                            && self
+                                .works
+                                .get(&tree.tile)
+                                .is_some_and(|w| works::workshop(w.model))
+                            && tree_over_ring(
+                                &self.rings.list,
+                                tree.at,
+                                view,
+                                model.radius * scale,
+                                model.high * scale,
+                            )
+                        {
+                            continue;
+                        }
                         let [r, gr, b] = tree.tint;
                         let seen = Stand::new([x, y, *z], tree.turn, live(tree.tile));
                         let body = Stand {
@@ -4373,6 +4403,25 @@ fn reshaped(land: &mut land::Land) -> Vec<land::Rect> {
         .into_iter()
         .map(hex)
         .collect()
+}
+
+/// Project along the centre line of the view, independent of where the player pans.
+fn tree_over_ring(
+    rings: &[rings::Ring],
+    [x, y]: [f32; 2],
+    view: &View,
+    radius: f32,
+    high: f32,
+) -> bool {
+    let (east, north) = view.turn.to_radians().sin_cos();
+    let reach = high * view.rise / view.lean.to_radians().tan();
+    let (x, y) = (x + east * reach, y - north * reach);
+    rings.iter().any(|ring| {
+        // REACH in rings.wgsl includes the stroke and the light outside it.
+        let limit = ring.radius * 1.22 + radius;
+        let dx = x - ring.at[0];
+        dx.abs() < limit && dx.hypot(y - ring.at[1]) < limit
+    })
 }
 
 /// Whether a unit stand covers `[x, y]` within `s.base + pad`, using an exact bounding-box reject before `hypot`.
@@ -7211,6 +7260,25 @@ mod tests {
         assert_eq!(first.len(), 30);
         assert_ne!(first, fresh, "the rivers turn nothing here");
         assert_eq!(send(&mut board, 1, false), fresh);
+    }
+
+    #[test]
+    fn a_tree_stays_off_the_ring_as_the_camera_pans() {
+        let ring = |radius| rings::Ring {
+            at: [0., 0.],
+            radius,
+            floor: 0.,
+            color: [255; 4],
+        };
+        // A low oak just in front of a Horseman on a saltpetre works.
+        for aim in [[0., 0.], [250., -180.]] {
+            let view = View::new(aim, 1.25, 50., 0., [720., 300.]).unwrap();
+            let hides = |radius, y| tree_over_ring(&[ring(radius)], [3.72, y], &view, 4.73, 6.85);
+            assert!(hides(15.624, 21.37));
+            assert!(!hides(15.624, -21.37));
+            assert!(!hides(15.624, 30.));
+            assert!(hides(24., 30.));
+        }
     }
 
     #[test]

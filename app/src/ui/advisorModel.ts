@@ -31,7 +31,7 @@ import type { Show } from './ask/questions';
 import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
 import { laterAttackText } from '../forecastModel';
-import { reachesThisTurn } from '../map/battlePreview';
+import { assaultAlongside, reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
 import type { SectionName } from '../map/empirePanelShown';
@@ -217,7 +217,8 @@ export function practiceKind(order: Order | undefined, view: PlayerView): Practi
   }
 }
 const learned = (practice: Practice, kind: PracticeKind | null) => kind !== null && (practice[kind] ?? 0) >= PRACTICE_TURNS;
-const validOrders = (ctx: AdvisorContext) => ctx.orders.filter((_, i) => !ctx.errors?.some((e) => e.index === i));
+const validOrders = ({ orders, errors }: { orders: readonly Order[]; errors?: readonly OrderError[] }) =>
+  orders.filter((_, i) => !errors?.some((e) => e.index === i));
 
 /** What a unit or building is good for, in its card's own words: "Archer: Strikes from 2 tiles away, and the target can't hit back." */
 function cardReason(item: ProductionItem, faction: Faction): string {
@@ -226,7 +227,7 @@ function cardReason(item: ProductionItem, faction: Faction): string {
 }
 
 /** One honest reason drawn from visible facts. Forecast odds appear only when the client supplies them. */
-export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], queuedOrders?: readonly Order[]): string {
+export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], orders: readonly Order[] = [], errors?: readonly OrderError[]): string {
   if ((order.type === 'SetProduction' || order.type === 'SetProductionQueue') && city) {
     const item = order.type === 'SetProduction' ? order.item : order.queue[0];
     if (!item) return `${city.name} needs something to build.`;
@@ -301,18 +302,19 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
   if (order.type === 'SleepUnit') return unit && canUnitFortify(view, unit) ? 'Fortified units defend better and heal.' : 'Sleeping keeps this unit in place. A nearby enemy can wake it.';
   if ((order.type === 'MoveUnit' || order.type === 'MoveUnitPath' || order.type === 'RangedAttack') && unit) {
     const at = order.type === 'RangedAttack' ? order.target : order.to;
+    const queuedOrders = validOrders({ orders, errors });
     const enemy = enemyAt(view, at);
     const enemyCity = view.cities.find((c) => hexEq(c.pos, at) && otherSide(view, c.owner));
     if (enemy || enemyCity) {
       // An empty city at 0 health is taken by walking in; a shot kills population instead (rules 141).
       // Only its own side's unit, or one at War with you by the time you attack, defends it: any other steps aside (core `bombard::garrisoned`).
-      const wars = withQueuedWars(view, queuedWarTeams(view, queuedOrders ?? []));
+      const wars = withQueuedWars(view, queuedWarTeams(view, queuedOrders));
       if (enemyCity && cityExposed(view, enemyCity) && !view.units.some((u) => u.military && hexEq(u.pos, at) && atWar(wars, u.owner))) {
         // A Celtic capture burns the city: "sacks", as the forecast says (#2180).
         const takes = celticSack(view, enemyCity, unit.owner) ? 'sacks' : enemyCity.freed_for != null ? 'frees' : 'captures';
         if (order.type !== 'RangedAttack') return `Walking in ${takes} ${enemyCity.name}.`;
         const { population } = enemyCity;
-        const hit = afterOrderedHits({ bombard: { population, population_lost: population > 1 ? 1 : 0 } }, view, queuedOrders ?? [], unit.id, at).bombard;
+        const hit = afterOrderedHits({ bombard: { population, population_lost: population > 1 ? 1 : 0 } }, view, queuedOrders, unit.id, at).bombard;
         if (hit?.population_lost === 0) {
           return population > 1 ? `After your other attacks, this shot only hits an enemy who moves in. A melee unit ${takes} ${enemyCity.name} by walking in.`
             : `${enemyCity.name} is at 1 population, so this shot only hits an enemy who moves in. A melee unit ${takes} it by walking in.`;
@@ -320,7 +322,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         return `This shot kills 1 population in ${enemyCity.name}. A melee unit ${takes} it by walking in.`;
       }
       // Only a city order carries over. Neither target has a fight to forecast this turn (#1551, #4994).
-      const plan = [...(queuedOrders ?? []).filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
+      const plan = [...queuedOrders.filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
       if (order.type !== 'RangedAttack' && !reachesThisTurn(view, unit.id, at, plan)) {
         return enemyCity ? `Your ${unitName(view, unit)} moves toward ${enemyCity.name} this turn and attacks when it arrives.`
           : laterAttackText(unitName(view, unit), { unit: `the enemy ${unitName(view, enemy!)}` });
@@ -330,12 +332,21 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
       // that health to 0, not to capture the city (a shot never captures, and a capture needs the pooled assault
       // forecast), so the line says only that.
-      const hasOtherQueuedAttack = (!enemyCity || enemyCity.hp <= 0) && !!enemy && (queuedOrders ?? []).some((o) =>
-        (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
-        || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
-        || (o.type === 'AirStrike' && hexEq(o.target, at)));
-      if (odds !== undefined && odds !== null) {
-        if (enemyCity && enemyCity.hp > 0) return odds >= 100 ? `This attack drops ${enemyCity.name} to 0 health.` : `${enemyCity.name} keeps some health after this attack.`;
+      // Include saved marches just as the hover does. A refused shot still cancels a march (#5143).
+      const hasOtherQueuedAttack = enemyCity
+        ? assaultAlongside(wars, unit.id, at, orders, errors, order.type === 'RangedAttack').some((a) => a.unit !== unit.id)
+        : !!enemy && queuedOrders.some((o) =>
+          (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
+          || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
+          || (o.type === 'AirStrike' && hexEq(o.target, at)));
+      if (enemyCity && enemyCity.hp > 0) {
+        if (odds == null) return `This attacks ${enemyCity.name}.`;
+        if (odds >= 100) return `This attack drops ${enemyCity.name} to 0 health.`;
+        return hasOtherQueuedAttack
+          ? `${enemyCity.name} keeps some health after this attack alone. Check the combined forecast for the full result.`
+          : `${enemyCity.name} keeps some health after this attack.`;
+      }
+      if (odds != null) {
         if (hasOtherQueuedAttack) {
           return odds >= 100
             ? 'This attack alone destroys the target. Check the combined forecast with your other queued attack.'
@@ -353,7 +364,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       if (errand) return errand;
       const site = suggestedSite(view, unit, at);
       if (site === null) return 'You can’t found a city on that tile.';
-      if (site && siteRank(view, unit, at, [...(queuedOrders ?? [])]) === 1) return 'This is the best spot for a city found so far.';
+      if (site && siteRank(view, unit, at, queuedOrders) === 1) return 'This is the best spot for a city found so far.';
       return site && (site.band === 'Poor' || site.band === 'Fair') ? 'There is room for a city here.' : 'This is a good place for a city.';
     }
     if (unit.kind === 'Scout') return 'Exploring finds city sites, ruins and rivals.';
@@ -441,7 +452,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
-  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, validOrders(ctx)) : UNIT_ORDER_FALLBACK };
+  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders, ctx.errors) : UNIT_ORDER_FALLBACK };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
   if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',

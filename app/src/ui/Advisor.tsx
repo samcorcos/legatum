@@ -927,10 +927,10 @@ export function Advisor() {
         if (moved.current.camera !== camera) moved.current = { camera, at: moved.current.camera === null ? -Infinity : performance.now() };
         // A slow frame can outlast the grace period between two moves of the same drag.
         const panning = performance.now() - moved.current.at < (arrived.current!.done ? 400 : 200) || !!document.querySelector('canvas[data-game-map]:active');
-        // A moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
-        const age = performance.now() - arrived.current!.at;
+        // It waits a moment for the map to start moving, then until it rests, but not for as long as the player keeps dragging it.
         // It is drawn once its place has stopped changing: a bubble that finds no clear place becomes a card for a frame before it takes a looser one.
         const settle = (at: AdvisorPlacement) => {
+          const age = performance.now() - arrived.current!.at;
           if (age > 1600 || !panning && age > 100 && placementEqual(committedPlacement.current, at)) {
             // At rest until the map moves again, though the wait after a move is longer from here.
             if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
@@ -954,6 +954,12 @@ export function Advisor() {
           commit(nextPlacement);
           frame = requestAnimationFrame(measure);
           return;
+        }
+        // The map moved and his bubble no longer fits: the card that replaces it is also drawn only once it has its place,
+        // unless the player is using it (#5119).
+        if (was.beside && arrived.current!.done && !el.contains(document.activeElement)) {
+          arrived.current = { key: stepKey, at: performance.now() };
+          setSettled(null);
         }
         if (inWindow && !cardCovers(panning ? every.filter(isMust) : [...every, ...panels], box)) {
           next = curTop;
