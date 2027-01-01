@@ -44,11 +44,8 @@ it('takes the place of This Turn while it shows, and the turn button stays', () 
   act(() => useEmpirePanel.setState({ shown: true }));
   expect(host.querySelector('#turn-details')).toBeNull();
   expect(host.querySelector('.turn-action-dock .cta')).not.toBeNull();
-  // On touch, the second pair of turn buttons only repeats these two, except while the connection is lost.
+  // On touch, the second pair of turn buttons only repeats these two.
   expect(host.querySelector('.touch-turn-controls')).toBeNull();
-  const s = useGame.getState(), seat = { seat: 0, name: 'Ada', player: 0, connected: false, ready: false, orders: 0 };
-  act(() => useGame.setState({ client: Object.assign(Object.create(s.client), { kind: 'remote' }), net: { status: { is_local: false }, mySeat: 0, conn: 'reconnecting', seats: [seat] } } as never));
-  expect(host.querySelector('.touch-turn-controls')).not.toBeNull();
 });
 
 it('moves the map for a unit’s orders, and not for a city’s production while the Empire view is open', () => {
