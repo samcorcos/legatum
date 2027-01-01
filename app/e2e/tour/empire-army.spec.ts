@@ -1,9 +1,10 @@
 // The Army section of the Empire view (issue 4798): what waits, a type opened, a whole type upgraded and taken back, 60 units of 12 types,
-// and every column. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
+// and every column, then twenty waiting units of a real late game settled with a click for each type. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
 import { unitStatsFor } from '../../src/data';
 import type { UnitKind } from '../../src/types';
 import { test, expect } from '../fixtures';
-import { changeView, MAP_ARGS, needsTheMap, openEmpire, share } from './empireMap';
+import { raceSave } from '../raceHolds';
+import { changeView, MAP_ARGS, needsTheMap, openEmpire, openMap, share, showEmpire } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 const KINDS = ['Musketman', 'Pikeman', 'MechanisedInfantry', 'RocketArtillery', 'AutonomousArmour', 'Artillery', 'Cavalry', 'Tank', 'Settler', 'Scout', 'FieldCannon', 'Infantry'] as const satisfies readonly UnitKind[];
@@ -74,5 +75,33 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await shot(page, size, 'empire-army-all-columns');
     await page.getByTestId('empire-unit').first().click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
+  });
+
+  test('twenty waiting units of a late game are settled with one click for each type, apart from those near an enemy', async ({ page }) => {
+    await openMap(page, 'sim-9233-race-t276', 276, raceSave(276, 0));
+    // The save opens on its Settler, and the lens bar of a Settler covers the Empire button at 1000x600.
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await showEmpire(page);
+    await page.locator('.ep-nav').getByRole('button', { name: 'Army' }).click();
+    // The save's own units, so the engine checks every order the buttons give.
+    await changeView(page, (v) => {
+      for (const u of v.units) if (u.owner === v.me) Object.assign(u, { standing_order: null, needs_orders: true, goto: null, automation: null });
+    });
+    const state = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return { orders: s.orders[s.seat]!.length, errors: s.errors[s.seat]! }; });
+    const buttons = page.locator('.ea-rest:not(.done) .btn'), undo = page.locator('.ea-rest.done .btn');
+    await expect(buttons.first()).toBeVisible();
+    await shot(page, size, 'empire-army-20-wait');
+    const clicks = await buttons.count();
+    for (let left = clicks - 1; left >= 0; left--) { await buttons.first().click(); await expect(buttons).toHaveCount(left); }
+    const { orders, errors } = await state();
+    expect(errors).toEqual([]);
+    const near = (await page.locator('.ea-rest p').allTextContents()).reduce((n, t) => n + Number(/(\d+) (?:left )?near an enemy/.exec(t)?.[1] ?? 0), 0);
+    expect(near).toBeGreaterThan(0);
+    expect(orders + near).toBe(20);
+    await page.mouse.move(300, size.height - 4);
+    await shot(page, size, 'empire-army-20-rest');
+    expect(await page.locator('.ep-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+    for (let left = clicks - 1; left >= 0; left--) { await undo.first().click(); await expect(undo).toHaveCount(left); }
+    expect((await state()).orders).toBe(0);
   });
 });

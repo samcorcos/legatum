@@ -125,11 +125,13 @@ export function warPromptTerms(prompt: WarPrompt, orders: Order[] = []): { attac
     : unit ? itemName({ kind: 'Unit', unit: unit.kind }, faction(unit.owner)) : 'unit';
   const city = prompt.target ? view.cities.find((c) => hexEq(c.pos, prompt.target!)) : undefined;
   // Another empire's guard in the city isn't "their" unit: the sentence names the city (#4590).
-  const targetUnit = prompt.target && !(city && cityTileDefender(city.hp, true) === 'City')
-    ? view.units.find((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me && (!prompt.ranged || u.military)
-      && (!city || view.players.find((p) => p.id === u.owner)?.team === prompt.team)) : undefined;
+  const defenders = prompt.target && !(city && cityTileDefender(city.hp, true) === 'City')
+    ? view.units.filter((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me
+      && (!city || view.players.find((p) => p.id === u.owner)?.team === prompt.team)) : [];
+  // A field attack targets the escort first. A move onto a city targets the city, even if its garrison fights.
+  const targetUnit = defenders.find((u) => u.military) ?? (!city && !prompt.ranged ? defenders[0] : undefined);
   const targetName = targetUnit ? itemName({ kind: 'Unit', unit: targetUnit.kind }, unmetTeam(view, prompt.team) ? undefined : faction(targetUnit.owner)) : city?.name ?? 'target';
-  const pursuit = unit && targetUnit && !prompt.ranged
+  const pursuit = unit && targetUnit && !city && !prompt.ranged
     ? outriderBlocks(unit.kind, targetUnit.kind, distance(unit.pos, targetUnit.pos))
       ? ` If the ${targetName} moves, it gets away.` : ` If the ${targetName} moves, your ${unitName} pursues it.`
     : '';

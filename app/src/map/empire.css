@@ -12,6 +12,16 @@
 @keyframes empire-new { from { box-shadow: 0 0 0 3px var(--accent); opacity: 0.9; } to { box-shadow: 0 0 0 18px var(--accent); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .empire-switch button[data-new]::after { animation: none; } }
 .empire-switch :is(button, .empire-locked):focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+/* Beside an open unit or city the lens bar stands where a narrow window has these two buttons (minimap.css, unitPanel.css): there it goes above them. An observer's bar already lifts it. */
+.game { --over-switch: 62px; }
+/* The buttons are taller for a finger. */
+@media (pointer: coarse) { .game { --over-switch: 70px; } }
+@media (min-width: 961px) and (max-width: 1326px) {
+  .game:not(.desk-game, :has(.observer-bar:not(.clean))):has(.empire-switch):has(.left-dock > :is(.city-panel, .unit-panel)) .minimap:has(.lens-legend) { bottom: var(--over-switch); }
+  @media (max-height: 1120px) {
+    .game:not(.desk-game, :has(.observer-bar:not(.clean))):has(.empire-switch):has(.left-dock > .unit-panel) .minimap:has([data-founder]) { bottom: var(--over-switch); }
+  }
+}
 /* Under the turn dock, which stays where it is, and under the resource bar. */
 .game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: var(--ep-w, 352px); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
 .ep-nav { flex: none; display: flex; padding: 0 4px 0 12px; border-bottom: 1px solid var(--ink); }
@@ -138,15 +148,15 @@
 .ea-table .ea-full { color: var(--muted); font-weight: 400; }
 .ea-table :is(.ea-waiting, .ea-status) b { color: var(--accent); }
 .ea-table td .icon { margin-right: 3px; vertical-align: -1px; }
-.ea-table tbody .ea-up, .ec-table.ea-table tbody tr.ea-up:hover > * { cursor: default; background: none; }
-.ea-table .ea-up > td { padding: 2px 0 4px 20px; text-align: left; white-space: normal; font-size: 12px; }
-.ea-up > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.ea-up p { margin: 0; }
-.ea-up small { display: inline-block; margin-right: 10px; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.ea-table tbody :is(.ea-up, .ea-rest), .ec-table.ea-table tbody tr:is(.ea-up, .ea-rest):hover > * { cursor: default; background: none; }
+.ea-table :is(.ea-up, .ea-rest) > td { padding: 2px 0 4px 20px; text-align: left; white-space: normal; font-size: 12px; }
+:is(.ea-up, .ea-rest) > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+:is(.ea-up, .ea-rest) p { margin: 0; }
+:is(.ea-up, .ea-rest) small { display: inline-block; margin-right: 10px; color: var(--ink-2); font-size: 12px; font-weight: 400; }
 .ea-notes:empty { display: none; }
 .ea-tip { flex: none; display: inline-flex; }
-.ea-up .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
-.ea-up .ui-mark { color: var(--good); }
+:is(.ea-up, .ea-rest) .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
+:is(.ea-up, .ea-rest) .ui-mark { color: var(--good); }
 .ea-up.refused .ui-mark { color: var(--bad); }
 .ea-price { display: block; white-space: normal; }
 .ea-material { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
@@ -157,7 +167,9 @@
 .ea-table .ea-status { font-size: 12px; }
 .ea-table tbody .ea-why { color: var(--ink-2); font-size: 12px; white-space: normal; }
 /* On a touch screen a tap opens a card in the middle of the map: the part of it that the panel leaves free. */
-.game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }
+.game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true'][data-beside='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }
+/* Over the two map buttons, which it would cover in a small window. */
+.game:has(.empire-switch) .map-touch-card.at-bottom:not([data-settlement='true']) { bottom: 76px; max-height: calc(50% - 92px); }
 /* What someone who only watches controls stands over the two map buttons, clear of the panel. */
 .game:has(.empire-switch):has(.observer-bar:not(.clean)) { --obs-bar-room: 98px; }
 .game:has(.empire-switch) .observer-bar:not(.clean) { left: auto; right: calc(var(--ep-beside, 352px) + 16px); bottom: 62px; max-width: calc(100% - var(--ep-beside, 352px) - 32px); }

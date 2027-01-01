@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
-import { openGame, openSaveFile } from '../autosave';
+import { openSave, readSaveFile } from '../autosave';
 import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../chromiumGpu';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
@@ -24,12 +24,10 @@ export function needsTheMap() {
 export const share = (page: Page) => page.evaluate(() => (window as unknown as MapWindow).legatumMap.camera.table?.empire ?? 0);
 export const zoom = (page: Page) => page.evaluate(() => (window as unknown as MapWindow).legatumMap.camera.zoom);
 
-/** Opens a save, or a game's own text, on the 3D map, close in, with the Empire view switched on. */
-export async function openMap(page: Page, save: string | { game: string }, turn: number) {
+/** Opens a save on the 3D map, close in, with the Empire view switched on. `text`: the save's own text, when a test has changed it. */
+export async function openMap(page: Page, save: string, turn: number, text = readSaveFile(`${save}.current.legatum.gz`)) {
   await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
-  const opts = { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1' };
-  if (typeof save === 'string') await openSaveFile(page, `${save}.current.legatum.gz`, opts);
-  else await openGame(page, save.game, { ...opts, turn });
+  await openSave(page, text, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1' });
   test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
   await clearOverlays(page);
   await toEmpire(page);
@@ -42,13 +40,12 @@ export async function toEmpire(page: Page) {
 /** Before the Medieval Age the view is locked: this begins it. */
 export const beginMedievalAge = (page: Page) => changeView(page, (v) => { v.world_age = Math.max(v.world_age, 3); });
 
-export async function openEmpire(page: Page, save: string | { game: string }, turn: number) {
+export async function openEmpire(page: Page, save: string, turn: number) {
   await openMap(page, save, turn);
-  await enterEmpire(page);
+  await showEmpire(page);
 }
-
-/** Into it from the close map. */
-export async function enterEmpire(page: Page) {
+/** From the close map to the Empire view, by its button. */
+export async function showEmpire(page: Page) {
   await beginMedievalAge(page);
   await page.getByRole('button', { name: 'Empire', exact: true }).click();
   await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);

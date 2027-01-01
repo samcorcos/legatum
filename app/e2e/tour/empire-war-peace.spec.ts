@@ -5,19 +5,20 @@ import type { Page } from '@playwright/test';
 import { readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
 import { PAY_WAR, paymentWar } from '../limitedWarSave';
-import { changeView, enterEmpire, MAP_ARGS, needsTheMap, openEmpire, openMap, share } from './empireMap';
+import { changeView, MAP_ARGS, needsTheMap, openEmpire, openMap, share, showEmpire } from './empireMap';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
 test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
 
 const { winner, loser, turn } = PAY_WAR;
-const game = () => (JSON.parse(readSaveFile('sidebar-mid-t119.current.legatum.gz')) as { game: string }).game;
+const SAVE = 'sidebar-mid-t119';
 type Point = { q: number; r: number };
 /** India beside Germany's last free city, with or without somebody inside it. */
 function lastCity(inside: boolean) {
+  const save = JSON.parse(readSaveFile(`${SAVE}.current.legatum.gz`)) as { game: string };
   let attacker = 0, pos: Point = { q: 0, r: 0 }, city = 0;
-  const made = paymentWar(game(), { free: 1, known: true, gold: 0, edit: (s, held) => {
+  const made = paymentWar(save.game, { free: 1, known: true, gold: 0, edit: (s, held) => {
     const last = Object.values(s.cities).find((c) => c.owner === loser && !held.includes(c.id))! as (typeof s.cities)[number] & { hp: number; buildings: string[] };
     Object.assign(last, { hp: inside ? 20 : 0, buildings: [] });
     ({ pos, id: city } = last);
@@ -31,7 +32,7 @@ function lastCity(inside: boolean) {
     Object.assign(unit, { pos: beside, standing_order: null, fortify: 0 });
     attacker = Number(id);
   } });
-  return { game: made.game, attacker, pos, city };
+  return { text: JSON.stringify({ ...save, game: made.game }), attacker, pos, city };
 }
 /** Where a city stands on the screen. */
 const place = (page: Page, city: number) => page.evaluate((id) => {
@@ -46,7 +47,7 @@ for (const size of SIZES) test.describe(`war and peace in the Empire view ${size
   test.setTimeout(180_000);
 
   test('one Cancel War: in the Overview, on their city, and on the coalition card', async ({ page }) => {
-    await openEmpire(page, { game: game() }, turn);
+    await openEmpire(page, SAVE, turn);
     const declared = await page.evaluate(() => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
       const team = (c: (typeof v.cities)[number]) => v.players.find((p) => p.id === c.owner)!.team;
@@ -85,8 +86,8 @@ for (const size of SIZES) test.describe(`war and peace in the Empire view ${size
   });
 
   test('their last free city falls, and the Overview offers to impose Peace', async ({ page }) => {
-    const { game: text, attacker, pos } = lastCity(false);
-    await openMap(page, { game: text }, turn);
+    const { text, attacker, pos } = lastCity(false);
+    await openMap(page, SAVE, turn, text);
     await page.evaluate(async ({ unit, to }) => {
       const s = (window as unknown as GameWindow).legatum.getState();
       s.editOrders((os) => [...os, { type: 'MoveUnit', unit, to }]);
@@ -99,7 +100,7 @@ for (const size of SIZES) test.describe(`war and peace in the Empire view ${size
       expect(await page.locator('dialog[open], [data-testid="moment-card"]').count()).toBe(0);
       await expect(page.getByTestId('impose-alert')).toBeVisible({ timeout: 500 });
     }).toPass({ timeout: 30_000 });
-    await enterEmpire(page);
+    await showEmpire(page);
     const offer = page.locator('.ep-body').getByTestId('impose-alert'), button = offer.getByRole('button', { name: 'Impose Peace…' });
     await expect(button).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('impose-alert')).toHaveCount(1);
@@ -110,8 +111,9 @@ for (const size of SIZES) test.describe(`war and peace in the Empire view ${size
   });
 
   test('a unit chosen in Army opens the close map, where the forecast has both bars', async ({ page }) => {
-    const { game: text, attacker, city } = lastCity(true);
-    await openEmpire(page, { game: text }, turn);
+    const { text, attacker, city } = lastCity(true);
+    await openMap(page, SAVE, turn, text);
+    await showEmpire(page);
     await page.locator('.ep-nav').getByRole('button', { name: 'Army' }).click();
     const type = await page.evaluate((id) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.units.find((u) => u.id === id)!.kind; }, attacker);
     const row = page.locator(`[data-testid="empire-unit"][data-unit="${attacker}"]`);
