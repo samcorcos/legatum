@@ -8,7 +8,7 @@ import { acceptedOrders } from './orders';
 import { counted } from './plural';
 import { freeStock } from './stockpile';
 import { queueOrder, sameTier, topDecision, type DecisionTarget, type PendingDecision } from './turnFlow';
-import type { Breakdown, Order, OrderError, PlayerView, SupplyKind } from './types';
+import type { Breakdown, Order, OrderError, PlayerView, Settlement, SupplyKind } from './types';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 
 /** `place` ends the detail, and goes first where there is no room for both. `spare`: the title says enough without the detail. */
@@ -78,9 +78,15 @@ export function goldNextTurn(view: PlayerView, orders: readonly Order[], errors:
     return n + (row && o.type === 'MarketSell' ? tradeQuote(row, o.amount)?.receipt ?? 0 : 0);
   }, 0);
   const received = offers.reduce((n, p) => n + Math.max(0, goldForViewer(view, p)) + (p.settlement?.concession?.recipient === view.me ? p.settlement.concession.gold ?? 0 : 0), 0);
-  const parts: [string, number][] = [['Treasury', view.economy.gold], ['Spent this turn', -spent], ['Sold by hand', sold], ['Deals you accept', received], ['Income this turn', ledger.total]];
+  const parts: [string, number][] = [['Treasury', view.economy.gold], ['Spent this turn', -spent], ['Sold this turn', sold], ['Deals you accept', received], ['Income this turn', ledger.total]];
   return { total: parts.reduce((n, [, v]) => n + v, 0), parts: parts.filter(([label, n]) => n !== 0 || label === 'Treasury') };
 }
+
+/** What a Peace brings at its signing: all of it at once, or the first turn's part. Gold each turn starts a turn later, so Gold counts only what is paid at once. */
+const peaceBrings = (view: PlayerView, p: { settlement?: Settlement | null }, kind: SupplyKind): number => {
+  const c = p.settlement?.concession;
+  return c?.recipient === view.me && c.resource?.resource === kind ? c.resource.amount : 0;
+};
 
 /** One material: what you can spend before this turn's trades, what comes in, what trades add or take, and what you can spend next turn. */
 export interface MaterialRow { kind: SupplyKind; now: number; income: number; trades: number; next: number }
@@ -88,7 +94,7 @@ export function materialRow(view: PlayerView, orders: readonly Order[], errors: 
   const certain = sure(orders, errors), hand = handOrder(certain, kind), market = view.market?.find((m) => m.kind === kind);
   const stock = pendingSpend(view, orders, errors).stock.find((s) => s.kind === kind)!;
   const answers = certain.filter((o) => o.type === 'RespondToProposal');
-  const signedIn = signed(view, answers).reduce((n, p) => n + resourcesForViewer(view, p).reduce((sum, t) => sum + (t.resource === kind ? Math.max(0, t.amount) : 0), 0), 0);
+  const signedIn = signed(view, answers).reduce((n, p) => n + resourcesForViewer(view, p).reduce((sum, t) => sum + (t.resource === kind ? Math.max(0, t.amount) : 0), 0) + peaceBrings(view, p, kind), 0);
   const trades = (hand ? hand.type === 'MarketBuy' ? hand.amount : -hand.amount : 0) - (market ? ruleSale(view, orders, errors, market)?.sold ?? 0 : 0)
     + signedIn - promisedResources(view, answers, kind);
   const now = freeStock(stock), income = stock.income.total;

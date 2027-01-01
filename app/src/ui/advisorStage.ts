@@ -9,7 +9,7 @@ interface Screen {
   width: number; height: number;
   /** This Turn, or the desktop frame's turn block: he stands on its top edge. */
   dock: DOMRect;
-  /** Top of the desktop frame's console, else the window's foot. */
+  /** Top of the desktop frame's console, or of the two map buttons beside the Empire view's panel, else the window's foot. */
   foot: number;
   /** Panels that may stand above the dock. */
   above: DOMRect[];
@@ -21,16 +21,19 @@ interface Screen {
 
 const MARGIN = 10, TOP = 64;
 /** Panels down the right side: he stands below them, or not at all beside one that reaches the dock. */
+/** The Empire view's side panel while it is open. */
+const EMPIRE = '.empire-panel:not([aria-hidden="true"])';
 const ABOVE = '.game .leader-ribbon, .game .lr-popover, .game .sidebar-scroll > *, .game .ms-side, .game .city-list, .game .d-rail, .game .report, .game .moment-lane > *';
 /** What takes up room: a line only for screen readers is one pixel. */
 const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
 
 export function readScreen(): Screen | null {
-  const parts = boxes('.game .hud-bottom-right, .game .d-turnbox');
+  // The Empire view's side panel holds the turn button and reaches the top: he stands beside it, never on it.
+  const parts = boxes(`.game .hud-bottom-right, .game .d-turnbox, .game ${EMPIRE}`);
   if (!parts.length) return null;
   const left = Math.min(...parts.map((r) => r.left)), top = Math.min(...parts.map((r) => r.top)), right = Math.min(innerWidth - MARGIN, Math.max(...parts.map((r) => r.right)));
   return { width: innerWidth, height: innerHeight, dock: new DOMRect(left, top, right - left, innerHeight - top),
-    foot: boxes('.game .d-console')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
+    foot: boxes(`.game .d-console, .game:has(${EMPIRE}) .empire-switch`)[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
 }
 
 export function stageLayout(stage: Stage, s: Screen): StageLayout {
