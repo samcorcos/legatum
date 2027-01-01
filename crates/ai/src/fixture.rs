@@ -515,6 +515,7 @@ impl ViewBuilder {
             max_moves: s.moves,
             goto: None,
             path: Vec::new(),
+            path_stop_on_block: false,
             automation: None,
             standing_order: None,
             needs_orders: false,

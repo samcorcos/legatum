@@ -19,7 +19,7 @@ use legatum_core::concessions::Concession;
 use legatum_core::{
     AlongsideAttack, AttackMode, CityId, CombinedAttackInput, Faction, GameSetup, Hex, Order,
     PendingPromotion, PlayerId, PlayerView, TeamId, UnitId, forecast_attack_mode,
-    forecast_city_assault, forecast_combined_attack_with_departing, player_view,
+    forecast_city_assault_with_movement, forecast_combined_attack_with_departing, player_view,
     project_promotions_on_view, project_wars_on_view, validate_orders,
 };
 use serde::{Deserialize, Serialize};
@@ -753,6 +753,7 @@ impl Game {
         alongside_json: &str,
         pending_promotions_json: Option<&str>,
         pending_wars_json: Option<&str>,
+        movement_json: Option<&str>,
     ) -> Result<String, String> {
         let p = self.check_player(player)?;
         let mode = match mode {
@@ -764,12 +765,17 @@ impl Game {
             .map_err(|e| format!("invalid alongside attacks: {e}"))?;
         let view =
             self.forecast_view_with_promotions(p, pending_promotions_json, pending_wars_json)?;
-        to_json(&forecast_city_assault(
+        let movement = movement_json
+            .map(serde_json::from_str)
+            .transpose()
+            .map_err(|e| format!("invalid assault movement: {e}"))?;
+        to_json(&forecast_city_assault_with_movement(
             &view,
             UnitId(unit),
             Hex::new(q, r),
             mode,
             &alongside,
+            movement.as_ref(),
         ))
     }
 
@@ -1899,6 +1905,7 @@ impl Game {
         alongside_json: &str,
         pending_promotions_json: Option<String>,
         pending_wars_json: Option<String>,
+        movement_json: Option<String>,
     ) -> Result<String, BindErr> {
         js(guard(|| {
             self.assault_json_with_promotions(
@@ -1910,6 +1917,7 @@ impl Game {
                 alongside_json,
                 pending_promotions_json.as_deref(),
                 pending_wars_json.as_deref(),
+                movement_json.as_deref(),
             )
         }))
     }

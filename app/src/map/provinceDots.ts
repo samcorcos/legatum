@@ -15,6 +15,8 @@ const INSET = 0.84;
 /** Two marks to a hex side, each a dot, two dots, three dots, a dash, or a dash and a dot: gaps in shares of a mark's step. */
 const PATTERNS: readonly (readonly number[])[] = [[0, 1], [0, 0.26, 0, 0.74], [0, 0.24, 0, 0.24, 0, 0.52], [0.34, 0.66], [0.26, 0.24, 0, 0.5]];
 export const provincePattern = (id: number): readonly number[] => PATTERNS[id % PATTERNS.length]!;
+/** What a province's pattern is called where the map's marks are explained. */
+export const provinceMarks = (id: number): string => ['Dots', 'Dots', 'Dots', 'Dashes', 'Dots and dashes'][id % PATTERNS.length]!;
 
 /** `strong`: a province's city or a Settler is selected. `px` is one screen px in world units. */
 export function drawProvinceDots(ctx: CanvasRenderingContext2D, land: readonly ProvinceLand[], W: number, H: number, px: number, strong: (p: ProvinceLand) => boolean, ink: { dot: string; halo: string }) {

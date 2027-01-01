@@ -1573,6 +1573,21 @@ impl Board {
         self.standing().into_keys().collect()
     }
 
+    /// The side of its hex each of them stands on, for a mark to keep to the other: its tile, the middle of its ground from
+    /// the hex's own, and how far it goes from there.
+    pub fn work_sides(&self) -> Vec<[f32; 4]> {
+        let side = |(tile, work): (&u32, &Work)| {
+            let ground: Vec<_> = self.feet.as_ref()?.turned(work.placed()).collect();
+            let sum = ground
+                .iter()
+                .fold([0.; 2], |s, g| [s[0] + g[0], s[1] + g[1]]);
+            let [x, y] = sum.map(|s| s / ground.len().max(1) as f32);
+            let far = ground.iter().map(|g| (g[0] - x).hypot(g[1] - y));
+            Some([*tile as f32, x, y, far.fold(0., f32::max)])
+        };
+        self.works.iter().filter_map(side).collect()
+    }
+
     /// Where the bushes of the hedges between farms' plots stand.
     pub fn hedges(&self) -> Vec<[f32; 2]> {
         let bushes = self.growth.iter().flat_map(|g| &g.bushes);

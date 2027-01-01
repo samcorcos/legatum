@@ -19,9 +19,9 @@ pub use staging::{
 use crate::session::{BrainKind, Session};
 use events::visible_events;
 use legatum_core::{
-    GameSetup, GameState, Order, PlayerId, TeamId, forecast_attack_mode, forecast_city_assault,
-    forecast_combined_attack_with_departing, hide_unmet_for_guest, hide_unmet_in_errors,
-    hide_unmet_in_events, player_view, validate_orders,
+    GameSetup, GameState, Order, PlayerId, TeamId, forecast_attack_mode,
+    forecast_city_assault_with_movement, forecast_combined_attack_with_departing,
+    hide_unmet_for_guest, hide_unmet_in_errors, hide_unmet_in_events, player_view, validate_orders,
 };
 use protocol::{ClientMessage, ServerMessage, TurnReport};
 use serde::Serialize;
@@ -1559,13 +1559,21 @@ impl Host {
                 target,
                 mode,
                 alongside,
+                movement,
                 pending_promotions,
                 pending_wars,
             } => {
                 let mut view = player_view(&game.session.state, game.seats[seat_index].player);
                 legatum_core::project_wars_on_view(&mut view, &pending_wars);
                 legatum_core::project_promotions_on_view(&mut view, &pending_promotions);
-                let assault = forecast_city_assault(&view, unit, target, mode, &alongside);
+                let assault = forecast_city_assault_with_movement(
+                    &view,
+                    unit,
+                    target,
+                    mode,
+                    &alongside,
+                    movement.as_ref(),
+                );
                 self.send(connection, &ServerMessage::Assault { req_id, assault });
             }
             ClientMessage::CombinedForecast {

@@ -42,16 +42,18 @@ const blow = (c: FxClash) => `${c.attacker}>${c.defender}`;
 
 // Too little time without a longer turn: a neighbour strikes at once and his target leaves, or another attacker is still on his way.
 const KNOWN = ['turn 291 for 0: 408>473', 'turn 291 for 0: 436>478', 'turn 291 for 0: 456>477', 'turn 291 for 0: 460>477', 'turn 291 for 0: 468>478', 'turn 293 for 0: 406>444', 'turn 293 for 5: 406>444'];
+/** Turns whose last fight is followed by one who waited for its tile, and who walks on for up to half a second after the queue. */
+const FOLLOWED = ['132 for 0', '284 for 2', '286 for 2'];
 const OTHERS = { solid: 49, flat: 46 };
 
 describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)('recorded fights on the %s map', (_name, pace, key) => {
   const plans = views.map((v) => ({ ...v, plan: buildCombatPlan(v.events, v.view, v.view, { queue: true, pace })! }));
 
-  it('takes no longer than before, for any turn or queue of fights', () => {
+  it('ends no queue of fights later than before, and no turn but three, which run on for up to half a second', () => {
     expect(plans).toHaveLength(130);
     for (const { t, me, was, plan } of plans) {
       const [total, end] = was[key];
-      expect(plan.total, `turn ${t.turn} for ${me}`).toBeLessThanOrEqual(total! + 0.1);
+      expect(plan.total, `turn ${t.turn} for ${me}`).toBeLessThanOrEqual(total! + (FOLLOWED.includes(`${t.turn} for ${me}`) ? 500 : 0.1));
       if (plan.queue) expect(plan.queue.end, `queue of turn ${t.turn} for ${me}`).toBeLessThanOrEqual(end! + 0.1);
     }
   });
@@ -158,6 +160,36 @@ describe.each([['3D', SOLID_PACE, 'solid'], ['2D', FLAT_PACE, 'flat']] as const)
         expect(drawn, `turn ${t.turn} for ${me}, unit ${id}`).toEqual(roads.get(id)!.map(world));
       }
     }
+  });
+
+  const skips = (plan: CombatPlan) => (plan.queue ? [0, 120, 400, 900, plan.queue.start - 1, plan.queue.start, plan.queue.start + 500].filter((ms) => ms >= 0).map((ms) => [`skipped at ${Math.round(ms)}`, skipQueue(plan, ms)] as const) : []);
+
+  it('has nobody begin a march or fight before the march he is on is over, also when skipped', () => {
+    const early = new Set<string>();
+    let after = 0;
+    for (const { t, me, plan } of plans) for (const [how, p] of [['whole', plan] as const, ...skips(plan)]) for (const [id, steps] of p.moves) steps.forEach((s, i) => {
+      const next = steps[i + 1];
+      if (!next) return;
+      after++;
+      if (next.t0 < s.t1 - 1e-6) early.add(`turn ${t.turn} for ${me}, ${how}: ${id}`);
+    });
+    expect([...early]).toEqual([]);
+    expect(after).toBeGreaterThan(100);
+  });
+
+  it('never has one unit on a tile, or walking onto it, while a rival stands there', () => {
+    const shared = new Set<string>();
+    for (const { t, me, view, plan } of plans) for (const [how, p] of [['whole', plan] as const, ...skips(plan)]) {
+      const fell = new Map(p.deaths.map((d) => [d.unit.id, d.t])), met = new Set(p.clashes.map((c) => [c.attacker, c.defender].sort().join()));
+      for (let ms = 0; ms < p.total; ms += 40) {
+        const at = view.units.filter((u) => ms <= (fell.get(u.id) ?? Infinity)).map((u) => { const steps = p.moves.get(u.id); return { u, stands: !steps?.some((s) => ms > s.t0 && ms < s.t1), ...(steps ? stepPos(steps, ms) : world(u.pos)) }; });
+        for (const a of at) if (a.stands) for (const b of at) {
+          if (b.u.owner === a.u.owner || Math.hypot(a.x - b.x, a.y - b.y) > 0.4 * HEX || met.has([a.u.id, b.u.id].sort().join())) continue;
+          shared.add(`turn ${t.turn} for ${me}, ${how}: ${b.u.id} on ${a.u.id}`);
+        }
+      }
+    }
+    expect([...shared]).toEqual([]);
   });
 
   it('draws nothing of a march out of sight', () => {
