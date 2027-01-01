@@ -56,6 +56,37 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Munitions Works | Stream, alder charcoal, spaced buildings, boats, Philippa Walton, more than 200 years of secrecy | Royal Gunpowder Mills |
 | Munitions Works | Bought by the government in 1787 | Royal Gunpowder Mills; Royal Society |
 | Munitions Works | More than 5,000 workers in the First World War | Institution of Mechanical Engineers |
+| Factory | Cotton factories at Lowell from the 1820s; young women from farms; boarding houses | National Park Service (mill girls: first factory in 1823); History Matters (second quarter of the 1800s) |
+| Factory | 12 to 14 hours a day; the bell | National Park Service (mill girls) |
+| Factory | The strike of October 1836; dearer board | National Park Service (early strikes: 1,500 to 2,000 people); History Matters (1,200 to 1,500 people, the songs) |
+| Factory | Harriet Hanson aged 11; many companies gave way in part | National Park Service (early strikes) |
+| Fertilizer Works | Bones and sulphuric acid; superphosphate; patent of 1842; turnips | Rothamsted Research; The Garden History Blog (1842); Mary Mills |
+| Fertilizer Works | The factory at Deptford | The Garden History Blog; Mary Mills (1843) |
+| Fertilizer Works | 30,000 tons a year by 1854 | The Garden History Blog (the only source) |
+| Fertilizer Works | Field tests with Gilbert from 1843; 57 years | Rothamsted Research; Mary Mills (1843) |
+| Stock Exchange | The company, 1602, and its shares | Euronews; The Low Countries |
+| Stock Exchange | Neeltgen Cornelis; trading on the bridge; early payments in mace | Euronews |
+| Stock Exchange | De Keyser's exchange, in use from 1611; the courtyard | The Low Countries; Harvard Business School |
+| Stock Exchange | The covered walk; open every day except Sunday; goods and shares | The Low Countries |
+| Haber–Bosch Plant | Saltpetre from Chile and the fear that it would run out | BASF |
+| Haber–Bosch Plant | Haber's process, Bosch's work; started on 9 September 1913 | BASF; Heise |
+| Haber–Bosch Plant | Test reactors exploded; fertilizer and explosives | Heise; BASF (fertilizer and munitions) |
+| Haber–Bosch Plant | The explosion of 1921: blasting to loosen fertilizer, more than 500 dead | National Film Board of Canada (561); BASF (more than 500) |
+| Research Lab | Menlo Park, 1876 | Rutgers University; National Park Service; The Henry Ford |
+| Research Lab | The building, the staff and the promise | Rutgers University |
+| Research Lab | The phonograph, 1877 | National Park Service (the only source for the year) |
+| Research Lab | The White House; electric lighting; a model for Bell Laboratories | National Park Service |
+| Supermarket | Piggly Wiggly, Memphis, September 1916; self-service | Tennessee Encyclopedia; Mental Floss; Supermarket News (1916) |
+| Supermarket | One path past the shelves; marked prices | Mental Floss; Supermarket News (the path); Tennessee Encyclopedia (the prices) |
+| Supermarket | Fewer clerks, lower prices, packets, the patent and the other grocers | Tennessee Encyclopedia |
+| Air Defence | Nike bases from 1954; about 300 | National Park Service (1954); NBC News (1954, close to 300); WBEZ (more than 300) |
+| Air Defence | Nineteen around New York; the three radars and the lifts there; Fort Hancock and Fort Tilden in use until 1974 | National Park Service |
+| Air Defence | 22 around Chicago; useless against long-range missiles; the last Chicago base closed in 1974 | WBEZ |
+| Air Defence | Underground stores, guard dogs, homes nearby | NBC News |
+| Chip Fab | TSMC, 1987, Morris Chang; chips only for other companies | Computer History Museum; Encyclopedia.com |
+| Chip Fab | Invited by the government; money from it and from Philips | Encyclopedia.com; TechInsights |
+| Chip Fab | 25 years at Texas Instruments | Computer History Museum (the only source) |
+| Chip Fab | The rented fab | TechInsights |
 
 Left out because the sources disagree or only one source gave it: the output of Barbegal as a fact (estimates run from about 4.5 to 25 tonnes a day), the year the mills stopped (the 200s or the 300s), the exact day of the 447 earthquake and which official led the repairs, the height of the wall at Jericho, the number of scholars hanged at Oxford, and the day in 1787 when the Crown bought the gunpowder mills.
 
