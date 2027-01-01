@@ -517,7 +517,7 @@ function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kin
   return { key, kind: 'support', title: `Support ${city.name}`,
     why: first ? `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it instead of attacking.`
       : `${enemyCount(v, enemies)} near ${city.name}. Your ${name} can support it again.`,
-    detail: first ? `Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. The order repeats until two turns pass without an attack.` : undefined,
+    detail: first ? `Supporters stay on their own tile, share the city's damage and all fight back. If the garrison falls, a supporter takes its place. The order ends after two turns without support.` : undefined,
     current: selection?.kind === 'unit' && selection.id === unit.id ? 1 : 0,
     steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(unit.pos) },
       { instruction: touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${city.name}.` : `Right-click ${city.name}. On a trackpad, click with two fingers.`, target: tile(city.pos) }] };

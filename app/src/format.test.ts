@@ -462,7 +462,7 @@ describe('event formatting', () => {
     const quiet = (reason: string) => formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0,
       at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason }, { ...ctx, ownCityAt: () => 'Bern' });
     const block = "blocked by Ana's Spearman, which did not move";
-    expect(quiet(block).details).toEqual(['The order ends after a second quiet turn.']);
+    expect(quiet(block).details).toEqual(['One more turn without support ends the order.']);
     expect(quiet(MOVE_STOPPED_PREFIX + block).details).toEqual(['Order it again while enemies can reach the city.']);
   });
 

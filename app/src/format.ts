@@ -1376,10 +1376,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         if (supported && (e.reason.startsWith(MOVE_STOPPED_PREFIX) || e.reason.startsWith(FRIEND_BLOCK_PREFIX))) {
           // It asks for orders after a second quiet turn, or at once when it was sent on a confirmed route.
           const stopped = e.reason.startsWith(MOVE_STOPPED_PREFIX) || !!ctx.needsOrders?.(e.unit);
-          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported}: nobody attacked it${stopped ? '. Needs orders' : ''}`, {
+          return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stayed beside ${supported} and gave no support${stopped ? '. Needs orders' : ''}`, {
             at: e.at, players: [e.owner], weight: stopped ? 2 : 1, tone: 'neutral',
             details: [stopped ? 'Order it again while enemies can reach the city.'
-              : 'The order ends after a second quiet turn.'],
+              : 'One more turn without support ends the order.'],
             ...(stopped ? urgent(e.owner, 'stopped', `${unitName(ctx, e.unit, e.owner)} stopped supporting ${supported}`) : {}),
           });
         }

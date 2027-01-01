@@ -155,10 +155,10 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     if (turns === 3) expect(reports[2].some((e) => e.type === 'MoveBlocked' && e.unit === u.id)).toBe(false);
   });
   it.each([
-    ['Spearman', true, 'stopped supporting Redoubt', ' stayed beside Redoubt: nobody attacked it. Needs orders'],
-    ['Spearman', false, null, ' stayed beside Redoubt: nobody attacked it'],
-    ['Archer', true, 'stopped supporting Redoubt', ' stayed beside Redoubt: nobody attacked it. Needs orders'],
-    ['Archer', false, null, ' stayed beside Redoubt: nobody attacked it'],
+    ['Spearman', true, 'stopped supporting Redoubt', ' stayed beside Redoubt and gave no support. Needs orders'],
+    ['Spearman', false, null, ' stayed beside Redoubt and gave no support'],
+    ['Archer', true, 'stopped supporting Redoubt', ' stayed beside Redoubt and gave no support. Needs orders'],
+    ['Archer', false, null, ' stayed beside Redoubt and gave no support'],
     ['Settler', true, 'stopped moving', /and needs orders: blocked by .*Settler, which did not move$/],
     ['Settler', false, null, /was blocked .* by .*Settler, which did not move$/],
   ] as const)('a %s sent into its own held city, stop on block %s, is news only when it needs orders (#4132)', (kind, stop, label, text) => {
@@ -187,6 +187,23 @@ describe.skipIf(!available)('movement WASM behavior', () => {
     const { core, reports } = play(s, [{ 0: [{ type: 'MoveUnitPath', unit: u.id, to: middle, path: [middle], stop_on_block: false }] }, {}]);
     const news = formatEvents(reports[1], contextFromViews(null, core.view(0))).filter((l) => l.urgent);
     expect(news.map((l) => l.urgent!.label)).toEqual([`${kind} ${label}`]);
+  });
+  it('ends support after two turns of ranged fire alone without claiming the city was safe (#5126)', () => {
+    const s = fixture([0, 1]);
+    for (const p of s.players) p.explored.fill(1);
+    addCity(s, 0, 200);
+    spawnUnit(s, 0, 'Spearman', middle, false);
+    const helper = mover(s, 0, 'Spearman', neighbors(middle)[0], middle);
+    const archer = spawnUnit(s, 1, 'Archer', fromOffset(3, 5), false);
+    const shot: Record<number, Order[]> = { 1: [{ type: 'RangedAttack', unit: archer.id, target: middle }] };
+    const { core, reports } = play(s, [shot, shot]);
+    for (const events of reports) {
+      expect(events).toContainEqual(expect.objectContaining({ type: 'Battle', attacker: archer.id }));
+    }
+    const blocked = reports[1].filter((e) => e.type === 'MoveBlocked' && e.unit === helper.id);
+    const lines = formatEvents(blocked, contextFromViews(null, core.view(0)));
+    expect(lines.map((l) => l.text)).toEqual(['Your Spearman stayed beside Redoubt and gave no support. Needs orders']);
+    expect(core.view(0).units.find((u) => u.id === helper.id)).toMatchObject({ goto: null, needs_orders: true });
   });
   it('keeps the support order through attacks until two quiet turns in a row (#5126)', () => {
     const s = fixture([0, 1]);

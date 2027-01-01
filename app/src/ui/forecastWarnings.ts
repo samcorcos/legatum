@@ -540,9 +540,9 @@ export function reinforcementNote(view: PlayerView, unit: Pick<UnitView, 'owner'
     if (!held.some((u) => u.owner === unit.owner) || (reachTurns ?? 1) > 1) return null;
     // Even a one-turn march can arrive after an attack in an earlier round.
     if (distance(unit.pos, target) > 1) {
-      return reachTurns === 1 ? `Your ${name} can support ${city.name} this turn if it reaches the last step in time for the attack.` : null;
+      return reachTurns === 1 ? `Your ${name} can support ${city.name} this turn if it gets beside the city in time for the attack.` : null;
     }
-    return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. The order repeats until two turns pass without an attack.`;
+    return `Support ${city.name}: your ${name} stays beside it, shares its damage and fights back. The order ends after two turns without support.`;
   }
   // The garrison promise holds only for an arrival this turn (#1647).
   if ((reachTurns ?? 1) > 1) {
