@@ -2,7 +2,8 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { needyCities, sectionColumns } from '../empireCities';
+import { needyCities, sectionColumns, sectionGroups } from '../empireCities';
+import type { CityAlarm } from '../siege';
 import { useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Order, PlayerView } from '../types';
@@ -59,6 +60,23 @@ it('lists cities that build nothing or lack a material first, whatever the order
   expect(rest).toEqual([...rest].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })));
 });
 
+it('puts a city an enemy can take before those that build nothing, with its own mark', () => {
+  const [, idle, taken, calm] = mine(), d = (c: typeof idle) => c!;
+  Object.assign(d(idle).detail!, { producing: null, production_queue: [] });
+  const alarm = (cityId: number, level: string) => ({ kind: 'attack', cityId, forecast: { level, text: 'May fall in about 4 turns' } }) as unknown as CityAlarm;
+  const groups = sectionGroups(view, [], [], [alarm(taken!.id, 'holding'), alarm(calm!.id, 'quiet')], { key: 'name', dir: 'asc' });
+  expect(groups[0]!.rows.map((r) => [r.id, r.need!.text])).toEqual([[taken!.id, 'Under attack'], [idle!.id, 'Nothing']]);
+});
+
+it('keeps a governor’s question about a Forge in the top group until it is answered', () => {
+  const city = mine()[4]!, forge = { kind: 'Building', building: 'Forge' } as const;
+  view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [city.id] }], next_name: null, replacements: [], offer: false } as PlayerView['provinces'];
+  Object.assign(city.detail!, { province: 3, asks_forge: true, options: [{ ...city.detail!.options[0]!, item: forge, resource_blocker: null }] });
+  const first = (orders: Order[]) => { const g = sectionGroups(view, orders, [], [], { key: 'name', dir: 'asc' })[0]!; return g.key === 'first' ? g.rows.map((r) => r.need!.text) : []; };
+  expect(first([])).toEqual(['Forge?']);
+  expect(first([{ type: 'DeclineForge', city: city.id } as Order])).toEqual([]);
+});
+
 it('opens the city’s own panel beside the map, and keeps the list', () => {
   useEmpire.setState({ empire: true });
   draw();
@@ -78,7 +96,7 @@ it('groups a province’s cities, sets what it puts first, and marks a city on t
   draw();
   // It stands first, and says which province it is in.
   expect(ids()[0]).toBe(c!.id);
-  expect(row(c!.id).textContent).toContain('Bihar');
+  expect(row(c!.id).querySelector('button')!.title).toContain('in Bihar');
   expect(host.textContent).toContain('23 cities, 1 above');
   act(() => button('Food first').click());
   act(() => button('Gold').click());

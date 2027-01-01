@@ -32,8 +32,8 @@ export function EmpirePanel({ view }: { view: PlayerView }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
   const { name: open, Body } = SECTIONS.find((x) => x.name === section) ?? SECTIONS[0]!;
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
-  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view);
-  const needy = useMemo(() => needyCities(view, orders, decisions), [view, orders, decisions]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
+  const needy = useMemo(() => needyCities(view, orders, decisions, alarms), [view, orders, decisions, alarms]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
       {SECTIONS.map(({ name }) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{name === 'Cities' && needy > 0 && <> <b className="ep-count" aria-label={`${needy} ${needy === 1 ? 'needs' : 'need'} you`}>{needy}</b></>}</button>)}

@@ -49,9 +49,17 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
 
     // The wide table takes room from the map, which still shows all the land and never starts to change back.
     const before = await zoom(page);
-    await page.getByRole('button', { name: 'All columns' }).click();
+    const wider = page.getByRole('button', { name: 'All columns' });
+    await expect(wider).toBeInViewport();
+    await wider.evaluate((button: HTMLElement) => {
+      const w = window as unknown as { leastShare: number; legatumMap: { camera: { table?: { empire?: number } } } };
+      w.leastShare = 1;
+      const watch = () => { w.leastShare = Math.min(w.leastShare, w.legatumMap.camera.table?.empire ?? 0); requestAnimationFrame(watch); };
+      watch();
+      button.click();
+    });
     await expect.poll(async () => (await page.locator('.empire-panel').boundingBox())!.width).toBe(560);
-    expect(await share(page)).toBe(1);
+    expect(await page.evaluate(() => (window as unknown as { leastShare: number }).leastShare)).toBe(1);
     expect(await zoom(page)).toBeLessThanOrEqual(before);
     await panel.evaluate((b) => b.scrollTo(0, 0));
     await shot(page, size, 'empire-cities-all-columns');

@@ -43,17 +43,30 @@
 /* A section's count of rows that need the player. */
 .ep-count { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; box-sizing: border-box; border-radius: 9px; background: var(--accent); color: var(--tip-bg); font: 700 11px/1 var(--sans); font-variant-numeric: lining-nums; vertical-align: 2px; }
 /* Cities: one table, its head kept in sight. */
-.ec-table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
+.ec-count { display: flex; align-items: baseline; justify-content: space-between; margin: 0; color: var(--ink-2); }
+.ec-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
 .ec-table thead th { position: sticky; top: -8px; z-index: 1; padding: 0; background: var(--tip-bg); border-bottom: 1px solid var(--ink); text-align: right; }
-.ec-table thead button { display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; width: 100%; min-height: 28px; padding: 0 0 0 6px; border: 0; background: none; color: var(--ink-2); font: 500 12px var(--sans); cursor: pointer; }
+.ec-table thead button { white-space: nowrap; display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; width: 100%; min-height: 28px; padding: 0 0 0 4px; border: 0; background: none; color: var(--ink-2); font: 500 12px var(--sans); cursor: pointer; }
 .ec-table thead button:hover { background: var(--panel-2); }
 .ec-table thead [aria-sort$='ending'] button { color: var(--ink); font-weight: 700; }
 .ec-table thead .ec-name button { justify-content: flex-start; }
 .ec-table thead .ec-name button { padding-left: 6px; }
 .ec-table tbody :is(td, .ec-name), .ec-table tfoot :is(td, th) { height: 25px; padding: 1px 0 1px 6px; border-bottom: 1px solid var(--rule); text-align: right; white-space: nowrap; font-weight: 500; }
 .ec-table tbody .ec-build, .ec-table thead .ec-build button { padding-left: 9px; text-align: left; justify-content: flex-start; }
-.ec-table .ec-build { width: 45%; }
-.ec-table tbody .ec-build { white-space: normal; font-size: 12px; line-height: 1.15; }
+/* One line each: a name too long for it is whole in the hover and in the wide table. The turns have a place of their own. */
+.ec-table tbody .ec-build { font-size: 12px; }
+.ec-build > .tip-trigger > :first-child, .ec-name > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ec-build > .tip-trigger > :first-child { min-width: 0; }
+.ec-build b { display: inline-flex; align-items: center; gap: 4px; }
+.ec-build small { flex: none; min-width: 16px; text-align: right; }
+.ec-table thead :is(.ec-build, .ec-name) { text-align: left; }
+.ec-name > button { max-width: 100%; }
+.ec-table thead .ec-population { width: 42px; }
+.ec-table thead :is(.ec-food, .ec-production, .ec-gold, .ec-science) { width: 32px; }
+.ec-table thead .ec-production { width: 37px; }
+.ec-table thead .ec-defence { width: 64px; }
+.ec-table thead .ec-build { width: 124px; }
+.ec-table.all thead .ec-build { width: 174px; }
 .ec-build > .tip-trigger { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; }
 .ec-build small { color: var(--ink-2); font-size: 12px; }
 .ec-build i { color: var(--ink-2); font-style: normal; }
@@ -63,8 +76,7 @@
 .ec-table .needs > :first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .ec-table .needs .ec-build b { color: var(--accent); }
 .ec-table tbody .ec-name, .ec-table tfoot th { text-align: left; }
-.ec-name > button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: 600 13px var(--sans); cursor: pointer; text-align: left; }
-.ec-name small { display: block; color: var(--ink-2); font-size: 11px; font-weight: 400; }
+.ec-name > button { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: none; color: inherit; font: 600 12.5px var(--sans); cursor: pointer; text-align: left; }
 .ec-group th { padding: 10px 0 3px; border-bottom: 1px solid var(--rule); text-align: left; }
 .ec-group th > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .ec-group b { font: 700 15px/1.2 var(--display); }
@@ -74,7 +86,6 @@
 .ec-focus:hover:not(:disabled) { background: var(--panel-2); }
 .ec-group .pv-focus button { min-height: 24px; padding: 2px 7px; }
 .ec-table tfoot :is(td, th) { border-bottom: 0; font-weight: 700; }
-.ec-wide { margin-top: 4px; }
 .ec-none { margin: 8px 0; }
 .ec-replace { margin-bottom: 8px; }
 .ec-replace summary { font-weight: 600; cursor: pointer; }
