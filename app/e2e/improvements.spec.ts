@@ -64,7 +64,9 @@ for (const size of SIZES) {
       const wheat = rows.filter({ hasText: /Farm, Wheat\s*1\stile\s/ });
       await wheat.locator('.tip-info').click();
       const details = page.locator('.tip-bubble:not([hidden])');
-      await expect(details).toContainText(/\+2 Food when built · Later: Irrigated Farm with Crop Rotation, \+1 Food/);
+      // What the city gains is the first line; what the tile becomes later is in the text below it.
+      await expect(details.locator('p').first()).toHaveText('+2 Food when built.');
+      await expect(details).toContainText('Later: Irrigated Farm with Crop Rotation, +1 Food');
       await wheat.locator('.tip-info').click();
       await expect(details).toHaveCount(0);
       await expect(group).not.toContainText(/\(\d+, ?\d+\)/);
