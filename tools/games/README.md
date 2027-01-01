@@ -1,12 +1,14 @@
 # Automatic analysis of uploaded games
 
-Every game played on the website is uploaded to a private R2 bucket (`infra/games`). This job, on the
-developer's Mac, notices new games, analyses them with the Mac's own model budget, and keeps a ledger of what
-has been analysed (user, 2026-11-22).
+Every game played on the website is uploaded to a private R2 bucket (`infra/games`). The
+[nightly deep review](#the-nightly-deep-review) analyses them. It replaced the quick review job on the developer's Mac,
+which was turned off on 2027-01-01 (maintainer). The reports in `analyse_games.py` (`telemetry`, `perf-report`,
+`meta-report`, `questions-report`, `workload`) are still in use.
 
-## What it does
+## The quick review job (turned off)
 
-Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
+The job's code, its ledger and its old reports remain. `install-mac.sh` would turn it on again. When on,
+launchd (`io.legatum.game-analysis`) runs `analyse_games.py poll` every 15 minutes, which:
 
 1. Lists the bucket through the games Worker's private read API (`GET /v1/read/games`, bearer token held in the
    Mac's keychain as `legatum-games-read` and on the Worker as the secret `READ_TOKEN`).
@@ -179,7 +181,9 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
   never shows in the process list.
 - Every command has a timeout, so a crafted tape or a stuck model cannot hold the job's lock.
 
-## Install
+## Install the quick review job
+
+It is turned off. Don't install it again unless the maintainer asks.
 
 ```
 tools/games/install-mac.sh --token   # first time: new read token in the keychain and on the Worker, then the job

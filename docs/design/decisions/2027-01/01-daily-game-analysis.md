@@ -8,4 +8,4 @@ On 2027-01-01 the maintainer asked for the analysis of players' uploaded games t
 - **Who reviews:** one strong model per game, several at once, on whichever account has the most allowance left. An earlier version used a small model for a quick look at each game, and little was learned.
 - **No hourly check-in:** a run ends the same night, and each finished reviewer wakes the lead.
 
-It replaces the daily upload pass of Loop 1, which took at most five games and had stopped in December. The prompt is [game-analysis.md](../../../ops/loops/game-analysis.md).
+It replaces the daily upload pass of Loop 1, which took at most five games and had stopped in December. It also replaces the quick review job on the maintainer's Mac, which the maintainer had turned off the same day. The prompt is [game-analysis.md](../../../ops/loops/game-analysis.md).
