@@ -133,7 +133,8 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       const game = (window as unknown as { legatum: { getState(): { observer: object; spectator: object; seat: number; views: PlayerView[] }; setState(s: object): void } }).legatum, s = game.getState();
       const views = structuredClone(s.views), v = views[s.seat]!;
       if (watch === 'out') v.players.find((p) => p.id === v.me)!.alive = false;
-      game.setState({ views, observer: { ...s.observer, active: watch === 'ai' }, spectator: watch === 'out' ? { unlocked: true, watching: true, perspective: 'god', seatPlayer: v.me } : s.spectator });
+      // Someone who is out has closed the Defeat screen before they watch.
+      game.setState({ views, ...watch === 'out' && { defeatDismissed: [v.me] }, observer: { ...s.observer, active: watch === 'ai' }, spectator: watch === 'out' ? { unlocked: true, watching: true, perspective: 'god', seatPlayer: v.me } : s.spectator });
     }, watch);
     await set('ai');
     await clear('empire-watching');

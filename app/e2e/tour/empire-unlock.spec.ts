@@ -61,7 +61,7 @@ for (const size of SIZES) test.describe(`the Empire view opens ${size.name}`, ()
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
       s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
     });
-    const panel = page.locator('.left-dock > *').first(), talk = page.getByTestId('advisor-talk');
+    const panel = page.locator('.city-panel'), talk = page.getByTestId('advisor-talk');
     await expect(panel).toBeVisible();
     await parkMouse(page);
     await beginMedievalAge(page);
