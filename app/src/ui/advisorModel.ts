@@ -97,6 +97,7 @@ export interface AdvisorContext {
   eraUp?: { era: number; hash: string };
 }
 const RESEARCH_FALLBACK = 'Research gives your empire new choices.';
+const UNIT_ORDER_FALLBACK = 'Each unit needs an order this turn.';
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const ownUnits = (v: PlayerView) => v.units.filter((u) => u.owner === v.me);
 /**
@@ -330,8 +331,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (order.type !== 'RangedAttack' && unit.military && emptyCampAt(view, at)) return 'Walking in clears the barbarian camp.';
     const home = nearestCity(view, at);
     if (home && distance(home.pos, at) <= 2 && view.units.some((u) => u.military && isThreat(view, u.owner) && distance(u.pos, home.pos) <= 6)) return `Guard ${home.name}: enemy units are near.`;
-    if (home) return `Move closer to ${home.name}.`;
-    return 'Move to explore or protect your empire.';
+    if (home && distance(home.pos, at) < distance(home.pos, unit.pos)) return `Move closer to ${home.name}.`;
+    return UNIT_ORDER_FALLBACK;
   }
   return 'This is your best move right now.';
 }
@@ -409,7 +410,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
-  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, validOrders(ctx)) : 'Each unit needs an order this turn.' };
+  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, validOrders(ctx)) : UNIT_ORDER_FALLBACK };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
   if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
