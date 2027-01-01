@@ -2,6 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import schemaSql from "../migrations/0001_init.sql?raw";
 import deletedSavesSql from "../migrations/0002_deleted_saves.sql?raw";
+import advisorSql from "../migrations/0003_advisor.sql?raw";
 import { gzipBytes } from "../src/crypto";
 import type { Env } from "../src/index";
 
@@ -18,7 +19,7 @@ function makeSaveJson(turn: number, savedAt = "2026-12-13T12:00:00.000Z", rulesV
 }
 
 async function applySchema(db: D1Database): Promise<void> {
-  const statements = `${schemaSql}\n${deletedSavesSql}`
+  const statements = `${schemaSql}\n${deletedSavesSql}\n${advisorSql}`
     .replace(/^--.*$/gm, "")
     .split(";")
     .map((s) => s.trim())
@@ -28,7 +29,7 @@ async function applySchema(db: D1Database): Promise<void> {
   }
 }
 
-async function signIn(email: string, ip = "203.0.113.10"): Promise<{ token: string; account: { id: string; email: string } }> {
+async function signIn(email: string, ip = "203.0.113.10") {
   const reqResp = await SELF.fetch("https://accounts.playlegatum.com/v1/auth/request-code", {
     method: "POST",
     headers: { Origin: ORIGIN, "Content-Type": "application/json", "CF-Connecting-IP": ip },
@@ -45,7 +46,7 @@ async function signIn(email: string, ip = "203.0.113.10"): Promise<{ token: stri
     body: JSON.stringify({ email, code: reqData.dev_code }),
   });
   expect(verifyResp.status).toBe(200);
-  return (await verifyResp.json()) as { token: string; account: { id: string; email: string } };
+  return (await verifyResp.json()) as { token: string; account: { id: string; email: string; advisorEnabled: boolean } };
 }
 
 describe("legatum-accounts worker", () => {
@@ -137,6 +138,45 @@ describe("legatum-accounts worker", () => {
       headers: { Origin: ORIGIN, Authorization: `Bearer ${token}` },
     });
     expect(afterOut.status).toBe(401);
+  });
+
+  it("turns the advisor on for accounts that predate the preference", async () => {
+    const db = testEnv.DB;
+    await db.prepare("ALTER TABLE accounts DROP COLUMN advisor_enabled").run();
+    await db.prepare("INSERT INTO accounts (id, email, created_at) VALUES (?, ?, ?)")
+      .bind("old", "old@example.com", "2026-12-01T00:00:00Z").run();
+    await db.prepare(advisorSql).run();
+    expect((await signIn("old@example.com")).account).toMatchObject({ id: "old", advisorEnabled: true });
+  });
+
+  it("saves a boolean advisor default only for the signed-in account", async () => {
+    const url = "https://accounts.playlegatum.com/v1/account";
+    const alice = await signIn("advisor@example.com");
+    const bob = await signIn("other@example.com");
+    expect(alice.account.advisorEnabled).toBe(true);
+    const put = (body: unknown, token?: string) => SELF.fetch(`${url}/preferences`, {
+      method: "PUT",
+      headers: { Origin: ORIGIN, "Content-Type": "application/json", ...(token && { Authorization: `Bearer ${token}` }) },
+      body: JSON.stringify(body),
+    });
+    const read = async (token: string) => {
+      const me = await SELF.fetch(url, { headers: { Origin: ORIGIN, Authorization: `Bearer ${token}` } });
+      expect(me.status).toBe(200);
+      return (await me.json() as { account: { advisorEnabled: boolean } }).account.advisorEnabled;
+    };
+    expect((await put({ advisorEnabled: false })).status).toBe(401);
+    const saved = await put({ advisorEnabled: false, accountId: bob.account.id }, alice.token);
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ advisorEnabled: false });
+    for (const advisorEnabled of [undefined, null, "true", 1]) {
+      expect((await put({ advisorEnabled }, alice.token)).status).toBe(400);
+    }
+    expect(await read(bob.token)).toBe(true);
+    expect(await read(alice.token)).toBe(false);
+    const next = await signIn(alice.account.email);
+    expect(next.account.advisorEnabled).toBe(false);
+    expect((await put({ advisorEnabled: true }, next.token)).status).toBe(200);
+    expect(await read(alice.token)).toBe(true);
   });
 
   it("uploads, lists, downloads, deletes, and isolates cloud saves per account", async () => {
