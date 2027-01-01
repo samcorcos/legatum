@@ -21,7 +21,7 @@ So neither the number of tests at once nor our own code's optimization holds the
 
 `render_3d_tests.sh` now shares the tests out itself: longest first, each to the job with the least work so far. New tests spread over all four jobs.
 
-All eight parts, old and new, run on each of four machines ([run](https://github.com/samcorcos/legatum/actions/runs/53046974038)). Seconds of testing, without the 3 to 4 minutes of setup:
+All eight parts, old and new, run on each of four machines ([run](https://github.com/samcorcos/legatum/actions/runs/53046974038)). Seconds of testing, excluding setup and compilation:
 
 | Machine | Slowest named group | Slowest shared-out part |
 | --- | --- | --- |
@@ -36,6 +36,6 @@ All eight parts, old and new, run on each of four machines ([run](https://github
 ## When you time or balance these jobs again
 
 - **Machines differ by almost twice.** The same tests took 327 seconds on one and 619 on another. To compare two splits, run every part of both on each machine.
-- **The time between two finished tests is not a test's length** when four run at once. `RUST_TEST_THREADS=1 tools/ci/render_3d_tests.sh all` gives real lengths, in 40 to 50 minutes. Two machines agreed on them, apart from one being 1.3 times slower overall.
+- **The time between two finished tests is not a test's length** when four run at once. Run `RUST_TEST_THREADS=1 tools/ci/render_3d_tests.sh all` and measure between consecutive test completions in timestamped Actions logs. [The two runs](https://github.com/samcorcos/legatum/actions/runs/53035611881) took about 39 and 51 minutes, and agreed on the lengths apart from one machine being 1.3 times slower.
 - **Refresh the `slowest` list** when one part is often last. Only tests of 30 seconds or more need to be on it.
 - **In bash, `set -e` does not reach inside `$(...)`.** A test listing that crashed there passed the check that every test runs, until each one got `|| exit`.

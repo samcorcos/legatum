@@ -103,8 +103,9 @@ if [ "$part" = build ]; then
     exit 1
   fi
   choose nightly
-  found="$(listed "${filter[@]}" | wc -l)"
-  if [ "$found" -ne "${#nightly[@]}" ]; then
+  found="$(listed "${filter[@]}" | LC_ALL=C sort)"
+  expected="$(printf '%s: test\n' "${nightly[@]}" | LC_ALL=C sort -u)"
+  if [ "$found" != "$expected" ]; then
     echo "FAILED: a nightly name matches no test, or two" >&2
     exit 1
   fi
