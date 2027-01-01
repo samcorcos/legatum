@@ -348,11 +348,11 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
   // `wall_damage_percent` (half without Siege, more with partial Siege, all of it when Siege covers the
   // Walls). A unit's Siege tier comes from its owner's techs, which the defender cannot see, so bought
   // Siege counts as covering these Walls: the worst case. Covered attackers also skip the Walls' strength.
-  const tier = wallTierOf(city);
+  const tier = city.walls_level || wallTierOf(city);
   const owner = view.players.find((p) => p.id === city.owner);
   const wallsStrength = tier > 0
-    ? cityDefenseCovered(city.population, tier, 0, CITY_HP, owner?.faction, (owner?.era ?? 1) - 1).total
-      - cityDefenseCovered(city.population, tier, tier, CITY_HP, owner?.faction, (owner?.era ?? 1) - 1).total
+    ? city.strength
+      - cityDefenseCovered(city.population, tier, tier, city.hp, owner?.faction, (owner?.era ?? 1) - 1).total
     : 0;
   const coveredOf = (u: UnitView) => (u.siege || builtInSiege(u.kind as UnitKind) ? tier : 0);
   const hitOf = (m: { u: UnitView; mode: 'ranged' | 'melee' }, hp: number) =>

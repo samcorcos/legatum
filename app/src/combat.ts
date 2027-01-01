@@ -190,8 +190,9 @@ const CITY_STRENGTH_LABEL: Record<string, (city: CityView) => string> = {
  */
 export function cityStrengthParts(view: Pick<PlayerView, 'players' | 'team' | 'diplomacy' | 'rule_experiments'>, city: CityView): Breakdown {
   const owner = view.players.find((p) => p.id === city.owner);
-  const tier = Number(city.walls) + Math.max(0, (city.walls_level ?? 0) - 1);
-  const b: Breakdown = projection({ op: 'cityDefense', faction: owner?.faction ?? 'India', population: city.population, tier, covered: 0, hp: city.hp, era: (owner?.era ?? 1) - 1, rules: view.rule_experiments ?? {} });
+  const tier = city.walls_level || Number(city.walls);
+  const unfinished_hp = !city.walls && tier > 0 ? city.walls_hp : undefined;
+  const b: Breakdown = projection({ op: 'cityDefense', faction: owner?.faction ?? 'India', population: city.population, tier, unfinished_hp, covered: 0, hp: city.hp, era: (owner?.era ?? 1) - 1, rules: view.rule_experiments ?? {} });
   const ownWalls = itemName({ kind: 'Building', building: 'Walls' }, owner?.faction);
   const word = (label: string) => CITY_STRENGTH_LABEL[label]?.(city) ?? (label === ownWalls && !factionIfMet(view, city.owner) ? 'Walls' : label);
   // An online guest is not told an unmet empire's people, so its people's Walls are the rest of the strength the host sent.

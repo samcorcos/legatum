@@ -55,7 +55,7 @@ export const WALLS_STONE = '#a39a8a';
 export const WALLS_TRACK = '#4a3b2a';
 
 
-export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: number, w: number, hp: number, maxHp: number, fontFamily: string, withText = true, walls = false, exposedPopulation = 0, wallsName = 'Walls') {
+export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: number, w: number, hp: number, maxHp: number, fontFamily: string, withText = true, walls = false, exposedPopulation = 0, wallsName = 'Walls', unfinished = false) {
   const h = withText ? SIEGE_BAR_H : 6;
   const x = Math.round(cx - w / 2);
   const f = Math.max(0, Math.min(1, hp / maxHp));
@@ -67,6 +67,7 @@ export function drawSiegeBar(ctx: CanvasRenderingContext2D, cx: number, y: numbe
   if (!walls && hp <= 0) drawPopulationNotches(ctx, x, y, w, h, exposedPopulation);
   ctx.fillStyle = walls ? WALLS_STONE : SIEGE_RED;
   ctx.fillRect(x, y, Math.round(w * f), h);
+  if (unfinished && walls) stripeWall(ctx, x, y, Math.round(w * f), h);
   // A hard edge at the fill's end, so the remaining HP is a length, not a shade.
   if (f > 0 && f < 1) { ctx.fillStyle = HALO; ctx.fillRect(x + Math.round(w * f) - 1, y, 1.5, h); }
   ctx.strokeStyle = INK;
@@ -159,6 +160,22 @@ export function drawSiegeSealRing(ctx: CanvasRenderingContext2D, cx: number, cy:
   ctx.lineWidth = 3;
   ctx.strokeStyle = SIEGE_RED;
   ctx.globalAlpha = 0.6 + 0.4 * k;
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function stripeWall(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.strokeStyle = 'rgba(44, 34, 19, 0.48)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = -h; i < w; i += 6) {
+    ctx.moveTo(x + i, y + h);
+    ctx.lineTo(x + i + h, y);
+  }
   ctx.stroke();
   ctx.restore();
 }

@@ -34,6 +34,7 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             bought: None,
             production_queue: Vec::new(),
             production_banked: Vec::new(),
+            walls_fraction: 0,
             production_queue_notified: Default::default(),
             last_purchase_turn: None,
             buildings: Default::default(),
@@ -219,7 +220,9 @@ fn price_scales_with_population_buildings_walls_and_defenders() {
         base + 2 * buy_city::PER_POP
     );
 
-    w.s.cities.get_mut(&w.target).unwrap().walls_level = 2;
+    let town = w.s.cities.get_mut(&w.target).unwrap();
+    town.walls_level = 2;
+    town.buildings.insert(BuildingKind::Walls);
     let with_walls = buy_city::price(&w.s, BYZ, w.target);
     assert!(with_walls > base + 2 * buy_city::PER_POP);
 

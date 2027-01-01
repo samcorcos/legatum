@@ -73,8 +73,9 @@ export interface BuildingText {
  */
 export function buildingText(building: BuildingKind, faction: Faction, gain: BuildingGain | null | undefined, ctx: BuildingTextContext = {}): BuildingText | null {
   if (gain?.new_walls) {
-    const gives = `+${gain.new_walls.strength} city strength and ${gain.new_walls.health} Walls health.`;
-    return { row: `${gives} Fires at enemies`, tip: [gives, ...buildingUse(building, faction)], sentence: () => `${nameOf(building, faction)}: ${gives} Fires at enemies.` };
+    const total = `+${gain.new_walls.strength} city strength and ${gain.new_walls.health} Walls health.`;
+    const gives = `Finished defenses give ${total}`;
+    return { row: `${total} Fires when complete`, tip: [gives, ...buildingUse(building, faction)], sentence: (city) => `With ${nameOf(building, faction)} complete, ${city} has ${total} The city can then fire.` };
   }
   const made = product(building, faction);
   if (!gain || !made) return null;

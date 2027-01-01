@@ -512,6 +512,7 @@ fn a_signed_hundred_for_a_town_given_back_finishes_it() {
     assert!(a.demand().done);
     // Its other deed was all that was missing.
     let town = a.s.cities.get_mut(&a.town).unwrap();
+    town.buildings.insert(BuildingKind::Walls);
     (town.walls_level, town.walls_upgrades) = (1, 1);
     let events = a.turn(&[]);
     let finished = |e: &Event| matches!(e, Event::MissionCompleted { player: P0, .. });
@@ -1235,7 +1236,10 @@ fn do_deeds(s: &mut GameState, x: Slot, town: CityId, others: &[CityId]) {
         match *d {
             Deed::Grow(n) => city.population += n,
             Deed::Build(b) => drop(city.buildings.insert(b)),
-            Deed::Fortify(n) => (city.walls_level, city.walls_upgrades) = (1, n),
+            Deed::Fortify(n) => {
+                city.buildings.insert(BuildingKind::Walls);
+                (city.walls_level, city.walls_upgrades) = (1, n);
+            }
             Deed::Road | Deed::Link(_) => {
                 let mut ends: Vec<Hex> = others.iter().map(|c| s.cities[c].pos).collect();
                 ends.extend(home(s, P0).map(|c| c.pos).filter(|h| *h != hub));

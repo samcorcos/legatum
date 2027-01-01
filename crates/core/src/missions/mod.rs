@@ -933,7 +933,7 @@ fn progress(
         }
         Deed::Build(b) => of(i32::from(data::has_building(&c.buildings, b)), 1),
         Deed::Fortify(n) => of(
-            if c.walls_level > 0 {
+            if c.walls_complete() {
                 1 + i32::from(c.walls_upgrades)
             } else {
                 0

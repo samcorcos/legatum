@@ -1253,7 +1253,7 @@ fn fast_tactical_orders_inner(
                         state.setup.rule_experiments,
                         state.player(c.owner).faction,
                         c.population,
-                        c.wall_tier(),
+                        c.wall_defense(),
                         0,
                         c.hp,
                         legatum_core::eras::era_of(state, c.owner),
@@ -1297,7 +1297,7 @@ fn fast_tactical_orders_inner(
             && state
                 .cities
                 .values()
-                .any(|c| c.owner == me && c.pos == u.pos && c.wall_tier() > 0);
+                .any(|c| c.owner == me && c.pos == u.pos && c.walls_complete());
         let can_fire = |target| {
             can_fire_from_state(state, u, stats.range, knows_steel, walled_garrison, target)
         };
@@ -1637,7 +1637,7 @@ fn fast_tactical_orders_state_v2(
                 state.setup.rule_experiments,
                 c_faction,
                 c.population,
-                wall_tier,
+                c.wall_defense(),
                 0,
                 c.hp,
                 c_era,
@@ -1647,7 +1647,7 @@ fn fast_tactical_orders_state_v2(
                     state.setup.rule_experiments,
                     c_faction,
                     c.population,
-                    wall_tier,
+                    c.wall_defense(),
                     1,
                     c.hp,
                     c_era,
@@ -1705,7 +1705,7 @@ fn fast_tactical_orders_state_v2(
             && state
                 .cities
                 .values()
-                .any(|c| c.owner == me && c.pos == u.pos && c.wall_tier() > 0);
+                .any(|c| c.owner == me && c.pos == u.pos && c.walls_complete());
         let can_fire = |target| {
             can_fire_from_state(state, u, stats.range, knows_steel, walled_garrison, target)
         };
@@ -12751,7 +12751,7 @@ mod tests {
                         st.setup.rule_experiments,
                         st.player(foe).faction,
                         c.population,
-                        c.wall_tier(),
+                        c.wall_defense(),
                         covered,
                         c.hp,
                         st.era_of(foe),
@@ -12889,7 +12889,7 @@ mod tests {
                     st.setup.rule_experiments,
                     st.player(foe).faction,
                     c.population,
-                    c.wall_tier(),
+                    c.wall_defense(),
                     cov,
                     chp,
                     st.era_of(foe),
@@ -12931,7 +12931,7 @@ mod tests {
                 st.setup.rule_experiments,
                 st.player(foe).faction,
                 c.population,
-                c.wall_tier(),
+                c.wall_defense(),
                 0,
                 c.hp,
                 st.era_of(foe),

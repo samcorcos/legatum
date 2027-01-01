@@ -281,6 +281,7 @@ fn a_level_two_veteran_founds_the_colonia_and_not_on_the_turn_it_begins() {
     }
     let host = found(&mut s, P0, at(4, 9));
     let c = s.cities.get_mut(&host).unwrap();
+    c.buildings.insert(BuildingKind::Walls);
     (c.walls_level, c.walls_upgrades) = (1, 1);
     let id = crate::game::spawn_unit(&mut s, P0, UnitKind::Spearman, at(8, 14));
     s.units.get_mut(&id).unwrap().xp = rules::promotion::threshold(goals::COLONIA_LEVEL).unwrap();
@@ -743,6 +744,7 @@ fn before_the_deed(f: Faction) -> (GameState, CityId, CityId, Slot) {
         c.population = 8;
         c.buildings
             .extend([BuildingKind::Market, BuildingKind::Library]);
+        c.buildings.insert(BuildingKind::Walls);
         (c.walls_level, c.walls_upgrades) = (1, 1);
     }
     crate::visibility::update_explored(&mut s);

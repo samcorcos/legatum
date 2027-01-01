@@ -774,8 +774,9 @@ export interface CityDetail {
   heal_blocked?: boolean;
   /** The city took battle damage on the turn that just resolved and was already held by its owner then (own cities only); absent otherwise. Survives save and load, unlike the turn report. */
   attacked_last_turn?: boolean;
-  /** Walls, Upgrade Walls and Repair Walls cannot finish or be bought now: the city is under attack (core `rules::cities::walls_work_blocked`). */
+  /** Upgrades and the Walls of Constantinople must wait: the city is under attack (core `rules::cities::walls_work_blocked`). */
   walls_blocked?: boolean;
+  wall_work?: number | null;
   /** Quiet turns remaining before passive Walls repair starts (`0` when repairing at end of this turn, unless `walls_repair_blocked`). */
   walls_repair_in?: number | null;
   /** An at-war military unit stands next to a city with damaged standing regular Walls, pausing passive Walls repair. */

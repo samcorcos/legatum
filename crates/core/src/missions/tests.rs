@@ -781,6 +781,7 @@ fn completing_needs_every_deed_and_scores_once() {
     // and the board for a mission of Grow and Garrison only.
     let c = s.cities.get_mut(&town).unwrap();
     c.population += 20;
+    c.buildings.insert(BuildingKind::Walls);
     c.walls_level = 1;
     c.walls_upgrades = 5;
     let r = s.player_mut(P0).missions.get_mut(&x.key()).unwrap();
@@ -1139,6 +1140,7 @@ fn a_colonia_is_the_city_that_keeps_the_points() {
     begin(&mut s, x, host);
     s.player_mut(P0).colonia_city = Some(colonia);
     let c = s.cities.get_mut(&host).unwrap();
+    c.buildings.insert(BuildingKind::Walls);
     c.walls_level = 1;
     c.walls_upgrades = 5;
     update(&mut s, &mut Vec::new());
