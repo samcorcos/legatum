@@ -13,10 +13,12 @@ import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
 import { HEX_SIZE } from './grid';
 import { EMPIRE_AGE, empireOpenIn, empireSwitchOn } from '../empireUnlock';
-import { empireZoomOn, goTo, useEmpire } from './empire';
+import { empireZoomOn, goTo, panelWidth, useEmpire } from './empire';
 import { NO_CHAT, useAsk, useChat } from '../ui/ask/askState';
 import { destinations } from '../ui/commandDestinations';
 import { EMPIRE_INTRO } from '../ui/empireIntro';
+import { useEmpirePanel } from './empirePanelShown';
+import { EmpireView } from './EmpireView';
 import { IDLE_FPS } from './idleLife';
 import { classifySurfaceReason, MapCanvas, settlerFoundTile } from './MapCanvas';
 import { buildCombatPlan } from './combatFx';
@@ -41,7 +43,7 @@ vi.mock('../empireUnlock', async (original) => {
   const m = await original<typeof import('../empireUnlock')>(), empireSwitchOn = vi.fn(() => false);
   return { ...m, empireSwitchOn, useEmpireOpen: () => useGame(m.empireOpenIn) && empireSwitchOn() };
 });
-vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => drawn), planAhead: vi.fn(), planWaits: () => false }));
+vi.mock('./empireMap', () => ({ drawEmpire: vi.fn(() => []), planAhead: vi.fn(), planWaits: () => false }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn() }));
 
 const W = 1200, H = 800;
@@ -364,6 +366,109 @@ it('two jumps out of the Empire map, the second on the way in, end at the zoom t
   vi.mocked(empireZoomOn).mockReturnValue(false);
 });
 
+describe('the Empire map once a city opened from the list closes, in a window of 1000x600', () => {
+  let home: Camera;
+  const camera = () => { const { x, y, zoom, table } = hook().camera; return { x, y, zoom, empire: table!.empire ?? 0 }; };
+  const apart = () => Math.hypot(camera().x - home.x, camera().y - home.y) * camera().zoom;
+  const run = (ms: number) => { for (let i = 0; i < ms / 16; i++) frame(); };
+  const open = (id: number) => act(() => useGame.setState({ selection: { kind: 'city', id } }));
+  const close = () => act(() => useGame.setState({ selection: null }));
+  /** Until the map has made room: that starts on a timer of its own. */
+  const room = async () => { run(300); await act(async () => { await new Promise((done) => setTimeout(done, 450)); }); run(400); };
+  const cities = () => useGame.getState().views![0]!.cities.filter((c) => c.owner === 0);
+  const columns = (wide: boolean) => { act(() => useEmpirePanel.setState({ section: 'Cities', wide })); run(400); home = { ...hook().camera }; };
+
+  beforeEach(async () => {
+    vi.mocked(empireZoomOn).mockReturnValue(true);
+    act(() => root.unmount());
+    document.body.innerHTML = '';
+    vi.stubGlobal('innerWidth', 1000);
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (this: HTMLElement) {
+      return this.matches('.map-wrap, .map-canvas') ? new DOMRect(0, 0, 1000, 600) : this.matches('.empire-panel') ? new DOMRect(1000 - panelWidth(), 0, panelWidth(), 600)
+        : this.matches('.test-city') && useGame.getState().selection ? new DOMRect(16, 72, 320, 512) : new DOMRect(0, 0, 0, 0);
+    });
+    // A city's name is measured before the map makes room for it.
+    const marks = vi.mocked(HTMLCanvasElement.prototype.getContext).getMockImplementation()!, pen = new Proxy({} as Record<string, unknown>, {
+      get: (o, k: string) => o[k] ?? (k === 'measureText' ? () => ({ width: 40, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }) : k.startsWith('create') ? () => ({ addColorStop() {} }) : () => {}),
+    });
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockImplementation(function (this: HTMLCanvasElement, ...args: unknown[]) { return (marks as (...a: unknown[]) => unknown).apply(this, args) ?? pen; } as never);
+    // All the land is known, so that its width decides the zoom, with a second city of the player's at its left.
+    const view = structuredClone(useGame.getState().views![0]!), first = view.cities.find((c) => c.owner === 0)!;
+    view.tiles.forEach((t) => { t.explored = true; });
+    view.cities.push({ ...structuredClone(first), id: 9001, name: 'Second', is_capital: false, pos: { q: 1, r: 8 } });
+    first.pos = { q: 0, r: 11 };
+    useGame.setState({ views: [view], selection: null, focus: null });
+    const host = document.body.appendChild(document.createElement('div'));
+    host.className = 'game';
+    root = createRoot(host);
+    act(() => root.render(createElement('div', null, createElement(MapCanvas), createElement(EmpireView), createElement('div', { className: 'left-dock' }, createElement('div', { className: 'test-city' })))));
+    map = host.querySelector('canvas.map-canvas')!;
+    frame();
+    act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail: '3d' })); });
+    await vi.waitFor(() => { frame(); expect(map.dataset.mapMode).toBe('3d'); });
+    frame();
+    act(() => goTo(true));
+    run(3000);
+    expect(camera().empire).toBe(1);
+  });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); act(() => useEmpirePanel.setState({ shown: false, section: 'Overview', wide: false })); });
+
+  it('goes back to the middle beside the wide table, and never begins to leave', async () => {
+    columns(true);
+    expect(panelWidth()).toBe(560);
+    open(cities()[0]!.id);
+    await room();
+    expect([panelWidth(), apart() > 20]).toEqual([352, true]);
+    close();
+    let least = 1, leap = 0;
+    for (let i = 0, was = camera(); i < 60; i++) {
+      frame();
+      const at = camera();
+      least = Math.min(least, at.empire);
+      leap = Math.max(leap, Math.hypot(at.x - was.x, at.y - was.y) * at.zoom);
+      was = at;
+    }
+    run(1500);
+    expect([panelWidth(), least, camera().empire]).toEqual([560, 1, 1]);
+    expect(camera().zoom).toBeCloseTo(home.zoom, 9);
+    expect(apart()).toBeLessThan(0.01);
+    expect(leap).toBeLessThan(60);
+  });
+
+  it('goes back also when a second city opened while it was on its way', async () => {
+    columns(false);
+    open(cities()[0]!.id);
+    await room();
+    expect(apart()).toBeGreaterThan(20);
+    close();
+    run(80);
+    expect(apart()).toBeGreaterThan(1);
+    open(cities()[1]!.id);
+    await room();
+    close();
+    run(600);
+    expect(apart()).toBeLessThan(0.01);
+  });
+
+  it('stays where Fit world put it', async () => {
+    // To someone who knows little of a large land, the whole world is farther off than all they know.
+    const view = useGame.getState().views![0]!;
+    act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => ({ ...t, explored: i % view.width < 8 && Math.abs(Math.floor(i / view.width) - 9) < 3 })) }] }));
+    for (const empire of [false, true]) { act(() => goTo(empire)); run(3000); }
+    columns(false);
+    open(cities()[0]!.id);
+    await room();
+    expect(apart()).toBeGreaterThan(20);
+    act(() => useGame.setState((s) => ({ observer: { ...s.observer, fitWorldSeq: (s.observer.fitWorldSeq ?? 0) + 1 } })));
+    run(50);
+    const fitted = camera();
+    expect([fitted.empire, apart() > 1]).toEqual([1, true]);
+    close();
+    run(600);
+    expect(camera()).toEqual(fitted);
+  });
+});
+
 it('a turn just outside the change does not begin it', () => {
   vi.mocked(empireZoomOn).mockReturnValue(true);
   // A strip of known land, which fits closer in one way round than the other.
@@ -422,7 +527,7 @@ describe('the lock of the Empire view', () => {
     map = document.querySelector('canvas.map-canvas')!;
     act(() => forgetWholeMap());
   });
-  afterEach(() => { vi.mocked(empireSwitchOn).mockReturnValue(false); vi.mocked(empireZoomOn).mockReset().mockReturnValue(false); });
+  afterEach(() => { vi.mocked(empireSwitchOn).mockReturnValue(false); vi.mocked(empireZoomOn).mockReset().mockReturnValue(false); act(() => useEmpire.setState({ empire: false, under: false })); });
 
   it('leaves nothing of the later turn on the screen when an earlier one is loaded from the Empire view', async () => {
     const wiped = vi.fn(), paper = document.querySelector<HTMLCanvasElement>('canvas.empire-layer')!;
