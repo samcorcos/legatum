@@ -20,6 +20,9 @@ pub fn celts_sack_gold(population: i32) -> i32 {
 pub struct YieldSource {
     pub label: String,
     pub yields: Yields,
+    /// What the city's Science is converted into (`before_conversion`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub conversion: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -54,6 +57,7 @@ impl CityYields {
             self.sources.push(YieldSource {
                 label: label.into(),
                 yields,
+                conversion: false,
             });
         }
     }
@@ -457,6 +461,7 @@ impl<const FULL: bool> YieldsBuilder<FULL> {
             self.y.sources.push(YieldSource {
                 label: label.text(),
                 yields: Yields::ZERO,
+                conversion: false,
             });
         }
     }
@@ -527,9 +532,20 @@ pub struct BuildingGain {
     /// the average over ten turns, rounded down.
     #[serde(default, skip_serializing_if = "is_zero_i32")]
     pub road_food: i32,
+    /// What new Walls do for the city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_walls: Option<NewWalls>,
     /// What Upgrade Walls does to the full Walls bar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub walls: Option<WallsGain>,
+}
+
+/// What new Walls give a city in its owner's era, and the strength standard Walls would add then.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewWalls {
+    pub strength: i32,
+    pub health: i32,
+    pub standard: i32,
 }
 
 /// Health that one Upgrade Walls adds to the full Walls bar, at the city's Walls level now.
@@ -542,6 +558,18 @@ pub struct WallsGain {
 
 fn is_no_yield(y: &Yields) -> bool {
     *y == Yields::ZERO
+}
+
+/// Walls in this city. None when it has them, and for a people that never builds them.
+pub(crate) fn new_walls(state: &GameState, city: &City) -> Option<NewWalls> {
+    let (owner, era) = (state.player(city.owner), state.era_of(city.owner));
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let level = crate::rules::cities::era_walls_level(state, city.owner);
+    (city.wall_tier() == 0 && !data::never_walls(off, owner.faction)).then(|| NewWalls {
+        strength: crate::combat::walls_strength(off, owner.faction, era),
+        health: crate::combat::walls_max_hp_upgraded(level, 0, city.has_constantinople_walls()),
+        standard: data::era_scaled(data::building_stats(BuildingKind::Walls).city_strength, era),
+    })
 }
 
 /// The next Upgrade Walls in this city. None without Walls, and when only a repair is left.
@@ -902,8 +930,12 @@ fn apply_yields_item_modifiers<const FULL: bool>(
             ScienceConversion::Production => "Science conversion: Production (50%)",
             ScienceConversion::Gold => "",
         };
-        if !label.is_empty() {
-            y.add(label, converted(y.y.total.science, science_conversion));
+        let made = converted(y.y.total.science, science_conversion);
+        if made != Yields::ZERO {
+            y.add(label, made);
+            if let Some(source) = y.y.sources.last_mut() {
+                source.conversion = true;
+            }
         }
     }
     if tomb_work {

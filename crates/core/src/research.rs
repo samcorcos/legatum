@@ -363,6 +363,7 @@ pub fn income_change(
             (before != after).then(|| economy::YieldSource {
                 label: city.name.clone(),
                 yields: after - before,
+                conversion: false,
             })
         })
         .collect()

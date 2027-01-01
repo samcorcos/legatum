@@ -852,7 +852,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // A piece that renames its standard item (the Alpine Redoubt) has one quote, so only a distinct item gives a second price.
     const againstCost = against && !sameItem(against, o.item) ? costOf(against) : null;
     // The gap is between the two prices this city quotes now (faction prices included), not the static tables.
-    const vs = owner ? pieceComparison(owner.faction, o.item, againstCost !== null ? { now: o.cost, was: againstCost } : null) : null;
+    const vs = owner ? pieceComparison(owner.faction, o.item, againstCost !== null ? { now: o.cost, was: againstCost } : null, o.gain?.new_walls && { now: o.gain.new_walls.strength, was: o.gain.new_walls.standard }) : null;
     const description = descriptionOf(o.item, owner?.faction);
     // Upgrade Walls' text is computed for this city, so its static card text would repeat it.
     const cardText = isUpgradeWalls(o.item) ? description : itemCardText(o.item, owner?.faction, industryMode);
@@ -911,7 +911,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {vs && <p><PieceVsLine comparison={vs} /></p>}
     </RowDetails>;
     // The engine's number comes before Science is converted, so the city's yields beside it do too.
-    const whole = o.gain?.after ?? afterYields, converted = o.gain && whole?.sources.find((s) => s.label.startsWith('Science conversion'));
+    const whole = o.gain?.after ?? afterYields, converted = o.gain && whole?.sources.find((s) => s.conversion);
     const built = whole && converted ? { ...whole, total: { ...whole.total }, sources: whole.sources.filter((s) => s !== converted) } : whole;
     if (built && converted) for (const k of YIELD_KEYS) built.total[k] -= converted.yields[k];
     // Both sides have nothing being built and come before Food is shared, so their difference is the building's alone.

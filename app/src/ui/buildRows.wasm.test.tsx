@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BUILDING_KINDS, FACTIONS, RULES, availableToPlayer, isGreatWork, isWorkshopLine, treeTechs } from '../data';
+import { BUILDING_KINDS, FACTIONS, RULES, TECHS, TECH_ERA, availableToPlayer, isGreatWork, isWorkshopLine, treeTechs } from '../data';
 import { useGame } from '../store';
 import { coreFixture } from '../test/coreFixture';
 import { eightCities } from '../test/revenueOfficeFixture';
@@ -23,7 +23,7 @@ let panel: HTMLDivElement, root: Root;
 const STANDING: BuildingKind[][] = [[], ['Walls', 'Granary', 'Workshop', 'Market', 'Library'], ['Walls', 'Forge', 'Mill', 'Bank', 'University'],
   ['Walls', 'Factory', 'Supermarket', 'StockExchange', 'ResearchLab', 'FertilizerWorks', 'MunitionsWorks', 'Roadworks']];
 
-function view(faction: Faction, industry: boolean, buildings: BuildingKind[], road: boolean, researched = true, science_conversion = 'Gold', population = 8): { view: PlayerView; id: number } {
+function view(faction: Faction, industry: boolean, buildings: BuildingKind[], road: boolean, researched = true, science_conversion = 'Gold', population = 8, every?: BuildingKind[]): { view: PlayerView; id: number } {
   const { fixture: f, noOffice: id } = structuredClone(eight ??= eightCities());
   f.players[0].faction = f.setup.players[0].faction = faction;
   if (faction === 'Byzantium') f.players[1].faction = f.setup.players[1].faction = 'India';
@@ -33,6 +33,7 @@ function view(faction: Faction, industry: boolean, buildings: BuildingKind[], ro
   Object.assign(f.players[0], { science_conversion });
   const city = f.cities.find((c) => c.id === id)!;
   Object.assign(city, { population, buildings: [...buildings] });
+  if (every) for (const c of f.cities.filter((c) => c.owner === 0)) Object.assign(c, { population, buildings: [...every] });
   if (road) { f.road = f.terrain.map((t) => (t === 'Ocean' ? 0 : 127)); f.roaded = true; }
   core.load(coreFixture(f));
   return { view: core.view(0), id };
@@ -57,14 +58,19 @@ function checkNumbers(v: PlayerView, id: number, rows: ReturnType<typeof read>, 
   const city = v.cities.find((c) => c.id === id)!, faction = v.players.find((p) => p.id === 0)!.faction, checked: BuildingKind[] = [];
   for (const o of city.detail!.options) {
     if (o.item.kind !== 'Building' || !o.gain || o.gain.walls) continue;
-    const b = o.item.building, gain = o.gain.total;
-    const line = rows.get(b)!.row;
+    const b = o.item.building, gain = o.gain.total, { row: line, details } = rows.get(b)!;
+    const why = advisorWhy({ type: 'SetProduction', city: id, item: o.item }, v, city);
+    if (o.gain.new_walls) {
+      const { strength, health } = o.gain.new_walls;
+      for (const text of [line, details[0], why]) expect(text).toContain(`+${strength} city strength and ${health} Walls health`);
+      continue;
+    }
+    expect(/about (\d+) Food a turn from sharing/.exec(details.join(' '))?.[1] ?? '0', b).toBe(String(o.gain.road_food ?? 0));
     const said = Object.fromEntries(YIELD_KEYS.map((k) => [k, [...line.matchAll(new RegExp(`([+−])(\\d+) ${YIELD_LABEL[k]}`, 'g'))]
       .reduce((n, m) => n + (m[1] === '+' ? 1 : -1) * Number(m[2]), 0)]));
     for (const m of line.matchAll(/[Ww]ins back ([^.·;]+)/g)) for (const k of YIELD_KEYS) said[k] += Number(new RegExp(`(\\d+) ${YIELD_LABEL[k]}`).exec(m[1])?.[1] ?? 0);
     expect(said, `${b}, road ${road}: ${line}`).toEqual({ food: gain.food, production: gain.production, gold: gain.gold, science: gain.science });
     if (gain.food && o.gain.shares_food) expect(line).toContain('before Food is shared');
-    const why = advisorWhy({ type: 'SetProduction', city: id, item: o.item }, v, city);
     if (!(faction === 'Egypt' && isWorkshopLine(b))) for (const k of YIELD_KEYS) if (gain[k]) expect(why, `${b}: ${why}`).toContain(`${Math.abs(gain[k])} ${YIELD_LABEL[k]}`);
     if (YIELD_KEYS.some((k) => gain[k])) checked.push(b);
   }
@@ -74,8 +80,9 @@ function checkNumbers(v: PlayerView, id: number, rows: ReturnType<typeof read>, 
 /** What is wrong with a row's words: a long line, or an amount or a phrase said twice. */
 function badWords(b: string, { row, details }: { row: string; details: string[] }): string[] {
   const wrong = [row, details[0] ?? 'no details. '.repeat(3), ...details].filter((line) => line.split(/\s+/).length > 25 || (line.match(/[.!?](\s|$)/g) ?? []).length > 2).map((line) => `${b} too long: ${line}`);
-  // What a people's version differs by from the standard one is a difference, not an amount again.
-  const said = details.map((l) => (/^(vs|Same as) /.test(l) ? l.replace(/[+−]\d+ (Food|Production|Gold|Science)/g, '') : l.replace(/ make \d+ Gold less than/, '')));
+  // What a people's version differs by from the standard one is a difference, not an amount again. Nor is what all
+  // cities gain from sharing, which can equal this city's own Food.
+  const said = details.map((l) => (/^(vs|Same as) /.test(l) ? l.replace(/[+−]\d+ (Food|Production|Gold|Science)/g, '') : l.replace(/ make \d+ Gold less than/, '').replace(/about \d+ Food a turn from sharing/, '')));
   for (const text of [row, said.join(' ')]) {
     const facts = [...(text.match(/\d+%? (?!to )\p{L}+/gu) ?? []), ...text.split(/[.;·] ?/).map((x) => x.trim().toLowerCase()).filter(Boolean)];
     for (const fact of new Set(facts.filter((x, i) => facts.indexOf(x) !== i))) wrong.push(`${b} says "${fact}" twice: ${text}`);
@@ -117,16 +124,44 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
     expect(new Set(checkNumbers(v, id, read(v, id), false)).size).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(['Egypt', 'Rome'] as const)('%s: a row stays the same whatever Science is converted into', (faction) => {
-    const { view: gold, id } = view(faction, true, [], false);
-    expect(gold.cities.find((c) => c.id === id)!.detail!.idle_yields!.total.science).toBeGreaterThan(1);
-    const rows = (v: PlayerView, orders: Order[] = []) => [...read(v, id, orders)].map(([b, x]) => `${b}: ${x.row}`);
-    const plain = rows(gold), food = view(faction, true, [], false, true, 'Food').view;
-    expect(food.cities.find((c) => c.id === id)!.detail!.yields.sources.map((x) => x.label)).toContain('Science conversion: Food (50%)');
+  // Walls follow the era: the row, its details and the advisor give what the city has once they stand.
+  const standard: number[] = [];
+  it.each(['Rome', 'Athens', 'Switzerland'] as const)('%s: Walls in every era', (faction) => {
+    const load = (era: number, walls: boolean) => {
+      const { fixture: f, noOffice: id } = structuredClone(eight ??= eightCities());
+      f.players[0].faction = f.setup.players[0].faction = faction;
+      f.players[0].techs = TECHS.filter((t) => TECH_ERA[t] < era || t === 'Masonry');
+      Object.assign(f.cities.find((c) => c.id === id)!, walls ? { buildings: ['Walls'], wallsLevel: era + 1 } : { buildings: [] });
+      core.load(coreFixture(f));
+      const v = core.view(0);
+      return { v, id, city: v.cities.find((c) => c.id === id)! };
+    };
+    for (let era = 0; era < 9; era++) {
+      const { v, id, city } = load(era, false), rows = read(v, id), walls = rows.get('Walls')!;
+      expect(v.players.find((p) => p.id === 0)!.era).toBe(era + 1);
+      checkNumbers(v, id, rows, false);
+      const standing = load(era, true).city;
+      expect(walls.row).toBe(`+${standing.strength - city.strength} city strength and ${standing.walls_max_hp} Walls health. Fires at enemies`);
+      // The Alpine Redoubt's lead over standard Walls grows too.
+      if (faction === 'Switzerland') expect(walls.details.join(' ')).toContain(`vs Walls: +${standing.strength - city.strength - standard[era]} city strength`);
+      else standard[era] = standing.strength - city.strength;
+    }
+  });
+
+  // Eight cities with Food to share and Science to convert, so Roadworks promise shared Food.
+  it.each(['Egypt', 'Rome'] as const)('%s: a row and its details stay the same whatever Science is converted into', (faction) => {
+    const fed = (to: string) => view(faction, true, [], false, true, to, 4, ['Granary', 'Mill', 'Library', 'University']);
+    const { view: gold, id } = fed('Gold'), city = (v: PlayerView) => v.cities.find((c) => c.id === id)!;
+    // Converted Science does feed growth. Otherwise only the words that say the yields come before the conversion may differ.
+    const rows = (v: PlayerView, orders: Order[] = []) => [...read(v, id, orders)].map(([b, x]) => [b, x.row, ...x.details.map((d) => d.replace(', before Science is converted and Food', ', before Food').replace(', before Science is converted', '').replace(/ Next growth in .*/, ''))]);
+    const plain = rows(gold), { view: food } = fed('Food');
+    checkNumbers(gold, id, read(gold, id), false);
+    if (faction === 'Rome') expect(city(gold).detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Roadworks')!.gain!.road_food).toBeGreaterThan(0);
+    expect(city(food).detail!.yields.sources.find((x) => x.conversion)?.label).toBe('Science conversion: Food (50%)');
     expect(rows(food)).toEqual(plain);
-    expect(rows(view(faction, true, [], false, true, 'Production').view)).toEqual(plain);
-    expect(rows(food, [{ type: 'SetScienceConversion', to: 'Gold' }])).toEqual(plain);
-    // The yields beside the number come before the conversion too: a Library changes Science alone.
-    expect(read(food, id).get('Library')!.details.at(-1)).toMatch(/before Science is converted: /);
+    expect(rows(fed('Production').view)).toEqual(plain);
+    for (const to of ['Gold', 'Production'] as const) expect(rows(food, [{ type: 'SetScienceConversion', to }])).toEqual(plain);
+    // The yields beside the number come before the conversion too: so does the Food left over.
+    expect(read(food, id).get('Workshop')!.details.at(-1)).toMatch(/before Science is converted: /);
   });
 });

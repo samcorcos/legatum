@@ -3,10 +3,10 @@
 use legatum_core::industry::SupplyKind;
 use legatum_core::state::GameState;
 use legatum_core::types::{
-    CityId, IndustryProject, ProductionItem, ScienceConversion, UnitKind, Yields,
+    CityId, IndustryProject, ProductionItem, ScienceConversion, TechId, UnitKind, Yields,
 };
 use legatum_core::view::{CityDetail, PlayerView, player_view};
-use legatum_core::{BuildingKind, Faction, Order, PlayerId, economy, resolve_turn};
+use legatum_core::{BuildingKind, Faction, Order, PlayerId, data, economy, resolve_turn};
 use legatum_wasm::session::{BrainKind, Session};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
@@ -73,10 +73,7 @@ fn food(food: i32) -> Yields {
 /// With nothing being built, before Science is converted and roads share Food: what a row's number counts.
 fn idle(d: &CityDetail) -> Yields {
     let y = d.idle_yields.as_ref().unwrap();
-    let conversion = y
-        .sources
-        .iter()
-        .find(|s| s.label.starts_with("Science conversion"));
+    let conversion = y.sources.iter().find(|s| s.conversion);
     y.total - conversion.map_or(Yields::ZERO, |s| s.yields) - food(d.shared_food)
 }
 
@@ -191,7 +188,7 @@ fn quiet(save: &[u8]) -> GameState {
         });
         c.governor_pick = None;
         c.production_queue.clear();
-        c.food_stored = legatum_core::data::growth_threshold(c.population) / 2;
+        c.food_stored = data::growth_threshold(c.population) / 2;
     }
     state
 }
@@ -259,10 +256,10 @@ fn every_building_gives_every_people_what_its_row_promised() {
         let before = views(&start);
         let baseline = views(&resolve_turn(&start, &BTreeMap::new()).0);
         for building in BuildingKind::ALL {
-            // Roads change other cities and a Walls upgrade is never installed, so each has its own test.
+            // Roads change other cities, and Walls give strength and health, so each has its own test.
             if matches!(
                 building,
-                BuildingKind::Roadworks | BuildingKind::UpgradeWalls
+                BuildingKind::Roadworks | BuildingKind::Walls | BuildingKind::UpgradeWalls
             ) {
                 continue;
             }
@@ -424,7 +421,7 @@ fn a_library_promises_its_science_whatever_science_is_converted_into() {
         let id = egypt.unwrap().id;
         let at = id.0 as usize;
         start.players[at].faction = faction;
-        start.players[at].techs = legatum_core::types::TechId::ALL.iter().copied().collect();
+        start.players[at].techs = TechId::ALL.iter().copied().collect();
         let city = start.cities_of(id).map(|c| c.id).next().unwrap();
         let c = start.cities.get_mut(&city).unwrap();
         c.buildings.clear();
@@ -514,7 +511,7 @@ fn upgrade_walls_adds_the_health_its_row_promised() {
             }
             let got = now.walls_max_hp() - was.walls_max_hp();
             let mut best = now.clone();
-            best.walls_upgrades = legatum_core::data::MAX_WALL_UPGRADES;
+            best.walls_upgrades = data::MAX_WALL_UPGRADES;
             if (got, best.walls_max_hp()) != (walls.added, walls.most) {
                 t.wrong
                     .push(format!("{name} {id:?}: promised {walls:?}, got {got}"));
@@ -524,6 +521,170 @@ fn upgrade_walls_adds_the_health_its_row_promised() {
         t
     });
     assert!(all.checked > 0);
+}
+
+/// Walls follow their owner's era, so their row must too: every people's, in every era, built and then measured.
+#[test]
+fn new_walls_give_the_strength_and_health_their_row_promised() {
+    let start = quiet(SAVES[4].1);
+    let item = ProductionItem::Building {
+        building: BuildingKind::Walls,
+    };
+    let owner = start.players.iter().find(|p| p.faction == Faction::Egypt);
+    let owner = owner.unwrap().id;
+    let id = start.cities_of(owner).map(|c| c.id).next().unwrap();
+    let mut seen = BTreeMap::new();
+    for faction in Faction::ALL {
+        for era in 0..data::MAX_WALL_TIER {
+            let mut state = start.clone();
+            let p = &mut state.players[owner.0 as usize];
+            p.faction = faction;
+            p.techs = TechId::ALL
+                .iter()
+                .copied()
+                .filter(|t| legatum_core::eras::era_of_tech(*t) < era || *t == TechId::Masonry)
+                .collect();
+            assert_eq!(state.era_of(owner), era, "{faction:?}");
+            let c = state.cities.get_mut(&id).unwrap();
+            c.buildings.clear();
+            (c.walls_level, c.walls_upgrades, c.walls_damage) = (0, 0, 0);
+            c.producing = Some(item);
+            c.production_stored = 10_000;
+            let before = player_view(&state, owner);
+            let gain = gains(cities(&before)[&id]).remove(&BuildingKind::Walls);
+            if faction == Faction::Mongols {
+                assert_eq!(gain, None, "the Mongols never build Walls");
+                continue;
+            }
+            let (gain, _) = gain.unwrap();
+            let walls = gain.new_walls.unwrap();
+            let mut bare = state.clone();
+            bare.cities.get_mut(&id).unwrap().producing = None;
+            let of = |s: &GameState| {
+                let view = player_view(&resolve_turn(s, &BTreeMap::new()).0, owner);
+                let c = view.cities.into_iter().find(|c| c.id == id).unwrap();
+                (c.strength, c.walls_max_hp, c.walls_hp, c.population)
+            };
+            let (was, now) = (of(&bare), of(&state));
+            assert_eq!(was.3, now.3);
+            assert_eq!(
+                (walls.strength, walls.health, walls.health),
+                (now.0 - was.0, now.1 - was.1, now.2),
+                "{faction:?} in era {era}"
+            );
+            seen.insert((faction, era), walls);
+        }
+    }
+    println!("{seen:?}");
+    assert_eq!(
+        seen.len(),
+        (Faction::ALL.len() - 1) * usize::from(data::MAX_WALL_TIER)
+    );
+    let last = |f| seen[&(f, data::MAX_WALL_TIER - 1)];
+    assert_eq!(
+        (last(Faction::Rome).strength, last(Faction::Rome).health),
+        (15, 500)
+    );
+    assert_eq!(
+        (
+            last(Faction::Switzerland).strength,
+            last(Faction::Switzerland).standard
+        ),
+        (23, 15)
+    );
+}
+
+/// Food made from Science, or by a Food project, can stop with one order, so new roads promise nothing of it.
+#[test]
+fn roadworks_promise_the_same_food_whatever_science_is_converted_into() {
+    let mut start = quiet(SAVES[3].1);
+    let rome = start.cities.values().fold(BTreeMap::new(), |mut n, c| {
+        *n.entry(c.owner).or_insert(0) += 1;
+        n
+    });
+    let owner = *rome.iter().max_by_key(|(_, n)| **n).unwrap().0;
+    let at = owner.0 as usize;
+    start.players[at].faction = Faction::Rome;
+    start.players[at].techs = TechId::ALL.iter().copied().collect();
+    for tile in &mut start.map.tiles {
+        tile.road = 0;
+    }
+    for c in start.cities.values_mut().filter(|c| c.owner == owner) {
+        c.buildings = [
+            BuildingKind::Granary,
+            BuildingKind::Mill,
+            BuildingKind::Library,
+            BuildingKind::University,
+        ]
+        .into_iter()
+        .collect();
+        c.population = 4;
+        c.resistance = 0;
+    }
+    let roads = |s: &GameState| -> BTreeMap<CityId, i32> {
+        let view = player_view(s, owner);
+        let own = cities(&view).into_iter();
+        own.filter_map(|(id, d)| Some((id, gains(d).remove(&BuildingKind::Roadworks)?.0.road_food)))
+            .collect()
+    };
+    let convert = |to| {
+        let mut s = start.clone();
+        s.players[at].science_conversion = to;
+        s
+    };
+    let gold = convert(ScienceConversion::Gold);
+    let plain = roads(&gold);
+    println!("{plain:?}");
+    let (&city, &promised) = plain.iter().max_by_key(|(_, n)| **n).unwrap();
+    assert!(promised > 0);
+    let item = ProductionItem::Building {
+        building: BuildingKind::Roadworks,
+    };
+    let shares = |state: &GameState| {
+        let laid = resolve_turn(
+            state,
+            &BTreeMap::from([(owner, vec![Order::BuyItem { city, item }])]),
+        )
+        .0;
+        let mut built = state.clone();
+        economy::install_building(
+            built.cities.get_mut(&city).unwrap(),
+            BuildingKind::Roadworks,
+        );
+        for (tile, laid) in built.map.tiles.iter_mut().zip(&laid.map.tiles) {
+            tile.road = laid.road;
+        }
+        built.map.roaded = laid.map.roaded;
+        (ten_turns(built, owner) - ten_turns(state.clone(), owner)) / 10
+    };
+    assert_eq!(shares(&gold), promised);
+    let food = convert(ScienceConversion::Food);
+    assert!(
+        shares(&food) > promised,
+        "converted Science must be shared here"
+    );
+    assert_eq!(roads(&food), plain);
+    assert_eq!(roads(&convert(ScienceConversion::Production)), plain);
+    // Another step of Recursive AI stops the conversion.
+    let mut stopped = food.clone();
+    stopped.players[at].recursive_ai.under_way = true;
+    assert_eq!(roads(&stopped), plain);
+    assert_eq!(shares(&stopped), promised);
+    // An order changes it. Cities grew that turn, so the next row is compared with what the roads really share.
+    let to = ScienceConversion::Production;
+    let order = Order::SetScienceConversion { to };
+    let changed = resolve_turn(&food, &BTreeMap::from([(owner, vec![order])])).0;
+    assert_eq!(changed.players[at].science_conversion, to);
+    assert_eq!(shares(&changed), roads(&changed)[&city]);
+    // A Food project in every city.
+    let mut projects = gold.clone();
+    for c in projects.cities.values_mut().filter(|c| c.owner == owner) {
+        c.producing = Some(ProductionItem::Project {
+            project: IndustryProject::Food,
+        });
+    }
+    assert!(shares(&projects) > promised);
+    assert_eq!(roads(&projects), plain);
 }
 
 /// These cities don't keep what they make, so their rows promise no number.
@@ -556,10 +717,10 @@ fn a_city_that_does_not_keep_its_yields_promises_nothing() {
     let promises = |s: &GameState| {
         let view = player_view(s, city.owner);
         let d = cities(&view)[&city.id];
-        // Upgrade Walls gives health, which such a city does keep.
+        // Walls give strength and health, which such a city does keep.
         gains(d)
             .into_iter()
-            .filter(|(_, g)| g.0.walls.is_none())
+            .filter(|(_, g)| g.0.walls.is_none() && g.0.new_walls.is_none())
             .count()
     };
     assert!(promises(&start) > 0);
@@ -568,6 +729,17 @@ fn a_city_that_does_not_keep_its_yields_promises_nothing() {
         change(&mut state, city.id);
         assert_eq!(promises(&state), 0, "{what}");
     }
+}
+
+/// Food sharing adds over ten turn numbers at one harvest: it pays out its tenths of a Food in turn.
+fn ten_turns(mut state: GameState, player: PlayerId) -> i32 {
+    let first = state.turn;
+    let of = |turn| {
+        state.turn = turn;
+        let view = player_view(&state, player);
+        cities(&view).values().map(|d| d.shared_food).sum::<i32>()
+    };
+    (first..first + 10).map(of).sum()
 }
 
 #[test]
@@ -579,16 +751,6 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
         let baseline = views(&unchanged);
         let item = ProductionItem::Building {
             building: BuildingKind::Roadworks,
-        };
-        // Sharing pays out its tenths of a Food in turn over ten turns.
-        let ten_turns = |mut state: GameState, player: PlayerId| -> i32 {
-            let first = state.turn;
-            let of = |turn| {
-                state.turn = turn;
-                let view = player_view(&state, player);
-                cities(&view).values().map(|d| d.shared_food).sum::<i32>()
-            };
-            (first..first + 10).map(of).sum()
         };
         let rows: Vec<Vec<_>> = before
             .iter()

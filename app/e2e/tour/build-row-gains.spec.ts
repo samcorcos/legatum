@@ -1,9 +1,10 @@
 // Screen tour, what a building really gives its city (#4777): an ordinary city, an Egyptian one, one that shares Food by
-// road, a Mongol one whose Roadworks open the Silk Road, and the next Upgrade Walls.
+// road, a Mongol one whose Roadworks open the Silk Road, new Walls in the first and the last era, and the next Upgrade Walls.
 // Run alone with `npx playwright test e2e/tour/build-row-gains`. Shots land in test-results/screen-tour/<size>/build-row-gains/.
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { eightCities } from '../../src/test/revenueOfficeFixture';
+import { TECHS } from '../../src/data';
 import type { BuildingKind, Faction, TechId } from '../../src/types';
 import { SIZES, loadFixture, parkMouse, selectThing, shot } from './helpers';
 
@@ -19,6 +20,8 @@ const CASES: { name: string; faction: Faction; techs?: TechId[]; buildings?: Bui
   { name: 'road-linked-library', faction: 'Rome', techs: ['Writing'], road: true, row: 'b:Library', text: /^\+\d+ Science$/, tip: /^\+\d+ Science\./, full: /with nothing being built, before Food is shared/ },
   { name: 'silk-road', faction: 'Mongols', techs: ['Engineering'], row: 'b:Roadworks', text: /^\+2 Gold; links cities/, tip: /Includes 1 Gold from the Silk Road\./ },
   { name: 'road-food', faction: 'Rome', techs: ['Engineering'], fed: true, row: 'b:Roadworks', text: /^\+1 Gold; links cities/, tip: /Your cities would gain about \d+ Food a turn from sharing\./ },
+  { name: 'walls', faction: 'Rome', techs: ['Masonry'], row: 'b:Walls', text: /^\+10 city strength and \d+ Walls health\. Fires at enemies$/, tip: /^\+10 city strength and \d+ Walls health\.Hits land on the Walls first/ },
+  { name: 'walls-late', faction: 'Switzerland', techs: TECHS, row: 'b:Walls', text: /^\+23 city strength and 500 Walls health\. Fires at enemies$/, tip: /^\+23 city strength and 500 Walls health\.Hits land on the Walls first/ },
   { name: 'walls-upgrade', faction: 'Athens', techs: ['Masonry'], buildings: ['Walls'], row: 'b:UpgradeWalls', text: /^\+10 Walls health \(stacks up to 150\)$/, tip: /^Adds 10 Walls health, up to 150, and repairs the Walls immediately\./ },
   // Nothing changes the listed yields here, so the row reads as it always has.
   { name: 'unchanged', faction: 'Rome', row: 'b:Workshop', text: /^\+2 Production$/, tip: /^\+2 Production/ },

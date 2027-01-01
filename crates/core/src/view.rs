@@ -4670,6 +4670,13 @@ fn building_gains(
 ) -> Vec<(BuildingKind, economy::BuildingGain)> {
     let owner = state.player(c.owner);
     let mut gains = Vec::new();
+    if let Some(walls) = economy::new_walls(state, c) {
+        let gain = economy::BuildingGain {
+            new_walls: Some(walls),
+            ..Default::default()
+        };
+        gains.push((BuildingKind::Walls, gain));
+    }
     if let Some(walls) = economy::walls_gain(c) {
         let gain = economy::BuildingGain {
             walls: Some(walls),
@@ -4686,7 +4693,7 @@ fn building_gains(
     let idle = own(cached.yields(state, c, None, true).total);
     for building in BuildingKind::ALL {
         let item = ProductionItem::Building { building };
-        if building == BuildingKind::UpgradeWalls
+        if matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls)
             || c.buildings.has_building(building)
             || crate::landmarks::is_landmark(building)
             || data::is_great_work(building)
@@ -4832,6 +4839,7 @@ fn city_detail(
                     y.sources.push(economy::YieldSource {
                         label: label.into(),
                         yields: Yields::new(food, 0, 0, 0),
+                        conversion: false,
                     });
                 }
             }

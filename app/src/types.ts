@@ -280,6 +280,8 @@ export interface Breakdown {
 interface YieldSource {
   label: string;
   yields: Yields;
+  /** What the city's Science is converted into. */
+  conversion?: boolean;
 }
 
 export interface CityYields {
@@ -543,6 +545,8 @@ export interface BuildingGain {
   silk_road?: number;
   /** Food a turn that sharing over the roads it lays adds across the empire at today's harvest, on average, rounded down. */
   road_food?: number;
+  /** What new Walls give in the owner's era, and the city strength standard Walls would add then. */
+  new_walls?: { strength: number; health: number; standard: number };
   /** What Upgrade Walls adds to the full Walls bar, and the bar with every upgrade. */
   walls?: { added: number; most: number };
 }

@@ -68,10 +68,14 @@ export interface BuildingText {
 }
 
 /**
- * What a building really gives its city. Null where the engine gives no number, and for a building that makes no yields: the
- * listed text stands.
+ * What a building really gives its city. Null where the engine gives no number, and for a building other than Walls that makes
+ * no yields: the listed text stands.
  */
 export function buildingText(building: BuildingKind, faction: Faction, gain: BuildingGain | null | undefined, ctx: BuildingTextContext = {}): BuildingText | null {
+  if (gain?.new_walls) {
+    const gives = `+${gain.new_walls.strength} city strength and ${gain.new_walls.health} Walls health.`;
+    return { row: `${gives} Fires at enemies`, tip: [gives, ...buildingUse(building, faction)], sentence: () => `${nameOf(building, faction)}: ${gives} Fires at enemies.` };
+  }
   const made = product(building, faction);
   if (!gain || !made) return null;
   const some = nonzero(gain.total).length > 0;

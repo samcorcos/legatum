@@ -2,7 +2,7 @@
 //! commercial road graph, local yields and all sales are frozen before growth.
 use crate::data::FOOD_PER_POP;
 use crate::state::GameState;
-use crate::types::{CityId, PlayerId, TechId, Yields};
+use crate::types::{CityId, IndustryProject, PlayerId, ProductionItem, TechId, UnitKind, Yields};
 use crate::{economy, roads};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -736,8 +736,31 @@ impl RoadForecast {
         }
         // The harvest is wanted without roads too; it is empty on a map that has none.
         known.map.roaded = true;
+        // As a building's gain is counted: no Food made from Science or by a Food project, which an order can stop.
+        let wonders = economy::map_wonders(&known);
+        let denials = economy::denial_sources(&known, owner);
+        let harvest = |c: &crate::state::City| {
+            let item = match c.producing {
+                Some(ProductionItem::Project {
+                    project: IndustryProject::Food,
+                }) => Some(ProductionItem::Unit {
+                    unit: UnitKind::Scout,
+                }),
+                item => item,
+            };
+            let squatted = economy::denied_near_from(c, &denials);
+            let y = economy::city_totals_squatted_with_wonders(
+                &known,
+                c,
+                item,
+                None,
+                &squatted,
+                Some(&wonders),
+            );
+            (c.id, economy::before_conversion(known.player(owner), y))
+        };
         let mut this = Self {
-            yields: harvest(&known, &BTreeSet::from([owner]), Some(owner), None),
+            yields: known.cities_of(owner).map(harvest).collect(),
             visible: crate::visibility::visible_tiles(state, state.team_of(owner)),
             known,
             owner,

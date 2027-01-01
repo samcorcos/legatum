@@ -1026,7 +1026,7 @@ export function buildingUse(building: BuildingKind, faction: Faction, { industry
     const links = `Roads link cities${faction === 'Inca' ? '' : ' within 8 tiles (12 with Railways)'}`;
     return sharing && faction === 'Inca' ? [] : [`${links}${sharing ? '.' : ' for trade, cheaper technologies and shared Food.'}`];
   }
-  if (building === 'Walls') return [`${unique?.effect ?? '+10 city strength'}. Hits land on the Walls first; the city fires at enemies within 2 tiles.`, unique ? `${unique.name} replaces Walls.` : ''].filter(Boolean);
+  if (building === 'Walls') return [`Hits land on the Walls first; the city fires at enemies within 2 tiles.`, unique ? `${unique.name} replaces Walls.` : ''].filter(Boolean);
   if (building === 'FertilizerWorks') return ['Every worked, unpillaged Farm counts, including Wheat Farms.'];
   if (unique) return [`${unique.name} replaces ${unique.replaces}${upgrades ? ` and u${upgrades}` : ''}.${people}`, ...unique.rules];
   // One that makes neither yields nor a good is all rule. A good's uses follow its recipe.
