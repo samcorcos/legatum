@@ -94,7 +94,7 @@ describe('where it opens', () => {
   });
   it('the command bar opens the table of wars and Alliances, and the army', () => {
     start(3, false);
-    go('Relations');
+    go('Wars and Alliances');
     expect([panel().section, panel().relations, state().diplomacyTeam]).toEqual(['Diplomacy', true, null]);
     go('Army');
     expect(panel().section).toBe('Army');

@@ -183,7 +183,7 @@ it('changes nothing while it says no, in a page without the Empire view', () => 
 });
 it('opens Relations at the foot of the list of empires', () => {
   game(EMPIRE_AGE, 'Empire view');
-  command('Relations')();
+  command('Wars and Alliances')();
   expect(where()).toEqual({ section: 'Diplomacy', beside: false, zoomed: 0, window: false });
   expect([state().diplomacyTeam, useEmpirePanel.getState().relations]).toEqual([null, true]);
 });

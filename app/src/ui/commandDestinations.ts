@@ -152,7 +152,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
       row('Buy materials', 'Trade', 'buy resources trade imports', diplomacy('trade', null, 'buy')),
       row('Sell materials', 'Trade', 'sell resources trade exports', diplomacy('trade', null, 'sell')),
     ] : [],
-    relations: [row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations'))],
+    relations: [row('Wars and Alliances', 'Diplomacy', 'relations peace every empire', diplomacy('relations'))],
   } satisfies Record<Exclude<State['diplomacyTab'], 'market'>, Destination[]>;
   const screens = {
     cities: [...(empireSwitchOn() && empireOpenIn(s) ? [row('Overview', 'Your empire', 'gold materials missions needs', () => { openPanel('Overview'); })] : []), ...Object.values(cityTabs)],
