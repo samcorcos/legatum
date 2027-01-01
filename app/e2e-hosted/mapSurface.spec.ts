@@ -1605,7 +1605,10 @@ test.describe('optional Rust map surface', () => {
     const audited = () => page.evaluate(() => (window as unknown as {
       __pipeAudit: { asyncPipes: Record<string, Record<string, unknown>>; syncPipes: Record<string, Record<string, unknown>> };
     }).__pipeAudit);
-    await expect.poll(async () => Object.keys((await audited()).syncPipes), { timeout: 30_000 }).toEqual(expect.arrayContaining(closeUps));
+    await expect.poll(async () => {
+      const { asyncPipes, syncPipes } = await audited();
+      return closeUps.filter((k) => !asyncPipes[k] || !syncPipes[k]);
+    }, { timeout: 30_000 }).toEqual([]);
     const audit = await audited();
     expectedAsync.push(...closeUps);
     expect(Object.keys(audit.asyncPipes).sort()).toEqual([...expectedAsync].sort());

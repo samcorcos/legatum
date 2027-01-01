@@ -235,6 +235,8 @@ function shaderLine() {
       more();
     }),
     hurry: () => { atOnce = Infinity; more(); },
+    /** Lets go of those not begun. */
+    stop: () => { waiting.length = 0; },
   };
 }
 
@@ -289,7 +291,7 @@ function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean, wai
       device?.destroy?.();
       return;
     }
-    let following: Promise<unknown> | undefined;
+    let following: Promise<void> | undefined;
     try {
       device.pushErrorScope('validation');
       // GPUShaderStage.VERTEX (1) | GPUShaderStage.FRAGMENT (2), matching `board/gpu.rs::layout`.
@@ -548,9 +550,13 @@ function precompileHeavyShaders(renderer: RendererModule, closeUps: boolean, wai
           growing('growing_simply', bending, pictureTarget),
           growing('growing', bending, depthOnly),
           growing('growing', bending, fading),
-        ]);
+        ]).then((built) => {
+          // The next map asks again.
+          if (built.some((one) => one.status === 'rejected')) closeUpShaders = 'none';
+        });
       }
     } catch {
+      line.stop();
       await device.popErrorScope().catch(() => {});
     } finally {
       if (following) void following.then(() => device.destroy());

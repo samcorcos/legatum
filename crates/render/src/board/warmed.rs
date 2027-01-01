@@ -95,7 +95,7 @@ fn the_page_lists_all_that_its_shaders_read() {
     let long = long.split("build({").skip(1);
     // The finer copies, which follow in the background. All but the sun's go through one helper.
     let helper = between(PAGE, "const growing = (", "\n          });");
-    let later = between(PAGE, "following = Promise.allSettled([", "\n        ]);");
+    let later = between(PAGE, "following = Promise.allSettled([", "\n        ])");
     let sun = between(later, "build({", "}),");
     let later: Vec<String> = later
         .split(" growing(")
