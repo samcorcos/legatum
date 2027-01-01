@@ -1653,10 +1653,16 @@ mod tests {
                             full.places.iter().filter(great).filter(|o| o.lot != p.lot);
                         let under = others.any(|o| o.meets(p, 0.5))
                             || own < 2 && great(p) && temples.iter().any(|t| t.own.meets(p, 0.));
-                        // A great building only moves. A temple also does so for the garrison. On two of these hexes the palace finds no
-                        // place between the roads, and is left out.
+                        // A great building only moves. A temple also does so for the garrison. On two of these hexes the palace is left out:
+                        // a road runs through every place it has inside the Walls.
                         let moved = !great(p) || new.places.iter().any(|o| o.lot == p.lot);
                         if !moved && lots[p.lot].model == "palace" {
+                            let own = &layout.inside.get().unwrap().great[2];
+                            // `walls` only lends its roads here.
+                            let crossed =
+                                |o: &Spoken<Place>| walls.spoken(0, &o.own, 0).across & roads != 0;
+                            assert!(outside || under, "{named} {p:?}");
+                            assert!(own.iter().all(crossed), "{named}");
                             many.lock().unwrap()[4] += 1;
                             continue;
                         }
