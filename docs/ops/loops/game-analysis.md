@@ -49,9 +49,9 @@ It picks the games that are new since the last run: six seats, every AI at Norma
 
 ### 2. Give each game its own reviewer
 
-Start one agent per game with `delegate_task`, all with the "Reviewer's brief" below. Run up to six at once, the longest games first, and start the next as each one finishes.
+Start one agent per game with `delegate_task`, all with the "Reviewer's brief" below. Short games that share a start, or a people and a build, can go to one reviewer, who writes a full review of each and then compares them. Run up to six at once, the longest games first, and start the next as each one finishes.
 
-- **Account:** run `agent-limits` before each start and use the account with the highest `pace` among all families. Never use one marked `avoid`. If all are, stop, report how many games are left, and leave them for the next run.
+- **Account:** run `agent-limits` before each start and use the account with the highest `pace` among all families. When you start several at once, spread them over the accounts close to the top. Never use one marked `avoid`. If all are, stop, report how many games are left, and leave them for the next run.
 - **Model:** the strongest one that account offers for everyday use: Opus for Claude, Astra for Codex, and the default for Gemini. Never Haiku, Sonnet, Luna or another small model, and never Fable. Use high effort for games of 100 turns or more, and medium effort below that.
 - Give each reviewer the game's folder, its `depth`, the path for its `review`, the path of any `earlier_review` of the same game and the turn that one ended at, and the open lines of `patterns.md` that it should check.
 
@@ -70,6 +70,8 @@ Compare tonight's reviews with each other and with `patterns.md`, which holds on
 - the same mistake or the same confusing screen in several games;
 - the AI failing in the same way, or an opening, faction or strategy that beats it every time;
 - whether a problem we fixed has stopped appearing in games played on builds that hold the fix.
+
+Before you file a pattern, count it in all of tonight's games with a short script: a reviewer sees one game, and some patterns turn out much larger or smaller than they look. Before you propose a warning or a hint, also count how often it would have been wrong.
 
 Update `patterns.md`. Close a line when its fix is confirmed in later games.
 
@@ -138,6 +140,8 @@ Before you judge, load the `legatum-rules` and `legatum-coach` skills, and read 
 7. **Anything that looks like a bug?**
 
 **Write the review** with the answer to question 1 first, then up to eight findings, most useful first. Each has: what happened, the turn and the numbers that show it, how sure you are, whether it is still so on `origin/master`, and what you would change. Keep what you saw apart from what you guess. End with what you checked and found fine, and what you could not tell. If the game teaches nothing, say so and why. Don't pad it.
+
+**Your last message is the only one the lead sees.** End with a short report: what happened and why, and the findings. If a hook then asks whether something needs recording, answer in one line and repeat the report.
 
 ## Track record
 
