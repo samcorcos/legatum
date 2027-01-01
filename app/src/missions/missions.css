@@ -142,6 +142,10 @@
   .ms-card-text { padding: 6px 12px 10px; line-height: 1.3; }
   .ms-card-text h4, .ms-why-text, .ms-prize { margin-top: 5px; }
   .ms-prize { padding-block: 3px; }
+  /* Leave room for two lines about the current build under three deeds. */
+  .ms-card-text .ms-deeds { margin-top: 2px; gap: 4px; }
+  .ms-card-text .ms-deeds li { row-gap: 4px; }
+  .ms-card-text .ms-keep { margin-top: 4px; }
 }
 /* The dot stands before each rule in a 16 px gutter that is clipped at the left edge, so no line begins or ends with one. */
 .ms-foot > .ms-why { margin: 0 0 8px; }
@@ -157,6 +161,7 @@
 .ms-targets .done b { color: var(--ink-2); }
 .ms-site { display: flex; flex-wrap: wrap; margin: 0 0 0 -16px; padding: 0; list-style: none; clip-path: inset(0 0 0 16px); }
 .ms-site li::before { content: '·'; display: inline-block; width: 16px; text-align: center; }
+.ms-card-text > .order-error { margin: 10px 0 0; }
 .ms-keep { margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
 .ms-deeds { display: grid; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
 .ms-deeds li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: start; }

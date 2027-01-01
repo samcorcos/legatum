@@ -17,7 +17,7 @@ import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
 import { BUILDING_STATS, buildingUse, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isDeedBuild, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { goldLedger } from '../market';
-import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
+import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, refusalOf, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
@@ -71,7 +71,7 @@ import { CityBorders } from './CityBorders';
 import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
 import { claimSummary, givesUpText, nileBuildFood, tombFood, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
-import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
+import { firstProductionWarning, revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
@@ -203,9 +203,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // This turn's trades may not repeat, so a forecast for later leaves them out and says so.
   const beforeTrades = ledger.sales > 0 || ledger.purchases > 0 ? ' before market trades' : '';
   const purchases = useMemo(() => purchasePreviews(client, city, view, orders, errors), [client, city, view, orders, errors]);
-  // A refused build shows under Now producing, where the pick was made; other refusals stay at the foot.
+  // Build and purchase refusals appear beside the orders. Other refusals stay at the foot.
   const productionErrs = errorsWhere(orders, errors, (o: Order) => isProductionOrder(o, city.id));
-  const errs = errorsWhere(orders, errors, (o: Order) => orderCity(o) === city.id && !isProductionOrder(o, city.id));
+  const errs = errorsWhere(orders, errors, (o: Order) => orderCity(o) === city.id && !isProductionOrder(o, city.id) && o !== purchases.buying);
   const panel = useRef<HTMLDivElement>(null);
   // The governor's question stands on the build list, in the Forge's own row, and takes Return while nothing more urgent does.
   const asking = !observerActive && !!openForgeAsk(view, orders, errors, { kind: 'city', id: city.id });
@@ -274,7 +274,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // sticky head: scroll it whole into view once.
   const shownWarning = useRef<string | null>(null);
   useLayoutEffect(() => {
-    const scroller = panel.current, warning = scroller?.querySelector<HTMLElement>('.production-warning') ?? null;
+    const scroller = panel.current, warning = scroller && firstProductionWarning(scroller);
     const key = warning ? `${city.id}:${warning.textContent}` : null;
     if (key === shownWarning.current) return;
     shownWarning.current = key;
@@ -654,8 +654,10 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     setNotice({ city: city.id, key: itemKey(u.item), tone: 'bad', text: `Can't build ${placedName(u.item)} yet: ${lowerFirst(why.short)}.${why.growth ? ` ${why.growth}.` : ''}` });
   };
   // A queued purchase is said under "Now producing": it lands only when the turn ends, so the panel names what the Gold buys.
+  const buyRefusal = refusalOf(orders, errors, pendingBuy);
   const pendingBuyPrice = pendingBuy ? purchases.options.get(itemKey(pendingBuy.item))?.cost ?? null : null;
-  const pendingBuyText = pendingBuy ? `Buying ${placedName(pendingBuy.item)}${priceText(pendingBuy.item, pendingBuyPrice)}. It arrives when the turn ends.` : null;
+  const pendingBuyText = !pendingBuy ? null : buyRefusal ? `Can't buy ${placedName(pendingBuy.item)}. ${refusalLine(buyRefusal)}`
+    : `Buying ${placedName(pendingBuy.item)}${priceText(pendingBuy.item, pendingBuyPrice)}. It arrives when the turn ends.`;
   // A newer form receives the active unit's progress; other switches keep it with the old item.
   const oldItem = d.producing;
   // Said only when progress moves somewhere: an old build's banks, or a new one resuming or carrying some.
@@ -1301,7 +1303,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
-        {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" aria-label={`Cancel buying ${placedName(pendingBuy.item)}`} disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
+        {pendingBuy && <div className={buyRefusal ? 'order-error production-refused' : 'production-switch'} data-testid="pending-purchase" role={buyRefusal ? 'alert' : 'status'}><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" aria-label={`Cancel buying ${placedName(pendingBuy.item)}`} disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
         {!d.colony && egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{nileSurplus > 0 ? `${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? placedName(producing) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.` : `${city.name} has no surplus Food to build with this turn.`}{growOption && nileSurplus > 0 && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {!d.colony && parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}

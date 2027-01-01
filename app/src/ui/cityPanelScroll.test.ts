@@ -68,10 +68,10 @@ it("keeps a damaged city's healing line just under the sticky head instead of sc
   expect(status.getBoundingClientRect().bottom).toBeLessThanOrEqual(scroller.getBoundingClientRect().bottom);
 });
 
-it('keeps the red production warning whole below the sticky head', () => {
+it.each(['production-warning', 'production-refused'])('keeps %s whole below the sticky head', (kind) => {
   const { scroller, head } = picker(600);
   const warning = document.createElement('div');
-  warning.className = 'production-warning';
+  warning.className = kind;
   Object.defineProperty(warning, 'getBoundingClientRect', { value: () => rect(230 - scroller.scrollTop, 36) });
   head.after(warning);
 
