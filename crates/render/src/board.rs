@@ -974,6 +974,11 @@ impl Board {
         let improved = self.improvements.iter().filter_map(|i| {
             let (_, _, rivers) = sight.tile(i.tile)?;
             let model = works::model(i.kind, i.upgraded, rivers);
+            let model = if model == "aquaculture" {
+                works::pens(i.tile, sight.size[0] as u32)
+            } else {
+                model
+            };
             Some((i.tile, (model, i.pillaged)))
         });
         let sites = self.sites.iter();
@@ -3574,6 +3579,14 @@ impl Board {
                     .filter(|_| busy && works::busy(work.model));
                 let body = Stand {
                     rows: fire.map_or(marks, |f| f.rows()),
+                    grow: [
+                        models::GROWN,
+                        if works::mirrored(work.model, tile) {
+                            -models::GROWN
+                        } else {
+                            0
+                        },
+                    ],
                     blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)
                 };

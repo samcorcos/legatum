@@ -1978,7 +1978,6 @@ fn a_work_is_worked_only_in_sight() {
     let (size, _) = shores(&known, 4., [0; 4]);
     let inland = [255, 0, 90, 58].repeat((size[0] * size[1]) as usize);
     let tile = 5 * SIZE[0] + 5;
-    let [x, y] = middle(tile);
     let kinds = [
         ("Farm", true),
         ("Pasture", false),
@@ -1994,8 +1993,14 @@ fn a_work_is_worked_only_in_sight() {
         ("Aquaculture", false),
     ];
     // The inland farm dips a bucket into its well instead of turning a wheel.
-    let sites = kinds.map(|(kind, upgraded)| (kind, upgraded, kind == "Farm"));
-    for (kind, upgraded, riverside) in sites.into_iter().chain([("Farm", true, false)]) {
+    // Three consecutive columns exercise the arc, jetty and loose group.
+    let sites = kinds.map(|(kind, upgraded)| (kind, upgraded, kind == "Farm", tile));
+    for (kind, upgraded, riverside, tile) in sites.into_iter().chain([
+        ("Farm", true, false, tile),
+        ("FishingBoats", true, false, tile - 1),
+        ("FishingBoats", true, false, tile + 1),
+    ]) {
+        let [x, y] = middle(tile);
         for (live, pillaged) in [(true, false), (true, true), (false, false)] {
             let mut tiles = vec![("Grassland", live, 0); count as usize];
             if riverside {

@@ -70,6 +70,17 @@ pub fn model(kind: ImprovementKind, upgraded: bool, rivers: u8) -> &'static str 
     }
 }
 
+/// Three colours of the staggered grid. Across a row the colour advances one,
+/// and the two neighbours on the next row have the other two colours.
+pub fn pens(tile: u32, width: u32) -> &'static str {
+    let (col, row) = (tile % width, tile / width);
+    ["aquaculture", "fish-jetty", "fish-floats"][((col + 2 * (row % 2)) % 3) as usize]
+}
+
+pub fn mirrored(model: &str, tile: u32) -> bool {
+    model == "fish-floats" && hash3(tile as i32, 0, 234) < 0.5
+}
+
 /// The model for a site.
 pub fn site(kind: SiteKind) -> Option<&'static str> {
     match kind {
@@ -255,16 +266,38 @@ impl Feet {
         };
         // Its compact layout only where no turn of the whole one is clear.
         let whole = best(model);
-        if matches!(model, "fishing-boats" | "aquaculture") && whole.0[0] > 0 {
+        let fishing = matches!(
+            model,
+            "fishing-boats" | "aquaculture" | "fish-jetty" | "fish-floats"
+        );
+        if fishing {
+            // Vary the angle and spacing only where the whole footprint stays clear.
+            let slant = (rnd(tile as i64, 6, 190) as f32 - 0.5) * 0.92;
+            let shift = (rnd(tile as i64, 6, 191) as f32 - 0.5) * 2.4;
+            let turned = (model, whole.1.1 + slant, [shift, 0.]);
+            if covered(turned) == [0; 3] && self.distance(turned, [0.; 2]) > MIDDLE {
+                return turned;
+            }
+        }
+        if fishing && whole.0[0] > 0 {
             // As little as will do, and never into the place of a ship on the hex.
             let ways = [0f32, -1., 1., -2., 2., -4., 4., -6., 6.].into_iter();
             let mut moves: Vec<_> = ways
                 .flat_map(|x| [0f32, 2., 4., 6., 8.].map(|y| [x, y]))
                 .collect();
             moves.sort_by(|a, b| a[0].hypot(a[1]).total_cmp(&b[0].hypot(b[1])));
-            let all = moves.into_iter().flat_map(|over| turns(model, over));
-            let mut free = all.filter(|p| self.distance(*p, [0.; 2]) > MIDDLE);
-            return free.find(|p| covered(*p)[0] == 0).unwrap_or(whole.1);
+            // The arc leaves more room in the middle to slide away from a tight shore.
+            // Keep the preferred layout wherever it fits, then try the original arc.
+            let arc = matches!(model, "fish-jetty" | "fish-floats").then_some("aquaculture");
+            for layout in [Some(model), arc].into_iter().flatten() {
+                let mut all = moves.iter().flat_map(|&over| turns(layout, over));
+                if let Some(clear) =
+                    all.find(|p| self.distance(*p, [0.; 2]) > MIDDLE && covered(*p)[0] == 0)
+                {
+                    return clear;
+                }
+            }
+            return whole.1;
         }
         let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
         let either = [Some(whole), small.map(best)].into_iter().flatten();
@@ -376,6 +409,22 @@ mod tests {
             shader.contains(&format!("const ROUND = {TOWN}.;")),
             "{TOWN}"
         );
+    }
+
+    #[test]
+    fn neighbouring_pens_differ_even_where_the_coast_turns() {
+        for width in [15, 16, 17] {
+            for tile in 0..width * 12 {
+                let name = pens(tile, width);
+                for edge in 0..6 {
+                    if let Some(other) =
+                        crate::noise::neighbor_index(tile as usize, edge, width as i32, 12)
+                    {
+                        assert_ne!(name, pens(other as u32, width));
+                    }
+                }
+            }
+        }
     }
 
     #[test]
@@ -505,6 +554,7 @@ mod tests {
         for name in works
             .flat_map(|w| [Some(w), close(w)])
             .flatten()
+            .chain(["fish-jetty", "fish-floats"])
             .chain(sites)
         {
             assert!(pack.models[name].radius < HEX_SIZE, "{name}");

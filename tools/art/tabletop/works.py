@@ -323,9 +323,8 @@ def fishing_boats(w, _):
             w.round((20.5 + 3.4 * np.cos(a), -3.6 + 3.4 * np.sin(a), 0), [(-.3, .5), (.3, .62), (.7, .3)], 'board', 6, 1.5)
 
 
-def aquaculture(w, _):
-    for turn, far in ((-58, 23), (-18, 22.5), (22, 22.5), (62, 23)):
-        x, y, _z = ring(turn, far)
+def pens(w, centres):
+    for x, y in centres:
         t = np.arange(13) * 2 * np.pi / 12
         p = np.c_[x + 5.4 * np.cos(t), y + 5.4 * np.sin(t)]
         w.round((x, y, 0), [(-.4, 5.1), (.12, 5.1)], 'pool', 12, [2.8, 2.9, 3.3])
@@ -333,12 +332,31 @@ def aquaculture(w, _):
             w.beam((*a, .35), (*b, .35), .8, 'board')
             w.beam((*a, 1.9), (*b, 1.9), .25, 'iron', .7, fine=True)
             w.beam((*a, 0), (*a, 2.1), .4, 'iron', .7, fine=True)
+
+
+def aquaculture(w, _):
+    pens(w, [ring(turn, far)[:2] for turn, far in ((-58, 23), (-18, 22.5), (22, 22.5), (62, 23))])
     turns = np.linspace(-66, 70, 7)
     for a, b in zip(turns, turns[1:]):
         a, b = ring(a, 16.6), ring(b, 16.6)
         w.beam((*a[:2], .6), (*b[:2], .6), (2.2, .5), 'board', 1.2)
     # It goes along the pens and back.
     boat(w, (25, 2.5, 0), 8, 1.4, 6, 5, 2.6)
+
+
+def jetty(w, _):
+    pens(w, [(x, y) for x in (-10, 5.5) for y in (-24.5, -11.5)])
+    for x in (-14, -8, -2, 4, 10):
+        w.beam((x, -18, .6), (x + 6, -18, .6), (2.2, .5), 'board', 1.2)
+    boat(w, (18, -18, 0), 8, 1.4, 6, 5, 2.6)
+
+
+def loose_nets(w, _):
+    pens(w, [(-16, -20.5), (-10, -10), (6.5, -22), (16, -11.5)])
+    for t in np.linspace(0, 1, 6):
+        w.round((-8.5 + 11 * t, -22 - 2.5 * np.sin(t * np.pi), 0),
+                [(-.2, .85), (.7, .45)], 'board', 4, 1.5)
+    boat(w, (0, -11.5, 0), 8, 1.4, 6, 5, 2.6)
 
 
 def camp(w, _):
@@ -372,7 +390,9 @@ WORKS = {
     'lumber-mill': (lumber_mill, False), 'oil-well': (oil, False), 'deep-oil-well': (oil, True),
     'saltpetre-works': (saltpetre, False), 'deep-saltpetre-works': (saltpetre, True),
     'quartz-mine': (quartz, False), 'deep-quartz-mine': (quartz, True),
-    'fishing-boats': (fishing_boats, False), 'aquaculture': (aquaculture, False), 'camp': (camp, False), 'ruin': (ruins.ruin, False),
+    'fishing-boats': (fishing_boats, False), 'aquaculture': (aquaculture, False),
+    'fish-jetty': (jetty, False), 'fish-floats': (loose_nets, False),
+    'camp': (camp, False), 'ruin': (ruins.ruin, False),
     **tomb.TOMBS,
     'well-farm': (well_farm, False),
 }
@@ -385,7 +405,7 @@ SITES = ('camp', 'ruin', *tomb.TOMBS)
 CLOSE = 24.9
 STEP = 2.
 # These need no close layout: a farm's few buildings fit anywhere, and no road runs over water.
-ALONE = ('farm', 'well-farm', 'fishing-boats', 'aquaculture')
+ALONE = ('farm', 'well-farm', 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
 
 
 def build(name):
@@ -416,6 +436,9 @@ def feet(name, work):
         on.add(tuple(np.floor(outline[:, :2].mean(0) / STEP).astype(int)))
     for _, levels in work.herd:
         on |= {tuple(np.floor(p[:2] / STEP).astype(int)) for p in levels[0][0]}
+    # The loose group can face either way. Reserve both footprints.
+    if name == 'fish-floats':
+        on |= {(-x - 1, y) for x, y in on}
     return sorted([float((x + .5) * STEP), float((y + .5) * STEP)] for x, y in on)
 
 
@@ -436,5 +459,5 @@ if __name__ == '__main__':
     models, sheet = bake(works, 2048, 2048 if len(works) < 8 else 4608)
     # Five texels a unit: the closest view shows 4.8 pixels of one.
     sheet = sheet.resize([v * 5 // 8 for v in sheet.size], Image.LANCZOS)
-    pack(sys.argv[1], models, sheet, lossy=92, poses=poses(works), round_=ROUND,
+    pack(sys.argv[1], models, sheet, lossy=92, share_corners=True, poses=poses(works), round_=ROUND,
          feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()}})
