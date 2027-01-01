@@ -219,7 +219,7 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
         better={best ? <Best {...deal} row={best.row} gain={best.gain} risk={bestRisk} /> : null} />
       {risk && <p className="ed-hint">{risk}</p>}
     </section> : !readOnly && <Amount good={good} side={now.side} start={now.amount} onChange={(side, amount) => setNow({ side, amount })} />}
-    {row && now.side === 'buy' && !readOnly && above !== null && <p className="ed-hint" data-testid="buying-over-sale">You sell all {good} above {thousands(above)} every turn{hand?.order.type === 'MarketBuy' && !hand.refused ? ', but not this turn' : ''}. <button type="button" className="link" onClick={() => useGame.getState().set({ marketDraft: { kind: row.kind, side: 'sell' } })}>Change the sale</button></p>}
+    {row && now.side === 'buy' && !readOnly && above !== null && <p className="ed-hint ed-sale" data-testid="buying-over-sale">You sell all {good} above {thousands(above)} every turn{hand?.order.type === 'MarketBuy' && !hand.refused ? ', but not this turn' : ''}. <button type="button" className="link" onClick={() => useGame.getState().set({ marketDraft: { kind: row.kind, side: 'sell' } })}>Change the sale</button></p>}
     {trades && <Empires {...deal} lump={lump} shown={best?.row.team ?? null} warned={!!(bestRisk || risk)} />}
     {row && now.side === 'sell' && !readOnly && <Standing view={view} row={row} orders={orders} errors={errors} readOnly={false} />}
     {row && readOnly && above !== null && <p>Every turn, all {good} above {thousands(above)} is sold.</p>}
