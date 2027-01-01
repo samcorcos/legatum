@@ -65,7 +65,7 @@ it('the war plate says what the attack that starts the War does', async () => {
 
 describe('declaring War by attacking an escorted Settler (#5115)', () => {
   async function attack(units: ('Settler' | 'Archer' | 'Horseman')[], distance = 1, city = false) {
-    const view = await arenaView('Mongols');
+    const view = await arenaView('Celts');
     const spear = addUnit(view, 0, 'Spearman', { q: 6, r: 5 });
     const target = { q: 6 + distance, r: 5 };
     const team = view.players.find((p) => p.id === 2)!.team;
