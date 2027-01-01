@@ -285,14 +285,25 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const near = nearZoom(empireFar()) * 1.05, goal = zoomGoal() ?? 0;
     return Math.max(near, useWholeMap.getState().zoom ?? (goal >= near ? goal : 1));
   };
-  /** `change` turns the map or gives it another window. An Empire map at rest still shows all the land after it. */
+  /** The Empire map stands off its middle to make room for a panel: how often the player had moved the map by then. */
+  const madeRoom = useRef<number | null>(null);
+  const hasMadeRoom = () => madeRoom.current !== null && madeRoom.current === handMoves.current;
+  /** How far the Empire map stands off its middle, in px on the screen, and back to a place that far off. */
+  const offHome = (v: PlayerView, c: Camera): Point => { const home = empireHome(v, c.table!.board); return { x: (c.x - home.x) * c.zoom, y: (c.y - home.y) * c.zoom }; };
+  const standOff = (v: PlayerView, off: Point, left = 1) => {
+    const c = cam.current, home = empireHome(v, c.table!.board);
+    c.x = home.x + off.x * left / c.zoom;
+    c.y = home.y + off.y * left / c.zoom;
+  };
+  /** `change` turns the map or gives it another window. An Empire map at rest still shows all the land after it, as far off its middle as before where it made room for a panel. */
   const refit = (change: () => void) => {
     const s = useGame.getState(), v = s.views?.[s.seat], c = cam.current, whole = c.table?.empire === 1 && !zooming.current;
+    const off = whole && v && hasMadeRoom() ? offHome(v, c) : { x: 0, y: 0 };
     change();
     if (!whole || !v) return;
     c.zoom = empireFar();
     // Under the player's hand the map stays where they hold it.
-    if (!gesture.current.contacts.length) Object.assign(c, empireHome(v, c.table!.board));
+    if (!gesture.current.contacts.length) standOff(v, off);
     c.table = tableAt(c.zoom, c.table!.board);
   };
   /** When the pointer last moved over the map. */
@@ -1123,28 +1134,29 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const v = useGame.getState().views?.[useGame.getState().seat];
     if (!v || !size.current.w || !size.current.h) return;
     const { x, y, zoom } = fitWorldCamera(worldBounds(v), size.current, undefined, cam.current.table);
+    takeMap();
     jumpTo({ x, y, zoom });
   }, [fitWorldSeq]);
 
   // A click can open the left panel over its own unit. Once selection/focus motion settles,
   // reveal the unit and its adjacent destinations; resize follows the same measured HUD bounds.
-  const madeRoom = useRef<number | null>(null);
   useEffect(() => {
     manuallyFramed.current = false;
     if (!selection) {
-      // The Empire map that made room for a panel goes back to show all the land, unless the player has moved it since.
-      const from = startCamera(), moves = madeRoom.current;
-      madeRoom.current = null;
-      if (!view || moves !== handMoves.current || from.table?.empire !== 1 || zooming.current) return;
-      const home = { ...empireHome(view, from.table.board), zoom: from.zoom }, t0 = performance.now();
+      // The Empire map goes back to show all the land, unless the player has moved it since. The panel may grow meanwhile and change the
+      // zoom (`refit`), so this only takes away what is left of the distance.
+      const from = startCamera();
+      if (!view || !hasMadeRoom() || from.table?.empire !== 1 || zooming.current) { madeRoom.current = null; return; }
+      const off = offHome(view, from), t0 = performance.now();
       const token = cameraDriver.enterGlide('reveal', (tok, setRaf, finish) => {
         const step = (t: number) => {
           if (!cameraDriver.is(tok)) return;
           const k = tableStill() ? 1 : Math.min(1, Math.max(0, t - t0) / 300);
-          Object.assign(cam.current, glidePlace(from, home, glideShare(k, true)));
+          standOff(view, off, 1 - glideShare(k, true));
           dirty.current = true;
-          if (k < 1) setRaf(requestAnimationFrame(step));
-          else finish();
+          if (k < 1) { setRaf(requestAnimationFrame(step)); return; }
+          madeRoom.current = null;
+          finish();
         };
         step(t0);
       });
@@ -1203,8 +1215,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // Nor is rounding: on the 3D table even a move by nothing comes back a last digit off.
       if ((Math.abs(dx) + Math.abs(dy)) * from.zoom < .001) return;
       if (from.table?.empire === 1 && !zooming.current) {
-        const home = empireHome(view, from.table.board);
-        if (Math.hypot(home.x - from.x, home.y - from.y) * from.zoom < 1) madeRoom.current = handMoves.current;
+        const off = offHome(view, from);
+        if (Math.hypot(off.x, off.y) < 1) madeRoom.current = handMoves.current;
       }
       // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
       const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
