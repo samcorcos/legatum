@@ -3075,7 +3075,7 @@ fn the_loose_pens_are_drawn_on_the_mirrored_side() {
     let tile = (2 * SIZE[0]..8 * SIZE[0])
         .find(|&t| {
             let name = works::pens(t as u32, SIZE[0] as u32);
-            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32)
+            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32, 0)
         })
         .unwrap();
     let mut board = sea(&gpu, [-1, -1], -400.);
@@ -3089,7 +3089,7 @@ fn the_loose_pens_are_drawn_on_the_mirrored_side() {
     let manifest = include_str!("../../../assets/tabletop/works/manifest.json");
     let list: serde_json::Value = serde_json::from_str(manifest).unwrap();
     let feet: works::Feet = serde_json::from_value(list["feet"].clone()).unwrap();
-    let placed = feet.place("fish-floats", tile as usize, (0, [0.; 2]), |_| {
+    let placed = feet.place("fish-floats", (tile as usize, 0), (0, [0.; 2]), |_| {
         [f32::MAX; 2]
     });
     let [a, b] = works::moved_by(placed);

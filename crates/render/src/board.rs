@@ -249,6 +249,7 @@ struct Work {
     model: &'static str,
     turn: f32,
     over: [f32; 2],
+    mirrored: bool,
     pillaged: bool,
 }
 
@@ -1125,6 +1126,7 @@ impl Board {
             let beside: Vec<u32> = (0..6).filter_map(|e| self.beside(tile, e)).collect();
             let next_door = self.cities.iter().filter(|c| beside.contains(&c.tile));
             let towns: Vec<_> = next_door.map(|c| (c.tile, reach(c))).collect();
+            let colour = works::colour(tile, w as u32);
             let afloat = matches!(terrain, Terrain::Ocean | Terrain::Coast);
             let same = (model, afloat, way);
             let placed = match self.turns.get(&tile) {
@@ -1150,7 +1152,7 @@ impl Board {
                             [now.min(far - t.1), later.min(far - towns::MOST)]
                         })
                     };
-                    let placed = feet.place(model, tile as usize, way, taken);
+                    let placed = feet.place(model, (tile as usize, colour), way, taken);
                     self.turns.insert(tile, (model, afloat, way, towns, placed));
                     placed
                 }
@@ -1159,6 +1161,7 @@ impl Board {
                 model: placed.0,
                 turn: placed.1,
                 over: placed.2,
+                mirrored: works::mirrored(placed.0, tile, colour),
                 pillaged,
             };
             self.works.insert(tile, work);
@@ -3919,11 +3922,7 @@ impl Board {
                     rows: fire.map_or(marks, |f| f.rows()),
                     grow: [
                         models::GROWN,
-                        if works::mirrored(work.model, tile) {
-                            -models::GROWN
-                        } else {
-                            0
-                        },
+                        if work.mirrored { -models::GROWN } else { 0 },
                     ],
                     blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
                     ..Stand::new([x, y, z], work.turn, seen)

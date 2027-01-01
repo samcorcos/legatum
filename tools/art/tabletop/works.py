@@ -45,7 +45,7 @@ def boat(w, at, long, turn, rolls, heaves, drift=0., sail=False):
         w.boat(at, long, turn, sail)
 
 
-def farm(w, irrigated):
+def farm(w, irrigated, hay=True):
     if irrigated:
         w.house((-11.5, -21, 0), (6.6, 5, 3.5, 2.8), 'rubble', 'tile', -.5, chimney=True)
         with w.loose():
@@ -64,9 +64,12 @@ def farm(w, irrigated):
         for k in (-2.5, 2.5):
             w.beam((x + k, y - 1.2, -1), (x, y - 1.2, 5.1), .6)
     else:
-        w.house((-10, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.4)
-        w.round((-1.5, -23, 0), [(-1, 2.), (1.1, 2.1), (2.8, 1.4), (4.2, .3)], 'straw')
-        w.round((3.4, -22.4, 0), [(-1, 1.5), (.8, 1.6), (2, 1.), (3., .2)], 'straw')
+        with w.larger((-7, -21.5)):
+            w.house((-7, -21.5, 0), (6.4, 4.9, 3., 3.), 'board', 'thatch', -.3)
+        if not hay:
+            return
+        with w.larger((3.4, -22.4)):
+            w.round((3.4, -22.4, 0), [(-1, 1.9), (1.1, 2.), (2.7, 1.3), (4., .3)], 'straw')
 
 
 def frame(w, at, foot, top, high, paint, girts, thick=.75, tint=.9):
@@ -190,15 +193,16 @@ def sweep(w, foot, tub):
 
 
 def well_farm(w, _):
-    """The same barn and hay, with a well in front of them. The bucket clears the stone rim on the way down."""
-    farm(w, False)
-    well = np.array([3., -15.6, 0.])
-    w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
-    w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
-    for angle in np.arange(10) * np.pi / 5:
-        at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
-        w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
-    sweep(w, np.array([-5.8, -15.6, 0.]), well)
+    """The same barn, with a well in the place of its hay. The bucket clears the stone rim on the way down."""
+    farm(w, False, hay=False)
+    well = np.array([2.5, -20.8, 0.])
+    with w.larger(well, 1.15):
+        w.round(well, [(-1., 2.8), (.7, 2.8)], 'drystone', 12)
+        w.round(well, [(.7, 2.), (.8, 2.)], 'iron', 12, [.25, .48, .55])
+        for angle in np.arange(10) * np.pi / 5:
+            at = well + [2.4 * np.cos(angle), 2.4 * np.sin(angle), .6]
+            w.box(at, (1.1, 1.5, 1.4), 'ashlar', angle, 1.12)
+        sweep(w, np.array([-3.6, -17., 0.]), well)
 
 
 def pan(w, at, turn, long, wide):

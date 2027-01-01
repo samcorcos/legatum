@@ -180,15 +180,15 @@ def quarry(w, deep):
     if w.close:
         # One narrow bite, as high as the others.
         foot = ((-14, 18.4), (1, 17.2), (14, 18.6))
-        benches, up = (((0, 2.7), (2.8, 5.7), (5.2, 8.5), (7.4, 11)), 11.8) if deep else (((0, 2.9), (3.1, 6), (5.8, 8.7)), 9.2)
+        benches, up = (((0, 3.9), (3.4, 7.8), (6.6, 11.4)), 11.8) if deep else (((0, 4.3), (4.2, 8.7)), 9.2)
         rise = Rise(w, -21, 21, up, (-14, 14), 25.6, 29, falls=8)
     elif deep:
         foot = ((-56, 18.6), (-36, 16.2), (-17, 18.4), (9, 16.3), (30, 18.2), (54, 17.2))
-        benches, up = ((0, 2.7), (2.8, 5.7), (5.2, 8.5), (7.4, 11)), 11.8
+        benches, up = ((0, 3.9), (3.4, 7.8), (6.6, 11.4)), 11.8
         rise = Rise(w, -80, 78, up, (-56, 54), 26.6, falls=62)
     else:
         foot = ((-41, 18.8), (-20, 16.9), (6, 19), (24, 17.2), (38, 18.6))
-        benches, up = ((0, 2.9), (3.1, 6), (5.8, 8.7)), 9.2
+        benches, up = ((0, 4.3), (4.2, 8.7)), 9.2
         rise = Rise(w, -68, 65, up, (-41, 38), 26, falls=54)
     rise.turf(w, 'lime', .8)
     rise.ends(w, 'cut', .9)
@@ -200,7 +200,7 @@ def quarry(w, deep):
         stops = [cut[0]]
         for t in [t for t, _ in foot[1:]]:
             wide = np.radians(t - stops[-1]) * lines[k][0][1]
-            parts = max(1, round(wide / w.luck.uniform(3.2, 5.6)))
+            parts = max(1, round(wide / w.luck.uniform(4.8, 8.2)))
             shares = np.cumsum(w.luck.uniform(.6, 1.4, parts))
             stops += list(stops[-1] + (t - stops[-1]) * shares / shares[-1])
         for t0, t1 in zip(stops, stops[1:]):
@@ -224,24 +224,28 @@ def quarry(w, deep):
         t += wide
     # What broke off lies where it fell.
     spill = cut[1] - 7 if not deep else cut[0] + 9
-    for k in range(16 if deep else 13):
-        near = k < 8
+    for k in range(7 if deep else 6):
+        near = k < 4
         t = spill + w.luck.normal() * 5 if near else w.luck.uniform(cut[0] + 5, cut[1] - 5)
-        r = w.luck.uniform(.5, 1.35) if near else w.luck.uniform(.35, .7)
+        r = w.luck.uniform(.9, 1.9) if near else w.luck.uniform(.7, 1.1)
         foot_ = np.linalg.norm(between(lines[0], np.clip(t, *cut)))
         w.rock(ring(t, max(15.4, foot_ - abs(w.luck.normal()) * 1.5 - .3), .2), (r, r * .85, .8 * r), 'bench', warm() * .9, 8, fine=r < .6)
     face = lambda t, k: np.linalg.norm(between(lines[k], t))
     ladder(w, ring(-9, face(-9, 0) - 3.2, .2), ring(-9, face(-9, 0) + .3, benches[0][1] + 1.9))
     if w.close:
-        hoist(w, ring(19, 14.4), .15)
-        stack(w, ring(-20, 14), -.1, ((3, 2), (2, 2), (1, 1)))
+        with w.larger(ring(-20, 13.6)):
+            stack(w, ring(-20, 13.6), -.1, ((2, 1), (1, 1)))
+        with w.larger(ring(18, 14.6), 1.25):
+            hoist(w, ring(18, 14.6), .15)
         return weathered(w)
-    hoist(w, ring(49, 20.4), .6)
-    stack(w, ring(-53, 20.4), -.75, ((3, 2), (2, 2), (1, 1)))
+    with w.larger(ring(47, 20.6)):
+        hoist(w, ring(47, 20.6), .6)
+    with w.larger(ring(-50, 19.6)):
+        stack(w, ring(-50, 19.6), -.75, ((3, 1), (2, 1), (1, 1)))
     if deep:
         ladder(w, ring(20, face(20, 1) - 2, benches[0][1] - .3), ring(20, face(20, 1) + .6, benches[1][1] + 1.9))
-        hoist(w, ring(-71, 21.5), -.9, 10.5, 9)
-        stack(w, ring(77, 23), 1.2, ((2, 2), (2, 1)))
+        with w.larger(ring(74, 22.4)):
+            stack(w, ring(74, 22.4), 1.2, ((2, 1), (1, 1)))
     weathered(w)
 
 
@@ -271,18 +275,45 @@ def mine(w, deep):
                                (21, 22.8, (4.2, 3.2, 6.4), 4.5)):
         with w.loose() if abs(t) > 15 else nullcontext():
             crag(w, ring(t, far), size, lean, 'cut', pale())
-    for t, far, size in ((-14.5, 20.2, (2.6, 2.2, 5.2)), (13.6, 20.2, (2.5, 2.2, 5.6)), (-20, 18.6, (2, 1.7, 2.9)), (20, 18.6, (1.8, 1.5, 2.4)), (-1, 22.4, (4.6, 2., 8.4))):
+    sides = () if w.close else ((-21.5, 20.6, (2.6, 2.2, 6.4)), (21, 20.6, (2.5, 2.2, 6.8)))
+    for t, far, size in (*sides, (-1, 22.8, (6.4, 2., 11.8))):
         with w.loose() if abs(t) > 15 else nullcontext():
             crag(w, ring(t, far), size, w.luck.uniform(4, 5.4), 'cut', pale())
-    # The mouth: a black hole, and timber round it that stands well out from the rock.
-    y = -19.4
-    w.face([(-2.5, y, -.5), (2.5, y, -.5), (2.2, y, 5.2), (-2.2, y, 5.2)], 'iron', [0, -40, 2], .04)
-    for d, k in ((0, 1.), (1.7, .93)):
-        for s in (-1, 1):
-            w.beam((s * 2.95 * k, y + 1.6 - d, -1), (s * 2.35 * k, y + 1.6 - d, 5.7 * k), 1.05 * k, tint=1.15 - .3 * d)
-        w.beam((-3.5 * k, y + 1.6 - d, 6. * k), (3.5 * k, y + 1.6 - d, 6. * k), (1.1, 1.2), tint=1.15 - .3 * d)
+    # The mouth: a black hole, and timber round it that stands well out from the rock. It is what tells a mine from a quarry.
+    y = -18.8
+    mouth(w, y, 4.9 if w.close else 6.2, 9.4)
+    with w.larger((0, y)):
+        level(w, y)
+    if w.close:
+        if deep:
+            with w.larger((-6.2, -16), 1.3):
+                winding(w, (-6.2, -16), 1)
+        else:
+            w.heap((6.6, -13.2, 0), 2.4, 2.6, 'spoil', .7)
+        return weathered(w)
+    # Beside the headframe, not before it.
+    w.heap(*(((21.4, -9.6, 0), 4.5, 4.6) if deep else ((16.4, -12.6, 0), 6.4, 6.4)), 'spoil', .7)
+    with w.larger((-16, -13.6)):
+        w.house((-16, -13.6, 0), (6., 4.6, 3.2, 2.5), 'rubble', 'shingle', -.7, chimney=True)
+    if deep:
+        with w.larger((15, -21), 1.3):
+            winding(w, (15, -21))
+    weathered(w)
+
+
+def mouth(w, y, half, high):
+    """The dark way into the hill, so large that it is the first thing to see from afar, and the pale timber that holds it open."""
+    w.face([(-half, y, -.5), (half, y, -.5), (.9 * half, y, high), (-.9 * half, y, high)], 'iron', [0, -40, 2], .03)
+    # What the way in leaves in its own shade.
+    w.face([(-half, y, .12), (half, y, .12), (.8 * half, y + 3.4, .12), (-.8 * half, y + 3.4, .12)], 'spoil', [0, 0, -40], .22)
+    front = y + 1.5
     for s in (-1, 1):
-        w.beam((s * 2.5, y + 1.7, 3.6), (s * 1, y + 1.7, 5.6), .55, tint=1.1)
+        w.beam((s * (half + .7), front, -1), (s * (.9 * half + .6), front, high + .3), 1.5, tint=1.45)
+    w.beam((-half - 1.6, front, high + .9), (half + 1.6, front, high + .9), (1.6, 1.7), tint=1.45)
+
+
+def level(w, y):
+    """The rails out of the hill and the cart on them."""
     # The rails run out to the tip, round `bend`. The cart comes out of the dark, tips its load and goes back in for more.
     bend, wide = np.array([4.9, y - .2, 0]), 4.9
     on = lambda a: bend + [-wide * np.cos(a), wide * np.sin(a), .35]
@@ -291,31 +322,12 @@ def mine(w, deep):
         side = unit(np.cross(b - a, [0, 0, 1]))
         for s in (-.8, .8):
             w.beam(a + s * side, b + s * side, .24, 'iron', 1.3)
-        for q in (.5,):
-            p = a + q * (b - a) - [0, 0, .2]
-            w.beam(p - 1.35 * side, p + 1.35 * side, (.5, .26), tint=.75, fine=True)
+        p = (a + b) / 2 - [0, 0, .2]
+        w.beam(p - 1.35 * side, p + 1.35 * side, (.5, .26), tint=.75, fine=True)
     way = keyed((3, 1.28), (8, 1.28), (15, -.6), (20, -.6))
     load = keyed((4.5, 0), (6.5, -1.), (16, -1.), (18, 0))
     out = lambda t: spin(bend, [0, 0, 1], way(0) - way(t))
     cart(w, on(way(0)) + [0, 0, .15], np.pi / 2 - way(0), out, lambda t: lifted(out(t), load(t)))
-    if w.close:
-        w.heap((5.4, -12.4, 0), 2.6, 2.4, 'spoil', .95)
-        if deep:
-            winding(w, (-4.6, -14.8), 1)
-        return weathered(w)
-    w.heap((12.4, -15.6, 0), 4.6, 4.6, 'spoil', .95)
-    w.heap((17.2, -11.6, 0), 3., 2.4, 'spoil', .85)
-    for _ in range(12):
-        a, r = w.luck.uniform(0, 6.3), w.luck.uniform(.35, .95)
-        at = np.array([13.4 + 5 * np.cos(a), -14.6 + 4.2 * np.sin(a)])
-        at *= max(1, 15.6 / np.linalg.norm(at))  # clear of the middle
-        w.rock((*at, .3), (r, r, .9 * r), 'rock', rust(), 7, fine=r < .6)
-    w.house((-14.6, -14.6, 0), (6.6, 5, 3.6, 2.7), 'rubble', 'shingle', -.7, chimney=True)
-    w.logs((-8.4, -15, 0), 4.6, 2, .1, 1.)
-    if deep:
-        winding(w, (15.5, -20.5))
-        w.heap((22.4, -8.2, 0), 4, 3.8, 'spoil', .8)
-    weathered(w)
 
 
 def cart(w, at, turn, goes, load):

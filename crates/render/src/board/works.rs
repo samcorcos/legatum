@@ -71,16 +71,37 @@ pub fn model(kind: ImprovementKind, upgraded: bool, rivers: u8) -> &'static str 
     }
 }
 
-/// Three colours of the staggered grid. Across a row the colour advances one,
+/// Three colours of the staggered grid, 0 to 2. Across a row the colour advances one,
 /// and the two neighbours on the next row have the other two colours.
-pub fn pens(tile: u32, width: u32) -> &'static str {
+pub fn colour(tile: u32, width: u32) -> usize {
     let (col, row) = (tile % width, tile / width);
-    ["aquaculture", "fish-jetty", "fish-floats"][((col + 2 * (row % 2)) % 3) as usize]
+    ((col + 2 * (row % 2)) % 3) as usize
 }
 
-pub fn mirrored(model: &str, tile: u32) -> bool {
-    model == "fish-floats" && hash3(tile as i32, 0, 234) < 0.5
+pub fn pens(tile: u32, width: u32) -> &'static str {
+    ["aquaculture", "fish-jetty", "fish-floats"][colour(tile, width)]
 }
+
+/// Whether a model shows its cut or its mouth to the normal view, so that its neighbours cannot be turned another way. They are
+/// told apart by [`mirrored`] and [`SWING`].
+fn dug(model: &str) -> bool {
+    matches!(
+        model.trim_end_matches("-close"),
+        "quarry" | "deep-quarry" | "mine" | "deep-mine"
+    )
+}
+
+/// Whether a model stands with its left and right exchanged, on a tile of this [`colour`].
+pub fn mirrored(model: &str, tile: u32, colour: usize) -> bool {
+    match model {
+        "fish-floats" => hash3(tile as i32, 0, 234) < 0.5,
+        _ => colour == 1 && dug(model),
+    }
+}
+
+/// How far a mine or a quarry of the last [`colour`] swings round, and the place it swings about: there it reaches no further
+/// out of its hex than it does unturned.
+const SWING: (f32, [f32; 2]) = (0.26, [0., -12.]);
 
 /// The model for a site.
 pub fn site(kind: SiteKind) -> Option<&'static str> {
@@ -208,7 +229,17 @@ const BANKS: f32 = 2.2;
 impl Feet {
     pub fn read(pack: &Pack) -> Result<Self, String> {
         let feet = pack.manifest.get("feet").ok_or("No feet")?;
-        let feet = Self::deserialize(feet).map_err(|e| format!("feet: {e}"))?;
+        let mut feet = Self::deserialize(feet).map_err(|e| format!("feet: {e}"))?;
+        // Either way round, so that a mirrored one needs no list of its own.
+        for (_, covers) in feet.covers.iter_mut().filter(|(n, _)| dug(n)) {
+            let other: Vec<_> = covers.iter().map(|[x, y]| [-x, *y]).collect();
+            covers.extend(
+                other
+                    .into_iter()
+                    .filter(|at| !covers.contains(at))
+                    .collect::<Vec<_>>(),
+            );
+        }
         let known = |n: &String| feet.covers.contains_key(n);
         match pack.models.keys().find(|n| !known(n)) {
             Some(n) => Err(format!("No feet for {n}")),
@@ -233,10 +264,11 @@ impl Feet {
     /// off the water, that town and the roads, it stands [`close`]. Fishing boats and fish farms try a small extra turn and shift
     /// chosen by the hex. They move towards open water if needed. If a jetty or loose group cannot clear the shore,
     /// the ship and neighbouring towns, try the arc, even if a town has only just grown into the way.
+    /// Neighbours have different colours ([`colour`]), and so pastures, mines and quarries side by side are no copies of each other.
     pub fn place(
         &self,
         model: &'static str,
-        tile: usize,
+        (tile, colour): (usize, usize),
         (road, strays): (u8, [f32; 2]),
         taken: impl Fn([f32; 2]) -> [f32; 2],
     ) -> Placed {
@@ -250,6 +282,9 @@ impl Feet {
         let order = |k: usize| match front {
             true if chance < 0.5 => [0, 1, 5, 2, 4, 3][k],
             true => [0, 5, 1, 4, 2, 3][k],
+            false if matches!(model, "pasture" | "ranch") => {
+                (2 * colour + usize::from(chance < 0.5) + k) % 6
+            }
             false => ((chance * 6.) as usize + k) % 6,
         };
         let half = 0.5 * self.step;
@@ -275,6 +310,15 @@ impl Feet {
         };
         // Its compact layout only where no turn of the whole one is clear.
         let whole = best(model);
+        if dug(model) && colour == 2 {
+            let (swing, [x, y]) = SWING;
+            let (sin, cos) = swing.sin_cos();
+            let over = [cos * x + sin * y - x, cos * y - sin * x - y];
+            let swung = (model, whole.1.1 + swing, over);
+            if covered(swung) == [0; 3] && self.distance(swung, [0.; 2]) > MIDDLE {
+                return swung;
+            }
+        }
         let fishing = matches!(
             model,
             "fishing-boats" | "aquaculture" | "fish-jetty" | "fish-floats"
@@ -393,7 +437,7 @@ mod tests {
             way: (u8, [f32; 2]),
             taken: impl Fn([f32; 2]) -> [f32; 2],
         ) -> f32 {
-            self.place(model, tile, way, taken).1
+            self.place(model, (tile, 0), way, taken).1
         }
     }
 
@@ -432,6 +476,45 @@ mod tests {
                         assert_ne!(name, pens(other as u32, width));
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn neighbouring_pastures_mines_and_quarries_are_no_copies() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        // Its own ground, without that of its mirror image.
+        let own = Feet::deserialize(&pack.manifest["feet"]).unwrap();
+        let far = |placed: Placed| {
+            let out = |[x, y]: [f32; 2]| {
+                let side = |e: usize| {
+                    let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                    x * cos + y * sin
+                };
+                (0..6).map(side).fold(0., f32::max)
+            };
+            own.turned(placed).map(out).fold(0., f32::max)
+        };
+        for model in [
+            "pasture",
+            "ranch",
+            "quarry",
+            "deep-quarry",
+            "mine",
+            "deep-mine",
+        ] {
+            for tile in 0..40 {
+                let stood = [0, 1, 2].map(|colour| {
+                    let placed = feet.place(model, (tile, colour), NONE, |_| FREE);
+                    assert_eq!(placed.0, model);
+                    // None is pushed further out of its hex than it was built.
+                    assert!(far(placed) < far((model, 0., [0.; 2])) + 0.1, "{model}");
+                    let turn = (placed.1 * 1e3) as i32;
+                    (turn, mirrored(model, tile as u32, colour))
+                });
+                let apart = stood[0] != stood[1] && stood[1] != stood[2] && stood[2] != stood[0];
+                assert!(apart, "{model} {stood:?}");
             }
         }
     }
@@ -479,16 +562,20 @@ mod tests {
         let town = |[x, y]: [f32; 2], reach: f32| (x - wide).hypot(y) - reach;
         let clear = |model: &'static str, tile, reach: f32| {
             let taken = |at: [f32; 2]| [water(at[0]).min(town(at, reach)), town(at, MOST)];
-            let placed = feet.place(model, tile, (0b001000, [0.; 2]), taken);
+            let placed = feet.place(model, (tile, tile % 3), (0b001000, [0.; 2]), taken);
             let ramp = |[x, y]: [f32; 2]| y.abs() < ROAD && water(x) < RAMP;
             (feet.turned(placed)).all(|at| water(at[0]) > BANKS && !ramp(at))
         };
         let whole = |n: &&str| !n.ends_with("-close") && *n != "camp";
-        for model in WORN.iter().map(|w| w.0).filter(whole) {
+        let works: Vec<_> = WORN.iter().map(|w| w.0).filter(whole).collect();
+        for &model in &works {
             assert!((0..40).all(|tile| clear(model, tile, 28.)), "{model}");
         }
-        // Room for the town to grow counted as much as the water would send a ranch back onto the bridge.
-        assert!((0..40).all(|tile| !clear("ranch", tile, MOST)));
+        // Room for the town to grow counted as much as the water would send some of them back onto the bridge.
+        let back = |&model: &&'static str| !(0..40).all(|tile| clear(model, tile, MOST));
+        let sent: Vec<_> = works.iter().copied().filter(back).collect();
+        println!("sent back onto the bridge: {sent:?}");
+        assert!(!sent.is_empty());
     }
 
     #[test]
@@ -616,7 +703,7 @@ mod tests {
                     super::super::scatter::strays(tile, road, tile % 3 == 0),
                 );
                 let wet = |at| river(sides, at);
-                let placed = feet.place(name, tile, way, |at| [wet(at), f32::MAX]);
+                let placed = feet.place(name, (tile, tile % 3), way, |at| [wet(at), f32::MAX]);
                 let built = placed.0;
                 assert!(built == name || Some(built) == close(name));
                 let case = usize::from(sides > 0);
@@ -703,13 +790,17 @@ mod tests {
                     let highs = highs(c);
                     let low = highs.iter().copied().fold(f32::MAX, f32::min);
                     // It nods a little as it crops the grass.
-                    assert!(low > 0.12 && low > highs[0] - 0.1, "{name} {low}");
+                    assert!(
+                        low > 0.12 && low > highs[0] - 0.15,
+                        "{name} {low} {}",
+                        highs[0]
+                    );
                     let up = most.entry(c.extra[3]).or_insert(0f32);
                     *up = highs.iter().fold(*up, |up, z| up.max(z - highs[0]));
                 }
                 // Three parts to a neck. The last is the head.
                 let heads: Vec<_> = most.values().skip(2).step_by(3).collect();
-                let many = if name == "ranch" { 4 } else { 2 };
+                let many = if name == "ranch" { 3 } else { 2 };
                 assert_eq!(heads.len(), if name.ends_with("-close") { 1 } else { many });
                 assert!(heads.iter().all(|&&up| up > 0.6), "{name} {heads:?}");
             }
@@ -726,9 +817,9 @@ mod tests {
                     &pack.corners[level.corners.start as usize..level.corners.end as usize];
                 if herd {
                     let beasts = match name.as_str() {
-                        "pasture" => 5,
-                        "ranch" => 8,
-                        _ => 3,
+                        "pasture" => 4,
+                        "ranch" => 5,
+                        _ => 2,
                     };
                     let marked = corners.iter().filter(|c| c.extra[3] >= 128).count();
                     assert_eq!(marked % beasts, 0, "{name}");

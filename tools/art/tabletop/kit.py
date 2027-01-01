@@ -178,6 +178,22 @@ class Work:
         self.moves = [resized(m) for m in self.moves]
 
     @contextmanager
+    def larger(self, at, by=1.5):
+        """What is built in here is so many times as large, about a place on the ground, and moves on the same scale."""
+        faces, herd, moves = len(self.faces), len(self.herd), len(self.moves)
+        yield
+        to = np.array([(1 - by) * at[0], (1 - by) * at[1], 0.])
+        self.faces[faces:] = [(on * by + to, *rest) for on, *rest in self.faces[faces:]]
+        self.herd[herd:] = [(coat, [(p * by + to, *rest) for p, *rest in levels]) for coat, levels in self.herd[herd:]]
+
+        def scaled(move):
+            def there(t):
+                m = move(t)
+                return np.c_[m[:, :3], by * m[:, 3] + to - m[:, :3] @ to]
+            return there
+        self.moves[moves:] = [scaled(m) for m in self.moves[moves:]]
+
+    @contextmanager
     def moving(self, move, where=lambda p: True, over=False):
         """What is built in here goes as one part. `move` gives its 3 by 4 at a share of the round, and at 0 leaves it where
         it is built. Corners not `where` it asks stay, so that a rope can hang from a beam that does not move. `over` is
