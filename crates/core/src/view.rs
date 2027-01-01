@@ -1871,6 +1871,9 @@ pub struct PlayerView {
     /// The viewer's one-time actions and pending free technologies (`rules::actions`).
     #[serde(default)]
     pub actions: crate::rules::actions::ActionsView,
+    /// What beginning the great deed's mission this turn would open. Full views only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deed_preview: Option<Box<crate::missions::DeedPreview>>,
     /// Every standing Yam Relay Station (public): who holds it and in which city. Its holder's land is
     /// open to every empire at Peace (`passage_allowed`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -2143,6 +2146,7 @@ impl PlayerView {
             faction_goal: None,
             missions: Vec::new(),
             actions: Default::default(),
+            deed_preview: None,
             courier_halls: self.courier_halls.clone(),
             imperial_diwans: Vec::new(),
             colonias: Vec::new(),
@@ -3715,6 +3719,10 @@ fn build_player_view(
     });
 
     let mut missions = crate::missions::views(state, me, visible);
+    let begun = full
+        .then(|| crate::missions::with_great_deed(state, me, &missions, visible))
+        .flatten();
+    let mut deed_builds = Vec::new();
     let mut wonder_mission = missions.iter_mut().find(|m| {
         full && m.player == me
             && !m.cities.is_empty()
@@ -3767,6 +3775,7 @@ fn build_player_view(
                 if let Some(forecasts) = forecasts.as_mut() {
                     Some(city_detail(
                         wonder_mission.as_deref_mut(),
+                        begun.as_ref().map(|(_, s)| (s, &mut deed_builds)),
                         state,
                         c,
                         all_territories
@@ -3862,6 +3871,7 @@ fn build_player_view(
             faction_goal: None,
             missions: Vec::new(),
             actions: Default::default(),
+            deed_preview: None,
             courier_halls: public.courier_halls.clone(),
             imperial_diwans: public.imperial_diwans.clone(),
             colonias: public.colonias.clone(),
@@ -4195,6 +4205,14 @@ fn build_player_view(
         faction_goal: crate::goals::view(state, me),
         missions,
         actions: crate::rules::actions::view(state, me),
+        deed_preview: begun.map(|(slot, begun)| {
+            Box::new(crate::missions::DeedPreview {
+                chapter: slot.chapter,
+                route: slot.route,
+                actions: crate::rules::actions::view(&begun, me),
+                builds: deed_builds,
+            })
+        }),
         courier_halls,
         imperial_diwans,
         colonias,
@@ -4435,6 +4453,7 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 c.pos,
                 true,
                 Some(city_detail(
+                    None,
                     None,
                     state,
                     c,
@@ -4807,6 +4826,8 @@ fn building_gains(
 #[allow(clippy::too_many_arguments)]
 fn city_detail(
     mission: Option<&mut crate::missions::MissionView>,
+    // The state with the great deed's mission begun, and where its landmark's choices go.
+    begun: Option<(&GameState, &mut Vec<crate::missions::DeedBuild>)>,
     state: &GameState,
     c: &City,
     territory: Vec<Hex>,
@@ -5050,7 +5071,8 @@ fn city_detail(
             },
         })
     };
-    let mut option = |item: ProductionItem| {
+    // `legal` is where the item can be made: the state as it is, or with a mission begun.
+    let mut option = |item: ProductionItem, legal: (&GameState, &City)| {
         let cost = economy::city_production_cost(state, c, item);
         let egypt = crate::rules::cities::egypt_building(state, c, item);
         let is_producing = c.producing == Some(item);
@@ -5065,8 +5087,8 @@ fn city_detail(
             c.production_for_with_banked(item, banked)
         };
         let buy_cost = economy::buy_cost_for_legal_with_cost(
-            state,
-            c,
+            legal.0,
+            legal.1,
             item,
             Some(cost),
             gold_percent,
@@ -5075,8 +5097,8 @@ fn city_detail(
         // Decision views keep only whether buying is blocked (the AI reads `buy_block`).
         let (buy_block, buy_blocker) = if full {
             economy::buy_check_cached::<String>(
-                state,
-                c,
+                legal.0,
+                legal.1,
                 item,
                 buy_cost,
                 Some(stockpiles),
@@ -5085,8 +5107,8 @@ fn city_detail(
             .map_or((None, None), |(b, r)| (Some(b), Some(r)))
         } else {
             economy::buy_check_cached::<economy::Blocked>(
-                state,
-                c,
+                legal.0,
+                legal.1,
                 item,
                 buy_cost,
                 Some(stockpiles),
@@ -5121,7 +5143,9 @@ fn city_detail(
             buy_cost,
             buy_blocker,
             buy_block,
-            buy_quote: full.then(|| economy::buy_quote(state, c, item)).flatten(),
+            buy_quote: full
+                .then(|| economy::buy_quote(legal.0, legal.1, item))
+                .flatten(),
             turns: if matches!(item, ProductionItem::Project { .. }) || c.resistance > 0 {
                 -1
             } else {
@@ -5169,7 +5193,7 @@ fn city_detail(
     };
     for &(item, blocked) in &checked_items {
         if !blocked {
-            options.push(option(item));
+            options.push(option(item, (state, c)));
         }
     }
     for item in crate::improvements::candidates(state, c) {
@@ -5177,7 +5201,7 @@ fn city_detail(
             && economy::production_check_at_era::<economy::Blocked>(state, c, item, true, era)
                 .is_none()
         {
-            options.push(option(item));
+            options.push(option(item, (state, c)));
         }
     }
     for b in BuildingKind::ALL {
@@ -5185,10 +5209,31 @@ fn city_detail(
             && economy::wonder_building_allowed_at_era(state, c, b, None, era)
         {
             for item in crate::landmarks::candidates(state, c, b) {
-                options.push(option(item));
+                options.push(option(item, (state, c)));
             }
         }
     }
+    // Progress belongs to the exact tile. Share only consecutive fresh sites
+    // so the picker keeps map order and each resumed build has its own forecast.
+    let mut grouped = |sites: Vec<ProductionItem>,
+                       legal: (&GameState, &City)|
+     -> Vec<crate::missions::MissionWonder> {
+        let fresh = |item: &ProductionItem| c.producing != Some(*item) && c.banked(*item) == 0;
+        sites
+            .chunk_by(|a, b| fresh(a) && fresh(b))
+            .map(|group| crate::missions::MissionWonder {
+                option: option(group[0], legal),
+                other_sites: group[1..]
+                    .iter()
+                    .copied()
+                    .filter_map(|item| match item {
+                        ProductionItem::Wonder { tile, .. } => site(tile),
+                        _ => None,
+                    })
+                    .collect(),
+            })
+            .collect()
+    };
     if let Some(m) = mission
         && let Some(host) = m
             .cities
@@ -5206,28 +5251,14 @@ fn city_detail(
             if data::is_great_work(b)
                 && economy::wonder_building_allowed_at_era(state, c, b, Some((slot, from)), era)
             {
-                // Progress belongs to the exact tile. Share only consecutive fresh sites
-                // so the picker keeps map order and each resumed build has its own forecast.
-                let sites = crate::landmarks::candidates(state, c, b);
-                let fresh =
-                    |item: &ProductionItem| c.producing != Some(*item) && c.banked(*item) == 0;
-                for group in sites.chunk_by(|a, b| fresh(a) && fresh(b)) {
-                    host.wonders.push(crate::missions::MissionWonder {
-                        option: option(group[0]),
-                        other_sites: group[1..]
-                            .iter()
-                            .copied()
-                            .filter_map(|item| match item {
-                                ProductionItem::Wonder { tile, .. } => site(tile),
-                                _ => None,
-                            })
-                            .collect(),
-                    });
-                }
+                host.wonders.extend(grouped(
+                    crate::landmarks::candidates(state, c, b),
+                    (state, c),
+                ));
             }
         }
     }
-    let unavailable = checked_items
+    let unavailable: Vec<UnavailableOption> = checked_items
         .into_iter()
         .filter_map(|(item, blocked)| blocked.then_some(item))
         .filter(|item| {
@@ -5293,6 +5324,36 @@ fn city_detail(
             })
         })
         .collect();
+    if let Some((begun, builds)) = begun
+        && let Some(building) = crate::goals::deed_building(crate::goals::rule(state, c.owner))
+    {
+        let after = &begun.cities[&c.id];
+        let (mut sites, mut refused) = (Vec::new(), None);
+        if crate::landmarks::is_landmark(building) {
+            if economy::wonder_building_allowed_at_era(begun, after, building, None, era) {
+                sites = crate::landmarks::candidates(state, c, building);
+            }
+        } else if let Some(now) =
+            (unavailable.iter()).find(|u| u.item == (ProductionItem::Building { building }))
+        {
+            match economy::production_check_at_era::<String>(begun, after, now.item, true, era) {
+                None => sites.push(now.item),
+                Some(reason) => {
+                    refused = Some(UnavailableOption {
+                        reason,
+                        ..now.clone()
+                    });
+                }
+            }
+        }
+        if !sites.is_empty() || refused.is_some() {
+            builds.push(crate::missions::DeedBuild {
+                city: c.id,
+                options: grouped(sites, (begun, after)),
+                unavailable: refused,
+            });
+        }
+    }
     let idle_yields = Some(yields_for(None));
     let building_rate = {
         let walls = ProductionItem::Building {

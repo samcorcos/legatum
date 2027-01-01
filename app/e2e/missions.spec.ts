@@ -8,7 +8,7 @@ import type { Event, Order, PlayerView } from '../src/types';
 import { initSync, mission_trees } from '../src/wasm-pkg/legatum.js';
 import { expect, test } from './fixtures';
 import { readSaveFile } from './autosave';
-import { active, key, missionSave, openMissionGame } from './missionSave';
+import { active, key, LATE, missionSave, openMissionGame } from './missionSave';
 import { hexPoint, posOf } from './tour/helpers';
 
 const orders = (page: Page) => page.evaluate(() => {
@@ -338,5 +338,49 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await row.scrollIntoViewIfNeeded();
     await shot('after');
     expect(await sideways(page)).toBeLessThanOrEqual(0);
+  });
+});
+
+// The turn a mission begins, its city offers the landmark it asks for (#5028).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`a landmark on the turn its mission begins ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
+  const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${size.width}.png` }); };
+  const begin = async (page: Page, faction: string) => {
+    // One mission of every earlier Age is done, so the deed's is open whichever Age it is in.
+    await openMissionGame(page, { faction, missions: Object.fromEntries([1, 2, 3].map((chapter) => [key(chapter, 1), LATE[key(1, 1)]!])) });
+    const slot = await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] } } }).legatum.getState(), p = s.views[s.seat]!.deed_preview!;
+      return `${p.chapter}-${p.route}`;
+    });
+    await page.getByTestId('open-missions').click();
+    await page.getByTestId(`mission-${slot}`).click();
+    await page.getByTestId('mission-choose').click();
+    await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
+    return slot;
+  };
+  test('the Yam Relay Station', async ({ page }) => {
+    const slot = await begin(page, 'Mongols');
+    await page.getByTestId(`side-mission-${slot}`).click();
+    await expect(page.getByTestId('mission-work')).toContainText('Only you can start the Yam Relay Station in ');
+    await page.getByTestId('mission-work').scrollIntoViewIfNeeded();
+    await shot(page, 'station-card');
+    await page.getByTestId('mission-show').click();
+    const station = page.getByRole('region', { name: 'Yam Relay Station' });
+    await station.scrollIntoViewIfNeeded();
+    await expect(station.getByRole('button').first()).toBeVisible();
+    await expect(station).not.toContainText('Begin the mission');
+    await shot(page, 'station-city');
+  });
+  test('the Royal Tomb', async ({ page }) => {
+    await begin(page, 'Egypt');
+    const build = page.locator('.goal-action-btn');
+    await expect(build).toBeEnabled();
+    await shot(page, 'tomb-begun');
+    await build.click();
+    await shot(page, 'tomb-confirm');
+    await page.locator('[data-goal-dialog="Tomb"] .btn.primary').click();
+    await expect(page.getByTestId('sidebar-missions').getByRole('button', { name: 'Cancel the order' })).toBeVisible();
+    const errors = await page.evaluate(() => { const s = (window as unknown as { legatum: { getState(): { seat: number; errors: unknown[][] } } }).legatum.getState(); return s.errors[s.seat]; });
+    expect(errors).toEqual([]);
   });
 });

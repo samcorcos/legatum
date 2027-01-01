@@ -9,7 +9,9 @@ import { RemoteClient } from '../remote';
 import { FakeSocket } from '../test/fakeSocket';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Order, PlayerView } from '../types';
-import { cityAfterMission } from './model';
+import { goalDialogOrder, goalRow } from '../goalActionModel';
+import { missionTree } from './catalog';
+import { cityAfterMission, deedToStart, isDeedBuild, missionNode, missionsLaid } from './model';
 import { beginIn, isWonderRelease, stopIn, withoutMission, withoutOrderAt } from './plan';
 
 describe('through real turns', () => {
@@ -85,6 +87,56 @@ describe('through real turns', () => {
     };
     choose(v, a!.city);
     choose(client.view(0), b!.city);
+  });
+
+  /** The people's great-deed mission, open in the late save. */
+  const deedGame = (faction: 'Mongols' | 'Egypt') => {
+    const text = missionTree(faction)!.missions.find((m) => m.great_deed !== undefined)!;
+    const client = new FixtureClient();
+    client.load((JSON.parse(missionSave({ faction, missions: { [key(text.chapter - 1, 1)]: LATE[key(2, 1)]! } })) as { game: string }).game);
+    return { client, text };
+  };
+  const landmark = (v: PlayerView, id: number, orders: Order[]) => cityAfterMission(v, v.cities.find((c) => c.id === id)!, orders).detail!.options.find((o) => isDeedBuild(o.item));
+
+  it('the Yam Relay Station can start on the turn its mission begins, for a guest too, and goes with a cancelled mission (#5028)', () => {
+    const { client: host, text } = deedGame('Mongols'), socket = new FakeSocket('ws://host/ws');
+    const guest = new RemoteClient(0, 'Guest', socket.url, () => socket);
+    guest.connect();
+    try {
+      socket.open();
+      socket.push({ type: 'welcome', seat: 0, game_id: 'yam', orders: [] });
+      socket.push({ type: 'view', view: host.view(0) });
+      const view = guest.view(), id = at(view, text).cities!.find((c) => !c.blocker)!.city;
+      expect(landmark(view, id, [])).toBeUndefined();
+      const begun = beginIn([], view, text, id), option = landmark(view, id, begun)!;
+      expect(deedToStart(view, missionNode(view, 0, text, begun), begun)).toEqual({ city: view.cities.find((c) => c.id === id)!.name, item: option.item });
+      const orders = setProductionQueue(begun, id, [option.item]);
+      expect(deedToStart(view, missionNode(view, 0, text, orders), orders)).toBeNull();
+      expect(withoutMission(orders, view, text).some((o) => o.type === 'SetProductionQueue' && o.queue.some(isDeedBuild))).toBe(false);
+      expect(host.validate(0, withoutMission(orders, view, text))).toEqual([]);
+      guest.syncOrders(orders);
+      guest.setReady(true);
+      const sent = socket.sent.find((m) => m.type === 'orders')!.orders as Order[];
+      expect(host.validate(0, sent)).toEqual([]);
+      host.endTurn({ 0: sent });
+      const after = host.view(0);
+      expect(cityOf(after, id).producing).toEqual(option.item);
+      // Stopping it takes the landmark out of the list at once.
+      expect(landmark(after, id, [])).toBeDefined();
+      expect(landmark(after, id, stopIn([], after, text))).toBeUndefined();
+    } finally { guest.disconnect(); }
+  });
+
+  it('the Royal Tomb can start on the turn its mission begins (#5028)', () => {
+    const { client, text } = deedGame('Egypt'), v = client.view(0);
+    expect(goalRow(v, [])).toBeNull();
+    const id = at(v, text).cities!.find((c) => !c.blocker)!.city, begun = beginIn([], v, text, id);
+    expect(goalRow(v, begun)).toMatchObject({ kind: 'Tomb', dialog: 'Tomb', why: null });
+    const orders = goalDialogOrder(missionsLaid(v, begun), 'Tomb', null)!.edit(begun);
+    expect(client.validate(0, orders)).toEqual([]);
+    expect(withoutMission(orders, v, text)).toEqual([]);
+    client.endTurn({ 0: orders });
+    expect(client.view(0).actions?.tomb).toMatchObject({ working: true, turns: 1 });
   });
 
   it('what the city shows from the click is what the engine then does', () => {

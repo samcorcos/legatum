@@ -321,6 +321,7 @@ impl ViewBuilder {
                 faction_goal: None,
                 missions: Vec::new(),
                 actions: Default::default(),
+                deed_preview: None,
                 courier_halls: Vec::new(),
                 imperial_diwans: Vec::new(),
                 colonias: Vec::new(),

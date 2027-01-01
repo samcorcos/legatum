@@ -9,7 +9,7 @@ import { effectiveProduction } from '../orders';
 import { upperFirst } from '../plural';
 import { cancelMission, stopMission } from './actions';
 import type { MissionTreeText, PrizeText } from './catalog';
-import { allDone, cannotBegin, cityOf, inTheWay, keepWords, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
+import { allDone, cannotBegin, cityOf, deedToStart, inTheWay, keepWords, projectHolds, standWords, WONDER_LIST, wonderToChoose, worldAge, type MissionNode, type Slot } from './model';
 import { Deeds, MissionArt, PrizeArt, StateMark } from './parts';
 import { MissionDemandRow, MissionTargets } from './MissionTargets';
 import { pickCity } from './state';
@@ -47,6 +47,8 @@ function cityWork(view: PlayerView, node: MissionNode, orders: Order[]): string 
   const wonder = wonderToChoose(view, node, orders);
   if (wonder === 'none') return `${city.name} can’t build its world wonder yet.`;
   if (wonder) return `Only you can start the wonder in ${city.name}.`;
+  const deed = deedToStart(view, node, orders);
+  if (deed) return `Only you can start the ${itemName(deed.item, faction)} in ${deed.city}.`;
   if (!next) return `Nothing for ${city.name} to build yet: the rest is up to you.`;
   if (!now || sameItem(now, next)) return `${city.name} works on: ${itemName(next, faction)}.`;
   if (projectHolds(view, city.id, orders, now)) return `${city.name} runs ${itemName(now, faction)} until you change it. This mission waits.`;

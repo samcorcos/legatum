@@ -33,7 +33,7 @@ import { FactionSheetView } from '../ui/FactionPicker';
 import { CHAPTERS, type MissionText, missionText, missionTree, missionTrees, ROUTES } from './catalog';
 import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
-import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, savingWarning, standWords, stateWords, subsidyCounts, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
+import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, savingWarning, standWords, stateWords, subsidyCounts, targetRule, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
@@ -126,7 +126,20 @@ describe('named cities', () => {
     const orders = beginIn([], v, m, home);
     expect(targetSeal(v, kiev.city)).toBeNull();
     expect(targetSeal(missionsLaid(v, orders), kiev.city)).toEqual({ of: 0 });
-    expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Your mission names this city: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
+    expect(cityMissionLines(v, kiev.city, orders)).toEqual([{ text: `Target of your mission: ${m.name}`, slot: { chapter: m.chapter, route: m.route } }]);
+  });
+  it('says the targets are set already, and how many to take (#5028)', () => {
+    const tree = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${tree.chapter}.${tree.route}`;
+    const rule = (need: number, targets: MissionTarget[], have = 0) => targetRule(missionNode(stand({ [at]: ['active', { city: home, targets, deeds: tree.deeds.map((_, i) => deed(i === tree.take ? have : 0, i === tree.take ? need : 1)) }] }), 0, tree));
+    const oslo = { ...kiev, city: 903, name: 'Oslo' };
+    expect(rule(1, [kiev])).toBe('This is your target. You don’t need to choose. Take it.');
+    expect(rule(1, [kiev, bern])).toBe('These are your targets. You don’t need to choose. Take any one of them.');
+    expect(rule(2, [kiev, bern, oslo])).toBe('These are your targets. You don’t need to choose. Take any 2 of them.');
+    expect(rule(2, [kiev, bern])).toBe('These are your targets. You don’t need to choose. Take all of them.');
+    expect(rule(2, [{ ...kiev, taken: 3 }, bern, oslo])).toBe('These are your targets. You don’t need to choose. Take any one of them.');
+    // One is taken and only its terms are left.
+    expect(rule(1, [{ ...kiev, taken: 3 }, bern])).toBeNull();
+    expect(rule(1, [{ ...kiev, done: true }, bern], 1)).toBeNull();
   });
   it('shows the cities it would name before it begins, with the way to each', () => {
     const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!, at = `${m.chapter}.${m.route}`, owner = view.players.find((p) => p.team !== view.team)!;
@@ -212,7 +225,7 @@ describe('named cities', () => {
   it('names a rival with its article', () => {
     const mission = { player: 1, chapter: 1, route: 1, status: 'active', targets: [{ city: home, name: 'Tver', owner: 0 }] } as MissionView;
     const v: PlayerView = { ...view, players: view.players.map((p) => (p.id === 1 ? { ...p, faction: 'Mongols' } : p)), missions: [mission] };
-    expect(cityMissionLines(v, home)[0]!.text).toMatch(/^A mission of the Mongols names this city: /);
+    expect(cityMissionLines(v, home)[0]!.text).toMatch(/^Target of a mission of the Mongols: /);
   });
   it('only an empire at War, with you at Peace with both sides, counts for a subsidy', () => {
     const [a, b] = [...new Set(view.players.map((p) => p.team))].filter((t) => t !== view.team) as [number, number];

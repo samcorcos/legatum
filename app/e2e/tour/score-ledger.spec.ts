@@ -320,6 +320,17 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     await expect(page.locator('.lr-coalition-card')).toBeVisible();
     const card = page.getByTestId('sidebar-missions');
+    // The progress bars stay beside every warning (#5028): one for each mission, each part of it drawn.
+    const bars = async () => {
+      await expect(card.locator('.ms-side-row')).toHaveCount(cities.length);
+      for (const row of await card.locator('.ms-side-row').all()) {
+        await expect(row.locator('.ms-pips')).toBeInViewport({ ratio: 1 });
+        const parts = await row.locator('.ms-pips > i').evaluateAll((all) => all.map((i) => i.getBoundingClientRect()).map((b) => [b.width, b.height]));
+        expect(parts.length).toBeGreaterThan(0);
+        for (const [width, height] of parts) { expect(width).toBeGreaterThan(20); expect(height).toBeGreaterThanOrEqual(4); }
+      }
+    };
+    await bars();
     const controls = async () => { for (const control of [card.getByTestId('open-missions'), card.getByTestId(`side-mission-${chapter}-1`), card.getByTestId(cities.length < 2 ? 'mission-ready' : `side-mission-${chapter}-2`)]) await control.click({ trial: true }); };
     await controls();
     // An act that can't be done yet gives its button's place to the reason, which has the button's hover.
@@ -341,6 +352,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await setWarnings(page, true);
     await expect(page.locator('.race-fight')).toBeVisible();
     await controls();
+    await bars();
     if (await act.isVisible()) await act.click({ trial: true });
     await wholeBesideAlert(page, `${name}, with ${given} orders given,`);
     await cancelsInDetails(page, given);

@@ -6,7 +6,7 @@ import { effectiveProduction, isProductionOrder, isPurchase, productionQueue, re
 import { playerQueue } from '../provinces';
 import type { CityId, Order, PlayerView, ProductionItem } from '../types';
 import { missionText } from './catalog';
-import { MAX_UNDER_WAY, missionOrder, sameSlot, underWay, viewOf, type PursueMission, type Slot } from './model';
+import { greatDeedOpen, isDeedBuild, MAX_UNDER_WAY, missionOrder, missionsLaid, sameSlot, underWay, viewOf, type PursueMission, type Slot } from './model';
 
 type Queue = readonly ProductionItem[];
 const same = (a: Queue, b: Queue) => a.length === b.length && a.every((x, i) => sameItem(x, b[i]!));
@@ -61,8 +61,23 @@ function give(orders: Order[], view: PlayerView, order: PursueMission): Order[] 
   return [...orders.slice(0, at).filter((o) => !buys.includes(o)), order, ...work, ...buys, ...orders.slice(at)];
 }
 
-/** Take back this turn's order for a mission, with the production it gave its city. */
-export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): Order[] {
+/** The great deed's own orders go with its mission: its landmark in any city's queue, and its action. */
+function closeDeed(orders: Order[], view: PlayerView): Order[] {
+  if (greatDeedOpen(missionsLaid(view, orders))) return orders;
+  return orders.flatMap((o): Order[] => {
+    if (o.type === 'Action') return o.action.action === 'ChooseFreeTechs' ? [o] : [];
+    if (o.type === 'SetProduction' || o.type === 'BuyItem') return o.item && isDeedBuild(o.item) ? [] : [o];
+    if (o.type !== 'SetProductionQueue' || !o.queue.some(isDeedBuild)) return [o];
+    const queue = o.queue.filter((x) => !isDeedBuild(x));
+    return same(queue, production(view, [], o.city).standing) ? [] : [{ ...o, queue }];
+  });
+}
+
+/** Take back this turn's order for a mission, with the production it gave its city and the work only it allowed. */
+export const withoutMission = (orders: Order[], view: PlayerView, slot: Slot): Order[] =>
+  missionOrder(orders, slot) ? closeDeed(takeBack(orders, view, slot), view) : orders;
+
+function takeBack(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   const order = missionOrder(orders, slot);
   if (!order) return orders;
   let out = orders.filter((o) => o !== order);
@@ -70,7 +85,7 @@ export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): O
   const left = underWay(view, out), mine = left.find((m) => sameSlot(m, slot));
   const clash = mine && (left.find((m) => !sameSlot(m, slot) && m.city === mine.city)
     ?? (left.length > MAX_UNDER_WAY ? out.findLast((o): o is PursueMission => o.type === 'PursueMission' && o.city !== null) : undefined));
-  if (clash) return withoutMission(withoutMission(orders, view, clash), view, slot);
+  if (clash) return takeBack(takeBack(orders, view, clash), view, slot);
   const at = orders.indexOf(order);
   for (const { city, next, to } of changesOf(view, order)) {
     const before = production(view, orders.slice(0, at), city), now = production(view, orders, city);
@@ -88,16 +103,16 @@ export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): O
 
 /** Begin a mission in a city, or move it there: the city turns to it at once. */
 export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: CityId): Order[] {
-  const v = viewOf(view, view.me, slot), clean = withoutMission(orders, view, slot);
+  const v = viewOf(view, view.me, slot), clean = takeBack(orders, view, slot);
   // Back to the city it is already in: taking the order back is all it needs.
-  if (v?.status === 'active' && v.city === city) return clean;
-  return give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city });
+  if (v?.status === 'active' && v.city === city) return closeDeed(clean, view);
+  return closeDeed(give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city }), view);
 }
 
 /** Stop a mission under way. Its city keeps an ordinary build, but not a project or wonder it only makes for the mission. */
 export function stopIn(orders: Order[], view: PlayerView, slot: Slot): Order[] {
-  const clean = withoutMission(orders, view, slot);
-  return viewOf(view, view.me, slot)?.status === 'active' ? give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null }) : clean;
+  const clean = takeBack(orders, view, slot);
+  return closeDeed(viewOf(view, view.me, slot)?.status === 'active' ? give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null }) : clean, view);
 }
 
 /** Moving or stopping a wonder mission must release the old city's build even when
