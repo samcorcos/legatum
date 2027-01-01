@@ -41,7 +41,8 @@ export interface FactionSheet {
   /** An early design, tagged on the tile and sheet: not yet through a playtest, or with no faction goal yet (none now). */
   early?: true;
   /**
-   * Who may play it as a human seat (`access.ts`): `starter` is open to everyone; `account` needs a free account.
+   * Its group in the picker, and who may play it as a human seat (`access.ts`): `starter` is a Standard empire, open
+   * to everyone; `account` is an Advanced one, which changes a basic rule of the game and needs a free account.
    * AI seats may always use every faction. Required, so a new faction has to choose.
    */
   tier: 'starter' | 'account';

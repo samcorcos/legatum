@@ -2,7 +2,8 @@
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { FactionPicker } from './FactionPicker';
+import { ADVANCED_TIP, FactionPicker } from './FactionPicker';
+import { FACTIONS } from '../data';
 import { resetAccountStateForTest, setAccountsUrlForTest, verifySignInCode } from '../platform/accounts';
 import { STARTER_FACTIONS } from '../access';
 import type { Faction } from '../types';
@@ -24,9 +25,9 @@ it('groups the factions that need an account, and reads them without choosing th
   const locked = (f: Faction) => f === 'Rome' || f === 'Egypt';
   act(() => root.render(createElement(FactionPicker, { value: 'Athens', onChange, label: 'Your faction', own: true, locked })));
   const tile = (f: Faction) => host.querySelector<HTMLButtonElement>(`[data-faction="${f}"]`)!;
-  const group = host.querySelector('[aria-label="Factions that need a free account"]')!;
-  expect([...group.querySelectorAll('[role=option]')].map((o) => o.getAttribute('data-faction')).sort()).toEqual(['Egypt', 'Rome']);
-  expect(host.querySelector('[data-testid="fs-sign-up"]')?.textContent).toBe('2 moreCreate a free account');
+  const group = host.querySelector('[aria-label="Your faction, Advanced, needs a free account"]')!;
+  expect([...group.querySelectorAll('.locked')].map((o) => o.getAttribute('data-faction')).sort()).toEqual(['Egypt', 'Rome']);
+  expect(host.querySelector('[data-testid="fs-sign-up"]')?.textContent).toBe('Create a free account');
   // Not marked disabled: a click opens its sheet.
   expect(tile('Rome').hasAttribute('aria-disabled')).toBe(false);
   act(() => tile('Rome').click());
@@ -61,6 +62,16 @@ it('signs up from the faction being read, and then plays it', async () => {
   expect(host.querySelector('[data-testid="account-dialog"]')).toBeNull();
   expect(host.querySelector<HTMLDialogElement>('[data-testid="faction-stage"]')!.open).toBe(true);
   expect(document.activeElement).toBe(host.querySelector('[data-testid="faction-confirm"]'));
+});
+
+it('shows Random, then the six Standard empires, then the Advanced ones with what that means, account or not', () => {
+  act(() => root.render(createElement(FactionPicker, { value: 'Athens', onChange: () => {}, label: 'Your faction' })));
+  const names = (label: string) => [...host.querySelectorAll(`[aria-label="${label}"] [role=option]`)].map((o) => o.getAttribute('data-faction'));
+  expect(names('Your faction')).toEqual(['Random']);
+  expect(names('Your faction, Standard')).toEqual([...STARTER_FACTIONS]);
+  expect(names('Your faction, Advanced')).toEqual(FACTIONS.filter((f) => !STARTER_FACTIONS.includes(f)));
+  const info = host.querySelector('[data-testid="fs-advanced"] .tip-trigger')!;
+  expect(document.getElementById(info.getAttribute('aria-describedby')!)?.textContent).toBe(ADVANCED_TIP);
 });
 
 it('mentions no account when nothing is locked', () => {

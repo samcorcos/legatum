@@ -47,7 +47,12 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe
     await expect(stage.locator('.fs-tile-lock')).toHaveCount(7);
     const gallery = stage.locator('.fs-gallery');
     expect(await gallery.evaluate((el) => el.scrollHeight - el.clientHeight), 'every faction shows without scrolling').toBeLessThanOrEqual(0);
+    const head = stage.getByTestId('fs-advanced');
+    expect(await head.evaluate((el) => el.scrollWidth - el.clientWidth), 'the Advanced heading and its button fit the column').toBeLessThanOrEqual(0);
     await snap(page, `${at}-picker`);
+    await head.locator('.tip-trigger').hover();
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Advanced empires change a basic rule' })).toBeVisible();
+    await snap(page, `${at}-advanced-tip`);
     await stage.locator('[data-faction="Rome"]').click();
     await expect(stage.getByTestId('fs-unlock')).toContainText('Playing as Rome needs a free account.');
     await expect(stage.getByTestId('faction-confirm')).toContainText('Play as Athens');
@@ -64,6 +69,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test.describe
     await expect(stage.getByTestId('faction-confirm')).toContainText('Play as Rome');
     await expect(stage.getByTestId('faction-confirm')).toBeFocused();
     await expect(stage.locator('.fs-tile-lock')).toHaveCount(0);
+    await expect(head).toContainText('For experienced players');
+    expect(await gallery.evaluate((el) => el.scrollHeight - el.clientHeight), 'every faction still shows without scrolling').toBeLessThanOrEqual(0);
     await snap(page, `${at}-unlocked`);
     await page.keyboard.press('Enter');
     await expect(stage).toHaveCount(0);
