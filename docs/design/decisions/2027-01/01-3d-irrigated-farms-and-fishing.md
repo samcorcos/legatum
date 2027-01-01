@@ -4,12 +4,11 @@ For #5051 the lead chose the [larger house scale](01-3d-works-follow-the-small-h
 Farm buildings, boats and fish pens. The pieces are 1.5 times as large, with fewer parts. The riverside house and wheel use
 1.35 times the old scale to keep unit rings clear. The fields, hedges and their colours stay as they were.
 
-A river Farm draws water from the bank through a stone channel. The wheel faces a river side
-whenever the roads, bank and neighbouring towns leave room. On a bend it tries both banks
-before the next side round. The house stands farther round the field so it leaves the front of the
-ring clear. Tight sites can leave out the house. A unit arriving or leaving
-never moves the wheel or well and never removes the house. Away from the river a bucket rises
-from a well.
+A river Farm draws water from the bank through a stone channel. On a bend it tries both banks.
+If roads, borders, the river itself or neighbouring towns leave no room on any bank, the Farm
+uses the same well and rising bucket as an inland Farm (#5200). The house stands farther round
+the field to leave the front of the ring clear. Tight sites can leave out the house. A unit
+arriving or leaving never moves the wheel or well and never removes the house.
 
 Fishing Boats alternate between a sail with a skiff, a single sail with a line of corks and two
 sails together. Each hex uses a different group from its neighbours, even where the surf leaves
