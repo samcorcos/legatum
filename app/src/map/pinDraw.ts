@@ -15,7 +15,7 @@ export function drawCityPins(ctx: CanvasRenderingContext2D, pins: readonly CityP
     // its own tile, or it reads as a mark on the next one (#5287).
     const at = toScreen(hex), aside = occupied(hex);
     const r = Math.max(5, Math.min(15, hexPx * (aside ? 0.25 : 0.34)));
-    const tip = aside ? { x: at.x + hexPx * 0.12, y: at.y + hexPx * 0.18 } : { x: at.x, y: at.y + r * 0.9 };
+    const tip = aside ? { x: at.x + hexPx * 0.12, y: at.y + hexPx * 0.16 } : { x: at.x, y: at.y + r * 0.9 };
     const x = tip.x + (aside ? r * 1.72 : 0), cy = tip.y - r * (aside ? 0.8 : 1.75);
     const toTip = Math.atan2(tip.y - cy, tip.x - x), left = Math.min(x - r, tip.x);
     hits.push({ hex, rect: { x: left, y: cy - r, w: x + r - left, h: tip.y - cy + r } });
