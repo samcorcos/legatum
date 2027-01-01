@@ -11,14 +11,14 @@ test.describe.configure({ mode: 'parallel' });
 
 const CASES: { name: string; faction: Faction; techs?: TechId[]; buildings?: BuildingKind[]; road?: boolean; fed?: boolean; row: string; text: RegExp; tip: RegExp; full?: RegExp }[] = [
   { name: 'ordinary', faction: 'Rome', techs: ['CropRotation', 'Guilds'], row: 'b:Workshop', text: /^\+3 Production$/, tip: /^\+3 Production\./ },
-  { name: 'forge', faction: 'Rome', techs: ['IronWorking', 'Guilds'], buildings: ['Workshop'], row: 'b:Forge', text: /^\+\d+ Production · Makes \d+ Steel/, tip: /^\+\d+ Production\./ },
+  { name: 'forge', faction: 'Rome', techs: ['IronWorking', 'Guilds'], buildings: ['Workshop'], row: 'b:Forge', text: /^\+\d+ Production · Makes \d+ Steel each turn$/, tip: /^\+\d+ Production\./ },
   { name: 'germany', faction: 'Germany', row: 'b:Workshop', text: /^\+\d+ Production.* · −1 Food$/, tip: /Production, −1 Food\./ },
   { name: 'egypt', faction: 'Egypt', row: 'b:Granary', text: /^\+5 Food\. Surplus Food builds$/, tip: /\+5 Food\. Surplus Food builds\./ },
   { name: 'road-linked', faction: 'Rome', road: true, row: 'b:Granary', text: /^\+2 Food \(before Food is shared\)$/, tip: /\+2 Food \(before Food is shared\)\./ },
   { name: 'road-linked-library', faction: 'Rome', techs: ['Writing'], road: true, row: 'b:Library', text: /^\+\d+ Science$/, tip: /^\+\d+ Science\./, full: /with nothing being built, before Food is shared/ },
   { name: 'silk-road', faction: 'Mongols', techs: ['Engineering'], row: 'b:Roadworks', text: /^\+2 Gold; links cities/, tip: /Includes 1 Gold from the Silk Road\./ },
   { name: 'road-food', faction: 'Rome', techs: ['Engineering'], fed: true, row: 'b:Roadworks', text: /^\+1 Gold; links cities/, tip: /Your cities would gain about \d+ Food a turn from sharing\./ },
-  { name: 'walls-upgrade', faction: 'Athens', techs: ['Masonry'], buildings: ['Walls'], row: 'b:UpgradeWalls', text: /^\+10 Walls health \(stacks up to 150\)$/, tip: /Adds \+10 Walls health \(up to 150\)/ },
+  { name: 'walls-upgrade', faction: 'Athens', techs: ['Masonry'], buildings: ['Walls'], row: 'b:UpgradeWalls', text: /^\+10 Walls health \(stacks up to 150\)$/, tip: /^Adds 10 Walls health, up to 150, and repairs the Walls immediately\./ },
   // Nothing changes the listed yields here, so the row reads as it always has.
   { name: 'unchanged', faction: 'Rome', row: 'b:Workshop', text: /^\+2 Production$/, tip: /^\+2 Production/ },
 ];
@@ -49,7 +49,7 @@ for (const size of SIZES) test.describe(`build row gains ${size.name}`, () => {
     await expect(tip).toContainText(c.tip);
     // No longer than the listed summary was: an industrial recipe names what it is for.
     const lines = await line.evaluate((el) => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
-    expect(lines).toBeLessThanOrEqual(c.row === 'b:Forge' ? 5 : c.row === 'b:Roadworks' ? 3 : 2);
+    expect(lines).toBeLessThanOrEqual(c.row === 'b:Roadworks' ? 3 : 2);
     if (!c.full) return;
     await parkMouse(page);
     await row.locator('.tip-info').click();

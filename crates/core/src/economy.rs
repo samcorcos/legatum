@@ -503,7 +503,8 @@ pub(crate) fn corrupt_distance(state: &GameState, city: &City) -> Option<i32> {
 
 /// What a finished building changes in its city each turn. Every yield is for the city with nothing
 /// being built, so it never counts what a running project makes of the building's Production, and
-/// Egypt's Food is Food rather than build progress. Food is counted before roads share it.
+/// Egypt's Food is Food rather than build progress. Food is counted before roads share it, and
+/// Science before it is converted (`before_conversion`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BuildingGain {
     /// The city's yields with it, less its yields without it.
@@ -641,10 +642,13 @@ impl<'a> CorruptCity<'a> {
         let mut built = self.city.clone();
         install_building(&mut built, building);
         let after = self.yields::<true>(&built, true);
-        let lost = self.yields::<false>(&built, false).total - after.total;
+        let own = |total| before_conversion(self.state.player(self.city.owner), total);
+        let total = own(after.total) - own(self.idle);
+        let uncorrupted =
+            own(self.yields::<false>(&built, false).total) - own(self.idle + self.idle_lost);
         BuildingGain {
-            total: after.total - self.idle,
-            won_back: self.idle_lost - lost,
+            total,
+            won_back: total - uncorrupted,
             after: Some(after),
             ..BuildingGain::default()
         }
@@ -790,6 +794,24 @@ fn yields_for_item<const FULL: bool>(
     y.y
 }
 
+/// What `science` is converted into in its city. Gold is paid to the empire, not the city.
+fn converted(science: i32, to: ScienceConversion) -> Yields {
+    match to {
+        ScienceConversion::Food => Yields::new(science / 2, 0, 0, 0),
+        ScienceConversion::Production => Yields::new(0, science / 2, 0, 0),
+        ScienceConversion::Gold => Yields::ZERO,
+    }
+}
+
+/// A city's `total` without what its Science is converted into: what a building's gain counts.
+pub(crate) fn before_conversion(owner: &crate::state::Player, total: Yields) -> Yields {
+    if crate::recursive_ai::converts_science(owner) {
+        total - converted(total.science, owner.science_conversion)
+    } else {
+        total
+    }
+}
+
 /// Apply all build-dependent and empire-wide city yield modifiers in core's exact order:
 /// Egypt Nile, Inca Mit'a (+25% Production and army Food upkeep), Industry projects,
 /// post-tech-tree Science conversion (Food / Production / Gold), Royal Tomb, and Inca no-Gold.
@@ -875,17 +897,13 @@ fn apply_yields_item_modifiers<const FULL: bool>(
         }
     }
     if converts_science {
-        let converted = y.y.total.science / 2;
-        match science_conversion {
-            ScienceConversion::Food => y.add(
-                "Science conversion: Food (50%)",
-                Yields::new(converted, 0, 0, 0),
-            ),
-            ScienceConversion::Production => y.add(
-                "Science conversion: Production (50%)",
-                Yields::new(0, converted, 0, 0),
-            ),
-            ScienceConversion::Gold => {}
+        let label = match science_conversion {
+            ScienceConversion::Food => "Science conversion: Food (50%)",
+            ScienceConversion::Production => "Science conversion: Production (50%)",
+            ScienceConversion::Gold => "",
+        };
+        if !label.is_empty() {
+            y.add(label, converted(y.y.total.science, science_conversion));
         }
     }
     if tomb_work {

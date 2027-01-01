@@ -29,8 +29,11 @@ function product(building: BuildingKind, faction: Faction): string | null {
   return made.length ? made.map((k) => YIELD_LABEL[k]).join(' or ') : null;
 }
 
-/** The rest of a building's summary, after its yields. */
-const summaryRest = (building: BuildingKind, faction: Faction) => itemSummary({ kind: 'Building', building }, faction).split('; ').slice(1).join('; ');
+/** The rest of a building's summary, after its yields. An upgrade names the building this people has. */
+const summaryRest = (building: BuildingKind, faction: Faction) => {
+  const from = BUILDING_STATS[building].predecessor;
+  return from ? `upgrades your ${nameOf(from, faction)}` : itemSummary({ kind: 'Building', building }, faction).split('; ').slice(1).join('; ');
+};
 
 /** What a building is for besides its yields: the next one on its line, or the rest of its summary. Null when there is nothing else. */
 function otherUse(building: BuildingKind, faction: Faction): { row: string; sentence: string } | null {
@@ -39,6 +42,9 @@ function otherUse(building: BuildingKind, faction: Faction): { row: string; sent
   const rest = summaryRest(building, faction);
   return rest ? { row: rest, sentence: `it ${rest}` } : null;
 }
+
+/** What an industrial building makes, for a build row: its recipe without what the goods are for. */
+export const shortRecipe = (recipe: string) => recipe.split(/\. | · /)[0];
 
 export interface BuildingTextContext {
   /** The city loses yields to corruption. */
@@ -92,14 +98,14 @@ export function buildingText(building: BuildingKind, faction: Faction, gain: Bui
   const perFarm = building !== 'FertilizerWorks' ? ''
     : ctx.corrupt ? `${farms ? `${farms} working Farm${farms === 1 ? '' : 's'}, +2 Food each` : '+2 Food for each working Farm'} before corruption`
       : !gains || gain.total.food === ctx.farmFood ? '+2 per working Farm' : '';
-  const row = [[`${headline}${here}${costs ? '' : shared}`, rest].filter(Boolean).join('; '), perFarm || recipe, costs && `${costs}${shared}`]
+  const row = [[`${headline}${here}${costs ? '' : shared}`, rest].filter(Boolean).join('; '), perFarm || (recipe && shortRecipe(recipe)), costs && `${costs}${shared}`]
     .filter(Boolean).join(' · ') + [builds, office].filter(Boolean).map((s) => `. ${s}`).join('');
 
   const silk = gain.silk_road ? `Includes ${gain.silk_road} Gold from the Silk Road` : '';
   const sharing = gain.road_food ? `Your cities would gain about ${gain.road_food} Food a turn from sharing.` : '';
   const tip = [
     [`${[headline, costs].filter(Boolean).join(', ')}${shared}`, builds, office, silk].filter(Boolean).map((s) => `${s}.`).join(' '),
-    ...buildingUse(building, faction, { industry: ctx.industry, sharing: !!sharing, silkRoad: !!silk }), sharing, ...(recipe ? recipe.split(' · ').map((s) => (s.endsWith('.') ? s : `${s}.`)) : []),
+    ...buildingUse(building, faction, { industry: ctx.industry, sharing: !!sharing }), sharing, ...(recipe ? recipe.split(' · ').map((s) => (s.endsWith('.') ? s : `${s}.`)) : []),
   ].filter((line): line is string => !!line);
 
   const sentence = (city: string) => {

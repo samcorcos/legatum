@@ -151,7 +151,7 @@ for (const size of SIZES) test.describe(`india office ${size.name}`, () => {
     await parkMouse(page);
     await shot(page, size, '17-advisor-starving');
     await starve(false);
-    await expect(card).toContainText('No building it can make now adds Food. Research Currency for a Revenue Office');
+    await expect(card).toContainText('No building it can make now adds Food by itself. Research Currency for a Revenue Office');
     await parkMouse(page);
     await shot(page, size, '18-advisor-nothing-helps');
     const panel = page.locator('.city-panel');

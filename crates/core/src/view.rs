@@ -4682,7 +4682,8 @@ fn building_gains(
         return gains;
     }
     let rules = state.setup.rule_experiments;
-    let idle = cached.yields(state, c, None, true).total;
+    let own = |total| economy::before_conversion(owner, total);
+    let idle = own(cached.yields(state, c, None, true).total);
     for building in BuildingKind::ALL {
         let item = ProductionItem::Building { building };
         if building == BuildingKind::UpgradeWalls
@@ -4697,7 +4698,7 @@ fn building_gains(
         let mut gain = match corrupt {
             Some(city) => city.building(building),
             None => economy::BuildingGain {
-                total: cached.yields(state, c, Some(building), true).total - idle,
+                total: own(cached.yields(state, c, Some(building), true).total) - idle,
                 ..Default::default()
             },
         };
@@ -4722,9 +4723,10 @@ fn building_gains(
                         Some(&cached.wonders(state)),
                         true,
                     );
-                    if after.total - idle != gain.total {
-                        gain.silk_road = (after.total - idle - gain.total).gold;
-                        gain.total = after.total - idle;
+                    let total = own(after.total) - idle;
+                    if total != gain.total {
+                        gain.silk_road = (total - gain.total).gold;
+                        gain.total = total;
                         gain.after = Some(after);
                     }
                 }

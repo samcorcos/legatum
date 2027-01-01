@@ -2,7 +2,9 @@
 //! building, for every people and every building a city can have, and the difference is compared with the promise.
 use legatum_core::industry::SupplyKind;
 use legatum_core::state::GameState;
-use legatum_core::types::{CityId, IndustryProject, ProductionItem, UnitKind, Yields};
+use legatum_core::types::{
+    CityId, IndustryProject, ProductionItem, ScienceConversion, UnitKind, Yields,
+};
 use legatum_core::view::{CityDetail, PlayerView, player_view};
 use legatum_core::{BuildingKind, Faction, Order, PlayerId, economy, resolve_turn};
 use legatum_wasm::session::{BrainKind, Session};
@@ -68,9 +70,14 @@ fn food(food: i32) -> Yields {
     Yields::new(food, 0, 0, 0)
 }
 
-/// With nothing being built, before roads share Food: what a row's number counts.
+/// With nothing being built, before Science is converted and roads share Food: what a row's number counts.
 fn idle(d: &CityDetail) -> Yields {
-    d.idle_yields.as_ref().unwrap().total - food(d.shared_food)
+    let y = d.idle_yields.as_ref().unwrap();
+    let conversion = y
+        .sources
+        .iter()
+        .find(|s| s.label.starts_with("Science conversion"));
+    y.total - conversion.map_or(Yields::ZERO, |s| s.yields) - food(d.shared_food)
 }
 
 /// What the city makes with its build going on, less what a project or a governor makes of it.
@@ -88,6 +95,7 @@ fn working(d: &CityDetail) -> Yields {
             "Science project",
             "Food project",
             "Governor",
+            "Science conversion",
         ]
         .iter()
         .any(|p| l.starts_with(p))
@@ -133,7 +141,8 @@ struct Tally {
     seen: BTreeSet<(Faction, BuildingKind)>,
     checked: usize,
     locked: usize,
-    /// Something else changed the city that turn, such as a claimed tile, so the next turn's row is checked instead.
+    /// Something else changed the city that turn, such as a claimed tile, so the turn is compared with the next row, and
+    /// this row with the building standing in the city as it was.
     changed: usize,
     /// Egypt's Food gain went partly to Food and partly to build progress.
     split: usize,
@@ -221,8 +230,9 @@ fn on_every_save(check: impl Fn(&str, GameState) -> Tally + Sync) -> Tally {
         all.road_food += t.road_food;
         all.wrong.extend(t.wrong);
     }
+    assert!(all.skipped.is_empty(), "skipped {:?}", all.skipped);
     println!(
-        "checked {} (locked {}, Scouts {}, projects {}, not the listed yields {}, Silk Roads {}, road Food {}, changed that turn {}, split {}), skipped {:?}",
+        "checked {} (locked {}, Scouts {}, projects {}, not the listed yields {}, Silk Roads {}, road Food {}, changed that turn {}, split {})",
         all.checked,
         all.locked,
         all.scouts,
@@ -231,8 +241,7 @@ fn on_every_save(check: impl Fn(&str, GameState) -> Tally + Sync) -> Tally {
         all.silk_roads,
         all.road_food,
         all.changed,
-        all.split,
-        all.skipped
+        all.split
     );
     assert!(
         all.wrong.is_empty(),
@@ -283,6 +292,11 @@ fn every_building_gives_every_people_what_its_row_promised() {
                 continue;
             }
             let after = views(&resolve_turn(&state, &orders).0);
+            let mut standing = start.clone();
+            for (_, _, id, ..) in &promised {
+                economy::install_building(standing.cities.get_mut(id).unwrap(), building);
+            }
+            let standing = views(&standing);
             for (at, faction, id, gain, open) in promised {
                 let one = |v: &[PlayerView]| cities(&v[at]).get(&id).map(|d| (*d).clone());
                 let (Some(was), Some(plain), Some(with)) =
@@ -300,6 +314,12 @@ fn every_building_gives_every_people_what_its_row_promised() {
                     continue;
                 }
                 let mut promise = gain.total;
+                let stands = idle(&one(&standing).unwrap()) - idle(&was);
+                if stands != promise {
+                    t.wrong.push(format!(
+                        "{name} {faction:?} {id:?} {building:?}: promised {promise:?}, gives {stands:?} at once"
+                    ));
+                }
                 if idle(&was) != idle(&plain) {
                     t.changed += 1;
                     let Some((again, _)) = gains(&plain).remove(&building) else {
@@ -392,6 +412,67 @@ fn a_hungry_egyptian_city_eats_part_of_its_food_and_builds_with_the_rest() {
         }
     }
     assert!(splits > 0);
+}
+
+/// After the last technology half the Science becomes Food, Production or Gold. No row counts that, so none changes when
+/// the player picks another or an order stops it.
+#[test]
+fn a_library_promises_its_science_whatever_science_is_converted_into() {
+    for faction in [Faction::Egypt, Faction::Rome] {
+        let mut start = quiet(SAVES[4].1);
+        let egypt = start.players.iter().find(|p| p.faction == Faction::Egypt);
+        let id = egypt.unwrap().id;
+        let at = id.0 as usize;
+        start.players[at].faction = faction;
+        start.players[at].techs = legatum_core::types::TechId::ALL.iter().copied().collect();
+        let city = start.cities_of(id).map(|c| c.id).next().unwrap();
+        let c = start.cities.get_mut(&city).unwrap();
+        c.buildings.clear();
+        let convert = |to| {
+            let mut s = start.clone();
+            s.players[at].science_conversion = to;
+            s
+        };
+        let promises = |s: &GameState| gains(cities(&player_view(s, id))[&city]);
+        let plain = promises(&convert(ScienceConversion::Gold));
+        let library = plain[&BuildingKind::Library].0.total;
+        assert!(library.science > 0);
+        assert_eq!(
+            library,
+            Yields::new(0, 0, 0, library.science),
+            "{faction:?}"
+        );
+        for to in [ScienceConversion::Food, ScienceConversion::Production] {
+            let state = convert(to);
+            assert_eq!(promises(&state), plain, "{faction:?} {to:?}");
+            let mut built = state.clone();
+            economy::install_building(built.cities.get_mut(&city).unwrap(), BuildingKind::Library);
+            let (was, now) = (player_view(&state, id), player_view(&built, id));
+            let got = idle(cities(&now)[&city]) - idle(cities(&was)[&city]);
+            assert_eq!(got, library, "{faction:?} {to:?}");
+            // It really is converted, and the row leaves that out.
+            let whole = |v: &PlayerView| cities(v)[&city].idle_yields.as_ref().unwrap().total;
+            let extra = whole(&now) - whole(&was) - got;
+            assert!(
+                extra.food + extra.production > 0,
+                "{faction:?} {to:?}: {extra:?}"
+            );
+            // An order to change it, and another step of Recursive AI, which stops it.
+            let order = Order::SetScienceConversion {
+                to: ScienceConversion::Gold,
+            };
+            let changed = resolve_turn(&state, &BTreeMap::from([(id, vec![order])])).0;
+            assert_eq!(
+                changed.players[at].science_conversion,
+                ScienceConversion::Gold
+            );
+            let kept = resolve_turn(&state, &BTreeMap::new()).0;
+            assert_eq!(promises(&changed), promises(&kept), "{faction:?} {to:?}");
+            let mut stopped = state.clone();
+            stopped.players[at].recursive_ai.under_way = true;
+            assert_eq!(promises(&stopped), plain, "{faction:?} {to:?}");
+        }
+    }
 }
 
 #[test]
@@ -499,6 +580,16 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
         let item = ProductionItem::Building {
             building: BuildingKind::Roadworks,
         };
+        // Sharing pays out its tenths of a Food in turn over ten turns.
+        let ten_turns = |mut state: GameState, player: PlayerId| -> i32 {
+            let first = state.turn;
+            let of = |turn| {
+                state.turn = turn;
+                let view = player_view(&state, player);
+                cities(&view).values().map(|d| d.shared_food).sum::<i32>()
+            };
+            (first..first + 10).map(of).sum()
+        };
         let rows: Vec<Vec<_>> = before
             .iter()
             .map(|view| {
@@ -512,6 +603,15 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
                 own.collect()
             })
             .collect();
+        let shared = |state: &GameState| -> Vec<i32> {
+            let own = rows.iter().zip(&state.players);
+            own.map(|(own, p)| match own[..] {
+                [] => 0,
+                _ => ten_turns(state.clone(), p.id),
+            })
+            .collect()
+        };
+        let (shared_before, shared_after) = (shared(&start), shared(&unchanged));
         for round in 0..rows.iter().map(Vec::len).max().unwrap_or(0) {
             for (at, own) in rows.iter().enumerate() {
                 let Some((id, gain)) = own.get(round) else {
@@ -533,24 +633,30 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
                     *t.skipped.entry("the building did not arrive").or_default() += 1;
                     continue;
                 }
-                // The number is for the harvest of the turn its row is read, and the harvest can change as the turn ends.
+                // The row's own promise: the building and its roads, in the cities as they were when it was read.
+                let mut standing = start.clone();
+                economy::install_building(
+                    standing.cities.get_mut(id).unwrap(),
+                    BuildingKind::Roadworks,
+                );
+                legatum_core::roads::extend_roadworks(&mut standing);
+                let view = player_view(&standing, player.id);
+                let stands = idle(cities(&view)[id]) - idle(was);
+                let food = ten_turns(standing, player.id) - shared_before[at];
+                if stands != gain.total || food.max(0) / 10 != gain.road_food {
+                    t.wrong.push(format!(
+                        "{name} {:?} {id:?}: promised {:?} and {} Food by road, gives {stands:?} and {food} over ten turn numbers",
+                        player.faction, gain.total, gain.road_food
+                    ));
+                }
+                // Then the turn is played. The harvest can change as it ends, so that is compared with the next row.
                 let Some((now, _)) = gains(a).remove(&BuildingKind::Roadworks) else {
                     *t.skipped.entry("the next row has no number").or_default() += 1;
                     continue;
                 };
                 t.changed += usize::from(idle(was) != idle(a) || now.road_food != gain.road_food);
                 let got = idle(b) - idle(a);
-                // Sharing pays out its tenths of a Food in turn over ten turns.
-                let ten_turns = |mut state: GameState| -> i32 {
-                    let first = state.turn;
-                    let of = |turn| {
-                        state.turn = turn;
-                        let view = player_view(&state, player.id);
-                        cities(&view).values().map(|d| d.shared_food).sum::<i32>()
-                    };
-                    (first..first + 10).map(of).sum()
-                };
-                let food = ten_turns(played) - ten_turns(unchanged.clone());
+                let food = ten_turns(played, player.id) - shared_after[at];
                 if got != now.total || food.max(0) / 10 != now.road_food {
                     t.wrong.push(format!(
                         "{name} {:?} {id:?}: promised {:?} and {} Food by road, got {got:?} and {food} in ten turns",

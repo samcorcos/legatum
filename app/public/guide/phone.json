@@ -344,7 +344,7 @@
     },
     {
      "k": "p",
-     "t": "In the build list, a building’s line says what it would add to that city each turn. Your people’s rules, your technologies and the city’s natural wonders are counted. What a running project would make from it is not. If the city shares Food by road, the line gives the Food before it is shared. World wonders, buildings that need an earlier one first, and cities that don’t keep what they make show the standard yields."
+     "t": "In the build list, a building’s line says what it would add to that city each turn. Your people’s rules, your technologies and the city’s natural wonders are counted. What a running project or converting Science would make from it is not. If the city shares Food by road, the line gives the Food before it is shared. World wonders, buildings that need an earlier one first, cities that don’t keep what they make, and every city of an empire building the Royal Tomb show the standard yields."
     },
     {
      "k": "h",

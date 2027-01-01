@@ -1011,10 +1011,10 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
 
 /**
  * What a building is besides its yields and its price, as short lines: for the details of a build row that already says what it
- * adds to its city. Comparisons with other peoples stay in listed values. `sharing`, `silkRoad`: the row's details say what
- * its roads bring.
+ * adds to its city. Comparisons with other peoples stay in listed values. `sharing`: the row's details say what its
+ * roads bring.
  */
-export function buildingUse(building: BuildingKind, faction: Faction, { industry = false, sharing = false, silkRoad = false } = {}): string[] {
+export function buildingUse(building: BuildingKind, faction: Faction, { industry = false, sharing = false } = {}): string[] {
   const name = (b: BuildingKind) => itemName({ kind: 'Building', building: b }, faction);
   const stats = BUILDING_STATS[building];
   const piece = FACTION_PIECES[faction], unique = piece && sameItem(piece.item, { kind: 'Building', building }) ? UNIQUE_PIECE[faction] : null;
@@ -1022,17 +1022,18 @@ export function buildingUse(building: BuildingKind, faction: Faction, { industry
   const needs = buildingMinPopulation(building, industry), people = needs ? ` Needs ${needs} population.` : '';
   const next = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === building);
   if (building === 'Roadworks') {
-    const range = faction === 'Inca' ? [RULES.tambosRange, RULES.railwaysTambosRange] : [8, 12];
-    const links = `Roads link cities within ${range[0]} tiles (${range[1]} with Railways)`;
-    return [`${links}${sharing ? '.' : ' for trade, cheaper technologies and shared Food.'}`,
-      faction === 'Mongols' && !silkRoad ? MONGOLS_SILK_ROAD : '',
-      faction === 'Inca' ? `Friendly units resting here heal ${RULES.tambosHealBonus} more health.` : ''].filter(Boolean);
+    // The Tambos' comparison gives its range and what else it does.
+    const links = `Roads link cities${faction === 'Inca' ? '' : ' within 8 tiles (12 with Railways)'}`;
+    return sharing && faction === 'Inca' ? [] : [`${links}${sharing ? '.' : ' for trade, cheaper technologies and shared Food.'}`];
   }
+  if (building === 'Walls') return [`${unique?.effect ?? '+10 city strength'}. Hits land on the Walls first; the city fires at enemies within 2 tiles.`, unique ? `${unique.name} replaces Walls.` : ''].filter(Boolean);
   if (building === 'FertilizerWorks') return ['Every worked, unpillaged Farm counts, including Wheat Farms.'];
   if (unique) return [`${unique.name} replaces ${unique.replaces}${upgrades ? ` and u${upgrades}` : ''}.${people}`, ...unique.rules];
+  // One that makes neither yields nor a good is all rule. A good's uses follow its recipe.
+  if (!Object.keys(stats.yields).length && !industryProduct(building)) return [itemDescription({ kind: 'Building', building }, faction, industry)];
   const gold = (b: BuildingKind, f?: Faction) => (f ? buildingStatsFor(f, b) : BUILDING_STATS[b]).yields.gold ?? 0;
   return [
-    faction === 'Athens' && building === 'Market' ? `Athens Markets make ${gold('Market') - gold('Market', 'Athens')} Gold less than other Markets.` : '',
+    faction === 'Athens' && building === 'Market' ? `Athens Markets make ${gold('Market') - gold('Market', 'Athens')} Gold less than a standard Market.` : '',
     upgrades ? `U${upgrades}.${people}` : next ? `Upgrades to the ${name(next)}${BUILDING_STATS[next].requires ? ` with ${TECH_NAME[BUILDING_STATS[next].requires!]}` : ''}.` : '',
     faction === 'Germany' && building === 'Factory' ? GERMANY_FACTORY_NOTE : '',
   ].filter(Boolean);

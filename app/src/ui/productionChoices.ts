@@ -157,7 +157,7 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
   const short = tier ? `Build ${tier} here first` : u.reason;
   const reason = short.replace(/\.$/, '');
   const afterColon = SENTENCE_STARTER.test(reason) ? `${reason.charAt(0).toLowerCase()}${reason.slice(1)}` : reason;
-  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${vowelSound(tier) ? 'an' : 'a'} ${tier} here first` : afterColon}.` };
+  return { short, growth: null, line: short, full: `${name} can't be built in ${cityName} now: ${tier ? `build ${/^an? /.test(tier) ? '' : vowelSound(tier) ? 'an ' : 'a '}${tier} here first` : afterColon}.` };
 }
 
 /**

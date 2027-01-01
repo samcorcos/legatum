@@ -15,7 +15,7 @@ import { projectedPopulationForRaze, razeReward } from '../razeLosses';
 import { RazeConfirm, RazeForecast } from './RazeConfirm';
 import { useFocusBack } from '../useFocusBack';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
-import { TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
+import { BUILDING_STATS, buildingUse, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, GREAT_WORKS, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, industryBuildingLine, itemCardText, itemDescription, itemSummary, rowSummary, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { goldLedger } from '../market';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -51,7 +51,7 @@ import { andList } from '../rivalWin';
 import { costText, shortKind } from '../stockpile';
 import { shortReason } from '../whereToBuild';
 import { cityAfterOrders, yieldsAfterTombOrder } from '../tombForecast';
-import { buildingText, corruptionRule, corruptionText } from '../buildingGain';
+import { buildingText, corruptionRule, corruptionText, shortRecipe } from '../buildingGain';
 import { foodHelp, foodHelpShort } from './foodHelp';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
@@ -140,7 +140,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // The owner's own Walls name in every sentence; the repair timing lives in the Guide (#2183).
   const descriptionOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemDescription(item, faction, industryMode)
     : repairing ? `Restores the ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} to ${city.walls_max_hp} right away.`
-    : `Adds +${nextWalls?.added ?? '10%'} ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} health (up to ${nextWalls?.most ?? '+50%'}) and repairs ${baseItemName({ kind: 'Building', building: 'Walls' }, faction) === 'Walls' ? 'them' : 'it'} at once.`;
+    : `Adds ${nextWalls?.added ?? '10%'} ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} health, up to ${nextWalls?.most ?? '50%'}, and repairs the ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} immediately.`;
   /** The production meter's label is one line, so an improvement or a placed site uses the short form ("Quarry, Stone NE", "Yam Relay Station W"). */
   const meterName = (item: ProductionItem): string => item.kind === 'Improvement'
     ? improvementShortTitle(item, city.pos, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)
@@ -716,6 +716,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const industryFood = (item: ProductionItem) =>
     owner?.faction === 'Germany' && (item.kind === 'Building' || item.kind === 'Wonder') && isProductionBuilding(item.building);
   const recipeOf = (item: ProductionItem) => industryMode && item.kind === 'Building' ? industryBuildingLine(item.building, owner?.faction, view.research.known) : null;
+  /** The details of a building row whose listed yields stand: each listed amount, then what else the building is. */
+  const listedLines = (item: ProductionItem, listed: string): string[] | null => {
+    if (item.kind !== 'Building' || !owner || isUpgradeWalls(item)) return null;
+    const amounts = recipeOf(item) || Object.keys(BUILDING_STATS[item.building].yields).length ? listed.split(' · ').map((s) => s.split('; ')[0].replace(/\.?$/, '.')) : [];
+    return [...amounts, ...buildingUse(item.building, owner.faction, { industry: industryMode })];
+  };
   /** What a building gives this city, in the engine's own before and after (#4755, #4777). Null where its listed text stands. */
   const textHere = (item: ProductionItem, gain: BuildingGain | undefined, farms = 0, farmFood?: number) =>
     item.kind === 'Building' && owner ? buildingText(item.building, owner.faction, gain, { corrupt: !!d.corruption, industry: industryMode, recipe: recipeOf(item), farms, farmFood: farmFood ?? undefined }) : null;
@@ -856,11 +862,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const farmGrowth = o.fertilizer_food && city.population < 8 && growthTurns != null
       ? `With Fertilizer Works today, population ${city.population < 6 ? 6 : 8} in ${growthTurns} turn${growthTurns === 1 ? '' : 's'} at current yields.` : null;
     const text = textHere(o.item, o.gain, fertilizerFarms(o), o.fertilizer_food ?? undefined);
-    const detail = text ? null : [fullCopy, effect, hallDetail, farmGrowth].filter(Boolean).join(' ');
+    const detail = text ? null : [o.item.kind === 'Building' && !isUpgradeWalls(o.item) ? null : fullCopy, effect, hallDetail, farmGrowth].filter(Boolean).join(' ');
     const base = site && isGreatWork(site.building) ? summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '')
       : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const listed = industryForecast(o, city.id, view.industry) ?? `${base}${industryFood(o.item) ? ' · −1 Food' : ''}`;
-    const cardLine = text ? [keeps, text.row].filter(Boolean).join(' · ') : listed;
+    const recipe = recipeOf(o.item);
+    const cardLine = text ? [keeps, text.row].filter(Boolean).join(' · ') : recipe ? listed.replace(recipe, shortRecipe(recipe)) : listed;
     // A unit's class says what it beats, so the row keeps only what is special about this one; the rest is in its details.
     const rowLine = o.item.kind === 'Unit' ? [keeps, rowSummary(o.item, summaryOf(o.item, owner?.faction))].filter(Boolean).join(' · ') : cardLine;
     const industryUnit = industryMode && o.item.kind === 'Unit' ? o.item.unit : null;
@@ -896,18 +903,21 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </button>
     </>;
     // Everything the row leaves out, on hover, on keyboard focus, and behind its ⓘ for a click or a tap.
-    const details = <RowDetails lines={[...(text ? text.tip : [o.item.kind === 'Unit' && rowLine === cardLine ? null : cardLine]), detail, text && farmGrowth,
+    const details = <RowDetails lines={[...(text?.tip ?? listedLines(o.item, listed) ?? (isUpgradeWalls(o.item) || (o.item.kind === 'Unit' && rowLine === cardLine) ? [] : [cardLine])), detail, text && farmGrowth,
       imp || site ? null : 'Build time if started now, at current yields; queued items may change it.',
       o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.' : null,
       materialsTip, upkeepLine ?? (!noGold && (imp || o.item.kind === 'Unit') ? 'No upkeep.' : null)]}>
       {o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}
       {vs && <p><PieceVsLine comparison={vs} /></p>}
     </RowDetails>;
-    const built = o.gain?.after ?? afterYields;
+    // The engine's number comes before Science is converted, so the city's yields beside it do too.
+    const whole = o.gain?.after ?? afterYields, converted = o.gain && whole?.sources.find((s) => s.label.startsWith('Science conversion'));
+    const built = whole && converted ? { ...whole, total: { ...whole.total }, sources: whole.sources.filter((s) => s !== converted) } : whole;
+    if (built && converted) for (const k of YIELD_KEYS) built.total[k] -= converted.yields[k];
     // Both sides have nothing being built and come before Food is shared, so their difference is the building's alone.
     const now = built && o.gain ? { food: 0, production: 0, gold: 0, science: 0 } : d.yields.total;
     if (built && o.gain) for (const k of YIELD_KEYS) now[k] = built.total[k] - o.gain.total[k];
-    const unshared = o.gain?.shares_food ? ', before Food is shared' : '';
+    const unshared = `${converted ? ', before Science is converted' : ''}${o.gain?.shares_food ? `${converted ? ' and' : ', before'} Food is shared` : ''}`;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = asked || touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
@@ -970,12 +980,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const wallsOnly = u.item.kind === 'Building' && buildingFamily(u.item.building) === 'Walls';
     const buyReason = wallsOnly ? wallsRefusal(name) : `Can't buy ${name} yet: ${lowerFirst(why.short)}.`;
     const key = itemKey(u.item);
-    const text = textHere(u.item, u.gain);
-    const effect = text?.row ?? `${summaryOf(u.item, faction)}${industryFood(u.item) ? ' · −1 Food' : ''}`;
+    const text = textHere(u.item, u.gain), recipe = recipeOf(u.item);
+    const listed = `${summaryOf(u.item, faction)}${industryFood(u.item) ? ' · −1 Food' : ''}`;
+    const effect = text?.row ?? (recipe ? listed.replace(recipe, shortRecipe(recipe)) : listed);
     const rowEffect = rowSummary(u.item, effect);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
     const hasSecondary = touch || hasBuy;
-    const details = <RowDetails lines={[why.full, ...(text?.tip ?? [u.item.kind === 'Unit' && rowEffect === effect ? null : effect, descriptionOf(u.item, faction)])]}>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</RowDetails>;
+    const details = <RowDetails lines={[why.full, ...(text?.tip ?? listedLines(u.item, listed) ?? [isUpgradeWalls(u.item) || (u.item.kind === 'Unit' && rowEffect === effect) ? null : effect, descriptionOf(u.item, faction)])]}>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</RowDetails>;
     const choice = <div className={`production-choice unavailable${hasSecondary ? '' : ' no-secondary'}`} key={key} data-item={key} data-unavailable="true">
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(u.item) || undefined} content={<>{details}<HistoryLink article={historyOf(u.item)} /></>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>
@@ -1539,6 +1550,6 @@ const plain = (text: string) => text.toLowerCase().replace(/[.\s]+$/, '');
 /** A build row's details: each line once, dropping one that a longer line already says. */
 function RowDetails({ lines, children }: { lines: (string | null | undefined)[]; children?: ReactNode }) {
   const said = lines.filter((line): line is string => !!line);
-  const kept = said.filter((line, i) => !said.some((other, j) => j !== i && plain(other).includes(plain(line)) && (plain(other) !== plain(line) || j < i)));
+  const kept = said.filter((line, i) => !said.some((other, j) => j !== i && `. ${plain(other)}`.includes(`. ${plain(line)}`) && (plain(other) !== plain(line) || j < i)));
   return <>{kept.map((line) => <p key={line}><Amounts text={line} /></p>)}{children}</>;
 }
