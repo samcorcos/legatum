@@ -52,7 +52,7 @@ import { artFadeFor, DEFAULT_OVERLAYS, type OverlaySet } from './overlays';
 import { drawYieldIcons, foldedBonuses, yieldClusterRects } from './yieldIcons';
 import { drawImprovements } from './improvementArt';
 import { afresh, type Held, holding } from './hold';
-import { drawResourceIcons, medallionTop, resourceDetail, type Cover } from './resourceIcons';
+import { drawResourceIcons, medallionTop, resourceDetail, type Cover, type WorkSide } from './resourceIcons';
 import { drawCounter, drawHull, drawWallsRing, FAR_WALL, MAP_LOOK, PlainGround, plainTownCovers } from './plainMap';
 import { drawCount, gather } from './unitGroups';
 import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
@@ -260,6 +260,8 @@ export interface RenderInput {
   modeledCities?: ReadonlySet<number>;
   /** Land works, camps, ruins and Royal Tombs standing in 3D on this presented surface only. */
   modeledImprovements?: ReadonlySet<number>;
+  /** Which side of its hex each land work stands on there. */
+  workSides?: ReadonlyMap<number, WorkSide>;
   /** Wonders standing in 3D on this presented surface only, finished or being built. */
   modeledLandmarks?: ReadonlySet<number>;
   /** Natural wonders with ground of their own on the 3D board, which need no painting. */
@@ -907,7 +909,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     }
   }
   const medallions: Rect[] | undefined = table && inp.cues?.length ? [] : undefined;
-  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, solidWorks, resourceCovers, steady('resource'), medallions);
+  drawResourceIcons(ctx, iconView, cam, w, h, dpr, look, bannerCovers, townCovers, table ? inp.workSides : undefined, resourceCovers, steady('resource'), medallions);
   // On the table a wonder's name keeps clear of the plates, with the alarm round a city under attack, and of the pieces and pills.
   const named = table && !isFar(hexPx) && landmarksOf(view).length > 0;
   if (named && tableNames.game !== gameOf(view)) tableNames = { game: gameOf(view), spots: new Map() };

@@ -285,6 +285,11 @@ mod wasm {
             self.board.works()
         }
 
+        /// Where each of those stands on its hex, four numbers each (`Board::work_sides`).
+        pub fn work_sides(&self) -> Vec<f32> {
+            self.board.work_sides().into_flattened()
+        }
+
         /// The tiles whose natural wonder has ground of its own. The page paints the rest.
         pub fn wonders(&self) -> Vec<u32> {
             self.board.wonders()

@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerView } from '../types';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, tokenHalf } from './grid';
-import { COAL_MARK, drawFarMark, drawResourceIcons, GAP, medallionSlots, medallionTop, pickSlot, resourceDetail, STACK_LIFT } from './resourceIcons';
+import { COAL_MARK, drawFarMark, drawResourceIcons, GAP, medallionSlots, medallionTop, pickSlot, resourceDetail, STACK_LIFT, workBox, type Cover } from './resourceIcons';
+import { tableStandIn } from './tableStandIn';
+import { Board, type Camera } from './view';
+import { centerX, centerY } from './grid';
 
 const medallionPlacement = (r: number, city: boolean) => medallionSlots(r, city).top;
 import { yieldCluster, yieldIconSize } from './yieldIcons';
@@ -197,6 +200,31 @@ describe('drawResourceIcons', () => {
     const { ctx, calls } = recorder();
     drawResourceIcons(ctx, v, { x: 150, y: 100, zoom: 0.9 }, 800, 600, 2, 'atlas');
     expect(calls.filter((c) => c.name === 'drawImage')).toHaveLength(1);
+  });
+
+  it('never covers the mine on its tile on the 3D map, whichever side the mine stands on, nor a neighbour’s medallion', () => {
+    // #5030: the Copper medallion hid the whole Copper mine.
+    vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => recorder().ctx }) });
+    const v = view(), board = new Board(tableStandIn(8, 6, 0, () => 0, true)), ground = { size: 'Vast', left: 90 };
+    for (const t of v.tiles) t.resource = null;
+    for (const i of [18, 19]) Object.assign(v.tiles[i]!, { terrain: 'Hills', resource: 'Coal', ground, improvement: { kind: 'Mine' } });
+    const apart = (a: Cover, b: Cover) => a.x >= b.x + b.w || b.x >= a.x + a.w || a.y >= b.y + b.h || b.y >= a.y + a.h;
+    for (const zoom of [0.9, 1.25, 2.4]) for (const turn of [0, 40]) for (let side = 0; side < 6; side++) {
+      const cam: Camera = { x: centerX(18, 8), y: centerY(18, 8), zoom, table: { board, lean: 50, turn } };
+      board.look(cam, 1000, 600);
+      const a = side * Math.PI / 3, works = new Map([18, 19].map((i) => [i, { x: 21 * Math.cos(a), y: 21 * Math.sin(a), reach: 17 }])), drawn: Cover[] = [];
+      const { ctx } = recorder();
+      Object.defineProperty(ctx, 'measureText', { value: () => ({ width: 12 }) });
+      drawResourceIcons(ctx, v, cam, 1000, 600, 2, 'atlas', [], [], works, [], undefined, drawn);
+      const label = `zoom ${zoom}, turned ${turn}, side ${side}`;
+      expect(drawn, label).toHaveLength(2);
+      expect(apart(drawn[0]!, drawn[1]!), label).toBe(true);
+      [18, 19].forEach((i, k) => {
+        const m = drawn[k]!, work = workBox(cam, 1000, 600, i, 8, works.get(i)!);
+        const over = Math.max(0, Math.min(m.x + m.w, work.x + work.w) - Math.max(m.x, work.x)) * Math.max(0, Math.min(m.y + m.h, work.y + work.h) - Math.max(m.y, work.y));
+        expect(over / (work.w * work.h), label).toBeLessThan(0.1);
+      });
+    }
   });
 
   it('a bigger deposit has a bigger medallion, and its ring turns red near the end', () => {
