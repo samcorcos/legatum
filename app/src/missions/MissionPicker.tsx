@@ -9,19 +9,20 @@ import type { PlayerView } from '../types';
 import { Icon } from '../ui/bits';
 import { beginMission } from './actions';
 import { missionText } from './catalog';
-import { allDone, cityChoices, missionNode, nameDemand, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
+import { allDone, cityChoices, missionNode, missionOrders, nameDemand, nameTargets, previewTargets, TARGET_ICON, type CityChoice } from './model';
 import { openMissions, stopPicking, useMissionsUi } from './state';
 
 export function MissionPicker({ view }: { view: PlayerView }) {
   const { picking, city: pointed, tapped, keys, set } = useMissionsUi();
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const errors = useGame((s) => s.errors[s.seat]);
   const selection = useGame((s) => s.selection);
   const covered = useGame((s) => s.vpExpanded || s.diplomacyOpen || s.techOpen);
   const readOnly = useGame(isReadOnlyObserver);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const text = picking ? missionText(faction, picking.chapter, picking.route) : null;
-  const node = useMemo(() => (text ? missionNode(view, view.me, text, orders) : null), [view, text, orders]);
-  const cities = useMemo(() => (node ? cityChoices(view, node, orders) : []), [view, node, orders]);
+  const node = useMemo(() => (text ? missionNode(view, view.me, text, orders, errors) : null), [view, text, orders, errors]);
+  const cities = useMemo(() => (node ? cityChoices(view, node, missionOrders(orders, errors)) : []), [view, node, orders, errors]);
   const open = !!node && !readOnly && !view.finished && (node.state === 'available' || node.state === 'lost' || node.state === 'active');
   const list = useRef<HTMLUListElement>(null);
   const look = (id: number, clear = false) => { const pos = view.cities.find((c) => c.id === id)?.pos; if (pos) useGame.getState().jumpTo(pos, clear); };

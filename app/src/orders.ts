@@ -39,6 +39,7 @@ import { actTitle, demandName, ourAct, paidText, settledCount, weDemand } from '
 import { perkName } from './promotion';
 import { sweepNext } from './sweep';
 import { missionText } from './missions/catalog';
+import { standingView } from './missions/model';
 
 export const UNIT_ACTIONS = new Set<Order['type']>([
   'SetAutomation',
@@ -607,7 +608,8 @@ function orderWords(o: Order, view: PlayerView, orders: readonly Order[] = []): 
       return `${city(o.city)}: build ${itemName(o.item, cityFaction(o.city))}`;
     case 'PursueMission': {
       const text = missionText(view.players.find((p) => p.id === view.me)?.faction, o.chapter, o.route), name = text ? `the mission “${text.name}”` : 'a mission';
-      const now = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
+      // Read from the turn's start: a view with the order laid over it already has the mission under way.
+      const now = standingView(view).missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');
       if (o.city === null) return `${now?.city !== undefined ? `${city(now.city)}: ` : ''}stop ${name}`;
       return `${city(o.city)}: ${now ? 'move' : 'begin'} ${name}${now ? ' here' : ''}`;
     }

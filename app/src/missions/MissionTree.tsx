@@ -40,9 +40,10 @@ export function reveal(slot: Slot, smooth = true) {
 export function TreeTodo({ view, tree, rows, orders, live = orders, onPick }: { view: PlayerView; tree: MissionTreeText; rows: MissionNode[][]; orders: readonly Order[]; live?: readonly Order[]; onPick(slot: Slot): void }) {
   const now = rows.flat().filter((n) => isYourMove(view, n, orders)), goal = rows.flat().find(isFinish)!;
   const waits = (n: MissionNode) => wonderToChoose(view, n, orders, live) === 'now', under = now.filter((n) => n.state === 'active');
-  const ready = now.filter((n) => n.state !== 'active'), first = ready[0];
+  const ready = now.filter((n) => n.state !== 'active' && !n.refused), first = ready[0];
   return <div className="ms-todo" data-testid="mission-todo">
     <h3>To do now</h3>
+    {now.filter((n) => n.refused && n.state !== 'active').map((n) => <button key={`${n.chapter}-${n.route}`} type="button" className="refused" title={n.text.name} onClick={() => onPick({ chapter: n.chapter, route: n.route })}><span>{standWords(view, n, true)}</span> <b>{n.text.name}</b></button>)}
     {[...under.filter(waits), ...under.filter((n) => !waits(n))].map((n) => {
       const left = (n.view?.deeds?.length ?? 0) - n.done, wonder = waits(n), done = allDone(n.view?.deeds);
       return <button key={`${n.chapter}-${n.route}`} type="button" className={wonder ? 'wonder' : ''} title={n.text.name} onClick={() => onPick({ chapter: n.chapter, route: n.route })}>
@@ -76,7 +77,7 @@ export function MissionTree({ view, tree, rows, orders, live = orders, mine, sel
           const words = standWords(view, node, mine, orders, live);
           const city = node.state === 'active' || node.state === 'scored' ? cityOf(view, node.view) : null;
           const left = node.state === 'active' ? deedsLeft(node, mine) : null;
-          return <button key={node.route} type="button" className={`ms-node ${node.state}${now ? ' now' : ''}${on ? ' on' : ''}${finish ? ' finish' : ''}`} aria-pressed={on} data-testid={`mission-${node.chapter}-${node.route}`} data-state={node.state} data-at={`${finish ? i + 1 : i}-${node.route}`}
+          return <button key={node.route} type="button" className={`ms-node ${node.state}${now ? ' now' : ''}${node.refused && node.state !== 'active' ? ' refused' : ''}${on ? ' on' : ''}${finish ? ' finish' : ''}`} aria-pressed={on} data-testid={`mission-${node.chapter}-${node.route}`} data-state={node.state} data-at={`${finish ? i + 1 : i}-${node.route}`}
             aria-label={`${node.text.name}, ${node.text.vp} VP${won ? '' : ` and ${prize.name}`}. ${[words, city].filter(Boolean).join(' in ')}${left ? `. To do: ${left}` : ''}`} onClick={() => onSelect({ chapter: node.chapter, route: node.route })}>
             <MissionArt faction={faction} text={node.text} seal={48} />
             {node.state === 'scored' && <span className="ms-stamp"><Icon name="ui-check" size={20} /></span>}

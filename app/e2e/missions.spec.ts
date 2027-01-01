@@ -221,6 +221,35 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, 
   });
 });
 
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`refused ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
+  test('a third mission the game refuses fits beside two under way, in red with Cancel (#5197)', async ({ page }) => {
+    await openMissionGame(page, { missions: { ...LATE, [key(3, 1)]: active(28, 'Bern', 2, [0, 0, 0]) } });
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { views: { cities: { id: number; owner: number }[] }[]; seat: number; editOrders(f: (o: Order[]) => Order[]): void } } }).legatum.getState();
+      const city = s.views[s.seat]!.cities.find((c) => c.owner === s.seat && c.id !== 35 && c.id !== 28)!.id;
+      s.editOrders((o) => [...o, { type: 'PursueMission', chapter: 3, route: 2, city }]);
+    });
+    const list = page.getByTestId('sidebar-missions'), row = page.getByTestId('side-mission-refused-3-2'), cancel = row.getByRole('button', { name: /^Cancel/ });
+    await expect(row).toContainText('Can’t begin in');
+    await expect(list.locator('.ms-side-row')).toHaveCount(3);
+    await expect(list.locator('.ms-pips')).toHaveCount(2);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-list-${size.width}.png` });
+    await expect(list).toBeInViewport({ ratio: 1 });
+    expect(await row.evaluate((el) => [...el.querySelectorAll('*'), el].every((x) => x.scrollWidth <= x.clientWidth + 1 || getComputedStyle(x).display === 'inline'))).toBe(true);
+    await row.locator('.ms-side-row').click();
+    await expect(page.getByTestId('mission-refused')).toBeInViewport({ ratio: 1 });
+    await expect(page.getByTestId('mission-3-2')).toContainText('Can’t begin');
+    expect((await page.getByTestId('mission-todo').boundingBox())!.height).toBeLessThan(60);
+    expect(await cut(page)).toEqual([]);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-card-${size.width}.png` });
+    await page.keyboard.press('Escape');
+    await cancel.click();
+    expect(await orders(page)).toEqual([]);
+    await expect(row).toHaveCount(0);
+  });
+});
+
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`notice ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
   test('the Undo notice covers no leader’s portrait, whatever it says', async ({ page }) => {

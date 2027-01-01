@@ -16,7 +16,7 @@ A refused order stays in the order list until the player cancels or replaces it 
 - **Units:** Upgrade, Siege, Heal, Auto-fire, Auto-explore, Pillage, naming and promotion advice skips a unit for which that same order was refused. Advice for another unit, or a different order for the same unit, still shows: a new order replaces the refused one.
 - **Aircraft:** a refused order of any kind puts Cancel in place of the aircraft's other buttons, so no tip or lesson points at them.
 - **Empires:** a refused offer or declaration takes the place of a new one to that empire.
-- **Missions:** a refused start is not a mission under way, so no tip asks for its wonder or great deed. The Begin tip isn't repeated. The mission card and the list beside the map still show the mission as begun. The card offers Cancel mission (#5197).
+- **Missions:** a refused start is not a mission under way, so no tip asks for its wonder or great deed. The Begin tip isn't repeated. The list beside the map, the mission card and the mission tree show it in red with its reason and Cancel, and no progress (#5197).
 - **Exception, garrisons:** the garrison card and tip read accepted orders only. Refused Peace terms leave the city occupied, and the player can change the terms and send them again.
 
 ## Natural triggers
