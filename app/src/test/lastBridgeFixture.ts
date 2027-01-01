@@ -4,7 +4,7 @@
 // Spearman, to show the route warning. Injected visual fixture only; not imported by the app.
 import type { Hex } from '../types';
 import { fromOffset, neighbors } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 
@@ -14,7 +14,7 @@ export function lastBridgeFixture() {
   setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: true, faction: (['Switzerland', 'Sparta'] as const)[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 2; row <= 11; row++) for (let col = 1; col <= 22; col++) s.terrain[row * s.width + col] = 'Plains';
     // A dead-end pass: mountains above, below and at its east end, so it opens only to the west.
   for (let col = 14; col <= 22; col++) for (const row of [9, 11]) s.terrain[row * s.width + col] = 'Mountains';

@@ -929,9 +929,6 @@ it('keeps the health and battles from before until the unit\'s own fights are ov
   expect(seen()).toEqual({ health: '40', battles: true });
   const offered = buttons();
   expect(offered.some((b) => b.startsWith('Heal'))).toBe(true);
-  show({ ...anim, hold: true });
-  act(() => vi.advanceTimersByTime(over + 1000));
-  expect(seen()).toEqual({ health: '100', battles: false });
   show({ ...anim, start: performance.now() });
   act(() => vi.advanceTimersByTime(over - 50));
   expect(seen()).toEqual({ health: '100', battles: false });

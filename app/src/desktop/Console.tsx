@@ -18,6 +18,7 @@ import { openTrade, undeliveredTrades, undeliveredWhy } from '../undelivered';
 import { openReportAt, urgentNews } from '../urgentNews';
 import { Glyph } from '../ui/glyph';
 import { Kbd } from '../ui/index';
+import { leadingAsk } from '../governorAnswer';
 
 /** The turn limit joins the turn number only this close to it. */
 const FINAL_TURNS = 25;
@@ -33,10 +34,11 @@ function useTurn(view: PlayerView) {
   const errors = useGame((s) => s.errors);
   const selection = useGame((s) => s.selection);
   const siegeSeen = useGame((s) => s.siegeSeen);
+  const forgeAsked = useGame((s) => s.forgeAsked);
   const airHeld = useGame((s) => s.airHeld);
   const report = useGame((s) => s.report);
   // An eliminated seat never gets the frame (GameScreen keeps observers on the older layout).
-  const decisions = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, selection });
+  const decisions = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat, report, selection });
   // The turn block names what a click on it opens: the store's own rule (`nextStep`). The Return key still walks the
   // whole list, so it can differ when this label wraps (issue 2076).
   const { next, wrap } = nextStep(decisions, selection, view);
@@ -70,7 +72,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
         {decisions.slice(0, shown).map((d) => {
           const w = words(d);
           // A chip says what kind of decision it is, in a word or two.
-          const kind = d.kind === 'unit' && d.issue ? 'Fix order' : d.kind === 'siege' && d.occupied ? 'Occupied' : KIND[d.kind];
+          const kind = d.kind === 'unit' && d.issue ? 'Fix order' : d.kind === 'siege' && d.occupied ? 'Occupied' : d.kind === 'city' && d.asks ? 'Governor asks' : KIND[d.kind];
           return (
             <button key={keyOf(d)} type="button" className={`d-chip${d === next ? ' on' : ''}${d.kind === 'siege' || d.kind === 'treasury' ? ' alarm' : ''}`} title={w.what.toLowerCase().includes(kind.toLowerCase()) ? w.what : `${kind}: ${w.what}`} disabled={busy || ready}
               onClick={() => { useGame.getState().openDecision(d); feel.select(); }}>
@@ -111,6 +113,8 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   const resolvingToEnd = useGame((s) => s.resolvingToEnd);
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const solo = useGame((s) => s.client?.kind !== 'remote' && s.humans.length === 1);
+  // The governor's question on the open city's build list takes Return.
+  const asking = !!leadingAsk(useGame.getState());
   const disconnected = !!net && net.conn !== 'open';
   const held = !!net && !view.finished && turnHeld(net, !!next && !ready);
   const waiting = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
@@ -127,13 +131,13 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
     top = isPaused(net) ? 'Game paused' : waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
-    top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;
+    top = <><span>{w.kicker}</span><span>{at} of {decisions.length} {!asking && <Kbd>Return</Kbd>}</span></>;
     what = w.what; target = 'turn-next';
     // The advisor names the block by this label: a bare city name would read as the city on the map.
     label = `Next decision: ${w.kicker === 'Next' ? w.what : `${w.what} (${w.kicker.charAt(0).toLowerCase()}${w.kicker.slice(1)})`}`;
     act = () => { useGame.getState().nextDecision(wrap); feel.select(); };
   } else {
-    top = <span>All done <Kbd>Return</Kbd></span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;
+    top = <span>All done {!asking && <Kbd>Return</Kbd>}</span>; what = solo ? 'End turn' : 'Ready'; target = 'turn-end'; act = readyAndPass; disabled = disabled || resolvingToEnd;
   }
   const shownTurn = endTurn(view);
   const left = Math.max(0, last - shownTurn);

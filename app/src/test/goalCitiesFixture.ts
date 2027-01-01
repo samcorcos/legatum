@@ -17,7 +17,7 @@
 //  romeNoSite:  you are Rome; a level 3 veteran, but you have explored no land near a rival
 //  romeOffRing: you are Rome; a level 3 veteran stands on your own land, off the gilt rings
 import { fromOffset, within } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { beginGreatDeed, createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { Faction } from '../types';
@@ -39,7 +39,7 @@ export function goalCitiesFixture(mode: GoalCityMode) {
   setup.players = setup.players.slice(0, 3).map((p, i) => ({ ...p, team: i, is_human: i === 0, faction: factions[i], name: ['Ada', 'Marrow', 'Hive'][i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 1; row <= 12; row++) for (let col = 1; col <= 28; col++) s.terrain[row * s.width + col] = (col * 3 + row) % 7 === 0 ? 'Forest' : (col + row * 2) % 11 === 0 ? 'Hills' : (col * row) % 9 === 0 ? 'Grassland' : 'Plains';
   for (const p of s.players) p.explored.fill(1);
   // The goal's empire (seat g) owns A, B, C in the west; Sparta (seat o) owns D, E in the east.

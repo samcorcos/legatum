@@ -342,28 +342,10 @@ test('1000: a double click on Skip, or one Esc, leaves the turn report open', as
   expect(await selected(), 'the first Esc').toBe('city');
   await page.keyboard.press('Escape');
   await expect.poll(selected, 'the next Esc').toBeNull();
-  // Before the first fight's strip is up (its pictures still loading), Esc still only skips the fights.
   const city = () => page.evaluate(() => {
     const s = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState(), v = s.views![s.seat]!;
     s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
   });
-  const skipped = () => page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState().anim?.plan?.queue?.skipped ?? false);
-  await city();
-  await turn.evaluate((anim) => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.setState({ anim: { ...anim, start: performance.now(), hold: true } }));
-  await expect(strip).toHaveCount(0);
-  await page.keyboard.press('Escape');
-  expect([await skipped(), await selected()], 'Esc before the strip').toEqual([true, 'city']);
-  await page.keyboard.press('Escape');
-  await expect.poll(selected, 'the next Esc').toBeNull();
-  // The same with the report open: the first Esc skips, the second closes it.
-  await page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.setState({ reportOpen: true }));
-  await expect(report).toBeVisible();
-  await turn.evaluate((anim) => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.setState({ anim: { ...anim, start: performance.now(), hold: true } }));
-  await page.keyboard.press('Escape');
-  expect(await skipped(), 'Esc over the report, before the strip').toBe(true);
-  await expect(report).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(report).toHaveCount(0);
   // From a focused button, the Esc that skips also hands focus back to the map, so the next one deselects.
   await city();
   await play();

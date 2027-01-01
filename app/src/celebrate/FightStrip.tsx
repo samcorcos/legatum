@@ -15,11 +15,11 @@ import { useCoarsePointer } from '../ui/useCoarsePointer';
 const useFightsOver = create<{ anim: unknown }>(() => ({ anim: null }));
 
 /**
- * Whether your fights are playing one at a time now (the queue is live, not held, not skipped and not over): the
+ * Whether your fights are playing one at a time now (the queue is live, not skipped and not over): the
  * advisor stands down meanwhile, so its card never covers the strip and its Skip. False with map animations off.
  */
 export function useFightsPlaying(): boolean {
-  const q = useGame((s) => (s.anim?.hold ? undefined : s.anim?.plan?.queue));
+  const q = useGame((s) => s.anim?.plan?.queue);
   const anim = useGame((s) => s.anim);
   const still = motionStill(useReducedMotion(), useCombatFx().enabled);
   const over = useFightsOver((s) => s.anim);
@@ -35,15 +35,12 @@ export function useFightsPlaying(): boolean {
 }
 
 /**
- * Whether the turn's story and alarms wait for your fights: the queue is live, or held for its sprite sheets before it starts. A
+ * Whether the turn's story and alarms wait for your fights: the queue is live. A
  * replay from the Losses card or the report never restarts the story: a timed card or a desktop rival notice that is up steps aside (`useReplayPlaying`).
  */
 export function useStoryWaits(): boolean {
-  const heldQueue = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
   const replay = useGame((s) => !!s.anim?.plan?.queue?.replay);
-  const playing = useFightsPlaying();
-  const still = motionStill(useReducedMotion(), useCombatFx().enabled);
-  return !still && (heldQueue || (playing && !replay));
+  return useFightsPlaying() && !replay;
 }
 
 /** Whether a fight you asked to see again (the Losses card, the turn report) is playing: a timed story card and a desktop rival notice step aside for it. */
