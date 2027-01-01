@@ -106,6 +106,7 @@ fn encode(order: &Order) -> Vec<i32> {
         | Order::MarketBuy { .. }
         | Order::MarketSell { .. }
         | Order::SetSellAbove { .. }
+        | Order::SetStandingBuy { .. }
         | Order::MoveUnitPath { .. } => {
             panic!("variable-length plans require the standard JSON tape format")
         }

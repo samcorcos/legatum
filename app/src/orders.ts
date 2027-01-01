@@ -606,6 +606,7 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'MarketSell': return `Sell ${thousands(o.amount)} ${o.kind} at the world market`;
     case 'SetSellAbove': return o.above === null ? `Stop selling ${o.kind} every turn` : `Sell all ${o.kind} above ${thousands(o.above)} every turn`;
+    case 'SetStandingBuy': return o.rule === null ? `Stop buying ${o.kind} every turn` : `Keep at least ${thousands(o.rule.keep)} ${o.kind}, for up to ${thousands(o.rule.price)} Gold each`;
     case 'Coalition': return `${o.join ? 'Join' : 'Leave'} the coalition against ${headNameIfMet(view, o.against)}`;
     case 'GiveGold': return `Give ${o.amount} Gold to ${withThe(empireOfPlayer(view, o.to))}`;
     case 'BuyCity': {

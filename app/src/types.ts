@@ -450,7 +450,20 @@ export interface StockPlan {
   mines: unknown[];
   payments: unknown[];
   cities: PlanCity[];
-  sales: { kind: SupplyKind; q: number; by_hand: number; above: number | null; promised: number; paused: boolean }[];
+  trades: { kind: SupplyKind; q: number; by_hand: number; above: number | null; buy: BuyRule | null; promised: number }[];
+  gold?: GoldPlan | null;
+}
+/** What standing purchases can spend (core `market::GoldPlan`). The app writes this turn's orders into it. */
+export interface GoldPlan {
+  /** The treasury once the turn's purchases are paid. */
+  start: number;
+  /** What gifts and offers take from it or may take: once, and each turn. */
+  promised: { gold: number; a_turn: number };
+  /** What the rules leave for upkeep and payments (core `market::upkeep_reserve`). */
+  reserve: number;
+  income: number;
+  /** Whether the empire earns interest on its treasury. */
+  interest: boolean;
 }
 /** A city in a forecast (core `stockpile::WorksCity`). `next`: it finishes its build this turn, or has none, and starts the first of these that it can. */
 export interface PlanCity { id: number; buildings: BuildingKind[]; converting?: boolean; next?: QueuedBuild[]; returns?: readonly Cost[] }
@@ -467,6 +480,10 @@ export interface StandingSale {
   sold: number;
   gold: number;
 }
+/** "Keep at least `keep`, for up to `price` Gold each" (core `market::BuyRule`). */
+export interface BuyRule { keep: number; price: number }
+/** One turn's trades of a material (core `market::MarketNews`): the price before and after, in hundredths of Gold, and who bought how much, or sold when negative. An empire you have not met is null. */
+export interface MarketNews { turn: number; from: number; to: number; trades: [PlayerId | null, number][] }
 /** One material at the world market (core `market::MarketView`). Prices are in hundredths of Gold. */
 export interface MarketView {
   kind: SupplyKind;
@@ -478,6 +495,9 @@ export interface MarketView {
   sell_price: number;
   can_sell: number;
   standing?: StandingSale | null;
+  standing_buy?: BuyRule | null;
+  /** The turns it was traded in, newest first. */
+  news?: MarketNews[];
 }
 
 export type Automation = 'Explore';
@@ -1792,6 +1812,7 @@ export type Order =
   | { type: 'MarketSell'; kind: SupplyKind; amount: number }
   /** Sell what is free above this every turn; null stops. Persists. */
   | { type: 'SetSellAbove'; kind: SupplyKind; above: number | null }
+  | { type: 'SetStandingBuy'; kind: SupplyKind; rule: BuyRule | null }
   | { type: 'RangedAttack'; unit: UnitId; target: Hex }
   /** An aircraft in a city's hangar strikes a tile within its range (core `rules::air`). A striking Fighter does not intercept that turn. */
   | { type: 'AirStrike'; plane: UnitId; target: Hex }
@@ -1963,7 +1984,7 @@ export type Event =
   | { type: 'CityRazeTick'; food?: number; city: CityId; owner: PlayerId; from: PlayerId; at: Hex; population_left: number; gold?: number }
   | { type: 'BuildingDismantled'; city: CityId; owner: PlayerId; building: BuildingKind; reason: string }
   /** Your team's purchase at the world market. */
-  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; amount: number; gold: number }
+  | { type: 'MarketBought'; player: PlayerId; kind: SupplyKind; amount: number; gold: number; standing?: boolean }
   /** Your team's sale at the world market; `standing`: the part its standing sale sold. */
   | { type: 'MarketSold'; player: PlayerId; kind: SupplyKind; amount: number; standing?: number; gold: number }
   | { type: 'ItemBought'; city: CityId; owner: PlayerId; item: ProductionItem; gold: number }

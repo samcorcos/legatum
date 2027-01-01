@@ -1285,6 +1285,9 @@ pub struct Player {
     /// Standing sales: the market sells free stock above this each turn (`Order::SetSellAbove`).
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub sell_above: crate::stockpile::Stock,
+    /// Standing purchases (`Order::SetStandingBuy`).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub buy_rules: crate::market::BuyRules,
     /// Number of rival cities Byzantium has bought (`buy_city`, `Order::BuyCity`). Each prior
     /// purchase raises future city prices by `buy_city::PRIOR_PURCHASE_PERCENT`%.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
@@ -1347,6 +1350,9 @@ pub struct GameState {
     /// A material at 0 is left out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub market: crate::market::Traded,
+    /// The market's trades of the last `market::NEWS_TURNS` turns, oldest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub market_trades: Vec<crate::market::Trade>,
     /// The newest World Age (1-based), which opens a chapter of missions for everyone: the highest
     /// era any living empire has reached at a turn end (`eras::open_ages`). Only ever rises.
     #[serde(default = "first_age", skip_serializing_if = "is_first_age")]
@@ -1572,6 +1578,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     stock: std::collections::BTreeMap::new(),
     arriving: std::collections::BTreeMap::new(),
     sell_above: std::collections::BTreeMap::new(),
+    buy_rules: std::collections::BTreeMap::new(),
     cities_bought: 0,
     wild_called_turn: None,
 });
