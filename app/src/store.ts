@@ -8,6 +8,7 @@ import { buildLabel } from './buildLabel';
 import { momentsForTurn, type Moment } from './celebrate/moments';
 import { alarmsForTurn, type Alarm } from './celebrate/alarms';
 import { hitsForTurn, type CityHit } from './siege';
+import { hostAnswered, hostChecked, hostChecking } from './cancelWar';
 import { onlineImposable } from './imposeMemory';
 import { lastCitiesOccupied, newlyImposable } from './limitedWars';
 // UI state: which seat is commanding, each seat's pending orders and Ready flag, selection,
@@ -301,10 +302,10 @@ export interface State {
   unlockReopen: TechId | null;
   /** Per seat: the enemies whose last free city fell this turn, so Peace can now be imposed on them (`limitedWars.ts`). */
   imposable: TeamId[][];
-  /** Online: the host's newest verdict, and the orders it is about. `last` is false when newer ones were already on their way. */
-  hostVerdict: { turn: number; orders: Order[]; errors: OrderError[]; last: boolean } | null;
-  /** Online: orders that may still change when the host answers (`cancelWar.ts`). Ready waits for it. */
-  hostCheck: Promise<void> | null;
+  /** Online: the last list the host judged, and the orders in it that it took (`cancelWar.ts`). */
+  hostVerdict: { turn: number; orders: Order[]; taken: Order[] } | null;
+  /** Online: the turn a War was cancelled in, until the host has judged the orders without it. Ready waits for that. */
+  warCancelled: number | null;
   /** Counts reopen requests, so asking for the same card twice shows it twice. */
   unlockReopenSeq: number;
   /** Your own era-up whose takeover was reopened from its turn-report line (null: none). Shares `unlockReopenSeq`. */
@@ -719,6 +720,8 @@ let sessionResets = 0;
 export const PLAN_CHANGED = 'The turn or orders changed. Review them before ending the turn.';
 /** `busy` while Ready waits for the host's answer. */
 export const CHECKING_ORDERS = 'Checking your orders…';
+const HOST_CHECK_MS = 5000;
+const NOT_CHECKED = 'The host hasn’t checked your orders yet. Press Ready again.';
 /** Resets all game-scoped UI, overlays, map tools, reports, animations, and per-game tracking flags. */
 export function resetSessionUi(): Partial<State> {
   return {
@@ -727,6 +730,7 @@ export function resetSessionUi(): Partial<State> {
     report: null,
     imposable: [],
     hostVerdict: null,
+    warCancelled: null,
     reportHistory: [],
     reportTurn: null,
     fights: null,
@@ -2003,7 +2007,6 @@ export const useGame = create<State>((set, get) => {
         const warError = dropNotice
           ? errs.find((e) => e.index < 0 || (seatOrders[e.index]?.type === 'DeclareWar' && (seatOrders[e.index] as { against: TeamId }).against === s.notice!.declaredWarTeam))
           : undefined;
-        if (view) set({ hostVerdict: { turn: view.turn, orders: validatedOrders ?? submitted, errors: errs, last: true } });
         set({
           errors: [errs],
           error: warError ? warError.message : reconcileValidationError(s.error, prevErrors, errs),
@@ -2016,10 +2019,7 @@ export const useGame = create<State>((set, get) => {
           orderFeedback('purchase', errs, pending.changed);
         }
       },
-      superseded: (errors, orders) => {
-        const turn = active() && get().views?.[0]?.turn;
-        if (turn) set({ hostVerdict: { turn, orders, errors, last: false } });
-      },
+      judged: (errors, orders) => { if (active()) hostAnswered(orders, errors); },
       forecast: () => active() && set({ forecastTick: get().forecastTick + 1 }),
       error: (message, code) => {
         if (!live()) return;
@@ -2052,7 +2052,8 @@ export const useGame = create<State>((set, get) => {
         lastValidatedErrors = [];
         // Joining or reconnecting (not open yet): the host's copy of the orders has lost whose they are.
         const rejoined = rc.state !== 'open';
-        set({ busy: null, error: null });
+        // A Ready that waits for the host ends its own wait.
+        set({ ...(get().busy === CHECKING_ORDERS ? {} : { busy: null }), error: null });
         const next = [view];
         // Keep generated AirHeal orders out of the editable list, including on reconnect.
         const submitted = rc.pendingOrders();
@@ -2428,7 +2429,7 @@ export const useGame = create<State>((set, get) => {
     unlockReopenSeq: 0,
     imposable: [],
     hostVerdict: null,
-    hostCheck: null,
+    warCancelled: null,
     report: null,
     reportHistory: [],
     reportTurn: null,
@@ -3285,15 +3286,17 @@ export const useGame = create<State>((set, get) => {
     },
 
     toggleReady: async (which) => {
-      const check = get().hostCheck;
-      if (check && !get().busy && !get().ready[which ?? get().seat]) {
-        const was = get();
+      const was = get();
+      if (was.client instanceof RemoteClient && was.client.state === 'open' && hostChecking(was) && !was.busy && !was.ready[0]) {
         set({ busy: CHECKING_ORDERS });
-        await check;
-        if (get().busy === CHECKING_ORDERS) set({ busy: null });
+        was.client.checkAgain();
+        const answered = await hostChecked(HOST_CHECK_MS);
         const now = get();
-        if (now.client !== was.client || now.views !== was.views) return;
-        if (now.orders !== was.orders) { set({ error: PLAN_CHANGED }); return; }
+        if (now.busy === CHECKING_ORDERS) set({ busy: null });
+        // Another game, seat or turn, or no connection: there is nothing left to end.
+        if (now.client !== was.client || now.sessionResets !== was.sessionResets || now.views?.[0]?.turn !== was.views?.[0]?.turn || now.net?.conn !== 'open') return;
+        const same = JSON.stringify(now.orders) === JSON.stringify(was.orders) && !now.errors[0]?.length;
+        if (!answered || !same) { set({ error: answered ? PLAN_CHANGED : NOT_CHECKED }); return; }
       }
       const { seat, ready, errors, orders, busy, views, observer: obs } = get();
       if (obs.active || busy || !views || views[0]?.finished) return;

@@ -237,8 +237,8 @@ export interface RemoteEvents {
   view(view: PlayerView, turn: TurnResult | null, resetOrders: boolean, meta?: RemoteViewMeta): void;
   seats(seats: SeatStatus[], secondsLeft?: number | null, pausedBy?: string | null): void;
   validation(errors: OrderError[], orders?: Order[]): void;
-  /** The verdict on a list a newer one has already replaced. */
-  superseded(errors: OrderError[], orders: Order[]): void;
+  /** Every verdict with the list it is about, even one a newer list has already replaced. Comes before `validation`. */
+  judged(errors: OrderError[], orders: Order[]): void;
   /** A forecast reply arrived (the cache changed). */
   forecast(): void;
   connection(state: ConnState): void;
@@ -408,6 +408,8 @@ export class RemoteClient implements GameClient {
   // feedback cannot celebrate a newer Buy on an older validation reply.
   private validatingOrders: Order[][] = [];
   private unsentOrders: Order[] | null = null;
+  /** What the host held when this connection joined. Its verdict on it may have been lost. */
+  private heldOrders: Order[] = [];
   private forecasts = new Map<string, BattleForecast | null>();
   private forecastReq = new Map<number, string>();
   private assaults = new Map<string, CityAssaultForecast | null>();
@@ -757,11 +759,13 @@ export class RemoteClient implements GameClient {
           // A reload has no such draft; previously sent orders are never blindly replayed.
           this.orders = !resetOrders && this.unsentOrders !== null ? this.unsentOrders : welcomeOrders!;
           this.sentOrders = JSON.stringify(welcomeOrders);
+          this.heldOrders = welcomeOrders!;
           if (resetOrders) this.unsentOrders = null;
         } else if (resetOrders || ended) {
           this.orders = [];
           this.sentOrders = '[]';
           this.unsentOrders = null;
+          this.heldOrders = [];
           // Lists sent for the turn that resolved get no reply: the host drops a past turn's frame.
           this.validatingOrders = [];
         }
@@ -805,12 +809,10 @@ export class RemoteClient implements GameClient {
         break;
       case 'validation': {
         const validated = this.validatingOrders.shift();
+        if (validated) this.listeners.judged?.(msg.errors, validated);
         // A newer order list is still in flight on this ordered socket: drop the superseded reply
         // even if its payload matches a later resubmission (e.g. Declare -> Undo -> Redeclare).
-        if (this.validatingOrders.length > 0) {
-          if (validated) this.listeners.superseded?.(msg.errors, validated);
-          break;
-        }
+        if (this.validatingOrders.length > 0) break;
         this.errors = msg.errors;
         this.listeners.validation?.(msg.errors, validated);
         break;
@@ -923,11 +925,23 @@ export class RemoteClient implements GameClient {
       this.unsentOrders = null;
       return;
     }
-    if (this.send({ type: 'orders', game_id: this.gameId, turn: this.cachedView.turn, orders: this.orders })) {
-      this.validatingOrders.push(structuredClone(this.orders));
-      this.sentOrders = json;
-      this.unsentOrders = null;
+    // A War in the orders held on joining: the host judges those again first, so that what it carried is known if it goes.
+    const held = this.heldOrders.some((o) => o.type === 'DeclareWar') ? [this.heldOrders] : [];
+    for (const orders of [...held, this.orders]) {
+      if (!this.send({ type: 'orders', game_id: this.gameId, turn: this.cachedView.turn, orders })) return;
+      this.validatingOrders.push(structuredClone(orders));
+      this.sentOrders = JSON.stringify(orders);
+      this.heldOrders = [];
     }
+    this.unsentOrders = null;
+  }
+
+  /** Asks the host to judge the current orders again if no answer is on its way: one is lost with its connection. */
+  checkAgain() {
+    if (this.validatingOrders.length) return;
+    this.heldOrders = [];
+    this.sentOrders = null;
+    this.pushOrders();
   }
 
   setReady(ready: boolean): boolean {

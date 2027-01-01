@@ -109,6 +109,21 @@ function shared(...wars: Order[]) {
   return { view, client, scout: scout.id, orders };
 }
 
+/** Two Wars, each with a route across that empire's land, and a move that needs neither. */
+function two() {
+  const s = stateFromCore(warPromptCoreSave(false, false, 4)), at = (team: number, q: number, r: number): Hex => ({ q: s.cities[team]!.pos.q + q, r: s.cities[team]!.pos.r + r });
+  const route = (team: number): Order => ({ type: 'MoveUnitPath', unit: spawnUnit(s, 0, 'Spearman', at(team, -2, 1), false).id, to: at(team, -1, -1), path: [at(team, -1, 0), at(team, -1, -1)] });
+  const routes = [route(1), route(2)], plain: Order = { type: 'MoveUnit', unit: spawnUnit(s, 0, 'Spearman', fromOffset(12, 3), false).id, to: fromOffset(13, 3) };
+  for (const p of s.players) p.explored.fill(1);
+  refreshVision(s);
+  const client = new FixtureClient();
+  client.load(coreFixture(s));
+  const wars: Order[] = [1, 2].map((against) => ({ type: 'DeclareWar', against, breach: false }));
+  expect(client.validate(0, [...wars, ...routes, plain])).toEqual([]);
+  expect(client.validate(0, [...routes, plain]).map((e) => e.index)).toEqual([0, 1]);
+  return { client, wars, routes, plain };
+}
+
 describe('online', () => {
   class Socket extends FakeSocket {
     static last: Socket;
@@ -118,90 +133,254 @@ describe('online', () => {
   afterEach(() => { useGame.getState().leaveOnline(); vi.unstubAllGlobals(); });
 
   /** The same plan in an online game. `answer` is the host's engine replying to the oldest list it has not answered. */
-  function join(plan: (unit: number, other: number) => Order[], bad: Order[] = []) {
-    const { orders, client } = play(plan), view = client.view(0), list = [...bad, ...orders];
+  function join(list: Order[], client: FixtureClient) {
+    const view = client.view(0);
     useGame.setState({ screen: 'join', client: null, views: null, orders: [[]], errors: [[]], net: { status: { mode: 'server', has_game: true, turn: 1, seats: [], is_local: true }, mySeat: null, seats: [], conn: 'closed' } } as never);
     useGame.getState().joinSeat(0, 'Ada');
-    const socket = Socket.last;
-    socket.open();
-    socket.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] } as never);
-    socket.push({ type: 'view', view });
-    let answered = socket.sent.filter((m) => m.type === 'orders').length;
-    const waiting = () => socket.sent.filter((m) => m.type === 'orders').slice(answered);
-    const answer = () => { const sent = waiting()[0]!; answered++; socket.push({ type: 'validation', errors: client.validate(0, sent.orders as Order[]) }); };
-    useGame.getState().editOrders(() => list);
-    return { socket, view, orders: list, answer, waiting, readied: () => socket.sent.filter((m) => m.type === 'ready').length };
+    let held: Order[] = [], inbox: Order[][] = [], read = 0, past = 0;
+    /** The host takes in every list on the wire as it arrives, and answers in its own time. */
+    const receive = () => {
+      const lists = Socket.last.sent.filter((m) => m.type === 'orders').map((m) => m.orders as Order[]);
+      for (; read < lists.length; read++) { held = lists[read]!; inbox.push(held); }
+      return inbox;
+    };
+    const readies = () => Socket.last.sent.filter((m) => m.type === 'ready').length;
+    const welcome = () => {
+      Socket.last.open();
+      Socket.last.push({ type: 'seat_token', seat: 0, token: 'seat', game_id: 'g1' } as never);
+      Socket.last.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: held } as never);
+      Socket.last.push({ type: 'view', view: { ...view } });
+    };
+    const answer = () => { const next = receive().shift()!; Socket.last.push({ type: 'validation', errors: client.validate(0, next) }); };
+    const host = {
+      view, orders: list, answer,
+      answerAll: () => { while (receive().length) answer(); },
+      waiting: () => receive().length,
+      readied: () => past + readies(),
+      refresh: (turn = view.turn) => Socket.last.push({ type: 'view', view: { ...view, turn } }),
+      drop: () => { receive(); inbox = []; read = 0; past += readies(); Socket.last.drop(); },
+      back: () => { vi.advanceTimersByTime(8000); welcome(); },
+    };
+    welcome();
+    edit(() => list);
+    return host;
   }
+  const online = (plan: (unit: number, other: number) => Order[], bad: Order[] = []) => { const { orders, client } = play(plan); return join([...bad, ...orders], client); };
+  const edit = (fn: (orders: Order[]) => Order[]) => useGame.getState().editOrders(fn);
   const crossing = (unit: number): Order => ({ type: 'MoveUnitPath', unit, to: beyond, path: [theirs, beyond] });
   const goHome = (unit: number): Order => ({ type: 'MoveUnit', unit, to: home });
   const dropped = 'War on Switzerland cancelled, with 1 order that needed it';
+  const changed = 'The turn or orders changed. Review them before ending the turn.';
+  const now = () => useGame.getState();
 
   it('takes back what the host then refuses, under the same Undo, when a new view of the turn comes first', () => {
-    const { orders, answer, socket, view, waiting } = join((unit, other) => [goHome(other), war, crossing(unit)]);
+    const { orders, answer, refresh, waiting } = online((unit, other) => [goHome(other), war, crossing(unit)]);
     answer();
     cancelWar(1);
     expect(left()).toEqual([orders[0], orders[2]]);
-    socket.push({ type: 'view', view: { ...view } });
+    refresh();
     expect(left()).toEqual([orders[0], orders[2]]);
     answer();
     expect(left()).toEqual([orders[0]]);
     expect(said()).toBe(dropped);
     answer();
-    expect(waiting()).toEqual([]);
-    expect(useGame.getState().hostCheck).toBeNull();
+    expect(waiting()).toBe(0);
     undoNotice();
     expect(left()).toEqual(orders);
   });
 
   it.each([['answered', true], ['not answered', false]])('leaves an order the host refused anyway, when the host had %s before the cancel', (_, first) => {
     const wrong: Order = { type: 'MoveUnit', unit: 9999, to: home };
-    const { orders, answer } = join((unit, other) => [goHome(other), war, crossing(unit)], [wrong]);
+    const { orders, answer, answerAll } = online((unit, other) => [goHome(other), war, crossing(unit)], [wrong]);
     if (first) answer();
     cancelWar(1);
-    if (!first) answer();
-    answer();
+    answerAll();
     expect(left()).toEqual([wrong, orders[1]]);
     expect(said()).toBe(dropped);
-    answer();
-    expect(useGame.getState().errors[0]).toMatchObject([{ index: 0 }]);
+    expect(now().errors[0]).toMatchObject([{ index: 0 }]);
   });
 
-  it('Ready waits for the host, and asks for another look when an order went', async () => {
-    const { answer, readied } = join((unit, other) => [goHome(other), war, crossing(unit)]);
-    answer();
+  it('two quick cancels take back what each War carried', () => {
+    const { client, wars, routes, plain } = two();
+    const host = join([...wars, ...routes, plain], client);
     cancelWar(1);
-    const ready = useGame.getState().toggleReady();
-    expect(readied()).toBe(0);
-    expect(useGame.getState().busy).toBe('Checking your orders…');
-    answer();
-    answer();
-    await ready;
-    expect(readied()).toBe(0);
-    expect(useGame.getState()).toMatchObject({ busy: null, ready: [false], error: 'The turn or orders changed. Review them before ending the turn.' });
-    await useGame.getState().toggleReady();
-    expect(readied()).toBe(1);
+    cancelWar(2);
+    expect(left()).toEqual([...routes, plain]);
+    host.answerAll();
+    expect(left()).toEqual([plain]);
+    expect(said()).toMatch(/cancelled, with 1 order that needed it$/);
+    undoNotice();
+    expect(left()).toEqual([wars[1], routes[1], plain]);
   });
 
-  it('Ready goes through once the host has nothing to take back', async () => {
-    const { answer, readied } = join((_, other) => [goHome(other), war]);
+  it('an unrelated edit before the answer changes nothing else, and Undo keeps it', () => {
+    const { orders, answer, answerAll } = online((unit, other) => [goHome(other), war, crossing(unit)]);
     answer();
     cancelWar(1);
-    const ready = useGame.getState().toggleReady();
-    expect(readied()).toBe(0);
-    answer();
-    await ready;
-    expect(readied()).toBe(1);
-    expect(useGame.getState()).toMatchObject({ busy: null, ready: [true], error: null });
+    edit((all) => all.slice(1));
+    answerAll();
+    expect(left()).toEqual([]);
+    expect(said()).toBe(dropped);
+    undoNotice();
+    expect(left()).toEqual(orders.slice(1));
   });
 
-  it('a lost connection ends the wait', async () => {
-    const { answer, socket, readied } = join((unit, other) => [goHome(other), war, crossing(unit)]);
-    answer();
+  it('an edit that gets in the way of an order is the player’s to fix', () => {
+    const { orders, answerAll } = online((unit, other) => [goHome(other), war, crossing(unit)]);
+    answerAll();
     cancelWar(1);
-    const ready = useGame.getState().toggleReady();
-    socket.drop();
-    await ready;
-    expect(readied()).toBe(0);
-    expect(useGame.getState()).toMatchObject({ busy: null, hostCheck: null });
+    const wrong: Order = { type: 'MoveUnit', unit: 9999, to: home };
+    edit((all) => [...all, wrong]);
+    answerAll();
+    expect(left()).toEqual([orders[0], wrong]);
+  });
+
+  it.each([['declaring again', () => edit((all) => [...all, war])], ['Undo', undoNotice]])('%s before the answer keeps the orders that need the War', (_, again) => {
+    const { orders, answerAll } = online((unit, other) => [goHome(other), war, crossing(unit)]);
+    cancelWar(1);
+    again();
+    answerAll();
+    expect(left()).toHaveLength(3);
+    expect(left()).toEqual(expect.arrayContaining(orders));
+    expect(now().errors[0]).toEqual([]);
+  });
+
+  describe('Ready', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => { vi.useRealTimers(); });
+
+    it.each([['', false], [', through a refreshed view', true]])('asks for another look when an order went%s', async (_, view) => {
+      const { answer, readied, refresh } = online((unit, other) => [goHome(other), war, crossing(unit)]);
+      answer();
+      cancelWar(1);
+      const ready = now().toggleReady();
+      if (view) refresh();
+      expect(now().busy).toBe('Checking your orders…');
+      answer();
+      answer();
+      await ready;
+      expect(readied()).toBe(0);
+      expect(now()).toMatchObject({ busy: null, ready: [false], error: changed });
+      await now().toggleReady();
+      expect(readied()).toBe(1);
+    });
+
+    it.each([['', false], [', through a refreshed view', true]])('goes through once the host has nothing to take back%s', async (_, view) => {
+      const { answer, readied, refresh } = online((_unit, other) => [goHome(other), war]);
+      answer();
+      cancelWar(1);
+      const ready = now().toggleReady();
+      if (view) refresh();
+      expect(readied()).toBe(0);
+      answer();
+      await ready;
+      expect(readied()).toBe(1);
+      expect(now()).toMatchObject({ busy: null, ready: [true], error: null });
+    });
+
+    it('stops waiting for a host that does not answer, and a late answer never submits', async () => {
+      const { orders, answerAll, readied } = online((unit, other) => [goHome(other), war, crossing(unit)]);
+      cancelWar(1);
+      for (let press = 0; press < 2; press++) {
+        const ready = now().toggleReady();
+        expect(now().busy).toBe('Checking your orders…');
+        await vi.advanceTimersByTimeAsync(5000);
+        await ready;
+        expect(now()).toMatchObject({ busy: null, ready: [false], error: 'The host hasn’t checked your orders yet. Press Ready again.' });
+      }
+      answerAll();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(readied()).toBe(0);
+      expect(left()).toEqual([orders[0]]);
+      await now().toggleReady();
+      expect(readied()).toBe(1);
+    });
+
+    it('a new turn ends the wait and submits nothing', async () => {
+      const { answer, readied, refresh, view } = online((unit, other) => [goHome(other), war, crossing(unit)]);
+      answer();
+      cancelWar(1);
+      const ready = now().toggleReady();
+      refresh(view.turn + 1);
+      await ready;
+      expect(readied()).toBe(0);
+      expect(now()).toMatchObject({ busy: null, orders: [[]], ready: [false] });
+      await now().toggleReady();
+      expect(readied()).toBe(1);
+    });
+
+    it('a lost connection ends the wait, and after it Ready asks the host again', async () => {
+      const { orders, answer, answerAll, back, drop, readied, waiting } = online((unit, other) => [goHome(other), war, crossing(unit)]);
+      answer();
+      cancelWar(1);
+      const first = now().toggleReady();
+      drop();
+      await first;
+      expect(readied()).toBe(0);
+      expect(now().busy).toBeNull();
+      back();
+      expect(left()).toEqual([orders[0], orders[2]]);
+      const second = now().toggleReady();
+      expect(waiting()).toBe(1);
+      answerAll();
+      await second;
+      expect(readied()).toBe(0);
+      expect(left()).toEqual([orders[0]]);
+      expect(now().error).toBe(changed);
+    });
+
+    it('cancelling a War the host never answered for, after a reconnect, still takes back its orders', () => {
+      const { orders, answerAll, back, drop } = online((unit, other) => [goHome(other), war, crossing(unit)]);
+      drop();
+      back();
+      expect(left()).toEqual(orders);
+      cancelWar(1);
+      answerAll();
+      expect(left()).toEqual([orders[0]]);
+    });
+
+    /** Cancels, declarations, edits, Undo, slow answers, refreshed views, reconnects and Ready, in any order. */
+    it.each(Array.from({ length: 100 }, (_, i) => i + 1))('random sequence %i leaves no order that needed a cancelled War, and loses no other', async (seed) => {
+      let n = seed * 7919;
+      const roll = (k: number) => { n = (Math.imul(n, 1103515245) + 12345) >>> 0; return (n >>> 16) % k; };
+      const { client, wars, routes, plain } = two();
+      const same = (a: Order) => (b: Order) => JSON.stringify(a) === JSON.stringify(b), has = (o: Order) => left().some(same(o));
+      const nonsense: Order = { type: 'MoveUnit', unit: 9999, to: home }, others = [plain, nonsense];
+      const host = join([...wars, ...routes, plain], client);
+      const toggle = (o: Order) => edit((all) => (has(o) ? all.filter((x) => !same(o)(x)) : [...all, o]));
+      const trail: string[] = [], shown = new Set<string>();
+      const look = () => { for (const e of now().errors[0]!) shown.add(JSON.stringify(left()[e.index])); };
+      let away = false, lost = false;
+      for (let step = 0; step < 16; step++) {
+        const kind = roll(10), i = roll(2), kept = others.map(has), undo = now().notice;
+        if (kind < 3) { if (has(wars[i]!)) cancelWar(i + 1); else toggle(wars[i]!); }
+        else if (kind === 3) undoNotice();
+        else if (kind === 4) toggle(others[i]!);
+        else if (kind === 5) { if (has(wars[i]!) && !has(routes[i]!)) toggle(routes[i]!); }
+        else if (kind === 6) { if (!away && host.waiting()) host.answer(); }
+        else if (kind === 7) { if (!away) host.refresh(); }
+        else if (kind === 8) { if (away) host.back(); else { lost ||= host.waiting() > 0; host.drop(); } away = !away; }
+        else void now().toggleReady();
+        trail.push(`${kind}${i}`);
+        await vi.advanceTimersByTimeAsync(0);
+        look();
+        // Only the player's own edit changes an order no War carried. Undo never undoes a later one.
+        if (kind !== 4 && kind !== 8) expect(others.map(has), `${seed}: ${trail.join(' ')} ${undo?.text}`).toEqual(kept);
+      }
+      if (away) host.back();
+      await vi.advanceTimersByTimeAsync(5000); // A Ready still waiting gives up.
+      const ready = now().toggleReady();
+      host.answerAll();
+      await vi.advanceTimersByTimeAsync(5000);
+      await ready;
+      look();
+      expect(host.waiting()).toBe(0);
+      expect(now()).toMatchObject({ busy: null });
+      const why = `${seed}: ${trail.join(' ')}`, list = left(), refused = client.validate(0, list).map((e) => list[e.index]!).filter((o) => routes.some(same(o)));
+      // Only an answer lost with its connection can hide why an order is refused. Then the player is shown that it is.
+      if (!lost) expect(refused, why).toEqual([]);
+      for (const o of refused) expect([...shown], why).toContain(JSON.stringify(o));
+      for (const i of [0, 1]) if (has(wars[i]!) && has(routes[i]!)) expect(refused, why).not.toContainEqual(routes[i]);
+    });
   });
 });

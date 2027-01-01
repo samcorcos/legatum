@@ -7,7 +7,6 @@ import { withThe } from './resources';
 import { useGame, type State } from './store';
 import type { Hex, Order, OrderError, PlayerView, TeamId } from './types';
 
-type Verdict = NonNullable<State['hostVerdict']>;
 type Check = (orders: Order[]) => OrderError[];
 const aim = (o: Order): Hex | null => (o.type === 'RangedAttack' || o.type === 'AirStrike' ? o.target : o.type === 'MoveUnit' || o.type === 'MoveUnitPath' ? o.to : null);
 
@@ -38,39 +37,54 @@ export function withoutWar(view: PlayerView, orders: Order[], team: TeamId, chec
   return withoutRefused(rest.filter((o) => { const at = aim(o), them = at && peacefulAt(view, at); return !them || !over.includes(them.team); }), check, was);
 }
 
-/** Whether the host's verdict is about this list. Resting Fighters go to it after the orders (`withAirHealing`). */
-const judges = (v: Verdict, turn: number, orders: Order[]): boolean => v.turn === turn && v.orders.slice(orders.length).every((o) => o.type === 'AirHeal')
-  && JSON.stringify(v.orders.slice(0, orders.length)) === JSON.stringify(orders);
+const text = (view: PlayerView, team: TeamId, also: number) =>
+  `War on ${withThe(nameIfMet(view, team))} cancelled${also > 0 ? `, with ${counted(also, 'order')} that needed it` : ''}`;
 
 /** Cancels it, confirmed over the map with Undo. */
 export function cancelWar(team: TeamId): void {
-  const s = useGame.getState(), { client, seat } = s, view = s.views?.[seat], before = s.orders[seat] ?? [];
+  const { client, seat, views, orders } = useGame.getState(), view = views?.[seat], before = orders[seat] ?? [];
   if (!view || !client) return;
-  const text = (left: Order[]) => {
-    const dropped = before.length - left.length - 1;
-    return `War on ${withThe(nameIfMet(view, team))} cancelled${dropped > 0 ? `, with ${counted(dropped, 'order')} that needed it` : ''}`;
-  };
-  let left = withoutWar(view, before, team, (orders) => client.validate(view.me, orders));
-  if (!answerDecision(text(left), () => left) || client.kind !== 'remote') return;
-  // Online the host checks the orders, and answers each list in turn. An order it took with the War and refuses without it goes
-  // too, under the same Undo. Any other order it refuses stays, for the player to fix.
-  let seen = s.hostVerdict, allowed = seen && judges(seen, view.turn, before) ? seen : null;
-  const check = new Promise<void>((done) => {
-    const stop = useGame.subscribe((now) => {
-      const end = () => { stop(); if (now.hostCheck === check) useGame.setState({ hostCheck: null }); done(); };
-      if (now.client !== client || now.net?.conn !== 'open' || now.orders[seat] !== left) return end();
-      const verdict = now.hostVerdict;
-      if (!verdict || verdict === seen) return;
-      seen = verdict;
-      if (judges(verdict, view.turn, before)) allowed = verdict;
-      if (!verdict.last || !judges(verdict, view.turn, left)) return;
-      const took = allowed ? before.filter((_, i) => !refusedAt(allowed!.errors, i)) : [];
-      const kept = left.filter((o, i) => !took.includes(o) || !refusedAt(verdict.errors, i));
-      if (kept.length === left.length) return end();
-      left = kept; // Sent in its turn: the host answers that list next.
-      answerDecision(text(kept), () => kept);
-      useGame.setState((n) => ({ notice: n.notice && { ...n.notice, before } }));
-    });
-  });
-  useGame.setState({ hostCheck: check });
+  const left = withoutWar(view, before, team, (list) => client.validate(view.me, list));
+  if (answerDecision(text(view, team, before.length - left.length - 1), () => left) && client.kind === 'remote') useGame.setState({ warCancelled: view.turn });
 }
+
+const warsIn = (orders: Order[]) => orders.flatMap((o) => (o.type === 'DeclareWar' ? [o.against] : []));
+const keys = (orders: Order[]) => new Set(orders.map((o) => JSON.stringify(o)));
+/** Orders are compared by what they say: the host's lists are copies. */
+const without = (orders: Order[], gone: Set<string>) => orders.filter((o) => !gone.has(JSON.stringify(o)));
+const actor = (o: Order) => ('unit' in o ? o.unit : 'plane' in o ? o.plane : null);
+
+/**
+ * Online only the host's engine can say what else a cancelled War carried. It answers every list it is sent, in turn. So an
+ * order it took in one list and refuses in the next, where a War has gone, needed that War. It goes too, with an Undo that
+ * keeps later edits. Any other order the host refuses stays, for the player to fix.
+ */
+export function hostAnswered(list: Order[], errors: OrderError[]): void {
+  const { views, seat, orders, hostVerdict: last } = useGame.getState(), view = views?.[seat], plan = orders[seat] ?? [];
+  if (!view) return;
+  const judged = list.filter((o) => o.type !== 'AirHeal'); // Resting Fighters come last, and are not in the player's list.
+  const taken = judged.filter((_, i) => !refusedAt(errors, i)), refused = without(judged, keys(taken));
+  useGame.setState({ hostVerdict: { turn: view.turn, orders: judged, taken } });
+  const was = last?.turn === view.turn ? last : null;
+  const over = was ? warsIn(was.orders).filter((t) => !warsIn(judged).includes(t) && !warsIn(plan).includes(t)) : [];
+  const took = keys(was?.taken ?? []), needed = refused.filter((o) => took.has(JSON.stringify(o)));
+  const left = over.length ? without(plan, keys(needed)) : plan;
+  if (was && left.length < plan.length) {
+    const kept = over.reduce((all, team) => withoutWar(view, all, team, () => []), was.orders);
+    const gone = [...without(was.orders, keys(kept)), ...without(plan, keys(left))];
+    answerDecision(text(view, over[0]!, gone.length - over.length), () => left);
+    const busy = left.map(actor), back = gone.filter((o) => actor(o) === null || !busy.includes(actor(o)));
+    const again = keys([...left, ...back]), before = [...was.orders.filter((o) => again.has(JSON.stringify(o))), ...without(left, keys(was.orders))];
+    useGame.setState((n) => ({ notice: n.notice && { ...n.notice, before } }));
+  } else if (JSON.stringify(judged) === JSON.stringify(plan)) useGame.setState({ warCancelled: null });
+}
+
+/** Whether a War was cancelled this turn and the host has yet to check the orders without it. */
+export const hostChecking = (s: State): boolean => s.client?.kind === 'remote' && s.warCancelled !== null && s.warCancelled === s.views?.[0]?.turn;
+
+/** Waits for that check. False when it takes too long. */
+export const hostChecked = (ms: number): Promise<boolean> => new Promise((done) => {
+  const end = (answered: boolean) => { clearTimeout(timer); stop(); done(answered); };
+  const timer = setTimeout(() => end(false), ms);
+  const stop = useGame.subscribe((s) => { if (!hostChecking(s) || s.net?.conn !== 'open') end(true); });
+});
