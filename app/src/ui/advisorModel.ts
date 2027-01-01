@@ -17,7 +17,7 @@ import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
-import { pendingDecisions } from '../turnFlow';
+import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
@@ -562,7 +562,8 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
-  const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
+  // Match SeatBar. Error indexes refer to the original orders, including any that need fixing.
+  const decisions = pendingDecisions(v, ctx.orders, ctx.errors, ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
   const era = newEraSuggestion(ctx, plan);
   if (era && !seen.includes(era.id) && !ctx.techOpen && !ctx.selection && !urgentDecision) return era;
@@ -603,13 +604,18 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
-  const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research' || kind === 'promotion';
-  const firstHandled = decisions.findIndex((d) => handled(d.kind));
-  const firstUnanswered = decisions.findIndex((d, i) => !handled(d.kind) && (firstHandled < 0 || i < firstHandled) && !skipped.includes(`answer:${d.kind}:${'id' in d ? d.id : ''}`));
-  const unanswered = firstUnanswered >= 0 ? decisions[firstUnanswered] : undefined;
+  // Not now skips the advice, but the turn button still opens the same decision.
+  const { selection } = ctx;
+  const { next } = nextStep(decisions, selection && (selection.kind === 'unit' || selection.kind === 'air' || selection.kind === 'city')
+    ? { kind: selection.kind, id: selection.id } : null, v);
+  const opens = (d: PendingDecision) => next?.kind === d.kind && (!('id' in d) || ('id' in next && next.id === d.id));
+  const answerId = (d: PendingDecision) => `answer:${d.kind}:${'id' in d ? d.id : ''}`;
+  const firstHandled = decisions.findIndex((d) => d.kind === 'city' || d.kind === 'unit' || d.kind === 'research' || d.kind === 'promotion');
+  const unanswered = decisions.find((d, i) => (firstHandled < 0 || i < firstHandled) && opens(d) && !skipped.includes(answerId(d)));
   if (unanswered) {
-    const d = unanswered, id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
-    if (d.kind === 'air' && ctx.selection?.kind === 'air' && ctx.selection.id === d.id) {
+    const d = unanswered, id = answerId(d);
+    // The lesson uses the selected aircraft's controls even when Next goes to another plane.
+    if (d.kind === 'air' && selection?.kind === 'air') {
       const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
       if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
@@ -714,7 +720,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (!unit) continue;
       // A held garrison can't be clicked on the map: the turn button opens its promotion, and only while it comes first.
       if (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id)) {
-        if (decisions[0] !== d) continue;
+        if (!opens(d)) continue;
         return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: `It can still take a promotion while garrisoning ${occupiedCityName(v, unit)}. Promoting is free.`, current: 0,
           steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
       }
