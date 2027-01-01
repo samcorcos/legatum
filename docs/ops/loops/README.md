@@ -30,7 +30,7 @@ Operational and growth jobs stay separate from the seven product-improvement loo
 
 ## Shared measurement and anti-waste rules
 
-**Use six players in total and set every AI to Normal.** This applies to every improvement loop until the maintainer changes it, from discovery and playtests through saved-position experiments and confirmation. Count humans among the six. Check the setup before starting or resuming a game. Keep results from other setups out of the comparison.
+**Use six players in total and set every AI to Normal.** This applies to every improvement loop until the maintainer changes it, from discovery and playtests through saved-position experiments and confirmation. Count humans among the six. Check the setup before starting or resuming a game. Keep results from other setups out of the comparison. Required regression checks such as `human_bench.py`, `compare_games.py` and `lean_check.py` keep their fixed setups.
 
 For AI benchmarks use `players=6`, `random_all_factions=true` and `difficulty=hard` in Actions. The current simulator uses `--players 6 --random-all-factions --difficulty normal`. Saves and tapes store Normal as `Hard`. See the [January 1 decision](../../design/decisions/2027-01/01-six-player-normal-loops.md).
 
