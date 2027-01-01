@@ -40,15 +40,16 @@ KEEP_PRIVATE_DAYS = 30
 # What a reviewer should do with a game of this length (docs/ops/loops/game-analysis.md, "Depth").
 DEPTHS = ((200, "fullest"), (100, "full"), (50, "standard"), (0, "short"))
 
-WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}|-?\d{1,20}|[0-9a-f]{1,64}|(Player|AI) \d{1,2}|\d{4}-\d\d-\d\dT[\d:.]{8,15}Z?")
-SENTENCE = re.compile(r"[A-Za-z0-9 ,.;:'’()%/&+\-–]{1,200}")
+WORD = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,39}|-?\d{1,20}|[0-9a-f]{1,64}|(Player|AI) \d{1,2}|\d{4}-\d\d-\d\dT[\d:.]{8,18}(Z|\+00:00)?")
+DEFAULT_NAME = re.compile(r"(Player|AI) \d{1,2}")
+SENTENCE = re.compile(r"[A-Za-zÀ-ž0-9 −“”,.;:'’()%/&+\-–]{1,200}")
 ENGINE_KEY = re.compile(r"[A-Za-z0-9_,:.\-]{1,40}")
 REMOVED = "[text removed]"
 # Keys whose text an uploader can write freely and the engine passes on.
 FREE_TEXT = frozenset(("explanation",))
 # Keys of the engine's own output that hold names and sentences. A player can name a unit, so these may contain
 # typed text too.
-ENGINE_TEXT = frozenset(("reason", "cause", "name", "unit_name", "place"))
+ENGINE_TEXT = frozenset(("reason", "cause", "name", "unit_name", "place", "parts", "direction", "city", "city_name"))
 
 
 def clean(value):
@@ -75,7 +76,7 @@ def typed_names(tape: dict) -> frozenset[str]:
             for k, v in value.items():
                 if k in FREE_TEXT:
                     continue
-                if isinstance(v, str) and not (k != "name" and WORD.fullmatch(v)):
+                if isinstance(v, str) and not DEFAULT_NAME.fullmatch(v) and (k == "name" or not WORD.fullmatch(v)):
                     found.add(squeeze(v)[:8])
                 walk(v)
         elif isinstance(value, list):
@@ -287,8 +288,7 @@ def prepare_game(home: Path, game: dict, log) -> dict:
     for path in (private / "ai").glob("*.incidents.json"):
         (out / "incidents.json").write_text(json.dumps(clean_engine(json.loads(path.read_text()), typed), indent=1))
 
-    for s in clean_record["metadata"]["seats"]:
-        s.pop("name", None)
+    clean_record["metadata"]["game_id"] = gid
     (out / "facts.md").write_text(ag.build_facts(clean_record, events, None, note))
     (out / "play.json").write_text(json.dumps(how_it_was_played(record), indent=1))
     if words := summarise_words(record, private, log):

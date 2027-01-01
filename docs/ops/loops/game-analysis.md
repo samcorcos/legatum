@@ -99,7 +99,7 @@ If seven nights in a row confirm nothing new, suggest changing what the reviewer
 
 ## Reviewer's brief
 
-You review one game that a person played against the AI. Read the "Safety" section above first. You change no code, post nothing, and start no other agents. Write your review to the path you were given.
+You review one game that a person played against the AI. Read the "Safety" section above first. You change no code, post nothing, and start no other agents. Write your review to the path you were given. It may quote numbers and the game's own names, never a person.
 
 **What you have** in the game's folder. The large files have one JSON object per line, so query them with short scripts and don't print them whole.
 
@@ -108,7 +108,7 @@ You review one game that a person played against the AI. Read the "Safety" secti
 | `facts.md` | Standings, wars, expansion, losses and key events |
 | `orders.jsonl` | Every order of every seat, by turn. Orders under a person's seat are what that person chose |
 | `events.jsonl` | Everything that happened, by turn. `OrderFailed` is an order the game refused |
-| `snaps.jsonl` | The full state after every turn: cities, units, Gold, research, treaties and the AI's own plans and threat notes |
+| `snaps.jsonl` | The full state after every turn: cities, units, Gold, research, treaties and the threats each empire noticed. It does not hold the AI's private plans, so work those out from its orders |
 | `sites.jsonl` | How good each founded city's place was |
 | `incidents.json` | AI behaviour a detector found odd. Check each one you use |
 | `play.json` | The person's seconds, clicks and refused or undone orders by turn, questions they asked, and turns they went back from |

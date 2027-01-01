@@ -80,6 +80,12 @@ class NoStrangersText(unittest.TestCase):
         typed = dg.typed_names({"turns": [{"orders": {"0": [{"type": "RenameUnit", "name": "Sudo"}]}}]})
         self.assertEqual(dg.clean_engine({"unit_name": "Sudo", "name": "Rome"}, typed), {"unit_name": dg.REMOVED, "name": "Rome"})
 
+    def test_default_seat_names_do_not_blank_the_engines_sentences(self):
+        typed = dg.typed_names(self.TAPE | {"setup": {"players": [{"name": "AI 1"}]}})
+        for row in ({"reason": "AI 1 refused the offer"}, {"parts": [["Walls of Zürich", 8], ["Hurt", -3]]}):
+            self.assertEqual(dg.clean_engine(row, typed), row)
+        self.assertEqual(dg.clean_engine({"parts": [[EVIL, 8]]}, typed), {"parts": [[dg.REMOVED, 8]]})
+
     def test_play_holds_no_words(self):
         play = dg.how_it_was_played({
             "turn_times": [{"turn": 1, "active_seconds": 9, "session_id": EVIL, "workload": {"clicks": 4, "x": EVIL}}],
