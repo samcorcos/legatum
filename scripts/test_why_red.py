@@ -55,7 +55,8 @@ class Standing(unittest.TestCase):
 
     def test_random_only_on_one_commit(self):
         self.assertEqual(kind(A, run("3", A), run("3"))[0], "random")
-        self.assertEqual(kind(A, run("3", A), run("2"), run("2", A))[0], "random?")
+        # Random once is no proof that today's failure is.
+        self.assertEqual(kind(A, run("3", A), run("2"), run("1", A), run("1")), ("new?", "3", "2"))
 
     def test_a_run_whose_job_died_proves_nothing(self):
         self.assertEqual(kind(A, run("3", A), run("2", whole=False), run("1")), ("new", "3", "1"))

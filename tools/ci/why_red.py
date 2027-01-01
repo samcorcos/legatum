@@ -7,10 +7,10 @@
 Each failing test, at each window size, is one of:
   new          it passed in the full run before this one
   already red  it also failed in the run before; the run it first failed in is named
-  random       it passed and failed on the same commit
+  random       it passed on a commit where it now fails
   unknown      no earlier run that was read shows it passing
-A test that once recovered with its own file unchanged is marked "may be random". The game may also have been repaired and
-broken again, so it keeps its suspects.
+A test that once recovered with its own file unchanged, or did both on an older commit, is marked "may be random". The game
+may also have been repaired and broken again, so it keeps its suspects.
 
 The merges since a test last passed are ranked by the rare words their app code shares with the test. Tried on 48 past
 breakages, the right merge was among the first three in 23 with a day between runs, and would have been in 33 with four
@@ -93,13 +93,14 @@ def standing(test, runs, same_file):
     known = [(r, test in r["failed"]) for r in runs if r["whole"] or test in r["failed"]]
     streak = next((i for i, (_, failed) in enumerate(known) if not failed), len(known))
     first, passed = known[streak - 1][0], known[streak][0] if streak < len(known) else None
-    if {r["sha"] for r, failed in known if failed} & {r["sha"] for r, failed in known if not failed}:
+    both = {r["sha"] for r, failed in known if failed} & {r["sha"] for r, failed in known if not failed}
+    if both & {r["sha"] for r, _ in known[:streak]}:
         kind = "random"
     else:
         kind = "unknown" if not passed else "new" if streak == 1 else "already red"
-    recovered = any(was and not failed and same_file(test[0], older["sha"], newer["sha"])
+    recovered = bool(both) or any(was and not failed and same_file(test[0], older["sha"], newer["sha"])
                     for (newer, failed), (older, was) in zip(known[streak:], known[streak + 1:]))
-    return kind, recovered, first, passed
+    return kind, recovered and kind != "random", first, passed
 
 
 def grams(text):
@@ -181,7 +182,7 @@ def main():
     for kind in ("new", "already red", "unknown", "random"):
         for _, recovered, first, passed, tests in [r for r in results if r[0] == kind]:
             spec, title = tests[0]
-            print(f"\n[{kind}{', may be random' if recovered and kind != 'random' else ''}] {spec} › {title}" + (f" (and {len(tests) - 1} more like it)" if len(tests) > 1 else ""))
+            print(f"\n[{kind}{', may be random' if recovered else ''}] {spec} › {title}" + (f" (and {len(tests) - 1} more like it)" if len(tests) > 1 else ""))
             if kind == "random":
                 print("  It passed and failed on the same commit. Look for what it does not wait for.")
                 continue
