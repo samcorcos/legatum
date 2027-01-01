@@ -345,10 +345,12 @@ test.describe('optional Rust map surface', () => {
       await picker.getByTestId('faction-confirm').click();
       await setMapSeed(page, '424260');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
-      // finish a mission in time and win on VP.
+      // finish a mission in time and win on VP. The rivals are fixed: which ones Random draws changes with the roster.
       await page.evaluate(() => {
         const store = (window as unknown as Host).legatum, start = store.getState().startGame;
+        const factions = ['Germany', 'Byzantium', 'Celts', 'Aztecs'] as const;
         store.setState({ startGame: (setup, options) => start({ ...setup, turn_limit: 40,
+          players: setup.players.map((p, i) => ({ ...p, faction: factions[i] })),
           rule_experiments: { ...setup.rule_experiments, start_settlers: 3, tech_cost_percent: 50 } }, options) });
       });
       await page.getByRole('button', { name: /^Start game/ }).click();

@@ -10,10 +10,11 @@ import { FACTIONS, FACTION_INFO } from '../data';
 import { FACTION_SHEETS, sheetCards } from '../factionSheets';
 import type { FactionChoice } from '../lobby';
 import type { Faction } from '../types';
-import { Icon, Kbd } from './bits';
+import { Icon, InfoMark, Kbd } from './bits';
 import { Amounts } from './Amounts';
 import { MedallionRow, PieceCard, PortraitFrame, PortraitRoundel, StarDivider } from './premium';
 import { RANDOM_PORTRAIT_URL } from '../brand/ornaments';
+import { Tip } from './Tip';
 import { useCoarsePointer } from './useCoarsePointer';
 import { AccountDialog } from './AccountDialog';
 import { useModalDialog } from './useModalDialog';
@@ -32,6 +33,12 @@ function Pips({ label, value, max = 5 }: { label: string; value: number; max?: n
   );
 }
 
+/** The gallery's two groups, by `FactionSheet.tier`. */
+const STANDARD = FACTIONS.filter((f) => FACTION_SHEETS[f].tier === 'starter');
+const ADVANCED = FACTIONS.filter((f) => FACTION_SHEETS[f].tier === 'account');
+const CHOICES: readonly FactionChoice[] = ['Random', ...STANDARD, ...ADVANCED];
+export const ADVANCED_TIP = 'Advanced empires change a basic rule of the game, such as how you build or found cities. Recommended for experienced players.';
+
 export function FactionPicker({
   value,
   onChange,
@@ -47,7 +54,7 @@ export function FactionPicker({
   /** The seat is the player's own: the button says "Play as …", else "Choose …". */
   own?: boolean;
   disabled?: boolean;
-  /** A human seat without an account (`access.ts`): factions that need one stand in their own group with a lock. A click
+  /** A human seat without an account (`access.ts`): factions that need one wear a lock. A click
    *  opens the sheet to read, with a button to sign up, and does not become the seat's choice until the player has. */
   locked?: (f: Faction) => boolean;
   /** What this seat's Random draws from. An online room's list, whatever the guest's own account opens. */
@@ -58,10 +65,8 @@ export function FactionPicker({
   const [preview, setPreview] = useState<Faction | null>(null);
   const touch = useCoarsePointer();
   const isLocked = (f: FactionChoice | undefined) => f !== undefined && f !== 'Random' && locked?.(f) === true;
-  const everyone: FactionChoice[] = ['Random', ...FACTIONS];
-  const openTo = everyone.filter((f) => !isLocked(f));
-  const withAccount = everyone.filter(isLocked);
-  const choices = [...openTo, ...withAccount];
+  const choices = CHOICES;
+  const someLocked = ADVANCED.some(isLocked);
   const [signingUp, setSigningUp] = useState(false);
   const confirmButton = useRef<HTMLButtonElement>(null);
   // The button that opened the form is gone after a sign-up, so the focus goes to the one that finishes the choice,
@@ -74,6 +79,7 @@ export function FactionPicker({
   }, [signingUp]);
   const titleId = useId();
   const sheetId = useId();
+  const standardId = useId();
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   const current = choices.indexOf(value);
 
@@ -108,8 +114,8 @@ export function FactionPicker({
           else { const step = e.key === 'ArrowDown' || e.key === 'ArrowRight' ? 1 : -1; move(current + step, step); }
           return true;
         }
-        // Return on a sign-up button presses that button.
-        if (e.key === 'Enter' && !(e.target as HTMLElement).closest('[data-sign-up]')) { e.preventDefault(); close(); return true; }
+        // Return on a sign-up button, or on the Close of what Advanced means, presses that button.
+        if (e.key === 'Enter' && !(e.target as HTMLElement).closest('[data-sign-up], .tip-close')) { e.preventDefault(); close(); return true; }
       },
     },
   });
@@ -197,14 +203,19 @@ export function FactionPicker({
         </header>
         <div className="fs-body">
           <div className="fs-gallery">
-            <div className="fs-group" role="listbox" aria-label={label}>{openTo.map(tile)}</div>
-            {withAccount.length > 0 && <>
-              <button className="fs-group-head" data-sign-up data-testid="fs-sign-up" onClick={() => setSigningUp(true)}>
-                <b>{withAccount.length} more</b>
-                <span>Create a free account</span>
-              </button>
-              <div className="fs-group" role="listbox" aria-label="Factions that need a free account">{withAccount.map(tile)}</div>
-            </>}
+            <div className="fs-group" role="listbox" aria-label={label}>
+              {tile('Random')}
+              <div className="fs-group" role="group" aria-labelledby={standardId}>
+                <div className="fs-group-head" role="presentation"><b id={standardId}>Standard</b></div>
+                {STANDARD.map(tile)}
+              </div>
+            </div>
+            {/* Its own list: the explanation and the sign-up button can't stand inside one. */}
+            <div className="fs-group-head" data-testid="fs-advanced">
+              <Tip content={ADVANCED_TIP} placement="top"><b>Advanced</b><span aria-hidden="true"><InfoMark /></span></Tip>
+              {someLocked && <button type="button" data-sign-up data-testid="fs-sign-up" onClick={() => setSigningUp(true)}>Create a free account</button>}
+            </div>
+            <div className="fs-group" role="listbox" aria-label={`${label}, Advanced${someLocked ? ', needs a free account' : ''}`}>{ADVANCED.map(tile)}</div>
           </div>
           {shown === 'Random' ? (
             <div className="fs-sheet paper-grain" id={sheetId} data-testid="faction-sheet">
