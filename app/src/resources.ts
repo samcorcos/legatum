@@ -6,7 +6,7 @@ import { improvementGain, improvementKindFor, improvementProductionBonusTech, im
 import { PEOPLE_NAME, UNKNOWN_EMPIRE } from './empires';
 import { SMALL_COST, amountOf, costText, freeStock } from './stockpile';
 import { terrainYields } from './settlement';
-import type { BuildingKind, Cost, Faction, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
+import type { BuildingKind, Cost, DepositSize, Faction, Ground, ImprovementKind, PlayerView, ProductionItem, Resource, ResourceClass, StockpileView, SupplyKind, TechId, Terrain, TileView, UnitKind, Yields } from './types';
 
 export interface ResourceInfo {
   name: string;
@@ -29,7 +29,7 @@ const costs = (building: BuildingKind) => costText(buildingIndustryCosts(buildin
 /** Industry's works, as their tooltips, the command bar and the unit cards put them. */
 export const STEEL_RULE = `A Forge costs ${costs('Forge')} to build, then makes ${STEEL_PER_FORGE} Steel each turn. A Factory keeps making Steel until you start building a Haber–Bosch Plant.`;
 export const MUNITIONS_RULE = `A Munitions Works costs ${costs('MunitionsWorks')} to build, then makes ${MUNITIONS_PER_WORKS} Munitions each turn.`;
-export const MICROCHIPS_RULE = `A Chip Fab costs ${costs('ChipFab')} to build, then makes ${MICROCHIPS_PER_FAB} Microchips each turn. Nuclear Fission adds ${RULES.industry.nuclearFissionMicrochips} more.`;
+export const MICROCHIPS_RULE = `A Chip Fab costs ${costs('ChipFab')} to build, then makes ${MICROCHIPS_PER_FAB} Microchips each turn.`;
 export const MACHINES_RULE = `A Factory costs ${costs('Factory')} to build, then makes ${MACHINES_PER_FACTORY} Machines each turn.`;
 
 export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, ResourceInfo>;
@@ -37,7 +37,18 @@ export const RESOURCE_INFO = RULES.resources as unknown as Record<Resource, Reso
 export const revealedByTech = (tech: TechId, industry = false): Resource[] => STRATEGIC_RESOURCES.filter((r) => resourceRevealedBy(r, industry) === tech);
 /** What an improved strategic deposit inside your borders gives each turn. */
 export const SUPPLY_PER_MINE: number = RULES.supply.perMine;
-export const STRATEGIC_SITE_VALUE: number = RULES.supply.strategicSiteValue;
+/** What a full Medium deposit adds to a site's quality; bigger ones add more (core `resources::site_value`). */
+export const DEPOSIT_SITE_VALUE: number = RULES.supply.depositSiteValue;
+export const LOW_DEPOSIT_TURNS: number = RULES.supply.lowDepositTurns;
+/** What each size of deposit holds at first. */
+export const DEPOSIT_HOLDS = Object.fromEntries(RULES.supply.deposits.map((d) => [d.size, d.holds])) as Record<DepositSize, number>;
+/** The part of a deposit still in the ground, 0 to 1. */
+export const groundShare = (g: Ground): number => Math.min(1, g.left / DEPOSIT_HOLDS[g.size]);
+/** Ten turns or less at `rate` a turn: the map and the lists turn it red (core `resources::LOW_DEPOSIT_TURNS`). */
+export const runningLow = (g: Ground, rate = SUPPLY_PER_MINE): boolean => Math.ceil(g.left / rate) <= LOW_DEPOSIT_TURNS;
+/** What leaves the ground a turn under a Mine of the viewer's; any other empire's counts as a plain Mine. */
+export const digRate = (view: Pick<PlayerView, 'me' | 'research' | 'rule_experiments'>, r: Resource, owner: number | null | undefined): number =>
+  owner === view.me ? depositSupply(r, undefined, view.research.known, isIndustryMode(view)) : SUPPLY_PER_MINE;
 const UNIT_NEEDS = RULES.supply.unitNeeds as unknown as Partial<Record<UnitKind, Resource>>;
 const BUILDING_NEEDS = RULES.supply.buildingNeeds as unknown as Partial<Record<BuildingKind, Resource>>;
 
@@ -129,9 +140,9 @@ export const aWorks = (r: Resource): string => {
 
 /** What an improved deposit inside the borders gives a turn. Twice as much for Germany. */
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
-/** The same for one resource now: in Industry, Steam Power doubles Iron (core `resources::deposit_supply_for`). */
-export const depositSupply = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean): number =>
-  supplyPerMine(faction) * (industry && r === 'Iron' && known.includes('SteamPower') ? 2 : 1);
+/** The same for one resource now, never more than the `left` in the ground: in Industry, Steam Power doubles Iron (core `resources::deposit_supply_for`). */
+export const depositSupply = (r: Resource, faction: string | undefined, known: readonly TechId[], industry: boolean, left = Infinity): number =>
+  supplyPerMine(faction) / SUPPLY_PER_MINE * Math.min(left, SUPPLY_PER_MINE * (industry && r === 'Iron' && known.includes('SteamPower') ? 2 : 1));
 
 /** The yield a resource's improvement adds, named: "Production" for Iron. */
 export const bonusYieldName = (r: Resource): string => YIELD_WORD.filter(([k]) => RESOURCE_INFO[r].bonus[k]).map(([, w]) => w).join(' and ');
@@ -144,13 +155,13 @@ export const supplyRuleText = (r: Resource, faction: string | undefined, known: 
  * and, for strategic ones, what an improved deposit gives each turn and what costs it. Someone who only watches
  * (`watching`) reads the same lines without "your".
  */
-export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string, watching = false, industry = false): string[] {
+export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string, watching = false, industry = false, left?: number): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`+${depositSupply(r, faction, known, industry)} ${info.name} a turn with ${aWorks(r)}`);
+    lines.push(`+${depositSupply(r, faction, known, industry, left)} ${info.name} a turn with ${aWorks(r)}`);
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction, industry);
     if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);

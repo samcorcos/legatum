@@ -1,7 +1,8 @@
 //! Stockpiles (maintainer, 2026-12-30, #4200; replaced per-turn supply): strategic resources and the
 //! goods made from them pile up each turn, and are spent when something is built.
 //!
-//! - **Income.** Every deposit pays its number (`resources::deposit_supply_for`) each turn. No cap.
+//! - **Income.** Every deposit pays its number (`resources::deposit_supply_for`) each turn, until it
+//!   runs out (`resources::dig`). Stock has no cap.
 //! - **Cost.** What something costs depends on what it is (`industry::item_costs`,
 //!   `upgrade_costs`, `siege_cost`), and it pays once. Purchases and upgrades pay at once. A build in
 //!   progress sets its materials aside and pays when it finishes, so switching away returns them.
@@ -13,7 +14,6 @@
 
 use crate::economy::Reason;
 use crate::industry::{self, Cost, SupplyKind};
-use crate::kind_set::KindSet;
 use crate::resources::{self, Deposit, Resource};
 use crate::state::{City, GameState, Player};
 use crate::types::*;
@@ -321,48 +321,115 @@ fn shortage<R: Reason>(
         .find(|cost| free(state, p, cost.kind, except) < cost.amount)?;
     let kind = cost.kind;
     Some(R::word(|| {
-        let text = |income: i32, hint: &str| {
+        let text = |coming: &[i32], hint: &str| {
             shortage_text(
                 cost,
                 held(state.player(p), kind),
                 set_aside(state, p, kind, except) + promised_away(state, p, kind, except),
-                income,
+                coming,
                 hint,
             )
         };
         if let Some(row) = rows.and_then(|rows| rows.iter().find(|row| row.kind == kind)) {
-            return text(row.income.total, &row.hint);
+            return text(&row.coming, &row.hint);
         }
         let deposits = resources::deposits(state, p);
         let income = income_from(state, p, &deposits, None);
+        let total = income.get(&kind).map_or(0, |b| b.total);
         text(
-            income.get(&kind).map_or(0, |b| b.total),
+            &outlook(state, p, kind, &deposits, total),
             &source_hint(state, p, kind, &deposits),
         )
     }))
 }
 
-/// "Needs 10 Steel: you have 4. +1 a turn, ready in 6 turns." `hint` says how to earn the material
+/// How many turns ahead [`StockpileView::coming`] looks.
+pub const OUTLOOK_TURNS: usize = 60;
+
+/// How much more of `kind` than now `p` can spend after each of the next [`OUTLOOK_TURNS`] turns, as
+/// things stand. `income` is this turn's total. Deposits run out. A Peace payment ends with its
+/// agreement, takes no more than there is, and is set aside the turn before it falls due, as [`free`]
+/// has it. One coming in counts at this turn's amount: what its payer has is private.
+fn outlook(
+    state: &GameState,
+    p: PlayerId,
+    kind: SupplyKind,
+    deposits: &[Deposit],
+    income: i32,
+) -> Vec<i32> {
+    let mines: Vec<_> = kind
+        .as_resource()
+        .map_or_else(Vec::new, |r| {
+            resources::deposit_views(state, p, deposits, r)
+        })
+        .into_iter()
+        .filter(|d| d.supply > 0)
+        .collect();
+    let payments: Vec<_> = concession_rows(state, p, None)
+        .into_iter()
+        .filter(|row| row.kind == kind)
+        .collect();
+    let steady = income
+        - mines.iter().map(|d| d.supply).sum::<i32>()
+        - payments.iter().map(|row| row.amount).sum::<i32>();
+    let fresh = |turn: i32| {
+        let mined = mines
+            .iter()
+            .map(|d| d.supply.min(d.to_come - d.supply * (turn - 1)).max(0));
+        steady + mined.sum::<i32>()
+    };
+    let owed = |turn: i32| {
+        let running = payments.iter().filter(|row| turn <= row.left);
+        running.map(|row| row.owes).sum::<i32>()
+    };
+    let free = |stock: i32, turn: i32| stock - taken_from((owed(turn) - fresh(turn)).max(0), stock);
+    let mut stock = loose(state, p, kind, None).max(0);
+    let now = free(stock, 1);
+    (1..=OUTLOOK_TURNS as i32)
+        .map(|turn| {
+            stock += fresh(turn);
+            stock -= taken_from(owed(turn), stock);
+            let running = payments.iter().filter(|row| turn <= row.left);
+            stock += running.map(|row| row.amount.max(0)).sum::<i32>();
+            free(stock, turn + 1) - now
+        })
+        .collect()
+}
+
+/// The turns until `amount` has come in, by a material's outlook. None when it takes longer than
+/// that, or never happens.
+pub fn turns_to(coming: &[i32], amount: i32) -> Option<i32> {
+    if amount <= 0 {
+        return Some(0);
+    }
+    let at = coming.iter().position(|&n| n >= amount)?;
+    Some(at as i32 + 1)
+}
+
+/// "Needs 10 Steel: you have 4. +1 a turn, ready in 6 turns." `hint` says how to earn a material
 /// when nothing comes in ([`StockpileView::hint`]). Shared with the client's plan forecasts.
-pub fn shortage_text(cost: Cost, held: i32, set_aside: i32, income: i32, hint: &str) -> String {
+pub fn shortage_text(cost: Cost, held: i32, set_aside: i32, coming: &[i32], hint: &str) -> String {
     let have = if set_aside > 0 {
         format!("{} free", (held - set_aside).max(0))
     } else {
         held.to_string()
     };
-    let mut text = format!(
-        "Needs {} {}: you have {have}. ",
-        cost.amount,
-        cost.kind.name()
-    );
-    if income > 0 {
-        let turns = (cost.amount - held + set_aside + income - 1) / income;
-        text += &format!(
-            "+{income}\u{a0}a\u{a0}turn, ready in {turns} turn{}.",
-            if turns == 1 { "" } else { "s" }
-        );
-    } else {
-        text += hint;
+    let kind = cost.kind.name();
+    let mut text = format!("Needs {} {kind}: you have {have}. ", cost.amount);
+    let income = coming.first().copied().unwrap_or(0);
+    match turns_to(coming, cost.amount - held + set_aside) {
+        Some(turns) => {
+            let ready = format!("eady in {turns} turn{}.", if turns == 1 { "" } else { "s" });
+            if income > 0 {
+                text += &format!("+{income}\u{a0}a\u{a0}turn, r{ready}");
+            } else {
+                text += &format!("R{ready}");
+            }
+        }
+        None if income > 0 => {
+            text += &format!("You won't have enough within {OUTLOOK_TURNS} turns.");
+        }
+        None => text += hint,
     }
     text
 }
@@ -386,7 +453,7 @@ fn source_hint(state: &GameState, p: PlayerId, kind: SupplyKind, deposits: &[Dep
         );
     }
     let works = works_that_make(kind);
-    let made = made_by_one(&player.techs, kind);
+    let made = made_by_one(kind);
     let works = crate::data::building_name_for(player.faction, works);
     format!(
         "{} makes {made} a turn.",
@@ -412,14 +479,11 @@ pub fn works_that_make(good: SupplyKind) -> BuildingKind {
 }
 
 /// What one working building makes of `good` a turn.
-pub fn made_by_one(techs: &KindSet<TechId>, good: SupplyKind) -> i32 {
+pub fn made_by_one(good: SupplyKind) -> i32 {
     match good {
         SupplyKind::Steel => industry::STEEL_PER_FORGE,
         SupplyKind::Munitions => industry::MUNITIONS_PER_WORKS,
         SupplyKind::Machines => industry::MACHINES_PER_FACTORY,
-        _ if techs.contains(&TechId::NuclearFission) => {
-            industry::MICROCHIPS_PER_FAB + industry::NUCLEAR_FISSION_MICROCHIPS
-        }
         _ => industry::MICROCHIPS_PER_FAB,
     }
 }
@@ -434,7 +498,7 @@ fn made(state: &GameState, p: PlayerId, good: SupplyKind) -> i32 {
         SupplyKind::Machines => industry::city_has_working_factory(state, c),
         _ => industry::city_has_working_chip_fab(state, c),
     });
-    works.count() as i32 * made_by_one(&state.player(p).techs, good)
+    works.count() as i32 * made_by_one(good)
 }
 
 const GOODS: [SupplyKind; 4] = [
@@ -473,12 +537,8 @@ fn income_from(
         if synthetic > 0 {
             row.add("Synthetic ammonia (Haber–Bosch)", synthetic);
         }
-        for (label, amount) in paid
-            .iter()
-            .filter(|(k, ..)| *k == kind)
-            .map(|(_, l, n)| (l, n))
-        {
-            row.add(label.clone(), *amount);
+        for payment in paid.iter().filter(|row| row.kind == kind) {
+            row.add(payment.label.clone(), payment.amount);
         }
         if !row.parts.is_empty() {
             out.insert(kind, row);
@@ -499,13 +559,20 @@ fn income_from(
     out
 }
 
+/// What one Peace agreement moves this turn: `amount` is negative for the payer.
+struct Payment {
+    kind: SupplyKind,
+    label: String,
+    amount: i32,
+    /// What the agreement asks of `p` each turn, 0 for the recipient.
+    owes: i32,
+    /// The turns it still runs, this one included.
+    left: i32,
+}
+
 /// What `p` pays and gets this turn under its Peace agreements: what was `collected`, or else what
 /// `concessions::transfers` expects as things stand.
-fn concession_rows(
-    state: &GameState,
-    p: PlayerId,
-    collected: Option<&[i32]>,
-) -> Vec<(SupplyKind, String, i32)> {
+fn concession_rows(state: &GameState, p: PlayerId, collected: Option<&[i32]>) -> Vec<Payment> {
     let Some(d) = &state.diplomacy else {
         return Vec::new();
     };
@@ -532,11 +599,13 @@ fn concession_rows(
         if paid < term.amount {
             label += &format!(" ({} agreed)", term.amount);
         }
-        Some((
-            SupplyKind::from_resource(term.resource)?,
+        Some(Payment {
+            kind: SupplyKind::from_resource(term.resource)?,
             label,
-            sign * paid,
-        ))
+            amount: sign * paid,
+            owes: if sign < 0 { term.amount } else { 0 },
+            left: r.goods_left() as i32,
+        })
     })
     .collect()
 }
@@ -566,20 +635,22 @@ pub(crate) fn collect(
 ) {
     crate::concessions::cancel_lapsed(state, events);
     let paid = crate::concessions::transfers(state, Some(dealt));
-    let gains: Vec<_> = state
+    let dug: Vec<_> = state
         .players
         .iter()
         .filter(|p| p.alive)
-        .map(|p| {
-            let deposits = resources::deposits(state, p.id);
-            (p.id, income_from(state, p.id, &deposits, Some(&paid)))
-        })
+        .map(|p| (p.id, resources::deposits(state, p.id)))
+        .collect();
+    let gains: Vec<_> = dug
+        .iter()
+        .map(|(p, deposits)| (*p, income_from(state, *p, deposits, Some(&paid))))
         .collect();
     for (p, rows) in gains {
         for (kind, row) in rows {
             add(state, p, kind, row.total);
         }
     }
+    resources::dig(state, &dug, events);
     for p in state.players.iter().map(|p| p.id).collect::<Vec<_>>() {
         let arriving = std::mem::take(&mut state.player_mut(p).arriving);
         // An empire that fell this turn has nowhere to put it.
@@ -621,6 +692,9 @@ pub struct StockpileView {
     pub peace_reserve: i32,
     /// The change at the end of this turn as things stand.
     pub income: Breakdown,
+    /// How much more than now can be spent after each of the next [`OUTLOOK_TURNS`] turns as things
+    /// stand ([`turns_to`]). Add it to [`Self::free`], never to `held`.
+    pub coming: Vec<i32>,
     /// How to earn it, or more of it.
     pub hint: String,
     /// The deposits of a raw resource inside the empire's borders, in map order.
@@ -652,6 +726,7 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
         .chain(GOODS.into_iter().filter(|_| rules.industry))
         .map(|kind| {
             let resource = kind.as_resource();
+            let income = income.remove(&kind).unwrap_or_default();
             StockpileView {
                 kind,
                 revealed_by: resource.and_then(|r| resources::revealed_by(rules, r)),
@@ -663,7 +738,8 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                     .map(|(city, item)| SetAside { city, item })
                     .collect(),
                 peace_reserve: crate::concessions::reserve(state, p, kind),
-                income: income.remove(&kind).unwrap_or_default(),
+                coming: outlook(state, p, kind, &deposits, income.total),
+                income,
                 hint: source_hint(state, p, kind, &deposits),
                 deposits: resource.map_or_else(Vec::new, |r| {
                     resources::deposit_views(state, p, &deposits, r)

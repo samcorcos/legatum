@@ -81,6 +81,17 @@ it('the tooltip says what you have, what is set aside and one line per source', 
   expect(lines).toEqual(['Iron', 'You have26', 'Set aside for builds−10', 'Free to spend16', '+2 a turn', 'Iron near Lugano, with a Mine+3', 'Made into Steel−1']);
 });
 
+it('the tooltip lists each deposit with what is left and for how long, in place of its income line', () => {
+  const at = { q: 1, r: 0 }, base = { hex: at, city: 1, mined: true, supply: 1, to_come: 9 };
+  const s = stockRow('Niter', 5, { income: [['Niter near Astra, with a Saltpetre Works', 1], ['Niter near your land (needs a Saltpetre Works)', 0], ['Synthetic ammonia (Haber–Bosch)', 2]], deposits: [
+    { ...base, ground: { size: 'Medium', left: 9 }, turns_left: 9 },
+    { ...base, hex: { q: 2, r: 0 }, city: null, mined: false, supply: 0, to_come: 250, ground: { size: 'Vast', left: 250 } },
+  ] });
+  const root = dom(renderToStaticMarkup(<StockpileTip s={s} view={view(3, [s])} />));
+  expect([...root.querySelectorAll('.bd-row')].map((e) => e.textContent)).toEqual(['You have5', '+3 a turn', 'Synthetic ammonia (Haber–Bosch)+2', 'Left in your ground259']);
+  expect([...root.querySelectorAll('.deposit-row')].map((e) => [e.textContent, e.classList.contains('low')])).toEqual([['Near Astra+199 turns', true], ['In your land250needs Saltpetre Works', false]]);
+});
+
 it('the tooltip says what a Peace payment keeps back, with or without builds', () => {
   const lines = (aside: number) => heldLines({ ...stockRow('Iron', 26, { aside }), peace_reserve: 4 });
   expect(lines(0)).toEqual([['You have', 26], ['Kept for Peace terms', -4], ['Free to spend', 22]]);

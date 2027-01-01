@@ -495,7 +495,22 @@ describe('situational tips', () => {
     city.detail = { ...city.detail!, buy_tile_blocker: null };
     city.detail = { ...city.detail!, buyable_tiles: [] };
     expect(strategyTip(v, {})).toMatchObject({ title: 'Found a city near the Iron', steps: [{ target: { kind: 'tile', hex: spot.pos } }] });
-    v.stockpiles = [stockRow('Iron', 0, { income: 1, deposits: [{ hex: spot.pos, city: city.id, mined: true, supply: 1 }] })];
+    const deposit = (left: number) => ({ hex: spot.pos, city: city.id, mined: true, supply: 1, to_come: left, ground: { size: 'Medium' as const, left }, turns_left: left });
+    v.stockpiles = [stockRow('Iron', 0, { income: 1, deposits: [deposit(60)] })];
+    expect(strategyTip(v, {})).toBeNull();
+    // The last deposit is nearly empty: the next one is wanted, however much is in stock.
+    v.stockpiles = [stockRow('Iron', 90, { income: 1, deposits: [deposit(8)] })];
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Found a city near the Iron' });
+    expect(strategyTip(v, {})?.why).toBe(`Your last Iron deposit runs out in 8 turns. Another lies near ${city.name}.`);
+    // Two tiles from the city no neighbouring tile is far enough to found on: only the market is left.
+    const near = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).find(({ t, pos }) => t.explored && t.owner === null && distance(pos, city.pos) === 2)!;
+    v.tiles[tileIndex(spot.pos, v.width, v.height)] = spot.t;
+    v.tiles[tileIndex(near.pos, v.width, v.height)] = { ...near.t, resource: 'Iron' };
+    const close = { ...v, market: undefined };
+    expect(strategyTip(close, {})?.title ?? '').not.toMatch(/Iron/);
+    expect(strategyTip({ ...v, market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 0 }] }, {})).toMatchObject({
+      title: 'Find more Iron', why: 'Your last Iron deposit runs out in 8 turns. You can buy Iron at the world market.', steps: [{ target: { name: 'stockpile', value: 'Iron' } }] });
+    v.stockpiles = [stockRow('Iron', 90, { income: 1, deposits: [deposit(8), deposit(60)] })];
     expect(strategyTip(v, {})).toBeNull();
   });
 

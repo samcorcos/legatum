@@ -9,13 +9,15 @@
 //!    capital's first claims) and one Iron 3–5 hexes out, each nearer to it than to any other
 //!    start, preferring its own terrain.
 //! 3. Niter, Coal, Oil and Silicon form compact fields on the starting continent,
-//!    outside every capital's work radius.
+//!    outside every capital's work radius. The first field's centre is the map's one Vast deposit
+//!    of its kind. A quarter of the deposits are Small pockets away from the fields, so an empire
+//!    without a field is not locked out. No start is promised one.
 //! 4. Extra Copper, Iron and bonus resources fill the map by land share, never within
 //!    `CLEAR_RADIUS` of a start, so they can't tilt start quality.
 //!
 //! One resource per tile, never on water, mountains, start tiles or ruins.
 
-use super::{Resource, is_strategic, stats};
+use super::{DepositSize, Resource, is_strategic, stats};
 use crate::hex::Hex;
 use crate::rng::{Rng, purpose};
 use crate::state::{GameSetup, Map};
@@ -48,6 +50,10 @@ pub const SPACING: i32 = 3;
 pub const LAND_TILES_PER_BONUS: usize = 12;
 /// Coast tiles per Fish bonus resource, separate from `LAND_TILES_PER_BONUS` so land deposits do not thin.
 pub const COAST_TILES_PER_FISH: usize = 18;
+/// One of this many field deposits is a Small pocket somewhere else.
+pub const DEPOSITS_PER_POCKET: usize = 4;
+/// Pockets keep this far from every other deposit of their kind.
+pub const POCKET_SPACING: i32 = 5;
 /// Land tiles per deposit of each strategic resource, guaranteed ones included.
 pub const LAND_TILES_PER_DEPOSIT: usize = 45;
 
@@ -91,6 +97,11 @@ fn bonus_types(terrain: Terrain) -> Vec<Resource> {
 
 fn set(map: &mut Map, h: Hex, r: Resource) {
     map.get_mut(h).expect("on map").resource = Some(r);
+}
+
+fn set_deposit(map: &mut Map, h: Hex, r: Resource, size: DepositSize) {
+    set(map, h, r);
+    map.get_mut(h).expect("on map").deposit_size = size;
 }
 
 fn count(map: &Map, r: Resource) -> Vec<Hex> {
@@ -174,16 +185,19 @@ pub fn place(
     for (step, resource) in FIELD_RESOURCES.into_iter().enumerate() {
         let target = field_target(land, starts.len(), resource);
         let mut rng = stream(10 + step as u64);
+        let pockets = target / DEPOSITS_PER_POCKET;
         open = shuffled(open, &mut rng);
         place_fields(
             map,
             starts,
             &setup.players,
             resource,
-            target,
+            target - pockets,
             &mut open,
             &mut centres,
         )?;
+        open = shuffled(open, &mut rng);
+        place_pockets(map, resource, pockets, &mut open);
     }
 
     // 4. Extra Copper and Iron on their own terrain away from the starts.
@@ -207,6 +221,10 @@ pub fn place(
             }
             if placed.iter().all(|i| i.distance(h) >= SPACING) {
                 set(map, h, resource);
+                if resource == Resource::Iron {
+                    let extra = placed.len() - starts.len();
+                    map.get_mut(h).expect("on map").deposit_size = extra_iron_size(extra);
+                }
                 placed.push(h);
             }
         }
@@ -397,13 +415,48 @@ fn place_fields(
         if open.len() < size {
             return None;
         }
-        for h in open.drain(..size) {
+        for (rank, h) in open.drain(..size).enumerate() {
             available[map.index(h).unwrap()] = false;
-            set(map, h, resource);
+            let deposit = match rank {
+                0 if i == 0 => DepositSize::Vast,
+                0 | 1 => DepositSize::Large,
+                _ => DepositSize::Medium,
+            };
+            set_deposit(map, h, resource, deposit);
             placed.push(h);
         }
     }
     Some(())
+}
+
+/// Small deposits on their own terrain, apart from the fields and each other. A crowded map gives up
+/// the distance first, then the terrain, as the fields do.
+fn place_pockets(map: &mut Map, resource: Resource, pockets: usize, open: &mut Vec<Hex>) {
+    let terrain = stats(resource).terrains;
+    let mut placed = count(map, resource);
+    for _ in 0..pockets {
+        let site = (0..open.len()).min_by_key(|&i| {
+            (
+                !terrain.contains(&map.get(open[i]).unwrap().terrain),
+                placed.iter().any(|p| p.distance(open[i]) < POCKET_SPACING),
+                i,
+            )
+        });
+        let Some(site) = site else { return };
+        let h = open.remove(site);
+        set_deposit(map, h, resource, DepositSize::Small);
+        placed.push(h);
+    }
+}
+
+/// Iron beyond each start's own Medium deposit: one Vast, then every size in turn.
+fn extra_iron_size(extra: usize) -> DepositSize {
+    match extra {
+        0 => DepositSize::Vast,
+        n if n % 3 == 1 => DepositSize::Large,
+        n if n % 3 == 2 => DepositSize::Small,
+        _ => DepositSize::Medium,
+    }
 }
 
 /// Check resource placement independently of faction and team bonuses.

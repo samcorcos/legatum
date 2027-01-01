@@ -145,7 +145,7 @@ it('words a repair and growth as the card does, and outlasts the city', async ()
 it('says each thing once, and keeps proper names', async () => {
   const { view, city } = await opening(), units = ['Archer', 'Infantry'] as const;
   for (const unit of units) {
-    const item = { kind: 'Unit', unit } as const, why = `You have few units. ${unit}: ${itemSummary(item, 'Greece' as never)}`;
+    const item = { kind: 'Unit', unit } as const, why = `You have few units. ${unit}: ${itemSummary(item, 'Athens')}`;
     const text = adviceLines(view, [], card({ item, city: city.id }, why)).join(' '), parts = text.split(/(?<=[.!?])\s+/);
     expect(new Set(parts).size, text).toBe(parts.length);
   }

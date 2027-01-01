@@ -610,12 +610,10 @@ describe('one decision at a time', () => {
     }
     // What works make.
     const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
-    const knows = (known: TechId[]): PlayerView => ({ ...egyptIndustry, research: { ...egyptIndustry.research, known } });
     expect(why('Forge')).toMatch(/ makes 1 Steel a turn in /);
     expect(why('Factory')).toMatch(/ makes Machines for armour and aircraft\.$/);
     expect(why('MunitionsWorks')).toBe('It makes 2 Munitions every turn and uses nothing up.');
-    expect(why('ChipFab', knows([]))).toBe('It makes 2 Microchips every turn and uses nothing up.');
-    expect(why('ChipFab', knows(['NuclearFission']))).toBe('It makes 3 Microchips every turn and uses nothing up.');
+    expect(why('ChipFab')).toBe('It makes 2 Microchips every turn and uses nothing up.');
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };
@@ -643,7 +641,6 @@ describe('one decision at a time', () => {
     expect(advisorWhy({ type: 'SetResearch', tech: 'ScientificMethod' }, beta)).toBe('Scientific Method adds 10% Science in cities with a University.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Penicillin' }, beta)).toBe('Penicillin helps your resting land units heal faster.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Semiconductors' }, beta)).toBe('Semiconductors reveals Silicon and unlocks Chip Fabs for your advanced units.');
-    expect(advisorWhy({ type: 'SetResearch', tech: 'NuclearFission' }, beta)).toContain('Each Chip Fab makes 3 Microchips a turn instead of 2.');
     const colonies = { ...view, research: { ...view.research, ocean_tech: 'Banking' as const } };
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Banking'] }, colonies))
       .toBe('With Sailing and Banking, cross the Ocean to the east. Found a city there and it manages its own Production.');

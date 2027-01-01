@@ -1,6 +1,6 @@
 // Costs in materials, and the words for having too little (#4200).
 import { expect, it } from 'vitest';
-import { costText, freeStock, materialShortage, shortKind, shortageText } from './stockpile';
+import { costText, freeStock, materialShortage, shortKind, shortageText, turnsUntil } from './stockpile';
 import { stockRow } from './test/stockFixture';
 import type { Cost, SupplyKind } from './types';
 
@@ -40,4 +40,13 @@ it('reads the material out of a refusal', () => {
   expect(shortKind('Siege: needs 10 Iron: you have 4.')).toBe('Iron');
   expect(shortKind('Hamburg cannot start Musketman: Needs 10 Niter: you have 0.')).toBe('Niter');
   expect(shortKind('Needs a working Factory')).toBeNull();
+});
+
+it('counts the turns from what each coming turn brings, not from today’s rate', () => {
+  const iron = (...coming: number[]) => stockRow('Iron', 4, { income: 1, hint: 'Find more.', coming });
+  expect(shortageText(iron(1, 2, 3, 4, 5, 6), 10)).toBe('Needs 10 Iron: you have 4. +1\u00a0a\u00a0turn, ready in 6 turns.');
+  expect(shortageText(iron(1, 2, 3, 3, 3, 3), 10)).toBe('Needs 10 Iron: you have 4. You won\'t have enough within 6 turns.');
+  expect(shortageText(iron(0, 0, 6), 10)).toBe('Needs 10 Iron: you have 4. Ready in 3 turns.');
+  expect(shortageText(iron(0, 0), 10)).toBe('Needs 10 Iron: you have 4. Find more.');
+  expect([1, 3, 6, 8, 9].map((n) => turnsUntil(iron(3, 6, 8, 8), n))).toEqual([1, 1, 2, 3, null]);
 });

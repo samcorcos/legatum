@@ -144,7 +144,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     });
     await selectThing(page, 'city', opening.capital);
     await shot(page, size, '05-first-turn');
-    // The advisor speaks beside the open city, clear of every button on the minimap (#4780).
+    await expect(page.getByTestId('advisor')).toBeVisible();
+    // The open city hides the minimap. With it closed, the advisor keeps clear of every button on it (#4780).
+    await expect(page.locator('.minimap')).toBeHidden();
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(page.locator('.minimap')).toBeVisible();
     await expect(page.getByTestId('advisor')).toBeVisible();
     expect(await page.locator('.minimap button').evaluateAll((els) => els.filter((el) => {
       const r = el.getBoundingClientRect();

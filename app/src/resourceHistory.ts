@@ -31,7 +31,7 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
   },
   Coal: {
     title: 'History of Coal', place: 'Britain', period: 'From the 1700s',
-    summary: 'For most of history, iron makers burned charcoal, which is made from wood. In 1709 Abraham Darby smelted iron at Coalbrookdale in England with coke, which is made from coal. Deep coal mines had another problem: they filled with water. In 1712 Thomas Newcomen built a steam engine near Dudley Castle that pumped the water out. It burned coal to help miners dig more coal. More than 100 of his engines were built during his lifetime. This was the first practical steam engine, and coal became the fuel of the Industrial Revolution.',
+    summary: 'For most of history, iron makers burned charcoal, which is made from wood. In 1709 Abraham Darby smelted iron at Coalbrookdale in England with coke, which is made from coal. Deep coal mines had another problem: they filled with water. In 1712 Thomas Newcomen built a steam engine near Dudley Castle that pumped the water out. It burned coal to help miners dig more coal. More than 100 of his engines were built during his lifetime. This was the first practical steam engine with a piston, and coal became the fuel of the Industrial Revolution.',
     sources: [
       { label: 'Environment & Society Portal: coke in blast furnaces', url: 'https://www.environmentandsociety.org/tools/keywords/coke-blast-furnaces' },
       { label: 'EBSCO: the invention of coke smelting', url: 'https://www.ebsco.com/research-starters/history/invention-coke-smelting' },
@@ -45,6 +45,7 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
     sources: [
       { label: 'American Society of Mechanical Engineers: Drake’s well', url: 'https://www.asme.org/about-asme/engineering-history/landmarks/40-drake-oil-well' },
       { label: 'Library of Congress: history of the oil industry', url: 'https://guides.loc.gov/oil-and-gas-industry/history' },
+      { label: 'Pennsylvania Magazine of History and Biography: early oil refining', url: 'https://journals.psu.edu/pmhb/article/download/62910/61916/71415' },
       { label: 'Encyclopaedia Iranica: Anglo-Persian Oil Company', url: 'https://iranicaonline.org/articles/anglo-persian-oil-company' },
       { label: 'Encyclopedia.com: British Petroleum Company', url: 'https://www.encyclopedia.com/books/politics-and-business-magazines/british-petroleum-company-plc-0' },
       { label: 'Penn State: the navy’s change from coal to oil', url: 'https://www.e-education.psu.edu/egee120/node/515' },
@@ -66,6 +67,7 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
     summary: 'Steel is iron with a small, controlled amount of carbon in it. For centuries it was slow and costly to make. In the early 1800s it was still used mainly for knives and cutting tools. In 1856 Henry Bessemer described a faster way. He blew air through melted iron, and the air burned off the carbon and other impurities. The burning gave off enough heat to keep the metal liquid, so it needed no extra fuel. Steel became cheap enough for rails, bridges and ships.',
     sources: [
       { label: 'Smithsonian Institution: The Beginnings of Cheap Steel', url: 'https://gutenberg.org/cache/epub/29633/pg29633-images.html' },
+      { label: 'Lumen Learning: steel production', url: 'https://courses.lumenlearning.com/suny-worldhistory/chapter/25-4-3-steel-production/' },
       { label: 'Linda Hall Library: Henry Bessemer', url: 'https://www.lindahall.org/about/news/scientist-of-the-day/henry-bessemer/' },
       { label: 'Kiel University: the Bessemer process', url: 'https://www.tf.uni-kiel.de/matwis/amat/iss/kap_a/backbone/ra_5_3.html' },
     ],
@@ -81,11 +83,12 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
   },
   Machines: {
     title: 'History of Machines', place: 'Britain and the United States', period: 'About 1800 to 1913',
-    summary: 'Screws were once cut by hand, and each was a little different. A nut made for one bolt would probably not fit another. Around 1800 Henry Maudslay built a lathe that cut the same thread every time. He then built machines for the naval dockyard at Portsmouth. They made pulley blocks for raising sails, and one warship needed almost 1,000 blocks. By 1808 the machines made them all. In 1913 Henry Ford’s factory at Highland Park in Michigan began to build cars on a moving assembly line. Cars became much quicker and cheaper to make.',
+    summary: 'Screws were once cut by hand, and each was a little different. A nut made for one bolt would probably not fit another. Around 1800 Henry Maudslay built a lathe that cut the same thread every time. He then built machines for the naval dockyard at Portsmouth. They made pulley blocks for raising sails, and one warship needed almost 1,000 blocks. By 1808 the machines made almost all of them. In 1913 Henry Ford’s factory at Highland Park in Michigan began to build cars on a moving assembly line. Cars became much quicker and cheaper to make.',
     sources: [
       { label: 'Linda Hall Library: Henry Maudslay', url: 'https://www.lindahall.org/about/news/scientist-of-the-day/henry-maudslay/' },
       { label: 'Science Museum: Maudslay’s original lathe', url: 'https://collection.sciencemuseumgroup.org.uk/objects/co46284/henry-maudslays-original-screw-cutting-lathe-c-1800' },
       { label: 'Grace’s Guide: Portsmouth Block Mills', url: 'https://www.gracesguide.co.uk/Portsmouth_Block_Mills' },
+      { label: 'University of Glasgow: block making at Portsmouth', url: 'https://eprints.gla.ac.uk/113726/1/113726.pdf' },
       { label: 'The Henry Ford: the assembly line', url: 'https://www.thehenryford.org/collections/explore/sets/detail/henry-ford-assembly-line' },
       { label: 'Ford Motor Company: Highland Park', url: 'https://corporate.ford.com/articles/history/highland-park.html' },
     ],
@@ -97,6 +100,7 @@ export const RESOURCE_HISTORY: Partial<Record<SupplyKind, HistoryReading>> = {
       { label: 'Computer History Museum: Kilby’s circuit, 1958', url: 'https://www.computerhistory.org/siliconengine/all-semiconductor-solid-circuit-is-demonstrated/' },
       { label: 'Computer History Museum: Noyce’s design, 1959', url: 'https://www.computerhistory.org/siliconengine/practical-monolithic-integrated-circuit-concept-patented/' },
       { label: 'IEEE Spectrum: Kilby conceives the integrated circuit', url: 'https://spectrum.ieee.org/july-1958-kilby-conceives-the-integrated-circuit' },
+      { label: 'Nobel Prize: the integrated circuit', url: 'https://www.nobelprize.org/uploads/2018/06/advanced-physicsprize2000-6.pdf' },
       { label: 'Computer History Museum: the microprocessor, 1971', url: 'https://www.computerhistory.org/siliconengine/microprocessor-integrates-cpu-function-onto-a-single-chip/' },
       { label: 'IEEE Spectrum: the Intel 4004', url: 'https://spectrum.ieee.org/chip-hall-of-fame-intel-4004-microprocessor' },
     ],
