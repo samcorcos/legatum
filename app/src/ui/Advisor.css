@@ -87,10 +87,9 @@
 .advisor-card.beside h3 { min-height: 0; margin-bottom: 5px; }
 .advisor-card.beside .advisor-actions { justify-content: flex-start; margin-top: 11px; padding-top: 0; border-top: 0; }
 .advisor-card.beside .advisor-reply { order: 0; flex: none; padding: 7px 13px; border-color: var(--accent); border-radius: 3px; }
-.advisor-card.beside .advisor-link { padding: 7px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+/* A link that opens a row lines up with the words above. */
+.advisor-card.beside .advisor-link { margin-left: -6px; padding: 7px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
 .advisor-card.beside .advisor-link:hover { color: var(--ink); text-decoration: underline; }
-/* On a row of its own it lines up with the words above. */
-.advisor-card.beside .advisor-off { margin-left: -6px; }
 .advisor-tail { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; pointer-events: none; }
 .advisor-tail path { fill: var(--tip-bg); stroke: var(--rule-2); }
 

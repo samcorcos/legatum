@@ -295,6 +295,27 @@ describe('situational tips', () => {
     expect(advisorSuggestion({ ...ctx, importantOnly: true, techOpen: true }, [], [])).toBeNull();
   });
 
+  it('names a Granary a slow city is missing, only when asked for only important tips', async () => {
+    const v = await game();
+    const city = mine(v), detail = city.detail!;
+    const say = (orders: Order[] = [], importantOnly = true) => advisorSuggestion({ view: v, orders, plan: [], selection: null, humans: 1, touch: false, importantOnly }, ['welcome'], []);
+    const granary = detail.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Granary')!;
+    city.population = 2;
+    detail.yields = { ...detail.yields, total: { ...detail.yields.total, food: 8 } };
+    detail.turns_to_grow = 11;
+    expect(say()).toBeNull();
+    detail.turns_to_grow = 14;
+    expect(say()).toMatchObject({ id: `tip:growth:${city.id}`, title: `Build Granary in ${city.name}`,
+      why: `${city.name} needs 14 turns to grow. Granary adds 2 Food a turn.`,
+      steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }] });
+    expect(say([], false)?.id).not.toMatch(/^tip:growth/);
+    expect(say([{ type: 'SetProduction', city: city.id, item: granary.item }])).toBeNull();
+    expect(say([{ type: 'BuyItem', city: city.id, item: granary.item }])).toBeNull();
+    // Food it would hardly notice is not worth interrupting for.
+    detail.yields.total.food = 40;
+    expect(say()).toBeNull();
+  });
+
   it('points a starving city at an available Food build and stops when its net Food recovers', async () => {
     const v = await game();
     const city = mine(v), detail = city.detail!;

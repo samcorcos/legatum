@@ -546,7 +546,7 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
       // At 960 his bubble has room beside him, with every word in it. He can still take the strip there, most likely when
       // the map was moving as he chose. Narrower, only the strip fits.
-      // In the tall window the whole card fits under the city, clear of the panels.
+      // In the tall window the whole card can fit under the city, clear of the panels.
       if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
       else if (height === 600) await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');

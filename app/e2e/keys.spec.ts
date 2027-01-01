@@ -17,7 +17,10 @@ async function startSolo(page: Page) {
   await choosePeople(page, 'Switzerland');
   await page.getByRole('button', { name: /^Start game/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');
-  await page.getByTestId('advisor').getByRole('button', { name: 'Only important tips', exact: true }).click();
+  await page.getByTestId('advisor').getByRole('button', { name: 'Only important tips', exact: true }).press('Enter');
+  // The welcome owned Return until now. Chosen by keyboard, its card goes and the turn has the key back.
+  await expect(page.getByTestId('advisor')).toHaveCount(0);
+  await expect(page.locator('.turn-action-dock').getByText('Return', { exact: true })).toBeVisible();
 }
 
 const cameraX = (page: Page) => page.evaluate(() => (window as unknown as { legatumMap: { camera: { x: number } } }).legatumMap.camera.x);
