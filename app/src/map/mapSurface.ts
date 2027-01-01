@@ -184,6 +184,13 @@ async function holdPack(name: string, signal: AbortSignal): Promise<void> {
 const load = Object.values(import.meta.glob<RendererModule>('../map-gpu-pkg/legatum_map.js')).at(0);
 const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_bg.wasm', { eager: true, query: '?url', import: 'default' })).at(0);
 
+/** The packs a map of this view needs whatever else it shows, as `packs_wanted` in crates/render/src/board.rs has them. They come while
+ * the shaders build (#5058). Any other is known only once the renderer is up. */
+function packsAtOnce({ tiles }: RenderInput['view']): string[] {
+  const known = tiles.filter((t) => t.explored);
+  if (!known.length || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return [];
+  return ['works', 'trees', 'tufts', ...known.some((t) => t.wonder) ? ['wonders'] : [], ...known.some((t) => t.terrain === 'Mountains') ? ['cliff'] : []];
+}
 /** The packs that change the shape of the land, and the rock of the high ranges. The first picture waits this long for them, so that no ground changes under the player's eyes. */
 const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders', 'cliff']);
 const SHAPES_MS = 4000;
@@ -633,8 +640,10 @@ const SLOW_MS = 3000;
 
 export async function createMapSurface(
   canvas: HTMLCanvasElement, lost: (reason: string) => void, owner: AbortSignal,
-  { quality = 'high', pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
+  { quality = 'high', known, pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
     quality?: MapQuality;
+    /** What the seat knows as the map starts. */
+    known?: RenderInput['view'];
     pack?: (name: string, owner: AbortSignal) => Promise<PackFiles>;
     hold?: (name: string, owner: AbortSignal) => Promise<void>;
     redraw?: () => void;
@@ -658,6 +667,13 @@ export async function createMapSurface(
   wasmQueue = init.catch(() => {});
   await init;
   owner.throwIfAborted();
+  const early = new Map((known ? packsAtOnce(known) : []).map((name) => [name, pack(name, owner)]));
+  for (const files of early.values()) files.catch(() => {});
+  const dropEarly = () => {
+    for (const files of early.values()) files.then((come) => letGo(Object.values(come)), () => {});
+    early.clear();
+  };
+  owner.addEventListener('abort', dropEarly, { once: true });
   // On a cold shader cache (when Lobby pre-warming didn't run or is still in flight), compile the
   // heaviest ground + models pipelines via createRenderPipelineAsync() off the GPU compositor thread
   // before open_map runs synchronous wgpu pipeline creation (#4086).
@@ -723,7 +739,9 @@ export async function createMapSurface(
       if (packs.has(name)) continue;
       packs.set(name, 'asked');
       if (name === 'works' && !fails.has(name)) ruinsWait = setTimeout(() => { ruinsWait = undefined; redraw(); }, RUINS_MS);
-      pack(name, owner).then((files) => { if (disposed) return letGo(Object.values(files)); packs.set(name, files); redraw(); }, (why) => { if (!disposed && !owner.aborted) missing(name, why); });
+      const coming = early.get(name) ?? pack(name, owner);
+      early.delete(name);
+      coming.then((files) => { if (disposed) return letGo(Object.values(files)); packs.set(name, files); redraw(); }, (why) => { if (!disposed && !owner.aborted) missing(name, why); });
     }
   };
   /** Has the browser hold what this seat will probably need next, a pack at a time and only while no other is on its way. */
@@ -731,7 +749,7 @@ export async function createMapSurface(
   let holding = false;
   const lookAhead = () => {
     if (disposed || owner.aborted || holding || [...packs.keys()].some((name) => !isCloseUp(name) && onItsWay(name))) return;
-    const name = [...map.packs_ahead(), ...uploaded ? airPacks(uploaded) : []].find((n) => !packs.has(n) && !held.has(n));
+    const name = [...map.packs_ahead(), ...uploaded ? airPacks(uploaded) : []].find((n) => !packs.has(n) && !held.has(n) && !early.has(n));
     if (!name) return;
     held.add(name);
     holding = true;
@@ -917,6 +935,8 @@ export async function createMapSurface(
       clearTimeout(ruinsWait);
       for (const files of packs.values()) if (typeof files !== 'string') letGo(Object.values(files));
       packs.clear();
+      owner.removeEventListener('abort', dropEarly);
+      dropEarly();
       marks.dispose();
       map.free();
       release();
