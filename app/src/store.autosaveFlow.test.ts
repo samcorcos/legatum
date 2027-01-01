@@ -3,6 +3,7 @@ import type { Window as HappyWindow } from 'happy-dom';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { coopVsAiSetup } from './gameSetup';
+import { approveFeedback, forgetFeedbackAccount } from './test/feedbackAccount';
 import { FixtureClient } from './test/fixtureEngine';
 import { onlineSaveFile, parseAutosave, useGame } from './store';
 import { setProductionQueue } from './orders';
@@ -65,6 +66,44 @@ const continueNewest = async () => {
   const [record] = await listAutosaves();
   await useGame.getState().continueAutosave(record, parseAutosave(record.text)!);
 };
+
+it('only restores microphone consent for the signed-in owner, including a rewind from the title', async () => {
+  await start();
+  await autosavesSettled();
+  const [record] = await listAutosaves();
+  const notes = [{ turn: 1, ts: '2027-01-02T00:00:00Z', text: 'Keep this note' }];
+  const save = { ...parseAutosave(record.text)!, liveFeedbackEnabled: true, liveFeedbackConsented: true, liveFeedback: notes };
+  vi.stubGlobal('SpeechRecognition', class {});
+  try {
+    await useGame.getState().continueAutosave(record, save);
+    expect(useGame.getState()).toMatchObject({ liveFeedbackEnabled: false, liveFeedbackConsented: false, liveFeedback: notes });
+    await approveFeedback();
+    setCampaignOwner(record.campaign, 'a');
+    await useGame.getState().continueAutosave(record, { ...save, liveFeedbackConsented: undefined });
+    expect(useGame.getState()).toMatchObject({ liveFeedbackEnabled: true, liveFeedbackConsented: false });
+    await autosavesSettled();
+    expect(parseAutosave((await listAutosaves())[0].text)?.liveFeedbackConsented).toBe(false);
+    for (const owner of ['b', 'a']) {
+      setCampaignOwner(record.campaign, owner);
+      reload();
+      await useGame.getState().continueAutosave(record, save);
+      const expected = { liveFeedbackEnabled: true, liveFeedbackConsented: owner === 'a', liveFeedback: notes };
+      expect(useGame.getState()).toMatchObject(expected);
+      await autosavesSettled();
+      reload();
+      await useGame.getState().rewindTo(record.campaign, save);
+      expect(useGame.getState()).toMatchObject(expected);
+      await autosavesSettled();
+      useGame.getState().setLiveFeedbackEnabled(false);
+      await useGame.getState().rewindTo(record.campaign, save);
+      expect(useGame.getState()).toMatchObject({ liveFeedbackEnabled: false, liveFeedbackConsented: false, liveFeedback: notes });
+      await autosavesSettled();
+    }
+    await useGame.getState().loadSave(save);
+    expect(useGame.getState()).toMatchObject({ liveFeedbackEnabled: false, liveFeedbackConsented: false, liveFeedback: [] });
+    await autosavesSettled();
+  } finally { forgetFeedbackAccount(); }
+});
 
 it.each([
   ['?playtest=astra', '', 'astra'],

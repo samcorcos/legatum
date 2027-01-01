@@ -7,9 +7,11 @@ import { RemoteClient } from '../remote';
 import { useGame } from '../store';
 import { citiesFixture } from '../test/citiesFixture';
 import { viewFromFixture } from '../test/fixtureEngine';
+import { approveFeedback, forgetFeedbackAccount } from '../test/feedbackAccount';
 import { GameMenu } from './GameMenu';
 
 afterEach(() => {
+  forgetFeedbackAccount();
   localStorage.clear();
   useGame.setState(useGame.getInitialState(), true);
 });
@@ -84,6 +86,7 @@ it('leaves, pauses and resumes from the command bar only when that is what was t
 
 it('names what the feedback switch will do, so typing its state never turns it over', async () => {
   vi.stubGlobal('SpeechRecognition', class {});
+  await approveFeedback();
   useGame.setState({ views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   const { unmount } = render(<GameMenu />);
   for (const [on, state] of [[false, 'Off'], [true, 'On']] as const) {
@@ -102,7 +105,8 @@ it('names what the feedback switch will do, so typing its state never turns it o
   vi.unstubAllGlobals();
 });
 
-it.each([true, false])('offers live game feedback in an online game only to its host (host %s)', (isHost) => {
+it.each([[true, true], [true, false], [false, true]])('offers voice feedback only to approved hosts (host %s, approved %s)', async (isHost, approved) => {
+  if (approved) await approveFeedback();
   vi.stubGlobal('SpeechRecognition', class {});
   useGame.setState({
     client: new RemoteClient(isHost ? 0 : 1, 'Ana'), views: [viewFromFixture(citiesFixture(), 0)], seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false],
@@ -111,7 +115,7 @@ it.each([true, false])('offers live game feedback in an online game only to its 
   const { unmount } = render(<GameMenu />);
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   const row = screen.queryByTestId('menu-live-feedback');
-  expect(!!row).toBe(isHost);
+  expect(!!row).toBe(isHost && approved);
   if (row) {
     fireEvent.click(row);
     expect(useGame.getState().liveFeedbackEnabled).toBe(true);

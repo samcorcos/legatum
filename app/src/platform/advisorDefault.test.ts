@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
-  getAccountSession, getAccountSnapshot, refreshAdvisorDefault, refreshCloudSaves, resetAccountStateForTest,
+  getAccountSession, getAccountSnapshot, refreshAccount, refreshCloudSaves, resetAccountStateForTest,
   saveAdvisorDefault, setAccountsUrlForTest, signOut, verifySignInCode,
 } from './accounts';
 
@@ -34,12 +34,12 @@ it('gets the default on sign-in, keeps it offline and forgets it on sign-out', a
   await vi.waitFor(() => expect(getAccountSnapshot().loadingSaves).toBe(false));
   resetAccountStateForTest();
   request.mockRejectedValueOnce(new TypeError('offline'));
-  await refreshAdvisorDefault();
+  await refreshAccount();
   expect(getAccountSnapshot().advisorEnabled).toBe(false);
   await signOut();
   expect(getAccountSnapshot().advisorEnabled).toBeUndefined();
   request.mockClear();
-  await refreshAdvisorDefault();
+  await refreshAccount();
   await saveAdvisorDefault(false);
   expect(request).not.toHaveBeenCalled();
 });
@@ -48,12 +48,12 @@ it('waits for a server that supports the preference and only remembers confirmed
   localStorage.setItem(key, JSON.stringify(record('a')));
   resetAccountStateForTest();
   request.mockResolvedValueOnce(Response.json(record('a')));
-  await refreshAdvisorDefault();
+  await refreshAccount();
   expect(getAccountSnapshot().advisorEnabled).toBeUndefined();
   await saveAdvisorDefault(false);
   expect(request).toHaveBeenCalledTimes(1);
   request.mockResolvedValueOnce(Response.json(record('a', true)));
-  await refreshAdvisorDefault();
+  await refreshAccount();
   expect(request).toHaveBeenCalledWith(base + '/v1/account', { headers: { Authorization: 'Bearer test-a' } });
   expect(getAccountSnapshot().advisorEnabled).toBe(true);
   request.mockRejectedValueOnce(new TypeError('offline'));
@@ -79,7 +79,7 @@ it('keeps the session and cloud saves when this tab or another changes the defau
     const next = !getAccountSnapshot().advisorEnabled;
     let finish!: (response: Response) => void;
     request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-    const refresh = refreshAdvisorDefault();
+    const refresh = refreshAccount();
     if (here) {
       request.mockResolvedValueOnce(Response.json({ advisorEnabled: next }));
       await saveAdvisorDefault(next);
@@ -109,7 +109,7 @@ it.each(['save', 'refresh'])('ignores a late %s after changing accounts', async 
   otherTab('a', true);
   let finish!: (response: Response) => void;
   request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const pending = action === 'save' ? saveAdvisorDefault(false) : refreshAdvisorDefault();
+  const pending = action === 'save' ? saveAdvisorDefault(false) : refreshAccount();
   expect(getAccountSnapshot().savingAdvisor).toBe(action === 'save');
   otherTab('b', true);
   finish(Response.json(action === 'save' ? { advisorEnabled: false } : record('a', false)));
@@ -127,4 +127,54 @@ it('does not clear a newer sign-in when a refusal arrives before the storage eve
   expect(getAccountSession()?.account.id).toBe('b');
   expect(getAccountSnapshot().advisorEnabled).toBe(false);
   expect(JSON.parse(localStorage.getItem(key)!)).toEqual(record('b', false));
+});
+
+it('accepts a grant only from the current account service and never persists it', async () => {
+  const grant = { token: 'test-a', account: { ...record('a', true).account, liveFeedbackAllowed: true } };
+  request.mockResolvedValueOnce(Response.json(grant)).mockImplementation(async () => Response.json({ saves: [] }));
+  expect((await verifySignInCode('a@example.invalid', '123456')).ok).toBe(true);
+  expect(getAccountSnapshot().liveFeedbackAllowed).toBe(true);
+  expect(localStorage.getItem(key)).not.toContain('liveFeedbackAllowed');
+  await vi.waitFor(() => expect(getAccountSnapshot().loadingSaves).toBe(false));
+  request.mockRejectedValueOnce(new TypeError('offline'));
+  await refreshAccount();
+  expect(getAccountSnapshot().liveFeedbackAllowed).toBe(true);
+  localStorage.setItem(key, JSON.stringify(grant));
+  resetAccountStateForTest();
+  expect(getAccountSnapshot().liveFeedbackAllowed).toBeUndefined();
+  for (const account of [record('a').account, { ...grant.account, liveFeedbackAllowed: 'true' }, { ...grant.account, id: 'b' }]) {
+    request.mockResolvedValueOnce(Response.json({ account }));
+    await refreshAccount();
+    expect(getAccountSnapshot().liveFeedbackAllowed).toBe(false);
+  }
+  request.mockResolvedValueOnce(Response.json({ account: { ...record('b').account, liveFeedbackAllowed: true } }));
+  otherTab('b');
+  await vi.waitFor(() => expect(getAccountSnapshot().liveFeedbackAllowed).toBe(true));
+  request.mockResolvedValueOnce(new Response(null, { status: 401 }));
+  await refreshAccount();
+  expect(getAccountSnapshot().session).toBeNull();
+  expect(getAccountSnapshot().liveFeedbackAllowed).toBeUndefined();
+});
+
+it('keeps the permission answer when an advisor write overlaps it and ignores earlier sessions', async () => {
+  localStorage.setItem(key, JSON.stringify(record('a', true)));
+  resetAccountStateForTest();
+  let finish!: (response: Response) => void;
+  const delayed = () => {
+    request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    return refreshAccount();
+  };
+  const yes = () => Response.json({ account: { ...record('a', true).account, liveFeedbackAllowed: true } });
+  const first = delayed();
+  request.mockResolvedValueOnce(Response.json({ advisorEnabled: false }));
+  await saveAdvisorDefault(false);
+  finish(yes());
+  await first;
+  expect(getAccountSnapshot()).toMatchObject({ liveFeedbackAllowed: true, advisorEnabled: false });
+  const second = delayed();
+  request.mockResolvedValueOnce(Response.json(record('b', true)));
+  otherTab('b');
+  finish(yes());
+  await second;
+  await vi.waitFor(() => expect(getAccountSnapshot().liveFeedbackAllowed).toBe(false));
 });

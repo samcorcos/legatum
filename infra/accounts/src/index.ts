@@ -45,10 +45,17 @@ interface AccountRow {
   email: string;
   created_at: string;
   advisor_enabled: number;
+  live_feedback_allowed: number;
 }
 
 function accountInfo(row: AccountRow) {
-  return { id: row.id, email: row.email, createdAt: row.created_at, advisorEnabled: row.advisor_enabled === 1 };
+  return {
+    id: row.id,
+    email: row.email,
+    createdAt: row.created_at,
+    advisorEnabled: row.advisor_enabled === 1,
+    liveFeedbackAllowed: row.live_feedback_allowed === 1,
+  };
 }
 
 interface CloudSaveRow {
@@ -203,7 +210,7 @@ async function authenticate(request: Request, env: Env): Promise<{ account: Acco
   const tokenHash = await sha256Hex(token);
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT s.id AS session_id, s.expires_at, a.id, a.email, a.created_at, a.advisor_enabled
+    `SELECT s.id AS session_id, s.expires_at, a.id, a.email, a.created_at, a.advisor_enabled, a.live_feedback_allowed
      FROM sessions s
      JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = ?`,
@@ -211,16 +218,14 @@ async function authenticate(request: Request, env: Env): Promise<{ account: Acco
     .bind(tokenHash)
     .first<AccountRow & { session_id: string; expires_at: number }>();
   if (!row) return null;
-  if (row.expires_at <= now) {
-    await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(row.session_id).run();
+  const { session_id: sessionId, expires_at: expiresAt, ...account } = row;
+  if (expiresAt <= now) {
+    await env.DB.prepare("DELETE FROM sessions WHERE id = ?").bind(sessionId).run();
     return null;
   }
   // Touch last_used_at opportunistically (best effort).
-  await env.DB.prepare("UPDATE sessions SET last_used_at = ? WHERE id = ?").bind(now, row.session_id).run();
-  return {
-    sessionId: row.session_id,
-    account: { id: row.id, email: row.email, created_at: row.created_at, advisor_enabled: row.advisor_enabled },
-  };
+  await env.DB.prepare("UPDATE sessions SET last_used_at = ? WHERE id = ?").bind(now, sessionId).run();
+  return { sessionId, account };
 }
 
 function extractSaveMetadata(saveText: string): {
@@ -348,14 +353,14 @@ async function handleVerifyCode(request: Request, env: Env): Promise<Response> {
   await env.DB.prepare("DELETE FROM auth_codes WHERE email = ?").bind(email).run();
 
   // Upsert the account.
-  let account = await env.DB.prepare("SELECT id, email, created_at, advisor_enabled FROM accounts WHERE email = ?")
+  let account = await env.DB.prepare("SELECT id, email, created_at, advisor_enabled, live_feedback_allowed FROM accounts WHERE email = ?")
     .bind(email)
     .first<AccountRow>();
   if (!account) {
     const newId = crypto.randomUUID();
     const createdAt = new Date(now).toISOString();
     await env.DB.prepare("INSERT INTO accounts (id, email, created_at) VALUES (?, ?, ?)").bind(newId, email, createdAt).run();
-    account = { id: newId, email, created_at: createdAt, advisor_enabled: 1 };
+    account = { id: newId, email, created_at: createdAt, advisor_enabled: 1, live_feedback_allowed: 0 };
   }
 
   // Issue a fresh bearer session token.

@@ -440,6 +440,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
   - A plate's button never opens something under the next plate: while more wait it reads Continue and counts them ("2 more").
   - A new alarm goes ahead of plates left from an earlier turn; the × that puts the rest away never skips an unread alarm or the end.
 - **Live game feedback** (plain-language and UI review, PR 2348):
+  - Only offer voice dictation to accounts the maintainer has approved, initially just the maintainer (Sam, 2027-01-02, #5307). Keep it off until the player chooses it. Hide the Advanced setting, menu entry and command without a confirmed grant. The public Send feedback form stays open to everyone.
   - A listening or recording state that stops by itself says so once, with a notice; its stopped glyph never shares the active colour (red means only "hearing you").
   - A delete-last action shows what it will delete and uses the destructive role.
   - A privacy line names who does the processing, without brackets, and never says "not kept" for something a third party may keep ("Legatum never keeps…").

@@ -53,7 +53,7 @@ vi.mock('../platform/gameUpload', () => ({
   historyToRecord: (c: { archive(): string }, notes: unknown[]) => (uploads.on && notes.length ? JSON.stringify({ ...JSON.parse(c.archive()), live_feedback: notes }) : c.archive()),
 }));
 
-import { hostedFeedback, hostedGameId, hostNextGameWithFeedback, keepHostedFeedback, hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
+import { clearHostedFeedbackConsent, hostedFeedback, hostedGameId, hostNextGameWithFeedback, keepHostedFeedback, hostedJoinCode, hostedRoomId, hostingRecord, startHosting, stopHosting } from './hosting';
 
 class StubWebSocket {
   binaryType = '';
@@ -156,6 +156,19 @@ describe('hosting lifecycle', () => {
       expect(hostedFeedback()).toMatchObject({ on: false, notes: [] });
     });
 
+    it('clears consent for both the open room and the next game without deleting notes', async () => {
+      const h = await host();
+      recordings.push(record('web-a', 1));
+      h.pump();
+      keepHostedFeedback(true, [note('before')]);
+      hostNextGameWithFeedback(true);
+      clearHostedFeedbackConsent();
+      expect(hostedFeedback()).toMatchObject({ on: false, consented: false, notes: [note('before')] });
+      recordings.push(record('web-b', 0));
+      h.pump();
+      expect(hostedFeedback()).toMatchObject({ on: false, consented: false, notes: [] });
+    });
+
     it('never carries the choice made for a game that did not start over to another game', async () => {
       await host();
       hostNextGameWithFeedback(true);
@@ -193,7 +206,7 @@ describe('hosting lifecycle', () => {
       recordings.push(record('web-a', 5));
       const h = await startHosting('https://relay.test', announce, { relay: 'https://relay.test', announce, room: { room: 'r', host_key: 'k' } });
       h.pump();
-      expect(hostedFeedback()).toMatchObject({ on: true, notes: [note('before')] });
+      expect(hostedFeedback()).toMatchObject({ on: true, consented: false, notes: [note('before')] });
       expect(filed()[0].live_feedback).toEqual([note('before')]);
     });
   });

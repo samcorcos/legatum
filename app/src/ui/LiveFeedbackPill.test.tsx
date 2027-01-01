@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SpeechRecognitionLike } from '../liveFeedback';
 import { useGame } from '../store';
 import { LiveFeedbackPill, gapWords, OFFLINE_ALERT_AFTER_MS, OFFLINE_ALERT_REPEAT_MS } from './LiveFeedbackPill';
+import { approveFeedback, feedbackAccount, forgetFeedbackAccount, sessionKey } from '../test/feedbackAccount';
+import { refreshAccount, resetAccountStateForTest, signOut } from '../platform/accounts';
 import { feel } from '../feel';
 
 class FakeRecognition implements SpeechRecognitionLike {
@@ -37,8 +39,9 @@ function installFakeSpeech() {
 }
 
 describe('LiveFeedbackPill', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     installFakeSpeech();
+    await approveFeedback();
     window.matchMedia = vi.fn().mockReturnValue({
       matches: false,
       addEventListener: vi.fn(),
@@ -63,8 +66,53 @@ describe('LiveFeedbackPill', () => {
 
   afterEach(() => {
     cleanup();
+    forgetFeedbackAccount();
     delete (window as unknown as Record<string, unknown>).SpeechRecognition;
   });
+
+  it('waits for the server even when local storage claims a grant and the save says to listen', async () => {
+    resetAccountStateForTest();
+    useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true });
+    render(<LiveFeedbackPill />);
+    expect(screen.queryByTestId('live-feedback-pill')).toBeNull();
+    expect(lastRec).toBeNull();
+    expect(useGame.getState().liveFeedbackEnabled).toBe(true);
+    await act(refreshAccount);
+    expect(lastRec!.started).toBe(1);
+  });
+
+  for (const change of ['revoke', 'sign out', 'other tab signs out', 'switch'] as const) {
+    it.each(['listening', 'paused', 'retrying'])('clears consent on ' + change + ' while %s', async mode => {
+      vi.useFakeTimers();
+      try {
+        const notes = [{ turn: 1, ts: '2027-01-02T00:00:00Z', text: 'Already captured' }];
+        useGame.setState({ liveFeedbackEnabled: true, liveFeedbackConsented: true, liveFeedback: notes });
+        render(<LiveFeedbackPill />);
+        const rec = lastRec!;
+        act(() => rec.onstart?.());
+        if (mode === 'paused') fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+        if (mode === 'retrying') act(() => { rec.onerror?.({ error: 'network' }); rec.onend?.(); });
+        await act(async () => {
+          if (change === 'sign out') await signOut();
+          else if (change === 'revoke') {
+            vi.stubGlobal('fetch', async () => Response.json({ account: { ...feedbackAccount(), liveFeedbackAllowed: false } }));
+            await refreshAccount();
+          } else {
+            if (change === 'switch') {
+              vi.stubGlobal('fetch', async () => Response.json({ account: feedbackAccount('b') }));
+              localStorage.setItem(sessionKey, JSON.stringify({ token: 'test-b', account: feedbackAccount('b') }));
+            } else localStorage.removeItem(sessionKey);
+            window.dispatchEvent(new StorageEvent('storage', { key: sessionKey }));
+          }
+        });
+        act(() => { vi.advanceTimersByTime(60_000); });
+        expect(screen.queryByTestId('live-feedback-pill')).toBeNull();
+        expect(useGame.getState()).toMatchObject({ liveFeedbackEnabled: false, liveFeedbackConsented: false, liveFeedback: notes });
+        expect(lastRec).toBe(rec);
+        if (mode !== 'retrying') expect(rec.stopped).toBeGreaterThan(0);
+      } finally { vi.useRealTimers(); }
+    });
+  }
 
   it('renders nothing when disabled', () => {
     const { container } = render(<LiveFeedbackPill />);

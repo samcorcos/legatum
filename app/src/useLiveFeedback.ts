@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   INITIAL_LIVE_FEEDBACK_SNAPSHOT,
   createLiveFeedbackController,
+  liveFeedbackAccess,
   makeFeedbackEntry,
   type LiveFeedbackController,
   type LiveFeedbackEntry,
   type LiveFeedbackFocus,
   type LiveFeedbackSnapshot,
 } from './liveFeedback';
+import { refreshAccount, useAccount } from './platform/accounts';
 import { useGame } from './store';
 import { feel } from './feel';
 
@@ -99,7 +101,10 @@ export function liveFeedbackView(snap: LiveFeedbackSnapshot, last: LiveFeedbackE
  * user-gesture requirement for microphone prompts (#1920).
  */
 export function useLiveFeedback() {
-  const enabled = useGame((s) => s.liveFeedbackEnabled);
+  const account = useAccount();
+  const client = useGame((s) => s.client);
+  useEffect(() => { if (client) void refreshAccount(); }, [client]);
+  const enabled = useGame((s) => s.liveFeedbackEnabled) && liveFeedbackAccess(account) === true;
   const consented = useGame((s) => s.liveFeedbackConsented);
   const entries = useGame((s) => s.liveFeedback);
   const setEnabled = useGame((s) => s.setLiveFeedbackEnabled);
@@ -116,6 +121,7 @@ export function useLiveFeedback() {
   const createController = useCallback(
     () =>
       createLiveFeedbackController({
+        canStart: () => liveFeedbackAccess() === true,
         onState: setSnap,
         onFinalText: (text) => {
           const s = useGame.getState();
@@ -189,6 +195,7 @@ export function useLiveFeedback() {
   }, [offlineSince]);
 
   const startWithGesture = useCallback(() => {
+    if (!enabled || liveFeedbackAccess() !== true) return;
     autoPausedRef.current = false;
     if (!ctrlRef.current) {
       const ctrl = createController();
@@ -196,7 +203,7 @@ export function useLiveFeedback() {
       ctrl.start();
     }
     setConsented(true);
-  }, [createController, setConsented]);
+  }, [enabled, createController, setConsented]);
 
   const togglePause = useCallback(() => {
     autoPausedRef.current = false;

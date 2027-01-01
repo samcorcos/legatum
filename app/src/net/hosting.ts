@@ -86,10 +86,12 @@ interface HostedFeedback {
   /** The game record's id, which a reload keeps (the online session's own id changes). Null before the first record. */
   game: string | null;
   on: boolean;
+  /** Hosted games have no account owner. Ask again after a reload. */
+  consented: boolean;
   notes: LiveFeedbackEntry[];
 }
 
-const NO_FEEDBACK: HostedFeedback = { game: null, on: false, notes: [] };
+const NO_FEEDBACK: HostedFeedback = { game: null, on: false, consented: false, notes: [] };
 let feedback: HostedFeedback = NO_FEEDBACK;
 /** The host's choice in setup, for the next game started in this room. Closing the room forgets it: it is consent to the mic. */
 let nextGameFeedback = false;
@@ -105,7 +107,7 @@ function savedFeedback(): HostedFeedback {
   try {
     const raw = JSON.parse(sessionGet(FEEDBACK_KEY) ?? 'null') as Partial<HostedFeedback> | null;
     if (typeof raw?.game !== 'string') return NO_FEEDBACK;
-    return { game: raw.game, on: raw.on === true, notes: sanitizeLiveFeedback(raw.notes) };
+    return { game: raw.game, on: raw.on === true, consented: false, notes: sanitizeLiveFeedback(raw.notes) };
   } catch {
     return NO_FEEDBACK;
   }
@@ -115,7 +117,7 @@ function savedFeedback(): HostedFeedback {
 function withFeedback(json: string): string {
   const id = (JSON.parse(json) as { metadata: { game_id: string } }).metadata.game_id;
   if (id !== feedback.game) {
-    keepFeedback({ game: id, on: nextGameFeedback, notes: [] });
+    keepFeedback({ game: id, on: nextGameFeedback, consented: nextGameFeedback, notes: [] });
     nextGameFeedback = false;
   }
   filed = { json, notes: feedback.notes };
@@ -139,18 +141,23 @@ export function hostNextGameWithFeedback(on: boolean) {
   nextGameFeedback = on;
 }
 
+export function clearHostedFeedbackConsent() {
+  nextGameFeedback = false;
+  if (feedback.on) keepHostedFeedback(false, feedback.notes);
+}
+
 /** The id in the uploaded games of the online game this tab hosts, or null: a guest's tab has none. */
 export function hostedGameId(): string | null {
   return activeHost() ? feedback.game : null;
 }
 
 /** The host's Live game feedback for the game this tab hosts. */
-export function hostedFeedback(): Pick<HostedFeedback, 'on' | 'notes'> {
+export function hostedFeedback(): Pick<HostedFeedback, 'on' | 'consented' | 'notes'> {
   return feedback;
 }
 
 export function keepHostedFeedback(on: boolean, notes: LiveFeedbackEntry[]) {
-  keepFeedback({ ...feedback, on, notes });
+  keepFeedback({ ...feedback, on, consented: on, notes });
 }
 
 function remember(record: HostingRecord | null) {
