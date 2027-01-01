@@ -833,8 +833,8 @@ it('a queued Buy is named under Now producing with its price and when it arrives
 
 it('a Buy names every material it takes, but not those the build in progress already set aside', async () => {
   const { client, city, view } = await renderCity('Switzerland', 5000);
-  // As an online guest, whose prices come from the view: this engine would refuse the staged builds.
-  useGame.setState({ client: Object.create(client, { kind: { value: 'remote' } }) });
+  // The host accepts these staged purchases at the prices in the view. The local game lacks the required technology.
+  useGame.setState({ client: Object.create(client, { kind: { value: 'remote' }, validate: { value: () => [] } }) });
   const spearman = city.detail!.options.find((o) => sameItem(o.item, { kind: 'Unit', unit: 'Spearman' }))!;
   const show = (item: ProductionItem, producing = false) => {
     useGame.setState({ notice: null });
