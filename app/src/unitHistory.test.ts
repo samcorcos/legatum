@@ -1,9 +1,13 @@
 import { expect, it } from 'vitest';
-import { FACTIONS, itemName } from './data';
+import { FACTIONS, UNIT_KINDS, itemName } from './data';
 import type { UnitKind } from './types';
 import { UNIT_HISTORY, unitInGame } from './unitHistory';
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
+
+it('has an article for every unit', () => {
+  expect(Object.keys(UNIT_HISTORY).sort()).toEqual([...UNIT_KINDS].sort());
+});
 
 it.each(Object.keys(UNIT_HISTORY) as UnitKind[])('has a sourced %s article of 80 to 150 words, with its game line, for every people', (unit) => {
   const article = UNIT_HISTORY[unit]!;
