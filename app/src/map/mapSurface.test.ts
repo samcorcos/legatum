@@ -948,12 +948,12 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   expect(createPipelineLayout).toHaveBeenCalledTimes(8);
   expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20);
   // The layouts are those of `Ground::new`. One that lacks a group is refused, and the page then stands still for seconds while
-  // the same shader compiles. Painting a page also reads the rock of the high ranges.
+  // the same shader compiles. Both page pipelines read two textures in the last group, one for high ranges and one for dry hills.
   const groups = (name: string) => createRenderPipelineAsync.mock.calls.map(([d]) => d)
     .filter((d) => (d.fragment ?? d.vertex).entryPoint === name)
     .map((d) => (d.layout as { bindGroupLayouts: { entries: unknown[] }[] }).bindGroupLayouts.map((g) => g.entries.length));
-  expect(groups('paint_page')).toEqual([[1, 9, 1]]);
-  expect(groups('paint_page_and_crops')).toEqual([[1, 9, 1]]);
+  expect(groups('paint_page')).toEqual([[1, 9, 2]]);
+  expect(groups('paint_page_and_crops')).toEqual([[1, 9, 2]]);
   expect(groups('ground_sun')).toEqual([[1, 9]]);
   expect(destroy).toHaveBeenCalledTimes(1);
 
