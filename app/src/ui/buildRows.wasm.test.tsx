@@ -15,9 +15,6 @@ import { advisorWhy } from './advisorModel';
 import { CityPanel } from './CityPanel';
 import { YIELD_KEYS, YIELD_LABEL } from './yieldKeys';
 
-// The city ranking under a building is not part of its row, and its work after each render would pile up here.
-vi.mock('./WhereToBuild', () => ({ WhereToBuild: () => null, WhereToBuildLine: () => null }));
-
 const available = existsSync('src/wasm-pkg/legatum.js');
 let core: WasmClient, eight: ReturnType<typeof eightCities> | undefined;
 let panel: HTMLDivElement, root: Root;
@@ -93,7 +90,8 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
     useGame.setState(useGame.getInitialState(), true);
     root = createRoot(panel = document.body.appendChild(document.createElement('div')));
   });
-  afterEach(() => { act(() => root.unmount()); panel.remove(); vi.unstubAllGlobals(); });
+  // React frees a closed panel only once the test pauses. Without that the 90 panels here fill the worker's memory.
+  afterEach(async () => { act(() => root.unmount()); panel.remove(); await new Promise((done) => setTimeout(done, 50)); vi.unstubAllGlobals(); });
 
   // Before any technology, then with all of them at each step of the building lines, last in a city too small for the next one:
   // open, locked and Walls rows alike.
