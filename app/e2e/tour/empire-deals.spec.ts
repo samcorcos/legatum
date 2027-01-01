@@ -100,6 +100,8 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await section(page, 'Trade');
     await page.getByTestId('trade-good-Iron').click();
     await expect(page.locator('.ep-body')).toContainText('20 promised in offers.');
+    // An empire pays more than the market for it, so its page opens on selling.
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy', exact: true }).click();
     await expect(page.locator('.ep-body')).toContainText('This may leave too little Gold for an offer you made.');
     await fits(page);
     await shot(page, size, 'empire-trade-warning');
