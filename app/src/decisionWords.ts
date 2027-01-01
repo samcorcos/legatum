@@ -19,6 +19,7 @@ export function nextWords(view: PlayerView, d: PendingDecision, alarmLine: strin
     }
     case 'city': return { kicker: d.asks ? 'Governor asks' : 'Choose production', what: view.cities.find((c) => c.id === d.id)?.name ?? 'City', icon: 'building-foundry' };
     case 'freeTechs': return { kicker: 'Next', what: 'Free technology', icon: 'milestone-six-techs' };
+    case 'mission': return { kicker: 'Next', what: 'Choose a mission', icon: 'mark-mission' };
     case 'research': return { kicker: 'Next', what: 'Research', icon: 'milestone-six-techs' };
     default: return { kicker: 'Next', what: 'Decision' };
   }

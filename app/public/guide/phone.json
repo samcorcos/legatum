@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "On turn 1, Return starts with your capital's build, then steps through units and research. Later it steps through units and aircraft, then idle cities, then research. In each group it goes to the nearest one next, starting from the west, so you work your way across the map. When every decision is made, Return ends the turn. Choosing Build by mouse, touch or keyboard advances to the next decision. Reopen the city from Cities to inspect it or edit its plan. Shift+click (on a touch screen, + Queue) keeps the panel open."
+     "t": "On turn 1, Return starts with your capital's build, then steps through units and research. On later turns it goes through units and aircraft, any new mission choice, idle cities and research. In each group it goes to the nearest one next, starting from the west, so you work your way across the map. When every decision is made, Return ends the turn. Choosing Build by mouse, touch or keyboard advances to the next decision. Reopen the city from Cities to inspect it or edit its plan. Shift+click (on a touch screen, + Queue) keeps the panel open."
     },
     {
      "k": "h",
@@ -110,7 +110,7 @@
     },
     {
      "k": "p",
-     "t": "The This Turn panel helps you find missing orders. In solo play, End turn plays out the turn once you confirm any pending decisions. In multiplayer, Ready locks in your plan, and the turn ends when every human seat is ready or the host’s turn timer runs out. Shift+Return, End Turn and Ready anyway list your unfinished decisions so you can confirm them. Return steps through pending decisions, including the selected unit or city. Once every unit has orders, every city is building something and research is chosen, Return ends the turn or readies your seat."
+     "t": "This Turn lists your unfinished decisions. If it says “Choose a mission”, begin one before you can end your turn or mark yourself Ready. Return steps through the list. Shift+Return opens it if you try to end your turn early. You can leave other decisions for later by confirming End turn anyway. In multiplayer, Ready locks in your plan. The turn ends when every human player is ready or the host’s timer runs out."
     },
     {
      "k": "p",
@@ -1501,6 +1501,10 @@
     {
      "k": "p",
      "t": "**Opening.** An Age’s two missions open when the Age begins, if you have finished either mission of the Age before. If you have finished neither, they open one Age later. The last two need one of the Modern Age missions first. You can still do a mission you skipped, and you can score both."
+    },
+    {
+     "k": "p",
+     "t": "**Choosing a mission.** When a new pair opens, you must begin one of those missions in a city before you can end your turn. If neither can begin, the choice waits. If you undo the order this turn, you still have to choose. You can stop the mission on a later turn without choosing a replacement. After victory, missions are optional."
     },
     {
      "k": "p",
@@ -4110,7 +4114,7 @@
     },
     {
      "k": "dd",
-     "t": "First closes whatever covers the map (Turn report, Research, How to Play). Then cycles pending decisions: units and aircraft, then idle cities, then research. In each group it goes to the nearest one next. When none remain, it closes the panel of sections beside the map, if that is open. Then it ends the turn or readies your seat. Choosing Build advances to the next decision, with mouse, touch or keyboard. To reopen the city, open Cities (C). Shift+click (on a touch screen, + Queue) keeps the panel open. Escape from a focused control returns to the map."
+     "t": "First closes whatever covers the map (Turn report, Research, How to Play). Then it steps through units and aircraft, any new mission choice, idle cities and research. In each group it goes to the nearest one next. When none remain, it closes the panel of sections beside the map, if that is open. Then it ends the turn or readies your seat. Choosing Build advances to the next decision, with mouse, touch or keyboard. To reopen the city, open Cities (C). Shift+click (on a touch screen, + Queue) keeps the panel open. Escape from a focused control returns to the map."
     },
     {
      "k": "dt",
@@ -4118,7 +4122,7 @@
     },
     {
      "k": "dd",
-     "t": "End turn or Ready. If decisions remain, review the list and confirm once or go to the first decision. The End Turn button and Ready anyway use the same review."
+     "t": "End turn or Ready. If the list says “Choose a mission”, pick one and its city first. You can review or skip other unfinished decisions."
     },
     {
      "k": "dt",

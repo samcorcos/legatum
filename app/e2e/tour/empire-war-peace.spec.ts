@@ -1,6 +1,7 @@
 // War and peace from the Empire view (#5029): taking back a declaration in the Overview, on their city and on the coalition card,
 // imposing Peace once their last free city falls, and the forecast's two bars for a unit chosen in Army.
 // `EmpirePanel.test.tsx` runs everywhere; this needs a graphics card.
+import { chooseMission } from '../turnActions';
 import type { Page } from '@playwright/test';
 import { readSaveFile } from '../autosave';
 import { test, expect } from '../fixtures';
@@ -88,6 +89,7 @@ for (const size of SIZES) test.describe(`war and peace in the Empire view ${size
   test('their last free city falls, and the Overview offers to impose Peace', async ({ page }) => {
     const { text, attacker, pos } = lastCity(false);
     await openMap(page, SAVE, turn, text);
+    await chooseMission(page);
     await page.evaluate(async ({ unit, to }) => {
       const s = (window as unknown as GameWindow).legatum.getState();
       s.editOrders((os) => [...os, { type: 'MoveUnit', unit, to }]);

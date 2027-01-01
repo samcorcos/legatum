@@ -1241,6 +1241,9 @@ pub struct Player {
     /// Mission trees: the missions this empire has begun, by `missions::Slot::key`.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub missions: BTreeMap<u8, crate::missions::MissionRecord>,
+    /// Highest chapter where an unfinished mission stopped and its record was removed.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub stopped_mission_chapter: u8,
     /// Mission trees: the rival cities a `Take` was credited with, and in which War
     /// (`missions::targets`): one city counts once in each War.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1577,6 +1580,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
         offer: false,
     },
     missions: Default::default(),
+    stopped_mission_chapter: 0,
     mission_cities: BTreeMap::new(),
     faction_goal_done: false,
     hall_city: None,

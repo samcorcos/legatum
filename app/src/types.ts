@@ -1593,6 +1593,8 @@ export interface PlayerView {
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
   missions?: MissionView[];
+  /** Newest open chapter you have yet to start. */
+  mission_choice?: number;
   /** Your hand-run cities and provinces. */
   provinces?: ProvincesView;
   army_breakdown?: ArmyContribution[];
