@@ -1172,7 +1172,7 @@ export function AdvisorSettings({ inGame }: { inGame: boolean }) {
     <div className="hint-settings-foot">
       {savingAdvisor ? <span role="status">Saving…</span>
         : advisorSaveFailed ? <span role="alert">Couldn’t save your choice. Try again.</span>
-        : <span>The advisor stops explaining steps you already know.</span>}
+        : <span>{inGame && enabled && importantOnly ? 'The advisor speaks up only about something important you may have missed.' : 'The advisor stops explaining steps you already know.'}</span>}
       {practised ? <button onClick={() => { resetPractice(); setReset(true); }}>Show every step again</button>
         : reset && <span role="status">Every step will show again.</span>}</div>
   </div>;
