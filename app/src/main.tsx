@@ -11,6 +11,7 @@ import './online.css';
 import './touch.css';
 import { App } from './App';
 import { useGame } from './store';
+import { refreshAdvisorDefault } from './platform/accounts';
 import { retryGameHistory } from './platform/archive';
 import { installSound } from './feel';
 import { installDisplay } from './platform/display';
@@ -27,6 +28,8 @@ import { CrashCard, RootErrorBoundary, installGlobalErrorHandlers } from './ui/C
 installGlobalErrorHandlers();
 // Counts the previous visit if it closed while still loading, for the next uploaded game (loadTelemetry.ts).
 startBootTracking();
+// Refresh the last confirmed choice without delaying startup or changing an open game.
+void refreshAdvisorDefault();
 
 // Sound unlocks on the first gesture (autoplay rules). The committed viewer's
 // people and diplomacy state select the music; title and other screens use the title piece.

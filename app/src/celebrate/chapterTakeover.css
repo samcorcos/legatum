@@ -9,6 +9,7 @@
 .ch-body li { display: flex; flex-direction: column; background: var(--panel); color: var(--ink); border: 1px solid var(--ink); }
 .ch-body li .ms-art { aspect-ratio: 3 / 2; border-bottom: 1px solid var(--ink); }
 .ch-body li b { padding: 8px 10px 0; font: 600 20px/1.1 var(--display); }
+.ch-body li > i { padding: 3px 10px 0; font: 600 14px/1.2 var(--sans); }
 .ch-body li > span:last-child { padding: 3px 10px 10px; font: 600 13px/1.2 var(--sans); color: var(--y-gold); }
 .ch-rule { margin: 0; font: 500 14px/1.35 var(--sans); }
 .ch-body footer { --focus-ring: var(--et-paper); display: flex; justify-content: center; gap: 12px; margin-top: 4px; }

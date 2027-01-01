@@ -148,7 +148,9 @@ def test_regions(code_lines):
 def diff_added(repo, base, tip):
     """{path: ({tip line no: text} for added and context lines, {added line nos})} for BASE..TIP, from one diff
     with one line of context (so a gate-allow comment on the unchanged line above an added line is seen)."""
-    out = git(repo, "diff", "-U1", "--no-renames", "--no-color", "--no-ext-diff", base, tip) or ""
+    # Git can include non-UTF-8 data in a patch. Peer review reads changed paths separately and strictly.
+    patch = git(repo, "diff", "-U1", "--no-renames", "--no-color", "--no-ext-diff", base, tip, binary=True)
+    out = (patch or b"").decode("utf-8", errors="replace")
     files, path, lines, added, n = {}, None, None, None, 0
     for line in out.split("\n"):
         if line.startswith("diff --git "):
