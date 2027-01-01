@@ -52,6 +52,19 @@ fn unit(v: [f32; 2]) -> [f32; 2] {
     v.map(|v| v / long)
 }
 
+/// The sides of some Walls, where each begins and which way it goes, and how much room they want.
+pub struct Lines {
+    sides: [([f32; 2], [f32; 2]); 6],
+    room: f32,
+}
+
+impl Lines {
+    /// What [`Walls::holds`] says.
+    pub fn hold(&self, at: [f32; 2]) -> bool {
+        (self.sides.iter()).all(|&(a, way)| -cross(way, less(at, a)) < -self.room)
+    }
+}
+
 impl Walls {
     /// How large they stand, against their models.
     pub fn scale(&self) -> f32 {
@@ -190,6 +203,17 @@ impl Walls {
             }
         }
         walls
+    }
+
+    /// The same lines worked out once, to ask about many places ([`Lines::hold`]).
+    pub fn lines(&self) -> Lines {
+        Lines {
+            sides: std::array::from_fn(|e| {
+                let [a, b] = self.side(e);
+                (a, unit(less(b, a)))
+            }),
+            room: FOOT * self.scale,
+        }
     }
 
     /// Whether a building's corner can stand here, with room before the wall.

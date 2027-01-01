@@ -31,3 +31,12 @@
 - **A path as narrow as the map's own points looks like mist.** A town's ground map has one point every 1.8 units, and a path is 1.9 wide. Keep
   a wider slope in the map and let the shader cut a firm edge out of it. Ground that takes on the colour of the grass round it turns a pale
   path grey-green, so worn earth takes on much less of it.
+- **Give a building what its own layout names, never what the city is now.** Early towns are laid out one a step, and one that waited still
+  had the places of its old pack. Another change could have it built from the new pack, which has fewer models, and that reads past the
+  end of a list. `put_together` now takes the pack, age, Walls and roads from `Town::of`.
+- **To keep a wait short, remember what can never be true again.** A spot that a house or a path blocks stays blocked as the town grows, yet
+  each size asked about it anew. Remembering it, and rolling the candidates for the great buildings once for all 24 ways to lay the paths,
+  cut a first layout by over a third and moved no house.
+- **Known gap: a temple's path can find no way out.** In 1 of 30 tested paths (hex 77, 10 people, Walls, no road) houses that stood there
+  before block it. `a_path_leads_from_the_temple_and_the_gate_into_the_town_and_through_no_house` holds the share.
+- **Time two versions in turn on a quiet machine.** The same code took three times as long while other builds ran.

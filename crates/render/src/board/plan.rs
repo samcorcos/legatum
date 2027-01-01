@@ -426,9 +426,13 @@ impl Place {
 
     /// The furthest corners of all that belongs to its lot, standing at this scale.
     fn reach(&self, lot: &Lot, scale: f32) -> [[f32; 2]; 16] {
+        let [cos, sin] = self.way;
         lot.reach.map(|c| {
-            let [x, y] = turned(c.map(|v| v * scale), self.turn);
-            [self.at[0] + x, self.at[1] + y]
+            let [x, y] = c.map(|v| v * scale);
+            [
+                self.at[0] + (cos * x - sin * y),
+                self.at[1] + (sin * x + cos * y),
+            ]
         })
     }
 

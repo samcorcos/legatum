@@ -7,6 +7,7 @@
 use super::worn::PATH;
 use super::*;
 use crate::board::towns;
+use crate::board::walls::Lines;
 use std::sync::LazyLock;
 
 /// How many houses it has by its people: few, that tell what age it is.
@@ -143,6 +144,12 @@ struct Spot {
     dir: f32,
 }
 
+/// A place for a great building and what it costs there before anything else stands.
+struct Try {
+    cost: f32,
+    new: Spoken<Place>,
+}
+
 /// Whether a place keeps inside a side of its hex that the town may not pass.
 fn short_of([x, y]: [f32; 2], e: usize) -> bool {
     // Asked many thousand times for one town.
@@ -161,13 +168,20 @@ struct Builder<'a> {
     houses: Vec<Spoken<Place>>,
     /// The gardens. One that found no place keeps its number.
     gardens: Vec<Option<Spoken<Garden>>>,
-    /// The Walls it may get, at each size.
+    /// The Walls it may get, at each size, and the lines they keep their houses inside.
     around: Vec<Walls>,
+    lines: Vec<Lines>,
 }
 
 impl<'a> Builder<'a> {
     fn new(lots: &'a [Lot], site: Site<'a>) -> Self {
         let middle = square(site.tile);
+        let around: Vec<_> = (STAGES.iter())
+            .map(|&(from, _)| {
+                let reach = towns::reach(0, from.into(), true);
+                Walls::widest(towns::walls("ancient"), &Room { reach, ..site.room })
+            })
+            .collect();
         Builder {
             site,
             lots,
@@ -175,12 +189,8 @@ impl<'a> Builder<'a> {
             lanes: vec![],
             houses: vec![],
             gardens: vec![],
-            around: (STAGES.iter())
-                .map(|&(from, _)| {
-                    let reach = towns::reach(0, from.into(), true);
-                    Walls::widest(towns::walls("ancient"), &Room { reach, ..site.room })
-                })
-                .collect(),
+            lines: around.iter().map(Walls::lines).collect(),
+            around,
         }
     }
 
@@ -216,12 +226,22 @@ impl<'a> Builder<'a> {
     }
 
     /// Nothing high stands where the garrison of a large town will.
-    fn room(&self, p: &Place, stage: usize, verge: f32, apart: f32) -> bool {
-        let low = self.lots[p.lot].high * self.site.scale * p.large < LOW;
-        (low || p.distance([0.; 2]) > PARADE) && self.clear(p, (stage, 0.), verge, apart)
+    fn high(&self, p: &Place) -> bool {
+        self.lots[p.lot].high * self.site.scale * p.large >= LOW && p.distance([0.; 2]) <= PARADE
     }
 
-    fn clear(&self, p: &Place, (stage, more): (usize, f32), verge: f32, apart: f32) -> bool {
+    fn clear(&self, p: &Place, ground: (usize, f32), verge: f32, apart: f32) -> bool {
+        self.ground(p, ground) && self.alone(p, verge, apart)
+    }
+
+    /// Whether a town of this size may stand there, or so much further out.
+    fn ground(&self, p: &Place, (stage, more): (usize, f32)) -> bool {
+        (stage > 1 || GUARDS.iter().all(|&g| p.distance(g) > GUARD))
+            && p.corners(0.).iter().all(|&c| self.land(c, stage, more))
+    }
+
+    /// Whether it is clear of all there is so far. Once it is not, it never is again.
+    fn alone(&self, p: &Place, verge: f32, apart: f32) -> bool {
         // So far round its middle no path can touch it.
         let far = p.half[0].hypot(p.half[1]) + verge + 0.1;
         let near = |at: [f32; 2]| {
@@ -231,8 +251,6 @@ impl<'a> Builder<'a> {
         let mut beds = self.gardens.iter().flatten();
         !self.houses.iter().any(|o| o.own.meets(p, apart))
             && !beds.any(|g| g.own.bed.meets(p, apart))
-            && (stage > 1 || GUARDS.iter().all(|&g| p.distance(g) > GUARD))
-            && p.corners(0.).iter().all(|&c| self.land(c, stage, more))
             // A path is a row of short steps, and no house is as narrow as one.
             && !(self.lanes.iter().flatten()).any(|&at| near(at) && p.distance(at) <= verge)
     }
@@ -245,7 +263,7 @@ impl<'a> Builder<'a> {
         }
     }
 
-    /// A house at such a spot, if there is room.
+    /// A house at such a spot, if there is room. `taken` keeps what was found in its way there, so that no later size asks again.
     fn beside(
         &self,
         spot: &Spot,
@@ -253,7 +271,11 @@ impl<'a> Builder<'a> {
         (n, again): (usize, usize),
         side: usize,
         stage: usize,
+        taken: &mut Option<usize>,
     ) -> Option<Spoken<Place>> {
+        if *taken == Some(lot) {
+            return None;
+        }
         let deep = self.lots[lot].half[1] * self.site.scale;
         // The first path keeps the room of a road.
         let clear = if spot.lane == 0 {
@@ -268,7 +290,11 @@ impl<'a> Builder<'a> {
         let turn = back + 0.34 * (self.dice(19, n) - 0.5);
         let [x, y] = turned([0., -off], back);
         let own = self.place(lot, [spot.at[0] + x, spot.at[1] + y], turn, 1.);
-        if !self.room(&own, stage, VERGE, 0.3) {
+        if self.high(&own) || !self.ground(&own, (stage, 0.)) {
+            return None;
+        }
+        if !self.alone(&own, VERGE, 0.3) {
+            *taken = Some(lot);
             return None;
         }
         let new = self.spoken(own, &own, STAGES[stage].0);
@@ -278,30 +304,49 @@ impl<'a> Builder<'a> {
     /// Whether the Walls a town may get at this size would hold it.
     fn held(&self, p: &Place, stage: usize) -> bool {
         let own = p.reach(&self.lots[p.lot], self.site.scale * p.large);
-        own.iter().all(|&c| self.around[stage].holds(c))
+        own.iter().all(|&c| self.lines[stage].hold(c))
+    }
+
+    /// The tries for the `nth` place of a great building, without those where a garrison stands. They are the same however the paths
+    /// run. `at` gives the place, the turn and what it costs.
+    fn tries(
+        &self,
+        (lot, large): (usize, f32),
+        from: u8,
+        nth: usize,
+        at: impl Fn(usize) -> ([f32; 2], f32, f32),
+    ) -> Vec<Try> {
+        let tries = (TRIES * nth..TRIES * (nth + 1)).filter_map(|k| {
+            let (at, turn, cost) = at(k);
+            let large = large * if nth == 2 { TIGHT } else { 1. };
+            let own = self.place(lot, at, turn, large);
+            (own.distance([0.; 2]) > PARADE).then(|| Try {
+                cost,
+                new: self.spoken(own, &own, from),
+            })
+        });
+        tries.collect()
     }
 
     /// Keep the ground of one great building, and a second and a third place for when roads come through the first. Nothing else ever
-    /// stands in any of them. They may overlap, since it only stands in one. `at` gives its `k`th try: the place, the turn and what
-    /// it costs. Returns the cost of the first, too.
-    fn landmark(
+    /// stands in any of them. They may overlap, since it only stands in one. `tries` gives those for each, and `more` is what a place
+    /// costs beyond that. Returns the cost of the first, too.
+    fn landmark<'t>(
         &self,
-        lot: Option<(usize, f32)>,
-        (stage, from): (usize, u8),
+        stage: usize,
         shut: u8,
-        at: impl Fn(usize) -> ([f32; 2], f32, f32),
+        tries: impl Fn(usize) -> &'t [Try],
+        more: impl Fn([f32; 2]) -> f32,
     ) -> (f32, Vec<Spoken<Place>>) {
         let (mut first, mut out) = (NOWHERE, Vec::<Spoken<Place>>::new());
-        let Some((lot, large)) = lot else {
-            return (0., out);
-        };
         for nth in 0..3 {
             let Some(hit) = no_road(nth, &out) else {
                 break;
             };
             let mut best: Option<(f32, Spoken<Place>)> = None;
-            for k in 0..TRIES {
-                let (at, turn, mut cost) = at(TRIES * nth + k);
+            for Try { cost, new } in tries(nth) {
+                let (own, at) = (new.own, new.own.at);
+                let mut cost = cost + more(at);
                 // Near the first, so that the larger ones keep little ground between them.
                 let first = out.first().map_or(at, |o| o.own.at);
                 cost +=
@@ -310,12 +355,6 @@ impl<'a> Builder<'a> {
                 if dear(cost) {
                     continue;
                 }
-                let large = large * if nth == 2 { TIGHT } else { 1. };
-                let own = self.place(lot, at, turn, large);
-                if own.distance([0.; 2]) <= PARADE {
-                    continue;
-                }
-                let new = self.spoken(own, &own, from);
                 cost += 2.5 * new.across.count_ones() as f32;
                 let open = new.across & (hit | shut) == 0
                     && !dear(cost)
@@ -332,7 +371,7 @@ impl<'a> Builder<'a> {
                 };
                 cost += if stage < 2 { 0. } else { temple_way(&own).0 };
                 if !dear(cost) {
-                    best = Some((cost, new));
+                    best = Some((cost, *new));
                 }
             }
             let Some((cost, best)) = best else {
@@ -405,25 +444,58 @@ impl<'a> Builder<'a> {
         };
         // Their fronts look to the viewer more or less, and a little to the square.
         let front = |k: usize, a: f32| front(a, dice(12, k));
+        let temple = |k: usize| {
+            let off = 2.2 * (dice(20, k) - 0.5) * (1. + (k % TRIES) as f32 / (0.5 * TRIES as f32));
+            let out = 21. + 9. * dice(21, k);
+            // Between the two roads at the back, when there is one on every side.
+            let (off, out) = if k >= 2 * TRIES {
+                (0.08 * off, 22.8 + 0.3 * (out - 21.))
+            } else {
+                (off, out)
+            };
+            let at = [out * off.sin(), -out * off.cos()];
+            let cost = 4. * off.abs() + 0.2 * (out - 24.).abs();
+            (at, 0.5 * off.clamp(-0.6, 0.6), cost)
+        };
+        let hall = |k: usize| {
+            let (at, a, out) = round(k, 10, 5., 14.);
+            (at, front(k, a), 0.2 * (out - 5.))
+        };
+        let palace = |k: usize| {
+            let (at, a, out) = round(k, 24, 11., 15.);
+            (at, front(k, a), 0.1 * (out - 11.))
+        };
+        // Worked out once for all the draws, and only as far as one needs them.
+        let kept: [[OnceCell<Vec<Try>>; 3]; 3] = Default::default();
+        // The paths aside, this is the builder as it stays.
+        let still = Builder::new(self.lots, self.site);
+        let temples = |nth: usize| {
+            let roll =
+                || named("temple").map_or(vec![], |l| still.tries((l, 1.), TEMPLE.1, nth, temple));
+            &kept[0][nth].get_or_init(roll)[..]
+        };
+        let halls = |nth: usize| {
+            let roll = || named("hall").map_or(vec![], |l| still.tries((l, 1.), 1, nth, hall));
+            &kept[1][nth].get_or_init(roll)[..]
+        };
+        let palaces = |nth: usize| {
+            let roll = || {
+                named("palace").map_or(vec![], |l| {
+                    still.tries((l, PALATIAL), PALACE.1, nth, palace)
+                })
+            };
+            &kept[2][nth].get_or_init(roll)[..]
+        };
+        // A building that its pack lacks costs nothing.
+        let or_none = |name: &str, found: (f32, Vec<Spoken<Place>>)| match named(name) {
+            Some(_) => found,
+            None => (0., found.1),
+        };
         let mut best: Option<(f32, usize, Great)> = None;
         for draw in 0..DRAWS {
             let (side, lanes) = paths(&self.site, middle, draw);
             let old = std::mem::replace(&mut self.lanes, lanes);
-            let temple = named("temple").map(|l| (l, 1.));
-            let (a, temples) = self.landmark(temple, TEMPLE, 0, |k| {
-                let off =
-                    2.2 * (dice(20, k) - 0.5) * (1. + (k % TRIES) as f32 / (0.5 * TRIES as f32));
-                let out = 21. + 9. * dice(21, k);
-                // Between the two roads at the back, when there is one on every side.
-                let (off, out) = if k >= 2 * TRIES {
-                    (0.08 * off, 22.8 + 0.3 * (out - 21.))
-                } else {
-                    (off, out)
-                };
-                let at = [out * off.sin(), -out * off.cos()];
-                let cost = 4. * off.abs() + 0.2 * (out - 24.).abs();
-                (at, 0.5 * off.clamp(-0.6, 0.6), cost)
-            });
+            let (a, temples) = or_none("temple", self.landmark(TEMPLE.0, 0, temples, |_| 0.));
             self.houses.extend(&temples);
             // The place of the temple, the first to be seen from afar, counts for more.
             let a = 3. * a;
@@ -431,19 +503,15 @@ impl<'a> Builder<'a> {
                 (self.lanes, self.houses) = (old, vec![]);
                 continue;
             }
-            let (b, halls) =
-                self.landmark(named("hall").map(|l| (l, 1.)), (0, 1), 1 << side, |k| {
-                    let (at, a, out) = round(k, 10, 5., 14.);
-                    (at, front(k, a), 0.2 * (out - 5.))
-                });
+            let (b, halls) = or_none("hall", self.landmark(0, 1 << side, halls, |_| 0.));
             self.houses.extend(&halls);
-            let palace = named("palace").map(|l| (l, PALATIAL));
-            let (c, palaces) = self.landmark(palace, PALACE, 1 << side, |k| {
-                let (at, a, out) = round(k, 24, 11., 15.);
-                let near = |h: &Spoken<Place>| (17. - h.own.distance(at)).max(0.);
-                let near = halls.iter().map(near).fold(0., f32::max);
-                (at, front(k, a), 0.1 * (out - 11.) + near)
-            });
+            let (c, palaces) = or_none(
+                "palace",
+                self.landmark(PALACE.0, 1 << side, palaces, |at| {
+                    let near = |h: &Spoken<Place>| (17. - h.own.distance(at)).max(0.);
+                    halls.iter().map(near).fold(0., f32::max)
+                }),
+            );
             self.houses.clear();
             if best.as_ref().is_some_and(|best| best.0 <= a + b + c) {
                 self.lanes = old;
@@ -511,6 +579,7 @@ impl<'a> Builder<'a> {
             .filter(|&l| (2.2..4.5).contains(&(self.area(l) / usual)))
             .collect();
         let mut used = vec![false; spots.len()];
+        let mut taken = vec![None; 3 * spots.len()];
         // First what the smallest size has room for, with some to spare for the roads, then what each larger one adds.
         for stage in 0..STAGES.len() {
             let last = STAGES
@@ -545,7 +614,8 @@ impl<'a> Builder<'a> {
                     break;
                 }
                 let lot = great.unwrap_or_else(|| *pick(from, self.dice(17, n)));
-                if let Some(own) = self.beside(spot, lot, (n, again), side, stage) {
+                let taken = &mut taken[again * spots.len() + s];
+                if let Some(own) = self.beside(spot, lot, (n, again), side, stage, taken) {
                     used[s] = true;
                     self.houses.push(own);
                 }
@@ -703,6 +773,7 @@ impl<'a> Builder<'a> {
         }
         let marks = town.houses.len();
         let mut used = used.to_vec();
+        let mut taken = vec![None; 3 * spots.len()];
         for (stage, &(from, _)) in STAGES.iter().enumerate() {
             let until = STAGES.get(stage + 1).map_or(HOMES.len() as u8, |s| s.0 - 1);
             let inside = (houses.iter()).filter(|h| h.from <= until && self.held(&h.own, stage));
@@ -729,7 +800,8 @@ impl<'a> Builder<'a> {
                         }
                         let n = spot.n + 100_000 * again;
                         let lot = *pick(&plain, town.dice(17, n));
-                        let new = town.beside(spot, lot, (n, again - 3), side, stage);
+                        let taken = &mut taken[(again - 3) * spots.len() + s];
+                        let new = town.beside(spot, lot, (n, again - 3), side, stage, taken);
                         if let Some(own) = new.filter(|h| self.held(&h.own, stage)) {
                             used[s] = true;
                             town.houses.push(own);
