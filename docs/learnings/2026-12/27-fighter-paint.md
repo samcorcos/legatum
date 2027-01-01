@@ -1,5 +1,6 @@
 ## 2026-12-27: the Fighter's olive was on the wrong rows, and too grey
 
+- [The silver finish](../../design/decisions/2027-01/01-3d-aircraft-paint.md) replaced the olive finish on 2027-01-01 (#4946).
 - The 3D Fighter sampled silver for its whole spine, and the olive on its wings was far greyer than its painting's (about 130, 130, 106
   against 117, 108, 68). Moving corners to other swatches could not fix that: the sheet had no olive strong enough to stand off grassland.
 - Each triangle had its own random spot on a swatch and a flat normal, so the wings looked patched. One top view of the aircraft on the
