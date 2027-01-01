@@ -2845,7 +2845,7 @@ impl Board {
                         && self.land.river_from(x, y) > 2. + room
                         && self.land.inland(x, y) > 2. + room
                 };
-                let fence = feet.fence(work.placed(), i as u32, |at| open(at, 0.8));
+                let fence = feet.fence(work.placed(), i as u32, self.roads[i], |at| open(at, 0.8));
                 let herd = feet.herd(work.placed(), i as u32, open);
                 own.loose
                     .extend(fence.into_iter().chain(herd).map(|(model, [a, b], turn)| {
@@ -3931,21 +3931,25 @@ impl Board {
                 let fire = (seen && work.model == "camp")
                     .then(|| campfire::Fire::new([x, y, z], work.turn, near([x, y, z]) / density))
                     .flatten();
-                let marks = [works::fires(work.model, work.pillaged), 0];
+                let ground = self.hexes.get(tile as usize).map_or(0, |h| h[1] & 255);
+                let marks = [works::fires(work.model, work.pillaged, ground), 0];
                 // Nobody works in a pillaged one, and nobody knows of one that is only remembered.
                 let busy = seen && !work.pillaged && near([x, y, z]) > works::SHOWS;
                 let parts = loaded
                     .pack
                     .round
                     .filter(|_| busy && works::busy(work.model));
+                let new = Stand::new([x, y, z], work.turn, seen);
+                let [r, g, b] = works::stone(work.model, ground);
                 let body = Stand {
                     rows: fire.map_or(marks, |f| f.rows()),
+                    tint: [r, g, b, new.tint[3]],
                     grow: [
                         models::GROWN,
                         if work.mirrored { -models::GROWN } else { 0 },
                     ],
                     blend: parts.map_or([0; 4], |r| works::moved(r, tile, self.drawn)),
-                    ..Stand::new([x, y, z], work.turn, seen)
+                    ..new
                 };
                 let visible = stand(pack, model, body, [60., 0.], 1.);
                 if visible && body.blend != [0; 4] {
@@ -3998,12 +4002,15 @@ impl Board {
                 let at = [*x, *y, *z];
                 let seen = live(*tile);
                 let pillaged = self.works.get(tile).is_some_and(|w| w.pillaged);
+                if pillaged && works::fallen(name, *tile, k) {
+                    continue;
+                }
                 let busy = seen && !pillaged && near(at) > works::SHOWS && works::busy(name);
                 // No two of a herd look up together.
                 let round = loaded.pack.round.filter(|_| busy);
                 let blend = round.map(|r| works::moved(r, tile * 64 + k as u32, self.drawn));
                 let body = Stand {
-                    rows: [works::fires(name, pillaged), 0],
+                    rows: [works::fires(name, pillaged, 0), 0],
                     blend: blend.unwrap_or([0; 4]),
                     ..Stand::new(at, *turn, seen)
                 };
@@ -4491,7 +4498,8 @@ mod tests {
         let marks = [
             ("BASIN", landmarks::WATER),
             ("CAMP", campfire::CAMP),
-            ("GIFTS", works::fires("ruin", false)),
+            ("GIFTS", works::fires("ruin", false, 0)),
+            ("SNOWY", works::fires("mine", false, 3)),
             ("TREE", scatter::TREE),
             ("PILLAGED", works::PILLAGED),
             ("PLOT", landmarks::PLOT),

@@ -15,6 +15,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_3, TAU};
 pub const PILLAGED: u16 = 7;
 /// Stands there too, for the shader to light the gifts at an Ancient Ruin.
 const GIFTS: u16 = 5;
+/// And there, for snow on the ledges of a mine or a quarry and on the roof of a byre.
+const SNOWY: u16 = 32;
 
 /// The model of one length of the fence round a pasture.
 const FENCE: &str = "pasture-fence";
@@ -22,13 +24,31 @@ const FENCE: &str = "pasture-fence";
 /// A piece that the board places round a pasture's byre: its model, where it stands from the hex's middle, and its turn.
 pub type Loose = (&'static str, [f32; 2], f32);
 
-/// What a work has in the place of a town's fires.
-pub fn fires(model: &str, pillaged: bool) -> u16 {
+/// A hex's own ground, as `DESERT` and `TUNDRA` in ground.wgsl.
+const DESERT: u16 = 2;
+const TUNDRA: u16 = 3;
+
+/// What a work has in the place of a town's fires, on this ground.
+pub fn fires(model: &str, pillaged: bool, ground: u16) -> u16 {
     match model {
         "ruin" => GIFTS,
         _ if pillaged => PILLAGED,
+        _ if ground == TUNDRA && floor(model) != 0. => SNOWY,
         _ => 0,
     }
+}
+
+/// What multiplies its paint there, 128 for no change: a mine or a quarry is cut into the sandstone of a desert.
+pub fn stone(model: &str, ground: u16) -> [u8; 3] {
+    match ground {
+        DESERT if dug(model) => [152, 132, 99],
+        _ => [128; 3],
+    }
+}
+
+/// Whether the fire took this piece of a pillaged pasture: some of its fence lies in gaps.
+pub fn fallen(piece: &str, tile: u32, k: usize) -> bool {
+    piece == FENCE && hash3(tile as i32, k as i32 / 2, 936) < 0.4
 }
 
 /// Frames a second the moving parts ask of the page's slow clock: the wind's own.
@@ -453,8 +473,15 @@ impl Feet {
     }
 
     /// Where each length of the fence round a pasture stands, from the hex's middle, and its turn. It goes round most of the
-    /// tile, and leaves out whatever is not `open`, and its gate by the byre. None round another work.
-    pub fn fence(&self, placed: Placed, tile: u32, open: impl Fn([f32; 2]) -> bool) -> Vec<Loose> {
+    /// tile, and leaves out whatever is not `open`, and its gate by the byre. Where the only `road` comes in, its gate stands
+    /// open. None round another work.
+    pub fn fence(
+        &self,
+        placed: Placed,
+        tile: u32,
+        road: u8,
+        open: impl Fn([f32; 2]) -> bool,
+    ) -> Vec<Loose> {
         const SIDES: usize = 33;
         if floor(placed.0) != 1. {
             return Vec::new();
@@ -477,7 +504,27 @@ impl Feet {
             (shut && [[a, b], at, [c, d]].into_iter().all(&open))
                 .then(|| (FENCE, at, (d - b).atan2(c - a)))
         };
-        (0..SIDES).filter_map(length).collect()
+        let mut out: Vec<Loose> = (0..SIDES).filter_map(length).collect();
+        if road.count_ones() == 1 {
+            let way = road.trailing_zeros() as f32 * FRAC_PI_3;
+            let off = |[x, y]: [f32; 2]| (x - 29. * way.cos()).hypot(y - 29. * way.sin());
+            // It hangs on a post beside the road, on the side where there is room for it, and leans away from the road.
+            let hung = |k: usize| {
+                let after = (k + 1) % SIDES;
+                let side = match [k, after].map(|k| length(k).is_some()) {
+                    [true, false] => 0.35,
+                    [false, true] => -0.35,
+                    _ => return None,
+                };
+                let [x, y] = corner(after);
+                let inward = way + std::f32::consts::PI + side;
+                let at = [x + 2.6 * inward.cos(), y + 2.6 * inward.sin()];
+                (off([x, y]) < 12. && open(at)).then_some((off([x, y]), (FENCE, at, inward)))
+            };
+            let gates = (0..SIDES).filter_map(hung);
+            out.extend(gates.min_by(|a, b| a.0.total_cmp(&b.0)).map(|g| g.1));
+        }
+        out
     }
 
     /// The herd of a pasture, and a ranch's shed: spread over the tile between the byre and the roads, and clear of the place
@@ -619,6 +666,16 @@ mod tests {
             shader.contains(&format!("const ROUND = {TOWN}.;")),
             "{TOWN}"
         );
+        let layer = |model| WORN.iter().position(|w| w.0 == model).unwrap() as u16;
+        for (name, number) in [
+            ("PASTURE", layer("pasture")),
+            ("RANCH", layer("ranch")),
+            ("DESERT", DESERT),
+            ("TUNDRA", TUNDRA),
+        ] {
+            let line = format!("const {name} = {number}u;");
+            assert!(shader.contains(&line), "{line}");
+        }
     }
 
     #[test]
@@ -683,6 +740,7 @@ mod tests {
     fn a_pasture_keeps_its_herd_and_its_fence_beside_any_road() {
         let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
         let feet = Feet::read(&pack).unwrap();
+        let mut hung = 0;
         for (model, herd, tile) in (0..40).flat_map(|t| [("pasture", 4, t), ("ranch", 6, t)]) {
             for road in 0..64u8 {
                 let strays = crate::board::scatter::strays(tile, road, false);
@@ -692,7 +750,7 @@ mod tests {
                     feet.distance(placed, at) > room && from_road(at, road, strays) > 4. + room
                 };
                 let cows = feet.herd(placed, tile as u32, open);
-                let fence = feet.fence(placed, tile as u32, |at| open(at, 0.8));
+                let fence = feet.fence(placed, tile as u32, road, |at| open(at, 0.8));
                 let roads = road.count_ones() as usize;
                 let told = format!("{model} {tile} {road:06b}: {} {}", cows.len(), fence.len());
                 // Four roads leave a ranch room for one piece fewer, and six leave any pasture fewer still.
@@ -701,6 +759,13 @@ mod tests {
                     "{told}"
                 );
                 assert!(fence.len() >= 25 - 3 * roads, "{told}");
+                // The gate beside a road that ends there: a length that leads into the field from the fence.
+                let gates = fence.iter().filter(|(_, [x, y], turn)| {
+                    (x * turn.sin() - y * turn.cos()).abs() < 0.8 * x.hypot(*y)
+                });
+                let gates = gates.count();
+                assert!(gates <= usize::from(roads == 1), "{told}");
+                hung += gates;
                 for (n, a) in cows.iter().enumerate() {
                     assert!(a.1[0].hypot(a.1[1]) > 16., "{told}");
                     let near = |b: &Loose| (a.1[0] - b.1[0]).hypot(a.1[1] - b.1[1]) < 7.;
@@ -708,6 +773,8 @@ mod tests {
                 }
             }
         }
+        // Of 480 with one road. A byre hard by the road leaves no room for a gate there.
+        assert!(hung > 400, "{hung}");
     }
 
     #[test]
