@@ -1,4 +1,3 @@
-import { campaignPlans } from '../campaigns';
 import { glideSegment } from './glideSegment';
 import type { Walk } from './unitPoses';
 import { edgeNow, edgeOfPlan } from './edgeOfSight';
@@ -725,15 +724,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return ids;
   }, [view, orders, orderErrors]);
 
-  const campaignTargets = useMemo(() => view ? campaignPlans(view, orders)
-    .filter(p => !p.group.stopped).map(p => ({ at: p.group.at, defend: p.group.owner === view.me })) : [], [view, orders]);
   const pendingLines = useMemo(() => {
     if (!view) return [];
     // An aircraft's strike, recon or rebase keeps a line from its base, as a land unit's order does (the card moves on).
     const lines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[] = airOrderLines(view, orders, orderErrors);
     const seen = new Set<number>();
-    const planned = campaignPlans(view, orders).flatMap(p => p.orders);
-    for (const [i, o] of [...orders, ...planned].entries()) {
+    for (const [i, o] of orders.entries()) {
       if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath' && o.type !== 'RangedAttack') continue;
       // An order that will fail never looks accepted: no line, and the unit's mark says it needs fixing.
       if (orderErrors?.some((e) => e.index === i)) continue;
@@ -879,7 +875,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pathInfo,
     pathAttack,
     pathDoomed: previewDoomed,
-    campaignTargets,
     pendingLines,
     pendingMarks,
     wingMarks,
@@ -913,7 +908,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { report, anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { report, anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1695,7 +1690,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pathDoomed: f.pathDoomed,
         pathUnreachable: f.pathInfo?.unreachable ?? null,
         pathRisk: f.pathInfo?.risk?.hex ?? null,
-        campaignTargets: f.campaignTargets,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
         wingMarks: f.wingMarks,

@@ -28,15 +28,3 @@ it('keeps aircraft repairs and province orders together on reconnect', () => {
   ];
   expect(decodeOrders(orders)).toEqual(orders);
 });
-
-it('restores campaign edits in order on reconnect and excludes host reports', () => {
-  const orders = [
-    { type: 'SetCampaign', city: 7, members: [3, 5] },
-    { type: 'SetCampaign', city: 7, members: [5] },
-    { type: 'SetCampaign', city: 7, members: [] },
-  ];
-  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-  expect(decodeOrders([...orders, { type: 'CampaignReport', groups: [] }])).toEqual(orders);
-  expect(warn).toHaveBeenCalledWith('Dropped unknown order kind: CampaignReport');
-  warn.mockRestore();
-});

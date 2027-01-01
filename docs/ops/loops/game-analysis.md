@@ -2,6 +2,8 @@
 
 Loop 1 is Legatum's **shared diagnostic feeder and verifier**. It combines daily analysis of uploaded human games from Cloudflare R2 (this file) with desktop browser playtesting ([playtest.md](playtest.md), [playtest-setup.md](playtest-setup.md)).
 
+For “run the human gameplay loop”, follow [the desktop loop lead instructions](playtest.md#running-the-human-gameplay-loop). The daily stub below runs only the upload pass. Starting desktop play leaves the upload schedule and ledger owner unchanged.
+
 **Goal:** Find verified defects, player friction, misleading forecasts, repetitive late-game work, and AI blind spots in real human games and live desktop play, route them to Loops 2–7, and verify that shipped fixes actually solved them.
 
 **Principles covered:** All gameplay charters in [design-doc.md](../../design/design-doc.md#principles-charters) and [Principles of Design](../../design/principles-of-design.md).

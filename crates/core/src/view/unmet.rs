@@ -366,9 +366,6 @@ pub fn hide_unmet(view: &mut PlayerView) {
     if let Some(from) = (view.actions.free_techs.as_mut()).and_then(|f| f.from.as_mut()) {
         *from = unnamed(*from, None);
     }
-    for c in &mut view.campaigns {
-        c.owner = seats.of(c.owner);
-    }
     for t in &mut view.observed_threats {
         t.owner = seats.of(t.owner);
     }

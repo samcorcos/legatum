@@ -4,7 +4,6 @@
 //! The logic lives in plain-Rust functions (`Result<_, String>`) so it is testable natively;
 //! the `#[wasm_bindgen]` methods only convert errors to `BindErr`.
 
-mod campaigns;
 #[cfg(feature = "browser")]
 pub mod client;
 pub mod history;
@@ -4215,15 +4214,6 @@ pub fn visible_events_json(
 pub fn explore_step_json(view_json: &str, unit: u32) -> Result<String, String> {
     let view = parse_planning_view(view_json)?;
     to_json(&legatum_ai::explore_step(&view, UnitId(unit)))
-}
-
-#[wasm_bindgen]
-pub fn campaign_preview(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
-    js(guard(|| {
-        let view = parse_planning_view(view_json)?;
-        let orders: Vec<Order> = serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
-        to_json(&campaigns::preview(&view, &orders))
-    }))
 }
 
 /// Where a city the viewer founds at (`q`, `r`) would go (`provinces::joins`), for the Settler's
