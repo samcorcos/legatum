@@ -6,14 +6,14 @@ import { treeTechs } from '../data';
 import { techCardUnlocks } from './techCardUnlocks';
 import type { Faction, ResearchView } from '../types';
 
-/** The file each card benefit shows, as `CardBenefit` in TechTree.tsx picks it: 64 px, or 128 px on a dense screen. */
+/** The file each card benefit shows, as `BenefitArt` in TechTree.tsx picks it: 128 px, or 256 px on a dense screen. */
 export function techTreeArtUrls(research: ResearchView, faction: Faction, dense: boolean, industry = false): string[] {
   const urls = new Set<string>();
   // The catalog lists every technology either mode has; the tree shows only this mode's.
   const tree = new Set(treeTechs(industry));
   for (const { tech } of research.catalog.filter((c) => tree.has(c.tech)))
     for (const entry of techCardUnlocks(research, tech, faction, industry)) {
-      const url = unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, dense ? 128 : 64);
+      const url = unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, dense ? 256 : 128);
       if (url) urls.add(url);
     }
   return [...urls];
