@@ -1,0 +1,61 @@
+// The Cities section of the Empire view (issue 4798): a few cities and 25 in provinces, a build chosen without leaving, and every column.
+// `EmpireCities.test.tsx` runs everywhere; this needs a graphics card.
+import { test, expect } from '../fixtures';
+import { changeView, needsTheMap, openEmpire, share, zoom } from './empireMap';
+import { shot, SIZES } from './helpers';
+
+needsTheMap();
+test.use({ channel: 'chromium', launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] } });
+
+for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+  test.setTimeout(180_000);
+
+  test('a few cities, a build chosen from the list, 25 cities in provinces, and every column', async ({ page }) => {
+    await openEmpire(page, 'p892-race-panel-t203', 203);
+    await page.keyboard.press('c');
+    const rows = page.getByTestId('empire-city'), panel = page.locator('.ep-body');
+    await expect(rows.first()).toBeVisible();
+    await expect(page.getByTestId('cities-overview')).toHaveCount(0);
+    await shot(page, size, 'empire-cities');
+
+    // Two cities with nothing to build stand first. A build in one opens the other, and the view stays.
+    await changeView(page, (v) => {
+      for (const c of v.cities.filter((c) => c.owner === v.me).slice(0, 2)) Object.assign(c.detail!, { producing: null, production_queue: [], production_stall: null });
+    });
+    await expect(page.locator('.ec-table .needs')).toHaveCount(2);
+    await rows.first().click();
+    const city = page.locator('.city-panel .cp-name'), first = await city.textContent();
+    await shot(page, size, 'empire-cities-choose');
+    await page.locator('.city-panel .production-choice:not(.unavailable) .prod-build, .city-panel .production-choice:not(.unavailable) button').filter({ hasText: 'Build' }).first().click();
+    await expect(city).not.toHaveText(first!);
+    await expect(page.locator('.ec-table .needs')).toHaveCount(1);
+    expect(await share(page)).toBe(1);
+    await page.keyboard.press('Escape');
+
+    await changeView(page, (v) => {
+      const own = v.cities.filter((c) => c.owner === v.me), names = ['Lausanne', 'Winterthur', 'Schaffhausen', 'Fribourg', 'Solothurn', 'Bellinzona', 'Rapperswil', 'Chur', 'Sion', 'Aarau', 'Zug', 'Schwyz', 'Altdorf', 'Glarus', 'Herisau', 'Liestal', 'Arbon'];
+      for (let i = 0; own.length + i < 25; i++) v.cities.push({ ...structuredClone(own[i % own.length]!), id: 9000 + i, name: names[i]!, is_capital: false });
+      const all = v.cities.filter((c) => c.owner === v.me), of = (k: number) => all.slice(5 + 5 * k, 10 + 5 * k);
+      v.provinces = { hand_run: all.slice(0, 5).map((c) => c.id), free_choice: true, next_name: null, replacements: [], offer: false,
+        provinces: ['Thurgau', 'Engadin', 'Ticino', 'Graubünden'].map((name, k) => ({ id: k + 1, name, focus: (['Balanced', 'Industry', 'Gold', 'Science'] as const)[k]!, cities: of(k).map((c) => c.id) })) };
+      for (let k = 0; k < 4; k++) for (const c of of(k)) c.detail!.province = k + 1;
+    });
+    await expect(rows).toHaveCount(25);
+    expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
+    await page.locator('.ec-focus').first().click();
+    await expect(page.getByTestId('province-focus')).toBeVisible();
+    await shot(page, size, 'empire-cities-25');
+
+    // The wide table takes room from the map, which still shows all the land and never starts to change back.
+    const before = await zoom(page);
+    await page.getByRole('button', { name: 'All columns' }).click();
+    await expect.poll(async () => (await page.locator('.empire-panel').boundingBox())!.width).toBe(560);
+    expect(await share(page)).toBe(1);
+    expect(await zoom(page)).toBeLessThanOrEqual(before);
+    await panel.evaluate((b) => b.scrollTo(0, 0));
+    await shot(page, size, 'empire-cities-all-columns');
+    await page.getByRole('button', { name: 'Fewer columns' }).click();
+    await expect.poll(() => zoom(page)).toBeCloseTo(before, 5);
+  });
+});

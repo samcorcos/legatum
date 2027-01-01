@@ -1,3 +1,4 @@
+import { toggleCities } from '../map/empirePanelShown';
 import { activeMapTool, canResolveToEnd, isReadOnlyObserver, mapToolFields, stepReport, toggleLastTurnReport, useGame, type State } from '../store';
 import { connectionOver } from '../connectionWords';
 import { closeDismissibleOverlay, gameplayKeyAllowed, topOpenOverlay } from '../gameplayKeys';
@@ -250,7 +251,7 @@ export function handleGameKey(e: KeyboardEvent) {
       break;
     case 'c':
     case 'C':
-      s.set({ citiesOpen: !s.citiesOpen });
+      toggleCities();
       break;
     case 'l':
     case 'L':
