@@ -80,7 +80,7 @@ const freeOf = (view: PlayerView, team: TeamId): [SupplyKind, number][] => {
 };
 
 function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
-  const desk = useDesk(view, orders, errors), watching = useGame(isReadOnlyObserver), readOnly = watching || !!view.finished, name = empireTitle(view, team), lead = empireMembers(view, team)[0], trade = proposeAction(view, team, 'Trade');
+  const desk = useDesk(view, orders, errors, team), watching = useGame(isReadOnlyObserver), readOnly = watching || !!view.finished, name = empireTitle(view, team), lead = empireMembers(view, team)[0], trade = proposeAction(view, team, 'Trade');
   const relation = relationWith(view, team), s = view.standings.find((x) => x.team === team)!, free = !readOnly && trade && !trade.blocked_reason ? freeOf(view, team) : [], level = levelOf(view, team);
   // Only what concerns this empire is asked here; the list has the rest.
   const about = (p: { from?: TeamId; to?: TeamId; ally?: TeamId }) => p.from === team || p.to === team || p.ally === team;

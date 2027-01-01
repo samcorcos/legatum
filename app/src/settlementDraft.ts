@@ -5,6 +5,7 @@ import { actButton, actTitle, backlash, fallenLines, ourAct, ours, settlementSpe
 import { empireTitle } from './empires';
 import { withThe } from './resources';
 import { concessionOf, fitPayment, lockedPart, locksOf, NO_PAYMENT, payLimits, paymentOf, payPairs, sameConcession, samePair, type PayLimits, type PayPair, type Payment, type PaySide } from './settlementPayment';
+import { acceptedOrders } from './orders';
 import { useGame } from './store';
 import type { CityId, ClaimView, Concession, DiplomaticAction, Order, PeaceProposal, PlayerView, WarFront } from './types';
 
@@ -57,7 +58,7 @@ const same = (a: readonly CityId[], b: readonly CityId[]) => a.length === b.leng
  *  `first` is a city kept or asked for besides. Their untouched offer is held whole: they can ask for a free city of yours, which you can never offer. */
 export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: PeaceProposal, first?: CityId): SettlementDraft {
   const client = useGame((s) => s.client);
-  const orders = useGame((s) => s.orders[s.seat]);
+  const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
   const queued = orders?.find((o): o is Extract<Order, { type: 'ProposeSettlement' }> => o.type === 'ProposeSettlement' && o.to === front.enemy);
   const impose = !!front.impose;
   // An imposed Peace keeps only cities your team occupies.
@@ -86,7 +87,7 @@ export function useSettlementDraft(view: PlayerView, front: WarFront, offer?: Pe
   const unchanged = !impose && !!offer && same(chosen, theirs ?? []) && sameConcession(concessionOf(asked.payment, asked.pair ?? own), theirPay);
   const cities = unchanged ? chosen : listed, key = [...cities].sort((a, b) => a - b).join(',');
   const pair: PayPair | null = unchanged && theirPay ? theirPay : own;
-  const rest = useMemo(() => withoutOrdersTo(view, orders ?? [], front.enemy), [view, orders, front.enemy]);
+  const rest = useMemo(() => withoutOrdersTo(view, acceptedOrders(orders ?? [], errors), front.enemy), [view, orders, errors, front.enemy]);
   const limits = useMemo(() => payLimits(view, front, pair, cities, rest), [view, front, pair?.payer, pair?.recipient, key, rest]);
   // The wish is kept: a limit that a city switch lowers and raises again brings the amount back.
   const payment = unchanged ? asked.payment : fitPayment(wanted, limits), concession = unchanged ? theirPay : concessionOf(payment, pair);

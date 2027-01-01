@@ -5,6 +5,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
+import { refusalOf } from '../orders';
 import { headNameIfMet, headNamesIfMet, nameIfMet } from '../empires';
 import { counted } from '../plural';
 import { withThe } from '../resources';
@@ -36,10 +37,16 @@ export function PactBreakdown({ view, pact }: { view: PlayerView; pact: PactView
   </>;
 }
 
+/** Whether the Alliance you offer a team this turn is refused. */
+function useFailedOffer() {
+  const orders = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]);
+  return (team: number) => !!refusalOf(orders, errors, orders?.find((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance'));
+}
+
 /** Show a common waiver once, or put each exception beside its own offer. */
 function AllianceOffers({ view, offers }: { view: PlayerView; offers: Rival['offers'] }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const editOrders = useGame((s) => s.editOrders);
+  const editOrders = useGame((s) => s.editOrders), failed = useFailedOffer();
   const offered = (team: number) => orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
   const shared = waiverNote(view, offers);
   return <>
@@ -50,7 +57,7 @@ function AllianceOffers({ view, offers }: { view: PlayerView; offers: Rival['off
       const cost = allianceCost(action, view, !shared && !waiver);
       return <span key={team} className="rival-offer">
         <button className="btn" disabled={queued || view.finished} onClick={() => editOrders((o) => queueDiplomacy(o, action.order, view))}>
-          {queued ? `Alliance offered to ${headNameIfMet(view, team)}` : `Offer Alliance to ${headNameIfMet(view, team)}`}
+          {queued && failed(team) ? `Can’t offer Alliance to ${headNameIfMet(view, team)}` : queued ? `Alliance offered to ${headNameIfMet(view, team)}` : `Offer Alliance to ${headNameIfMet(view, team)}`}
         </button>
         {!queued && cost && <small className="rival-cost">Costs {cost}</small>}
         {!queued && waiver && <small className="rival-waiver">{waiver}</small>}
@@ -87,7 +94,7 @@ export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
 export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; rival: Coalition; /** The race column's card: opens the race table, which has the lines a short window leaves out here. */ onDetails?: () => void }) {
   const orders = useGame((s) => s.orders[s.seat] ?? []);
   const editOrders = useGame((s) => s.editOrders);
-  const people = headNameIfMet(view, rival.team);
+  const people = headNameIfMet(view, rival.team), failed = useFailedOffer();
   const canDeclare = !!rival.declare && 'action' in rival.declare;
   const blocked = rival.declare && 'blocked' in rival.declare ? rival.declare.blocked : null;
   const allies = useCoalitionAllies(view, rival);
@@ -143,8 +150,8 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
       <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}
       </QueuedDiplomacyLine>
-      {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance offered to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" onCancel={() => drop(t, 'ProposeTreaty')}>
-        they answer next turn
+      {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance ${failed(t) ? 'offer' : 'offered'} to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" lapses={failed(t)} onCancel={() => drop(t, 'ProposeTreaty')}>
+        {failed(t) ? 'can’t be sent.' : 'they answer next turn'}
       </QueuedDiplomacyLine>)}
     </>}
     {!view.finished && pledge && <QueuedDiplomacyLine name={pledge.type === 'Coalition' && pledge.join ? 'Joining the coalition' : 'Leaving the coalition'} testId="coalition-queued-pledge" onCancel={() => setPledge(null)}>

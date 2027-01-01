@@ -9,6 +9,7 @@ import { empireTitle } from '../empires';
 import { goldNextTurn, materialRow, uncounted } from '../empireOverview';
 import { freeNow, handOrder, hasMarket, marketPrice, MOST_A_TURN, offered, sellAbove, withoutHandOrder } from '../market';
 import { ASKING_FOR_PRICE, buildResourceTradeRows, knownResourceDeposits, nearestTeamCityHex, tradeStep, tradeTerms, type PaymentMode, type ResourceTradeRow, type TradeItem } from '../quickTrade';
+import { acceptedOrders, refusalOf } from '../orders';
 import { pluralName, verbFor } from '../plural';
 import { YIELD_COLORS } from '../theme';
 import { withThe } from '../resources';
@@ -25,10 +26,10 @@ import { EmpireMark } from '../ui/EmpireIdentity';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { GoldStepper } from '../ui/GoldStepper';
 import { shortFor, SupplyIcon } from '../ui/SupplyChips';
-import { swallowSecondClick } from '../ui/swallowSecondClick';
+import { guardOrderClick } from '../ui/swallowSecondClick';
 import { Tip } from '../ui/Tip';
 import { TradeIcon } from '../ui/TradeIcon';
-import { LOT, lotPrice, requestKey, Standing, Trade, wholeNumber, type Side } from '../ui/WorldMarket';
+import { handText, LOT, lotPrice, requestKey, Standing, Trade, wholeNumber, type Side } from '../ui/WorldMarket';
 import { loadedWasmModule, loadWasmModule } from '../wasmClient';
 import { imposedPeace, metEmpires, offerAtRisk, orderTitle, runningWith, sureTrades, tradedKinds, tradesFood, turnsLeft, waitingTrades, type WaitingTrade } from './empireDeals';
 import { showEmpire } from './empireOpen';
@@ -39,7 +40,6 @@ const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOr
 
 /** How long the buttons that move under a click take no other there (#2421). */
 const SWAP_MS = 400;
-const ordersNow = () => { const s = useGame.getState(); return s.orders[s.seat]; };
 interface Turn { view: PlayerView; orders: Order[]; errors: OrderError[]; readOnly: boolean }
 
 export default function EmpireTrade({ view }: { view: PlayerView }) {
@@ -55,10 +55,9 @@ export default function EmpireTrade({ view }: { view: PlayerView }) {
   }, []);
   const kinds = tradedKinds(view), turn = { view, orders, errors, readOnly };
   const good = draft && (draft.kind === 'Food' ? tradesFood(view) : kinds.some((k) => k.kind === draft.kind && !k.blocked)) ? draft.kind : null;
-  const last = useRef<TradeItem | null>(null), before = useRef<Order[] | undefined>(undefined);
+  const last = useRef<TradeItem | null>(null);
   useEffect(() => { if (good) last.current = good; }, [good]);
-  return <div className="ed diplomacy-panel" data-testid="empire-trade" onClickCapture={() => { before.current = ordersNow(); }}
-    onClick={(e) => { if (e.detail && before.current !== ordersNow()) swallowSecondClick(e, { ms: SWAP_MS, every: true }); }}>
+  return <div className="ed diplomacy-panel" data-testid="empire-trade" onClickCapture={(e) => guardOrderClick(e, SWAP_MS)}>
     {good ? <Good key={`${good}-${requestKey(draft)}`} {...turn} good={good} side={draft!.side} amount={draft!.amount} /> : <Goods {...turn} kinds={kinds} back={last.current} />}
   </div>;
 }
@@ -73,7 +72,7 @@ export function Back({ children, onClick }: { children: string; onClick: () => v
 function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: ReturnType<typeof tradedKinds>; back: TradeItem | null }) {
   const market = hasMarket(view), list = useRef<HTMLTableElement>(null), closed = kinds.filter((k) => k.blocked), food = tradesFood(view);
   useEffect(() => { if (back) list.current?.querySelector<HTMLElement>(`[data-good="${back}"] button`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const best = useBestOffers(view, orders, kinds, !readOnly);
+  const best = useBestOffers(view, orders, errors, kinds, !readOnly), live = acceptedOrders(orders, errors);
   // A row that names a buyer opens on that sale, and one that sells every turn on selling.
   const open = (kind: TradeItem, sells?: { amount?: number }) => useGame.getState().set({ marketDraft: { kind, ...(sells ? { side: 'sell' as const, ...sells } : {}) } });
   const coin = <Icon name="yield-gold" size={11} color={YIELD_COLORS.gold} />;
@@ -89,10 +88,10 @@ function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: 
       {kinds.filter((k) => !k.blocked).map(({ kind }) => {
         const row = view.market?.find((m) => m.kind === kind);
         const m = view.stockpiles?.some((s) => s.kind === kind) ? materialRow(view, orders, errors, kind) : { next: 0 };
-        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), order = handOrder(orders, kind), above = row ? sellAbove(row, orders) : null, offer = best.get(kind);
+        const lacks = readOnly ? [] : shortFor(view, orders, errors, kind), order = handOrder(orders, kind), above = row ? sellAbove(row, live) : null, offer = best.get(kind);
         const notes = [
           ...lacks.slice(0, 1).map((l) => ({ text: `${l.what.split(':')[0]} needs ${l.short} more`, tone: 'bad' })),
-          ...(order ? [errors.some((e) => orders[e.index] === order) ? { text: `Can’t ${order.type === 'MarketBuy' ? 'buy' : 'sell'} ${order.amount}`, tone: 'bad' } : { text: order.type === 'MarketBuy' ? `Buying ${order.amount}` : `Selling ${order.amount}`, tone: '' }] : []),
+          ...(order ? [{ text: handText(order, refusalOf(orders, errors, order)), tone: refusalOf(orders, errors, order) ? 'bad' : '' }] : []),
           ...(above !== null ? [{ text: `Sells above ${thousands(above)}`, tone: '' }] : []),
           ...(offer && !order ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}`, tone: 'good' }] : []),
         ];
@@ -120,16 +119,16 @@ function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: 
 function Offers({ view, orders, errors }: Omit<Turn, 'readOnly'>) {
   const desk = useDesk(view, orders, errors), ids = new Set(view.diplomacy.proposals.filter((p) => p.kind === 'Trade').map((p) => p.id));
   // An accepted trade is under Trades this turn, and a counter-offer under Offers you made. A declined one keeps its Cancel here.
-  const declined = (id: number) => orders.some((o) => o.type === 'RespondToProposal' && o.proposal === id && !o.accept);
+  const declined = (id: number) => acceptedOrders(orders, errors).some((o) => o.type === 'RespondToProposal' && o.proposal === id && !o.accept);
   const mine = [...desk.open.filter(({ id }) => desk.pending.includes(id) || declined(id)), ...desk.ended].filter(({ id }) => ids.has(id));
   if (!mine.length) return null;
   return <section className="diplo-inbox-section" aria-label="Trades offered to you">
     {mine.map(({ id }) => <AnswerRow key={id} id={id} view={view} forecastView={desk.forecastView} orders={orders} current={id === desk.current} />)}
   </section>;
 }
-export function useDesk(view: PlayerView, orders: Order[], errors: OrderError[]) {
+export function useDesk(view: PlayerView, orders: Order[], errors: OrderError[], page?: number) {
   const humans = useGame((s) => s.humans), all = useGame((s) => s.orders), allErrors = useGame((s) => s.errors);
-  return useMemo(() => diplomacyDesk(view, orders, errors, { humans, orders: all, errors: allErrors }), [view, orders, errors, humans, all, allErrors]);
+  return useMemo(() => diplomacyDesk(view, orders, errors, { humans, orders: all, errors: allErrors }, page), [view, orders, errors, humans, all, allErrors, page]);
 }
 
 /** An offer's terms for somebody who only watches: no "you". */
@@ -140,15 +139,15 @@ function ThisTurn({ view, orders, errors, readOnly }: Turn) {
   const sure = sureTrades(view, orders, errors), waiting = waitingTrades(view, orders, errors), imposed = imposedPeace(view, orders, errors);
   const offer = (t: WaitingTrade) => {
     const withdraw = t.proposal === undefined ? undefined : view.diplomacy.actions.find((a) => a.order.type === 'WithdrawProposal' && a.order.proposal === t.proposal)?.order;
-    const leaving = !!withdraw && orders.some((o) => sameDiplomaticAction(o, withdraw)), them = withThe(empireTitle(view, t.team));
+    const queued = withdraw && orders.find((o) => sameDiplomaticAction(o, withdraw)), leaving = !!queued, them = withThe(empireTitle(view, t.team)), why = t.refused ?? refusalOf(orders, errors, queued);
     const act = (name: string, label: string, change: (all: Order[]) => Order[]) => <button type="button" className="link" aria-label={label} onClick={() => edit(change)}>{name}</button>;
-    return <li key={t.key} className={`ed-offer${t.refused ? ' refused' : ''}`}>
+    return <li key={t.key} className={`ed-offer${why ? ' refused' : ''}`}>
       <span className="ed-offer-top"><EmpireMark view={view} team={t.team} size={18} /><b>{t.title}</b>
         {!readOnly && (t.cancel ? act('Cancel', t.imposed ? `Cancel: ${t.title}` : `Cancel the offer to ${them}`, t.cancel)
           : leaving ? act('Cancel', `Keep the offer to ${them}`, (all) => all.filter((o) => !sameDiplomaticAction(o, withdraw)))
             : withdraw && act('Withdraw', `Withdraw the offer to ${them}`, (all) => queueDiplomacy(all, withdraw, view)))}</span>
-      <small><Amounts text={readOnly ? watched(t.terms) : t.terms} /> {leaving ? 'Withdrawn when you end the turn.' : t.refused ? null : t.when}</small>
-      {t.refused && <small role="alert"><Amounts text={t.refused} /></small>}
+      <small><Amounts text={readOnly ? watched(t.terms) : t.terms} /> {why ? null : leaving ? 'Withdrawn when you end the turn.' : t.when}</small>
+      {why && <small role="alert"><Amounts text={why} /></small>}
     </li>;
   };
   return <>
@@ -181,17 +180,17 @@ function Deals({ view }: { view: PlayerView }) {
 }
 
 /** The empire that pays most for ten of each material you have ten of, where that beats the market. */
-function useBestOffers(view: PlayerView, orders: Order[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, { name: string; gold: number }> {
+function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, { name: string; gold: number }> {
   const client = useGame((s) => s.client), quote = useHostResourceQuotes(view, false, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join();
   return useMemo(() => {
     const out = new Map<SupplyKind, { name: string; gold: number }>();
     if (!on || !tradesFood(view) || isNoGoldPlayer(view)) return out;
     for (const kind of names ? names.split(',') as SupplyKind[] : []) {
-      const row = buildResourceTradeRows(view, orders, client, 'sell', kind, 'lump', quote, LOT).filter((r) => r.status === 'willing').sort((a, b) => a.gold! - b.gold!)[0];
+      const row = buildResourceTradeRows(view, orders, client, 'sell', kind, 'lump', quote, LOT, errors).filter((r) => r.status === 'willing').sort((a, b) => a.gold! - b.gold!)[0];
       if (row && -row.gold! > (marketPrice(view, kind, LOT)?.sell ?? 0)) out.set(kind, { name: empireTitle(view, row.team), gold: -row.gold! });
     }
     return out;
-  }, [view, orders, client, quote, names, on]);
+  }, [view, orders, errors, client, quote, names, on]);
 }
 
 /** One material, or Food: trade it at the market, or with an empire. */
@@ -203,8 +202,11 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
   const deal = { view, orders, errors, good, side: now.side, amount: now.amount };
   // With no market to beat, the list below already has the best first.
   const lump = useEmpirePrices(deal, 'lump', trades), best = trades && row ? bestRow(lump, deal) : null;
-  // The whole price of what the form or the order buys, in place of the order it changes.
-  const risk = readOnly || !row || now.side !== 'buy' ? null : offerAtRisk(view, withoutHandOrder(orders, row.kind), marketGold(deal) ?? 0, true);
+  const live = acceptedOrders(orders, errors), hand = row && handOrder(orders, row.kind), above = row ? sellAbove(row, live) : null;
+  // A purchase that was refused takes no Gold.
+  const fails = !!hand && !!refusalOf(orders, errors, hand) && hand.amount === now.amount;
+  // The whole price of what the form or the order buys, in place of the order it changes. Said once on the page, by the first price it is true of.
+  const bestRisk = best && riskOf(deal, best.row), risk = bestRisk || readOnly || !row || fails || now.side !== 'buy' ? null : offerAtRisk(view, withoutHandOrder(live, row.kind), marketGold(deal) ?? 0, true);
   return <>
     <Back onClick={() => useGame.getState().set({ marketDraft: null })}>All materials</Back>
     <header className="ed-title"><TradeIcon item={good} size={30} /><h3>{good}</h3>{m && <span>Free <b>{thousands(freeNow(view, orders, errors, m.kind))}</b> · next turn <b>{thousands(m.next)}</b></span>}</header>
@@ -212,12 +214,12 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
     {lacks.map((l) => <p key={l.what} className="bad ed-lack">{l.what} · {l.short} {good} short</p>)}
     {row ? <section aria-label="Trade">
       <Trade key={view.turn} view={view} row={row} orders={orders} errors={errors} readOnly={readOnly} side={side0} amount={amount0} onDraft={(side, amount) => setNow({ side, amount })}
-        better={best ? <Best {...deal} row={best.row} gain={best.gain} /> : null} />
+        better={best ? <Best {...deal} row={best.row} gain={best.gain} risk={bestRisk} /> : null} />
       {risk && <p className="ed-hint">{risk}</p>}
     </section> : !readOnly && <Amount good={good} side={now.side} start={now.amount} onChange={(side, amount) => setNow({ side, amount })} />}
-    {trades && <Empires {...deal} lump={lump} shown={best?.row.team ?? null} />}
+    {trades && <Empires {...deal} lump={lump} shown={best?.row.team ?? null} warned={!!(bestRisk || risk)} />}
     {row && now.side === 'sell' && !readOnly && <Standing view={view} row={row} orders={orders} errors={errors} readOnly={false} />}
-    {row && readOnly && sellAbove(row, orders) !== null && <p>Every turn, all {good} above {thousands(sellAbove(row, orders)!)} is sold.</p>}
+    {row && readOnly && above !== null && <p>Every turn, all {good} above {thousands(above)} is sold.</p>}
     {!food && now.side === 'buy' && <Deposits view={view} kind={good} />}
   </>;
 }
@@ -246,9 +248,9 @@ function marketGold(deal: Deal): number | null {
 }
 /** What each empire pays or asks for the amount, the best first. */
 function useEmpirePrices(deal: Deal, mode: PaymentMode, on = true): ResourceTradeRow[] {
-  const { view, orders, side, good, amount } = deal, client = useGame((s) => s.client), valid = on && validFor(deal);
+  const { view, orders, errors, side, good, amount } = deal, client = useGame((s) => s.client), valid = on && validFor(deal);
   const quote = useHostResourceQuotes(view, mode === 'gpt', valid ? amount : 0);
-  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, quote, amount) : []), [view, orders, client, side, good, mode, quote, amount, valid]);
+  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, quote, amount, errors) : []), [view, orders, errors, client, side, good, mode, quote, amount, valid]);
 }
 /** How much better than the market an empire's price at once is, in Gold: below 0 is worse. */
 function gainOf(r: ResourceTradeRow, deal: Deal): number | null {
@@ -294,7 +296,7 @@ const spareLine = (r: ResourceTradeRow, { side, good, amount }: Deal, name: stri
   : side === 'buy' && r.theirSpare > 0 && <small>{name} {pluralName(name) ? 'have' : 'has'} {thousands(r.theirSpare)} to sell</small>);
 
 /** The offer that beats the market, before the market's own button. */
-function Best({ row: r, gain, ...deal }: Deal & { row: ResourceTradeRow; gain: number | null }) {
+function Best({ row: r, gain, risk, ...deal }: Deal & { row: ResourceTradeRow; gain: number | null; risk: string | null }) {
   const { view, side, good, amount } = deal, name = empireTitle(view, r.team);
   return <div className="ed-best" data-testid="best-offer" data-team={r.team}>
     <span><EmpireMark view={view} team={r.team} size={22} />
@@ -302,26 +304,25 @@ function Best({ row: r, gain, ...deal }: Deal & { row: ResourceTradeRow; gain: n
           <small className="good">{gain === null ? 'The market can’t trade this many now' : `${thousands(gain)} Gold ${side === 'sell' ? 'more' : 'less'} than the market`}</small>
           {spareLine(r, deal, name)}
           {r.replaces && <small>{r.replaces}.</small>}
-          <Risk deal={deal} row={r} /></span>
+          {risk && <small>{risk}</small>}</span>
     <Acts deal={deal} row={r} lead />
   </div>;
 }
 
 /** An offer, made or not yet, beside an earlier one with too little Gold for both. */
-function Risk({ deal: { view, orders }, row: r }: { deal: Deal; row: ResourceTradeRow }) {
-  const text = r.canQuickOffer || r.status === 'queued' ? offerAtRisk(view, withoutOrdersTo(view, orders, r.team), r.gold ?? 0) : null;
-  return text && <small>{text}</small>;
-}
+const riskOf = ({ view, orders, errors }: Deal, r: ResourceTradeRow): string | null =>
+  (r.canQuickOffer || (r.status === 'queued' && !refusalOf(orders, errors, r.queuedOrder)) ? offerAtRisk(view, withoutOrdersTo(view, acceptedOrders(orders, errors), r.team), r.gold ?? 0) : null);
 
-/** What each empire pays or asks for the same amount, the best first, next to the market's price. `lump`: the prices at once. `shown`: the empire that stands above the market. */
-function Empires({ shown, lump, ...deal }: Deal & { lump: ResourceTradeRow[]; shown: number | null }) {
+/** What each empire pays or asks for the same amount, the best first, next to the market's price. `lump`: the prices at once. `shown`: the empire that stands above the market. `warned`: the page already says an offer may lapse. */
+function Empires({ shown, lump, warned, ...deal }: Deal & { lump: ResourceTradeRow[]; shown: number | null; warned: boolean }) {
   const { view, orders, errors, good, side } = deal, [mode, setMode] = useState<PaymentMode>('lump'), valid = validFor(deal);
   const each = useEmpirePrices(deal, 'gpt', mode === 'gpt'), all = mode === 'gpt' ? each : lump, rows = mode === 'lump' ? all.filter((r) => r.team !== shown) : all;
   const idle = rows.filter(nothingToDo), able = rows.filter((r) => !nothingToDo(r));
+  const risky = warned ? undefined : able.find((r) => riskOf(deal, r));
   // Too little of it free is one reason for all of them: say that, not that nobody buys.
   const short = side === 'sell' && !able.length && rows.length > 0 && rows.every((r) => r.ourSpare < deal.amount && r.reason === rows[0]!.reason) ? rows[0]!.reason : null;
   const line = (r: ResourceTradeRow) => {
-    const name = empireTitle(view, r.team), said = answerOf(r, side), mine = r.queuedOrder, refused = mine && errors.find((e) => orders[e.index] === mine)?.message;
+    const name = empireTitle(view, r.team), said = answerOf(r, side), mine = r.queuedOrder, refused = refusalOf(orders, errors, mine);
     const more = gainOf(r, deal);
     const road = r.reason === ROAD_REQUIRED ? nearestTeamCityHex(view, r.team) : null;
     return <li key={r.team} data-testid="empire-price" data-team={r.team} data-status={r.status}>
@@ -333,7 +334,7 @@ function Empires({ shown, lump, ...deal }: Deal & { lump: ResourceTradeRow[]; sh
           {!refused && spareLine(r, deal, name)}
           {r.queuedQuantity !== null && !refused && <small><Icon name="ui-check" size={12} className="ui-mark" /> {sentLine(r, view)}</small>}
           {r.replaces && r.status === 'willing' && <small>{r.replaces}.</small>}
-          <Risk deal={deal} row={r} />
+          {r === risky && <small>{riskOf(deal, r)}</small>}
         </>}
         {refused && <small className="bad" role="alert">{r.status !== 'queued' && `${orderTitle(mine!, view)}: `}{refused}</small>}</span>
       <span className="ed-acts">
@@ -346,7 +347,7 @@ function Empires({ shown, lump, ...deal }: Deal & { lump: ResourceTradeRow[]; sh
     <h4>{side === 'sell' ? 'Sell to' : 'Buy from'} {shown !== null && mode === 'lump' ? 'another' : 'an'} empire</h4>
     {valid && !isNoGoldPlayer(view) && <div className="ed-pay" role="group" aria-label="Payment">
       {(['lump', 'gpt'] as const).map((m) => <button key={m} type="button" aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'lump' ? 'Gold at once' : `Gold a turn, ${GPT_DEAL_TURNS} turns`}</button>)}</div>}
-    {valid && mode === 'gpt' && side === 'buy' && !isNoGoldPlayer(view) && <p className="ed-hint">You can promise up to {thousands(freeGpt(view, orders))} Gold a turn.</p>}
+    {valid && mode === 'gpt' && side === 'buy' && !isNoGoldPlayer(view) && <p className="ed-hint">You can promise up to {thousands(freeGpt(view, acceptedOrders(orders, errors)))} Gold a turn.</p>}
     {!valid ? <p className="muted">Enter an amount to see what they say.</p> : !rows.length ? <p className="muted">{side === 'buy' ? `No${shown !== null ? ' other' : ''} empire you have met has ${good} to sell.` : `No${shown !== null ? ' other' : ''} empire you have met can buy ${good}.`}</p>
       : short ? <p className="muted"><Amounts text={short} /></p> : <>{able.length > 0 ? <ul className="ed-list">{able.map(line)}</ul> : <p className="muted">{side === 'buy' ? `No${shown !== null ? ' other' : ''} empire sells you ${good} right now.` : `No${shown !== null ? ' other' : ''} empire buys your ${good} right now.`}</p>}
         {idle.length > 0 && <details className="ed-more"><summary>{idle.length === 1 ? '1 empire' : `${idle.length} empires`} can’t trade this now</summary><ul className="ed-list">{idle.map(line)}</ul></details>}</>}

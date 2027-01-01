@@ -2,6 +2,7 @@
 // row in the diplomacy panel, with the forecast of both treasuries (pillar 5). The core moves the Gold
 // after this turn's purchases, capped at what the giver has left then, so the teammate spends it next turn.
 import { useState } from 'react';
+import { acceptedOrders } from '../orders';
 import { useGame } from '../store';
 import { empireOfPlayer } from '../empires';
 import { withThe } from '../resources';
@@ -57,17 +58,18 @@ export function GiftControl({ view, to, orders, defaultAmount = 50 }: { view: Pl
   const Cap = inSentence.charAt(0).toUpperCase() + inSentence.slice(1);
   const queued = orders.some((o) => o.type === 'GiveGold' && o.to === to);
   const justQueued = useJustQueued(queued);
-  const gift = queuedGift(view, to, orders);
-  const free = freeGold(view, orders);
+  const errors = useGame((s) => s.errors[s.seat]), live = acceptedOrders(orders, errors), refused = queued && !live.some((o) => o.type === 'GiveGold' && o.to === to);
+  const gift = queuedGift(view, to, live);
+  const free = freeGold(view, live);
   // Text, so clearing the field leaves it empty instead of snapping to 0.
   const [text, setText] = useState(() => String(Math.min(defaultAmount, Math.max(0, free))));
   const amount = text.trim() === '' ? NaN : Number(text);
   const valid = Number.isInteger(amount) && amount >= 1 && amount <= free;
-  const f = giftForecast(view, to, valid ? amount : 0, orders);
+  const f = giftForecast(view, to, valid ? amount : 0, live);
   const give = () => { if (valid) useGame.getState().editOrders((os) => [...os, { type: 'GiveGold', to, amount }]); };
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)));
   return queued
-    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued}>you give <Amount n={gift.arrives} unit="Gold" /> to {inSentence} when you end the turn.{gift.arrives < gift.promised && <> <Amounts text={giftShort(gift)} /></>}</QueuedDiplomacyLine>
+    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued} lapses={refused}>{refused ? 'not possible.' : <>you give <Amount n={gift.arrives} unit="Gold" /> to {inSentence} when you end the turn.{gift.arrives < gift.promised && <> <Amounts text={giftShort(gift)} /></>}</>}</QueuedDiplomacyLine>
     : <div className="gift-control">
         <GoldStepper value={text} onChange={setText} max={Math.max(1, free)} label={`Gold to give ${inSentence}`} />
         <button className="btn" disabled={!valid} onClick={give} data-testid="give-gold">Give Gold</button>

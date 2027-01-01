@@ -2,6 +2,7 @@
 // with, one line per way to score. Pure: no JSX, no store.
 import { relationWith, warDeclaration } from './diplomacy';
 import { declaredWarTeams, UNKNOWN_EMPIRE } from './empires';
+import { acceptedOrders } from './orders';
 import { pluralName, upperFirst } from './plural';
 import { withThe } from './resources';
 import type { Order, OrderError, PlayerView } from './types';
@@ -29,7 +30,7 @@ export function rowRelation(
   }
   const state = relation?.state ?? 'War';
   // An Alliance offer queued this turn shows on the empire's row too (the coalition strip queues them).
-  if (state === 'Peace' && orders.some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === row.team)) {
+  if (state === 'Peace' && acceptedOrders(orders, errors).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Alliance' && o.to === row.team)) {
     return { kind: 'peace', text: 'Alliance offered', title: 'At Peace. Your Alliance offer, which they answer next turn' };
   }
   const isNew = state === 'War' && !!newWars?.some((a) => a.kind === 'war' && a.team === row.team);

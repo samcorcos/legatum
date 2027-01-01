@@ -322,6 +322,8 @@ export function joinLapse(forecastView: PlayerView, call: WarCall): string | nul
 
 /** Player-facing name of a proposal kind (a missing kind is a Peace offer). */
 export const offerLabel = (p: { kind?: TreatyKind | null }) => treatyLabel(p.kind);
+/** Whether an order is an offer, which the other side answers. A Peace you impose is none. */
+export const isOffer = (o: Order): boolean => o.type === 'ProposeTreaty' || (o.type === 'ProposeSettlement' && !o.impose);
 export const treatyLabel = (kind?: TreatyKind | null) => kind === 'OpenBorders' ? 'Open Borders' : kind ?? 'Peace';
 /** Betrayal records still refusing Alliances where `team` broke an alliance. */
 export function betrayalsBy(view: PlayerView, team: TeamId) {

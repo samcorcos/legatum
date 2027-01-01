@@ -2,13 +2,13 @@
 // wait, what runs between you and each empire, and the next step with it. Prices, stock and forecasts come from the same
 // functions as the World market and Diplomacy windows.
 import { bordersOpen, dealsOn, freeGold, openGoldOffers, ROAD_REQUIRED, sentOfferGold } from '../deals';
-import { incomingOffers, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
+import { incomingOffers, isOffer, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
 import { imposes, offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { concessionTerm } from '../limitedWars';
 import { handOrder, hasMarket, ruleSale, sellAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
-import { describeOrder } from '../orders';
+import { acceptedOrders, describeOrder, refusalOf } from '../orders';
 import { runningPayments } from '../peacePayments';
 import { counted } from '../plural';
 import { proposeAction, type TradeRow } from '../quickTrade';
@@ -33,21 +33,22 @@ export interface SureTrade { key: string; text: string; note: string; refused?: 
 
 /** Trades that happen when the turn ends, whatever anybody answers: market orders, standing sales and offers you accept. */
 export function sureTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): SureTrade[] {
-  const out: SureTrade[] = [], drop = (o: Order) => (all: Order[]) => all.filter((x) => x !== o);
+  const out: SureTrade[] = [], live = acceptedOrders(orders, errors), drop = (o: Order) => (all: Order[]) => all.filter((x) => x !== o);
   for (const row of hasMarket(view) ? view.market! : []) {
     const order = handOrder(orders, row.kind), sale = ruleSale(view, orders, errors, row);
     if (order) {
-      const quote = tradeQuote(row, order.amount), buying = order.type === 'MarketBuy', gold = quote && (buying ? quote.cost : quote.receipt);
+      const refused = refusalOf(orders, errors, order), quote = tradeQuote(row, order.amount), buying = order.type === 'MarketBuy', gold = quote && (buying ? quote.cost : quote.receipt);
       out.push({
-        key: row.kind, kind: row.kind, cancel: drop(order), refused: errors.find((e) => orders[e.index] === order)?.message,
-        text: `${buying ? 'Buying' : 'Selling'} ${order.amount} ${row.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, note: buying ? 'Arrives next turn.' : 'The Gold arrives next turn.',
+        key: row.kind, kind: row.kind, cancel: drop(order), refused,
+        text: `${buying ? (refused ? 'Can’t buy' : 'Buying') : refused ? 'Can’t sell' : 'Selling'} ${order.amount} ${row.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, note: buying ? 'Arrives next turn.' : 'The Gold arrives next turn.',
       });
     }
-    if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellAbove(row, orders)!)}.` });
+    if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellAbove(row, live)!)}.` });
   }
   for (const o of orders) {
     const p = offerAccepted(view, o), terms = p && theirTerms(view, p);
-    if (p && terms) out.push({ key: `accept-${p.id}`, text: `Accepting ${p.kind === 'Trade' ? 'the trade' : offerLabel(p)} with ${withThe(empireTitle(view, p.from))}`, note: terms, cancel: drop(o), refused: errors.find((e) => orders[e.index] === o)?.message });
+    const refused = refusalOf(orders, errors, o);
+    if (p && terms) out.push({ key: `accept-${p.id}`, text: `${refused ? 'Can’t accept' : 'Accepting'} ${p.kind === 'Trade' ? 'the trade' : offerLabel(p)} with ${withThe(empireTitle(view, p.from))}`, note: terms, cancel: drop(o), refused });
   }
   return out;
 }
@@ -71,7 +72,7 @@ const madeNow = (view: PlayerView, orders: readonly Order[], errors: readonly Or
   orders.flatMap((o) => {
     if (!offersGoods(o) || imposes(o) !== imposed) return [];
     const terms = o.type === 'ProposeTreaty' ? sentOfferGold(o) : concessionTerm(view, o.concession!, imposed).text;
-    return terms ? [{ key: `to-${o.to}`, imposed, team: o.to, title: orderTitle(o, view), terms, when: imposed ? 'Happens when you end the turn.' : 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
+    return terms ? [{ key: `to-${o.to}`, imposed, team: o.to, title: orderTitle(o, view), terms, when: imposed ? 'Happens when you end the turn.' : 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: refusalOf(orders, errors, o) }] : [];
   });
 /** A Peace you impose that brings or costs Gold or materials. Nobody can refuse it, and no forecast counts it. */
 export const imposedPeace = (view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): WaitingTrade[] => madeNow(view, orders, errors, true);
@@ -119,7 +120,7 @@ export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamI
   const due = incomingOffers(view).find((p) => p.from === team && pending.includes(p.id)) ?? view.diplomacy.calls?.find((c) => c.ally === team && pending.includes(c.id));
   if (due) return onCard ? null : { text: `Needs your answer by turn ${due.respond_by}`, due: true };
   const order = orders.find((o) => otherTeam(view, o) === team);
-  if (order) return onCard ? null : { text: `${errors.some((e) => orders[e.index] === order) ? 'Not possible' : 'This turn'}: ${orderTitle(order, view)}` };
+  if (order) return onCard ? null : { text: `${!refusalOf(orders, errors, order) ? 'This turn' : isOffer(order) ? 'Can’t be sent' : 'Not possible'}: ${orderTitle(order, view)}` };
   const waiting = pendingOfferReason(view, team);
   if (waiting) return onCard ? null : { text: waiting };
   const row = (k: TreatyKind) => rows.get(k)?.find((r) => r.team === team), willing = [...rows.keys()].filter((k) => row(k)?.status === 'willing');

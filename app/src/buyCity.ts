@@ -6,10 +6,11 @@ import { isUnseated } from './capitalMark';
 import { RULES } from './data';
 import { freeGold } from './deals';
 import { barbariansSpareMe } from './diplomacy';
+import { acceptedOrders } from './orders';
 import { empireOfPlayer, unmetPlayer } from './empires';
 import { withThe } from './resources';
 import { thousands } from './score';
-import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, PlayerView } from './types';
+import type { Breakdown, CityBuyView, CityView, CapitalFallView, Order, OrderError, PlayerView } from './types';
 
 /** Core `buy_city` constants (exported with the rules). */
 export const BUY_CITY = RULES.buyCity;
@@ -140,14 +141,14 @@ export function cityBuyTileLines(view: PlayerView, city: CityView): { key: strin
  * What the buy button can do for the viewer now: buy `city` for its current price,
  * or the reason it can't (said once, in place). `free` is the Gold left after this turn's other orders.
  */
-export function buyChoice(view: PlayerView, city: CityView, orders: readonly Order[]): { price: number; gold: number; free: number; reason: string | null; queued: boolean; never: boolean } | null {
+export function buyChoice(view: PlayerView, city: CityView, orders: readonly Order[], errors: readonly OrderError[] = []): { price: number; gold: number; free: number; reason: string | null; queued: boolean; never: boolean } | null {
   const buy = myCityBuy(view, city);
   if (!buy) return null;
   const mine = queuedBuy(orders);
   const queued = mine?.city === city.id;
   // A capital is never for sale: the panel says so in one quiet line, with no price or button.
   const never = city.is_capital || !!city.original_capital;
-  const free = goldForCity(view, orders);
+  const free = goldForCity(view, acceptedOrders(orders, errors));
   let reason = buy.blocker ? buyBlocker(view, city, buy) : null;
   if (!reason && !queued) {
     if (mine) reason = `Already buying ${view.cities.find((c) => c.id === mine.city)?.name ?? 'another city'}: one purchase per turn`;
@@ -157,7 +158,7 @@ export function buyChoice(view: PlayerView, city: CityView, orders: readonly Ord
 }
 
 /** Whether the selected city's purchase is the screen's primary action (the turn's call to action steps back). */
-export const buyIsPrimary = (view: PlayerView, city: CityView, orders: readonly Order[]): boolean => {
-  const c = buyChoice(view, city, orders);
+export const buyIsPrimary = (view: PlayerView, city: CityView, orders: readonly Order[], errors: readonly OrderError[] = []): boolean => {
+  const c = buyChoice(view, city, orders, errors);
   return !!c && !c.never && !c.reason && !c.queued;
 };

@@ -26,7 +26,7 @@ const NO_ORDERS: Order[] = [];
 export { buyChoice, buyIsPrimary };
 
 export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]);
   // Once an online connection is over, the banner's Rejoin is the primary.
   const quiet = useConnectionOver();
   const button = useRef<HTMLDivElement>(null);
@@ -40,7 +40,7 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
     revealBelowStickyHead(scroller, el);
   }, [city.id, buyable]);
   const buy = myCityBuy(view, city);
-  const choice = buyChoice(view, city, orders);
+  const choice = buyChoice(view, city, orders, errors);
   if (choice && buy) {
     if (choice.never) return <section className="city-buy" data-testid="city-buy"><p className="muted city-buy-never">Not for sale: {renameSeats(view, buy.blocker ?? `${city.name} is a capital`)}.</p></section>;
     const edit = useGame.getState().editOrders;

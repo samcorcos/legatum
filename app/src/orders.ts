@@ -248,6 +248,9 @@ export function effectiveResearchQueue(orders: Order[], research: ResearchView):
 
 /** The orders the core accepted: `errors` names the refused ones by their place in the list. */
 export const acceptedOrders = (orders: readonly Order[], errors: readonly OrderError[] = []): Order[] => orders.filter((_, i) => !errors.some((e) => e.index === i));
+/** Why `order`, one of `orders`, is refused; undefined when it is not. */
+export const refusalOf = (orders: readonly Order[] | undefined, errors: readonly OrderError[] | undefined, order: Order | undefined): string | undefined =>
+  (order && orders ? errors?.find((e) => orders[e.index] === order)?.message : undefined);
 
 /** Recursive AI is chosen again this turn (core `recursive_ai`). */
 export const pendingRecursiveAi = (orders: readonly Order[]): boolean => orders.some((o) => o.type === 'SetResearch' && o.tech === 'RecursiveAi');

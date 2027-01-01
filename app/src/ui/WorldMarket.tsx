@@ -1,7 +1,8 @@
 // The world market tab of Diplomacy (#4202, #4641): every material's price on the left, and one ticket on the right to buy
 // or sell the chosen one. The price shown is the price paid, and every order is filled.
 import { useEffect, useState, type ReactNode } from 'react';
-import { freeNow, goldFor, handOrder, MAX_KEPT, MOST_A_TURN, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { freeNow, goldFor, handOrder, MAX_KEPT, MOST_A_TURN, ruleSale, sellAbove, sellable, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { acceptedOrders, refusalOf } from '../orders';
 import { thousands } from '../score';
 import { SMALL_COST } from '../stockpile';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -22,6 +23,9 @@ export const lotPrice = (row: Pick<MarketView, 'kind' | 'q'>, side: Side): strin
   const quote = tradeQuote(row, LOT), gold = quote && (side === 'buy' ? quote.cost : quote.receipt);
   return gold === null ? '—' : thousands(gold);
 };
+/** An order by hand in words: "Buying 10", or "Can’t buy 10" when it is refused. */
+export const handText = (order: HandOrder, refused: unknown): string =>
+  `${order.type === 'MarketBuy' ? (refused ? 'Can’t buy' : 'Buying') : refused ? 'Can’t sell' : 'Selling'} ${order.amount}`;
 export const wholeNumber = (text: string): number | null => (/^\d+$/.test(text.trim()) ? Number(text) : null);
 
 export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders: Order[]; errors: OrderError[] }) {
@@ -37,7 +41,7 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
   const rows = view.market ?? [];
   const open = rows.filter((r) => !r.blocked);
   const chosen = open.find((r) => r.kind === draft?.kind) ?? open[0];
-  const stock = pendingSpend(view, orders, errors).stock;
+  const stock = pendingSpend(view, orders, errors).stock, live = acceptedOrders(orders, errors);
   const pick = (kind: SupplyKind) => kind !== chosen?.kind && useGame.getState().set({ marketDraft: { kind } });
   return <div className="market" data-testid="world-market">
     <table className="market-list">
@@ -48,12 +52,12 @@ export function WorldMarket({ view, orders, errors }: { view: PlayerView; orders
           <th scope="row"><span className="market-name"><SupplyIcon resource={row.kind} size={24} />{row.kind}</span></th>
           <td colSpan={3}>{row.blocked}</td>
         </tr>;
-        const order = handOrder(orders, row.kind);
-        const rule = sellAbove(row, orders);
-        const mark = order ? order.type === 'MarketBuy' ? `Buying ${order.amount}` : `Selling ${order.amount}` : rule !== null ? `Sells above ${thousands(rule)}` : null;
+        const order = handOrder(orders, row.kind), refused = refusalOf(orders, errors, order);
+        const rule = sellAbove(row, live);
+        const mark = order ? handText(order, refused) : rule !== null ? `Sells above ${thousands(rule)}` : null;
         return <tr key={row.kind} className={row === chosen ? 'on' : undefined} data-testid={`market-row-${row.kind}`} onClick={() => pick(row.kind)}>
           <th scope="row"><button type="button" className="market-name" aria-pressed={row === chosen}>
-            <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small>{mark}</small>}</span>
+            <SupplyIcon resource={row.kind} size={24} /><span>{row.kind}{mark && <small className={refused ? 'bad' : undefined}>{mark}</small>}</span>
           </button></th>
           <td>{thousands(freeNow(view, orders, errors, row.kind, stock))}</td>
           <td>{lotPrice(row, 'buy')}</td>
@@ -93,7 +97,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const [side, setSide] = useState<Side>(side0 ?? placed ?? 'buy');
   const [amountText, setAmount] = useState(String(amount0 ?? (other ? 10 : order?.amount ?? 10)));
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
-  const refusal = order && errors.find((e) => orders[e.index] === order)?.message;
+  const refusal = refusalOf(orders, errors, order), live = acceptedOrders(orders, errors);
   const shown = order && !editing ? order.amount : wholeNumber(amountText) ?? 0, shownSide = order && !editing ? placed! : side;
   useEffect(() => { onDraft?.(shownSide, shown); }, [shownSide, shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -101,7 +105,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
     const buying = order.type === 'MarketBuy', quote = tradeQuote(row, order.amount), gold = quote && (buying ? quote.cost : quote.receipt);
     return <div className={`market-ordered${refusal ? ' short' : ''}`} data-testid="market-ordered">
       {better}{title}
-      <p><Icon name={refusal ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={`${buying ? 'Buying' : 'Selling'} ${order.amount} ${kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`} /></strong></p>
+      <p><Icon name={refusal ? 'ui-alert' : 'ui-check'} size={14} className="ui-mark" /> <strong><Amounts text={`${handText(order, refusal)} ${kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`} /></strong></p>
       {refusal && <p className="market-refused" role="alert"><Amounts text={refusal} /></p>}
       {!refusal && <Arrives side={buying ? 'buy' : 'sell'} />}
       {!readOnly && <div className="market-actions">
@@ -121,10 +125,10 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const amount = wholeNumber(amountText);
   const quote = amount !== null && amount >= 1 && amount <= MOST_A_TURN ? tradeQuote(row, amount) : null;
   const next: HandOrder | null = !quote ? null : { type: side === 'sell' ? 'MarketSell' : 'MarketBuy', kind, amount: amount! };
-  const gold = goldFor(view, orders, kind);
+  const gold = goldFor(view, live, kind);
   const price = quote && (side === 'buy' ? quote.cost : quote.receipt);
   // The rule sells beside a sale by hand, and rests while you buy.
-  const above = sellAbove(row, orders);
+  const above = sellAbove(row, live);
   const byRule = quote && side === 'sell' && above !== null ? standingQuote(row, free, amount!, above)?.sold ?? 0 : 0;
   const why = amount === null || amount < 1 || amount > MOST_A_TURN ? `You can ${side} 1 to ${MOST_A_TURN} ${kind} a turn.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
@@ -169,7 +173,8 @@ export function Standing({ view, row, orders, errors, readOnly }: { view: Player
   const { kind } = row;
   const above = sellAbove(row, orders);
   const [text, setText] = useState(String(above ?? 50));
-  const order = handOrder(orders, kind);
+  // A refused order neither sells nor pauses the rule.
+  const order = handOrder(acceptedOrders(orders, errors), kind);
   const set = (n: number | null) => useGame.getState().editOrders((os) => setSellAbove(os, row, n));
   const typed = wholeNumber(text);
   const change = (value: string) => {
@@ -177,9 +182,9 @@ export function Standing({ view, row, orders, errors, readOnly }: { view: Player
     const n = wholeNumber(value);
     if (above !== null && n !== null && n <= MAX_KEPT) set(n);
   };
-  const refusal = errors.find((e) => { const o = orders[e.index]; return o?.type === 'SetSellAbove' && o.kind === kind; })?.message;
+  const refusal = refusalOf(orders, errors, orders.find((o) => o.type === 'SetSellAbove' && o.kind === kind));
   const byHand = order?.type === 'MarketSell' ? order.amount : 0;
-  const quote = above === null ? null : standingQuote(row, sellable(view, orders, errors, row), byHand, above);
+  const quote = ruleSale(view, orders, errors, row);
   const left = quote ? quote.offered - quote.sold : 0;
   return <section className="market-standing" data-testid="market-standing">
     <div className="market-field">

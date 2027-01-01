@@ -26,7 +26,7 @@ import { useOverlays } from '../map/overlays';
 import { isNormal, useStance } from '../map/stance';
 import type { Stance } from '../map/view';
 import { discoveriesUsed } from './advisorDiscovery';
-import { researchChosen } from '../orders';
+import { acceptedOrders, researchChosen } from '../orders';
 import { WONDER_LIST } from '../missions/model';
 import { adviceQuestion, saysMore } from './ask/advice';
 import { openAsk, show, turnOf, useAsk, useCanAsk } from './ask/askState';
@@ -672,7 +672,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, orders[seat] ?? [], team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),

@@ -2,8 +2,8 @@
 // offers to answer, what stands between you and an empire, and what you can do with it.
 import { useId, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { useGame } from '../store';
-import { describeOrder, errorsWhere } from '../orders';
-import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
+import { acceptedOrders, describeOrder, errorsWhere, refusalOf } from '../orders';
+import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, isOffer, joinLapse, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction, willJoin } from '../diplomacy';
 import { activeFoodLines, activeTradeLines, canGiftTo, clampDealGold, clampDealGpt, dealsOn, goldToOffer, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import { tradeRoadLines } from '../undelivered';
 import type { DiplomaticAction, Order, OrderError, PeaceProposal, PlayerView, TeamId, TreatyKind, WarCall } from '../types';
@@ -60,7 +60,7 @@ export const Terms = ({ items, className }: { items: ForYou[]; className?: strin
 export function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn = 0 }: { action: DiplomaticAction; view: PlayerView; orders: Order[]; compact?: boolean; gold?: number; goldPerTurn?: number }) {
   const queuedOrder = orders.find((o) => sameDiplomaticAction(o, action.order));
   const queued = !!queuedOrder;
-  const refused = useGame((s) => queued && !!s.errors[s.seat]?.some((e) => s.orders[s.seat]?.[e.index] === queuedOrder));
+  const errors = useGame((s) => s.errors[s.seat]), refused = !!refusalOf(orders, errors, queuedOrder);
   const justQueued = useJustQueued(queued);
   const label = actionLabel(action, view);
   const chipId = useId();
@@ -71,7 +71,7 @@ export function Action({ action, view, orders, compact = false, gold = 0, goldPe
   const dealGpt = offer ? clampDealGpt(goldPerTurn) : 0;
   // Gold or GPT we would pay that exceeds treasury / net GPT: the offer can't be sent. It replaces any
   // queued order to the same team (`queueDiplomacy`), so that order's Gold is not counted.
-  const rest = withoutOrdersTo(view, orders, otherTeam(view, action.order));
+  const rest = withoutOrdersTo(view, acceptedOrders(orders, errors), otherTeam(view, action.order));
   const short = (deal > 0 && deal > goldToOffer(view, rest)) || (dealGpt > 0 && dealGpt > freeGpt(view, rest));
   // Alliance costs are itemised beneath the button, once.
   const allianceOffer = action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance';
@@ -99,7 +99,7 @@ export function Action({ action, view, orders, compact = false, gold = 0, goldPe
     {gptChip < 0 && <span id={gptChipId} className="cost-lead-chip gain-chip" data-gpt-gain-chip>+{Math.abs(gptChip)} Gold a turn, {GPT_DEAL_TURNS} turns if accepted</span>}
   </button>;
   const queuedLine = queued && <QueuedDiplomacyLine name={offerKind ? `${treatyLabel(offerKind)} offer` : label} onCancel={cancel} testId="diplomacy-queued" focus={justQueued} lapses={refused}>
-    <Amounts text={refused ? 'not possible.' : `${offer ? 'sent' : 'happens'} when you end the turn.${queuedTerms ? ` ${queuedTerms}` : ''}`} />
+    <Amounts text={refused ? (offer ? 'can’t be sent.' : 'not possible.') : `${offer ? 'sent' : 'happens'} when you end the turn.${queuedTerms ? ` ${queuedTerms}` : ''}`} />
   </QueuedDiplomacyLine>;
   if (compact) return queuedLine || button;
   const lines = action.blocked_reason ? [] : actionLines(action, view);
@@ -140,7 +140,7 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting, pan
   const gift = giftRecipient(view, team) !== null && canGiftTo(view, team) && !view.finished;
   // Terms that take cities or can't be refused are not something they would agree to: they get their own line.
   const terms = orders.find((o) => o.type === 'ProposeSettlement' && o.to === team);
-  const act = terms?.type === 'ProposeSettlement' ? ourAct(view, terms) : 'offer';
+  const act = terms?.type === 'ProposeSettlement' ? ourAct(view, terms) : 'offer', errors = useGame((s) => s.errors[s.seat]), termsRefused = !!refusalOf(orders, errors, terms);
   const agree = TRADE_TREATIES.filter((k) => (k !== 'OpenBorders' || dealsOn(view)) && !(k === 'Peace' && act !== 'offer'))
     .flatMap((k) => { const row = rows.get(k)?.find((r) => r.team === team);
       // A treaty that can't be offered now is left out: the "Not now" line above says why.
@@ -150,7 +150,7 @@ function LeaderActions({ actions, view, forecastView, orders, team, waiting, pan
   const quiet = waiting || (!!panel && agree.length > 0 && agree.every(([, r]) => r.status === 'refused'));
   return <>
     {terms?.type === 'ProposeSettlement' && act !== 'offer' && <QueuedDiplomacyLine name={queuedOffer(view, terms).name} testId="settlement-queued"
-      onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{queuedOffer(view, terms).when}</QueuedDiplomacyLine>}
+      lapses={termsRefused} onCancel={() => useGame.getState().editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, terms)))}>{!termsRefused ? queuedOffer(view, terms).when : isOffer(terms) ? 'can’t be sent.' : 'not possible.'}</QueuedDiplomacyLine>}
     {people && <p data-testid="human-rival">{upperFirst(withThe(name))} {pluralName(name) ? 'are' : 'is'} {name.includes(' & ') ? 'human players' : 'a human player'}. Make a deal to ask.</p>}
     {shown.length > 0 && <section className="leader-agree" aria-label={people ? 'Your offer' : `What ${withThe(name)} would agree to now`} data-testid="leader-agree">
       {!people && <h4 className="diplomacy-section">What {withThe(name)} would agree to now</h4>}
@@ -268,8 +268,12 @@ export function RelationsView({ view, watching = false }: { view: PlayerView; wa
   </section>;
 }
 
+/** Whether `team`'s page says why this order is refused beside the agreement it offers (`TradeCell`), so its list of refusals leaves it out. */
+const saidInCell = (view: PlayerView, o: Order, team: TeamId | null | undefined): boolean => isOffer(o) && otherTeam(view, o) === team
+  && (o.type === 'ProposeSettlement' ? ourAct(view, o) === 'offer' : o.type === 'ProposeTreaty' && TRADE_TREATIES.includes(o.kind) && (o.kind !== 'OpenBorders' || dealsOn(view)));
+
 /** The offers, calls to arms and sent offers of this turn, and which of them waits for the player's answer. */
-export function diplomacyDesk(view: PlayerView, orders: Order[], errors: OrderError[], local: { humans: number[]; orders: Order[][]; errors: OrderError[][] }) {
+export function diplomacyDesk(view: PlayerView, orders: Order[], errors: OrderError[], local: { humans: number[]; orders: Order[][]; errors: OrderError[][] }, /** The empire whose page this is. */ page?: TeamId | null) {
   const forecastView = withLocalDiplomacy(view, local.humans, local.orders, local.errors);
   const incoming = incomingOffers(view), calls = incomingCalls(view);
   const pending = pendingDecisions(view, orders, errors, local).flatMap((x) => x.kind === 'diplomacy' ? [x.id] : []);
@@ -284,7 +288,7 @@ export function diplomacyDesk(view: PlayerView, orders: Order[], errors: OrderEr
     ended: [...calls.filter(callEnded), ...incoming.filter(endingOf)],
     sent: view.diplomacy.proposals.filter((p) => !incoming.includes(p)),
     teammates: forecastView.diplomacy.queued.filter((q) => q.player !== view.me),
-    errors: errorsWhere(orders, errors, (o) => otherTeam(view, o) !== null),
+    errors: errorsWhere(orders, errors, (o) => otherTeam(view, o) !== null && !saidInCell(view, o, page)),
   };
 }
 export type DiplomacyDesk = ReturnType<typeof diplomacyDesk>;

@@ -6,13 +6,14 @@ import { isNoGoldPlayer } from './data';
 import { ROAD_REQUIRED, roadTo, foodCapacity, giftRecipient, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, DEAL_RESOURCE_STEP, bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGpt, goldToOffer, MAX_DEAL_GPT, spareSupplyOf, withDealTerms } from './deals';
 import { pendingOutgoingResources } from './stockpile';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
+import { acceptedOrders } from './orders';
 import { distance, hexAt } from './hex';
 import { empireMembers, empireOfPlayer, headNamesIfMet, isTeamAlive, unmetPlayer, upkeepPrice, upkeepWaiver, waivedUpkeep } from './empires';
 import { hiddenEmpire, endsTheirOffer, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { actButton, canImpose, imposable, ourAct, settleButton, settlementFront } from './limitedWars';
 import { MATERIALS } from './resources';
 import { thousands } from './score';
-import type { DealSuggestion, DiplomaticAction, Hex, Order, PlayerId, PlayerView, Relation, ResourceTerm, SupplyKind, TeamId, TreatyKind } from './types';
+import type { DealSuggestion, DiplomaticAction, Hex, Order, OrderError, PlayerId, PlayerView, Relation, ResourceTerm, SupplyKind, TeamId, TreatyKind } from './types';
 
 export type TradeSide = 'buy' | 'sell';
 export type PaymentMode = 'lump' | 'gpt';
@@ -242,7 +243,10 @@ export function buildQuickTradeRows(
   kind: TreatyKind,
   /** Online games: the host's quotes so far (undefined = asked, not answered yet; null = no reply). */
   hostQuote?: (to: number) => DealSuggestion | null | undefined,
+  /** An order the engine or the host refused is still found here, but uses nothing. */
+  errors: readonly OrderError[] = [],
 ): TradeRow[] {
+  const live = acceptedOrders(orders, errors);
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const canQuery = typeof client?.suggestDealGold === 'function' || !!hostQuote;
@@ -354,7 +358,7 @@ export function buildQuickTradeRows(
 
     // Buy mode: any acceptable deal, flagging when treasury falls short.
     // `queueDiplomacy` replaces any queued diplomatic order to the same team, so exclude its Gold commitment.
-    const have = goldToOffer(view, withoutOrdersTo(view, orders, team));
+    const have = goldToOffer(view, withoutOrdersTo(view, live, team));
     const affordable = gold <= 0 || (quote.affordable && gold <= have);
     if (!affordable) {
       return {
@@ -652,20 +656,22 @@ export function buildResourceTradeRows(
   /** Online games: the host's quotes so far. */
   hostQuote?: ResourceQuote,
   quantity = tradeStep(resource),
+  /** A refused order is still shown, but uses nothing. */
+  errors: readonly OrderError[] = [],
 ): ResourceTradeRow[] {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > (resource === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE)) return [];
   const living = view.standings.filter((s) => s.team !== view.team && isTeamAlive(view, s.team));
   const metTeams = living.filter((s) => !hiddenEmpire(view, s.team));
   const terms = tradeTerms(resource, side, quantity);
   const { resources, food } = terms;
-  const rows: ResourceTradeRow[] = [];
+  const rows: ResourceTradeRow[] = [], live = acceptedOrders(orders, errors);
   for (const { team } of metTeams) {
     const relation = relationWith(view, team);
-    const rest = withoutOrdersTo(view, orders, team);
+    const rest = withoutOrdersTo(view, live, team);
     const action = proposeAction(view, team, 'Trade');
     const supply = resource === 'Food' ? null : tradePartners(view, team, resource, side === 'sell' ? 1 : -1);
     const theirSpare = supply?.spare ?? 0;
-    const ourSpare = resource === 'Food' ? foodLeft(view, orders, client, team, eligibleTeamRecipients(view, team))
+    const ourSpare = resource === 'Food' ? foodLeft(view, live, client, team, eligibleTeamRecipients(view, team))
       : freeExportableResource(view, rest, resource);
     const queued = orders.find((o): o is Extract<Order, { type: 'ProposeTreaty' }> =>
       o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Trade');

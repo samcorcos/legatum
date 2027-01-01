@@ -353,7 +353,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const askLeads = !!leadingAsk(useGame.getState());
   // On the page of the empire whose offer is next, the filled button is that offer's own Answer.
   const offerPage = inDiplomacy && next?.kind === 'diplomacy' && openEmpire !== null && next.team === openEmpire;
-  const stepped = returnOwned || askLeads || offerPage || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
+  const stepped = returnOwned || askLeads || offerPage || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders, errors[seat] ?? [])) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view));
   return (

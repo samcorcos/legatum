@@ -69,7 +69,7 @@ export function DiplomacyPanel() {
   const selectedMembers = team === undefined ? [] : empireMembers(view, team);
   const selectedLeader = selectedMembers[0];
   const selectedAiMembers = selectedMembers.filter((p) => !p.is_human);
-  const desk = diplomacyDesk(view, orders, errors, { humans, orders: localOrders, errors: localErrors });
+  const desk = diplomacyDesk(view, orders, errors, { humans, orders: localOrders, errors: localErrors }, team);
   const showTrade = !d.legacy && dealsOn(view);
   const showMarket = !!view.market?.length && !isNoGoldPlayer(view);
   const activeTab = (tab === 'trade' && !showTrade) || (tab === 'market' && !showMarket) ? 'inbox' : tab;

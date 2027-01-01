@@ -3,13 +3,14 @@ import { isNoGoldPlayer } from '../data';
 import { canGiftTo, dealsOn, giftRecipient, queuedGift } from '../deals';
 import { queuedWarTeams } from '../diplomacy';
 import { empireOfPlayer } from '../empires';
+import { acceptedOrders } from '../orders';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerId, PlayerView } from '../types';
 import { GiftControl } from '../ui/GiveGold';
 import { giftLeft, subsidyCounts, type MissionNode } from './model';
 
 export function MissionGift({ view, node, orders }: { view: PlayerView; node: MissionNode; orders: Order[] }) {
-  const observer = useGame(isReadOnlyObserver);
+  const observer = useGame(isReadOnlyObserver), errors = useGame((s) => s.errors[s.seat]);
   const [choice, choose] = useState<PlayerId | null>(null);
   const left = giftLeft(node);
   if (observer || left <= 0) return null;
@@ -23,7 +24,8 @@ export function MissionGift({ view, node, orders }: { view: PlayerView; node: Mi
   const targets = [...met].flatMap((team) => {
     const to = giftRecipient(view, team);
     if (to === null || !canGiftTo(view, team) || wars.has(team) || (subsidy && !subsidyCounts(view, team, wars))) return [];
-    return [{ to, ...queuedGift(view, to, orders) }];
+    // A refused gift keeps its place and its Cancel, but gives nothing.
+    return [{ to, queued: orders.some((o) => o.type === 'GiveGold' && o.to === to), ...queuedGift(view, to, acceptedOrders(orders, errors)) }];
   });
   const reason = isNoGoldPlayer(view) ? 'Your empire doesn’t use Gold.'
     : !dealsOn(view) ? 'Gifts to other teams are off in this game.'
@@ -31,7 +33,7 @@ export function MissionGift({ view, node, orders }: { view: PlayerView; node: Mi
     : ![...met].some((team) => giftRecipient(view, team) !== null) ? 'No other team you’ve met uses Gold.'
     : subsidy ? 'No empire you can give Gold to is at War while you are at Peace with both sides.'
     : 'You can’t give Gold to teams at War with you or joining a War against you.';
-  const selected = targets.find((t) => t.to === choice) ?? targets.find((t) => t.promised);
+  const selected = targets.find((t) => t.to === choice) ?? targets.find((t) => t.queued);
   const amount = left - targets.reduce((sum, t) => sum + (t === selected ? 0 : t.arrives), 0);
   return <div className="ms-gift">
     <p className="ms-keep">{subsidy ? 'Only an empire at War counts, while you are at Peace with both sides.' : 'Allies count.'} Teammates and deals don’t. Each team’s gifts back to yours count against what you give them.</p>
@@ -42,7 +44,7 @@ export function MissionGift({ view, node, orders }: { view: PlayerView; node: Mi
           {targets.map(({ to, promised }) => <option key={to} value={to}>{empireOfPlayer(view, to)}{promised ? ` · ${promised} Gold queued` : ''}</option>)}
         </select>
       </label>
-      {selected && (amount <= 0 && !selected.promised
+      {selected && (amount <= 0 && !selected.queued
         ? <p className="ms-keep" role="status">You’ve already queued at least {left} Gold in gifts.</p>
         : <GiftControl key={selected.to} view={view} to={selected.to} orders={orders} defaultAmount={amount} />)}
     </>}

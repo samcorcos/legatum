@@ -14,6 +14,7 @@ import { empireHeadName } from './empires';
 import { replacesText } from './offerStatus';
 import { DEAL_KINDS, firstDealKind, joinWarText, proposeAction, unavailableReason, foodLeft } from './quickTrade';
 import { thousands } from './score';
+import { acceptedOrders } from './orders';
 import { useGame } from './store';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, SupplyKind, TeamId, TreatyKind } from './types';
 import { acceptsAt, useDealQuote, type DealQuote } from './ui/dealQuotes';
@@ -146,7 +147,7 @@ export interface DealDraft {
 
 export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: TreatyKind | null; gold?: number; gpt?: number; food?: number; resources?: ResourceTerm[];
   /** Their open offer to you: the table opens on its terms unless others are asked for. */ offer?: PeaceProposal } = {}): DealDraft {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const orders = useGame((s) => s.orders[s.seat]) ?? [], errors = useGame((s) => s.errors[s.seat]);
   const theirs0 = init.offer ? offerTerms(view, init.offer) : null;
   const opensOnTheirs = !!theirs0 && !init.gold && !init.gpt && !init.food && !init.resources?.length && (!init.kind || init.kind === theirs0.kind);
   const [kind, setKind] = useState<TreatyKind | null>(() => {
@@ -162,14 +163,14 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const connected = roadTo(view, team);
   const [quote, retry] = useDealQuote(view, team, kind, gpt, resources, food);
   const action = kind ? proposeAction(view, team, kind) : undefined;
-  const rest = withoutOrdersTo(view, orders, team);
+  const live = acceptedOrders(orders, errors), rest = withoutOrdersTo(view, live, team);
   const goldForecast = offerGoldForecast(view, gold, rest);
   const gptForecast = offerGptForecast(view, gpt, rest);
   const resForecasts = offerResourcesForecast(view, team, resources, rest);
   const partners = eligibleTeamRecipients(view, team, resources);
   // This draft replaces the order for this team. Other buyers may use entirely separate harvests: the core says what their offers leave.
   const client = useGame((s) => s.client);
-  const spareFood = useMemo(() => foodLeft(view, orders, client, team, partners, kind ?? 'Trade', resources), [view, orders, client, team, kind, resources]); // eslint-disable-line react-hooks/exhaustive-deps
+  const spareFood = useMemo(() => foodLeft(view, live, client, team, partners, kind ?? 'Trade', resources), [view, orders, errors, client, team, kind, resources]); // eslint-disable-line react-hooks/exhaustive-deps
   const foodForecast: DealForecast | null = food === 0 ? null : {
     tone: food > 0 ? 'cost' : 'gain',
     text: `You ${food > 0 ? 'supply' : 'get'} ${Math.abs(food)} Food a turn for ${FOOD_DEAL_TURNS} turns.`,

@@ -348,7 +348,7 @@ function formatTerms(lump: number, gpt: number, food: number, resources: { resou
 
 /**
  * An incoming offer's headline with its Gold, Gold a turn and materials: "The Mongols offer Peace and 40 Gold.",
- * "Sparta asks 10 Gold a turn for 30 turns for Peace.", or "Sparta offers 20 Iron for 5 Gold a turn for 30 turns".
+ * "Sparta offers Peace and asks for 10 Gold a turn for 30 turns", or "Sparta offers 20 Iron for 5 Gold a turn for 30 turns".
  */
 export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'gold' | 'gold_per_turn' | 'food_per_turn' | 'resources' | 'kind'>): string {
   const g = p.gold ?? 0, gpt = p.gold_per_turn ?? 0, what = treatyNoun(p.kind);
@@ -356,15 +356,18 @@ export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'go
   const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), p.food_per_turn ?? 0, res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), -(p.food_per_turn ?? 0), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
   const who = upperFirst(withThe(empire)), offer = verbFor(empire, 'offer'), ask = verbFor(empire, 'ask');
+  // "For" already counts the turns of a payment that runs.
+  const runs = (terms: string) => terms.includes(' a turn for ');
   if (p.kind === 'Trade') {
+    if (offers && asks && runs(offers)) return `${who} ${offer} ${offers} and ${ask} for ${asks}`;
     if (offers && asks) return `${who} ${offer} ${offers} for ${asks}`;
     if (offers) return `${who} ${offer} ${offers}`;
     if (asks) return `${who} ${ask} ${asks}`;
     return `${who} ${offer} ${what}`;
   }
-  if (offers && asks) return `${who} ${offer} ${what} and ${offers} for ${asks}`;
+  if (offers && asks) return `${who} ${offer} ${what} and ${offers}${runs(offers) ? `, and ${ask} for ` : ' for '}${asks}`;
   if (offers) return `${who} ${offer} ${what} and ${offers}`;
-  if (asks) return `${who} ${ask} ${asks} for ${what}`;
+  if (asks) return runs(asks) ? `${who} ${offer} ${what} and ${ask} for ${asks}` : `${who} ${ask} ${asks} for ${what}`;
   return `${who} ${offer} ${what}`;
 }
 

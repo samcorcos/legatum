@@ -25,12 +25,14 @@ import {
   type TradeRow,
 } from '../quickTrade';
 import { thousands } from '../score';
+import { acceptedOrders, refusalOf } from '../orders';
 import { useGame } from '../store';
 import { playerColor } from '../theme';
 import type { Order, PlayerView, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { useAdvisor } from './advisorModel';
 import { GoldStepper } from './GoldStepper';
 import { Amount, Amounts } from './Amounts';
+import { Icon } from './bits';
 import { priceSummary, useHostResourceQuotes, useTradeRows } from './dealQuotes';
 import { EmpireMark } from './EmpireIdentity';
 import { PortraitRoundel, StarDivider } from './premium';
@@ -116,12 +118,13 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
   row: TradeRow; kind: TreatyKind; empire: string;
   onOpenDeal: OpenDeal;
 }) {
-  const price = priceSummary(row), refused = useGame((s) => !!row.queuedOrder && !!s.errors[s.seat]?.some((e) => s.orders[s.seat]?.[e.index] === row.queuedOrder));
+  const price = priceSummary(row), refused = useGame((s) => refusalOf(s.orders[s.seat], s.errors[s.seat], row.queuedOrder));
   if (row.status === 'queued' && row.action) {
     const cancel = () => useGame.getState().editOrders((current) => current.filter((o) => !sameDiplomaticAction(o, row.action!.order)));
-    return <span className="trade-cell queued" data-testid="trade-cell" data-status="queued">
-      <span className="trade-cell-value">{refused ? 'Can’t be sent' : <><span className="trade-check" aria-hidden="true">✓</span> {price.headline}</>}</span>
+    return <span className={`trade-cell queued${refused ? ' refused' : ''}`} data-testid="trade-cell" data-status="queued">
+      <span className="trade-cell-value">{refused ? <><Icon name="ui-alert" size={13} className="ui-mark" /> Can’t be sent</> : <><span className="trade-check" aria-hidden="true">✓</span> {price.headline}</>}</span>
       <button type="button" className="trade-cancel" aria-label={row.reason ? `Cancel: ${row.reason}` : `Cancel the ${treatyLabel(kind)} offer to ${withThe(empire)}`} onClick={cancel}>Cancel</button>
+      {refused && <span className="trade-cell-detail" role="alert"><Amounts text={refused} /></span>}
     </span>;
   }
   // A refusal or a lapse is said in place: a button would only open a deal they turn down.
@@ -162,7 +165,7 @@ function ResourceTradeSection({
   const client = useGame((s) => s.client);
   const errors = useGame((s) => s.errors[s.seat]);
   const dealsResource = useGame((s) => s.dealsResource);
-  const sellable = useMemo(() => sellableResources(view, orders), [view, orders]);
+  const sellable = useMemo(() => sellableResources(view, acceptedOrders(orders, errors)), [view, orders, errors]);
   const rawBuyable = useMemo(() => buyableResources(view), [view]);
   // Keep an explicit pre-filtered resource (e.g. Find Oil) visible as a pill even when 0 met
   // empires have any to sell, so the player sees Oil's sellers & known map deposits instead of
@@ -202,8 +205,8 @@ function ResourceTradeSection({
   const market = valid && activeResource !== 'Food' ? marketPrice(view, activeResource, quantity) : null;
   const hostQuote = useHostResourceQuotes(view, paymentMode === 'gpt', valid ? quantity : 0);
   const rows = useMemo(
-    () => (valid ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, hostQuote, quantity) : []),
-    [view, orders, client, side, activeResource, paymentMode, hostQuote, valid, quantity],
+    () => (valid ? buildResourceTradeRows(view, orders, client, side, activeResource, paymentMode, hostQuote, quantity, errors) : []),
+    [view, orders, errors, client, side, activeResource, paymentMode, hostQuote, valid, quantity],
   );
 
   // Food on Buy has no public stock count. For every other good, one partner must cover the whole order.
@@ -314,7 +317,7 @@ function ResourceTradeSection({
               {rows.map((row) => {
                 const state = row.relation?.state ?? 'War';
                 const empire = empireTitle(view, row.team);
-                const refused = !!row.queuedOrder && !!errors?.some((e) => orders[e.index] === row.queuedOrder), price = resourcePriceSummary(row, refused);
+                const refused = refusalOf(orders, errors, row.queuedOrder), price = resourcePriceSummary(row, !!refused);
                 return (
                   <tr
                     key={row.team}
@@ -399,8 +402,7 @@ function ResourceTradeSection({
                           </>
                         )}
                       </div>
-                      {row.queuedOrder && errors?.filter((e) => orders[e.index] === row.queuedOrder).map((e) =>
-                        <p key={e.index} className="trade-note cost" role="alert">{e.message}</p>)}
+                      {refused && <p className="trade-note cost" role="alert">{refused}</p>}
                       {row.replaces && <p className="trade-note" data-testid="trade-res-replaces">{row.replaces}</p>}
                     </td>
                   </tr>
@@ -444,8 +446,9 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
   const subTab = useGame((s) => s.dealsTab);
   const setSubTab = (dealsTab: typeof subTab) => useGame.getState().set({ dealsTab, ...(dealsTab !== 'buy' ? { dealsResource: null } : {}) });
   const [paymentMode, setPaymentMode] = useState<PaymentMode>('lump');
+  const errors = useGame((s) => s.errors[s.seat]), live = useMemo(() => acceptedOrders(orders, errors), [orders, errors]);
   const rows = useTradeRows(view, orders);
-  const sellableCount = useMemo(() => sellableResources(view, orders).length + Number(foodCapacity(view, view.players) > 0), [view, orders]);
+  const sellableCount = useMemo(() => sellableResources(view, live).length + Number(foodCapacity(view, view.players) > 0), [view, live]);
   const buyableCount = useMemo(() => buyableResources(view).length + 1, [view]);
 
   // Empires in the rivals table's order (VP), one row each.
@@ -489,7 +492,7 @@ export function QuickTradeView({ view, orders, unmetCount, onOpenDeal }: {
         </button>
       </div>
       <div className="trade-treasury" data-testid="trade-treasury">
-        <TradeIcon item="Gold" size={32} />You have <Amount n={Math.max(0, freeGold(view, orders))} unit="Gold" /> · +{freeGpt(view, orders)}/turn
+        <TradeIcon item="Gold" size={32} />You have <Amount n={Math.max(0, freeGold(view, live))} unit="Gold" /> · +{freeGpt(view, live)}/turn
       </div>
     </div>
 
