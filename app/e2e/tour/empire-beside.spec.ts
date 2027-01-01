@@ -35,7 +35,7 @@ async function stands(page: Page) {
 async function linedUp(page: Page) {
   const out = await page.locator('.ed-best > span, .ed-list > li > span:not(.ed-offer-top):has(> .empire-mark)').evaluateAll((all) => all.flatMap((e) => {
     const from = e.querySelector('b')!.getClientRects()[0]!.left;
-    return [...e.childNodes].filter((n) => !(n instanceof Element && n.matches('.empire-mark'))).flatMap((n) => {
+    return [...e.childNodes].filter((n) => n.textContent!.trim() && !(n instanceof Element && n.matches('.empire-mark'))).flatMap((n) => {
       const r = document.createRange(); r.selectNodeContents(n);
       return [...r.getClientRects()].filter((c) => c.width > 2 && c.left < from - 1).map(() => n.textContent);
     });
@@ -303,10 +303,15 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await prices.scrollIntoViewIfNeeded();
     await parkMouse(page);
     await shot(page, size, 'beside-material-each-turn');
-    // The list of those who can't trade it, with the longest name.
+    // Both empires in the list: the mark after the longer name wraps, and lines up with it.
+    await page.getByRole('button', { name: /All materials/ }).click();
+    await page.getByTestId('trade-good-Steel').click();
     await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Sell', exact: true }).click();
+    await page.getByRole('button', { name: /^Gold a turn/ }).click();
     if (await prices.locator('summary').count()) await prices.locator('summary').click();
+    await expect(page.getByTestId('empire-price').filter({ hasText: 'Leonidas' })).toBeVisible();
     await linedUp(page);
+    await prices.scrollIntoViewIfNeeded();
     await parkMouse(page);
     await shot(page, size, 'beside-material-list-long-name');
   });
