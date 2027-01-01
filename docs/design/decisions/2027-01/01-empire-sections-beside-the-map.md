@@ -1,0 +1,18 @@
+# The sections of the Empire view also stand beside the map
+
+2027-01-01, [#5068](https://github.com/samcorcos/legatum/issues/5068), part of [#4798](https://github.com/samcorcos/legatum/issues/4798). Behind `?empirezoom=1`, off by default. Sam asked for the Empire view to replace the Cities, Army, Diplomacy and World market windows. A player needs those before the Medieval Age opens the view, and on the 2D map, which has no Empire view. So the same side panel also opens beside those maps.
+
+**This is the agents' choice, not Sam's, and he can change it: on the 3D map, from the Medieval Age, a click or a key that asks for a section zooms out to the Empire view.** The other choice was to open the panel beside the close map there too. Zooming out keeps one place for each section once the view is open, and Tactical goes back to where the player was. To change it, take the zoom out of `openPanel` in `app/src/map/empirePanelShown.ts`.
+
+| Map | Before the Medieval Age | From the Medieval Age |
+| --- | --- | --- |
+| 3D | Beside the close map: Cities and Army, or Diplomacy and Trade | The Empire view, at the section asked for |
+| 2D | Beside the map: the same two pairs | Beside the map: all five sections |
+
+- **There is one panel, never two.** It is the same part of the page in both places. Changing between 3D and 2D keeps the section, the material, the rival and an order half written. When the Empire view comes in under an open panel, it takes the panel over.
+- **Only the player's click or key opens it.** When the game moves the camera by itself, the panel neither opens nor closes.
+- **It makes room for the map.** Escape, × or C closes it. So does choosing a unit, Show on map, and picking a tile or a mission's city. Choosing a city keeps it open, because the city's own panel stands on the other side. While it is open, the small map, the race and the missions are hidden.
+- **Return goes to the next decision.** With none left, the first Return closes the panel, and only the next one ends the turn. A keyboard player who closes the panel is back on the button that opened it.
+- **Someone who watches one empire has all five sections in every Age**, without orders. God view keeps the race and the Overview as they are.
+- **Relations** in the command bar opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy resources and Sell resources open Trade, and a material chosen there opens on that side.
+- **Buying a material that is also sold every turn** shows the standing sale and a link to change it.
