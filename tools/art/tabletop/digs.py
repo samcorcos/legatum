@@ -218,15 +218,18 @@ def quarry(w, deep):
         w.face(four, 'lime', [0, 0, -60], .9, [.5, .5, 1, 1])
     ladder(w, spot(22, steps[0][0] - 1.6, .1), spot(22, steps[0][0] + .3, steps[0][1] * .95 + 1))
     # Large blocks wait at the edge of the floor.
-    for x, y, z, size, turn in ((-17.4, -9.4, 0, (4.6, 3.4, 3.1), .2), (-12.6, -12.6, 0, (3.6, 3., 2.6), -.35), (-21.8, -9.6, 0, (3.2, 3.2, 2.4), -.1), (-17.2, -9.6, 3.1, (3.2, 2.6, 2.2), .5)):
+    for x, y, z, size, turn in ((-17.4, -9.4, 0, (4.6, 3.4, 3.1), .2), (-13.4, -13.2, 0, (3.6, 3., 2.6), -.35), (-21.8, -9.6, 0, (3.2, 3.2, 2.4), -.1), (-17.2, -9.6, 3.1, (3.2, 2.6, 2.2), .5)):
         w.stone((x, y, z), size, 'bench', turn, fresh(w))
     for k in range(6):
         t, r = w.luck.uniform(-40, 40), w.luck.uniform(.6, 1.1)
-        w.rock(spot(t, steps[0][0] - w.luck.uniform(1.2, 3.4), .1), (r, r, .8 * r), 'bench', fresh(w) * .9, 7, fine=r < .8)
+        at = spot(t, steps[0][0] - w.luck.uniform(1.2, 3.4), .1)
+        # Not where a horseman stands.
+        at[:2] *= max(1, (16 + r) / np.hypot(*at[:2]))
+        w.rock(at, (r, r, .8 * r), 'bench', fresh(w) * .9, 7, fine=r < .8)
     with w.placed((18.4, -10.2), .93):
         hoist(w, (0, 0), .2)
     if deep:
-        with w.placed((12.4, -12.6), .93):
+        with w.placed((13.5, -13.7), .93):
             stack(w, (0, 0), -.3, ((2, 1), (1, 1)))
     weathered(w)
 
@@ -301,20 +304,20 @@ def crag(w, at, size, lean, paint='rock', tint=1., n=9):
 
 
 def mine(w, deep):
-    """A ridge of broken rock with the way in at one side of it, and rails from there round the unit to the tip at the other. The
+    """A ridge of broken rock with the way in at one side of it, and rails from there round the unit to the tip at the other, outside a horseman's ring. The
     mouth looks a little inward: pushed aside by a road, the mine or its mirror image still shows it to the view."""
     if w.close:
         return small_mine(w, deep)
     w.laid, w.floor = True, oval((0, -7), 25.5, 17.5)
     pale = lambda: w.luck.uniform(.8, 1.12) * np.array([.72, .68, .63])
-    for x, y, size, lean in ((-18.4, -16.9, (6.6, 2.6, 8.7), 4.4), (-24, -11.6, (2.6, 3.6, 5.6), 5.), (-10.6, -18.6, (4.4, 3.8, 7.6), 4.9),
-                             (-3.2, -20.8, (5.2, 3.2, 6.2), 4.4), (5.2, -21.4, (5., 3., 5.), 4.8), (12.4, -20, (4., 2.8, 3.4), 4.5)):
+    for x, y, size, lean in ((-18.4, -16.9, (6.6, 2.6, 8.7), 4.4), (-24, -11.6, (2.6, 3.6, 5.6), 5.), (-10.6, -20, (4.4, 3.2, 7.6), 4.9),
+                             (-3.2, -22.6, (5.2, 3.2, 6.2), 4.4), (5.2, -22.8, (5., 3., 5.), 4.8), (12.4, -20.2, (4., 2.8, 3.4), 4.5)):
         crag(w, (x, y, 0), size, lean, 'cut', pale())
     with w.placed((-17, -14.6), .68, -.38):
         mouth(w, 0, 6.2, 9.4)
     # The cart comes out of the dark, goes all the way round to the tip, sheds its load and goes back in for more.
-    rails(w, [(-17.9, -16.9), (-16.9, -14.4), (-15.4, -11.8), (-12.6, -10.9), (-8.8, -12.6), (-4, -14), (1, -14.3), (6, -13.2), (9.4, -12)])
-    w.heap((14.4, -11.3, 0), 4.1, 4.4, 'spoil', .7)
+    rails(w, [(-17.9, -16.9), (-16.9, -14.4), (-15.4, -11.8), (-12.6, -12.2), (-8.8, -15), (-4, -17), (1, -17.5), (6, -16.5), (9.6, -14.8)])
+    w.heap((15.4, -12.3, 0), 3.9, 4.4, 'spoil', .7)
     with w.placed((12.2, -18.4) if deep else (20.8, -14.2), .93, .1 if deep else .5):
         w.house((0, 0, 0), (6., 4.6, 3.2, 2.5), 'rubble', 'shingle', 0, chimney=True)
     if deep:

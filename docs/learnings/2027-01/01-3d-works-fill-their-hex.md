@@ -9,3 +9,8 @@
 - **No outline may follow the hex or a circle.** Any even edge looks stamped, and ten of them in a late game show it at once.
 - **A fence is many copies of one short length.** The lengths stand where roads, water and borders leave room, so one fence fits every hex.
   They share one draw call: a late view with five Pastures needs five more calls than before, and fewer triangles.
+- **A turned work reaches further than an upright one.** Swung by 15 degrees, a Quarry that kept clear of every border's line lay 2 units
+  over it. Measure with the corners of the model, at the turn it stands at, and with the borders of that hex.
+- **Units do not all stand on the same ring:** a soldier's is 10.8 units wide, a horseman's 15.6, a chariot's or a tank's 20.
+- **A whole herd can stand on a tank's ring.** The cattle of a Pasture stand 16 to 21 units from its middle. Those that a unit's ring would
+  cover are not drawn while it stands there: none for a soldier, a few for a horseman, all for a tank.

@@ -72,9 +72,13 @@ use wgpu::{
 
 /// The sides a hex's road leaves by, a bit for each, and how far it strays from the middle ([`scatter::strays`]).
 type Way = (u8, [f32; 2]);
-/// A work's model, whether its hex was sea, the roads it was turned for, the towns next door with their size then, and how it
-/// stands.
-type Turned = (&'static str, bool, Way, Vec<(u32, f32)>, works::Placed);
+/// A work's model, whether its hex was sea, the roads it was turned for and the borders if it minds them ([`works::swings`]).
+/// Then the towns next door with their size then, and how it stands.
+type Turned = (
+    (&'static str, bool, Way, u8),
+    Vec<(u32, f32)>,
+    works::Placed,
+);
 
 /// How far from its middle a hex may colour the ground, to each side: the hexes that `grounds_at` in ground.wgsl weighs lie
 /// up to 62.4 units off, the edges wander by 13, and a stroke takes its colour from up to 8.5 units aside.
@@ -1128,11 +1132,13 @@ impl Board {
             let towns: Vec<_> = next_door.map(|c| (c.tile, reach(c))).collect();
             let colour = works::colour(tile, w as u32);
             let afloat = matches!(terrain, Terrain::Ocean | Terrain::Coast);
-            let same = (model, afloat, way);
+            let edge = match works::swings(model, colour) {
+                true => self.borders[tile as usize],
+                false => 0,
+            };
+            let same = (model, afloat, way, edge);
             let placed = match self.turns.get(&tile) {
-                Some((of, sea, by, near, placed)) if (*of, *sea, *by) == same && *near == towns => {
-                    *placed
-                }
+                Some((of, near, placed)) if *of == same && *near == towns => *placed,
                 _ => {
                     // Off the water and off a town beside it, and with room for that as large as it may ever grow.
                     let taken = |[a, b]: [f32; 2]| {
@@ -1152,8 +1158,8 @@ impl Board {
                             [now.min(far - t.1), later.min(far - towns::MOST)]
                         })
                     };
-                    let placed = feet.place(model, (tile as usize, colour), way, taken);
-                    self.turns.insert(tile, (model, afloat, way, towns, placed));
+                    let placed = feet.place(model, (tile as usize, colour), way, edge, taken);
+                    self.turns.insert(tile, (same, towns, placed));
                     placed
                 }
             };
@@ -1760,9 +1766,14 @@ impl Board {
         if sides.len() != sight.tiles.len() || !sides.iter().enumerate().all(known) {
             return Err("Borders off the known land".into());
         }
+        let wide = sight.size[0] as u32;
         let old = std::mem::replace(&mut self.borders, sides.to_vec());
         for tile in (0..sides.len()).filter(|&i| sides[i] != old[i]) {
             self.replant(tile as u32, 1);
+            // A mine or a quarry may stand in the line's way.
+            let colour = works::colour(tile as u32, wide);
+            let minds = |t: &Turned| works::swings(t.0.0, colour);
+            self.unsettled |= self.turns.get(&(tile as u32)).is_some_and(minds);
         }
         Ok(())
     }
@@ -3989,9 +4000,11 @@ impl Board {
             growth.push((g, start..near_rooms.len()));
         }
         if let Some((pack, loaded)) = models.find("works") {
-            for (k, (z, tile, (name, [x, y], turn))) in
-                growth.iter().flat_map(|g| g.0.loose.iter().enumerate())
-            {
+            let loose = growth.iter().flat_map(|(g, range)| {
+                let all = g.loose.iter().enumerate();
+                all.map(move |(k, l)| (range, k, l))
+            });
+            for (range, k, (z, tile, (name, [x, y], turn))) in loose {
                 // It comes with the rest of its pasture.
                 let Some(model) = loaded.pack.models.get(*name) else {
                     continue;
@@ -4003,6 +4016,11 @@ impl Board {
                 let seen = live(*tile);
                 let pillaged = self.works.get(tile).is_some_and(|w| w.pillaged);
                 if pillaged && works::fallen(name, *tile, k) {
+                    continue;
+                }
+                // A chariot's ring is twice as wide as a soldier's. The herd makes way for it.
+                let near_room = &near_rooms[range.clone()];
+                if name.starts_with("cow-") && covered_by_stand(near_room, [*x, *y], 2.) {
                     continue;
                 }
                 let busy = seen && !pillaged && near(at) > works::SHOWS && works::busy(name);
@@ -6618,6 +6636,139 @@ mod tests {
         assert!(
             schools[0] > 100 && schools[1] > 20,
             "only {schools:?} schools, without a work and with one"
+        );
+    }
+
+    /// A border that comes to a Quarry's hex turns it out of the line's way, and one that goes lets it back, as on a board that
+    /// never had another.
+    #[test]
+    fn a_quarry_stands_by_its_borders_of_today() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        const SIZE: [i32; 2] = [9, 7];
+        let start = || {
+            let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+            (board.install_pack(d, q, "works", &pack::files("works"), &|_, _, _| Ok(()))).unwrap();
+            let tiles = vec![("Plains", true, 0); 63];
+            let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
+            board.update(d, &land.to_string()).unwrap();
+            let rows: Vec<_> = (0..63)
+                .map(|t| {
+                    let kind = ["Quarry", "Mine"][t % 2];
+                    serde_json::json!({"tile": t, "kind": kind, "upgraded": false, "pillaged": false})
+                })
+                .collect();
+            (board.update_improvements(&serde_json::json!([0, rows]).to_string())).unwrap();
+            board
+        };
+        let mut old = start();
+        let mut seen = Vec::new();
+        for sides in [0, 0b111111, 0b000001, 0b010000, 0] {
+            let mut fresh = start();
+            for board in [&mut old, &mut fresh] {
+                board.update_borders(&[sides; 63]).unwrap();
+                board.prepare(d, q);
+            }
+            assert_eq!(old.works, fresh.works, "{sides:06b}");
+            assert!(old.growth == fresh.growth, "{sides:06b}");
+            seen.push(old.works.clone());
+        }
+        assert_ne!(seen[0], seen[1], "no work turned for the border");
+        assert_eq!(seen[0], seen[4]);
+    }
+
+    /// The cattle on a unit's ring go while it stands there, and the rest of the herd stays: none go for a soldier, some for a
+    /// horseman, and all of them for a tank.
+    #[test]
+    fn a_herd_makes_way_for_a_wide_unit() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        for name in ["works", "unit-foot", "unit-horseman", "unit-tank"] {
+            (board.install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))).unwrap();
+        }
+        let tiles = vec![("Plains", true, 0); 81];
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [9, 9], "tiles": tiles, "wonders": []});
+        board.update(d, &land.to_string()).unwrap();
+        let color = [20, 80, 100, 255];
+        let units = serde_json::json!([0, [{"id": 1, "kind": "Spearman", "color": color}, {"id": 2, "kind": "Horseman", "color": color},
+            {"id": 3, "kind": "Tank", "color": color}]]);
+        board.update_units(&units.to_string()).unwrap();
+        let mut gone = [0; 3];
+        for tile in 20..60u32 {
+            let [x, y] = geom::center(tile as i32 % 9, tile as i32 / 9);
+            let view = View::new([x, y], 4.8, 90., 0., [900., 900.]).unwrap();
+            // The triangles of all that stands there, with a pasture or none, and with one of the units or nobody.
+            let mut drawn = |pasture: bool, unit: Option<f32>| {
+                let rows: Vec<_> = (pasture.then_some(tile).iter())
+                    .map(|t| serde_json::json!({"tile": t, "kind": "Pasture", "upgraded": false, "pillaged": false}))
+                    .collect();
+                (board.update_improvements(&serde_json::json!([0, rows]).to_string())).unwrap();
+                let row = |u| {
+                    [
+                        u,
+                        tile as f32,
+                        x,
+                        y,
+                        1.,
+                        1.,
+                        0.,
+                        0.,
+                        0.,
+                        0.,
+                        0.,
+                        x,
+                        y,
+                        x,
+                        y,
+                        0.,
+                        0.,
+                    ]
+                };
+                board.pose_units(unit.map(row).as_slice().as_flattened());
+                // Nothing waits for the dust round what is new.
+                board.look_away();
+                board.prepare(d, q);
+                board.crowd(&view, 1., &|_, _| true, &|_, _| true);
+                board.crowds.iter_mut().for_each(|c| c.send(d, q));
+                board.work()[0][1]
+            };
+            let pasture = drawn(true, None);
+            let mut hidden = |unit| pasture + drawn(false, Some(unit)) - drawn(true, Some(unit));
+            let hidden = [0., 1., 2.].map(&mut hidden);
+            drawn(true, None);
+            let works = &board.models.find("works").unwrap().1.pack.models;
+            let cows = works["cow-pale"].levels.iter().map(|l| l.indices.len() / 3);
+            let far = board.growth[tile as usize].loose.iter();
+            let far = far.filter(|(_, _, l)| l.0.starts_with("cow-"));
+            let far: Vec<_> = far
+                .map(|(_, _, l)| (l.1[0] - x).hypot(l.1[1] - y))
+                .collect();
+            for (k, pack) in ["unit-foot", "unit-horseman", "unit-tank"]
+                .into_iter()
+                .enumerate()
+            {
+                let ring = board.models.find(pack).unwrap().1.base.unwrap().radius;
+                // By the middle of each, with half a cow to spare.
+                let on = far.iter().filter(|&&f| f < ring + 2.).count();
+                assert!(
+                    cows.clone().any(|c| on * c == hidden[k]),
+                    "{tile}: {hidden:?} on {ring}, {far:?}"
+                );
+                gone[k] += on;
+            }
+            assert_eq!(far.len(), 4);
+        }
+        let all = 4 * 40;
+        assert!(
+            gone[0] == 0 && (10..all / 2).contains(&gone[1]) && gone[2] == all,
+            "{gone:?} of {all} went"
         );
     }
 

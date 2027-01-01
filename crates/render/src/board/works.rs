@@ -4,7 +4,7 @@
 use super::bridges::RAMP;
 use super::pack::Pack;
 use super::packets::SiteKind;
-use super::scatter::from_road;
+use super::scatter::{from_border, from_road};
 use crate::noise::{hash3, rnd};
 use legatum_core::types::ImprovementKind;
 use serde::Deserialize;
@@ -135,6 +135,11 @@ pub fn mirrored(model: &str, tile: u32, colour: usize, turn: f32) -> bool {
 
 /// How far a mine or a quarry of the last [`colour`] swings round the middle of its hex.
 const SWING: f32 = 0.26;
+
+/// Whether it does on a tile of this [`colour`], so that it has to mind the borders of its hex.
+pub fn swings(model: &str, colour: usize) -> bool {
+    dug(model) && colour == 2
+}
 
 /// The model for a site.
 pub fn site(kind: SiteKind) -> Option<&'static str> {
@@ -334,7 +339,8 @@ impl Feet {
 
     /// The layout and the turn for a tile's work, given the edges its roads take, a bit for each from the east clockwise, how
     /// far they stray from its middle, and how far a place from its middle lies from what is there now, water or a town
-    /// beside it, and from the ground that such a town may yet take. It never changes its size: where no turn keeps all of it
+    /// beside it, and from the ground that such a town may yet take. `border` has a bit for each side with a border's line.
+    /// It never changes its size: where no turn keeps all of it
     /// off the water, that town and the roads, it stands [`close`]. Fishing boats and fish farms try a small extra turn and shift
     /// chosen by the hex. They move towards open water if needed. If a jetty or loose group cannot clear the shore,
     /// the ship and neighbouring towns, try the arc, even if a town has only just grown into the way.
@@ -344,6 +350,7 @@ impl Feet {
         model: &'static str,
         (tile, colour): (usize, usize),
         (road, strays): (u8, [f32; 2]),
+        border: u8,
         taken: impl Fn([f32; 2]) -> [f32; 2],
     ) -> Placed {
         // Every hex differs, but some works have a front, and show it to the normal view if they can: a tomb, a ruin's lit door,
@@ -384,9 +391,16 @@ impl Feet {
         };
         // Its compact layout only where no turn of the whole one is clear.
         let whole = best(model);
-        if dug(model) && colour == 2 {
-            let swung = (model, whole.1.1 + SWING, [0.; 2]);
-            if covered(swung) == [0; 3] && self.distance(swung, [0.; 2]) > MIDDLE {
+        if swings(model, colour) {
+            let swung = [SWING, -SWING].map(|by| (model, whole.1.1 + by, [0.; 2]));
+            // One end of it comes near a side of the hex so, where a border's line may run.
+            let clear = |p: &Placed| {
+                let off_line = |at| from_border(at, border) > half;
+                covered(*p) == [0; 3]
+                    && self.distance(*p, [0.; 2]) > MIDDLE
+                    && self.turned(*p).all(off_line)
+            };
+            if let Some(swung) = swung.into_iter().find(clear) {
                 return swung;
             }
         }
@@ -641,7 +655,7 @@ mod tests {
             way: (u8, [f32; 2]),
             taken: impl Fn([f32; 2]) -> [f32; 2],
         ) -> f32 {
-            self.place(model, (tile, 0), way, taken).1
+            self.place(model, (tile, 0), way, 0, taken).1
         }
     }
 
@@ -720,7 +734,7 @@ mod tests {
         ] {
             for tile in 0..40 {
                 let stood = [0, 1, 2].map(|colour| {
-                    let placed = feet.place(model, (tile, colour), NONE, |_| FREE);
+                    let placed = feet.place(model, (tile, colour), NONE, 0, |_| FREE);
                     assert_eq!(placed.0, model);
                     // The ground of these works is wider than the builder's own limit once it swings about its middle, so
                     // what holds is the hex itself: none comes within a unit of its side.
@@ -734,6 +748,37 @@ mod tests {
         }
     }
 
+    /// By the corners of the model itself, a mine or a quarry with all its parts stays off the line of a border on any sides.
+    #[test]
+    fn a_dug_work_clears_borders_and_a_horseman() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        for model in ["quarry", "deep-quarry", "mine", "deep-mine"] {
+            let level = pack.models[model].levels[0].corners.clone();
+            let corners = &pack.corners[level.start as usize..level.end as usize];
+            let mut swung = 0;
+            for (border, tile) in (0..64u8).flat_map(|b| (0..6).map(move |t| (b, t))) {
+                let placed = feet.place(model, (tile, 2), NONE, border, |_| FREE);
+                let aside = placed.1.rem_euclid(FRAC_PI_3);
+                swung += usize::from(aside.min(FRAC_PI_3 - aside) > 0.1);
+                let (sin, cos) = placed.1.sin_cos();
+                for c in corners.iter().filter(|c| c.position[2] > 0.15) {
+                    let [x, y, _] = c.position;
+                    let at = [cos * x - sin * y, sin * x + cos * y];
+                    let off = from_border(at, border);
+                    assert!(off > -0.1, "{model} {tile} {border:06b}: {off}");
+                }
+            }
+            // Nor does anything of it stand on the ring of a horseman, 15.6 wide.
+            let near = (corners.iter().filter(|c| c.position[2] > 0.15))
+                .map(|c| c.position[0].hypot(c.position[1]))
+                .fold(f32::MAX, f32::min);
+            assert!(near > 15.7, "{model}: {near}");
+            println!("{model}: {swung} of 384 swing");
+            assert!(swung >= 6, "{model}");
+        }
+    }
+
     /// Whatever roads cross it, a pasture is fenced, its herd is whole, and none of it stands on a road, in the byre or where a
     /// unit does.
     #[test]
@@ -744,7 +789,7 @@ mod tests {
         for (model, herd, tile) in (0..40).flat_map(|t| [("pasture", 4, t), ("ranch", 6, t)]) {
             for road in 0..64u8 {
                 let strays = crate::board::scatter::strays(tile, road, false);
-                let placed = feet.place(model, (tile, 0), (road, strays), |_| FREE);
+                let placed = feet.place(model, (tile, 0), (road, strays), 0, |_| FREE);
                 assert_eq!(placed.0, model);
                 let open = |at: [f32; 2], room: f32| {
                     feet.distance(placed, at) > room && from_road(at, road, strays) > 4. + room
@@ -820,7 +865,7 @@ mod tests {
         let town = |[x, y]: [f32; 2], reach: f32| (x - wide).hypot(y) - reach;
         let clear = |model: &'static str, tile, reach: f32| {
             let taken = |at: [f32; 2]| [water(at[0]).min(town(at, reach)), town(at, MOST)];
-            let placed = feet.place(model, (tile, tile % 3), (0b001000, [0.; 2]), taken);
+            let placed = feet.place(model, (tile, tile % 3), (0b001000, [0.; 2]), 0, taken);
             let ramp = |[x, y]: [f32; 2]| y.abs() < ROAD && water(x) < RAMP;
             (feet.turned(placed)).all(|at| water(at[0]) > BANKS && !ramp(at))
         };
@@ -961,7 +1006,7 @@ mod tests {
                     super::super::scatter::strays(tile, road, tile % 3 == 0),
                 );
                 let wet = |at| river(sides, at);
-                let placed = feet.place(name, (tile, tile % 3), way, |at| [wet(at), f32::MAX]);
+                let placed = feet.place(name, (tile, tile % 3), way, 0, |at| [wet(at), f32::MAX]);
                 let built = placed.0;
                 assert!(built == name || Some(built) == close(name));
                 let case = usize::from(sides > 0);
