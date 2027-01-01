@@ -33,7 +33,7 @@ import { getBorderVariant } from './borderVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, stackOffset, stackSpacing, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, type MapCue, type ReportArrow } from './cues';
+import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, townCueSpot, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeBadgeBox, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -1610,12 +1610,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   // Where the turn's damage figures go: placed before the fights are drawn, whose captions keep clear of them.
   const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
   const cues = inp.cues ?? [];
-  const figures = (table ? cues.filter((c) => c.unit == null) : cues).map((c) => {
+  const figures = (table ? [] : cues).map((c) => {
     const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
     // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
     const tile = S2(c.hex);
-    if (!own && !far && !table) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
-    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, table ? badgeRadius(hexPx) + 6 : far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
+    if (!own && !far) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
+    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
     return { cue: c, text: c.text, own: !!own, spot };
   }).sort((a, b) => Number(b.own) - Number(a.own));
   // A city's figure keeps its place; the others step clear of it.
@@ -1629,6 +1629,15 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     const bodies = all.map((p) => p.rect);
     ctx.save();
     ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
+    for (const c of cues) {
+      if (c.unit != null) continue;
+      const spot = townCueSpot(c, S2(c.hex), hexPx, cueSize, ctx.measureText(c.text).width, covers, bodies);
+      const box = cueBox(c.text, cueSize, spot);
+      covers.push(box);
+      figureBoxes.push(box);
+      figures.push({ cue: c, text: c.text, own: true, spot });
+      spots.push(spot);
+    }
     // The fight is known from the plan, during the playback and after it: a label keeps its place.
     const played = inp.fx?.plan ?? inp.ended, fights = played && !inp.reducedMotion && played.seat === view.me && played.turn === view.turn ? fightSpaces(inp, played, vc.factionOf) : [];
     const leavers = fights.length ? played!.crossings : undefined;
@@ -1649,7 +1658,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       const front = lost?.front ?? { x: end.x, y: rect.y + rect.h };
       const travel = { x: here.x - end.x, y: here.y - end.y };
       const width = ctx.measureText(c.text).width + (c.fallen ? cueSize + 4 : 0);
-      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, { bodies, markers: medallions, loss: !!c.fallen, travel, now: gone ? undefined : unitStands.get(c.unit), ...besideFight(fights, c.unit, !!c.fallen) });
+      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, { placement: alpha > 0 ? c.placement : undefined, bodies, markers: medallions, loss: !!c.fallen, travel, now: gone ? undefined : unitStands.get(c.unit), ...besideFight(fights, c.unit, !!c.fallen) });
       if (!at) continue;
       const spot = { x: at.x, y: at.y, down: true, under: at.y };
       covers.push(at.box);
