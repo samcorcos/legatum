@@ -314,6 +314,7 @@ pub(crate) fn purchased_defender(view: &PlayerView, city: &CityView, kind: UnitK
         max_moves: crate::analysis::forecast_moves(view, city.owner, kind),
         goto: None,
         path: Vec::new(),
+        path_stop_on_block: false,
         automation: None,
         needs_orders: false,
         attack_target: None,

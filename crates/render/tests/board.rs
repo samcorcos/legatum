@@ -8,6 +8,8 @@ use wgpu::{Device, Extent3d, Queue, TexelCopyTextureInfo, Texture, TextureFormat
 
 #[path = "board/close_units.rs"]
 mod close_units;
+#[path = "board/coasts.rs"]
+mod coasts;
 #[path = "board/ranges.rs"]
 mod ranges;
 #[path = "board/settling.rs"]

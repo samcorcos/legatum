@@ -69,7 +69,9 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
 /** What the player answered for the aircraft. `planes`: kept as they are for `turn` only. `asleep`: Fighters stay active until damaged, Bombers wait until a target appears.
  * `healing`: resting in the hangar until full health (Heal, H), whatever comes in reach; it asks for orders again once full.
  * `healed`: planes whose Heal ended at full health when this turn's view arrived (the "Healed to full" cue, this turn only). */
-export interface Hold { turn: number; planes: number[]; asleep?: number[]; healing?: number[]; healed?: number[] }
+export interface Hold { turn: number; planes: number[]; asleep?: number[]; healing?: number[]; healed?: number[];
+  /** What upgrades ordered on `turn` took the place of, so that taking one back restores it. */
+  before?: { turn: number; planes: number[]; asleep: number[]; healing: number[] } }
 
 /** Whether the player has already answered this aircraft this turn by keeping it as it is. */
 const isHeld = (held: Hold | undefined, view: PlayerView, plane: number) => held?.turn === view.turn && held.planes.includes(plane);
@@ -78,6 +80,18 @@ const isAsleep = (held: Hold | undefined, plane: number) => !!held?.asleep?.incl
 export const isHealing = (held: Hold | undefined, plane: AircraftView) => !!held?.healing?.includes(plane.id) && plane.hp < 100;
 /** Its Heal order just ended at full health: it needs orders again. */
 export const healedToFull = (held: Hold | undefined, plane: AircraftView) => !!held?.healed?.includes(plane.id) && plane.hp >= 100;
+
+/** The postures after an edit of the orders. A new order replaces an aircraft's posture; taking back an upgrade (`undone`) gives it back. */
+export function holdAfterEdit(hold: Hold, turn: number, changed: readonly number[], upgraded: readonly number[], undone: readonly number[]): Hold {
+  // Kept as they were for one turn only, and `hold` may be from an earlier one.
+  const held = hold.turn === turn ? hold.planes : [];
+  const old = hold.before?.turn === turn ? hold.before : { turn, planes: [], asleep: [], healing: [] };
+  // An upgrade swapped for another one keeps what the first replaced; any other order ends it.
+  const keep = (was: readonly number[], now: readonly number[] = []) => [...was.filter((id) => !undone.includes(id) && (!changed.includes(id) || upgraded.includes(id))), ...now.filter((id) => upgraded.includes(id) && !was.includes(id))];
+  const after = (now: readonly number[] = [], was: readonly number[]) => [...now.filter((id) => !changed.includes(id)), ...was.filter((id) => undone.includes(id) && !now.includes(id))];
+  const before = { turn, planes: keep(old.planes, held), asleep: keep(old.asleep, hold.asleep), healing: keep(old.healing, hold.healing) };
+  return { ...hold, turn, planes: after(held, old.planes), asleep: after(hold.asleep, old.asleep), healing: after(hold.healing, old.healing), before };
+}
 
 /** When a turn's views arrive, end each Heal that reached full health (or whose plane is gone), so a plane
  * damaged again later is not silently put back on Heal; the finished ones keep the "Healed to full" cue for this turn. */
@@ -492,5 +506,5 @@ export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirSta
       : materialShortage(before.stock, needs);
     return { ...option, needs, blocker, name: UNIT_NAME[option.to] };
   });
-  return { options, gold: before.gold };
+  return { options, gold: before.gold, kept: before.kept };
 }

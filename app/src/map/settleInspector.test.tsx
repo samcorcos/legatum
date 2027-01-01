@@ -68,3 +68,9 @@ test('with no room beside the tile, the site card takes a clear band rather than
   expect(el.dataset.beside).toBe('true');
   expect(overlap(card(), rect(600 - 36, 450 - 36, 72, 72))).toBe(false);
 });
+
+test('the site card stays off the Empire view’s side panel', () => {
+  boxes = { ...boxes, 'empire-panel': rect(640, 0, 800, 900) };
+  render(<><div className="game"><aside className="empire-panel" /></div><Map /></>);
+  expect(card().right).toBeLessThanOrEqual(600);
+});

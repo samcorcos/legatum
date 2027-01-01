@@ -20,6 +20,7 @@ const paint = (s: Partial<UnitStandard>, r = 10) => { const c = stub(); drawUnit
 describe('a unit\'s standard', () => {
   beforeEach(() => {
     vi.stubGlobal('document', { createElement: () => ({ width: 0, height: 0, getContext: () => stub().ctx }) });
+    vi.stubGlobal('Path2D', class {});
   });
   afterEach(() => vi.unstubAllGlobals());
 
@@ -49,5 +50,26 @@ describe('a unit\'s standard', () => {
     expect(cloth({ hp: 30 })).toBe(cloth({ hp: 90 }));
     // The same size in whole pixels, but not the same picture.
     expect(cloth({}, 12.5)).not.toBe(cloth({}, 13));
+  });
+
+  it('hangs its rank on a dark hem below the symbol, which leaves as much of the empire’s color as a recruit has', () => {
+    // #5030: thin lines over the color did not look like the gold insignia on the unit's page.
+    const was = document.createElement, painted: ReturnType<typeof stub>[] = [];
+    document.createElement = (() => ({ width: 0, height: 0, getContext: () => { const s = stub(); painted.push(s); return s.ctx; } })) as never;
+    paint({ rank: 4, color: '#123456' }, 11);
+    const hem = painted.flatMap((p) => p.bars).filter((b) => b.fill === ATLAS.tone.ink)[0]!;
+    // The symbol's lowest line.
+    expect(hem.y).toBeGreaterThanOrEqual(11 * 1.27);
+    const { top, bottom } = standardBox(11, null);
+    expect(hem.y).toBeGreaterThan(0.8 * (bottom - top - 4.5));
+    document.createElement = was;
+  });
+
+  it('is never much longer for a high rank', () => {
+    for (const r of [8, 10, 13]) for (const rank of [1, 2, 3, 4, 5, 6]) {
+      const { top, bottom } = standardBox(r, rank), long = bottom - top;
+      expect(long).toBeGreaterThan(standardBox(r, rank - 1).bottom - standardBox(r, rank - 1).top);
+      expect(long).toBeLessThan(4.1 * r);
+    }
   });
 });

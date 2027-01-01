@@ -948,16 +948,9 @@ impl Land {
                 let eased = 8. * (1. - smooth(-0.4, 7.2, river));
                 z = SEA + (z - SEA) * smooth(-1.5, 7. - 3.6 * crag + eased, inland);
                 if crag > 0. {
-                    // Boulders along the waterline.
-                    // As wide as the land's mesh can round off, and turned from its rows: narrower ones are square posts.
-                    let (u, v) = (0.83 * x + 0.56 * y, 0.83 * y - 0.56 * x);
-                    let lump = swell(u / 6.4, v / 6.4, 91) + 0.25 * swell(x / 3.6, y / 3.6, 92);
-                    let line = smooth(-2.5, 0.5, inland) * (1. - smooth(2., 5.5, inland));
-                    let up = crag * line * smooth(0.02, 0.44, lump);
-                    // Their outer ends lie low and awash.
-                    z += (1.3 + 1.7 * smooth(-3.5, 0.5, inland)) * up;
-                    // Stone from its very foot: water painted up its sides would leave it hanging in the air.
-                    rock = rock.max(STONE * smooth(0.02, 0.12, up));
+                    let cliff = super::cliff::shore(x, y, inland) * crag * smooth(3., 8., river);
+                    z = z.max(SEA + cliff);
+                    rock = rock.max(STONE * smooth(0.06, 0.6, cliff));
                 }
                 self.z[at] = z;
                 self.rock[at] = rock as u8;
@@ -1131,7 +1124,7 @@ impl Land {
     /// by. Its rocky stretches, where sand is narrow, are told apart only where no desert is near (`desert`).
     pub fn off_sand(&self, x: f32, y: f32, desert: bool) -> f32 {
         let inland = self.inland(x, y);
-        if inland > 13. {
+        if inland >= 15.75 {
             return inland;
         }
         let rocky = match desert {

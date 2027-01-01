@@ -53,6 +53,10 @@ export interface PendingPromotion {
 export type AttackMode = 'Melee' | 'Ranged';
 /** Core `forecast::AlongsideAttack`: another of your units already ordered to attack the same tile this turn. */
 export interface AlongsideAttack { unit: number; mode: AttackMode }
+export interface AssaultMovement {
+  routes: { unit: number; path: Hex[] }[];
+  departing: number[];
+}
 /** Core `forecast::AssaultGarrison`: the garrison's share of the combined assault. */
 interface AssaultGarrison {
   unit: number;
@@ -89,6 +93,7 @@ export interface CityAssaultForecast {
   supporters?: { unit: number; kind: UnitKind; hp: number; hp_after: number; destroyed_chance: number }[];
   /** Expected damage this attacker takes from the pooled counterattack of every defender. */
   reply?: number;
+  reply_attackers?: number;
   /** 0-100: chance the city is captured this turn; 0 when no melee attack is queued. */
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
@@ -409,6 +414,8 @@ export interface StockpileView {
   set_aside_by?: { city: CityId; item: ProductionItem }[];
   /** What a Peace needs from stock this turn, beyond what the deposits bring in: not free to spend. Omitted when 0. */
   peace_reserve?: number;
+  /** Never from the core: what the app took off `held` because other orders pay with it later this turn (`pendingSpend`'s `available`). */
+  promised?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How much more than now can be spent after each of the next 60 turns, once the works have used theirs: add it to `freeStock`, never to `held`. */
@@ -487,6 +494,7 @@ export interface UnitView {
   path?: Hex[];
   /** Owner only. This turn's walk out of closed land, empty if blocked. */
   exit_path?: Hex[];
+  path_stop_on_block?: boolean;
   automation?: Automation | null;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */
@@ -530,7 +538,7 @@ export interface UnitView {
   upgrade_supply_blocker?: string | null;
   /** Own units whose upgrade stops short of the newest researched unit for want of a material (core `UpgradeHeldBack`): that unit, the resource it needs, and why it can't be paid for. */
   upgrade_held_back?: { to: UnitKind; need: Resource; supply_need?: SupplyKind | null; reason: string } | null;
-  /** Full researched upgrade path and price quote when `upgrade_to` stopped short at turn start, so queued disbands can project the unlocked upgrade. */
+  /** Full researched upgrade path and price quote when `upgrade_to` stopped short at turn start, so material this turn's orders give back can unlock it (`resolveUpgradePlan`). */
   upgrade_full_plan?: { to: UnitKind; steps: UnitKind[]; breakdown: Breakdown } | null;
   /** The unit has bought Siege (core `siege`): its attacks on a city ignore the Walls its owner's technology reaches. Public, like its gear on the map. */
   siege?: boolean;

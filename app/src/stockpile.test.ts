@@ -1,6 +1,6 @@
 // Costs in materials, and the words for having too little (#4200).
 import { expect, it } from 'vitest';
-import { costText, freeStock, materialShortage, shortKind, shortageText, turnsUntil } from './stockpile';
+import { costText, freeStock, materialShortage, needAmount, shortAmount, shortKind, shortageText, turnsUntil } from './stockpile';
 import { stockRow } from './test/stockFixture';
 import type { Cost, SupplyKind } from './types';
 
@@ -49,4 +49,11 @@ it('counts the turns from what each coming turn brings, not from today’s rate'
   expect(shortageText(iron(0, 0, 6), 10)).toBe('Needs 10 Iron: you have 4. Ready in 3 turns.');
   expect(shortageText(iron(0, 0), 10)).toBe('Needs 10 Iron: you have 4. Find more.');
   expect([1, 3, 6, 8, 9].map((n) => turnsUntil(iron(3, 6, 8, 8), n))).toEqual([1, 1, 2, 3, null]);
+});
+
+it('says what is left when this turn’s other orders keep the rest, and the amounts still read (#4798)', () => {
+  const why = shortageText({ ...stockRow('Munitions', 20), promised: 20 }, 30);
+  expect(why).toMatch(/^Needs 30 Munitions: you have 20 left after your queued orders\. /);
+  expect(why.split('. ')[0]!.split(' ').length).toBeLessThanOrEqual(12);
+  expect([shortKind(why), needAmount(why), shortAmount(why)]).toEqual(['Munitions', 30, 10]);
 });

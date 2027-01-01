@@ -13,6 +13,8 @@ import { possessiveName, upperFirst, verbFor } from '../plural';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
+import { provinceOf } from '../provinces';
+import { provinceMarks } from '../map/provinceDots';
 import { RESOURCE_INFO, aWorks, bonusYieldName, DEPOSIT_HOLDS, digRate, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, runningLow, tileYields, withThe } from '../resources';
 import { playerColor, playerInk } from '../theme';
 import { celticSack, cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
@@ -127,6 +129,8 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
   // Which of your cities builds it: the one whose territory holds the tile, else the nearest.
   const holds = (c: (typeof view.cities)[number]) => !!c.detail?.territory.some((h) => hexEq(h, hex));
   const owningCity = t.owner === view.me ? view.cities.find((c) => c.owner === view.me && holds(c)) : undefined;
+  // What the dots round it mean.
+  const province = owningCity && provinceOf(view, owningCity.id);
   const outOfReach = !!owningCity && distance(owningCity.pos, hex) > WORK_RADIUS;
   const recipient = owningCity && outOfReach ? view.cities
     .filter((c) => c.owner === view.me && c.id !== owningCity.id)
@@ -246,6 +250,7 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
           ? `${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. ${recipient.name} will take it over and work it after the next turn.`
           : `Striped: ${owningCity.name} owns this tile beyond its ${WORK_RADIUS}-tile work radius. It gives no yield. It blocks rivals.`}
       </div>}
+      {province && !givesUp && <div className="tilecard-row muted" data-testid="tile-province">{provinceMarks(province.id)} inside the border mark {province.name}, a province. Its governor chooses builds when you give no orders.</div>}
       {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
       {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
       {blockedCorridorsAt(view, hex).map((c) => (

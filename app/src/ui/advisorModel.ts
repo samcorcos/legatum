@@ -27,6 +27,7 @@ import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportS
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
+import type { Show } from './ask/questions';
 import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
 import { laterAttackText } from '../forecastModel';
@@ -49,6 +50,8 @@ export interface Suggestion { id: string; title: string; why: string; /** A seco
   garrisonAt?: Hex;
   /** Questions to offer after it, for a big moment (`ask/moments.ts`). */
   next?: string[];
+  /** The one thing to do about a moment, as a button that closes the conversation. */
+  show?: Show;
   /** What it recommends, so the player can ask why (`ask/advice.ts`). */
   about?: { site: { unit: number; pos: Hex } } | { item: ProductionItem; city: number; repair?: boolean } | { tech: TechId } }
 /** Whether the player can ask about it: a recommendation or a tip, not a lesson or the welcome. */
@@ -316,7 +319,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
       // that health to 0, not to capture the city (a shot never captures, and a capture needs the pooled assault
       // forecast), so the line says only that.
-      const hasOtherQueuedAttack = !enemyCity && !!enemy && (queuedOrders ?? []).some((o) =>
+      const hasOtherQueuedAttack = (!enemyCity || enemyCity.hp <= 0) && !!enemy && (queuedOrders ?? []).some((o) =>
         (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
         || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
         || (o.type === 'AirStrike' && hexEq(o.target, at)));

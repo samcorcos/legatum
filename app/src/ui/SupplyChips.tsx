@@ -6,7 +6,7 @@ import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
 import { canTrade, ruleSale, sellable, sellingNow } from '../market';
 import { RECIPES } from '../industry';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow, waitingWorks } from '../resources';
 import { SMALL_COST, freeStock, needAmount, peaceReserve, shortAmount, shortKind } from '../stockpile';
@@ -136,9 +136,12 @@ export function StockpileTip({ s, view, stock = view.stockpiles ?? [], selling =
   </div>;
 }
 
-/** Every chip as the top bar shows it, after the orders queued this turn. */
-export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
-  const blocked = blockingKinds(view, errors);
+/** Whether nobody here can give orders: someone only watches, or the game is over. Nothing is offered for sale then, and no shortage needs an answer. */
+export const useIdle = (view: PlayerView) => useGame(isReadOnlyObserver) || !!view.finished;
+
+/** Every chip as the top bar shows it, after the orders queued this turn. `idle`: see `useIdle`. */
+export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = [], idle = false) {
+  const blocked = idle ? new Set<SupplyKind>() : blockingKinds(view, errors);
   const stock = pendingSpend(view, orders, errors).forecast();
   return chipStockpiles(view, stock).map((s) => {
     const selling = sellingNow(orders, errors, s.kind);
@@ -146,7 +149,7 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
     const market = canTrade(view, s.kind) && view.market?.find((m) => m.kind === s.kind);
     const income = s.income.total;
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} stock={stock} selling={selling} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} stock={stock} selling={selling} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && !idle && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };
@@ -157,7 +160,7 @@ export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], 
 export const chipDetails = (c: ReturnType<typeof stockpileChips>[number]) => <Fragment>{c.tip}<HistoryLink article={RESOURCE_HISTORY[c.kind]} /><AskNudge id="iron" when={c.kind === 'Iron' && c.free < SMALL_COST} /></Fragment>;
 
 export function SupplyChips({ view, orders, errors }: { view: PlayerView; orders?: readonly Order[]; errors?: readonly OrderError[] }) {
-  const chips = stockpileChips(view, orders, errors);
+  const chips = stockpileChips(view, orders, errors, useIdle(view));
   const touch = useCoarsePointer(true);
   if (!chips.length) return null;
   const era = eraResource(view.research.era);

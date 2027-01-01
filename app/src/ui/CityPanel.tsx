@@ -21,7 +21,7 @@ import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, order
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
-import { healthColor, playerInk, YIELD_COLORS } from '../theme';
+import { healthColor, inkOn, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { CityStrengthTip } from './CityStrengthTip';
 import { cityStrengthParts } from '../combat';
@@ -77,6 +77,7 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 import { ammoniaPlant, cityCorridors, cityHasWorkingFactory, cityHasWorkingForge, corridorCityName, factoryNote, industryBuildingRecipe, isIndustryMode } from '../industry';
 import { CityRunner, FocusPicker } from './ProvinceControls';
+import { nextInCities, showCities } from '../map/empirePanelShown';
 import { isOccupied, occupiedLine, settleButton } from '../limitedWars';
 import { FORGE, foodEaten, governedNote, governorNext, mayJoinProvince, movesThisTurn, onlyGovernor, OWN_PICK_NOTE, playerQueue, provinceOf, runsItself } from '../provinces';
 
@@ -187,7 +188,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
   const observerActive = useGame(isReadOnlyObserver);
-  const godView = useGame(isGodView);
+  const godView = useGame(isGodView), watching = useGame(isReadOnlyObserver);
   // Apply contact limits before removing the watched seat’s identity.
   // A queued War shows the city's unique landmarks, but not who owns it.
   const landmarks = hideUnmetLandmarks(view, withDeclaredWars(view, orders, errors));
@@ -304,7 +305,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         const showWallsMeta = hasWallsBar || breachedConstantinople;
         return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
           <span className="cp-population" title={`${city.population} population`}>
-            <span className="cp-pop">{city.population}</span> population
+            <span className="cp-pop" style={{ color: inkOn(col) }}>{city.population}</span> population
           </span>
           <Tip content={<CityStrengthTip parts={cityStrengthParts(view, city)} />}>
             <span className="lbl">Strength</span>
@@ -675,6 +676,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (pending.some((decision) => decision.kind === 'city' && decision.id === city.id)) return;
     closeTips();
     document.querySelector<HTMLElement>('[data-game-map]')?.focus({ preventScroll: true });
+    if (nextInCities(pending)) return;
     s.nextDecision();
     if (!pending.length) s.select(null);
   };
@@ -1390,13 +1392,13 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             </Tip>
           </div>
         </details>
-        {city.owner === view.me && <button className="link cp-compare" onClick={() => useGame.getState().set({ citiesOpen: true })}>Compare cities <kbd>C</kbd></button>}
+        {!godView && city.owner === view.me && <button className="link cp-compare" onClick={showCities}>Compare cities{!watching && <> <kbd>C</kbd></>}</button>}
       </div>
       {/* A building city has no picker header, so the tile purchase sits right under the tile count. */}
       {!d.colony && !held && !idleChoice && buyTile('territory')}
 
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
-        <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
+        <div className="pv-card-head"><b>{province.name}</b><small>Province. Its governor puts first:</small></div>
         <FocusPicker province={province} faction={faction} orders={orders} disabled={observerActive || view.finished} />
         {!observerActive && <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />}
       </section>}
