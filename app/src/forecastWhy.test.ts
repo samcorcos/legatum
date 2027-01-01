@@ -171,7 +171,7 @@ describe("the forecast's lines (issue 2142)", () => {
       city_strike: { city: city.id, damage: 27, city_strength: { total: 26, parts: [] }, attacker_defense: { total: 25, parts: [] } } as BattleForecast['city_strike'] });
     const model = (reply: number, walls_hp_after: number) => {
       const a = { attacks: 7, city_hp: 200, city_hp_after: 150, walls_hp: 100, walls_hp_after, can_capture: true, capture_chance: 0, reply } as CityAssaultForecast;
-      return forecastModel(f, false, v, spear, city.pos, [], a, [{ unit: 999, forecast: f }]);
+      return forecastModel(f, false, v, spear, city.pos, [], a, 1);
     };
     // None of the counterattack reaches it: the fire is the whole loss.
     expect(healthSplit(f, model(0, 0))!.attack).toBe(0);

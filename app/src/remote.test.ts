@@ -837,6 +837,20 @@ describe('online game status', () => {
       expect(sockets).toHaveLength(2);
     });
 
+    it('asks again when only a city approach or departure changes', () => {
+      const { client, sockets } = joined();
+      const target = { q: 6, r: 6 };
+      const ask = (path: typeof target[], departing: number[]) =>
+        client.assault(0, 1, target, 'Melee', [], [], [], { routes: [{ unit: 1, path }], departing });
+      ask([target], []);
+      ask([target], []);
+      ask([{ q: 6, r: 5 }, target], []);
+      ask([{ q: 6, r: 5 }, target], [2]);
+      const sent = sockets[0].sent.filter((m) => m.type === 'assault');
+      expect(sent).toHaveLength(3);
+      expect(sent[2]).toMatchObject({ movement: { departing: [2], routes: [{ unit: 1, path: [{ q: 6, r: 5 }, target] }] } });
+    });
+
     it('keeps combinedForecast off when connected to an older host that omits combined_forecast in welcome', () => {
       const { client, sockets } = joined();
       const target = { q: 6, r: 6 };

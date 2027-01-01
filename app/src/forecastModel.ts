@@ -158,10 +158,7 @@ export function tradeMark(t: ForecastHeadline['tradeTone']): string {
  * Everything the forecast says, with a walled city's shot folded into the headline numbers
  * (playtest-6 H1, pillar 5): the attacker's HP result, the odds and the verdict all count it.
  */
-/** Another of your units queued to attack the same tile in melee, with its own core forecast there. */
-export type PartnerForecast = { unit: number; forecast: BattleForecast };
-
-export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, orders: Order[], assault: CityAssaultForecast | null = null, partners: readonly PartnerForecast[] | null = null, combined: CombinedUnitForecast | null = null) {
+export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, target: Hex, orders: Order[], assault: CityAssaultForecast | null = null, partners: number | null = null, combined: CombinedUnitForecast | null = null) {
   const { city, unit: defUnit, owner: defOwner, name: defName } = defenderAt(view, target);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const unitLabel = itemName({ kind: 'Unit', unit: unit.kind }, faction);
@@ -183,14 +180,14 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : null;
   const combinedMe = !ranged && combinedRow?.attack_kind === 'Melee' ? combinedRow : null;
   // A queued attack can be blocked. Only core's field forecast confirms who makes contact.
-  const mates = combinedMe ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.unit !== unit.id)
-    : city && !ranged ? partners ?? [] : [];
-  const attackers = mates.length + 1;
+  const attackers = combinedMe ? combined!.attacks.filter((a) => a.attack_kind === 'Melee').length
+    : city && !ranged ? Math.max(1, assault?.reply_attackers ?? (partners ?? 0) + 1) : 1;
+  const mates = attackers - 1;
   const preContactDamage = combinedMe?.damage_before_contact ?? 0;
   const killedBeforeContact = !!combinedMe?.killed_before_contact;
   const skippedAfterLethal = !!combinedMe?.skipped_after_lethal_volley;
   // Only a city can have known partners while its pooled reply is still pending.
-  const pooledReply = !ranged && !!assault && assault.attacks > 1;
+  const pooledReply = !ranged && !!assault && (assault.attacks > 1 || assault.reply_attackers != null);
   const sharedCounter: number | null = combinedMe ? combinedMe.damage_to_attacker
     : pooledReply ? assault?.reply ?? 0
     : attackers === 1 ? fullCounter : assault?.reply ?? null;
@@ -298,7 +295,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // An omitted pool amount is authoritative (including on older hosts). While it loads,
   // never quote the lone melee amount if another attack could change it.
   const sackGold = assault ? assault.sack_gold
-    : !ranged && f.sack_gold != null && !mates.length && !assaultAlongside(view, unit.id, target, orders).some((a) => a.unit !== unit.id)
+    : !ranged && f.sack_gold != null && !mates && !assaultAlongside(view, unit.id, target, orders).some((a) => a.unit !== unit.id)
       ? f.sack_gold : undefined;
   const sacked = sackGold != null || (!!city && celticSack(view, city, unit.owner));
   const takenNow = assault ? assault.can_capture && assault.capture_chance >= 100
@@ -397,7 +394,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : attackers === 1 ? null
       // None of the counterattack reaches you: no line, or "you lose 0 health" reads against a headline loss from city fire (#2114 review).
       : sharedCounter === 0 ? null
-      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack${sharedCounter === null
+      : `${mates} other unit${mates === 1 ? '' : 's'} also attack${mates === 1 ? 's' : ''}, so you share the counterattack${sharedCounter === null
         ? '. Until your share is known, this card shows this attack alone.'
         : `: ${Math.min(sharedCounter, f.attacker_hp)} health${sharedCounter >= fullCounter ? '' : `, not ${fullCounter}`}.`}`;
   // Core's table starts with the unit's name as its people call it: a stranger's says the plain kind, as `defName` does (#2805).

@@ -438,7 +438,7 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   expect(alone.counterText).toBeNull();
   expect(alone.taken).toBe(30);
   // While the combined reply is pending, individual forecasts cannot prove a shared loss.
-  const partners = orders.map(({ unit }) => ({ unit, forecast: client.forecast(0, unit, target, 'Melee')! }));
+  const partners = orders.length;
   const others = client.combinedForecast(0, target, orders.map(({ unit }) => ({ unit, kind: 'Melee' })))!;
   expect(others.attacks).toHaveLength(2);
   for (const result of [null, others]) {
@@ -865,7 +865,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
     win_chance: 0, loss_chance: 0, expected_damage_to_attacker: damage(26, 20, 100), expected_damage_to_defender: damage(20, 26, 100),
     attacker_hp: 100, defender_hp: 200, city_strike: strike } as unknown as BattleForecast;
   const orders: Order[] = [{ type: 'MoveUnit', unit: partner.id, to: target }];
-  const partners = [{ unit: partner.id, forecast: f }];
+  const partners = 1;
   const assault = { attacks: 2, city_hp: 200, city_hp_after: 150, capture_chance: 0, can_capture: true, garrison: null, reply: 17 };
   const m = forecastModel(f, false, view, attacker, target, orders, assault, partners);
   // The city shoots this unit first, then it takes core's exact share of the pooled reply.

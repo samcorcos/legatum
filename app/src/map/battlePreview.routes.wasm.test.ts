@@ -9,9 +9,10 @@ import { spawnUnit } from '../test/fixtureEngine';
 import type { Hex, Order } from '../types';
 import { Game } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
+import { advisorWhy } from '../ui/advisorModel';
 import { assaultAlongside, useBattlePreview, type BattlePreview } from './battlePreview';
 
-function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean; fallen?: boolean; third?: Hex }) {
+function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean; fallen?: boolean; third?: Hex; bent?: boolean; savedStrict?: boolean }) {
   const { fixture, open, garrison } = assaultFixture();
   const target = position !== 'city' ? { q: open.pos.q - 1, r: open.pos.r - 1 } : open.pos;
   const guard = fixture.units.find((u) => u.id === garrison)!;
@@ -24,7 +25,10 @@ function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean;
   route.pos = { ...open.pos, r: open.pos.r - 1 };
   if (column) {
     const rear = fixture.units.find((u) => u.id === open.first)!;
-    rear.pos = { ...route.pos, r: route.pos.r - 1 };
+    rear.pos = { q: route.pos.q + (column.bent ? 1 : 0), r: route.pos.r - 1 };
+    if (column.savedStrict != null) {
+      Object.assign(rear, { goto: target, path: [route.pos, target], path_stop_on_block: column.savedStrict });
+    }
     if (column.march) route.goto = { q: route.pos.q + 1, r: route.pos.r - 1 };
   } else {
     route.goto = target;
@@ -103,7 +107,7 @@ it('replaces a saved route only when the unit gives it up, and restores it on ca
   saved.goto = null;
   const refused = preview(open.first, [{ type: 'MoveUnit', unit, to: target }], [{ index: 0 }]);
   expect(refused.assault?.attacks).toBe(1);
-  expect(refused.partners).toEqual([]);
+  expect(refused.partners).toBe(0);
 });
 
 it('checks saved steps even beside the city, with movement promotions and owner visibility', () => {
@@ -132,7 +136,7 @@ it('pools a charge when a field enemy stands on the saved destination', () => {
   const { client, open, saved, preview, move, garrison } = attack('field');
   const { combined, partners } = preview(open.first, []);
   expect(combined?.attacks.map((a) => a.unit).sort()).toEqual([open.first, saved.id].sort());
-  expect(partners.map((p) => p.unit)).toEqual([saved.id]);
+  expect(partners).toBe(0);
   client.endTurn({ 0: [move], 1: [], 2: [] });
   const next = client.view(0);
   expect(next.units.find((u) => u.id === garrison)?.hp).toBe(combined!.hp_after);
@@ -209,4 +213,54 @@ it('an ordinary move attacks directly instead of taking the blocked waypoint', (
   expect(hp(saved.id)).toBe(front.hpAfter);
   expect(hp(open.first)).toBe(83);
   expect(hp(garrison)).toBe(front.defAfter);
+});
+
+for (const strict of [false, true]) {
+  it.each([false, true])(`replans an ordinary city route around the front, but stops a Shift route (strict: ${strict}, saved: %s)`, (standing) => {
+    const { open, saved, target, follow, garrison, view, card, preview, play } = attack('city', { bent: true, savedStrict: standing ? strict : undefined });
+    const rear = { ...follow, stop_on_block: strict };
+    const march: Order = { type: 'MoveUnit', unit: saved.id, to: target };
+    const orders = standing ? [] : [rear];
+    const why = advisorWhy(rear, view, undefined, view.units.find((u) => u.id === rear.unit), undefined, [march]);
+    expect(why).toContain(strict ? 'attacks when it arrives' : 'This attacks');
+    expect(preview(saved.id, orders).partners).toBe(0);
+    const front = card(saved.id, orders);
+    expect(front.counterText).toBeNull();
+    expect(front.assault).toMatchObject({ attacks: strict ? 1 : 2, capture_chance: strict ? 0 : 100 });
+    expect(front.hpAfter).toBe(82);
+    const later = card(open.first, [...orders, march]);
+    const { hp, city } = play([...orders, march]);
+    expect(city.owner).toBe(strict ? 1 : 0);
+    expect(hp(garrison)).toBe(front.assault!.garrison!.hp_after);
+    expect(hp(saved.id)).toBe(front.hpAfter);
+    expect(hp(open.first)).toBe(later.hpAfter);
+  });
+
+  it(`follows the selected field detour, letting the rear attack through the vacated tile (strict: ${strict})`, () => {
+    const { saved, open, target, follow, garrison, card, play } = attack('field', {});
+    const orders: Order[] = [
+      { ...follow, stop_on_block: strict },
+      { type: 'MoveUnitPath', unit: saved.id, to: target, path: [{ q: target.q + 1, r: target.r - 1 }, target], stop_on_block: true },
+    ];
+    const front = card(saved.id, orders);
+    expect(front).toMatchObject({ hpAfter: 83, defAfter: 46 });
+    const { hp } = play(orders);
+    expect(hp(saved.id)).toBe(front.hpAfter);
+    expect(hp(open.first)).toBe(83);
+    expect(hp(garrison)).toBe(front.defAfter);
+  });
+}
+
+it.each([true, false])('keeps only the first city attacker to claim a landing (same tile: %s)', (same) => {
+  const { saved, target, follow, garrison, card, play } = attack('city', { bent: true });
+  const via = same ? { q: target.q + 1, r: target.r - 1 } : { q: target.q - 1, r: target.r };
+  const orders: Order[] = [
+    { ...follow, stop_on_block: false },
+    { type: 'MoveUnitPath', unit: saved.id, to: target, path: [via, target], stop_on_block: true },
+  ];
+  const front = card(saved.id, orders);
+  const { hp, city } = play(orders);
+  expect(hp(saved.id)).toBe(front.hpAfter);
+  expect(hp(garrison)).toBe(front.assault!.garrison!.hp_after);
+  expect(front.assault!.capture_chance).toBe(city.owner === 0 ? 100 : 0);
 });
