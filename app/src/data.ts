@@ -859,7 +859,9 @@ function wonderText(building: BuildingKind, faction?: Faction): { summary: strin
   return { summary: `World wonder: ${gives}`, blurb: `Built for a mission. Its city gains ${gives}.${where}` };
 }
 /** The buildings whose stat line already says what they do for a mission. */
-const DEED_BUILDINGS: readonly BuildingKind[] = ['ImperialDiwan', 'WallsOfConstantinople', 'YamRelayStation'];
+export const DEED_BUILDINGS: readonly BuildingKind[] = ['ImperialDiwan', 'WallsOfConstantinople', 'YamRelayStation'];
+/** Whether only the great deed's mission lets a city make this: the Yam Relay Station, the Imperial Diwan or the Walls of Constantinople. */
+export const isDeedBuild = (item: ProductionItem): boolean => (item.kind === 'Building' || item.kind === 'Wonder') && DEED_BUILDINGS.includes(item.building);
 /** The words of a build that missions ask for: a world wonder, or the building behind a great deed. */
 export const missionBuilding = (item: ProductionItem, faction?: Faction): { summary: string; blurb: string } | undefined => (item.kind !== 'Building' && item.kind !== 'Wonder' ? undefined
   : isGreatWork(item.building) ? wonderText(item.building, faction) : DEED_BUILDINGS.includes(item.building) ? BUILDING_STATS[item.building] : undefined);

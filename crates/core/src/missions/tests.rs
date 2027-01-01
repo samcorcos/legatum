@@ -247,6 +247,13 @@ fn problems(f: Faction) -> Vec<String> {
         {
             say("one mission names one set of cities".into());
         }
+        if m.deeds
+            .iter()
+            .any(|d| matches!(d, Deed::Take { cities, .. } if *cities != 1))
+        {
+            // `targetRule` and the Guide (`app/src`) tell the player to take any one of them.
+            say("the cards say one named city is enough".into());
+        }
         if let Some((_, want)) = super::demand::want(m) {
             concessions += 1;
             if m.deeds.iter().any(|d| matches!(d, Deed::Take { .. })) {
