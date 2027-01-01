@@ -40,7 +40,7 @@ function view(faction: Faction, industry: boolean, buildings: BuildingKind[], ro
 }
 
 /** `changes`: each yield in the details' table, its change and what the sources under it add up to. */
-type Row = { row: string; details: string[]; note: string; changes: Record<string, { change: number; sources: number }> };
+type Row = { row: string; details: string[]; note: string; sources: string[]; changes: Record<string, { change: number; sources: number }> };
 const number = (text: string) => Number(text.replace('−', '-').replace('+', ''));
 function tableOf(tip: ParentNode): Row['changes'] {
   const out: Row['changes'] = {};
@@ -62,7 +62,7 @@ function read(v: PlayerView, id: number, orders: Order[] = []): Map<string, Row>
   for (const row of panel.querySelectorAll('.production-choice[data-item^="b:"]')) {
     act(() => row.querySelector<HTMLElement>('[data-tip-info]')!.click());
     const tip = document.querySelector('.tip-bubble:not([hidden])')!, lines = [...tip.querySelectorAll('p')].map((p) => p.textContent!);
-    out.set(row.getAttribute('data-item')!.split(':')[1], { row: row.querySelector('.prod-effect')?.textContent ?? '', details: lines, note: tip.querySelector('.bd-note')?.textContent ?? '', changes: tableOf(tip) });
+    out.set(row.getAttribute('data-item')!.split(':')[1], { row: row.querySelector('.prod-effect')?.textContent ?? '', details: lines, note: tip.querySelector('.bd-note')?.textContent ?? '', sources: [...tip.querySelectorAll('.yields-after .bd-part')].map((r) => r.textContent!.trim()), changes: tableOf(tip) });
   }
   return out;
 }
@@ -139,6 +139,29 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
   it.each(FACTIONS)('%s, Industry off', (faction) => {
     const { view: v, id } = view(faction, false, STANDING[0], false);
     expect(new Set(checkNumbers(v, id, read(v, id), false)).size).toBeGreaterThanOrEqual(3);
+  });
+
+  // A building can also end a source: the bonus that lifts a far Indian city to the minimum Production goes once a
+  // Revenue Office halves the corruption.
+  // A running project is not the building's doing, so it is never listed.
+  it('India: the sources add up in cities of every size, also while a project runs', () => {
+    const ended = new Set<string>();
+    for (const population of [1, 2, 3, 4]) for (const producing of [null, { kind: 'Project', project: 'Science' }]) {
+      const { fixture: f } = structuredClone(eight ??= eightCities());
+      Object.assign(f.setup, { industry: true, rule_experiments: { ...f.setup.rule_experiments, industry: true } });
+      f.players[0].techs = ['CropRotation', 'Writing', 'BronzeWorking', 'Masonry', 'Currency'];
+      const own = f.cities.filter((c) => c.owner === 0);
+      for (const c of own) Object.assign(c, { population, buildings: [], producing });
+      core.load(coreFixture(f));
+      const v = core.view(0);
+      for (const { id } of own) {
+        const rows = read(v, id);
+        checkNumbers(v, id, rows, false);
+        for (const [b, r] of rows) if (r.sources.some((s) => s.startsWith('Minimum city production−'))) ended.add(b);
+        expect([...rows.values()].flatMap((r) => r.sources).filter((s) => /project/i.test(s))).toEqual([]);
+      }
+    }
+    expect(ended).toContain('Market');
   });
 
   // Walls follow the era: the row, its details and the advisor give what the city has once they stand.

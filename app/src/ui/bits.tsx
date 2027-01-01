@@ -157,13 +157,14 @@ export function Kbd({ children }: { children: ReactNode }) {
 /** These two labels spell out how much they take, so a building that changes the amount changes the label too. */
 const sourceName = (label: string) => /^(Corruption|Industry): /.exec(label)?.[1] ?? label;
 /**
- * The sources of a yield that a building adds or changes, and by how much. `idle`: `after` is the city with nothing being
- * built, so what only `before` has (a running project) is not the building's doing.
+ * The sources of a yield that a building adds, changes or ends, and by how much. They add up to the change: `before` and
+ * `after` must leave out the same things.
  */
-export function changedSources(before: YieldSource[], after: YieldSource[], k: YieldKey, idle: boolean): [string, number][] {
+export function changedSources(before: YieldSource[], after: YieldSource[], k: YieldKey): [string, number][] {
   const change = new Map<string, number>();
-  for (const s of after) change.set(sourceName(s.label), (change.get(sourceName(s.label)) ?? 0) + s.yields[k]);
-  for (const s of before) if (!idle || change.has(sourceName(s.label))) change.set(sourceName(s.label), (change.get(sourceName(s.label)) ?? 0) - s.yields[k]);
+  const add = (s: YieldSource, sign: number) => change.set(sourceName(s.label), (change.get(sourceName(s.label)) ?? 0) + sign * s.yields[k]);
+  after.forEach((s) => add(s, 1));
+  before.forEach((s) => add(s, -1));
   return [...change].filter(([, n]) => n !== 0);
 }
 
@@ -172,7 +173,7 @@ export function changedSources(before: YieldSource[], after: YieldSource[], k: Y
  * own yields list every source. `leftOver`: Food after the people eat, said when the building changes Food.
  * `basis`: what both sides leave out, added to the note.
  */
-export function YieldsAfter({ now, before, after, leftOver, idle = false, basis = '' }: { now: Yields; before: YieldSource[]; after: CityYields; leftOver: number; idle?: boolean; basis?: string }) {
+export function YieldsAfter({ now, before, after, leftOver, basis = '' }: { now: Yields; before: YieldSource[]; after: CityYields; leftOver: number; basis?: string }) {
   return (
     <div className="bd yields-after">
       <div className="bd-title">After completion</div>
@@ -182,7 +183,7 @@ export function YieldsAfter({ now, before, after, leftOver, idle = false, basis 
           <span><YieldIcon k={k} size={12} /> {YIELD_LABEL[k]}</span>
           <span>{now[k]} → {after.total[k]}</span>
         </div>
-        {changedSources(before, after.sources, k, idle).map(([label, n]) => <div className="bd-row bd-part" key={label}><span>{label}</span><span>{signed(n)}</span></div>)}
+        {changedSources(before, after.sources, k).map(([label, n]) => <div className="bd-row bd-part" key={label}><span>{label}</span><span>{signed(n)}</span></div>)}
         {k === 'food' && <div className="bd-row bd-part"><span>Left over after feeding the population</span><span>{leftOver < 0 ? signed(leftOver) : leftOver}</span></div>}
       </Fragment>)}
     </div>

@@ -922,12 +922,14 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // Both sides have nothing being built and come before Food is shared (the first line says so), so their difference is the building's alone.
     const now = built && o.gain ? { food: 0, production: 0, gold: 0, science: 0 } : d.yields.total;
     if (built && o.gain) for (const k of YIELD_KEYS) now[k] = built.total[k] - o.gain.total[k];
+    // The sources behind `now`: nothing being built, before Science is converted and before roads move Food.
+    const before = o.gain ? (d.idle_yields ?? d.yields).sources.filter((s) => !s.conversion && !/^(Sent|Received) by road$/.test(s.label)) : d.yields.sources;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = asked || touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(o.item, faction) || undefined}
-        content={<>{details}{o.item.kind === 'Building' && built && YIELD_KEYS.some((k) => built.total[k] !== now[k]) && <YieldsAfter now={now} before={d.yields.sources} after={built} leftOver={built.total.food - 2 * city.population} idle={!!o.gain} basis={o.gain ? `, with nothing being built${converted ? ', before Science is converted' : ''}` : ''} />}<HistoryLink article={historyOf(o.item, faction)} /></>}>{card}</Tip>
+        content={<>{details}{o.item.kind === 'Building' && built && YIELD_KEYS.some((k) => built.total[k] !== now[k]) && <YieldsAfter now={now} before={before} after={built} leftOver={built.total.food - 2 * city.population} basis={o.gain ? `, with nothing being built${converted ? ', before Science is converted' : ''}` : ''} />}<HistoryLink article={historyOf(o.item, faction)} /></>}>{card}</Tip>
       {hasSecondary && <div className="production-secondary">
         {touch && !asked && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once you have enough' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}

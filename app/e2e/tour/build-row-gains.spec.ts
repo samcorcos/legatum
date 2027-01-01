@@ -24,7 +24,7 @@ const CASES: { name: string; faction: Faction; techs?: TechId[]; buildings?: Bui
   { name: 'walls-late', faction: 'Switzerland', techs: TECHS, row: 'b:Walls', text: /^\+23 city strength and 500 Walls health\. Fires at enemies$/, tip: /^\+23 city strength and 500 Walls health\.Hits land on the Walls first/ },
   { name: 'walls-upgrade', faction: 'Athens', techs: ['Masonry'], buildings: ['Walls'], row: 'b:UpgradeWalls', text: /^\+10 Walls health \(stacks up to 150\)$/, tip: /^Adds 10 Walls health, up to 150, and repairs the Walls immediately\./ },
   // The two longest cards: every technology, goods to pay, two changed yields, or corruption on all four.
-  { name: 'longest-factory', faction: 'Germany', techs: TECHS, buildings: ['Walls', 'Forge', 'Mill', 'Bank', 'University'], road: true, row: 'b:Factory', text: /Makes 1 Machines each turn/, tip: /Costs 50 Steel and 50 Coal\./, full: /Food14 → 13Industry−1/ },
+  { name: 'longest-factory', faction: 'Germany', techs: TECHS, buildings: ['Walls', 'Forge', 'Mill', 'Bank', 'University'], road: true, row: 'b:Factory', text: /^\+8 Production · .*Machines/, tip: /^\+8 Production, −1 Food/, full: /Food14 → 13Industry−1/ },
   { name: 'longest-office', faction: 'India', techs: TECHS, road: true, row: 'b:Market', text: /^\+3 Gold, and wins back 5 Food/, tip: /Revenue Office replaces Market\./, full: /Corruption\+5/ },
   // Nothing changes the listed yields here, so the row reads as it always has.
   { name: 'unchanged', faction: 'Rome', row: 'b:Workshop', text: /^\+2 Production$/, tip: /^\+2 Production/ },
