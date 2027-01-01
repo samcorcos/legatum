@@ -1394,7 +1394,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {!d.colony && !held && !idleChoice && buyTile('territory')}
 
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
-        <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
+        <div className="pv-card-head"><b>{province.name}</b><small>Province. Its governor puts first:</small></div>
         <FocusPicker province={province} faction={faction} orders={orders} disabled={observerActive || view.finished} />
         {!observerActive && <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />}
       </section>}

@@ -240,6 +240,17 @@ it('explains that a claimed tile beyond the city work radius blocks rivals but y
   expect(text).toContain('Striped: Outpost owns this tile beyond its 3-tile work radius. It gives no yield. It blocks rivals.');
 });
 
+it('says what the dots round a province mean, on its land and nowhere else', async () => {
+  const v = view('India'), hex = { q: 1, r: 1 };
+  v.tiles[tileIndex(hex, v.width, v.height)].owner = 0;
+  v.cities = [{ id: 6, owner: 0, name: 'Agra', pos: { q: 2, r: 1 }, detail: { territory: [hex] } } as never];
+  expect(await render(v, hex)).not.toContain('province');
+  v.provinces = { hand_run: [1, 2, 3, 4, 5], provinces: [{ id: 0, name: 'Bengal', focus: 'Balanced', cities: [6] }], next_name: null, replacements: [], offer: false };
+  expect(await render(v, hex)).toContain('Dots inside the border mark Bengal, a province. Its governor chooses what its cities build.');
+  v.cities[0]!.detail!.territory = [];
+  expect(await render(v, hex)).not.toContain('province');
+});
+
 it('names the item, stored Production and turns left for your own city', async () => {
   const { view } = cardWithCity(0, baseDetail);
   const text = await render(view);
