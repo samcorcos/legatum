@@ -132,8 +132,8 @@ export function combinedAttacksAt(
 }
 
 /** Attacks on a city this turn, pooled with `unitId`'s in core's city assault: shots, air strikes (#2106) and charges that arrive this turn. */
-export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[], failed: readonly { index: number }[] = []): AlongsideAttack[] {
-  return cityPlan(view, unitId, target, forecastOrders(view, orders, failed)).alongside;
+export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[], failed: readonly { index: number }[] = [], ranged = false): AlongsideAttack[] {
+  return cityPlan(view, unitId, target, forecastOrders(view, orders, failed), ranged).alongside;
 }
 
 /** The same beside an aircraft's strike, with the routes that tell core which charges reach the city, and when (#5091). */
