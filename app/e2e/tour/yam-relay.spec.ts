@@ -125,7 +125,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.keyboard.press('Shift+Enter');
     const dialog = page.getByRole('dialog', { name: 'End turn with decisions pending?' });
     await expect(dialog).toContainText(`Settler #${f.scout}: must leave closed land`);
-    await expect(dialog).toContainText('Units in closed land walk toward an exit.');
+    await expect(dialog).toContainText('Units in closed land walk toward an exit. Other units without orders stay put and come back next turn.');
     await expect(dialog.getByRole('button', { name: 'Give the Settler orders' })).toBeVisible();
     await shot(page, size, '95m-settler-end-turn');
   });

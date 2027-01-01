@@ -20,6 +20,6 @@ Show the owner the first turn of the quickest walk out. Use only what that playe
 
 A declaration at the start of the turn still checks where the army stands then. Walking out later cannot make that declaration legal. A valid surprise War opens the land before units move. An Alliance accepted at the end of the turn still checks the positions at acceptance.
 
-A border that grows over a unit cannot prevent a declaration of War. That exception follows the unit as it walks through the same team's closed land. It ends if the unit changes hosts or moves with permission.
+A border that grows over a unit cannot prevent a declaration of War. That exception follows the unit as it walks through the same team's closed land. It ends if the unit changes hosts or moves with permission. If the automatic walk takes a unit into a third empire’s closed land, its team cannot declare War on that empire while the unit is there. This is intentional.
 
 A guard in a returned city can wait there while boxed in at Peace. If War begins while it is still there, the two enemies cannot share the city. The existing guard rule moves it out immediately, or disbands it if no tile is free. The report gives War as the reason.

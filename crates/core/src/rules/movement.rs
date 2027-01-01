@@ -2299,6 +2299,17 @@ pub struct ExitPlan {
     pub keep_route: bool,
 }
 
+/// The front of a withdrawing column can still be marching home after
+/// crossing the border. An interrupted or finished route leaves a blocker.
+pub(super) fn continuing_outside(view: &PlayerView, u: &UnitView) -> bool {
+    u.owner == view.me
+        && !u.needs_orders
+        && u.goto.is_some_and(|to| to != u.pos)
+        && view
+            .tile(u.pos)
+            .is_some_and(|t| view.passage_allowed(u.owner, u.kind, t.owner))
+}
+
 /// Plan the front of a column first. A following unit can aim for a
 /// departing friend's tile. Ordinary simultaneous movement decides collisions.
 pub fn exit_plans(view: &PlayerView) -> BTreeMap<UnitId, ExitPlan> {
@@ -2318,7 +2329,9 @@ pub fn exit_plans(view: &PlayerView) -> BTreeMap<UnitId, ExitPlan> {
         column.sort_by_key(|u| (map.index(u.pos).map_or(i32::MAX, |i| dist[i]), u.id));
     }
     for u in column {
-        let gone = |o: &UnitView| plans.get(&o.id).is_some_and(|p| !p.path.is_empty());
+        let gone = |o: &UnitView| {
+            plans.get(&o.id).is_some_and(|p| !p.path.is_empty()) || continuing_outside(view, o)
+        };
         let saved = u
             .goto
             .and_then(|to| {

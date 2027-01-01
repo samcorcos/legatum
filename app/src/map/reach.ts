@@ -3,7 +3,7 @@
 // left after last turn's resolution, and a unit that spent everything would otherwise show none.
 import type { PlayerView, UnitView } from '../types';
 import { atWar, borderSteps, canEnter, guardGivesWay, neutralBlocker, relationWith } from '../diplomacy';
-import { distance, hexAt, tileIndex } from '../hex';
+import { distance, hexAt, hexEq, tileIndex } from '../hex';
 import { isWaterTerrain, UNIT_STATS, unitTileMoveCost } from '../data';
 import { peakAttackCost, hasUnbridgedRiver, ignoresRoughTerrain, standingBonus } from '../path';
 import { neighborIndex } from './grid';
@@ -18,6 +18,14 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
   // A garrison held in a captured city cannot leave it until Peace.
   if (start < 0 || u.max_moves <= 0 || movesLeft === 0 || u.occupation_lock != null) return out;
   const leaving = !canEnter(view, u.kind, view.tiles[start].owner);
+  const departing = (friend: UnitView) => {
+    if (friend.owner !== view.me) return false;
+    if (friend.exit_path?.length) return true;
+    const order = pending?.get(friend.id);
+    if (order) return order === 'move';
+    return !friend.needs_orders && friend.goto && !hexEq(friend.goto, friend.pos)
+      && canEnter(view, friend.kind, view.tiles[tileIndex(friend.pos, W, H)].owner);
+  };
   const canStep = borderSteps(view, u.kind, u.pos);
   const ignoresRough = u.owner !== undefined && ignoresRoughTerrain(view, { kind: u.kind, owner: u.owner });
   const best = new Map<number, number>([[start, movesLeft ?? u.max_moves + standingBonus(view, u.pos, u.owner)]]);
@@ -32,8 +40,7 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
       const at = hexAt(nb, W);
-      const occupants = leaving ? (view.units ?? []).filter((o) => o.pos.q === at.q && o.pos.r === at.r
-        && !(o.owner === view.me && (o.exit_path?.length || pending?.get(o.id) === 'move'))) : [];
+      const occupants = leaving ? (view.units ?? []).filter((o) => hexEq(o.pos, at) && !departing(o)) : [];
       if (leaving && (occupants.some((o) => atWar(view, o.owner))
         || (view.cities ?? []).some((c) => c.pos.q === at.q && c.pos.r === at.r && atWar(view, c.owner)))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);

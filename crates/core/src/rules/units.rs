@@ -668,10 +668,20 @@ fn check_exit(
     // landing, even if another unit later wins the tile in movement.
     let plans = std::cell::OnceCell::new();
     let gone = |o: &crate::view::UnitView| {
-        o.owner == view.me && path.contains(&o.pos) && (orders.iter().any(|order| matches!(order,
-            Order::MoveUnit {unit,to} | Order::MoveUnitPath {unit,to,..} if *unit == o.id && *to != o.pos))
-            || plans.get_or_init(|| super::movement::exit_plans(view))
-                .get(&o.id).is_some_and(|p| !p.path.is_empty()))
+        if o.owner != view.me || !path.contains(&o.pos) {
+            return false;
+        }
+        let next = orders.iter().find(|order| order_unit(order) == Some(o.id));
+        if let Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) = next {
+            return *to != o.pos;
+        }
+        if next.is_none() && super::movement::continuing_outside(view, o) {
+            return true;
+        }
+        plans
+            .get_or_init(|| super::movement::exit_plans(view))
+            .get(&o.id)
+            .is_some_and(|p| !p.path.is_empty())
     };
     super::movement::first_landing(view, u, path, gone)
         .map(|_| ())

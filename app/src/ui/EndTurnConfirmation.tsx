@@ -66,6 +66,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const listed = pendingDecisions(review.view, review.orders, errors[review.seat], { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat: review.seat });
   // Listed in the order the queue visits them; the primary goes to one decision, chosen once, and is named after it.
   const pending = queueOrder(listed, review.view);
+  const leaving = pending.some((d) => d.kind === 'unit' && review.view.units.some((u) => u.id === d.id && u.exit_path));
   const first = reviewDecision(listed, selection, review.view);
   const who = namesList(away.map((a) => a.name));
   // Name the decision the primary button opens (pillar 9), not just "the first one".
@@ -75,7 +76,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     <h2 id={title}>{pending.length ? 'End turn with decisions pending?' : `End the turn without ${who}?`}</h2>
     <p id={description}>
       {away.length > 0 && <>{awayLine(away, 'turn')}{pending.length ? ' ' : ''}</>}
-      {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} Units in closed land walk toward an exit. Other units without orders stay put and come back next turn.</>}
+      {pending.length > 0 && <>{pending.length === 1 ? 'This still needs you.' : `These ${pending.length} still need you.`} {leaving ? 'Units in closed land walk toward an exit. Other units' : 'Units'} without orders stay put and come back next turn.</>}
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{keepTurns(d.label)}</li>)}</ul>}
     {offline && <p className="act-reason" role="status">{noConnectionReason(net)}</p>}

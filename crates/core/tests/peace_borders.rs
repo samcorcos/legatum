@@ -345,8 +345,7 @@ fn no_movement_budget_means_wait_and_barbarians_never_need_an_exit() {
     assert!(!rules::movement::exit_plans(&v).contains_key(&id));
 }
 
-#[test]
-fn a_column_follows_friends_out_with_and_without_orders() {
+fn corridor() -> GameState {
     let mut s = world(Faction::Sparta);
     for i in 0..s.map.len() {
         s.player_mut(ME).explored.set(i);
@@ -360,6 +359,53 @@ fn a_column_follows_friends_out_with_and_without_orders() {
     for c in 4..=9 {
         s.map.get_mut(h(c, 3)).unwrap().owner = Some(THEM);
     }
+    s
+}
+
+#[test]
+fn a_column_keeps_marching_past_the_border_on_one_set_of_orders() {
+    for terrain in [Terrain::Grassland, Terrain::Hills] {
+        let mut s = corridor();
+        for c in 0..=9 {
+            s.map.get_mut(h(c, 3)).unwrap().terrain = terrain;
+        }
+        let ids = [4, 5, 6].map(|c| spawn_unit(&mut s, ME, UnitKind::Spearman, h(c, 3)));
+        let home = [h(0, 3), h(0, 4), h(0, 5)];
+        let orders = ids
+            .into_iter()
+            .zip(home)
+            .map(|(unit, to)| Order::MoveUnit { unit, to })
+            .collect::<Vec<_>>();
+        assert!(validate_orders(&s, ME, &orders).is_empty());
+        let mut first = BTreeMap::from([(ME, orders)]);
+        for _ in 0..7 {
+            s = resolve_turn(&s, &first).0;
+            first.clear();
+            let view = player_view(&s, ME);
+            for (id, to) in ids.into_iter().zip(home) {
+                let u = &s.units[&id];
+                if u.pos != to {
+                    assert_eq!(u.goto, Some(to), "{terrain:?} unit {id:?} turn {}", s.turn);
+                }
+                if !s.unit_in_open_land(u) {
+                    let rear = view.units.iter().find(|u| u.id == id).unwrap();
+                    assert!(!rear.exit_path.as_ref().unwrap().is_empty());
+                    // Ordering just the follower also has to work.
+                    let next = h(u.pos.to_offset().0 - 1, 3);
+                    assert!(
+                        validate_orders(&s, ME, &[Order::MoveUnit { unit: id, to: next }])
+                            .is_empty()
+                    );
+                }
+            }
+        }
+        assert_eq!(ids.map(|id| s.units[&id].pos), home);
+    }
+}
+
+#[test]
+fn a_column_follows_friends_out_with_and_without_orders() {
+    let mut s = corridor();
     // Allocate ids rear first so planning in unit order fails.
     let ids = [7, 6, 5].map(|c| spawn_unit(&mut s, ME, UnitKind::Spearman, h(c, 3)));
     for targets in [vec![5, 4, 3], vec![6, 5, 3], vec![6], vec![]] {

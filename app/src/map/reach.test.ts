@@ -37,6 +37,17 @@ describe('planning reach', () => {
     v.units[0].exit_path = [];
     expect(reachTiles(v, unit).size).toBe(0);
     expect(reachTiles(v, unit, undefined, new Map([[2, 'move']]))).toEqual(new Set([4]));
+    // Once outside the border, a friend with an active route is still moving.
+    Object.assign(v.units[0], { kind: 'Spearman', goto: fromOffset(3, 0), needs_orders: false });
+    expect(reachTiles(v, unit).size).toBe(0);
+    v.tiles[4].owner = null;
+    expect(reachTiles(v, unit)).toEqual(new Set([4]));
+    expect(reachTiles(v, unit, undefined, new Map([[2, 'skip']]))).toEqual(new Set());
+    v.units[0].needs_orders = true;
+    expect(reachTiles(v, unit).size).toBe(0);
+    v.units[0].needs_orders = false;
+    v.units[0].goto = v.units[0].pos;
+    expect(reachTiles(v, unit).size).toBe(0);
   });
 
   it('allows one costly step at full moves, then stops', () => {
