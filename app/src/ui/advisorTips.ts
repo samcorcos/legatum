@@ -55,6 +55,11 @@ export type TipLog = Readonly<Record<string, number>>;
 export type LockLog = Readonly<Record<string, number>>;
 export const tipKind = (key: string) => key.split(':')[0];
 export type TipKind = keyof typeof TIP_COOLDOWN;
+/**
+ * What “Only important tips” still says (#5279): a problem or an opening the player could miss. Advice on how to play
+ * well stays out, and so does what This Turn or a unit's card already shows.
+ */
+export const IMPORTANT_TIPS: ReadonlySet<TipKind> = new Set(['war', 'army', 'airDefense', 'siege', 'food', 'resource', 'gold', 'mission', 'missionWonder', 'missionDeed']);
 /** Explicit rationing decision for a tip on a given turn. */
 export type TipRationState =
   | { readonly status: 'active-this-turn' }
@@ -921,19 +926,20 @@ export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false
 }
 
 /** The tip to show now, or null. A tip already shown this turn keeps showing until the player dismisses it.
- *  `orders` are the accepted ones, for what you can afford; `held` adds the refused ones, which still take their places. */
-export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice, held: readonly Order[] = orders): Suggestion | null {
+ *  `orders` are the accepted ones, for what you can afford; `held` adds the refused ones, which still take their places.
+ *  `only`: the kinds to choose from. */
+export function strategyTip(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], placingTile: number | null = null, locks: LockLog = {}, events: readonly Event[] = [], plan: readonly Order[] | null = null, dealPrice: DealPrice = unknownPrice, held: readonly Order[] = orders, only?: ReadonlySet<TipKind>): Suggestion | null {
   if (view.turn < 3) return null;
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log = effectiveTipLog(saved, view.turn);
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
-  const support = supportSuggestion(view, saved, touch, selection, orders, plan, held);
+  const support = only ? null : supportSuggestion(view, saved, touch, selection, orders, plan, held);
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   // `live`: what each city can still pay for. `open`: that, without the builds a refused order already holds.
   const refused = refusedAmong(held, orders), live = viewAdvised(view, orders), open = withoutRefusedBuilds(live, refused);
   const early = earlyWarTip(open, touch, selection, events, plan);
-  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t);
+  const tips = [missionTip(view, touch, orders, held, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders, held), garrisonTip(view, locks, orders), armyTip(view), warTip(open, touch, selection, events, plan), airDefenseTip(open, touch, selection, orders, held, events), defenderTip(live, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(open, touch, selection, orders), resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t && (!only || only.has(t.kind)));
   const tip = early
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');

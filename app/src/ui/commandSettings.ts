@@ -41,6 +41,7 @@ export function useSettingRows(openSettings: () => void): Destination[] {
   }
   rows.push(
     toggle('the advisor for this game', 'advisor hints tips tutorial', advisor.enabled, advisor.setEnabled),
+    ...(advisor.enabled ? [toggle('only important tips for this game', 'advisor hints quiet minimize fewer', advisor.importantOnly, advisor.setImportantOnly)] : []),
     toggle('sound', 'audio mute unmute', !sound.muted, (on) => sound.update({ muted: !on })),
     reduced ? blocked('Map animations', 'motion combat')
       : toggle('map animations', 'motion combat', animations.enabled, (enabled) => animations.update({ enabled })));

@@ -81,7 +81,7 @@
 .advisor-show { text-transform: none; letter-spacing: normal; }
 /* One filled button: Got it, where there is one. */
 .advisor-show:has(~ .btn.primary), .advisor-show:has(~ .btn.primary):hover:not(:disabled) { border-color: var(--accent); background: var(--panel); color: var(--accent); box-shadow: none; outline: none; }
-.advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told, .advisor-card.beside .advisor-off:not(.opening) { display: none; }
+.advisor-card.beside .advisor-seal, .advisor-card.beside .advisor-detail.told { display: none; }
 .advisor-card.beside { width: 386px; padding: 13px 17px 12px; border: 1px solid var(--rule-2); border-radius: 7px; }
 .advisor-card.beside.slim { width: 332px; }
 .advisor-card.beside h3 { min-height: 0; margin-bottom: 5px; }
@@ -89,6 +89,8 @@
 .advisor-card.beside .advisor-reply { order: 0; flex: none; padding: 7px 13px; border-color: var(--accent); border-radius: 3px; }
 .advisor-card.beside .advisor-link { padding: 7px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
 .advisor-card.beside .advisor-link:hover { color: var(--ink); text-decoration: underline; }
+/* On a row of its own it lines up with the words above. */
+.advisor-card.beside .advisor-off { margin-left: -6px; }
 .advisor-tail { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; pointer-events: none; }
 .advisor-tail path { fill: var(--tip-bg); stroke: var(--rule-2); }
 

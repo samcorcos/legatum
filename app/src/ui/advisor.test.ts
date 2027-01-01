@@ -1880,6 +1880,39 @@ describe('turn-scoped advisor state & new-game resets', () => {
     }
   });
 
+  it('remembers “Only important tips” for one game, and waits for an online game’s id', async () => {
+    const { view } = await opening();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    const initial = useAdvisor.getState();
+    try {
+      const reload = () => useAdvisor.setState({ ...readAdvisorPreferences(), enabled: true, importantOnly: false, lastObservedTurn: null });
+      const observe = (key: string | null) => {
+        useAdvisor.getState().observeGame({ ...view, turn: 1 }, key);
+        return useAdvisor.getState().importantOnly;
+      };
+      reload();
+      expect(observe('campaign:a')).toBe(false);
+      useAdvisor.getState().setImportantOnly(true);
+      expect(observe('campaign:b')).toBe(false);
+      expect(observe('campaign:a')).toBe(true);
+      reload();
+      expect(observe('campaign:a')).toBe(true);
+      useAdvisor.getState().setImportantOnly(false);
+      reload();
+      expect(observe('campaign:a')).toBe(false);
+      observe(null);
+      useAdvisor.getState().setImportantOnly(true);
+      expect(observe('online:room')).toBe(true);
+      observe('campaign:a');
+      expect(observe('online:room')).toBe(true);
+      expect(useAdvisor.getState().enabled).toBe(true);
+    } finally {
+      useAdvisor.setState(initial);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('pairs skipped and practised items with their turn and expires them on other turns', () => {
     let scope = addTurnItems(EMPTY_TURN_SCOPE, 4, ['a', 'a']);
     expect(scope).toEqual({ kind: 'active', turn: 4, items: ['a'] });

@@ -645,7 +645,7 @@ export function Advisor() {
   const pickingMission = useMissionsUi((s) => !!s.picking);
   // Your fights playing one at a time (#2097): the card would cover the playback strip and its Skip.
   const fightsPlaying = useFightsPlaying();
-  const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
+  const { enabled, importantOnly, setImportantOnly, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, noteTip, observeGame } = useAdvisor();
   // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
   const gameKey = advisorGameKey(client);
   const awaitingGameSync = Boolean(view && (lastObservedTurn === null || gameKey !== advisorGame || isNewGameScope({ gameKey: advisorGame, lastObservedTurn, discoveryTurn, tips }, view.turn, gameKey)));
@@ -674,7 +674,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, panel: empireSwitchOn(), sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, panel: empireSwitchOn(), sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -1088,7 +1088,7 @@ export function Advisor() {
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && (enabled || talking) && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && (enabled || talking) && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || (settling && !!suggestion)} tucked={importantOnly} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
@@ -1139,7 +1139,7 @@ export function Advisor() {
               : <button className="btn primary" onClick={() => skip(suggestion.id, view!.turn)}>Got it</button>)
             : lesson && !inPlacement ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
-        {!compact && <button className={`advisor-link advisor-off${view!.turn === 1 ? ' opening' : ''}`} onClick={() => setEnabled(false)}>Turn off for this game</button>}
+        {!compact && <button className="advisor-link" onClick={() => setImportantOnly(!importantOnly)}>{importantOnly ? 'Show all tips' : 'Only important tips'}</button>}
       </div>
     </aside>
   </>;
@@ -1147,7 +1147,7 @@ export function Advisor() {
 }
 
 export function AdvisorSettings({ inGame }: { inGame: boolean }) {
-  const { enabled, setEnabled, practice, resetPractice } = useAdvisor();
+  const { enabled, setEnabled, importantOnly, setImportantOnly, practice, resetPractice } = useAdvisor();
   const { session, advisorEnabled, savingAdvisor, advisorSaveFailed } = useAccount();
   const [signingIn, setSigningIn] = useState(false);
   const futureSwitch = useRef<HTMLInputElement>(null);
@@ -1161,6 +1161,7 @@ export function AdvisorSettings({ inGame }: { inGame: boolean }) {
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
   return <div className="hint-settings" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
     {inGame && <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor in this game</label>}
+    {inGame && enabled && <label><input type="checkbox" checked={importantOnly} onChange={(e) => setImportantOnly(e.target.checked)} />Only important tips in this game</label>}
     {accountsEnabled() && session && advisorEnabled !== undefined &&
       <label><input type="checkbox" ref={futureSwitch} checked={advisorEnabled} aria-disabled={savingAdvisor}
         onChange={(e) => void saveAdvisorDefault(e.target.checked)} />Show the advisor in new games</label>}

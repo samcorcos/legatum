@@ -76,16 +76,16 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(future).not.toBeChecked();
     await shot('game');
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Turn off for this game' }).click();
-    expect(writes).toEqual([false]);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await settings.click();
+    await current.uncheck();
+    expect(writes).toEqual([false]);
     await future.click();
     await expect(future).toBeChecked();
     await expect(current).not.toBeChecked();
     await page.keyboard.press('Escape');
     await start(true);
-    await expect(page.getByRole('button', { name: 'Turn off for this game' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Only important tips' })).toBeVisible();
     expect(writes).toEqual([false, true]);
   });
 }

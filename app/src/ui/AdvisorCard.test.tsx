@@ -35,13 +35,14 @@ beforeEach(async () => {
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(() => [new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
   localStorage.removeItem('legatum.game-advisors.v1');
+  localStorage.removeItem('legatum.game-advisors-important.v1');
   client = new FixtureClient();
   await client.newGame(await client.standardSetup('4545', 'Athens', 'India', 'Ada', 'Bo'));
   view = client.view(0);
   act(() => {
     useGame.setState(useGame.getInitialState(), true);
     useGame.setState({ client, views: [view], seat: 0, humans: [view.me], orders: [[]], errors: [[]], ready: [false] });
-    useAdvisor.setState({ enabled: true, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: advisorGameKey(client), lastObservedTurn: view.turn });
+    useAdvisor.setState({ enabled: true, importantOnly: false, seen: [], turnSkipped: EMPTY_TURN_SCOPE, gameKey: advisorGameKey(client), lastObservedTurn: view.turn });
   });
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -256,8 +257,12 @@ it('turns off, moves on, and pauses for busy, ready and blocking overlays', asyn
   overlay.remove();
   await act(async () => { await Promise.resolve(); });
   expect(screen.queryByTestId('advisor')).not.toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Turn off for this game' }));
+  // The card never offers to turn him off: fewer tips, and he stays.
+  expect(screen.queryByRole('button', { name: /turn off/i })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Only important tips' }));
   expect(screen.queryByTestId('advisor')).toBeNull();
+  // Chosen on the welcome, so the welcome no longer holds Return (`SeatBar.tsx`).
+  expect(useAdvisor.getState()).toMatchObject({ enabled: true, importantOnly: true, seen: ['welcome'] });
 });
 
 it('counts routine steps the player does, once per turn', () => {
