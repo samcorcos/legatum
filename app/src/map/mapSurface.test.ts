@@ -243,13 +243,20 @@ it('moves a clearing with the line when a claim is shown, not before', async () 
   const boot = activation(), surface = await boot.start();
   const view = land([tile({ owner: 1 }), tile({ owner: 1 })]);
   const held = { sig: 'claim', owner: new Map([[1, null]]), towns: new Set(), walls: new Set(), pop: new Map(), era: new Map(), cityOwner: new Map(), unscored: new Set(), resources: new Set() };
-  surface.draw(frame(surface, view, { moments: { hold: held } }));
+  // A mine may turn for the new line, so the page asks again where it stands, once the works are set out.
+  boot.map.work_sides.mockImplementation(() => new Float32Array(boot.map.update_borders.mock.calls.length > 1 ? [1, 0, 20, 17] : [1, 20, 0, 17]));
+  const show = (more?: object) => { const at = frame(surface, view, more); surface.draw(at); return at.workSides?.get(1); };
+  expect(show({ moments: { hold: held } })).toEqual({ x: 20, y: 0, reach: 17 });
   const last = () => [...boot.map.update_borders.mock.lastCall![0] as Uint8Array];
   expect(last()).toEqual([0b111111, 0]);
-  surface.draw(frame(surface, view));
+  expect(show()).toEqual({ x: 0, y: 20, reach: 17 });
   expect(last()).toEqual([0b111110, 0b110111]);
-  surface.draw(frame(surface, view));
+  const [ready, asked] = [boot.map.get_ready, boot.map.work_sides].map((f) => f.mock.invocationCallOrder.at(-1)!);
+  expect(asked).toBeGreaterThan(ready!);
+  const times = boot.map.work_sides.mock.calls.length;
+  show();
   expect(boot.map.update_borders).toHaveBeenCalledTimes(2);
+  expect(boot.map.work_sides).toHaveBeenCalledTimes(times);
   surface.dispose();
 });
 

@@ -1592,7 +1592,14 @@ impl Board {
                 .fold([0.; 2], |s, g| [s[0] + g[0], s[1] + g[1]]);
             let [x, y] = sum.map(|s| s / ground.len().max(1) as f32);
             let far = ground.iter().map(|g| (g[0] - x).hypot(g[1] - y));
-            Some([*tile as f32, x, y, far.fold(0., f32::max)])
+            let far = far.fold(0., f32::max);
+            // A mine or a quarry bends round the free middle. A circle round all of it would take the far side of the hex too, so
+            // this one ends at the middle.
+            let most = match works::dug(work.model) {
+                true => x.hypot(y),
+                false => f32::MAX,
+            };
+            Some([*tile as f32, x, y, far.min(most)])
         };
         self.works.iter().filter_map(side).collect()
     }

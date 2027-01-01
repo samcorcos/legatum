@@ -113,7 +113,7 @@ pub fn pens(tile: u32, width: u32) -> &'static str {
 
 /// Whether a model shows its cut or its mouth to the normal view, so that its neighbours cannot be turned another way. They are
 /// told apart by [`mirrored`] and [`SWING`].
-fn dug(model: &str) -> bool {
+pub fn dug(model: &str) -> bool {
     matches!(
         model.trim_end_matches("-close"),
         "quarry" | "deep-quarry" | "mine" | "deep-mine"
