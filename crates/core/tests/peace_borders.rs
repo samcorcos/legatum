@@ -363,6 +363,65 @@ fn corridor() -> GameState {
 }
 
 #[test]
+fn a_friend_opening_the_only_exit_does_not_change_stay_orders() {
+    let mut s = corridor();
+    let exit = h(3, 3);
+    s.map.get_mut(exit).unwrap().terrain = Terrain::Hills;
+    let unit = spawn_unit(&mut s, ME, UnitKind::Spearman, h(4, 3));
+    let friend = spawn_unit(&mut s, ME, UnitKind::Spearman, exit);
+    let leave = Order::MoveUnit {
+        unit: friend,
+        to: h(2, 3),
+    };
+    let view = player_view(&s, ME);
+    let rear = view.units.iter().find(|u| u.id == unit).unwrap();
+    assert_eq!(rear.exit_path.as_deref(), Some([].as_slice()));
+    for stay in [
+        Order::SkipUnit { unit },
+        Order::SleepUnit {
+            unit,
+            until_healed: false,
+        },
+        Order::SleepUnit {
+            unit,
+            until_healed: true,
+        },
+        Order::SetAutoFire {
+            unit,
+            enabled: true,
+            target: None,
+        },
+    ] {
+        let alone = validate_orders(&s, ME, std::slice::from_ref(&stay));
+        assert_eq!(alone.len(), 1);
+        assert!(alone[0].message.contains("Move closer"));
+        let mut orders = [stay, leave.clone()];
+        for i in 0..2 {
+            let errors = validate_orders(&s, ME, &orders);
+            assert_eq!(errors.len(), 1);
+            assert_eq!(errors[0].index, i);
+            assert_eq!(errors[0].message, alone[0].message);
+            orders.reverse();
+        }
+    }
+
+    // Without an order it waits at the blocked exit, then walks out next turn.
+    let waiting = resolve_turn(&s, &BTreeMap::from([(ME, vec![leave.clone()])])).0;
+    assert_eq!(waiting.units[&unit].pos, h(4, 3));
+    let next = resolve_turn(&waiting, &BTreeMap::new()).0;
+    assert_eq!(next.units[&unit].pos, exit);
+
+    // An explicit move can follow the friend in either order this turn.
+    let mut orders = vec![Order::MoveUnit { unit, to: exit }, leave];
+    for _ in 0..2 {
+        assert!(validate_orders(&s, ME, &orders).is_empty());
+        let next = resolve_turn(&s, &BTreeMap::from([(ME, orders.clone())])).0;
+        assert_eq!(next.units[&unit].pos, exit);
+        orders.reverse();
+    }
+}
+
+#[test]
 fn a_column_keeps_marching_past_the_border_on_one_set_of_orders() {
     for terrain in [Terrain::Grassland, Terrain::Hills] {
         let mut s = corridor();

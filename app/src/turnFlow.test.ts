@@ -1,6 +1,7 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { cancelWarPrompt, sleepSelected } from './commands';
 import { pendingDecisions, nextDecision } from './turnFlow';
+import { fromOffset } from './hex';
 import { FixtureClient } from './test/fixtureEngine';
 import { turnFlowFixture } from './test/turnFlowFixture';
 import { describeOrder, refusalLine, unitsNeedingOrders } from './orders';
@@ -28,6 +29,17 @@ it('starts a new game with capital production as the first decision', async () =
   expect(decisions[0]).toMatchObject({ id: opening.cities.find((c) => c.owner === opening.me)!.id });
   expect(nextDecision(decisions, decisions[0])?.kind).toBe('unit');
   expect(opening.units.filter((u) => u.owner === opening.me && u.kind === 'Settler')).toHaveLength(0);
+});
+
+it('a boxed unit waits without holding up End turn when a friend moves', () => {
+  const [rear, front] = unitsNeedingOrders(view, []);
+  rear.exit_path = [];
+  const move: Order = { type: 'MoveUnit', unit: front.id, to: fromOffset(5, 4) };
+  const asks = (orders: Order[]) => pendingDecisions(view, orders).find((d) => d.kind === 'unit' && d.id === rear.id);
+  expect(asks([])).toBeUndefined();
+  expect(asks([move])).toBeUndefined();
+  rear.exit_path = [front.pos];
+  expect(asks([])?.label).toContain('must leave closed land');
 });
 
 it('cycles every pending unit, then idle cities, then research, and wraps without readying', () => {

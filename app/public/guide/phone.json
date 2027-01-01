@@ -1346,7 +1346,7 @@
     },
     {
      "k": "p",
-     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. Your ally can send a soldier from a neighboring tile to change places with the guard. The guard moves out at once if an empire you are at Peace with attacks the city. If your Alliance ends and the border closes, the guard starts walking out next turn. If Open Borders remain, it moves out at once. It also moves out at once if War begins with the city’s owner while the guard is boxed in. Teammates’ units come and go freely."
+     "t": "**Freeing a city.** Take back a city your ally or teammate lost, and it returns to them at once with all its people and buildings. You get no capture reward. In an ally’s city, the unit that freed it may stay on guard. Once it leaves, it can’t come back, and no other unit of yours can take its place. Your ally can send a soldier from a neighboring tile to change places with the guard. The guard moves out at once if an empire you are at Peace with attacks the city. If your Alliance ends and the border closes, the guard starts walking out next turn. If you sign Open Borders while it is still there, it moves out at once. It also moves out at once if War begins with the city’s owner while the guard is boxed in. Teammates’ units come and go freely."
     },
     {
      "k": "h",
