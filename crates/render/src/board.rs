@@ -2472,7 +2472,10 @@ impl Board {
         if std::mem::take(&mut self.bridges_changed) || self.hexes_changed {
             self.caravans.stir();
         }
-        self.send_out();
+        // They follow the lie of the land, so a whole new map needs them only after its last step.
+        if self.land.raised() {
+            self.send_out();
+        }
         self.make_way();
         // A whole new map takes many steps, and a town needs only the last. One that still waits for its places has those of its old
         // pack, which the new one may not even have.
