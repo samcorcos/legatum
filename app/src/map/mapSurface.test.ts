@@ -42,7 +42,7 @@ function activation(pack: Pack = async () => ({})) {
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: (reason: string) => void, _low: boolean) => map);
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
   const load = vi.fn(async () => ({ default: init, open_map: open }));
-  const start = (quality: 'high' | 'low' = 'high') => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { quality, pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
+  const start = (quality: 'high' | 'low' = 'high', known?: RenderInput['view']) => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { quality, known, pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
   return { start, owner, lost, map, open, init, load, redraw, window, document };
 }
 type Surface = Awaited<ReturnType<ReturnType<typeof activation>['start']>>;
@@ -709,6 +709,51 @@ it('installs what the map needs before what only makes it finer, even if that ca
 
 /** A pack with one picture, which counts how often it is given back. */
 const pictured = () => { const close = vi.fn(); return { close, files: { 'mesh.v': new Uint8Array(1), 'paint.webp': { close } as unknown as ImageBitmap } }; };
+
+it('fetches what the seat already knows it needs while the renderer starts, and asks for none of it twice', async () => {
+  const pack = vi.fn<Pack>(async () => ({})), boot = activation(pack), opening = pending();
+  boot.open.mockImplementationOnce(async () => { await opening.wait; return boot.map; });
+  boot.map.packs_wanted.mockReturnValue(['cliff', 'trees', 'tufts', 'unit-foot', 'wonders', 'works']);
+  const view = land([tile({ wonder: 'Uluru' }), tile({ terrain: 'Mountains' })]), asked = () => pack.mock.calls.map(([name]) => name);
+  const starting = boot.start('high', view);
+  await vi.waitFor(() => expect(boot.open).toHaveBeenCalled());
+  expect(asked()).toEqual(['works', 'trees', 'tufts', 'wonders']);
+  opening.finish();
+  const surface = await starting;
+  for (let n = 0; n < 8; n++) { surface.draw(frame(surface, view)); await new Promise((next) => setImmediate(next)); }
+  expect(asked().slice(4)).toEqual(['cliff', 'unit-foot']);
+  expect(boot.map.install_pack).toHaveBeenCalledTimes(6);
+  surface.dispose();
+});
+
+it('fetches ahead no wonders the seat has not seen, no land for a view of water, and nothing when the browser saves data', async () => {
+  const pack = vi.fn<Pack>(async () => ({})), boot = activation(pack);
+  const view = land([tile(), { explored: false, wonder: 'Uluru', terrain: 'Mountains' }]);
+  (await boot.start('high', view)).dispose();
+  expect(pack.mock.calls.map(([name]) => name)).toEqual(['works', 'trees', 'tufts']);
+  pack.mockClear();
+  (await boot.start('high', land([tile({ terrain: 'Ocean' }), tile({ terrain: 'Coast' }), { explored: false, terrain: 'Plains' }]))).dispose();
+  expect(pack).not.toHaveBeenCalled();
+  (await boot.start('high', land([tile({ terrain: 'Coast', wonder: 'GreatBarrierReef' })]))).dispose();
+  expect(pack.mock.calls.map(([name]) => name)).toEqual(['wonders']);
+  pack.mockClear();
+  vi.stubGlobal('navigator', { gpu: {}, connection: { saveData: true } });
+  (await boot.start('high', view)).dispose();
+  expect(pack).not.toHaveBeenCalled();
+});
+
+it.each(['come', 'still on their way'])('gives back the pictures it fetched ahead when the map closes before it opens, if they have %s', async (when) => {
+  const all: ReturnType<typeof pictured>[] = [], slow = pending(), opening = pending();
+  const boot = activation(async () => { const one = pictured(); all.push(one); if (when !== 'come') await slow.wait; return one.files; });
+  boot.open.mockImplementationOnce(async () => { await opening.wait; return boot.map; });
+  const starting = boot.start('high', land());
+  await vi.waitFor(() => expect(boot.open).toHaveBeenCalled());
+  boot.owner.abort();
+  slow.finish();
+  opening.finish();
+  await expect(starting).rejects.toMatchObject({ name: 'AbortError' });
+  await vi.waitFor(() => expect(all.map((one) => one.close.mock.calls.length)).toEqual([1, 1, 1]));
+});
 
 it('gives back the pictures of packs it never installed when 3D is left, and the page of marks', async () => {
   const waiting = pictured(), late = pictured(), slow = pending();
