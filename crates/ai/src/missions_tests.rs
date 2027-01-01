@@ -911,9 +911,9 @@ fn wonder_host() -> PlayerView {
     v
 }
 
-/// The tile the mission's wonder goes to. Each site is its tile, the Food it costs and the
+/// The mission's wonder open on several tiles. Each site is its tile, the Food it costs and the
 /// Production already there; `active` is the site being built, else `spare` is unassigned.
-fn wonder_tile(sites: &[(Hex, i32, i32)], active: Option<usize>, spare: i32) -> Hex {
+fn wonder_sites(sites: &[(Hex, i32, i32)], active: Option<usize>, spare: i32) -> (PlayerView, B) {
     let mut v = wonder_host();
     let detail = v.cities[0].detail.as_mut().unwrap();
     let mut option = detail.options[0].clone();
@@ -937,6 +937,11 @@ fn wonder_tile(sites: &[(Hex, i32, i32)], active: Option<usize>, spare: i32) -> 
         tile: sites[i].0,
     });
     detail.production_stored = active.map_or(spare, |i| sites[i].2);
+    (v, building)
+}
+
+fn wonder_tile(sites: &[(Hex, i32, i32)], active: Option<usize>, spare: i32) -> Hex {
+    let (v, building) = wonder_sites(sites, active, spare);
     let wish = normal(&v).mission_wish(0, &v.cities[0]);
     let Some(Item::Wonder { building: b, tile }) = wish else {
         panic!("the wonder comes first: {wish:?}");
@@ -960,6 +965,64 @@ fn a_half_built_wonder_stays_on_its_tile() {
     // No work yet: unassigned Production belongs to no tile, so the cheapest tile wins.
     assert_eq!(wonder_tile(&[(a, 9, 0), (b, 0, 0)], None, 50), b);
     assert_eq!(wonder_tile(&[(a, 9, 0), (b, 0, 0)], Some(0), 0), b);
+}
+
+fn orders(v: &PlayerView) -> Vec<Order> {
+    use crate::Brain;
+    let faction = v.players[0].faction;
+    crate::ScriptedBrain::with_difficulty(faction, 7, ME, AiDifficulty::Normal).orders(v)
+}
+
+fn moves_build(orders: &[Order]) -> Option<Item> {
+    orders.iter().find_map(|o| match o {
+        Order::SetProduction { city, item } if city.0 == 1 => Some(*item),
+        _ => None,
+    })
+}
+
+#[test]
+fn the_last_point_does_not_move_a_begun_wonder() {
+    let (begun, free) = (off(3, 4), off(2, 3));
+    let (mut v, _) = wonder_sites(&[(free, 0, 0), (begun, 9, 4)], Some(1), 0);
+    for o in &mut v.cities[0].detail.as_mut().unwrap().options {
+        if matches!(o.item, Item::Wonder { .. }) {
+            o.turns = 20;
+        }
+    }
+    v.cities[0].detail.as_mut().unwrap().turns_to_complete = Some(20);
+    v.standings = vec![legatum_core::view::TeamStanding {
+        team: v.team,
+        members: vec![ME],
+        vp: 19,
+        target: 20,
+        victory_hold: None,
+        fought: true,
+    }]
+    .into();
+    assert!(normal(&v).pursuing_victory());
+    let orders = orders(&v);
+    assert_eq!(moves_build(&orders), None, "{orders:?}");
+}
+
+#[test]
+fn a_nearly_done_wonder_gives_way_only_to_its_own_better_tile() {
+    let (a, b) = (off(3, 4), off(2, 3));
+    let (mut v, building) = wonder_sites(&[(a, 0, 350), (b, 9, 390)], Some(0), 0);
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.turns_to_complete = Some(3);
+    for o in &mut detail.options {
+        if let Item::Wonder { tile, .. } = o.item {
+            o.turns = if tile == a { 3 } else { 1 };
+        }
+    }
+    let better = Item::Wonder { building, tile: b };
+    assert_eq!(moves_build(&orders(&v)), Some(better));
+    // Any other build this close to done is finished first.
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    detail.producing = Some(Item::Building {
+        building: B::University,
+    });
+    assert_eq!(moves_build(&orders(&v)), None);
 }
 
 #[test]

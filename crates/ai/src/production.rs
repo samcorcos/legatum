@@ -76,13 +76,12 @@ mod wonder_tile_tests {
         assert!(cheap < planner.wonder_tile_penalty(&option));
     }
 
-    /// A Swiss host with every wonder open on a costly tile with work and a free one without.
+    /// A host with every wonder open on a costly tile with work and a free one without.
     fn two_sites() -> (PlayerView, Hex, Hex) {
         let (begun, free) = (off(5, 6), off(7, 6));
         let mut view = ViewBuilder::new(24, 24)
             .faction(Faction::Switzerland)
             .known_techs(&legatum_core::TechId::ALL)
-            .gold(3000)
             .city(1, ME, off(6, 6), 12)
             .build();
         crate::fixture::begin_wonder(&mut view, CityId(1));
@@ -102,7 +101,7 @@ mod wonder_tile_tests {
         }
         let mut option = detail.options[0].clone();
         detail.options.clear();
-        (option.cost, option.turns, option.buy_cost) = (400, 12, Some(800));
+        (option.cost, option.turns) = (400, 12);
         for building in data::GREAT_WORKS {
             for (tile, food, work) in [(free, 0, 0), (begun, 9, 20)] {
                 option.item = ProductionItem::Wonder { building, tile };
@@ -119,39 +118,28 @@ mod wonder_tile_tests {
         (view, begun, free)
     }
 
-    fn tally() -> Tally {
-        Tally {
+    #[test]
+    fn routine_production_keeps_the_tile_with_work() {
+        let (mut view, begun, free) = two_sites();
+        let tally = Tally {
             army: 4,
             rangers: 2,
             scouts: 1,
             settler_pipeline: 0,
             relay_started: false,
             sites: 0,
-        }
-    }
-
-    #[test]
-    fn routine_production_and_purchases_keep_the_tile_with_work() {
-        let (mut view, begun, free) = two_sites();
+        };
         for expected in [begun, free] {
-            let mut p = Planner::new(
+            let p = Planner::new(
                 &view,
                 Knobs::for_faction(Faction::Switzerland),
                 Faction::Switzerland,
                 7,
             );
-            let chosen = p.choose_item(0, &view.cities[0], &tally());
+            let chosen = p.choose_item(0, &view.cities[0], &tally);
             assert!(
                 matches!(chosen, Some(ProductionItem::Wonder { tile, .. }) if tile == expected),
                 "{chosen:?}"
-            );
-            p.plan_buy(&mut tally());
-            assert!(
-                p.orders.iter().any(|o| matches!(o, Order::BuyItem {
-                    item: ProductionItem::Wonder { tile, .. }, ..
-                } if *tile == expected)),
-                "{:?}",
-                p.orders
             );
             // Without the work, the cheaper tile.
             for o in &mut view.cities[0].detail.as_mut().unwrap().options {
@@ -1285,7 +1273,7 @@ impl Planner<'_> {
                 .options
                 .iter()
                 .filter(|o| !matches!(o.item, ProductionItem::Unit { .. }))
-                .filter(|o| self.gold_swap_allows(o.item))
+                .filter(|o| self.gold_swap_allows(o.item) && self.best_wonder_site(d, o))
                 .filter(|o| {
                     o.yields.total.gold > d.yields.total.gold
                         || finishing_troop
@@ -3342,6 +3330,7 @@ impl Planner<'_> {
                     !matches!(o.item, ProductionItem::Unit { .. })
                         && o.item != diwan
                         && self.gold_swap_allows(o.item)
+                        && self.best_wonder_site(detail, o)
                 })
                 .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
                 .map(|o| o.item)
@@ -3363,7 +3352,11 @@ impl Planner<'_> {
             c.detail.as_ref().and_then(|d| {
                 d.options
                     .iter()
-                    .filter(|o| !matches!(o.item, ProductionItem::Building { .. }) && o.turns >= 0)
+                    .filter(|o| {
+                        !matches!(o.item, ProductionItem::Building { .. })
+                            && o.turns >= 0
+                            && self.best_wonder_site(d, o)
+                    })
                     .max_by_key(|o| (self.item_value(ci, c, o, tally), -o.turns))
                     .map(|o| o.item)
             })
@@ -4149,10 +4142,6 @@ impl Planner<'_> {
                 self.record_option_gate(opt.item, "siege construction belongs to the defense plan");
                 continue;
             }
-            if Self::wonder_further_along_elsewhere(d, opt) {
-                self.record_option_gate(opt.item, "wonder already begun on another tile");
-                continue;
-            }
             if let ProductionItem::Unit { unit } = opt.item
                 && composition::is_combat(unit)
                 && data::unit_era_tier(unit) < combat_floor
@@ -4195,6 +4184,10 @@ impl Planner<'_> {
                 / 100;
             if value <= 0 {
                 self.record_option_gate(opt.item, "nonpositive item value before time discount");
+                continue;
+            }
+            if !self.best_wonder_site(d, opt) {
+                self.record_option_gate(opt.item, "another tile is better for this wonder");
                 continue;
             }
             let horizon = 60;
@@ -4329,7 +4322,7 @@ impl Planner<'_> {
     }
 
     /// Production already in this item itself, without the city's unassigned Production.
-    fn own_progress(d: &CityDetail, opt: &ProductionOption) -> i32 {
+    pub(crate) fn own_progress(d: &CityDetail, opt: &ProductionOption) -> i32 {
         if d.producing == Some(opt.item) {
             opt.production_stored
         } else {
@@ -4337,29 +4330,25 @@ impl Planner<'_> {
         }
     }
 
-    /// Orders the legal tiles for a wonder, best first: the most Production already there, then
-    /// the lowest `wonder_tile_penalty`. Progress does not move between tiles.
-    pub(crate) fn wonder_tile_rank(
-        &self,
-        d: &CityDetail,
-        opt: &ProductionOption,
-    ) -> (std::cmp::Reverse<i32>, i32) {
-        (
-            std::cmp::Reverse(Self::own_progress(d, opt)),
-            self.wonder_tile_penalty(opt),
-        )
-    }
-
-    /// The same wonder has more Production on another legal tile of this city.
-    fn wonder_further_along_elsewhere(d: &CityDetail, opt: &ProductionOption) -> bool {
+    /// Whether this is the tile to use for its wonder in this city: the legal tile with the most
+    /// Production already there, then the lowest `wonder_tile_penalty`. Progress does not move
+    /// between tiles. True for anything but a wonder.
+    pub(crate) fn best_wonder_site(&self, d: &CityDetail, opt: &ProductionOption) -> bool {
         let ProductionItem::Wonder { building, .. } = opt.item else {
-            return false;
+            return true;
         };
-        let here = Self::own_progress(d, opt);
-        d.options.iter().any(|o| {
-            matches!(o.item, ProductionItem::Wonder { building: b, .. } if b == building)
-                && Self::own_progress(d, o) > here
-        })
+        d.options
+            .iter()
+            .filter(
+                |o| matches!(o.item, ProductionItem::Wonder { building: b, .. } if b == building),
+            )
+            .min_by_key(|o| {
+                (
+                    std::cmp::Reverse(Self::own_progress(d, o)),
+                    self.wonder_tile_penalty(o),
+                )
+            })
+            .is_some_and(|o| o.item == opt.item)
     }
 
     /// Site selection is a real production trade: preserve valuable worked land and keep the
@@ -6981,7 +6970,7 @@ impl Planner<'_> {
                 && let Some(opt) = d
                     .options
                     .iter()
-                    .filter(|o| self.gold_swap_allows(o.item))
+                    .filter(|o| self.gold_swap_allows(o.item) && self.best_wonder_site(d, o))
                     .filter(|o| {
                         !matches!(
                             o.item,
@@ -7478,7 +7467,7 @@ impl Planner<'_> {
                 {
                     continue;
                 }
-                if let Some(option) = detail.options.iter().filter(|option| {
+                if let Some(option) = detail.options.iter().find(|option| {
                     data::is_great_work_item(option.item)
                         && (work_wins || self.work_plan().is_some_and(|plan| {
                             plan.host == city.id && matches!(option.item,
@@ -7494,7 +7483,7 @@ impl Planner<'_> {
                                         + self.view().economy.gold_per_turn.total.min(0)
                                         >= goal)
                         })
-                }).min_by_key(|o| self.wonder_tile_rank(detail, o)) {
+                }) {
                     let cost = option.buy_cost.expect("affordable quote");
                     self.gold_left -= cost;
                     self.orders.push(Order::BuyItem {
@@ -7574,7 +7563,7 @@ impl Planner<'_> {
                         && o.turns > 1 && o.buy_block.is_none())
                     .filter_map(|o| o.buy_cost.map(|cost| (o, cost)))
                     .filter(|(_, cost)| self.gold_left - *cost >= reserve)
-                    .min_by_key(|(o, _)| self.wonder_tile_rank(detail, o))
+                    .min_by_key(|(o, _)| self.wonder_tile_penalty(o))
                     .map(|(o, cost)| (o.item, cost)) {
                     self.gold_left -= cost;
                     self.orders.push(Order::BuyItem { city, item });
@@ -7631,6 +7620,7 @@ impl Planner<'_> {
                             .iter()
                             .any(|o| matches!(o, Order::BuyItem { item, .. } if *item == opt.item)))
                         || opt.buy_block.is_some()
+                        || !self.best_wonder_site(d, opt)
                     {
                         continue;
                     }

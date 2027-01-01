@@ -50,8 +50,7 @@ impl Planner<'_> {
         let d = c.detail.as_ref()?;
         d.options
             .iter()
-            .filter(|o| Self::is_hall(o.item))
-            .min_by_key(|o| self.wonder_tile_rank(d, o))
+            .find(|o| Self::is_hall(o.item) && self.best_wonder_site(d, o))
             .map(|o| o.item)
     }
 
