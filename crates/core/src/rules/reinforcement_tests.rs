@@ -478,13 +478,17 @@ fn supported(garrison_hp: i32, supporter_hps: &[i32], attackers: usize) -> Suppo
 // Count steps before the hit to check who actually arrived first.
 #[test]
 fn support_depends_on_who_reaches_the_city_first() {
-    for (attack, defence) in [(1, 1), (2, 2), (1, 2), (2, 1)] {
+    for (attack, defence) in [(1, 1), (2, 2), (1, 2), (2, 1), (3, 2)] {
         let siege = supported(100, &[100], 1);
         let mut s = siege.s;
         let (enemy, friend) = (siege.attackers[0], siege.supporters[0]);
         let pikeman = s.units.get_mut(&enemy).unwrap();
         pikeman.kind = UnitKind::Pikeman;
         pikeman.pos = hex(5 - attack, 4);
+        if attack == 3 {
+            // The supporter marches, waits, then helps against the third-round hit.
+            crate::roads::connect(&mut s.map, pikeman.pos, &[hex(5, 4)]);
+        }
         s.units.get_mut(&friend).unwrap().pos = hex(5 + defence, 4);
 
         let (next, events) = resolve_units(&s, &no_orders());
@@ -499,7 +503,7 @@ fn support_depends_on_who_reaches_the_city_first() {
                 .count()
         };
         assert_eq!(steps(enemy), (attack - 1) as usize);
-        assert_eq!(steps(friend), usize::from(defence == 2 && attack == 2));
+        assert_eq!(steps(friend), usize::from(defence == 2 && attack >= 2));
         assert_eq!(next.cities[&siege.city].owner, PlayerId(1));
         assert_eq!(next.units[&enemy].pos, hex(4, 4));
         assert_eq!(next.units[&siege.garrison].pos, hex(5, 4));
