@@ -5,6 +5,7 @@ import { declaredWarTeams, empireTitle, nameIfMet } from '../empires';
 import { canImpose } from '../limitedWars';
 import { pluralName, upperFirst } from '../plural';
 import { withThe } from '../resources';
+import { coalitionTarget } from '../rivalWin';
 import { useGame } from '../store';
 import type { Order, OrderError, PlayerView, TeamId } from '../types';
 import { Icon } from './bits';
@@ -18,10 +19,11 @@ export function QueuedWars({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const teams = view.finished ? [] : declaredWarTeams(orders, errors);
   if (!teams.length) return null;
+  const rival = coalitionTarget(view)?.team;
   return <div className="trade-alerts war-queued" role="region" aria-label="War declared this turn" data-testid="war-queued">
     {teams.map((team) => {
       const war = warDeclaration(view, team), now = 'action' in war && war.action.effective_turn === view.turn;
-      return <section key={team} className="trade-alert">
+      return <section key={team} className={`trade-alert${team === rival ? ' on-coalition-card' : ''}`}>
         <h4>War on {withThe(nameIfMet(view, team))} starts {now ? 'this' : 'next'} turn</h4>
         <button type="button" className="btn" onClick={() => cancelWar(team)}>Cancel War</button>
       </section>;

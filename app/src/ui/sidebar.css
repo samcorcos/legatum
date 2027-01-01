@@ -349,6 +349,8 @@
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition-idle { display: block; }
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition-idle > :is(.rv-coalition-pact, .rv-coalition-actions) { display: inline; }
   .right-sidebar:has(.siege-alerts) .lr-coalition-card > .rv-coalition-idle .rv-coalition-details { margin-left: 8px; }
+  /* The coalition card already has the Cancel for a War on the rival it names (#5029). */
+  .right-sidebar:has(.siege-alerts):has(.lr-coalition-card) :is(.war-queued .on-coalition-card, .war-queued:not(:has(> .trade-alert:not(.on-coalition-card)))) { display: none; }
   /* A warning of your own takes the place of who is at War, and a betrayal that of the headline when the countdown above says it. */
   .right-sidebar:has(.siege-alerts) .lr-coalition-card:is(.race-fight ~ *, :has(.rv-coalition-betrayal)) > .rv-coalition > .rv-coalition-pact { display: none; }
   .right-sidebar:has(.siege-alerts) .lr-coalition-card .rv-coalition-holding:has(~ .rv-coalition-betrayal) { display: none; }
