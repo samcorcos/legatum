@@ -363,6 +363,14 @@ describe('situational tips', () => {
       why: `A conquered city holds part of your army while you fight ${people}. Peace would free it.`,
       steps: [{ instruction: `Consider Peace with ${people} in Diplomacy.`, target: { kind: 'control', name: 'diplomacy', value: String(r.team) } }],
       current: 0, acknowledge: true, tip: true });
+    const terms: Order[] = [{ type: 'ProposeSettlement', to: r.team, cities: [city.id], impose: true }];
+    expect(strategyTip(v, {}, false, null, terms)?.id).not.toBe(`tip:garrison:${r.id}`);
+    const second = { ...r, id: 92, team: 93 };
+    v.players.push(second);
+    v.diplomacy.relations.push({ ...v.diplomacy.relations[0], b: second.team });
+    v.units.push({ ...unit, id: unit.id + 1001, occupation_lock: second.id });
+    expect(strategyTip(v, {}, false, null, terms)?.id).toBe(`tip:garrison:${second.id}`);
+    v.units.pop();
     v.diplomacy.relations[0].state = 'Peace';
     expect(strategyTip(v, {})?.id).not.toBe(`tip:garrison:${r.id}`);
     v.diplomacy.relations[0].state = 'War';
