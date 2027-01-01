@@ -92,6 +92,11 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     // A sale for Gold each turn, with its total to compare, and every empire's relation beside the longest name: nothing is cut off.
     await changeView(page, (v) => { for (const p of v.players.slice(1, 3)) p.faction = 'Switzerland'; });
     await page.getByRole('button', { name: /All materials/ }).click();
+    // The list says by how much an empire's price beats selling to the market: its own price is what buying costs.
+    await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .good')).toHaveText(/^Switzerland.* pays [\d,]+.*for 10, [\d,]+.*more than the market$/);
+    await stands(page);
+    await parkMouse(page);
+    await shot(page, size, 'beside-trade-long-name');
     await page.getByTestId('trade-good-Steel').click();
     const sides = page.getByRole('group', { name: 'Buy or sell' });
     await sides.getByRole('button', { name: 'Sell', exact: true }).click();
