@@ -1,7 +1,7 @@
 // Player commands shared by the map, the action bar and keyboard shortcuts.
 import { coarsePointer } from './ui/useCoarsePointer';
 import { pledgesWithWar } from './rivalWin';
-import { allyCityRefusal, atWar, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
+import { allyCityRefusal, atWar, canEnter, guardGivesWay, peacefulAt, peacefulRangedAt, queueDiplomacy, queuedWarTeams, relationKindOf, unqueuedTeams, warDeclaration, warQueuedLater, warQueuedNow, withQueuedWars } from './diplomacy';
 import { isReadOnlyObserver, useGame } from './store';
 import type { Hex, Order, PlayerView, TeamId, UnitKind, UnitView, VeteranPerk } from './types';
 import { clearAirOrder, clearUnitOrder, orderUnit, pendingUnitOrder, setAirOrder, setPromoteOrder, setRenameOrder, setUnitOrder, unitsNeedingOrders } from './orders';
@@ -154,10 +154,16 @@ export function swapRefusal(view: PlayerView, u: UnitView, to: Hex): string | nu
     ? orderProblem({ type: 'MoveUnit', unit: u.id, to }) : null;
 }
 
+function mustLeave(view: PlayerView, unit: UnitView) {
+  if (!unit.exit_path) return false;
+  const planned = withQueuedWars(view, queuedWarTeams(view, st().orders[st().seat] ?? []));
+  return !canEnter(planned, unit.kind, view.tiles[tileIndex(unit.pos, view.width, view.height)].owner);
+}
+
 function issue(order: Order, advance = true) {
   const view = seatView();
   const unit = view?.units.find((u) => u.id === orderUnit(order));
-  if (unit?.exit_path && order.type !== 'DisbandUnit') {
+  if (view && unit && mustLeave(view, unit) && order.type !== 'DisbandUnit') {
     if (order.type !== 'MoveUnit' && order.type !== 'MoveUnitPath') return refuse('Move closer to an exit from closed land.');
     const problem = orderProblem(order);
     if (problem) return refuse(problem);
@@ -627,7 +633,8 @@ export function readySelected(seat = st().seat) {
 export function toggleAutoExploreSelected() {
   const u = selectedOwnUnit();
   if (!u || !canAutoExplore(u.kind) || st().busy) return;
-  if (u.exit_path) return refuse('Leave closed land before exploring.');
+  const view = seatView();
+  if (view && mustLeave(view, u)) return refuse('Leave closed land before exploring.');
   const exploring = isExploring(u, st().orders[st().seat]);
   if (!exploring && (lockedRefusal(u) || doomedRefusal(u))) return;
   const automation = exploring ? null : 'Explore';

@@ -30,7 +30,7 @@ import { empireTitle, nameIfMet, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { turnMaxMoves, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
-import { allyCityRefusal, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
+import { allyCityRefusal, canEnter, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { sameOrderContext, type TapOrder } from './tapOrders';
 import { clearTouch, setTapPreview, useMapTouch } from './mapTouch';
 import type { useMapLens } from './useMapLens';
@@ -121,6 +121,8 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     if (!previewTarget || hexEq(previewTarget, ownSel.pos)) {
       const path = ownSel.exit_path;
       if (!path?.length || pingMode || orders.some((o) => orderUnit(o) === ownSel.id)) return null;
+      const here = warView.tiles[tileIndex(ownSel.pos, warView.width, warView.height)];
+      if (canEnter(warView, ownSel.kind, here.owner)) return null;
       const steps = path.map((hex, i) => ({ hex, turn: 1, endsTurn: i === path.length - 1 }));
       return { steps, unreachable: null, risk: null, warning: null };
     }

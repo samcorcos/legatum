@@ -135,6 +135,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
+    : closed ? unit.exit_path?.length ? 'Follows the route shown unless ordered' : 'Waiting for a way out'
     : exploring ? unit.hp < 100 ? 'Auto-exploring: healing first' : 'Auto-exploring' : unit.goto
       ? `Moving to ${placeName(view, unit.goto, Infinity) ?? 'its destination'}`
       : released ? `${releasedFrom} is secure${quiet ? '' : ', needs orders'}`

@@ -108,7 +108,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await frameHall(page, f.hallPos, 1.25);
     await selectThing(page, 'unit', f.scout);
     await expect(page.getByTestId('leave-land')).toContainText('leave');
-    await page.mouse.move(5, size.height / 2);
+    await page.getByTestId('leave-land').hover();
     await shot(page, size, '95k-leave-closed-land');
   });
 

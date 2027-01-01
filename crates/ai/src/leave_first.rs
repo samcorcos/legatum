@@ -417,6 +417,40 @@ mod tests {
         s
     }
 
+    #[test]
+    fn the_brain_orders_the_exit_even_when_it_is_not_planning_a_war() {
+        use crate::{Brain, ScriptedBrain};
+        let mut s = open_land();
+        s.diplomacy.as_mut().unwrap().open_borders.clear();
+        let id = spawn_unit(&mut s, ME, UnitKind::Spearman, h(8, 5));
+        let view = player_view(&s, ME);
+        let mut brain = ScriptedBrain::with_difficulty(
+            view.faction_of(ME),
+            7,
+            ME,
+            legatum_core::AiDifficulty::Normal,
+        );
+        let orders = brain.orders(&view);
+        let path = view
+            .units
+            .iter()
+            .find(|u| u.id == id)
+            .unwrap()
+            .exit_path
+            .clone()
+            .unwrap();
+        assert!(
+            orders.contains(&Order::MoveUnitPath {
+                unit: id,
+                to: *path.last().unwrap(),
+                path,
+                stop_on_block: true
+            }),
+            "{orders:?}"
+        );
+        assert!(validate_orders(&s, ME, &orders).is_empty(), "{orders:?}");
+    }
+
     /// Plays turns on which the planner wants the War, and returns the turns until it starts.
     fn turns_to_war(mut s: GameState) -> (u32, GameState) {
         for turn in 0..12 {
@@ -1319,8 +1353,11 @@ mod tests {
 
     fn orders_for(s: &GameState) -> Vec<Order> {
         let mut orders = vec![declare()];
-        leave_first(&player_view(s, ME), None, &mut orders);
-        assert!(validate_orders(s, ME, &orders).is_empty(), "{orders:?}");
+        let view = player_view(s, ME);
+        leave_first(&view, None, &mut orders);
+        crate::plan_exits(&view, &mut orders);
+        let errors = validate_orders(s, ME, &orders);
+        assert!(errors.is_empty(), "{errors:?} for {orders:?}");
         orders
     }
 

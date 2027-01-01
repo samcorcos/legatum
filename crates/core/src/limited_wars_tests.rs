@@ -2266,6 +2266,8 @@ fn units_in_occupied_land_hold_up_a_war_on_its_occupier_only() {
     for r in &mut d.relations {
         r.guarantee_until = 0;
     }
+    // Keep passage during negotiations so the test measures the transfer of ownership.
+    d.open_borders.insert(pair(TeamId(0), TeamId(2)));
     take(&mut s, b[1], A);
     let at = s.cities[&b[1]].pos.neighbor(0);
     spawn_unit(&mut s, C, UnitKind::Spearman, at);

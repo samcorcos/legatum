@@ -257,23 +257,21 @@ fn sparta_leaves_mongol_land_at_peace_in_as_many_turns_as_the_walk_needs() {
         s.player_mut(ME).explored.set(i);
     }
     let id = spawn_unit(&mut s, ME, UnitKind::Spearman, at);
-    let moves = s.unit_moves_of(&s.units[&id]);
     let mut remaining: i32 = 5;
     while remaining > 0 {
         let start = s.units[&id].pos;
         let v = player_view(&s, ME);
-        let path = v
-            .units
-            .iter()
-            .find(|u| u.id == id)
-            .unwrap()
-            .exit_path
-            .as_ref()
-            .unwrap();
+        let unit = v.units.iter().find(|u| u.id == id).unwrap();
+        let moves = v.next_turn_moves(unit, start);
+        let path = unit.exit_path.as_ref().unwrap();
         let (next, _) = resolve_turn(&s, &BTreeMap::new());
         let end = next.units[&id].pos;
         assert_eq!(Some(&end), path.last());
-        assert_eq!(start.distance(end), remaining.min(moves));
+        assert_eq!(
+            start.distance(end),
+            remaining.min(moves),
+            "from {start:?} along {path:?}, {remaining} to go"
+        );
         remaining = (remaining - moves).max(0);
         assert_eq!(next.unit_in_open_land(&next.units[&id]), remaining == 0);
         s = next;
@@ -312,16 +310,14 @@ fn neither_the_exit_preview_nor_a_refusal_probes_fog() {
             .clone();
         (
             path,
+            rules::validate_orders(s, ME, &[Order::SkipUnit { unit: id }]),
             rules::validate_orders(
                 s,
                 ME,
-                &[
-                    Order::SkipUnit { unit: id },
-                    Order::MoveUnit {
-                        unit: id,
-                        to: h(10, 4),
-                    },
-                ],
+                &[Order::MoveUnit {
+                    unit: id,
+                    to: h(10, 4),
+                }],
             ),
         )
     };
@@ -336,4 +332,16 @@ fn neither_the_exit_preview_nor_a_refusal_probes_fog() {
             .iter()
             .all(|u| u.owner == THEM || u.exit_path.is_none())
     );
+}
+
+#[test]
+fn no_movement_budget_means_wait_and_barbarians_never_need_an_exit() {
+    let mut s = world(Faction::Sparta);
+    let id = spawn_unit(&mut s, ME, UnitKind::Spearman, h(4, 3));
+    let v = player_view(&s, ME);
+    let mut u = v.units.iter().find(|u| u.id == id).unwrap().clone();
+    u.max_moves = 0;
+    assert_eq!(rules::movement::exit_path(&v, &u), Some(vec![]));
+    u.owner = PlayerId::BARBARIAN;
+    assert_eq!(rules::movement::exit_path(&v, &u), None);
 }
