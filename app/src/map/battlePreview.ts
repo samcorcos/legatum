@@ -21,7 +21,7 @@ import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { blockedAttackCrossing, planTurns, previewPath, previewRoute, type RouteRisk } from '../path';
-import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import { atWar, automaticExit, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { setUnitOrder, UNIT_ACTIONS } from '../orders';
 import { turnMaxMoves } from '../movePreview';
 
@@ -194,7 +194,7 @@ function cityPlan(view: PlayerView, unitId: number, target: Hex, plan: readonly 
   return { alongside, movement };
 }
 
-/** Viewer military units with a queued non-attack move away from their starting tile this turn. */
+/** Friendly military units leaving their tile before contact, including automatic withdrawals. */
 export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[]): number[] {
   const isHostileAt = (h: Hex) =>
     view.units.some((v) => hexEq(v.pos, h) && v.military && v.hp > 0 && atWar(view, v.owner))
@@ -211,6 +211,12 @@ export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[
     if (firstStep && isHostileAt(firstStep)) continue;
     if (distance(u.pos, o.to) === 1 && view.cities.some((c) => hexEq(c.pos, o.to) && atWar(view, c.owner))) continue;
     out.push(u.id);
+  }
+  // An automatic exit clears the starting tile just like an ordered march.
+  // It has no attack target. A queued order or a continuing route takes priority.
+  for (const u of view.units) {
+    if (!u.military || !automaticExit(view, u)) continue;
+    if (!orders.some((o) => 'unit' in o && o.unit === u.id && UNIT_ACTIONS.has(o.type))) out.push(u.id);
   }
   return out;
 }
@@ -244,7 +250,8 @@ export function useBattlePreview(
   orderErrors?: readonly { index: number }[],
 ): BattlePreview {
   // A War declared this turn opens before the attacks resolve (a surprise war), so its target is an enemy now (#2099).
-  const wars = useMemo(() => (view ? queuedWarTeams(view, orders ?? []) : []), [view, orders]);
+  const plan = useMemo(() => view ? forecastOrders(view, orders ?? [], orderErrors) : [], [view, orders, orderErrors]);
+  const wars = useMemo(() => (view ? queuedWarTeams(view, plan) : []), [view, plan]);
   const warKey = wars.join(',');
   const rawView = view;
   view = useMemo(() => (rawView ? withQueuedWars(rawView, wars) : null), [rawView, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -257,7 +264,6 @@ export function useBattlePreview(
   }
   const queueRev = queueRevRef.current;
 
-  const plan = useMemo(() => view ? forecastOrders(view, orders ?? [], orderErrors) : [], [view, orders, orderErrors]);
   const pendingPromotions = useMemo(
     () => plan.flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : [])),
     [plan],

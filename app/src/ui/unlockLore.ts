@@ -137,7 +137,7 @@ export const BUILDING_WHY: Record<BuildingKind, string> = {
   KennedySpaceCenter: 'Kennedy Space Center can be completed once in the world. Its builder scores 1 VP while holding it.',
   Fab18: 'Fab 18 can be completed once in the world. Its builder scores 1 VP while holding it.',
   ResearchLab: 'The best Science building in the game: it speeds every later technology.',
-  YamRelayStation: 'Roads link every city to it, and while it stands you score VP and every empire may cross your land at Peace.',
+  YamRelayStation: 'Roads link every city to it. Hold the Station for your mission.',
   ImperialDiwan: 'Whoever holds its city scores 2 VP; every owned city needs a Revenue Office before you can build it.',
   WallsOfConstantinople: 'Byzantium’s first capital only: Walls that grow each era and mend themselves; 2 VP while they stand.',
   Roadworks: 'Roads to every city within 8 tiles: your armies move faster, but rivals use them too.',

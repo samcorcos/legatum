@@ -245,6 +245,7 @@ pub(crate) fn project_unit_orders_before_cities(
             },
             player,
             order,
+            orders,
             &declared,
             &at_war_now,
             &mut acted,
@@ -651,19 +652,10 @@ pub fn resolve_turn_with_upkeep(
     );
     barbarians::end_of_turn(state, &mut s, &mut events);
     crate::diplomacy::prune_grown_over(&mut s);
-    // Peace and expanding borders can strand units; no displacement, but old fortification
-    // cannot remain active in territory where fortifying is forbidden, and a heal order
-    // that can no longer heal where the unit stands ends immediately.
-    let closed: Vec<_> = s
-        .units
-        .values()
-        .filter(|u| !s.unit_in_open_land(u))
-        .map(|u| u.id)
-        .collect();
-    for id in closed {
-        s.units.get_mut(&id).expect("unit").fortify = 0;
-    }
+    // A new border cancels even a sleeping unit's orders. Report interrupted
+    // healing first, before clearing the standing order.
     units::wake_unhealable(&mut s, &mut events);
+    units::prepare_exits(&mut s, false);
     occupation::clear_released(&mut s);
     occupation::hold_locked_units(&mut s);
     crate::provinces::reconcile(&mut s, &mut events);

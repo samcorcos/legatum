@@ -1,3 +1,4 @@
+import { disableHints } from './autosave';
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
 import { FACTIONS, GREAT_WORKS } from '../src/data';
@@ -56,7 +57,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
   test.describe(`${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
     test.beforeEach(async ({ page }) => {
-      await page.addInitScript(() => localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] })));
+      await disableHints(page);
       const media: unknown[] = [];
       page.on('response', r => { if (r.url().includes('cinematics.playlegatum.com')) media.push({ url: r.url(), status: r.status(), type: r.headers()['content-type'] }); });
       page.on('requestfailed', r => { if (r.url().includes('cinematics.playlegatum.com')) media.push({ url: r.url(), failure: r.failure() }); });

@@ -297,19 +297,25 @@ pub(super) fn relief_blocker(
     ))
 }
 
-/// End of turn, after diplomacy: only allies may stand in each other's cities, so a guard whose
-/// Alliance is over leaves for the nearest free tile outside a city that it can enter, land first at
-/// equal distance. A Settler taken with a city never stays there: allied units can't stop in cities.
+/// Closed borders leave the unit in place to walk out next turn. When
+/// passage is open the ordinary rule against stopping in foreign cities applies.
 pub(super) fn leave_foreign_cities(state: &mut GameState, events: &mut Vec<Event>) {
     for (guard, city) in guards(state) {
-        if !state.allied(state.units[&guard].owner, state.cities[&city].owner) {
-            step_out(state, guard, city, GuardExit::AllianceEnded, events);
+        if state.unit_in_open_land(&state.units[&guard])
+            && !state.allied(state.units[&guard].owner, state.cities[&city].owner)
+        {
+            let why = if state.at_war(state.units[&guard].owner, state.cities[&city].owner) {
+                GuardExit::WarBegan
+            } else {
+                GuardExit::AllianceEnded
+            };
+            step_out(state, guard, city, why, events);
         }
     }
     let civilians: Vec<UnitId> = state
         .units
         .values()
-        .filter(|u| !super::is_military(u.kind))
+        .filter(|u| !super::is_military(u.kind) && state.unit_in_open_land(u))
         .filter(|u| {
             state
                 .city_at(u.pos)

@@ -2,6 +2,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
+import { useAdvisor } from './advisorModel';
 import { GameMenu } from './GameMenu';
 import { useGuide } from './guideState';
 
@@ -14,6 +15,20 @@ vi.mock('../platform/accounts', async (original) => ({
 }));
 
 afterEach(() => useGame.setState(useGame.getInitialState(), true));
+
+it('does not offer to change the last game’s advisor while watching an AI game', () => {
+  const prior = useAdvisor.getState();
+  useAdvisor.setState({ enabled: false, gameKey: 'campaign:prior' });
+  useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
+  const { unmount } = render(<GameMenu />);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
+  expect(screen.queryByLabelText('Show the advisor in this game')).toBeNull();
+  expect(useAdvisor.getState()).toMatchObject({ enabled: false, gameKey: 'campaign:prior' });
+  unmount();
+  useAdvisor.setState(prior);
+});
 
 it.each([
   ['me', 'Account · Synced', 'Saved and synced each turn'],

@@ -58,6 +58,15 @@ fn an_empire_with_no_free_city_cannot_refuse() {
         [(B, None), (A, None), (A, None), (B, None)]
     );
     assert_eq!(usual(&s, s.team_of(A)), 800, "counted once");
+    let [returned, kept] = [w.b[0], w.b[1]].map(|city| {
+        let at = w.s.cities[&city].pos;
+        let guard = w.s.units_at(at).next().unwrap().id;
+        assert_eq!(s.units[&guard].pos, at);
+        guard
+    });
+    let (next, _) = turn(&s, &[]);
+    assert_ne!(next.units[&returned].pos, s.units[&returned].pos);
+    assert_eq!(next.units[&kept].pos, s.units[&kept].pos);
     let settled = events
         .iter()
         .filter(|e| matches!(e, Event::WarSettled { .. }));

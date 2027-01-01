@@ -646,8 +646,8 @@ export function Advisor() {
   const { enabled, seen, turnSkipped, practice, tips, locks, discoveryTurn, gameKey: advisorGame, lastObservedTurn, markSeen, skip, setEnabled, noteTip, observeGame } = useAdvisor();
   // Establish game scope before practice/discovery effects run so switching with restored orders records into the new game.
   const gameKey = advisorGameKey(client);
-  const awaitingGameSync = Boolean(view && isNewGameScope({ gameKey: advisorGame, lastObservedTurn, discoveryTurn, tips }, view.turn, gameKey));
-  useEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
+  const awaitingGameSync = Boolean(view && (lastObservedTurn === null || gameKey !== advisorGame || isNewGameScope({ gameKey: advisorGame, lastObservedTurn, discoveryTurn, tips }, view.turn, gameKey)));
+  useLayoutEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
   usePractice(gameKey);
   const overlays = useOverlays();
   const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), section = useEmpirePanel((s) => (s.shown ? s.section : null)), sections = section ? sectionsNow(section, empireOpened) : undefined;
@@ -1137,21 +1137,21 @@ export function Advisor() {
               : <button className="btn primary" onClick={() => skip(suggestion.id, view!.turn)}>Got it</button>)
             : lesson && !inPlacement ? <button className="btn primary" onClick={() => markSeen(suggestion.id, view!.turn)}>Got it</button>
             : <button className="advisor-link" onClick={() => skip(suggestion.id, view!.turn)}>Not now</button>}
-        {!compact && <button className="advisor-link advisor-off" onClick={() => setEnabled(false)}>Turn off</button>}
+        {!compact && <button className={`advisor-link advisor-off${view!.turn === 1 ? ' opening' : ''}`} onClick={() => setEnabled(false)}>Turn off for this game</button>}
       </div>
     </aside>
   </>;
   return modal ? createPortal(content, modal) : <>{figure}{content}</>;
 }
 
-export function AdvisorSettings() {
+export function AdvisorSettings({ inGame }: { inGame: boolean }) {
   const { enabled, setEnabled, practice, resetPractice } = useAdvisor();
   const practised = Object.values(practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
   return <div className="hint-settings" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
-    <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor</label>
-    <div className="hint-settings-foot"><span>On by default. Steps you already know, like moving a unit, stop showing after a few turns.</span>
+    {inGame && <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor in this game</label>}
+    <div className="hint-settings-foot"><span>The advisor starts on in each new game. It stops explaining steps you already know.</span>
       {practised ? <button onClick={() => { resetPractice(); setReset(true); }}>Show every step again</button>
         : reset && <span role="status">Every step will show again.</span>}</div>
   </div>;

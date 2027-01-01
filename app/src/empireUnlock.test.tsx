@@ -12,7 +12,7 @@ import { useGame } from './store';
 import { citiesFixture } from './test/citiesFixture';
 import { viewFromFixture } from './test/fixtureEngine';
 import type { PlayerView } from './types';
-import { Advisor } from './ui/Advisor';
+import { Advisor, advisorGameKey } from './ui/Advisor';
 import { useAdvisor } from './ui/advisorModel';
 import { NO_CHAT, openAsk, useAsk, useChat } from './ui/ask/askState';
 import { CommandBar, useCommandBar } from './ui/CommandBar';
@@ -54,7 +54,7 @@ beforeEach(() => {
   useMapDisplay.setState({ enabled: false });
   resetPanel();
   useCombatFx.setState({ enabled: true });
-  useAdvisor.setState({ enabled: false, tips: {}, seen: [] });
+  useAdvisor.setState({ enabled: false, tips: {}, seen: [], gameKey: advisorGameKey(null), lastObservedTurn: view.turn });
   useGame.setState({ ...useGame.getInitialState(), seat: 0, humans: [0], orders: [[]], errors: [[]], ready: [false] });
   went.mockClear(); onGo(went);
 });

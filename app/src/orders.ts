@@ -4,6 +4,7 @@ import { thousands } from './score';
 // production/buy per city, one research choice) hold before validate() is even called.
 import type {
   AircraftView,
+  CityDetail,
   CityId,
   Hex,
   Order,
@@ -259,6 +260,14 @@ export function effectiveProduction(orders: readonly Order[], city: CityId, curr
   return productionQueue(orders, city, current)[0] ?? null;
 }
 
+/** The engine quotes each active build separately, including the idle city when a queue is cleared. */
+export function productionYields(detail: CityDetail, producing: ProductionItem | null) {
+  const changed = producing !== detail.producing && !sameItem(producing, detail.producing);
+  const option = producing ? detail.options.find((o) => sameItem(o.item, producing)) : undefined;
+  const planned = changed ? (producing ? option?.yields ?? detail.yields : detail.idle_yields ?? detail.yields) : detail.yields;
+  return { changed, option, planned };
+}
+
 export function pendingProduction(orders: Order[], city: CityId): ProductionItem | null {
   const o = orders.findLast((x) => (x.type === 'SetProduction' || x.type === 'SetProductionQueue') && x.city === city);
   return o?.type === 'SetProduction' ? o.item : o?.type === 'SetProductionQueue' ? o.queue[0] ?? null : null;
@@ -357,7 +366,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActions?: ReadonlyMap<UnitId, OrderError>): UnitView[] {
   const fire = cityFireView(view, orders);
   let spend: ReturnType<typeof pendingSpend> | null = null;
-  return view.units
+  return fire.units
     .filter((u) => {
       if (u.owner !== view.me) return false;
       const pending = pendingUnitOrder(orders, u.id);
@@ -377,6 +386,7 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActi
       }
       // A standing order can keep running after its replacement fails. Give the player a chance to fix it.
       if (failedActions?.has(u.id)) return true;
+      if (u.exit_path) return !u.goto && u.exit_path.length > 0;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
     .sort((a, b) => a.id - b.id);

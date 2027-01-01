@@ -53,17 +53,22 @@ const SWAP_MS = 400;
 type Opened = TradeItem | 'news' | null;
 interface Turn { view: PlayerView; orders: Order[]; errors: OrderError[]; readOnly: boolean }
 
-export default function EmpireTrade({ view }: { view: PlayerView }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
-  const readOnly = useGame(isReadOnlyObserver) || !!view.finished, draft = useGame((s) => s.marketDraft);
-  // Prices for an amount come from the engine, which an online game can still be loading.
-  const [, loaded] = useState(0);
+/** Prices for an amount, and forecasts, come from the engine, which an online game can still be loading. Changes once it has: what was worked out without it is worked out again. */
+function useEngine(): number {
+  const [engine, loaded] = useState(0);
   useEffect(() => {
     if (loadedWasmModule()) return;
     let live = true;
     void loadWasmModule().then(() => { if (live) loaded((n) => n + 1); }, () => undefined);
     return () => { live = false; };
   }, []);
+  return engine;
+}
+
+export default function EmpireTrade({ view }: { view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
+  const readOnly = useGame(isReadOnlyObserver) || !!view.finished, draft = useGame((s) => s.marketDraft);
+  useEngine();
   const god = useGame(isGodView), kinds = tradedKinds(view), turn = { view, orders, errors, readOnly };
   const good = draft && (draft.kind === 'Food' ? tradesFood(view) : kinds.some((k) => k.kind === draft.kind && !k.blocked)) ? draft.kind : null;
   const last = useRef<Opened>(null);
@@ -138,7 +143,7 @@ function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: 
         const notes = [
           ...lacks.slice(0, 1).map((l) => ({ text: `${l.what.split(':')[0]} needs ${l.short} more`, tone: 'bad' })),
           ...marks.map((mark) => ({ text: mark.text, tone: mark.bad ? 'bad' : '' })),
-          ...(offer && !hand ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}${offer.gain === null ? '. ' : ', '}${thanMarket(offer.gain, 'sell')}`, tone: 'good' }] : []),
+          ...(offer && !hand ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}, ${thanMarket(offer.gain, 'sell')}`, tone: 'good' }] : []),
         ];
         // For somebody who only watches, a page that says nothing more is no page.
         const more = !readOnly || marks.length > 0 || !!row?.news?.length || knownResourceDeposits(view, kind).length > 0, name = <><SupplyIcon resource={kind} size={16} />{kind}</>;
@@ -172,8 +177,8 @@ function Offers({ view, orders, errors }: Omit<Turn, 'readOnly'>) {
   </section>;
 }
 export function useDesk(view: PlayerView, orders: Order[], errors: OrderError[], page?: number) {
-  const humans = useGame((s) => s.humans), all = useGame((s) => s.orders), allErrors = useGame((s) => s.errors);
-  return useMemo(() => diplomacyDesk(view, orders, errors, { humans, orders: all, errors: allErrors }, page), [view, orders, errors, humans, all, allErrors, page]);
+  const humans = useGame((s) => s.humans), all = useGame((s) => s.orders), allErrors = useGame((s) => s.errors), engine = useEngine();
+  return useMemo(() => diplomacyDesk(view, orders, errors, { humans, orders: all, errors: allErrors }, page), [view, orders, errors, humans, all, allErrors, page, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** An offer's terms for somebody who only watches: no "you". */
@@ -227,20 +232,23 @@ function Deals({ view }: { view: PlayerView }) {
 }
 
 /** `gain`: how much more than the market pays for the same amount, which the list's price, the cost of buying, does not tell. */
-interface BestOffer { name: string; gold: number; gain: number | null }
+interface BestOffer { name: string; gold: number; gain: number }
 /** The empire that pays most for ten of each material you have ten of, where that beats the market. */
 function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, BestOffer> {
-  const client = useGame((s) => s.client), quote = useHostResourceQuotes(view, false, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join();
+  const client = useGame((s) => s.client), quote = useHostResourceQuotes(view, false, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join(), engine = useEngine();
   return useMemo(() => {
     const out = new Map<SupplyKind, BestOffer>();
     if (!on || !tradesFood(view) || isNoGoldPlayer(view)) return out;
     for (const kind of names ? names.split(',') as SupplyKind[] : []) {
+      // No quote yet is no answer: an offer can't beat a price nobody has worked out.
+      const market = marketPrice(view, kind, LOT);
+      if (!market) continue;
       const row = buildResourceTradeRows(view, orders, client, 'sell', kind, 'lump', quote, LOT, errors).filter((r) => r.status === 'willing').sort((a, b) => a.gold! - b.gold!)[0];
-      const gold = row ? -row.gold! : 0, market = marketPrice(view, kind, LOT)?.sell ?? null;
-      if (row && gold > (market ?? 0)) out.set(kind, { name: empireTitle(view, row.team), gold, gain: market === null ? null : gold - market });
+      const gold = row ? -row.gold! : 0;
+      if (row && gold > market.sell) out.set(kind, { name: empireTitle(view, row.team), gold, gain: gold - market.sell });
     }
     return out;
-  }, [view, orders, errors, client, quote, names, on]);
+  }, [view, orders, errors, client, quote, names, on, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 /** One material, or Food: trade it at the market, or with an empire. */
@@ -304,8 +312,8 @@ function marketGold(deal: Deal): number | null {
 /** What each empire pays or asks for the amount, the best first. */
 function useEmpirePrices(deal: Deal, mode: PaymentMode, on = true): ResourceTradeRow[] {
   const { view, orders, errors, side, good, amount } = deal, client = useGame((s) => s.client), valid = on && validFor(deal);
-  const quote = useHostResourceQuotes(view, mode === 'gpt', valid ? amount : 0);
-  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, quote, amount, errors) : []), [view, orders, errors, client, side, good, mode, quote, amount, valid]);
+  const quote = useHostResourceQuotes(view, mode === 'gpt', valid ? amount : 0), engine = useEngine();
+  return useMemo(() => (valid ? buildResourceTradeRows(view, orders, client, side, good, mode, quote, amount, errors) : []), [view, orders, errors, client, side, good, mode, quote, amount, valid, engine]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 /** How much better than the market an empire's price at once is, in Gold: below 0 is worse. */
 function gainOf(r: ResourceTradeRow, deal: Deal): number | null {
@@ -353,7 +361,7 @@ const spareLine = (r: ResourceTradeRow, { side, good, amount }: Deal, name: stri
   ? side === 'sell' && r.ourSpare >= amount && <small>You can send up to {thousands(r.ourSpare)} Food a turn</small>
   : side === 'buy' && r.theirSpare > 0 && <small>{name} {pluralName(name) ? 'have' : 'has'} {thousands(r.theirSpare)} to sell</small>);
 
-/** How an offer that beats the market compares with it, on the page and in the list. `gain`: null where the market can't trade that many. */
+/** How an offer that beats the market compares with it, on the page and in the list. `gain`: null where the market can't trade that many, which only the page's larger amounts can be. */
 const thanMarket = (gain: number | null, side: Side): string => (gain === null ? 'The market can’t trade this many now' : `${thousands(gain)} Gold ${side === 'sell' ? 'more' : 'less'} than the market`);
 
 /** The offer that beats the market, before the market's own button. */

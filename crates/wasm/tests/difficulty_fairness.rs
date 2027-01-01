@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 
 /// All an easier AI level may change in the players' first views: yields, the turns they take to
 /// finish something, the units' handicap and the army points that count it. Never Gold in hand, costs, sight or choices.
-const ALLOWED: [&str; 21] = [
+const ALLOWED: [&str; 22] = [
     ".army_breakdown[].combat_strength",
     ".army_breakdown[].full_health",
     ".army_breakdown[].handicap",
@@ -23,6 +23,8 @@ const ALLOWED: [&str; 21] = [
     ".cities[].detail.options[].yields.",
     ".cities[].detail.yields.",
     ".diplomacy.limited.standings[].army",
+    // The forecast repeats each city's Science after the handicap.
+    ".economy.gold_forecast.cities[][3]",
     ".economy.science_per_turn.",
     ".players[].army",
     ".players[].difficulty",
@@ -158,7 +160,7 @@ fn a_level_changes_nothing_but_the_ai_handicap() {
     );
 }
 
-/// Every path at which two views differ, with list positions written `[]`.
+/// Write list positions as `[]`, keeping the field index in each forecast tuple.
 fn differences(a: &Value, b: &Value, path: &str, out: &mut BTreeSet<String>) {
     match (a, b) {
         (Value::Object(x), Value::Object(y)) => {
@@ -172,8 +174,13 @@ fn differences(a: &Value, b: &Value, path: &str, out: &mut BTreeSet<String>) {
             }
         }
         (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
-            for (l, r) in x.iter().zip(y) {
-                differences(l, r, &format!("{path}[]"), out);
+            for (i, (l, r)) in x.iter().zip(y).enumerate() {
+                if path == ".economy.gold_forecast.cities[]" {
+                    // (city id, name, Gold, Science)
+                    differences(l, r, &format!("{path}[{i}]"), out);
+                } else {
+                    differences(l, r, &format!("{path}[]"), out);
+                }
             }
         }
         _ if a != b => drop(out.insert(path.to_owned())),

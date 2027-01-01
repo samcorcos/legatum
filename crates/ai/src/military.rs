@@ -2599,7 +2599,7 @@ impl Planner<'_> {
                 Some((threat, stake, *c))
             })
             .collect();
-        // A Station city (its land is open to every empire) is answered first, and widest; so is
+        // A Station city is answered first, and widest; so is
         // a Colonia or royal tomb city (it counts for its holder's mission).
         let first = |c: &CityView| self.holds_hall_city(c) || self.holds_goal_city(c);
         order.sort_by(|a, b| {

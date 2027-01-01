@@ -247,7 +247,9 @@
   .ec-table tbody :is(td, .ec-name), .ec-table tfoot :is(td, th) { height: 22px; }
   .ec-group th { padding-top: 6px; }
   .ea-table thead button { min-height: 22px; }
-  .ec-table.ea-table tbody :is(.ea-up, .ea-rest) > td { padding-bottom: 1px; line-height: 15px; }
+  /* Leave room for both reasons when some units must leave and others are near an enemy. */
+  .ep-needs + .ea-top, .ep-needs:has(+ .ea-top) ul { margin-top: 0; }
+  .ec-table.ea-table tbody :is(.ea-up, .ea-rest) > td { padding-bottom: 0; line-height: 14px; }
   .ea-waiting .btn { min-height: 22px; padding-block: 1px; }
   .ep-needs li button { min-height: 27px; padding: 2px 0; }
   .ep-needs li button > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; min-width: 0; }

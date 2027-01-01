@@ -3,13 +3,14 @@ import { buildingText } from '../buildingGain';
 import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
 import { missionsLaid, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
+import { localGet, localSet } from '../platform/storage';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
 import { advisorOrders } from '../automation';
 import { attacksInMelee, buildingStatsFor, costYield, effectiveTurnLimit, EMBARK_TECH, improvementName, isNoGoldPlayer, isWallsWork, itemKey, itemName, itemSummary, techName, wallsRepairing, wallsUpgradeName } from '../data';
 import { cityFireView, cityFireIsLethal } from '../cityFire';
 import { placeName, unmetPlayer } from '../empires';
-import { atWar, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
+import { atWar, automaticExit, closedLandOwner, isThreat, peacefulAt, queuedWarTeams, relationKindOf, withQueuedWars } from '../diplomacy';
 import { canImpose, lastCitiesOccupied, limitedWars, wearinessPercent } from '../limitedWars';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
@@ -38,7 +39,7 @@ import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order
 import type { TurnReport } from '../store';
 import type { SectionName } from '../map/empirePanelShown';
 
-/** Keep the old key: disabling first-game hints also disables the advisor. */
+/** Learned steps and tips. Ignore the old enabled field. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 /** The percent war weariness costs (`wearinessPercent`) that is worth a first explanation. */
 const WEARY_PERCENT = 15;
@@ -145,7 +146,8 @@ function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orde
     const action = pendingUnitOrder(orders, other.id);
     if (action) return (action.type === 'MoveUnit' || action.type === 'MoveUnitPath') && hexEq(action.to, to);
     // Core clears a march before resolving a shot, even if the shot fails.
-    return !!other.goto && hexEq(other.goto, to) && !ctx.orders.some((o) => o.type === 'RangedAttack' && o.unit === other.id);
+    const target = other.goto ?? automaticExit(v, other)?.at(-1);
+    return !!target && hexEq(target, to) && !ctx.orders.some((o) => o.type === 'RangedAttack' && o.unit === other.id);
   });
 }
 
@@ -447,11 +449,21 @@ function researchSuggestion(ctx: AdvisorContext, techs: TechId[], queue: TechId[
   return { id: 'research', title, why: firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
     about: firstTech ? { tech: firstTech } : undefined, current: ctx.techOpen ? 1 + done : 0, steps };
 }
-function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
+function unitSuggestion(ctx: AdvisorContext, unit: UnitView, refused: readonly Order[], order?: Order): Suggestion | null {
   // Walled-city fire destroys this unit before anyone moves: skip doomed units except for a ranged shot that still lands (#1632 item 22).
-  if (cityFireIsLethal(cityFireView(ctx.view, validOrders(ctx)), unit) && order?.type !== 'RangedAttack') return null;
+  const fire = cityFireView(ctx.view, validOrders(ctx));
+  if (cityFireIsLethal(fire, unit) && order?.type !== 'RangedAttack') return null;
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
+  if (order?.type !== 'PromoteUnit' && closedLandOwner(fire, unit) != null) {
+    const to = automaticExit(fire, unit)?.at(-1);
+    if (!to || refused.some((o) => sameUnitOrder(o, { type: 'MoveUnit', unit: unit.id, to }))) return null;
+    return { id: `unit:${unit.id}`, current, title: `Move your ${name} out of closed land`,
+      why: 'It walks out automatically if you end the turn without orders.',
+      steps: [first, { instruction: ctx.touch ? 'Tap the ringed tile twice.' : 'Right-click the ringed tile.', target: tile(to) }] };
+  }
+  // A refused Sleep rules out the rest advice below, but still leaves a way out above.
+  if (!order && refused.some((o) => o.type === 'SleepUnit' && o.unit === unit.id)) return null;
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
   const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, ctx.orders, ctx.errors) : UNIT_ORDER_FALLBACK };
   const canFortify = canUnitFortify(ctx.view, unit);
@@ -781,7 +793,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       }
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
       if (planned && !refused.some((o) => o.type === 'PromoteUnit' && o.unit === unit.id && planned.type === 'PromoteUnit' && o.perk === planned.perk)) {
-        const suggestion = unitSuggestion(ctx, unit, planned);
+        const suggestion = unitSuggestion(ctx, unit, refused, planned);
         // Its own id: Not now puts off the promotion, not the unit's order for the turn.
         if (suggestion) return withTouchPanHint({ ...suggestion, id: `promotion:${unit.id}` });
       }
@@ -795,9 +807,7 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)
         || destinationTaken(ctx, unit, planned, orders) || refused.some((o) => sameUnitOrder(o, planned))) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
-      // Without a plan the card points at Fortify or Sleep, which a refused one already holds.
-      if (!choice && refused.some((o) => o.type === 'SleepUnit' && o.unit === unit.id)) continue;
-      const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
+      const suggestion = unitSuggestion(ctx, unit, refused, choice) ?? unitSuggestion(ctx, unit, refused);
       if (suggestion) return withTouchPanHint(suggestion);
     }
   }
@@ -814,14 +824,35 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${solo ? 'End turn' : 'Ready'}.`, key: ctx.touch ? undefined : 'Return', target: control('turn', 'end') }], current: 0 };
 }
 
-interface AdvisorPreferences { enabled: boolean; seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
+// Older builds rewrite the lesson log. Keep each game's switch separate, and ignore the old browser-wide opt-out.
+const GAME_ADVISORS = 'legatum.game-advisors.v1';
+function gameAdvisors(): Map<string, boolean> {
+  try {
+    const saved = JSON.parse(localGet(GAME_ADVISORS) ?? '{}');
+    return new Map(Object.entries(saved).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
+  } catch { return new Map(); }
+}
+
+function rememberAdvisor(key: string, enabled: boolean) {
+  // Read before writing so that playing another game in a second tab doesn't lose its setting.
+  const games = gameAdvisors();
+  games.delete(key);
+  games.set(key, enabled);
+  localSet(GAME_ADVISORS, JSON.stringify(Object.fromEntries([...games].slice(-200))));
+}
+
+function newGameAdvisor(): boolean {
+  // Browser fixtures start games before they know the generated campaign id.
+  return (globalThis as { __legatumAdvisorEnabled?: boolean }).__legatumAdvisorEnabled ?? true;
+}
+
+interface AdvisorPreferences { seen: string[]; practice: Practice; tips: TipLog; locks: LockLog; gameKey: string | null }
 export function readAdvisorPreferences(): AdvisorPreferences {
   try {
     const raw: unknown = JSON.parse(globalThis.localStorage?.getItem(ADVISOR_KEY) ?? 'null');
     if (raw && typeof raw === 'object') {
-      const p = raw as { enabled?: unknown; seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; gameKey?: unknown };
+      const p = raw as { seen?: unknown; tutorial?: unknown; practice?: unknown; tips?: unknown; locks?: unknown; gameKey?: unknown };
       return {
-        enabled: p.enabled !== false,
         practice: readPractice(p.practice),
         tips: readTips(p.tips),
         locks: readTips(p.locks),
@@ -830,7 +861,7 @@ export function readAdvisorPreferences(): AdvisorPreferences {
       };
     }
   } catch { /* Storage may be unavailable. */ }
-  return { enabled: true, seen: [], practice: {}, tips: {}, locks: {}, gameKey: null };
+  return { seen: [], practice: {}, tips: {}, locks: {}, gameKey: null };
 }
 const PRACTICE_KINDS: readonly PracticeKind[] = ['move', 'fortify', 'skip', 'explore', 'endTurn', 'closeResearch'];
 function readPractice(raw: unknown): Practice {
@@ -846,8 +877,8 @@ function readTips(raw: unknown): TipLog {
   if (!raw || typeof raw !== 'object') return {};
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === 'number' && Number.isFinite(e[1])));
 }
-function savePreferences({ enabled, seen, practice, tips, locks, gameKey }: AdvisorPreferences) {
-  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ enabled, seen, practice, tips, locks, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
+function savePreferences({ seen, practice, tips, locks, gameKey }: AdvisorPreferences) {
+  try { globalThis.localStorage?.setItem(ADVISOR_KEY, JSON.stringify({ seen, practice, tips, locks, ...(gameKey ? { gameKey } : {}) })); } catch { /* Session state still works. */ }
 }
 /** Cohesive turn-tagged set so turn-scoped items can never drift out of sync with their turn. */
 export type TurnScoped<T> =
@@ -868,6 +899,7 @@ export function addTurnItems<T>(scope: TurnScoped<T>, turn: number, items: reado
 }
 
 interface AdvisorState extends AdvisorPreferences {
+  enabled: boolean;
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
   /** True when the active advisor step rings a map tile (so a unit card does not fill a competing button). */
@@ -900,7 +932,7 @@ export function isNewGameScope(
   gameKey?: string | null,
 ): boolean {
   const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
-  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  const switchedGame = gameKey !== undefined && s.gameKey !== null && s.gameKey !== normalizedKey;
   const tipsAhead = effectiveTipLog(s.tips, turn) !== s.tips;
   const turnRegressed = (s.lastObservedTurn !== null && turn < s.lastObservedTurn) || s.discoveryTurn > turn || tipsAhead;
   return switchedGame || turnRegressed;
@@ -908,8 +940,9 @@ export function isNewGameScope(
 
 function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | null): AdvisorState {
   const normalizedKey = gameKey && gameKey.length > 0 ? gameKey : null;
-  const nextGameKey = normalizedKey ?? s.gameKey;
-  const switchedGame = Boolean(normalizedKey && s.gameKey && s.gameKey !== normalizedKey);
+  // observeLocks omits the key. An online game waiting for its id explicitly passes null.
+  const nextGameKey = gameKey === undefined ? s.gameKey : normalizedKey;
+  const switchedGame = gameKey !== undefined && s.gameKey !== null && s.gameKey !== normalizedKey;
   const newGame = isNewGameScope(s, view.turn, gameKey);
   const turnRegressed = newGame && !switchedGame;
   const locks: Record<string, number> = {};
@@ -928,6 +961,13 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
       : s.tips;
   const tipsChanged = nextTips !== s.tips;
   const gameKeyChanged = nextGameKey !== s.gameKey;
+  let enabled = s.enabled;
+  if (gameKey !== undefined && (gameKeyChanged || s.lastObservedTurn === null)) {
+    const waitingForId = s.gameKey === null && s.lastObservedTurn !== null && nextGameKey?.startsWith('online:');
+    const saved = nextGameKey ? gameAdvisors().get(nextGameKey) : undefined;
+    enabled = saved ?? (waitingForId ? s.enabled : newGameAdvisor());
+    if (nextGameKey && saved === undefined) rememberAdvisor(nextGameKey, enabled);
+  }
   const nextDiscoveryTurn = newGame ? -1 : s.discoveryTurn;
   const nextTurnSkipped = newGame ? EMPTY_TURN_SCOPE : s.turnSkipped;
   const nextTurnPractised = newGame ? EMPTY_TURN_SCOPE : s.turnPractised;
@@ -939,6 +979,7 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
     locks: locksChanged ? locks : s.locks,
     tips: nextTips,
     gameKey: nextGameKey,
+    enabled,
     discoveryTurn: nextDiscoveryTurn,
     turnSkipped: nextTurnSkipped,
     turnPractised: nextTurnPractised,
@@ -953,6 +994,7 @@ export const useAdvisorCardOpen = (): boolean => useAdvisor((s) => !s.quiet && s
 
 export const useAdvisor = create<AdvisorState>((set) => ({
   ...readAdvisorPreferences(),
+  enabled: true,
   showing: null,
   tileTarget: false,
   quiet: true,
@@ -997,5 +1039,8 @@ export const useAdvisor = create<AdvisorState>((set) => ({
   observeGame: (view, gameKey) => set((s) => observeGameState(s, view, gameKey)),
   observeLocks: (view) => set((s) => observeGameState(s, view)),
   resetPractice: () => set((s) => { const next = { ...s, practice: {}, turnPractised: EMPTY_TURN_SCOPE }; savePreferences(next); return next; }),
-  setEnabled: (enabled) => set((s) => { const next = { ...s, enabled }; savePreferences(next); return next; }),
+  setEnabled: (enabled) => set((s) => {
+    if (s.gameKey) rememberAdvisor(s.gameKey, enabled);
+    return { enabled };
+  }),
 }));

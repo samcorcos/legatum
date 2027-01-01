@@ -1637,13 +1637,6 @@ dialog.settings-modal {
 }
 /* City fire the unit takes before anyone moves: red, as on the move preview; "destroys" marks a lethal shot. */
 .up-status-why.up-city-fire svg, .up-status-why.up-city-fire img { vertical-align: -2px; }
-.up-status-why.road {
-  color: var(--ink-2);
-  font-size: 11px;
-}
-.up-status-why.road svg, .up-status-why.road img {
-  vertical-align: -3px;
-}
 .up-resting {
   grid-column: 2;
   margin-top: 4px;

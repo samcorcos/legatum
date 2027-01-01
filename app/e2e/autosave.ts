@@ -8,7 +8,7 @@ import { expect, type BrowserContext, type Page } from '@playwright/test';
 export interface SavedGame { client: string; turn: number; game: string; savedAt: string; names: string[] }
 
 export interface SeedStorageOptions {
-  /** First-game hints flag (`false` disables them, `true` enables them, an object writes that JSON verbatim, `'keep'` leaves storage untouched). Default: `false`. */
+  /** Advisor for this game. Pass a boolean, a lesson record with optional enabled, or 'keep' to leave it alone. Default: false. */
   hints?: boolean | 'keep' | Record<string, unknown>;
   /** Hints marked seen when `hints` is a boolean. Default: `[]`. */
   seenHints?: string[];
@@ -92,12 +92,19 @@ export async function newestGameState<T = Record<string, unknown>>(page: Page): 
   return JSON.parse(save.game) as T;
 }
 
-/** Turn off first-game hints before navigation without seeding a save. */
-export async function disableHints(target: Page | BrowserContext, seen: string[] = []) {
-  await target.addInitScript((seen) => {
+/** The app assigns a new game's id after navigation. Supply its initial choice separately from learned steps. */
+async function seedHints(target: Page | BrowserContext, hints: SeedStorageOptions['hints'], seen: string[]) {
+  if (hints === 'keep') return;
+  const { enabled, ...lessons } = typeof hints === 'object' ? hints : { enabled: hints, seen };
+  await target.addInitScript(({ enabled, lessons }) => {
     if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen }));
-  }, seen);
+    Object.assign(globalThis, { __legatumAdvisorEnabled: enabled });
+    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(lessons));
+  }, { enabled: enabled !== false, lessons });
+}
+
+export function disableHints(target: Page | BrowserContext, seen: string[] = []) {
+  return seedHints(target, false, seen);
 }
 
 /** Opens every page on this game: Continue loads it, and the first-game hints stay off unless overridden. `game` is the engine's own text. */
@@ -106,24 +113,21 @@ export async function seedGame(
   game: string,
   { turn, names = ['Ada'], hints = false, seenHints = [], savedAt, storage }: SeedGameOptions,
 ) {
-  await target.addInitScript(({ game, turn, names, hints, seenHints, savedAt, storage }) => {
+  await seedHints(target, hints, seenHints);
+  await target.addInitScript(({ game, turn, names, savedAt, storage }) => {
     // Init scripts also run in the first about:blank, where storage access throws.
     if (!location.protocol.startsWith('http')) return;
     // Dated in the page, on every load unless a fixed savedAt is supplied: after a reload this game is the newest save again.
     localStorage.setItem('legatum.autosave.v1', JSON.stringify({
       format: 'legatum-save', version: 1, client: 'wasm', turn, names, savedAt: savedAt ?? new Date().toISOString(), game,
     }));
-    if (hints !== 'keep') {
-      const value = typeof hints === 'object' ? hints : { enabled: hints, seen: seenHints };
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(value));
-    }
     if (storage) {
       for (const [k, v] of Object.entries(storage)) {
         if (v === null) localStorage.removeItem(k);
         else localStorage.setItem(k, v);
       }
     }
-  }, { game, turn, names, hints, seenHints, savedAt, storage });
+  }, { game, turn, names, savedAt, storage });
 }
 
 /** The same for a whole save file, as the app wrote it. */
@@ -132,20 +136,17 @@ export async function seedSave(
   save: string,
   { hints = false, seenHints = [], storage }: SeedStorageOptions = {},
 ) {
-  await target.addInitScript(({ save, hints, seenHints, storage }) => {
+  await seedHints(target, hints, seenHints);
+  await target.addInitScript(({ save, storage }) => {
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', save);
-    if (hints !== 'keep') {
-      const value = typeof hints === 'object' ? hints : { enabled: hints, seen: seenHints };
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(value));
-    }
     if (storage) {
       for (const [k, v] of Object.entries(storage)) {
         if (v === null) localStorage.removeItem(k);
         else localStorage.setItem(k, v);
       }
     }
-  }, { save, hints, seenHints, storage });
+  }, { save, storage });
 }
 
 async function continueSeeded(

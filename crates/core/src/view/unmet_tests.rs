@@ -1119,8 +1119,6 @@ fn a_fogged_city_does_not_show_the_era_or_special_walls_of_an_unmet_empire() {
     }
 }
 
-/// The Mongols we know built a Yam Relay Station that an unknown empire now holds. Everyone may cross its holder's
-/// land, and only that.
 #[test]
 fn a_captured_station_does_not_say_which_unmet_empire_holds_it() {
     use crate::BuildingKind::YamRelayStation;
@@ -1150,10 +1148,10 @@ fn a_captured_station_does_not_say_which_unmet_empire_holds_it() {
         let [west, east] = owners(v);
         [west[0], east[0]].map(|o| v.passage_allowed(ME, crate::UnitKind::Scout, Some(o)))
     };
-    assert_eq!(open(&player_view(&a, ME)), [false, true]);
+    assert_eq!(open(&player_view(&a, ME)), [false, false]);
     for (a, b) in brain_views(&a).iter().zip(&brain_views(&b)) {
         assert_eq!(holder(a), owners(a)[1][0]);
-        assert_eq!(open(a), [false, true]);
+        assert_eq!(open(a), [false, false]);
         assert!(a == b, "something else tells them apart");
         let mut again = a.clone();
         super::unmet::hide_unmet(&mut again);

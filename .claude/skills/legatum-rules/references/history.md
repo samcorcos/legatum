@@ -4,6 +4,8 @@ Part of the Legatum rules reference (index: `index.md`). Answers: How did save c
 Entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy.
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Closed land (2027-01-01).** The Yam Relay Station no longer opens borders. Units in closed territory must make progress toward an exit each turn they can. Missing orders trigger an ordinary walk out. This changes turn results and the rules version.
+
 **Great deeds start with their mission (2027-01-01, #5028).** The Royal Tomb and the other one-time deeds are checked after the turn's mission orders, as they already resolved. The save format is unchanged. See `missions.md`.
 
 **Keshigs at Chivalry (2027-01-01, #4988).** The Mongols now replace the Medieval Knight with the Keshig. Their Classical Cataphract no longer shoots. The save format is unchanged. See `factions.md`.

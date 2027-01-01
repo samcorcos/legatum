@@ -419,10 +419,7 @@ pub enum BuildingKind {
     VenetianArsenal,
     #[serde(alias = "InferenceCore")]
     ResearchLab,
-    /// Mongols's Yam Relay Station: a pricey landmark, one per Mongols empire. While it stands,
-    /// its holder (whoever owns its city) scores the Mongols goal and every empire crosses
-    /// the holder's land at Peace (`goals`, `GameState::passage_allowed`). Only Mongols can
-    /// build it.
+    /// One Yam Relay Station per Mongol empire. Holding it can complete a mission.
     #[serde(alias = "CourierHall")]
     YamRelayStation,
     /// Akbar's Imperial Diwan; its founding city carries the held goal.

@@ -2,11 +2,11 @@
 // production"): one row per city of yours, every number read from the view, the same fields the city's own panel
 // shows. `plannedGrowth` forecasts growth once this turn's orders apply; the rest picks, words and sorts.
 import { growthProgress, nileBuildFood, projectRate, type GrowthProgress } from './cityProgress';
-import { itemName, sameItem } from './data';
+import { itemName } from './data';
 import { improvementShortTitle } from './improvements';
 import { tileIndex } from './hex';
 import { cityStrengthParts } from './combat';
-import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
+import { effectiveProduction, productionYields, productionQueue } from './orders';
 import { foodTakenBy, tombOnAfterOrders } from './goalCities';
 import { foodEaten, movesThisTurn, provinceOf, runsItself } from './provinces';
 import { razeStep } from './razeOrders';
@@ -102,12 +102,8 @@ function fortName(city: CityView, faction: Faction | undefined): string | null {
 export function plannedGrowth(view: PlayerView, standing: CityView, orders: readonly Order[]) {
   const city = cityAfterOrders(view, standing, orders);
   const d = city.detail!;
-  const list = [...orders];
-  const producing = effectiveProduction(list, city.id, d.producing);
-  const pending = list.some((o) => isProductionOrder(o, city.id));
-  const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
-  const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
-  const planned = changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
+  const producing = effectiveProduction(orders, city.id, d.producing);
+  const { changed, option, planned } = productionYields(d, producing);
   const surplus = planned.total.food - foodEaten(city);
   const raze = razeStep(city, orders), razing = raze === 'starting' || raze === 'on';
   const growth = growthProgress(city, changed || razing !== !!city.razing ? {

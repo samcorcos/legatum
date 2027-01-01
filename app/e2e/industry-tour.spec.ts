@@ -11,7 +11,7 @@ import { Game, initSync } from '../src/wasm-pkg/legatum.js';
 import { buildSetup, newLobby } from '../src/lobby';
 import { loadWasmModule } from '../src/wasmClient';
 import { test, expect } from './fixtures';
-import { seedSave } from './autosave';
+import { disableHints, seedSave } from './autosave';
 import type { GameWindow } from './tour/helpers';
 import { stockRow } from '../src/test/stockFixture';
 import type { PlayerView, ProductionOption, TechId, UnitView } from '../src/types';
@@ -52,10 +52,6 @@ function wrapSave(game: string, turn: number): string {
 }
 
 async function openSave(page: Page, saveJson: string, url = '/?client=wasm') {
-  await page.addInitScript(() => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  });
   await seedSave(page, saveJson);
   await page.goto(url);
   await page.getByRole('button', { name: /^Continue/ }).click();
@@ -102,10 +98,7 @@ for (const vp of VIEWPORTS) {
 
     test('Industry by default, real game start, and turn progression', async ({ page }) => {
       test.setTimeout(120_000);
-      await page.addInitScript(() => {
-        if (!location.protocol.startsWith('http')) return;
-        localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-      });
+      await disableHints(page);
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: 'Single Player' }).click();
 

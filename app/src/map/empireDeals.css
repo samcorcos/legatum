@@ -26,18 +26,20 @@
 .ed-closed li { display: flex; align-items: center; gap: 6px; min-height: 22px; }
 .ed.diplomacy-panel details > summary { min-height: 28px; color: var(--ink); font: 600 13px/1.3 var(--sans); cursor: pointer; }
 .ed-goods .ed-notes td { padding: 0 0 4px 22px; text-align: left; white-space: normal; font-size: 12px; line-height: 1.25; color: var(--ink-2); }
-.ed-goods .ed-notes span + span::before { content: ' · '; color: var(--ink-2); }
+/* Only between marks: an amount inside one is a span too. */
+.ed-goods .ed-notes td > span + span::before { content: ' · '; color: var(--ink-2); }
 /* An empire's offer after other marks: its own line, so the price is never split. */
-.ed-goods .ed-notes span + .good { display: block; }
-.ed-goods .ed-notes span + .good::before { content: none; }
+.ed-goods .ed-notes td > span + .good { display: block; }
+.ed-goods .ed-notes td > span + .good::before { content: none; }
 .ed-goods .ed-notes .good { color: var(--good); }
 .ed-goods .ed-notes .bad { color: var(--bad); font-weight: 600; }
 .ed-go, .ed-row > i { padding-left: 6px; font: 700 15px/1 var(--display); }
 .ed-best { display: flex; flex-flow: row wrap; align-items: center; gap: 4px 14px; }
-.ed-best > span { flex: 1 1 100%; }
+/* Words that wrap line up with the name, not with the crest before it. */
+.ed-best > span { flex: 1 1 100%; padding-left: 30px; }
 .ed-best b { font-weight: 700; }
-.ed-best .empire-mark { vertical-align: middle; margin-right: 8px; }
-.ed-best small { display: block; padding-left: 34px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
+.ed-best .empire-mark { vertical-align: middle; margin: 0 8px 0 -30px; }
+.ed-best small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 .ed-best small.good { color: var(--good); font-weight: 600; }
 .ed-best .btn { min-height: 34px; }
 .ed-best + h4 { margin-top: 6px !important; }
@@ -50,13 +52,14 @@
 .ed-list > li .btn { min-height: 30px; padding: 3px 10px; font-size: 12px; letter-spacing: .02em; text-transform: none; }
 .ed-list > li > span:first-child { flex: 1; min-width: 0; }
 .ed-list small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
-.ed-list span > .empire-mark ~ small { padding-left: 27px; }
+.ed-list > li > span:not(.ed-offer-top):has(> .empire-mark) { padding-left: 27px; }
 .ed-list > .ed-offer { display: block; }
 .ed-offer-top { display: flex; align-items: center; gap: 8px; }
 .ed-offer-top > .link { margin-left: auto; }
 .ed-list small.good { color: var(--good); }
 .ed-list small.bad, .ed-list .refused :is(small, b, .ui-mark) { color: var(--bad); }
 .ed-list .empire-mark { vertical-align: middle; margin-right: 6px; }
+.ed-list > li > span:not(.ed-offer-top) > .empire-mark { margin-left: -27px; }
 .ed-list > li:has(> .ed-row) { padding: 0; }
 .ed-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ed-row:hover { background: var(--panel-2); }
