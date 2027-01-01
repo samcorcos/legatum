@@ -206,15 +206,16 @@ for (const size of SIZES) test.describe(`peace table ${size.name}`, () => {
     await shot(page, size, '07c-a-payment-for-one-city');
   });
 
-  test('an offer that returns a city, keeps one and pays you says all three', async ({ page }) => {
-    const t = await table(page, { seat: 'loser', held: 2, free: 2, gold: 700, edit: (s, held) => {
+  test('an offer that pays you to hand a city back says what you get for it (#5029)', async ({ page }) => {
+    const t = await table(page, { seat: 'loser', held: 2, free: 2, lost: [9], gold: 700, edit: (s, held) => {
       demands(s, held);
-      const offer = s.diplomacy.proposals[0] as { settlement: { cities: number[]; concession: object } };
-      offer.settlement.cities = [held[0]!];
-      offer.settlement.concession = { payer: winner, recipient: loser, gold: 180, resource: { resource: 'Coal', amount: 4 } };
+      const offer = s.diplomacy.proposals[0] as { settlement: { claims: object[]; concession: object } };
+      offer.settlement.claims = [...offer.settlement.claims, { city: 9, legal: winner, holder: loser }].sort((a, b) => (a as { city: number }).city - (b as { city: number }).city);
+      offer.settlement.concession = { payer: winner, recipient: loser, gold: 180 };
     } }, { mode: 'offer', id: 901 });
-    await expect(t.id('offer-deal')).toHaveText(/^You get \w+ back, plus 180 Gold at once and 4 Coal a turn for 30 turns, and they keep \w+\.$/);
-    await whole(page, true);
+    await expect(t.id('offer-deal')).toHaveText(/^You give back \w+ to get \w+ back, plus 180 Gold\.$/);
+    await expect(t.id('answer-accept')).toBeEnabled();
+    for (const part of ['.pt-pay', '.pt-risk', '.pt-foot']) await expect(t.at.locator(part)).toBeInViewport({ ratio: 1 });
     await shot(page, size, '07d-a-city-back-and-a-payment');
   });
 
