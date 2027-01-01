@@ -24,7 +24,8 @@ export const GAP = 1.5;
 /** The medallion may rise this far (× hex radius) above the centre: just past the top vertex, where the hex is narrow and no neighbour draws. */
 const CEILING = 1.07;
 
-export interface Slot { dx: number; dy: number; radius: number }
+/** `bare`: there is no room for a deposit's number under it. */
+export interface Slot { dx: number; dy: number; radius: number; bare?: boolean }
 /** Screen rect (CSS px), e.g. a city banner, that medallions keep clear of. */
 export interface Cover { x: number; y: number; w: number; h: number }
 
@@ -73,34 +74,6 @@ export function pickSlot(x: number, y: number, slots: { top: Slot; side: Slot },
   if (!hits(x, y, slots.side, covers)) return slots.side;
   const right: Slot = { ...slots.side, dx: -slots.side.dx };
   return !hits(x, y, right, covers) ? right : slots.top;
-}
-
-// The roof projects north, especially over the derrick and mill. Use
-// the opposite vertex for those sites, then try clear flanking corners.
-// Keep the normal fallback when every candidate is covered by UI.
-export function improvementSlot(x: number, y: number, r: number, fallback: Slot,
-                                covers: readonly Cover[], tall: boolean, occupants = 0): Slot {
-  if (occupants) {
-    // The smaller occupied site takes the north vertex. Keep the deposit
-    // clear of its roof and the owner crest below the formation.
-    const radius = Math.min(fallback.radius, 0.16 * r);
-    const sides = [[0.67,-0.36],[-0.67,-0.36],[0.67,0.36],[-0.67,0.36]];
-    if (occupants > 1) sides.unshift([0,0.79]);
-    for (const [a,b] of sides) {
-      const slot = {dx:a*r, dy:b*r, radius};
-      if (!hits(x, y, slot, covers)) return slot;
-    }
-    return fallback;
-  }
-  const radius = Math.min(fallback.radius, 0.21 * r);
-  const reach = 0.74 * r;
-  const side = Math.sqrt(3) / 2;
-  const first = tall ? 1 : -1;
-  for (const [a,b] of [[0, first], [-side,0.5], [side,0.5], [0,-first], [-side,-0.5], [side,-0.5]]) {
-    const slot = {dx:a * reach, dy:b * reach, radius};
-    if (!hits(x, y, slot, covers)) return slot;
-  }
-  return fallback;
 }
 
 // These inks remain in use for the far-tier marks and improvement outlines. The normal marker is
@@ -195,48 +168,116 @@ function markImprovement(ctx: CanvasRenderingContext2D, x: number, y: number, ra
 }
 
 /** On the 3D table a far tile is small and flat on the screen: the slot comes in towards the middle of tile `i` until the whole medallion is on that tile, with a gap to the next one's. Where a tile is hardly larger than its medallion, from about the normal zoom out, the rim may lie over the edge, or the medallion would cover the work or unit in the middle. */
-export function onOwnTile(cam: Camera, w: number, h: number, i: number, columns: number, slot: Slot): Slot {
-  if (!cam.table) return slot;
+export function onOwnTile(cam: Camera, w: number, h: number, i: number, columns: number, slot: Slot): Slot { return withinEdges(tileEdges(cam, w, h, i, columns), slot); }
+interface Edge { x: number; y: number; cross: number; far: number }
+/** The sides of tile `i` on the screen, which way each runs and how far its line is from the tile's middle. None on the 2D map. */
+function tileEdges(cam: Camera, w: number, h: number, i: number, columns: number): Edge[] {
+  if (!cam.table) return [];
   const x = centerX(i, columns), y = centerY(i, columns), mid = worldToScreen(cam, w, h, x, y);
   const corners = [0, 1, 2, 3, 4, 5].map((k) => { const p = worldToScreen(cam, w, h, ...hexCorner(x, y, HEX_SIZE, k)); return { x: p.x - mid.x, y: p.y - mid.y }; });
-  let share = 1;
-  corners.forEach((a, k) => {
-    const b = corners[(k + 1) % 6]!, edge = a.x * b.y - a.y * b.x, out = slot.dx * (b.y - a.y) - slot.dy * (b.x - a.x);
-    // `far` from the middle to the line of this edge, and `out / edge` of that way to the slot.
-    const far = Math.abs(edge) / Math.hypot(b.x - a.x, b.y - a.y), most = Math.min(0.75, Math.max(0.6, 1 - 1.15 * slot.radius / far));
-    if (out / edge > 0) share = Math.min(share, most * edge / out);
+  return corners.map((a, k) => {
+    const b = corners[(k + 1) % 6]!, cross = a.x * b.y - a.y * b.x;
+    return { x: b.x - a.x, y: b.y - a.y, cross, far: Math.abs(cross) / Math.hypot(b.x - a.x, b.y - a.y) };
   });
-  return { ...slot, dx: slot.dx * share, dy: slot.dy * share };
+}
+function withinEdges(edges: readonly Edge[], slot: Slot): Slot {
+  let share = 1;
+  for (const e of edges) {
+    // `out / cross` of the way from the middle to this side's line.
+    const out = slot.dx * e.y - slot.dy * e.x, most = Math.min(0.75, Math.max(0.6, 1 - 1.15 * slot.radius / e.far));
+    if (out / e.cross > 0) share = Math.min(share, most * e.cross / out);
+  }
+  return share === 1 ? slot : { ...slot, dx: slot.dx * share, dy: slot.dy * share };
 }
 
-/** On the 3D table a medallion moves about its own hex to keep off the pieces standing in front of it. */
-function clearOfPieces(x: number, cy: number, r: number, p: Slot, covers: readonly Cover[]): Slot {
-  const hidden = ({ dx, dy }: { dx: number; dy: number }) => covers.reduce((sum, c) =>
-    sum + Math.max(0, Math.min(x + dx + p.radius, c.x + c.w) - Math.max(x + dx - p.radius, c.x))
-      * Math.max(0, Math.min(cy + dy + p.radius, c.y + c.h) - Math.max(cy + dy - p.radius, c.y)), 0);
-  let best = p, least = hidden(p);
-  for (const [dx, dy] of [[0.5, -0.2], [-0.5, -0.2], [0.45, 0.3], [-0.45, 0.3], [0, 0.45], [0, 0]]) {
-    if (!least) break;
-    const at = { ...p, dx: dx * r, dy: dy * r }, much = hidden(at);
+/** A medallion as drawn round the middle of its tile: how far its ring goes beyond the slot's radius, and the number under it, if it has one. */
+interface Painted { x: number; y: number; ring: (radius: number) => number; number: number }
+/** What it covers on the screen: the medallion with its ring, and the number, if any. */
+function discOf({ x, y, ring }: Painted, p: Slot): Cover { const rim = p.radius + ring(p.radius); return { x: x + p.dx - rim, y: y + p.dy - rim, w: 2 * rim, h: 2 * rim }; }
+const numberOf = ({ x, y, ring, number }: Painted, p: Slot): Cover | null =>
+  number && !p.bare ? { x: x + p.dx - number / 2, y: y + p.dy + p.radius + ring(p.radius) - 2, w: number, h: NUMBER_HIGH } : null;
+/** Two icons on each other are harder to read than one over the edge of a work, so an icon counts for more. */
+type Weighed = Cover & { weight?: number; spare?: number };
+const ICON_WEIGHT = 3;
+/** The box round a work is larger than the work: this share of it may be covered at no cost (`spare`, in square px). */
+const WORK_SPARE = 0.1;
+const shared = (a: Cover, b: Cover) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+/** How much of it these things cover, counted no further than `most`. */
+function hiddenBy(at: Painted, p: Slot, covers: readonly Weighed[], most = Infinity): number {
+  const disc = discOf(at, p), number = numberOf(at, p);
+  let sum = 0;
+  for (const c of covers) {
+    const spare = c.spare ?? 0;
+    sum += (Math.max(0, shared(disc, c) - spare) + (number ? Math.max(0, shared(number, c) - spare) : 0)) * (c.weight ?? 1);
+    if (sum >= most) break;
+  }
+  return sum;
+}
+
+/** What a deposit's medallion gives up where there is no room, in order: some of its size, and then its number. With the view leaned low, a Vast one is taller than its tile. */
+const DEPOSIT_TRIES = [{ size: 1 }, { size: 0.85 }, { size: 0.7 }, { size: 1, bare: true }, { size: 0.85, bare: true }, { size: 0.7, bare: true }], ONE_TRY = [{ size: 1 }];
+/** So little covered (square px) is as good as nothing. */
+const TOUCH = 1;
+/** The first of these places (in px) where nothing covers the medallion, or else the least covered. `fit` is how a slot is drawn. */
+function roomiest(mark: Painted, usual: Slot, start: Slot, spots: readonly (readonly [number, number])[], covers: readonly Weighed[], fit: (slot: Slot) => Slot, most = Infinity): Slot {
+  let best = start, least = most;
+  for (const { size, ...rest } of mark.ring === ringWidth ? DEPOSIT_TRIES : ONE_TRY) for (const [dx, dy] of spots) {
+    if (least <= TOUCH) return best;
+    const at = { dx, dy, radius: usual.radius * size, ...rest }, much = hiddenBy(mark, fit(at), covers, least * 0.9);
     if (much < least * 0.9) { best = at; least = much; }
   }
   return best;
 }
 
+/** Where on its hex a medallion may go instead, times the hex's radius. */
+const ASIDE = [[0.5, -0.2], [-0.5, -0.2], [0.45, 0.3], [-0.45, 0.3], [0, 0.45], [0, 0]] as const;
+/** On the 3D table a medallion moves about its own hex to keep off what stands in front of it or beside it. */
+function clearOfPieces(mark: Painted, r: number, p: Slot, covers: readonly Weighed[], fit: (slot: Slot) => Slot): Slot {
+  const least = hiddenBy(mark, fit(p), covers);
+  return least <= TOUCH ? p : roomiest(mark, p, p, [[p.dx, p.dy], ...ASIDE.map(([dx, dy]) => [dx * r, dy * r] as const)], covers, fit, least);
+}
+
+/** Where a land work stands on its hex on the 3D table, in map units: the middle of its ground from the hex's own, and how far it goes from there. */
+export interface WorkSide { x: number; y: number; reach: number }
+/** How high a land work is, in map units. */
+const WORK_HIGH = 12;
+
+/** What a land work covers on the screen. */
+export function workBox(cam: Camera, w: number, h: number, i: number, columns: number, { x, y, reach }: WorkSide): Cover {
+  const points = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((k) => {
+    const a = k * Math.PI / 4, at = [centerX(i, columns) + x + reach * Math.cos(a), centerY(i, columns) + y + reach * Math.sin(a)] as const;
+    return [worldToScreen(cam, w, h, ...at), worldToScreen(cam, w, h, ...at, WORK_HIGH)];
+  });
+  const xs = points.map((p) => p.x), ys = points.map((p) => p.y), left = Math.min(...xs), top = Math.min(...ys);
+  return { x: left, y: top, w: Math.max(...xs) - left, h: Math.max(...ys) - top };
+}
+
+/** Places on the tile by how far round they are from the side opposite a work, in twelfths of a turn, and how far out. */
+const ROUND = [0.74, 0.5].flatMap((out) => [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6].map((turn) => [turn * Math.PI / 6, out] as const));
+/** Beside a land work, never over it: on the far side of the tile, or as near to there as everything else leaves free. */
+function besideWork(mark: Painted, r: number, slot: Slot, work: Cover, covers: readonly Weighed[], fit: (slot: Slot) => Slot): Slot {
+  const away = Math.atan2(mark.y - work.y - work.h / 2, mark.x - work.x - work.w / 2);
+  return roomiest(mark, { ...slot, radius: Math.min(slot.radius, 0.21 * r) }, slot, ROUND.map(([turn, out]) => [out * r * Math.cos(away + turn), out * r * Math.sin(away + turn)] as const), covers, fit);
+}
+
 /** A bigger medallion is a bigger deposit (Sam, 2026-12-31, #4768). */
 const SIZE_SCALE: Record<DepositSize, number> = { Small: 0.8, Medium: 1, Large: 1.25, Vast: 1.55 };
 /** From this hex radius (screen px) a deposit's number shows under its medallion. */
-const NUMBER_FROM = 44;
+const NUMBER_FROM = 44, NUMBER_HIGH = 14;
 
 /** The slot for a deposit of this size: it grows outward, away from what stands in the middle of the tile. */
 export function deposited(slot: Slot, size: DepositSize): Slot {
   const radius = slot.radius * SIZE_SCALE[size], away = Math.hypot(slot.dx, slot.dy);
   const out = away ? (radius - slot.radius) / away : 0;
-  return { dx: slot.dx * (1 + out), dy: slot.dy * (1 + out), radius };
+  return { ...slot, dx: slot.dx * (1 + out), dy: slot.dy * (1 + out), radius };
 }
 
 const overlaps = (a: Cover, b: Cover) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-const ringWidth = (radius: number) => Math.max(2, radius * 0.22);
+const ringWidth = (radius: number) => Math.max(2, radius * 0.22), noRing = () => 0;
+
+const NUMBER_FONT = '700 11px "Libre Franklin", Inter, sans-serif';
+/** How wide a deposit's number is with its card. */
+function numberWide(ctx: CanvasRenderingContext2D, left: number) { ctx.font = NUMBER_FONT; return ctx.measureText(String(left)).width + 8; }
 
 /** What is left, as a ring that shrinks clockwise from the top, red near the end. The number under it shows only where nothing on the map covers it. */
 function drawGround(ctx: CanvasRenderingContext2D, x: number, y: number, radius: number, ground: Ground, low: boolean, look: LookId, covered: ((at: Cover) => boolean) | null) {
@@ -249,8 +290,8 @@ function drawGround(ctx: CanvasRenderingContext2D, x: number, y: number, radius:
 
 function drawNumber(ctx: CanvasRenderingContext2D, x: number, top: number, text: string, low: boolean, look: LookId, covered: (at: Cover) => boolean) {
   const ink = INK[look];
-  ctx.font = '700 11px "Libre Franklin", Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const w = ctx.measureText(text).width + 8, h = 14;
+  ctx.font = NUMBER_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width + 8, h = NUMBER_HIGH;
   if (covered({ x: x - w / 2, y: top - 2, w, h })) return;
   ctx.fillStyle = low ? ink.red : ink.paper; ctx.fillRect(x - w / 2, top - 2, w, h);
   ctx.lineWidth = 1; ctx.strokeStyle = ink.edge; ctx.strokeRect(x - w / 2, top - 2, w, h);
@@ -258,7 +299,7 @@ function drawNumber(ctx: CanvasRenderingContext2D, x: number, top: number, text:
 }
 
 /** Draw every known resource before units, banners and routes. */
-export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], improvements?: ReadonlySet<number>, pieces: readonly Cover[] = [], hold: Hold = afresh, medallions?: Cover[]) {
+export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerView, cam: Camera, width: number, height: number, dpr: number, look: LookId, covers: readonly Cover[] = [], towns: readonly (Cover & { tile: number })[] = [], works?: ReadonlyMap<number, WorkSide>, pieces: readonly Cover[] = [], hold: Hold = afresh, medallions?: Cover[]) {
   const r = HEX_SIZE * cam.zoom;
   const detail = resourceDetail(r);
   const art = improvementDetail(r) === 'art';
@@ -267,8 +308,26 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
   const counts = new Map<number, number>();
   for (const u of view.units) { const k = tileIndex(u.pos, W, view.height); counts.set(k, (counts.get(k) ?? 0) + 1); }
   const open = medallionSlots(r, false), town = medallionSlots(r, true);
-  const dot = Math.max(2.5, r * 0.15);
+  const dot = Math.max(2.5, r * 0.15), drawn: Weighed[] = [], close: Weighed[] = [], boxes = new Map<number, Weighed>(), fixed = towns.length ? [...covers, ...towns] : covers;
   const myFaction = view.players.find((p) => p.id === view.me)?.faction;
+  /** What is near enough to this tile on the screen to come under its medallion, in one list used again for each tile. */
+  const around = (i: number, x: number, y: number) => {
+    const far = 1.7 * r, at = { x: x - far, y: y - far, w: 2 * far, h: 2 * far };
+    close.length = 0;
+    for (const c of covers) if (overlaps(at, c)) close.push(c);
+    for (const c of towns) if (c.tile !== i && overlaps(at, c)) close.push(c);
+    for (const c of pieces) if (overlaps(at, c)) close.push(c);
+    for (const c of drawn) if (overlaps(at, c)) close.push(c);
+    // Works up to three tiles away. Beyond the map's side this may look at a few tiles from its other side, which are not near on the screen.
+    if (works) for (let row = -3; row <= 3; row++) for (let col = -3; col <= 3; col++) {
+      const tile = i + row * W + col, side = works.get(tile);
+      if (!side) continue;
+      let box = boxes.get(tile);
+      if (!box) { const at = workBox(cam, width, height, tile, W, side); boxes.set(tile, box = { ...at, spare: WORK_SPARE * at.w * at.h }); }
+      if (overlaps(at, box)) close.push(box);
+    }
+    return close;
+  };
   ctx.save();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   for (let i = 0; i < view.tiles.length; i++) {
@@ -292,20 +351,19 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     }
     const slots = cities.has(i) ? town : open;
     // A neighbouring town's art counts as a cover (its own tile keeps its town slots).
-    const near = towns.length ? [...covers, ...towns.filter((c) => c.tile !== i)] : covers;
-    // Held as chosen, then fitted to the tile as it stands now: it goes on shrinking while the view moves.
-    const base = onOwnTile(cam, width, height, i, W, hold(i, r, () => {
-      let p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
-      if (improvements?.has(i) && t.improvement) {
-        const kind = t.improvement.kind;
-        // Works move their medallion aside. Painted fields keep it where the 2D map puts it.
-        if (kind !== 'FishingBoats' && kind !== 'Aquaculture' && kind !== 'Farm' && kind !== 'Pasture') {
-          p = improvementSlot(x, cy, r, p, near, kind === 'OilWell' || kind === 'LumberMill', counts.get(i));
-        }
-      }
-      return pieces.length ? clearOfPieces(x, cy, r, p, [...near, ...pieces]) : p;
-    }, (p, by) => ({ dx: p.dx * by, dy: p.dy * by, radius: p.radius * by })));
-    const p = t.ground ? deposited(base, t.ground.size) : base;
+    const near = towns.some((c) => c.tile === i) ? [...covers, ...towns.filter((c) => c.tile !== i)] : fixed;
+    // A unit or a town stands over the middle of its tile, right under the medallion.
+    const numbered = !!t.ground && r >= NUMBER_FROM && !counts.has(i) && !cities.has(i);
+    const mark: Painted = { x, y: cy, ring: t.ground ? ringWidth : noRing, number: works && numbered ? numberWide(ctx, t.ground!.left) : 0 };
+    // Held as chosen, then fitted to the tile as it stands now: it goes on shrinking while the view moves. The tile's edge has the last word.
+    const edges = tileEdges(cam, width, height, i, W), fit = (p: Slot) => withinEdges(edges, t.ground ? deposited(p, t.ground.size) : p);
+    const p = fit(hold(i, r, () => {
+      const p = pickSlot(x, cy, (counts.get(i) ?? 0) > 1 ? { top: slots.stacked, side: slots.side } : slots, near);
+      if (!works && !pieces.length) return p;
+      const side = t.improvement && works?.get(i), all = around(i, x, cy);
+      return side ? besideWork(mark, r, p, boxes.get(i)!, all, fit) : clearOfPieces(mark, r, p, all, fit);
+    }, (p, by) => ({ ...p, dx: p.dx * by, dy: p.dy * by, radius: p.radius * by })));
+    if (works) for (const c of [discOf(mark, p), numberOf(mark, p)]) if (c) drawn.push({ ...c, weight: ICON_WEIGHT });
     medallions?.push({ x: x + p.dx - p.radius, y: cy + p.dy - p.radius, w: 2 * p.radius, h: 2 * p.radius });
     const s = resourceArtSprite(res, 2 * p.radius * dpr);
     if (!s) {
@@ -348,9 +406,7 @@ export function drawResourceIcons(ctx: CanvasRenderingContext2D, view: PlayerVie
     }
     if (t.ground) {
       ctx.globalAlpha = t.visible ? 1 : 0.75;
-      // A unit or a town stands over the middle of its tile, right under the medallion.
-      const free = r >= NUMBER_FROM && !counts.has(i) && !cities.has(i);
-      drawGround(ctx, x + p.dx, cy + p.dy, p.radius, t.ground, runningLow(t.ground, digRate(view, res, t.owner)), look, free ? (at) => [...near, ...pieces].some((c) => overlaps(at, c)) : null);
+      drawGround(ctx, x + p.dx, cy + p.dy, p.radius, t.ground, runningLow(t.ground, digRate(view, res, t.owner)), look, numbered && !p.bare ? (at) => [near, pieces].some((list) => list.some((c) => overlaps(at, c))) : null);
     }
     markImprovement(ctx, x + p.dx, cy + p.dy, p.radius + 2 + (t.ground ? ringWidth(p.radius) : 0), dormant || pillaged, ringed, t.visible, look);
   }
