@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addUnit, arenaView } from './test/arenaView';
+import { addCity, addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, DiplomaticAction, PlayerView } from './types';
 import { atWar, withQueuedWars } from './diplomacy';
 import { forecastModel } from './forecastModel';
@@ -61,6 +61,54 @@ it('the war plate says what the attack that starts the War does', async () => {
   const team = v.players.find((p) => p.id === 2)!.team;
   declarable(v, team);
   expect(warPromptTerms({ seat: 0, view: v, unit: spear.id, target: scout.pos, team }).attackText).toMatch(/^War starts now\. Your Spearman attacks their Scout this turn\./);
+});
+
+describe('declaring War by attacking an escorted Settler (#5115)', () => {
+  async function attack(units: ('Settler' | 'Archer' | 'Horseman')[], distance = 1, city = false) {
+    const view = await arenaView('Mongols');
+    const spear = addUnit(view, 0, 'Spearman', { q: 6, r: 5 });
+    const target = { q: 6 + distance, r: 5 };
+    const team = view.players.find((p) => p.id === 2)!.team;
+    declarable(view, team);
+    for (const kind of units) addUnit(view, 2, kind, target);
+    if (city) addCity(view, 2, 'Ostia', target).hp = 0;
+    return { seat: 0, view, unit: spear.id, target, team };
+  }
+
+  it.each(['Settler', 'Archer'] as const)('names the Archer when the %s is listed first', async (first) => {
+    const prompt = await attack(first === 'Settler' ? ['Settler', 'Archer'] : ['Archer', 'Settler']);
+    expect(warPromptTerms(prompt).attackText).toBe('War starts now. Your Spearman attacks their Archer this turn. If the Archer moves, your Spearman pursues it.');
+  });
+
+  it.each(['Settler', 'Horseman'] as const)('checks the escort’s escape when the %s is listed first', async (first) => {
+    const prompt = await attack(first === 'Settler' ? ['Settler', 'Horseman'] : ['Horseman', 'Settler'], 2);
+    expect(warPromptTerms(prompt).attackText).toBe('War starts now. Your Spearman attacks their Horseman this turn. If the Horseman moves, it gets away.');
+  });
+
+  it('still pursues a lone Settler', async () => {
+    expect(warPromptTerms(await attack(['Settler'])).attackText).toBe('War starts now. Your Spearman attacks their Settler this turn. If the Settler moves, your Spearman pursues it.');
+  });
+
+  it('names the escort even when the Spearman cannot arrive this turn', async () => {
+    const prompt = await attack(['Settler', 'Archer'], 3);
+    expect(warPromptTerms(prompt).attackText).toBe("War starts now. Your Spearman can't reach their Archer this turn. It moves closer, then needs a new order.");
+  });
+
+  it('pursues the escort when War starts next turn', async () => {
+    const prompt = await attack(['Settler', 'Archer']);
+    prompt.view.diplomacy.actions.at(-1)!.effective_turn++;
+    expect(warPromptTerms(prompt).attackText).toBe('War starts next turn; your Spearman attacks then. If the Archer moves, your Spearman pursues it.');
+  });
+
+  it('attacks the city at zero health without pursuing its Settler', async () => {
+    const prompt = await attack(['Settler'], 1, true);
+    expect(warPromptTerms(prompt).attackText).toBe('War starts now. Your Spearman attacks Ostia this turn.');
+  });
+
+  it('names the defending garrison at zero city health without promising pursuit', async () => {
+    const prompt = await attack(['Settler', 'Archer'], 1, true);
+    expect(warPromptTerms(prompt).attackText).toBe('War starts now. Your Spearman attacks their Archer this turn.');
+  });
 });
 
 describe('the Alliances offered with a War', () => {
