@@ -1,8 +1,8 @@
-# Constraint loop (hourly)
+# Constraint loop (every 4 hours)
 
-Finds the largest causes of delay, fixes independent ones in parallel, and checks that each fix worked, so the maintainer does not have to find them first.
+Finds what most holds the project back, fixes independent causes in parallel, and checks that each fix worked, so the maintainer does not have to find them first. The goal is a better game, sooner.
 
-It covers everything between the maintainer asking for something and players having it: building, testing, review, merge, deploy, machines, runners, and how agents work. It does not cover:
+It covers everything between an idea and players enjoying the result: choosing the work, design, building, art, AI research, testing, review, merge, deploy, machines, and how agents work. A constraint is not only something that waits. It can also be a slow way of working, work that is done again, or effort spent in the wrong direction. It does not cover:
 
 - **Keeping the machines working** (disk, crashes, a broken job router). The maintainer's hourly environment health task does that. Why work waits on a machine, or stays on a busy one when another is free, belongs here. So does the cause of any machine problem that keeps coming back.
 - **How fast the game itself is.** That is [Loop 6](perf-supervisor.md).
@@ -11,7 +11,7 @@ It covers everything between the maintainer asking for something and players hav
 
 **Measurement:** `tools/ops/constraints.py` cuts the time from opening a pull request to the live site into stages that add up, ranks them by total hours, and counts work done more than once. It also ranks the reasons jobs stayed on our own machines, by the hours they waited and ran there. It adds a row to a local ledger. It takes under a minute.
 
-**Healthy:** the ledger's last row is less than 2 hours old. **Stop:** pause it in T3 Code's scheduled tasks. **Runs on:** the maintainer's machine, in T3 Code.
+**Healthy:** the ledger's last row is less than 5 hours old. **Stop:** pause it in T3 Code's scheduled tasks. **Runs on:** the maintainer's machine, in T3 Code.
 
 ## Stub (the whole scheduled prompt)
 
@@ -42,7 +42,7 @@ Be cheap. Most runs should measure, compare, and end in one or two lines. Do not
    - If the list is empty or older than a day, do [Finding the constraint](#finding-the-constraint) first.
    - Do not fix a cause you have only guessed: the first job of its agent is to find out. Add a missing measurement to the script in a small pull request.
    - If building has been inactive for 6 hours, make the stale-claim and live-work checks in [multi-agent.md](../multi-agent.md) before taking it over or dropping it. Leave alone fixes that are waiting for review, the maintainer or enough cases.
-5. If nothing changed and nothing needs doing, say so in one line and stop.
+5. **Nothing worth doing is a warning, not a result.** If no new cause worth building was found in the last 24 hours, and the last wider look noted in #4392 is about 24 hours old or older, do [Look wider](#look-wider) in this run. Otherwise, if nothing changed, say so in one line and stop.
 
 ### Finding the constraint
 The stages show where work waits. They take today's process as given, so they cannot show that a step is in the wrong place, is done twice, or should not exist. Look at the whole process once a day, and whenever the list in #4392 runs out:
@@ -58,6 +58,21 @@ The stages show where work waits. They take today's process as given, so they ca
 3. **Add up the whole cost of each cause.** One cause can be spread over many stages: a failed review costs another review, another CI run, another wait and another chance to conflict. Compare the total with the shortest path, where each step that is needed happens once and nothing waits.
 4. **Explain every bad number, even one that ranks low.** If a step is repeated or thrown away more than one time in five, find out why.
 5. **Rank the causes by hours** in the body of #4392, with the evidence and today's date. For the top one, name at least two fixes. One must change the process itself: what happens, when, or who does it. Choose the one that should save the most, not the easiest.
+
+### Look wider
+The maintainer, 2027-01-01: "There are always things we can improve about the process." When the usual places give nothing new, the search is too narrow. Look at the work itself, not at pull requests.
+
+1. **See where the effort goes.** Sort the last week's commits, issues and agent work by area and purpose. Add what the maintainer asked for and what players reported.
+2. **Pick two or three areas** that take the most effort, or get little for their importance. Take different ones from the last wider look, which is noted in #4392. Give each area to one agent that only reads, at the same time.
+3. **Ask of each area:**
+   - What is it for, and does this work move the game there?
+   - How long is one try, from the idea to knowing whether it worked? What would halve that?
+   - How much is done again, and what would have caught it earlier?
+   - What would make the result better, not only faster?
+   - Is the approach right? Which real alternative was never compared, and what is the cheapest test of it?
+4. **Bring back evidence:** numbers, links, and a test that takes less than a day. Read the decisions first, so that nothing settled is reopened without new evidence.
+5. **Act on it.** Claim #4392 again, and check again who owns what and what would conflict. Put the findings there, ranked by what they would gain, in hours or in quality. Open and claim an issue for each fix you start, as in [Starting a fix](#starting-a-fix), then release #4392. A finding about a running loop or research project goes to its lead, who decides on it and builds it. Bring questions of direction to the maintainer with a recommendation.
+6. **Write down the date, the areas and what came of it** in #4392. If a wider look finds nothing, say what was checked and take other areas the next day.
 
 ### Test every reason
 Work often waits because of a rule: a limit, a setting, a flag, an exception, a line in our instructions. A rule looks like a fact once it is written down, so nobody asks again. Never override a decision by the maintainer or get around a safety restriction, even as a trial: if the evidence is against one, bring him a recommendation. For every other rule that holds up work:
@@ -77,8 +92,8 @@ That is a failure of this loop, not only a new task. In the same run, investigat
 4. Test the change on past work. It should find this problem and at least one other. If it finds only this one, it is too narrow.
 
 ### Starting a fix
-Search open issues and pull requests first. If someone already owns the work, help them finish it instead. Otherwise open one issue, `Constraint: <what is slow>`, labelled `lane:ops`, with:
-- the hours lost and the evidence for the cause;
+Search open issues and pull requests first. If someone already owns the work, help them finish it instead. Otherwise open one issue, `Constraint: <what is slow or goes wrong>`, labelled `lane:ops`, with:
+- the hours lost, or the quality problem and how it is measured, and the evidence for the cause;
 - the smallest change that removes the cause, not only the part that shows. Consider them in this order: question the step, delete it, simplify it, then speed it up;
 - the number you expect to move, by how much, and after how many cases you will check it. Pick the most direct effect, one that shows within hours (about 10 to 20 cases), and that would still fail if the fix did nothing. The 24-hour totals take a day to clear, so use them only to confirm it later.
 
@@ -96,7 +111,7 @@ Then make the change, following the current steps for implementation, review and
 ### Limits
 - Give the largest causes agents first. A small fix must never delay a large one.
 - Never make things faster by dropping, skipping or weakening a test, a review or a gate.
-- Do not become the constraint: no simulation campaigns, no full local test suites, one agent for each cause plus its reviewer, and no agent without a cause that has evidence.
+- Do not become the constraint: no simulation campaigns, no full local test suites, one agent for each cause plus its reviewer, and no agent without a cause that has evidence, except the two or three that only read in a wider look.
 - Never stop another agent's work or push to its branch.
 
 **Do without asking:** reversible fixes to development tooling; repository changes that pass independent review; how agents work, including which steps happen, in what order and who does them, as long as every test, review and gate still covers the exact commit that merges. If a change needs files only the maintainer may merge, prepare it, get it reviewed, and hand it to him ready to merge with a recommendation. Do not stop at a suggestion.
@@ -105,8 +120,8 @@ Then make the change, following the current steps for implementation, review and
 - spending, AWS or other infrastructure, and security;
 - deleting anything the loop did not create;
 - running fewer agents or jobs in parallel, because that trades away output;
-- anything that changes the game or what players see;
+- anything that changes the game or what players see, and the direction of a product area or research project;
 - the parts of `.github/workflows/` that [multi-agent.md](../multi-agent.md) keeps for him.
 
 ### Report
-Plain words, one or two lines when nothing changed. Otherwise: the biggest constraint and its hours, what you did, whether the last fix worked, and what you need from him, if anything.
+Plain words, one or two lines when nothing changed. Otherwise: the biggest constraint and what it costs, in hours or in quality, what you did, whether the last fix worked, and what you need from him, if anything.
