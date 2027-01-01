@@ -682,6 +682,12 @@ function interceptionLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine
 function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): number | null {
   const events = ctx.events ?? [];
   if (events.some((x) => x.type === 'UnitUpgraded' && x.unit === unitId)) return null;
+  // Battles in one stage share final health. A unit cannot fight again after dying,
+  // so another zero means simultaneous hits whose individual health losses are unknown.
+  if (events.some((x) => x !== e && x.type === 'Battle' && (
+    (x.attacker === unitId && x.attacker_hp_after === 0) ||
+    (x.defender.kind === 'Unit' && x.defender.unit === unitId && x.defender_hp_after === 0)
+  ))) return null;
   const idx = events.indexOf(e);
   if (idx > 0) {
     for (let i = idx - 1; i >= 0; i--) {
