@@ -657,8 +657,9 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
     let mut main = town.houses[marks..].to_vec();
     if site.walls.is_some() {
         town.gardens.clear();
-        // A great building that has no room inside them is built anew where it has, in place of what stands there.
-        for k in 0..3 {
+        // A great building that has no room inside them is built anew where it has, in place of what stands there. The temple comes
+        // first, since it has the fewest places, and the hall and the palace make way for it.
+        for k in [1, 0, 2] {
             let all = [&halls, &temples, &palaces];
             let stage = [0, TEMPLE.0, PALACE.0][k];
             let walls = widest(stage);
@@ -667,7 +668,9 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             };
             // A place where a temple would make way for a garrison counts only if there is no better.
             let good = |p: &Place| k != 1 || !temple_way(p).1;
-            let held = all[k].iter().filter(|h| holds(&walls, &h.own)).copied();
+            let free = |p: &Place| k == 1 || !temples.iter().any(|t| t.own.meets(p, 0.));
+            let held = all[k].iter().copied();
+            let held = held.filter(|h| holds(&walls, &h.own) && free(&h.own));
             let (mut new, poor): (Vec<_>, Vec<_>) = held.partition(|h| good(&h.own));
             if new.len() == all[k].len() {
                 continue;
@@ -685,48 +688,51 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
                         at = [16. * (dice(61, n) - 0.5), -18. - 10. * dice(62, n)];
                     }
                     let (mut turn, mut large) = (0.4 * (dice(63, n) - 0.5), old.own.large);
-                    // Between the two roads at the back, as above, or smaller still where sides that are shut draw the Walls in.
+                    // Between the two roads at the back, as above, or between two others where sides that are shut draw the Walls in.
                     let tight = (k, nth) == (1, 2);
-                    let least = tight && t >= 900;
+                    let aside = tight && t >= 900;
                     if tight {
-                        let (near, more, size) = if least {
-                            (20., 5.5, 0.85)
-                        } else {
-                            (22.8, 2.7, 1.)
-                        };
-                        (turn, large) = (0.2 * turn, large * TIGHT * size);
-                        at = [3. * (dice(61, n) - 0.5), -near - more * dice(62, n)];
+                        (turn, large) = (0.2 * turn, large * TIGHT);
+                        at = [3. * (dice(61, n) - 0.5), -22.8 - 2.7 * dice(62, n)];
+                    }
+                    if aside {
+                        let (sin, cos) = ([7., 11., 5., 1.][t % 4] * PI / 6.
+                            + 0.2 * (dice(61, n) - 0.5))
+                            .sin_cos();
+                        let far = 20. + 12. * dice(62, n);
+                        at = [far * cos, far * sin];
                     }
                     let own = town.place(old.own.lot, at, turn, large);
                     let across = town.across(&own);
                     let others = (0..3).filter(|&o| o != k).flat_map(|o| all[o]);
-                    let mut others = others.map(|h| h.own);
+                    let others = others.filter(|o| o.own.meets(&own, 0.5)).count();
                     let crossed =
                         |lane: &[[f32; 2]]| lane.iter().any(|&at| own.distance(at) <= VERGE);
-                    let crossed =
-                        |n: usize| town.lanes.iter().skip(n).filter(|l| crossed(l)).count();
-                    // A side path ends at the temple if it has no other good place.
-                    let (ends, blocked) = match k {
-                        1 => (crossed(1), crossed(0) > crossed(1)),
-                        _ => (0, crossed(0) > 0),
+                    let crossed = town.lanes.iter().filter(|l| crossed(l)).count();
+                    // A path ends at the temple, and the others make way, if that has no other good place.
+                    let taken = crossed + others;
+                    let (ends, blocked) = if k == 1 {
+                        (taken, false)
+                    } else {
+                        (0, taken > 0)
                     };
-                    let open = across & hit == 0
-                        && holds(&walls, &own)
-                        && !others.any(|o| o.meets(&own, 0.5))
-                        && !blocked;
+                    let open = across & hit == 0 && holds(&walls, &own) && !blocked;
                     let gone = main.iter().filter(|h| h.own.meets(&own, 0.3)).count() as f32;
                     let front = (PARADE - own.distance([0.; 2])).max(0.);
                     let far = (at[0] - old.own.at[0]).hypot(at[1] - old.own.at[1]);
                     let way = if k == 1 { temple_way(&own).0 } else { 0. };
-                    let way = way + 100. * ends as f32 + if good(&own) { 0. } else { 200. };
-                    let way = way + if least { 50. } else { 0. };
+                    let way = way + 20. * ends as f32 + if good(&own) { 0. } else { 200. };
+                    let way = way + if aside { 50. } else { 0. };
+                    // One who stands alone in the middle counts before all others.
+                    let alone = k == 1 && own.distance([0.; 2]) < crate::board::ON_FOOT + 0.02;
+                    let way = way + if alone { 200. } else { 0. };
                     let cost = gone + front + 0.3 * far + 2. * across.count_ones() as f32 + way;
                     open.then_some((cost, Spoken { own, across, ..old }))
                 });
                 new.extend(least(tries).map(|b| b.1));
             }
             if k == 1 {
-                for lane in town.lanes.iter_mut().skip(1) {
+                for lane in &mut town.lanes {
                     let met = |at: &[f32; 2]| new.iter().any(|h| h.own.distance(*at) <= VERGE);
                     lane.truncate(lane.iter().position(met).unwrap_or(lane.len()));
                 }
@@ -1235,60 +1241,5 @@ mod tests {
         // Of 280, 160 and 240.
         let outside = outside.into_inner().unwrap();
         assert!(outside.iter().all(|&n| n <= 8), "{outside:?}");
-    }
-
-    /// Writes the plans of some villages to the file `LEGATUM_VILLAGES`, to look at them.
-    #[test]
-    #[ignore = "writes plans to look at"]
-    fn sketches() {
-        let pack = Pack::read(&pack::files("town-ancient")).unwrap();
-        let lots = lots(&pack).unwrap();
-        let open = |_: [f32; 2]| f32::MAX;
-        let mut out = vec![];
-        let cases = std::env::var("CASES").unwrap_or_else(|_| {
-            [35, 36, 40, 77, 101, 512]
-                .map(|t| format!("{t}:1:0:0 {t}:5:0:0 {t}:8:0:0 {t}:3:1:0 {t}:10:1:0 {t}:20:1:0"))
-                .join(" ")
-        });
-        for case in cases.split(' ') {
-            let c: Vec<usize> = case.split(':').map(|v| v.parse().unwrap()).collect();
-            let (tile, people, walls) = (c[0], c[1] as u8, (c[2] > 0).then_some(1.65));
-            {
-                let site = Site {
-                    tile,
-                    scale: scale(&lots, towns::houses("ancient")),
-                    roads: c[3] as u8,
-                    walls,
-                    room: Room {
-                        reach: towns::reach(0, people.into(), walls.is_some()),
-                        shut: c.get(4).map_or(0, |v| *v as u8),
-                        dry: &open,
-                    },
-                };
-                let now = std::time::Instant::now();
-                let p = plan(&lots, people, 105, &site);
-                eprintln!("time {tile} {people} {:?}", now.elapsed());
-                let own = p.village.clone().unwrap_or_default();
-                let places: Vec<_> = (p.places.iter())
-                    .map(|p| (&lots[p.lot].model, lots[p.lot].house, p.corners(0.)))
-                    .collect();
-                let beds: Vec<_> = own.gardens.iter().map(|g| g.bed.corners(0.)).collect();
-                let corners: usize = p.places.iter().map(|p| lots[p.lot].corners).sum();
-                let homes = p.places.iter().filter(|p| lots[p.lot].house).count();
-                println!("{tile} {people}: {homes} houses, {corners} corners");
-                out.push(serde_json::json!([
-                    tile,
-                    people,
-                    places,
-                    beds,
-                    p.lanes,
-                    p.walls.map(|w| w.towers()),
-                    c[3],
-                    square(tile)
-                ]));
-            }
-        }
-        let file = std::env::var("LEGATUM_VILLAGES").unwrap();
-        std::fs::write(file, serde_json::to_string(&out).unwrap()).unwrap();
     }
 }

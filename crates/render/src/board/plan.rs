@@ -1330,19 +1330,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "TIMING"]
-    fn timing() {
-        for look in &LOOKS[..6] {
-            let lots = town(look.0);
-            let now = std::time::Instant::now();
-            for tile in 0..20 {
-                of(&lots, *look, &site(&lots, tile, *look, 9, &|_| f32::MAX));
-            }
-            eprintln!("{look:?} {:?}", now.elapsed() / 20);
-        }
-    }
-
-    #[test]
     fn no_house_stands_in_another_or_in_a_road_or_the_water() {
         let river = |[_, y]: [f32; 2]| 24. - y;
         for look in LOOKS {
@@ -2018,6 +2005,8 @@ mod tests {
         std::thread::scope(|threads| {
             for age in 0..9 {
                 threads.spawn(move || {
+                    // Every town that fails: one often hides the next.
+                    let mut lost = vec![];
                     for (people, ringed) in [(8, false), (13, false), (8, true), (13, true)] {
                         let look = (towns::look(age, people), age, people);
                         let lots = town(look.0);
@@ -2045,20 +2034,23 @@ mod tests {
                                 None => Some(p.lot) == greatest(&lots, look),
                             };
                             let mark = plan.places.iter().find(landmark);
-                            let mark = mark.unwrap_or_else(|| {
-                                panic!("{look:?} {tile} {roads:b} {ringed}: none")
-                            });
+                            let Some(mark) = mark else {
+                                lost.push(format!("{look:?} {tile} {roads:b} {shut:b} {ringed}: none"));
+                                continue;
+                            };
                             for who in all {
                                 let takes = who.takes();
                                 // Closed in behind, only one unit alone is sure to leave it: on foot in every age, and a
                                 // vehicle too in the late ones.
                                 let alone = who.units == 1 && who.air.is_none() && !who.gear;
                                 let sure = alone && (who.base < WIDEST || streets(&lots));
-                                assert!(
-                                    (shut & 0b11_0000 != 0 && !sure)
-                                        || !takes.iter().any(|t| mark.under_piece(t, &lots)),
-                                    "{look:?} {tile} {roads:b} {shut:b} {ringed}: {mark:?} {who:?}"
-                                );
+                                if (shut & 0b11_0000 == 0 || sure)
+                                    && takes.iter().any(|t| mark.under_piece(t, &lots))
+                                {
+                                    lost.push(format!(
+                                        "{look:?} {tile} {roads:b} {shut:b} {ringed}: {mark:?} {who:?}"
+                                    ));
+                                }
                                 let under =
                                     |p: &&Place| takes.iter().any(|t| p.under_piece(t, &lots));
                                 made_way += plan.places.iter().filter(under).count();
@@ -2069,6 +2061,7 @@ mod tests {
                             "{look:?} {ringed}: {made_way}"
                         );
                     }
+                    assert!(lost.is_empty(), "{}", lost.join("\n"));
                 });
             }
         });

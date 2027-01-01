@@ -19,6 +19,8 @@
 - **Check a rebuilt place against everything that may stand beside it.** When Walls moved a temple, it was first kept off the middle only,
   and it then stood in the way of a second unit. The margin matters too: the judged towns clear the garrison by as little as 0.08, so a
   margin of 0.1 moved one of them. Where a side path took the only good place, the path now ends at the temple.
+- **Let the building with the fewest places choose first.** The hall and the palace chose before the temple, and in two towns they took the only
+  ground where it does not hide the garrison. They have many places that do as well, so the temple now chooses first and they make way.
 - **One failing case can hide the next.** The test for this stops at its first failure in each age. Behind the temple in the garrison's way
   there was a second town with no temple at all. Print every failing case before choosing a fix.
 - **A path as narrow as the map's own points looks like mist.** A town's ground map has one point every 1.8 units, and a path is 1.9 wide. Keep
