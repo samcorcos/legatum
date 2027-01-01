@@ -5612,6 +5612,7 @@ pub(crate) mod tests {
         use crate::resources::{Resource, stats};
         // Give every people the same land. No growth, roads, research or changes of ownership.
         let mut start = test_state(24, 16);
+        add_city(&mut start, P0, at(14, 5), 3);
         let pos = at(5, 5);
         let id = add_city(&mut start, P0, pos, 6);
         add_city(&mut start, P2, at(18, 10), 3);
@@ -5646,7 +5647,13 @@ pub(crate) mod tests {
             start.players[0].faction = faction;
             let view = player_view(&start, P0);
             let ai = ai_view(&start, P0);
-            let options = &city(&view, id).unwrap().detail.as_ref().unwrap().options;
+            let detail = city(&view, id).unwrap().detail.as_ref().unwrap();
+            if faction == Faction::India {
+                let corruption = detail.corruption.as_ref().unwrap();
+                assert_eq!(corruption.distance, 9);
+                assert!(corruption.lost.food > 0);
+            }
+            let options = &detail.options;
             let decisions = &city(&ai, id).unwrap().detail.as_ref().unwrap().options;
             let output = |s: &GameState| economy::city_yield_totals(s, &s.cities[&id], None, None);
             let baseline = output(&crate::resolve_turn(&start, &BTreeMap::new()).0);
