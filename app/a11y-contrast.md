@@ -2,7 +2,7 @@
 
 Baseline: `56ff53d`. Ratios use linearized sRGB relative luminance, `(lighter + 0.05) / (darker + 0.05)`. Values are rounded to two decimal places. Text threshold: 4.5:1; meaningful graphics and control boundaries: 3:1. Disabled controls are excluded.
 
-All altered or introduced color tokens are covered below. The opaque panel colors also match the SVG frame fills. Decorative rule tokens and the eight player colors are unchanged.
+All altered or introduced color tokens are covered below. The opaque panel colors also match the SVG frame fills. Decorative rule tokens and the player colors were unchanged at that baseline.
 
 | Look / token | Before | After | Surface / usage | Ratio before → after |
 |---|---|---|---|---|
@@ -28,18 +28,23 @@ All altered or introduced color tokens are covered below. The opaque panel color
 | Atlas `--control-border` (new) | `--rule-2`: `#9d8c6c` | `#8a7759` | `--field` | 2.91 → 3.83 |
 | Atlas `--control-border` (new) | `--rule-2`: `#9d8c6c` | `#8a7759` | `--panel` | 2.74 → 3.61 |
 
-`--on-player: #08101f` supplies dark ink for Atlas population, military glyphs, and numbered player badges. `ON_PLAYER` in `theme.ts` supplies the same canvas ink.
+`theme.ts::inkOn` picks the ink for a number or glyph from the colour behind it: dark `--on-player` `#08101f` or pale `--panel` `#f2ead8`, whichever is better, or black or white where neither reaches 4.5:1. Numbered player badges and unit badges have the empire's `color`. The population in the city panel has its `ink`, the darker shade. `map/seatColors.test.ts` holds both at 4.5:1 for every people. Measured 2027-01-01:
 
-| Player / background | Population before | Military glyph before | Both after (`--on-player`) |
-|---|---|---|---|
-| Azure `#4aa8ff` | 2.52 | 2.34 | 7.55 |
-| Jade `#3fd6a4` | 1.85 | 1.71 | 10.29 |
-| Crimson `#e5534b` | 3.70 | 3.43 | 5.14 |
-| Amber `#f2a63b` | 2.04 | 1.89 | 9.32 |
-| Violet `#a97ff0` | 3.01 | 2.79 | 6.32 |
-| Rose `#e86fb8` | 2.84 | 2.63 | 6.70 |
-| Lime `#b9d24a` | 1.70 | 1.57 | 11.21 |
-| Steel `#d8dde3` | 1.37 | 1.27 | 13.92 |
+| People | Badge ground | Ink, ratio | City panel ground | Ink, ratio |
+|---|---|---|---|---|
+| Sparta | `#e5534b` | dark 5.14 | `#cf3d35` | white 4.80 |
+| Athens | `#4aa8ff` | dark 7.55 | `#1b6fb8` | white 5.23 |
+| Byzantium | `#8a3aac` | pale 5.34 | `#7c4fd0` | pale 4.51 |
+| Celts | `#3fd6a4` | dark 10.29 | `#168a63` | black 4.85 |
+| Mongols | `#dc9610` | dark 7.62 | `#c4571a` | black 4.73 |
+| India | `#fb7ecc` | dark 8.11 | `#c23f92` | white 4.75 |
+| Aztecs | `#b9d24a` | dark 11.21 | `#6b8a1f` | dark 4.78 |
+| Germany | `#d8dde3` | dark 13.92 | `#5f6b7a` | pale 4.53 |
+| Switzerland | `#1fa3a8` | dark 6.21 | `#12858c` | black 4.76 |
+| Egypt | `#048d32` | black 4.86 | `#1e6549` | pale 5.82 |
+| Rome | `#b68d75` | dark 6.39 | `#84462d` | pale 6.06 |
+| Russia | `#5c70e6` | black 4.92 | `#3043b2` | pale 6.82 |
+| Inca | `#c43b78` | white 4.95 | `#8f1f52` | pale 7.05 |
 
 The following token applications change without changing the underlying primary or base ink tokens. The active Buy override also fixes its hover background so that the foreground remains readable during pointer use.
 

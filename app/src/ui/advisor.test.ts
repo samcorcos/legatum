@@ -951,6 +951,41 @@ describe('one decision at a time', () => {
     expect(why).toBe('This attack destroys the target.');
   });
 
+  const stub = (win: number) => (() => ({ win_chance: win })) as unknown as AdvisorContext['forecast'];
+
+  it('distinguishes a single strike from the combined attack on a garrison (#5083)', async () => {
+    const { view, unit, city } = await opening();
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    view.diplomacy = { ...view.diplomacy!, legacy: true };
+    const to = neighbors(unit.pos)[0];
+    const target = { ...city, pos: to, owner: rival.id, id: 9000, name: 'Piraeus', hp: 0 };
+    const friend = { ...unit, id: 9001, pos: neighbors(to).find((p) => !hexEq(p, unit.pos))! };
+    const guard = { ...unit, id: 9002, pos: to, owner: rival.id, military: true };
+    view.cities.push(target);
+    view.units.push(friend, guard);
+    const order: Order = { type: 'MoveUnit', unit: unit.id, to };
+    const other: Order = { ...order, unit: friend.id };
+    const why = (orders: Order[], win?: number) => advisorWhy(order, view, undefined, unit,
+      win == null ? undefined : stub(win), orders);
+    const survives = 'The target survives this attack alone. Check the combined forecast with your other queued attack.';
+    expect(why([other], 0)).toBe(survives);
+    expect(why([other], 100)).toBe('This attack alone destroys the target. Check the combined forecast with your other queued attack.');
+    expect(why([other])).toBe('Another unit already targets this enemy. Check the combined forecast for the full result.');
+    expect(why([{ type: 'RangedAttack', unit: friend.id, target: to }], 0)).toBe(survives);
+    expect(why([{ type: 'AirStrike', plane: 9003, target: to }], 0)).toBe(survives);
+    expect(why([], 0)).toBe('The target survives this attack.');
+    expect(why([order], 100)).toBe('This attack destroys the target.');
+    friend.pos = { q: to.q + 6, r: to.r };
+    expect(why([other], 0)).toBe('The target survives this attack.');
+    friend.pos = neighbors(to).find((p) => !hexEq(p, unit.pos))!;
+    target.hp = 50;
+    expect(why([other], 0)).toBe('Piraeus keeps some health after this attack.');
+    expect(why([other])).toBe('This attacks Piraeus.');
+    target.hp = 0;
+    view.units.pop();
+    expect(why([other], 100)).toBe('Walking in captures Piraeus.');
+  });
+
   it('says the exact outcome of an attack, never a chance', async () => {
     const { view, unit } = await opening();
     const to = neighbors(unit.pos)[0];
@@ -958,7 +993,6 @@ describe('one decision at a time', () => {
     rival.team = (view.team ?? 0) + 99;
     view.units.push({ ...unit, id: 9999, owner: rival.id, pos: to });
     const order: Order = { type: 'MoveUnit', unit: unit.id, to };
-    const stub = (win: number) => (() => ({ win_chance: win })) as unknown as AdvisorContext['forecast'];
     const kill = advisorWhy(order, view, undefined, unit, stub(100));
     const hold = advisorWhy(order, view, undefined, unit, stub(0));
     expect(kill).toBe('This attack destroys the target.');
