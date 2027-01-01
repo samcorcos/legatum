@@ -9,4 +9,4 @@
   brought a fish farm to 7 units from the middle of its hex, where a ship stands. The limit there is 10, and it holds for the place
   a work really stands, not only for the model as built.
 - **Sand is not a fixed width.** Hedges kept 4 units from the water, but `beached` in `water.wgsl` paints sand much wider in places.
-  `Land::off_sand` follows the same line; change both together.
+  The beach on a field ends by 4.7 units. Hedges in `board.rs` keep another 1.5 units clear.

@@ -934,9 +934,9 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     // A chipped ice shelf changes only the painted waterline, within
     // the wet margin. The shore read by boats and works stays put.
     var chip = 0.;
-    if abs(here.inland) < 3. && here.half_width == 0. && wonder_of(n.hex) == 0u {
+    if abs(here.inland) < 3. && wonder_of(n.hex) == 0u {
         let frost = smoothstep(.45,.9,grounds_at(p,scale).biome.w);
-        chip = frost*(1.-smoothstep(1.5,3.,abs(here.inland)))*(2.4*grain(p,.13,scale)+.6*grain(p,.4,scale));
+        chip = frost*(1.-smoothstep(0.,.25,here.half_width))*(1.-smoothstep(1.5,3.,abs(here.inland)))*(2.4*grain(p,.13,scale)+.6*grain(p,.4,scale));
     }
     let wet = clamp(.7-(here.inland+chip)/4.2,0.,1.);
     let wonder = wonder_of(n.hex);
@@ -1010,12 +1010,7 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         // A river runs on past the shore and spreads out thin.
         let out = max(-here.inland,0.);
         let mouth = (1.-smoothstep(-.3-1.6*out,.3+.4*out,river.far))*(1.-smoothstep(.5,8.,out));
-        let surf = sea_at(p,here,scale);
-        base = mix(base,mix(surf.color,pow(river.water,vec3(2.2)),mouth),sea);
-        // Keep the top few levels of wetness for breakers. Only open sand
-        // reaches full gloss here, so the frame needs no more texture reads.
-        let sand = select(0.,surf.breakers,wonder == 0u);
-        water *= 1.-.04*(1.-sand)*smoothstep(-14.,-10.,here.inland);
+        base = mix(base,mix(sea_at(p,here,scale),pow(river.water,vec3(2.2)),mouth),sea);
         if wonder == REEF || wonder == BAY || wonder == CAUSEWAY {
             base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea);
             // An isle or a headland in it is no water.
@@ -1041,7 +1036,9 @@ fn painted(p: vec2f, scale: f32) -> Painted {
     base *= 1.-mix(.15,0.,sea)*(1.-river.wet)*(1.-smoothstep(.16,.42+.5*pixel,n.apart))*min(1.,.5*scale);
     let known = max(base,vec3(.0005));
     let land = remembered(known,p,sight,sea,scale);
-    let paint = vec4(sqrt(land),max(water,river.wet));
+    // Mark the sand that the wash can reach, including its dry part.
+    let wash = .02*step(here.inland,3.6)*step(held,.5)*step(bare,.01);
+    let paint = vec4(sqrt(land),max(max(water,river.wet),wash));
     return Painted(paint,dry.a*clear_of(p,n,trodden.a,here,scale));
 }
 
@@ -1213,7 +1210,7 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
     let ease = eased(slope_,lie.w*(1.-ledges));
     var n = normalize(ease.xyz*vec3(vec2(1.-.8*board.empire.x),1.)+(vec3(e.z,e.y,0.)*.16+vec3(g.z,g.y,0.)*.10)*min(1.,.35*zoom));
     var base = paint+in_the_wind(p,kept,dx,dy,own.hex,zoom)*dot(paint,vec3(.3,.6,.1));
-    let gloss = c.a;
+    var gloss = c.a;
     if c.a > .004 {
         // Water moves only where it is in sight.
         let seen = f32((own.hex.x&3u) == 2u);
@@ -1240,11 +1237,22 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
             base *= 1.+mix(.45,.9,turn)*flow;
             base = mix(base,vec3(.80,.88,.86),mix(.04,.32,turn)*smoothstep(.08,.24,flow));
         }
-        if here.inland < -1. && here.inland > -15.9 {
-            let wave = sin(6.2831853*(here.inland/WAVES-live*OFTEN+.7*large));
-            let crest = smoothstep(.87,.99,wave+.07*mid);
-            let broken = smoothstep(.963,1.,c.a)*smoothstep(-10.,-6.,here.inland)*(1.-smoothstep(-3.,-1.,here.inland));
-            base = mix(base,vec3(.95,.97,.94),.67*crest*broken);
+        // No surf where a river runs out.
+        let mouth = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
+        if here.inland < 3.6 && here.inland > -15.9 && mouth > 0. {
+            let bank = bank_at(p);
+            let open = mouth*smoothstep(0.,.25,bank.sand)*(1.-smoothstep(.0,.25,max(bank.crag,bank.ice)));
+            if open > 0. {
+                var surf = surf_at(p,here,live,zoom);
+                // It goes round a wonder's isles.
+                if wonder_of(own.hex) != 0u { surf.x *= 1.-(1.-c.a)*smoothstep(.8,1.6,-here.inland); }
+                let film = surf.y*(1.-c.a)*open;
+                base = mix(base,base*.8+vec3(.10,.16,.15),.6*film);
+                base *= 1.+.045*surf.z*open;
+                let foam = mix(vec3(.80,.79,.74),vec3(.93,.96,.94),seen);
+                base = mix(base,foam,surf.x*open*mix(.4,.88,seen));
+                gloss = max(c.a,.8*film)*(1.-.7*surf.x*open);
+            }
         }
     }
     // The sunny side of a sand hill is painted pale, for warm light. Where the view puts it in the shade it takes on the brown of

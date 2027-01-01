@@ -94,21 +94,21 @@ mod tests {
             assert!(paint.contains(line), "{line}");
         }
     }
-}
 
-#[test]
-fn the_rock_stays_in_the_shore_strip_and_rises_gradually_at_the_water() {
-    let mut tallest = 0_f32;
-    for i in 0..500 {
-        let x = i as f32 * 0.7;
-        let y = 110. + x * 0.37;
-        for d in [-12., -2.5, 8.5, 16.] {
-            assert_eq!(shore(x, y, d), 0.);
+    #[test]
+    fn the_rock_stays_in_the_shore_strip_and_rises_gradually_at_the_water() {
+        let mut tallest = 0_f32;
+        for i in 0..500 {
+            let x = i as f32 * 0.7;
+            let y = 110. + x * 0.37;
+            for d in [-12., -2.5, 8.5, 16.] {
+                assert_eq!(shore(x, y, d), 0.);
+            }
+            for d in [-2., -1.5, -1., -0.5, 0.] {
+                assert!(shore(x, y, d) <= 1.11 * (d + 2.5));
+            }
+            tallest = tallest.max(shore(x, y, 3.));
         }
-        for d in [-2., -1.5, -1., -0.5, 0.] {
-            assert!(shore(x, y, d) <= 1.11 * (d + 2.5));
-        }
-        tallest = tallest.max(shore(x, y, 3.));
+        assert!((4.0..7.5).contains(&tallest));
     }
-    assert!((4.0..7.5).contains(&tallest));
 }

@@ -206,7 +206,7 @@ fn ice_does_not_reach_the_open_water_or_hide_the_snow() {
         .collect();
     let packet = serde_json::json!({"format":FORMAT,"seat":0,"size":SIZE,"tiles":tiles});
     let (size, mut field) = coast(x + 31.);
-    for t in field.chunks_exact_mut(4) {
+    for t in field.as_chunks_mut::<4>().0 {
         t[3] = 0;
     }
     let mut board = bare_board(&gpu, &packet.to_string(), (size, field));
@@ -239,5 +239,91 @@ fn ice_does_not_reach_the_open_water_or_hide_the_snow() {
         );
         samples += usize::from(snow[0] > sea[0] && sea[2] > sea[0]);
     }
-    assert!(samples >= 65, "only {samples} clear snow and water pairs");
+    assert!(samples >= 136, "only {samples} clear snow and water pairs");
+}
+
+/// Film the same short, straight shore twice. The land stays in sight even
+/// when the player only remembers the sea. The river runs east to the sea.
+fn tide(gpu: &Gpu, rocky: bool, seen: bool) -> [image::RgbaImage; 2] {
+    let [x, y] = middle(ASHORE);
+    let edge = x + 31.176_915;
+    let tiles: Vec<_> = (0..SIZE[0] * SIZE[1])
+        .map(|t| {
+            if middle(t)[0] < edge {
+                (if rocky { "Hills" } else { "Desert" }, true, 0)
+            } else {
+                ("Coast", seen, 0)
+            }
+        })
+        .collect();
+    let packet = serde_json::json!({"format":FORMAT,"seat":0,"size":SIZE,"tiles":tiles});
+    let (size, mut field) = coast(edge);
+    if rocky {
+        for (i, t) in field.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let b = 2. * (i as u32 / size[0]) as f32 + 1. - 36.;
+            t[1] = (128. + 16. * (1.25 - (b - y).abs())).clamp(0., 255.) as u8;
+        }
+    }
+    let mut board = bare_board(gpu, &packet.to_string(), (size, field));
+    board
+        .set_view([edge, y], 4.8, 90., 0., [360., 225.])
+        .unwrap();
+    [0., 4.].map(|time| gpu.picture_at(&mut board, [720, 450], time))
+}
+
+#[test]
+fn the_breaker_moves_off_sand_and_runs_up_it() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let [a, b] = tide(&gpu, false, true);
+    // The shore is at column 360. There are 9.6 pixels per map unit.
+    for band in [338..354, 380..430] {
+        let moving = band
+            .clone()
+            .flat_map(|x| (100..350).map(move |y| (x, y)))
+            .filter(|&(x, y)| {
+                let (p, q) = (a.get_pixel(x, y), b.get_pixel(x, y));
+                p[2].abs_diff(q[2]) > 30 && p[2].max(q[2]) > 165
+            })
+            .count();
+        assert!(moving > 20, "only {moving} moving foam pixels in {band:?}");
+    }
+}
+
+#[test]
+fn remembered_water_beside_visible_sand_is_quiet() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let [a, b] = tide(&gpu, false, false);
+    let [visible, _] = tide(&gpu, false, true);
+    let mut dimmed = 0;
+    for x in 366..430 {
+        for y in 130..320 {
+            let p = a.get_pixel(x, y);
+            assert_eq!(p, b.get_pixel(x, y), "motion at {x},{y}");
+            let bright = visible.get_pixel(x, y);
+            dimmed += usize::from(bright[0] > 185 && bright[0] > p[0].saturating_add(10));
+        }
+    }
+    assert!(dimmed > 20, "only {dimmed} dimmed pixels");
+}
+
+#[test]
+fn no_breaker_crosses_a_rocky_river_mouth() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let [a, b] = tide(&gpu, true, true);
+    // Reflections move, but no bright crest passes over the river tongue.
+    for x in 364..425 {
+        for y in 218..232 {
+            let (p, q) = (a.get_pixel(x, y), b.get_pixel(x, y));
+            assert!(
+                p[0].abs_diff(q[0]) < 40 || p[0].max(q[0]) < 185,
+                "foam at {x},{y}: {p:?} {q:?}"
+            );
+        }
+    }
 }
