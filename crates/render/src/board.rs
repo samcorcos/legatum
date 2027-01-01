@@ -4229,13 +4229,20 @@ impl Board {
                 for (z, wild) in &g.wild {
                     let [x, y] = wild.at;
                     let size = growth::grown(wild.kind.shows(), wild.turn, near([x, y, *z]));
-                    if size <= 0. || covered_by_stand(near_room, [x, y], 2.) {
-                        continue;
-                    }
                     let Some((model, eye_slots, sun_slots)) = wild_models[wild.model as usize]
                     else {
                         continue;
                     };
+                    // A shrub in front can hide the ring even when its stem stands outside it.
+                    // Allow for the crown and the ground it hides at the normal camera angle.
+                    let pad = if wild.kind == growth::Kind::Shrub {
+                        2. + wild.scale * (model.radius + scatter::NORMAL * model.high)
+                    } else {
+                        2.
+                    };
+                    if size <= 0. || covered_by_stand(near_room, [x, y], pad) {
+                        continue;
+                    }
                     let seen = Stand::new([x, y, *z], wild.turn, live(wild.tile));
                     let [r, gr, b] = wild.tint;
                     let (share, own) = match wild.kind {

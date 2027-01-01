@@ -410,6 +410,8 @@ impl Feet {
             // Even a nearly symmetric saw shed should face a different way from its neighbour.
             let turns = if workshop(model) {
                 let by = if colour == 1 { SWING } else { -SWING };
+                // Keep the mill wheel behind a wide ring as it turns towards the viewer.
+                let by = if model == "lumber-mill" { by * 0.4 } else { by };
                 [by, by * 0.5]
             } else {
                 [SWING, -SWING]

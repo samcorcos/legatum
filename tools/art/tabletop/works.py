@@ -241,11 +241,12 @@ def saltpetre(w, more):
         with w.placed(ring(-45, 21.6)[:2], SIZE * 1.5, -.85):
             w.house((0, 0, 0), (10, 7, 3.8, 2.6), 'board', 'thatch', open_=True, chimney=more)
             w.heap((0, 0, 0), 3., 2.6, 'soil', .6)
-        with w.placed(ring(45, 21.6)[:2], SIZE * 1.5, .85):
-            # A shallow ridge where the crystals have been raked together.
-            rim = [(4.6 * np.cos(t), 3.1 * np.sin(t), -.4) for t in np.arange(9) * 2 * np.pi / 9]
-            w.hull([*rim, (-1.6, .3, 1.8), (.9, -.6, 2.2), (2., .4, 1.3)], 'salt', tint=1.2)
-
+    # On a narrow site the salt is raked into a shorter ridge beside the vat.
+    at, turn = ((4.7, -23.8), np.pi / 2) if w.close else (ring(45, 21.6)[:2], .85)
+    with w.placed(at, SIZE * 1.5, turn):
+        length, width = (3.4, 1.35) if w.close else (4.6, 3.1)
+        rim = [(length * np.cos(t), width * np.sin(t), -.4) for t in np.arange(9) * 2 * np.pi / 9]
+        w.hull([*rim, (-1.6, .3, 1.8), (.9, -.6, 2.2), (2., .4, 1.3)], 'salt', tint=1.2)
 
 
 def carried(low, high, k):
