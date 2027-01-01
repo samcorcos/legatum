@@ -29,6 +29,11 @@ export async function openEmpire(page: Page, save: string, turn: number) {
   await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1' });
   test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
   await clearOverlays(page);
+  await toEmpire(page);
+}
+
+/** Into the Empire view, once the 3D map is up. */
+export async function toEmpire(page: Page) {
   await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
   await page.getByRole('button', { name: 'Empire', exact: true }).click();
   await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);

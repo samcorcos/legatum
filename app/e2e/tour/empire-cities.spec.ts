@@ -1,7 +1,8 @@
 // The Cities section of the Empire view (issue 4798): a few cities and 25 in provinces, a build chosen without leaving, and every column.
 // `EmpireCities.test.tsx` runs everywhere; this needs a graphics card.
 import { test, expect } from '../fixtures';
-import { changeView, MAP_ARGS, needsTheMap, openEmpire, share, zoom } from './empireMap';
+import { changeView, MAP_ARGS, needsTheMap, openEmpire, share, toEmpire, zoom } from './empireMap';
+import type { PlayerView } from '../../src/types';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
@@ -77,6 +78,8 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     const buttons = async () => (await page.locator('.empire-switch').boundingBox())!.x, place = await buttons();
     await page.keyboard.press('c');
     const rows = page.getByTestId('empire-city');
+    const mapAt = () => page.evaluate(() => { const { x, y, zoom } = (window as unknown as { legatumMap: { camera: { x: number; y: number; zoom: number } } }).legatumMap.camera; return [x * zoom, y * zoom].map(Math.round); });
+    const home = await mapAt();
     for (const i of [1, 2, 5]) {
       await rows.nth(i).click();
       await expect(page.locator('.city-panel')).toBeVisible();
@@ -88,7 +91,11 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       expect(at.x, JSON.stringify(at)).toBeGreaterThan(at.left);
       expect(at.x, JSON.stringify(at)).toBeLessThan(at.right);
     }
+    expect(await mapAt()).not.toEqual(home);
+    // With the city closed, the map shows all the land again.
     await page.keyboard.press('Escape');
+    await expect(page.locator('.city-panel')).toHaveCount(0);
+    await expect.poll(mapAt).toEqual(home);
     await page.getByRole('button', { name: 'All columns' }).click();
     await expect.poll(buttons).toBe(place - 208);
     await page.getByRole('button', { name: 'Tactical', exact: true }).click();
@@ -100,16 +107,22 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
   test('someone who only watches: one Turn report, and the bar covers no button', async ({ page }) => {
     await openEmpire(page, 'p892-race-panel-t203', 203);
     const clear = async (name: string) => {
+      // The map starts again for someone who only watches.
+      await toEmpire(page);
+      const buttons = page.locator('.empire-switch button');
+      await expect(buttons).toHaveCount(2);
       const bar = page.locator('.observer-bar'), report = page.getByRole('button', { name: /^Turn report/ });
       await expect(bar).toBeVisible();
       await expect(report).toHaveCount(1);
       await shot(page, size, name);
-      for (const b of [report, ...await page.locator('.empire-switch button').all()])
+      for (const b of [report, ...await buttons.all()])
         expect(await b.evaluate((e) => { const r = e.getBoundingClientRect(); return [[r.left + 3, r.top + 3], [r.right - 3, r.bottom - 3]].every(([x, y]) => e.contains(document.elementFromPoint(x!, y!))); })).toBe(true);
     };
     const set = (watch: 'ai' | 'out') => page.evaluate((watch) => {
-      const game = (window as unknown as { legatum: { getState(): { observer: object; spectator: object }; setState(s: object): void } }).legatum, s = game.getState();
-      game.setState({ observer: { ...s.observer, active: watch === 'ai' }, spectator: { ...s.spectator, unlocked: watch === 'out' } });
+      const game = (window as unknown as { legatum: { getState(): { observer: object; spectator: object; seat: number; views: PlayerView[] }; setState(s: object): void } }).legatum, s = game.getState();
+      const views = structuredClone(s.views), v = views[s.seat]!;
+      if (watch === 'out') v.players.find((p) => p.id === v.me)!.alive = false;
+      game.setState({ views, observer: { ...s.observer, active: watch === 'ai' }, spectator: watch === 'out' ? { unlocked: true, watching: true, perspective: 'god', seatPlayer: v.me } : s.spectator });
     }, watch);
     await set('ai');
     await clear('empire-watching');
