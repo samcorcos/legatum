@@ -3159,7 +3159,8 @@ impl Board {
                 }
                 continue;
             }
-            let boat = cast::boat(piece);
+            let hull = afloat::hull(piece);
+            let boat = hull.is_some();
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
                 // Keep the top of the stone at the same height on land, on a bridge or at sea.
@@ -3220,7 +3221,7 @@ impl Board {
                     lean::STANDS
                 };
                 let mut lap = None;
-                if boat {
+                if let Some(hull) = hull {
                     let middle = |tile: u32| {
                         geom::center(tile as i32 % land.width(), tile as i32 / land.width())
                     };
@@ -3238,11 +3239,7 @@ impl Board {
                         turn: body.turn,
                         shown: shown * f32::from(p.shows(true) - 128) / 127.,
                         tip: body.tip,
-                        beam: match piece {
-                            "landing-craft" => 12.,
-                            "hoy" => 5.6,
-                            _ => 4.7,
-                        },
+                        hull,
                     });
                 } else {
                     lean::give(&mut body, p.lean, carriage);

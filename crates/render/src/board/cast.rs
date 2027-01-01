@@ -59,7 +59,7 @@ pub const PIECES: [&str; 53] = [
 ];
 
 pub fn boat(piece: &str) -> bool {
-    matches!(piece, "ship" | "hoy" | "landing-craft")
+    super::afloat::hull(piece).is_some()
 }
 
 /// The piece of a unit. `faction` is its people when this seat has met them, `raider` a barbarian, and `afloat` a land unit crossing water.
@@ -182,6 +182,9 @@ mod tests {
     fn boats_follow_the_passenger_even_after_its_empire_advances() {
         use UnitKind::*;
         for (kind, expected) in [
+            (Scout, "ship"),
+            (Settler, "ship"),
+            (HeirToTheThrone, "ship"),
             (Spearman, "ship"),
             (Phalangite, "ship"),
             (Pikeman, "ship"),
