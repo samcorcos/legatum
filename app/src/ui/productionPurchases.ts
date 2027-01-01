@@ -9,7 +9,7 @@ import { tilePriceTags } from '../map/buyTilePrices';
 import { signedAmount } from './amountParts';
 import type { Breakdown, BuildingKind, CityView, Cost, Order, OrderError, PlanCity, PlayerView, ProductionItem, ProductionOption, QueuedBuild, StockpileView, SupplyKind, UnitKind, UnitView } from '../types';
 import { itemCosts, upgradeCosts } from '../resources';
-import { SMALL_COST, amountOf, freeStock, materialShortage, pendingOutgoingResources, shortKind, shortageNow, shortageText } from '../stockpile';
+import { SMALL_COST, amountOf, freeStock, materialShortage, pendingOutgoingResources, sayPromised, shortKind, shortageNow, shortageText } from '../stockpile';
 import { isIndustryMode } from '../industry';
 import { freeGold, promisedGold, promisedResources } from '../deals';
 import { promisedNow, purchaseCost, ruleSale, sellingNow, stockForecast } from '../market';
@@ -587,7 +587,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   /** Whether this turn's orders buy `item` in `city` and can pay for it, so that it leaves the queue. A unit bought is an extra one: the same unit in the queue still has to be paid for. */
   const buysFromQueue = (city: number, item: ProductionItem): boolean =>
     isConstructedItem(item) && orders.some((o, i) => affordableSpend.has(i) && o.type === 'BuyItem' && o.city === city && sameItem(o.item, item));
-  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, spare, waitingQueue, startAfterBuying, buysFromQueue };
+  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, spare, waitingQueue, startAfterBuying, buysFromQueue, promised: (kind: SupplyKind) => promisedNow(view, orders, errors, kind) };
 }
 export type PendingSpend = ReturnType<typeof pendingSpend>;
 /** How a shortage that only this turn's sales cause ends. */
@@ -626,10 +626,11 @@ const finished = (city: CityView, option: ProductionOption, pending: PendingSpen
 /**
  * Live material shortage for starting `option` in `city` this turn, counting queued builds, purchases, upgrades and
  * Siege. The build it replaces gives its own materials back. An order to build comes before this turn's sales and deals, so
- * the engine accepts it and then refuses the sale: `cityAdvised` is for advice, which never takes what those need.
+ * the engine accepts it and then refuses the sale. The words say how much of what you have is promised. `cityAdvised` is for advice, which never takes what those need.
  */
 export function liveResourceBlocker(view: PlayerView, city: CityView, option: ProductionOption, pending: PendingSpend): string | null {
-  return liveShortage(view, option, pending, option.resource_blocker ?? null, replaced(city, pending));
+  const why = liveShortage(view, option, pending, option.resource_blocker ?? null, replaced(city, pending));
+  return why && sayPromised(why, pending.promised);
 }
 
 /** `city` with what each of its builds lacks, as `lacks` has it. */
@@ -734,7 +735,8 @@ export function purchasePreviews(client: GameClient | null, city: CityView, view
     const extra = quote ? quote.additional_settler_production * earlierSettlers(orders, pendingErrors, before) : 0;
     const breakdown = quote ? priceSentence(quote.gold_percent, quote.discount_percent ?? 0, quote.production, extra) : '';
     // `gold`: the treasury this purchase is paid from (after earlier queued purchases and upgrades).
-    return [itemKey(o.item), { cost, reason, selected, breakdown, gold }] as const;
+    // A purchase may use promised material too, and says so like the build beside it.
+    return [itemKey(o.item), { cost, reason: reason && sayPromised(reason, spend.promised), selected, breakdown, gold }] as const;
   }));
   return { options, gold: spend.gold, buying };
 }

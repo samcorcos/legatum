@@ -829,6 +829,47 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     }
   });
 
+  it('the build list says how much of what you have is in your sales and offers, as the top bar counts it (#5098)', () => {
+    const core = makeCore();
+    const sell = (amount: number): Order => ({ type: 'MarketSell', kind: 'Munitions', amount }), give = (amount: number): Order => ({ type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Munitions', amount }] });
+    const musket = (munitions: number, orders: Order[], open = 0) => {
+      const { s } = world({ Munitions: munitions }, { industry: true, rivals: true });
+      meetAll(s);
+      s.diplomacy.relations.forEach((r) => Object.assign(r, { state: 'Peace' }));
+      if (open) s.diplomacy.proposals = [{ id: 1, from: 0, to: 1, proposer: 0, kind: 'Trade', created_turn: s.turn, respond_by: s.turn + 2, relation_version: 0, resources: [{ resource: 'Munitions', amount: open }] }];
+      core.load(coreFixture(s));
+      const view = core.view(0), city = view.cities.find((c) => c.id === 2)!;
+      expect(core.validate(0, orders)).toEqual([]);
+      const card = cityNow(view, city, pendingSpend(view, orders)).detail!.options.find((o) => sameItem(o.item, musketman))!.resource_blocker!;
+      // The Buy button says the same, here and online.
+      for (const client of [core, remote()]) expect(purchasePreviews(client, city, view, orders, []).options.get(itemKey(musketman))!.reason).toBe(card);
+      const kept = Number(/but (\d+) of it/.exec(card)?.[1] ?? (card.includes('all of it') ? munitions : 0));
+      expect(shortKind(card)).toBe('Munitions');
+      expect(shortAmount(card)).toBe(10 - munitions);
+      // What is left beside the promises is the top bar's figure.
+      expect(munitions - kept).toBe(freeNow(view, orders, [], 'Munitions'));
+      return card.split('. ')[0];
+    };
+    expect(musket(8, [])).toMatch(/^Needs 10 Munitions: you have 8( free)?$/);
+    expect(musket(8, [give(3)])).toBe('Needs 10 Munitions: you have 8, but 3 of it is in your sales and offers');
+    expect(musket(8, [sell(3)])).toBe('Needs 10 Munitions: you have 8, but 3 of it is in your sales and offers');
+    expect(musket(8, [sell(3), give(2)])).toBe('Needs 10 Munitions: you have 8, but 5 of it is in your sales and offers');
+    expect(musket(8, [sell(3), give(5)])).toBe('Needs 10 Munitions: you have 8, all of it in your sales and offers');
+    expect(musket(8, [], 8)).toBe('Needs 10 Munitions: you have 8, all of it in your sales and offers');
+  });
+
+  it('a promise a build of this turn has taken from counts only up to what is left (#5098)', () => {
+    const core = makeCore(), { s } = world({ Iron: 15 }, { rivals: true });
+    meetAll(s);
+    s.diplomacy.relations.forEach((r) => Object.assign(r, { state: 'Peace' }));
+    core.load(coreFixture(s));
+    const view = core.view(0), city = view.cities.find((c) => c.id === 2)!;
+    const offer: Order = { type: 'ProposeTreaty', to: 2, kind: 'Trade', resources: [{ resource: 'Iron', amount: 10 }] }, build: Order = { type: 'SetProduction', city: 1, item: pikeman };
+    const says = (orders: Order[]) => cityNow(view, city, pendingSpend(view, orders)).detail!.options.find((o) => sameItem(o.item, pikeman))!.resource_blocker;
+    expect(says([offer, build])).toMatch(/^Needs 10 Iron: you have 5, all of it in your sales and offers\. /);
+    expect(says([build])).toMatch(/^Needs 10 Iron: you have 5 free\. /);
+  });
+
   it('no advice tells you to buy with Iron you sell this turn, or that a city is about to start with (#5098)', () => {
     const core = makeCore(), { s } = world({ Iron: 10 }, { queues: [[pikeman], []] });
     s.turn = 30;

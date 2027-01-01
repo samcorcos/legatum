@@ -49,6 +49,16 @@ export function materialShortage(stock: readonly StockpileView[], costs: readonl
   return null;
 }
 
+/**
+ * The same sentence where the city may still use what a sale or an offer keeps, but "Free" has taken that off: it says how much of
+ * what you have is promised. `promised`: `promisedNow` for a material. The figure after "you have" stays what the build can use.
+ */
+export const sayPromised = (reason: string, promised: (kind: SupplyKind) => number): string =>
+  reason.replace(/(\bneeds \d+ (\w+): you have (\d+))(?: free)?(?=\.)/i, (said: string, start: string, kind: SupplyKind, has: string) => {
+    const kept = Math.min(Number(has), promised(kind));
+    return kept <= 0 ? said : kept === Number(has) ? `${start}, all of it in your sales and offers` : `${start}, but ${kept} of it is in your sales and offers`;
+  });
+
 /** How much is missing in the same sentence: 8 in "Needs 20 Iron: you have 12". */
 export const shortAmount = (reason: string): number => {
   const m = /\bneeds (\d+) \w+: you have (\d+)/i.exec(reason);
