@@ -183,7 +183,7 @@ class Mesh:
             self.face([a + m * r, a + n * r, b + n * r, b + m * r], m + n, paint)
         self.face([b + m * r for m in ring], way, paint)
 
-    def lathe(self, x, y, profile, paint, sides=10, a=0.0, cap=True, wave=0.0):
+    def lathe(self, x, y, profile, paint, sides=10, a=0.0, cap=True, wave=0.0, shade=1.0):
         """A turned shape. `profile` is (height, radius) from the ground up."""
         ring = [(math.cos(a + k / sides * math.tau), math.sin(a + k / sides * math.tau)) for k in range(sides)]
         dent = 1 + wave * (self.dice.random(sides) - 0.5)
@@ -198,10 +198,10 @@ class Mesh:
                 long, high = long * fit, high * fit
             else:
                 x0, y0, long, high = 0, 0, 1, 1
-            self.sheet(rows, [way, way], [[(x0 + long * k / sides, y0 + high * v) for k in range(sides + 1)] for v in (1, 0)], paint)
+            self.sheet(rows, [way, way], [[(x0 + long * k / sides, y0 + high * v) for k in range(sides + 1)] for v in (1, 0)], paint, shade)
         z, r = profile[-1]
         if cap and r > 0.03:
-            self.face([at(k, r, z) for k in range(sides)], (0, 0, 1), paint)
+            self.face([at(k, r, z) for k in range(sides)], (0, 0, 1), paint, shade=shade)
 
     def blob(self, x, y, z, r, paint, high=0.85, rough=0.3, rows=4, sides=7):
         """A tuft of leaves: an uneven ball, darker below."""

@@ -89,6 +89,8 @@ fn sunk(grown: f32) -> Option<f32> {
 /// One model as it stands in a town, counted from its middle.
 struct Piece {
     model: String,
+    /// How much larger it stands than the town's scale.
+    large: f32,
     at: [f32; 3],
     turn: f32,
     tint: [u8; 3],
@@ -344,9 +346,9 @@ impl Board {
         let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
         let site = plan::Site {
             tile: tile as usize,
-            scale: plan::scale(lots),
+            scale: plan::scale(lots, towns::houses(look)),
             roads: self.roads[tile as usize],
-            walled: city.walls > 0,
+            walls: (city.walls > 0).then(|| towns::walls(look)),
             room: plan::Room {
                 reach: reach(city),
                 shut: self.shut(city),
@@ -417,6 +419,16 @@ impl Board {
         let middle = self.land.at(x, y);
         let ground = |[a, b]: [f32; 2]| self.land.at(x + a, y + b) - middle;
         let dice = |k: usize, salt: i64| rnd(tile as i64, k as i64, 1300 + salt) as f32;
+        // What sets a house apart from others. In an early town that goes by its place, so that it keeps its looks as more come.
+        let early = town.plan.early;
+        let seed = |k: usize, p: &plan::Place| match early {
+            true => {
+                p.at.iter()
+                    .fold(0, |n, v| 4099 * n + (v * 16.).round() as i64 + 2048)
+                    as usize
+            }
+            false => k,
+        };
         // No two walls were plastered from one pit.
         let tint = |k: usize| {
             let pale = 128. + 26. * (dice(k, 0) - 0.5);
@@ -448,6 +460,7 @@ impl Board {
                 });
                 Piece {
                     model,
+                    large: p.large,
                     at,
                     turn: p.turn,
                     tint: tint(k),
@@ -459,10 +472,11 @@ impl Board {
             };
         let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
         let mut pieces = vec![];
-        for (k, p) in town.plan.places.iter().enumerate() {
-            if cleared.contains(&k) {
+        for (nth, p) in town.plan.places.iter().enumerate() {
+            if cleared.contains(&nth) {
                 continue;
             }
+            let k = seed(nth, p);
             let lot = &lots[p.lot].model;
             let named = |of: &str| -> Vec<String> {
                 let names = ('a'..='f').map(|c| format!("{of}{c}"));
@@ -473,9 +487,14 @@ impl Board {
                 (n < from.len()).then(|| from.swap_remove(n))
             };
             // The first of its kind is the thing itself: one shrine, and then the large houses of its outline.
-            let again = town.plan.places[..k].iter().any(|o| o.lot == p.lot);
-            let model = (again.then(|| pick(named(&format!("{lot}~")), 3)).flatten())
-                .unwrap_or(lot.clone());
+            let again = town.plan.places[..nth].iter().any(|o| o.lot == p.lot);
+            let mut others = named(&format!("{lot}~"));
+            if early {
+                // None of an early town is the first for good.
+                others.insert(0, lot.clone());
+            }
+            let model =
+                ((again || early).then(|| pick(others, 3)).flatten()).unwrap_or(lot.clone());
             let more = named(&format!("{model}+"));
             pieces.push(stand(k, model, p, None, false));
             if let Some(own) = pick(more, 2) {
@@ -502,7 +521,7 @@ impl Board {
             let model = filling.model(&p).to_string();
             pieces.push(stand(k + 1000, model, &p, Some(GAPS), true));
         }
-        let scale = plan::scale(lots);
+        let scale = plan::scale(lots, towns::houses(look));
         let walls = (city.walls, self.roads[tile as usize]);
         let same = old.filter(|old| old.walls == walls);
         Some(Closeup {
@@ -603,7 +622,11 @@ impl Closeup {
             if p.yields {
                 let room = |o: &&windows::Piece| {
                     let far = (o.at[0] - at[0]).hypot(o.at[1] - at[1]);
-                    smooth(0., YIELD, far - o.base - model.radius * self.scale)
+                    smooth(
+                        0.,
+                        YIELD,
+                        far - o.base - model.radius * self.scale * p.large,
+                    )
                 };
                 grown *= beside.iter().map(room).fold(1., f32::min);
             }
@@ -618,7 +641,7 @@ impl Closeup {
             // Every wall has its own shade of plaster, which comes as it grows.
             let tint = (p.tint).map(|v| (128. + grown * (f32::from(v) - 128.)).round() as u8);
             let mut body = Stand::new(at, p.turn, here.live);
-            body.scale = self.scale;
+            body.scale = self.scale * p.large;
             body.grow = [grow, 0];
             body.rows = towns::fires(&roofs, here.burnt);
             body.tint[..3].copy_from_slice(&tint);
@@ -769,7 +792,7 @@ mod tests {
         let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
         (board.update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)).unwrap();
         let towns: Vec<_> = (towns.iter())
-            .map(|(tile, walls)| serde_json::json!({"tile": tile, "id": tile, "tier": 3, "era": 1, "faction": null, "walls": walls, "approaches": 0}))
+            .map(|(tile, walls)| serde_json::json!({"tile": tile, "id": tile, "tier": 3, "people": 20, "era": 1, "faction": null, "walls": walls, "approaches": 0}))
             .collect();
         (board.update_cities(&serde_json::json!([0, towns]).to_string())).unwrap();
         board
@@ -980,43 +1003,47 @@ mod tests {
         let Some((d, q)) = &graphics() else {
             return eprintln!("skipped: no graphics here");
         };
-        let (town, hill, [w, h]) = (105, 152, GRASS);
-        let mut board = grass(d, q, Some(hill), &[(town, 0)]);
-        // Every way out of the town goes to the middle of the next hex, and the one over the hill straight on or round a bend.
-        let mut roads = vec![0u8; w * h];
-        roads[town] = 63;
-        for e in 0..6 {
-            roads[noise::neighbor_index(town, e, w as i32, h as i32).unwrap()] |=
-                1 << ((e + 3) % 6);
+        let [w, h] = GRASS;
+        let mut stood = 0;
+        for (town, hill, walls) in (0..24).map(|k| (105 + k, 152 + k, [0, 2][k % 2])) {
+            let mut board = grass(d, q, Some(hill), &[(town, walls)]);
+            // Every way out of the town goes to the middle of the next hex, and the one over the hill straight on or round a bend.
+            let mut roads = vec![0u8; w * h];
+            roads[town] = 63;
+            for e in 0..6 {
+                roads[noise::neighbor_index(town, e, w as i32, h as i32).unwrap()] |=
+                    1 << ((e + 3) % 6);
+            }
+            let mut bent = roads.clone();
+            (bent[hill], bent[hill + 48]) = (0b100100, 0b100000);
+            board.update_roads(&roads).unwrap();
+            install(&mut board, d, q, PACKS[0]);
+            let [x, y] = geom::center(town as i32 % w as i32, town as i32 / w as i32);
+            board.set_view([x, y], 4.8, 50., 0., [1440., 900.]);
+            frame(&mut board, d, q);
+            install(&mut board, d, q, PACKS[1]);
+            // The small things, each with its place and its tint.
+            let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
+                board.update_roads(roads).unwrap();
+                board.prepare(d, q);
+                board.close_up(d);
+                let own = &board.closeups[&(town as u32)];
+                assert!(!own.stale);
+                let small = own.pieces.iter().filter(|p| p.yields);
+                small.map(|p| (p.model.clone(), p.at, p.tint)).collect()
+            };
+            let off = |at: [f32; 3]| {
+                let [a, b] = geom::center(hill as i32 % w as i32, hill as i32 / w as i32);
+                let strays = strays(hill, bent[hill], true);
+                from_road([x + at[0] - a, y + at[1] - b], bent[hill], strays)
+            };
+            let (before, after) = (stand(&roads), stand(&bent));
+            stood += before.iter().filter(|p| off(p.1) < 2.).count();
+            assert!(after.iter().all(|p| off(p.1) > 3.1));
+            let far = |p: &&(_, [f32; 3], _)| off(p.1) > 12.;
+            assert!(before.iter().filter(far).eq(after.iter().filter(far)));
+            assert_eq!(stand(&roads), before);
         }
-        let mut bent = roads.clone();
-        (bent[hill], bent[200]) = (0b100100, 0b100000);
-        board.update_roads(&roads).unwrap();
-        install(&mut board, d, q, PACKS[0]);
-        let [x, y] = geom::center(town as i32 % w as i32, town as i32 / w as i32);
-        board.set_view([x, y], 4.8, 50., 0., [1440., 900.]);
-        frame(&mut board, d, q);
-        install(&mut board, d, q, PACKS[1]);
-        // The small things, each with its place and its tint.
-        let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
-            board.update_roads(roads).unwrap();
-            board.prepare(d, q);
-            board.close_up(d);
-            let own = &board.closeups[&(town as u32)];
-            assert!(!own.stale);
-            let small = own.pieces.iter().filter(|p| p.yields);
-            small.map(|p| (p.model.clone(), p.at, p.tint)).collect()
-        };
-        let off = |at: [f32; 3]| {
-            let [a, b] = geom::center(hill as i32 % w as i32, hill as i32 / w as i32);
-            let strays = strays(hill, bent[hill], true);
-            from_road([x + at[0] - a, y + at[1] - b], bent[hill], strays)
-        };
-        let (before, after) = (stand(&roads), stand(&bent));
-        assert!(before.iter().any(|p| off(p.1) < 2.), "nothing stood there");
-        assert!(after.iter().all(|p| off(p.1) > 3.1));
-        let far = |p: &&(_, [f32; 3], _)| off(p.1) > 12.;
-        assert!(before.iter().filter(far).eq(after.iter().filter(far)));
-        assert_eq!(stand(&roads), before);
+        assert!(stood > 0, "nothing stood there");
     }
 }
