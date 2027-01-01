@@ -36,6 +36,7 @@ On the first run, record the starting `master` 40-char SHA, release build settin
 The lead set these rules after the maintainer's verdict of 2026-12-31 ([decision](../../design/decisions/2026-12/31-3d-loop-raises-its-bar.md)).
 
 - **Aim for a finished game.** A big change of look is rolled out when judges from both families prefer it and both give it at least 8 out of 10 beside Civilization VII. "Better than today" is not enough.
+- **What may ship below 8.** A change that the maintainer asked for, or that makes something easier to tell apart, also ships when both judges prefer it and both score it at least one point above `master` ([decision](../../design/decisions/2027-01/01-3d-loop-what-ships-below-eight.md)). All other big changes of look still need 8 from both judges.
 - **Show one rough example first.** A new approach starts with one example shown to the maintainer, before tests, reviews or more pieces. Other work goes on while waiting.
 - **One blind panel for each subject,** and only for a big change of look. If it fails or the judges split, the version on `master` stays and the method changes. The same version is not judged again.
 - **A small fix needs no panel.** It ships through the normal reviews when it repairs a visible fault and looks no worse elsewhere. Don't polish faults that nobody sees at normal zoom.
