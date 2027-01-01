@@ -15,10 +15,11 @@ import { useAirPicker } from './tilePickers';
 beforeAll(async () => { await loadWasmModule(); });
 afterEach(() => { cleanup(); useGame.setState(useGame.getInitialState(), true); });
 
-function hover(hp: number, { walls = false, airDefence = false, second = false, plane = 901 } = {}) {
+function hover(hp: number, { walls = false, airDefence = false, second = false, plane = 901, empty = false } = {}) {
   const w = assaultFixture(), city = w.fixture.cities.find((c) => c.id === w.walled.city)!;
   Object.assign(city, { hp, wallsLevel: walls ? 3 : 0, buildings: walls ? ['Walls'] : airDefence ? ['AirDefence'] : [] });
   w.fixture.units.find((u) => u.owner === city.owner && hexEq(u.pos, city.pos))!.hp = 100;
+  if (empty) w.fixture.units = w.fixture.units.filter((u) => !hexEq(u.pos, city.pos));
   const client = new FixtureClient();
   // Aircraft live in a hangar. The save holds numbers JSON.parse would round, so they go in as text.
   client.load(coreFixture(w.fixture).replace(/^\{/, `{"aircraft":${JSON.stringify([900, 901].map((id) => ({ id, kind: 'Bomber', city: w.own, hp: 100 })))},`)
@@ -62,4 +63,12 @@ it('aiming the strike the Air Defence stops, the card shows what the one already
   expect(text).toContain('City 5 → 0');
   expect(garrison).toContain(String(assault!.garrison!.hp_after));
   expect(text).not.toMatch(/no damage/);
+});
+
+it('says the same of a city with nobody inside', () => {
+  const { assault, garrison, text } = hover(200, { airDefence: true, second: true, plane: 900, empty: true });
+  expect(text).toContain('Air Defence stops this strike');
+  expect(text).toMatch(new RegExp(`Your other attacks take ${200 - assault!.city_hp_after} health from Berea`));
+  expect(text).toContain(`Health 200 → ${assault!.city_hp_after}`);
+  expect(garrison).toBeUndefined();
 });

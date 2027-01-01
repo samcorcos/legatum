@@ -87,6 +87,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     const said = (await row.innerText()).match(/your strength (\d+) against (\d+)/)!;
     await expect(page.locator('.forecast .fside-str')).toHaveText([`${said[1]}Strength`, `Air Defence${said[2]}`]);
+    // The other strike is ordered already: the card shows what it does to the city (#5029).
+    await expect(page.getByTestId('forecast-outcome')).toContainText('Your other attacks take');
     await snap(page, '1-stopped');
 
     await strike(page, 900, city);
