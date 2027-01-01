@@ -6667,6 +6667,11 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
     via_paint_ground
         .set_view(aim, 1.4, 50., 0., [360., 225.])
         .unwrap();
+    let mut batches = 1;
+    while via_paint_ground.paint_ground(&gpu.device, &gpu.queue, size, 0.) {
+        batches += 1;
+        assert!(batches < 200, "never painted");
+    }
     let fast_img = gpu.picture(&mut via_paint_ground, size);
 
     // Its shaders have not been used ahead of the first frame either.
@@ -6692,6 +6697,12 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         fast_img.as_raw(),
         full_img.as_raw(),
         "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
+    );
+    // The first picture paints one batch and each after it three, or the player waits longer for a new map.
+    assert!(batches > 4, "{batches} batches tell nothing");
+    assert!(
+        frames <= 1 + (batches - 1_usize).div_ceil(3),
+        "{frames} {batches}"
     );
 }
 

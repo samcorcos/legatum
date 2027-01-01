@@ -226,6 +226,8 @@ pub struct Board {
     worn_anew: bool,
     bridges: Vec<bridges::Bridge>,
     bridges_changed: bool,
+    /// Until all the ground in sight of a new map has been painted once. The player waits for that, so it is painted faster.
+    opening: bool,
     /// Whether what stands on the land has changed since [`Self::settle`].
     unsettled: bool,
     hexes_changed: bool,
@@ -475,6 +477,9 @@ struct Lunge {
 
 /// Squares of land that [`Board::get_ready`] works out at a time, and after them hexes that it plants.
 const STEP: [usize; 2] = [400, 32];
+
+/// Batches of ground painted for one picture while a new map opens and its view stands still.
+const OPENING: usize = 3;
 
 /// Where one unit stands in a frame, and what it is doing.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -767,6 +772,7 @@ impl Board {
             worn_anew: false,
             bridges: vec![],
             bridges_changed: false,
+            opening: true,
             unsettled: false,
             hexes_changed: false,
             hexes: vec![],
@@ -864,6 +870,7 @@ impl Board {
             self.bare.clear();
             // Without known land no ground is laid, and nothing would set the bridges out again.
             (self.bridges, self.bridges_changed) = Default::default();
+            self.opening = true;
         }
         self.hexes_changed |= another || !changed.is_empty();
         if another || !changed.is_empty() {
@@ -2948,8 +2955,30 @@ impl Board {
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         self.warm_close(d, q);
+        let mut most = pages::shown(density);
+        if self.opening {
+            most = pages::EACH;
+            // The first picture comes as soon as it can, with one batch.
+            let more = if self.pages.still(&view, density) {
+                OPENING - 1
+            } else {
+                0
+            };
+            for _ in 0..more {
+                let list = self.wanted_pages(&view, density, bounds, most);
+                if list.is_empty() {
+                    break;
+                }
+                let all = self.pages.moved().then(|| self.pages.places());
+                let mut encoder = d.create_command_encoder(&Default::default());
+                self.ground
+                    .paint(d, q, &mut encoder, &self.light.blind, &list, all);
+                q.submit([encoder.finish()]);
+            }
+        }
         let mut encoder = d.create_command_encoder(&Default::default());
-        let list = self.wanted_pages(&view, density, bounds, pages::shown(density));
+        let list = self.wanted_pages(&view, density, bounds, most);
+        self.opening &= self.pages.waiting();
         let all = self.pages.moved().then(|| self.pages.places());
         self.ground
             .paint(d, q, &mut encoder, &self.light.blind, &list, all);
