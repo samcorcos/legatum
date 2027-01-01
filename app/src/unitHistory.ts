@@ -296,7 +296,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   CombatDrone: {
     title: 'History of the Combat Drone', place: 'United States, Bosnia and Afghanistan', period: '1995 to 2001',
-    summary: 'The Predator was a small American aircraft with no one on board. Its crew flew it from the ground. In 1995 it was sent to watch the war in Bosnia, and for several years it only watched. It could find a target, but something else had to come and hit it. So in early 2001 the Air Force tested one with a missile under its wing. After the attacks of 11 September it went to Afghanistan. Predator number 3034 was the first Predator to fire a missile in combat there. It now hangs in a museum in Washington.',
+    summary: 'The Predator was a small American aircraft with no one on board. Its crew flew it from the ground. In 1995 it was sent to watch the war in Bosnia, and for several years it only watched. It could find a target, but something else had to come and hit it. So in early 2001 the Air Force tested one with a missile under its wing. After the attacks of 11 September it went to Afghanistan. Predator number 3034 was the first Predator to fire a Hellfire missile in combat there. It now hangs in a museum in Washington.',
     sources: [
       { label: 'Air & Space Forces Magazine: how the Predator grew teeth', url: 'https://www.airandspaceforces.com/article/0709predator/' },
       { label: 'Air & Space Forces Magazine: elegy for the Predator', url: 'https://www.airandspaceforces.com/article/Elegy-for-the-Predator' },

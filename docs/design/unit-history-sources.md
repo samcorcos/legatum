@@ -111,7 +111,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Jet Bomber | More than 740 built | HistoryLink; MiGFlug (744) |
 | Hunter-Killer | The load, the exercise in 2014, the noise, Spot, the end of 2015 | The Register; Stars and Stripes |
 | Combat Drone | Bosnia in 1995; number 3034 in the museum | Air & Space Forces Magazine (both articles) |
-| Combat Drone | Number 3034 the first Predator to fire a missile in combat over Afghanistan | Air & Space Forces Magazine (elegy for the Predator: "also the first to fire a Hellfire in combat over Afghanistan"; the only source) |
+| Combat Drone | Number 3034 the first Predator to fire a Hellfire missile in combat over Afghanistan | Air & Space Forces Magazine (elegy for the Predator: "also the first to fire a Hellfire in combat over Afghanistan"; the only source) |
 | Combat Drone | The test in flight, on 16 February 2001 | Air & Space Forces Magazine (how the Predator grew teeth) |
 | Autonomous Armour | 1942; the joystick and the cable; more than 7,500; Warsaw in 1944 | HistoryNet; Military History Matters (7,564) |
 | Autonomous Armour | About 30 centimetres high; slow | Military History Matters |
