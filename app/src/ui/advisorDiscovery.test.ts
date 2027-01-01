@@ -1237,6 +1237,17 @@ describe('feature discovery', () => {
     expect(advice!.why.split(/\s+/).length).toBeLessThanOrEqual(25);
     expect(advice!.steps[0].instruction).toContain('Right-click the Archer to charge.');
 
+    // A charge hits the escort. A civilian cannot make a Spearman a safe target (#5105).
+    const settler = { ...foe, id: 997, kind: 'Settler' as const, military: false };
+    const troops = view.units;
+    view.units = [settler, ...troops];
+    expect(discoverySuggestion(ctx, seen, [], {})?.steps[0].instruction).toContain('Right-click the Archer to charge.');
+    view.units = troops.map((u) => u === foe ? settler : u);
+    expect(discoverySuggestion(ctx, seen, [], {})?.steps[0].instruction).toContain('Right-click the Settler to charge.');
+    view.units.push({ ...foe, kind: 'Spearman' });
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('harrying');
+    view.units = troops;
+
     // Mongol Keshig (Knight) also triggers Harrying.
     horse.kind = 'Knight';
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('harrying');
