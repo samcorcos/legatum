@@ -3892,13 +3892,13 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let pens = [3 * SIZE[0] + 3, 3 * SIZE[0] + 6, 5 * SIZE[0] + 4];
     let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
-    // A road runs from west to east through the second hex, and three meet in the third, which leaves only a close one room.
+    // A diagonal road turns the second mill away from north. Three roads leave only the compact mill room in the third hex.
     let start = |ground: &str| {
         let tiles = vec![(ground, true, 0); count];
         let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
         let mut board = small_board(&gpu, &land.to_string(), (size, inland.clone()));
         let mut roads = vec![0; count];
-        roads[pens[1] as usize] = 0b001001;
+        roads[pens[1] as usize] = 0b100100;
         roads[pens[2] as usize] = 0b010101;
         board.update_roads(&roads).unwrap();
         board
