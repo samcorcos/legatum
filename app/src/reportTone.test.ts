@@ -439,6 +439,16 @@ describe('"from where?" on combat lines', () => {
       expect(first.hp).toEqual([{ text: '−26 health', tone: 'good' }]);
     });
 
+    it('keeps the single fatal loss when two Archers shoot each other in either order', () => {
+      const archers = { ...ctx, unitKind: () => 'Archer' as const, unitHpBefore: (id: number) => id === 9 ? 20 : 100 };
+      const fatal = battle({ defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' }, defender_hp_after: 0 });
+      const reply = battle({ attacker: 9, attacker_owner: 2, defender: target, attacker_hp_after: 0 });
+      for (const events of [[fatal, reply], [reply, fatal]]) {
+        const lines = formatEvents(events, archers);
+        expect(lines.find((l) => l.text.includes('destroyed'))?.text).toContain('−20 health, destroyed');
+      }
+    });
+
     it('caps a lone lethal hit at the health left by any earlier stage', () => {
       const earlier = battle({ attacker: 10, attacker_owner: 2, defender: target, damage_to_defender: 8, defender_hp_after: 12 });
       expect(formatEvents([flank], wounded)[0].text).toContain('your Archer −20 health');
