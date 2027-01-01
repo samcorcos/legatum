@@ -138,6 +138,12 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
       await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });
       await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
       await expect(page.getByText('Starting the 3D map')).toHaveCount(0, { timeout: 60_000 });
+      // The engine, where they still live, has just sent this view, so they are put out of it again.
+      await change(page, (v) => {
+        const own = (window as unknown as GameWindow).legatum.getState().spectator.seatPlayer;
+        v.players.find((p) => p.id === own)!.alive = false;
+      });
+      await expect(page.locator('.ep-needs, .siege-alerts')).toHaveCount(0);
       // All the land lies beside the panel: as far from the window's left edge as from the panel.
       const [left, right] = await page.evaluate(() => {
         const w = window as unknown as MapWindow & { legatumMap: { toScreen(h: { q: number; r: number }): { x: number; y: number } } }, s = w.legatum.getState(), v = s.views![s.seat]!;
