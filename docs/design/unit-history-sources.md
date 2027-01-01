@@ -87,7 +87,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Artillery | 4 November | National Army Museum |
 | Tank | 12 July 1943; the old claim about the largest tank battle | The Tank Museum; HistoryNet; The Past |
 | Tank | Up to 2,000 tanks; the commander's 400; about 910 in the newer count; the losses | The Tank Museum |
-| Tank | A larger battle in 1941 | HistoryNet |
+| Tank | A larger battle in 1941 | The Tank Museum (Brody and Dubno, 1941); HistoryNet (the opening weeks of Barbarossa) |
 | Fighter | The Mustang, the Merlin engine, Berlin and back | The National WWII Museum; History of War |
 | Fighter | 4 March 1944 | History of War (4 March 1944); Vintage Aviation News |
 | Fighter | Göring's remark, which he made later | History of War (both pages) |
@@ -110,12 +110,16 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Jet Bomber | The wooden model; some still flying | MiGFlug |
 | Jet Bomber | More than 740 built | HistoryLink; MiGFlug (744) |
 | Hunter-Killer | The load, the exercise in 2014, the noise, Spot, the end of 2015 | The Register; Stars and Stripes |
-| Combat Drone | Bosnia in 1995; number 3034 first to fire a missile in war; the museum | Air & Space Forces Magazine (both articles) |
+| Combat Drone | Bosnia in 1995; number 3034 in the museum | Air & Space Forces Magazine (both articles) |
+| Combat Drone | Number 3034 first to fire a missile in war | Air & Space Forces Magazine (elegy for the Predator: "also the first to fire a Hellfire in combat over Afghanistan"; the only source) |
 | Combat Drone | The test in flight, on 16 February 2001 | Air & Space Forces Magazine (how the Predator grew teeth) |
 | Autonomous Armour | 1942; the joystick and the cable; more than 7,500; Warsaw in 1944 | HistoryNet; Military History Matters (7,564) |
 | Autonomous Armour | About 30 centimetres high; slow | Military History Matters |
-| Stealth Fighter | 7 September 1997; 2005; 195 built; first combat in 2014 | Air & Space Forces Magazine; U.S. Air Force; Lockheed Martin |
-| Stealth Fighter | Hundreds planned; Syria in September 2014 and the command centre | U.S. Air Force |
+| Stealth Fighter | 7 September 1997 | Air & Space Forces Magazine; Lockheed Martin |
+| Stealth Fighter | In service in December 2005 | Air & Space Forces Magazine; U.S. Air Force (Lockheed Martin says 2005) |
+| Stealth Fighter | 195 built | Air & Space Forces Magazine; U.S. Air Force; Lockheed Martin |
+| Stealth Fighter | First combat in 2014 | Air & Space Forces Magazine; U.S. Air Force (September, over Syria, and the command centre) |
+| Stealth Fighter | Why fewer were built | U.S. Air Force |
 | Stealth Bomber | 17 July 1989; 21 built; the cost | Air & Space Forces Magazine (both pages) |
 | Stealth Bomber | October 2001, from Missouri | Air & Space Forces Magazine (facts and flights); USO (by one of the pilots, about the first days of the war) |
 | Stealth Bomber | More than 44 hours (44.3) | Air & Space Forces Magazine (facts and flights) |

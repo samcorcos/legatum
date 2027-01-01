@@ -181,7 +181,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   EarlyTank: {
     title: 'History of the Early Tank', place: 'Near Soissons, France', period: '31 May 1918',
-    summary: 'The first British and French tanks were big, with large crews. The French car maker Louis Renault tried something else. His FT was small and needed only two men. The driver sat in front and the engine was at the back. The other man stood in a turret that could turn all the way round. The FT first fought on 31 May 1918 near Soissons, against a German advance. More than 3,000 were built before the war ended that November. Most tanks since then have had the same layout.',
+    summary: 'The first British and French tanks were big, with large crews. The French car maker Louis Renault tried something else. His FT was small and needed only two men. The driver sat in front and the engine was at the back. The other man worked the gun, in a turret that could turn all the way round. The FT first fought on 31 May 1918 near Soissons, against a German advance. More than 3,000 were built before the war ended that November. Most tanks since then have had the same layout.',
     sources: [
       { label: 'The Tank Museum: the Renault FT', url: 'https://tankmuseum.org/ft-17/' },
       { label: 'History of War: the Renault FT', url: 'https://www.historyofwar.org/articles/weapons_ft17.html' },
@@ -190,7 +190,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   Biplane: {
     title: 'History of the Biplane', place: 'The Western Front', period: '1915 to 1917',
-    summary: 'Pilots in the First World War wanted to fire a gun straight ahead, but the propeller was in the way. In April 1915 the Frenchman Roland Garros put metal wedges on his propeller to turn the bullets aside. He shot down several aircraft, then had to land behind German lines. His aircraft was captured. Anthony Fokker, a Dutch designer working for Germany, found a better way: a part turned by the engine fired the gun only when no blade was in front of it. For about a year only German pilots had such guns. The most successful British fighter of the war, the Sopwith Camel biplane of 1917, had two of them. The metal hump over them gave it the name.',
+    summary: 'Pilots in the First World War wanted to fire a gun straight ahead, but the propeller was in the way. In April 1915 the French pilot Roland Garros flew into combat with metal wedges on his propeller to turn bullets aside. He shot down several aircraft, then came down behind German lines. His aircraft was captured. Anthony Fokker, a Dutch designer working for Germany, found a better way: a part turned by the engine fired the gun only when no blade was in front of it. For about a year only German pilots had such guns. The most successful British fighter of the war, the Sopwith Camel biplane of 1917, had two. The metal hump over them gave it the name.',
     sources: [
       { label: 'Air & Space Forces Magazine: bullets between the blades', url: 'https://www.airandspaceforces.com/article/0408blades/' },
       { label: 'EBSCO: Fokker aircraft are equipped with machine guns', url: 'https://www.ebsco.com/research-starters/history/fokker-aircraft-are-equipped-machine-guns' },
@@ -288,7 +288,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   HunterKiller: {
     title: 'History of the Hunter-Killer', place: 'United States', period: '2014 to 2015',
-    summary: 'No army has sent out a robot quite like this one. Its ancestors carried bags. In the United States, Boston Dynamics built a four-legged robot for the military, to carry loads like a mule. It could take about 180 kilograms over rough ground and find its own way. Marines tried it on an exercise in Hawaii in 2014. It walked well, but its petrol engine was so loud that it gave away where they were. A smaller electric one, called Spot, was quiet but could carry only about 18 kilograms. At the end of 2015 the Marines put both into storage.',
+    summary: 'One real forerunner of the game’s Hunter-Killer was a four-legged robot built to carry military supplies. It was made by Boston Dynamics, in the United States. It could take about 180 kilograms over rough ground and find its own way. Marines tried it on an exercise in Hawaii in 2014. It walked well, but its petrol engine was so loud that it gave away where they were. A smaller electric one, called Spot, was quiet but could carry only about 18 kilograms. At the end of 2015 the Marines put both into storage.',
     sources: [
       { label: 'The Register: the Marines and the noisy robot', url: 'https://www.theregister.co.uk/2015/12/29/us_marines_kill_off_bigdog_robot/' },
       { label: 'Stars and Stripes: the Marines’ robot dogs', url: 'https://www.stripes.com/branches/marine_corps/marines-send-robodogs-to-the-pound-1.386627' },
@@ -304,7 +304,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   AutonomousArmour: {
     title: 'History of Autonomous Armour', place: 'Germany and Poland', period: '1942 to 1944',
-    summary: 'Armies wanted tanks without crews long before computers could drive them. In 1942 Germany began to use the Goliath, a tracked vehicle only about 30 centimetres high and packed with explosives. A soldier steered it from a distance with a joystick, through a cable about 650 metres long. It was meant to blow up tanks and strongpoints, and itself with them. More than 7,500 were built, but they were slow and easy to stop. In the Warsaw Uprising of 1944 Polish fighters cut the cables. Later remote-controlled vehicles learned from it.',
+    summary: 'Armies wanted tanks without crews long before computers could drive them. In 1942 Germany began to use the Goliath, a tracked vehicle only about 30 centimetres high and packed with explosives. It was steered from a distance with a joystick, through a cable about 650 metres long. It was meant to blow up tanks and strongpoints, and itself with them. More than 7,500 were built, but they were slow and easy to stop. In the Warsaw Uprising of 1944 Polish fighters cut the cables. The Goliath was an early remote-controlled military vehicle, but a soldier still had to steer it.',
     sources: [
       { label: 'HistoryNet: the Goliath tracked mine', url: 'https://historynet.com/goliath-tracked-mine-the-beetle-that-started-the-rov-craze/' },
       { label: 'Military History Matters: the Goliath tracked mine', url: 'https://military-history.org/articles/back-to-the-drawing-board.htm' },
@@ -312,7 +312,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   StealthFighter: {
     title: 'History of the Stealth Fighter', place: 'United States and Syria', period: '1997 to 2014',
-    summary: 'The American F-22 Raptor was made to be very hard to see on radar. It can also fly faster than sound for a long time without the extra burst of fuel that most fighters need. It first flew on 7 September 1997 and entered service in December 2005. The United States planned to buy hundreds, but they cost too much, and only 195 were built, counting test aircraft. It was designed to fight other aircraft. Yet when it first went into battle, over Syria in September 2014, its target was a command centre on the ground.',
+    summary: 'The American F-22 Raptor was made to be very hard to see on radar. It can also fly faster than sound for a long time without the extra burst of fuel that most fighters need. It first flew on 7 September 1997 and entered service in December 2005. After the Cold War the United States cut its plans, as budgets shrank and people argued about how many it needed. Only 195 were built, counting test aircraft. It was designed to fight other aircraft. Yet when it first went into battle, over Syria in September 2014, its target was a command centre on the ground.',
     sources: [
       { label: 'Air & Space Forces Magazine: the F-22 Raptor', url: 'https://www.airandspaceforces.com/weapons-platforms/f-22/' },
       { label: 'U.S. Air Force: twenty years of the F-22', url: 'https://www.dvidshub.net/news/printable/562494' },
