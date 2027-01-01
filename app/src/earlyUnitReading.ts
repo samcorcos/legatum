@@ -86,7 +86,7 @@ export const earlyUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'mo
   },
   Knight: {
     more: [
-      'A Norman knight held his lance firmly under his arm as his horse charged. A high saddle and a pair of stirrups helped him stay in his seat when the lance struck. In 1066 the Normans used this kind of attack against the English foot soldiers at Hastings.',
+      'A Norman knight could hold his lance under his arm as his horse charged. A high saddle and a pair of stirrups helped him stay in his seat when the lance struck. In 1066 the Normans used this kind of attack against the English foot soldiers at Hastings.',
       'A knight had to buy armour and keep a heavy horse fed and fit for war. In England after the conquest, the king gave men land in return for a promise of military service. Income from the land helped meet the cost of sending mounted men to fight.',
       'The horse gave a charge much of its force and also gave an enemy a large target. At Poitiers in 1356, French knights tried to ride through a gap in a hedge. English archers waited on the far side and shot the horses in the hindquarters as they passed.',
     ],

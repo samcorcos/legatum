@@ -78,10 +78,11 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
   'Nicaea': {
     title: 'History of the city of Nicaea', people: 'Byzantium',
     place: 'İznik, Türkiye', period: '1204 to 1261',
-    summary: 'In 1204 the army of the Fourth Crusade captured Constantinople. Byzantine leaders who escaped set up rival governments elsewhere. One of them took shape at Nicaea, now İznik on the eastern shore of Lake İznik in Türkiye. From this walled city the rulers of Nicaea claimed the right to govern the Byzantine Empire. For more than half a century the old capital remained in other hands. In 1261 a general serving the emperor at Nicaea led his men into Constantinople and recovered the city.',
+    summary: 'In 1204 the army of the Fourth Crusade captured Constantinople. Byzantine leaders who escaped set up rival governments elsewhere. One of them took shape at Nicaea, now İznik on the eastern shore of Lake İznik in Türkiye. From this walled city the rulers of Nicaea claimed the right to govern the Byzantine Empire. For more than half a century the old capital remained in other hands. In 1261 a general serving Emperor Michael VIII led his men into Constantinople and recovered the city.',
     sources: [
       { label: 'Türkiye’s UNESCO tentative listing', url: 'https://whc.unesco.org/en/tentativelists/5900' },
       { label: 'World History Encyclopedia', url: 'https://www.worldhistory.org/timeline/Empire_of_Nicaea/' },
+      { label: "World History Encyclopedia: the recovery of Constantinople", url: "https://www.worldhistory.org/Empire_of_Nicaea/" },
     ],
   },
   'Berlin': {
@@ -173,8 +174,9 @@ export const cityReadings: Record<string, HistoryReading & { people: Faction }> 
   'Amyclae': {
     title: 'History of the city of Amyclae', people: 'Sparta',
     place: 'Amykles, Greece', period: 'Archaic Greece',
-    summary: 'Five kilometres south of Sparta in Greece, a hill called Agia Kyriaki rises near the village of Amykles. Here the people of ancient Amyclae worshipped Apollo. They also honoured a young man from Greek legend named Hyacinthus. The traveller Pausanias described what worshippers believed to be his tomb beneath the altar of Apollo. When Amyclae became part of Sparta, the sanctuary remained an important place of worship. Each year Spartans mourned Hyacinthus at a festival held in his honour. How early the festival began remains uncertain.',
+    summary: 'Five kilometres south of Sparta in Greece, a hill called Agia Kyriaki rises near the village of Amykles. Here the people of ancient Amyclae worshipped Apollo. They also honoured a young man from Greek legend named Hyacinthus. Pausanias wrote that people believed Hyacinthus lay buried in the base of Apollo’s statue. When Amyclae became part of Sparta, the sanctuary remained an important place of worship. Each year Spartans mourned Hyacinthus at a festival held in his honour. How early the festival began remains uncertain.',
     sources: [
+      { label: "Pausanias, Description of Greece, 3.19.3", url: "https://www.theoi.com/Text/Pausanias3B.html" },
       { label: 'The Amyklaion field survey', url: 'https://amyklaion.gr/download.php?fen=stories%2Fstories_0176_1540_1_en.pdf#page=1' },
       { label: 'The excavation project', url: 'https://amyklaion.gr/en/' },
       { label: 'British School at Athens study', url: 'https://www.cambridge.org/core/journals/annual-of-the-british-school-at-athens/article/celebrating-death-at-the-sanctuary-of-orthia-a-prothesis-scene-the-ivory-corpus-and-ritual-landscapes-in-the-archaic-period/07F6B7576E4B69DDFCB051DBF9C07257' },

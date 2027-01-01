@@ -59,7 +59,7 @@ export const modernUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'm
   Fighter: {
     more: [
       'The first Mustang had an American Allison engine. When a British test pilot flew one in 1942, he saw a chance to improve its performance in the thin air high above the ground. That was where the heavy bombers flew. The British fitted five Mustangs with Merlin engines to test the idea.',
-      'An American company, Packard, was already making Merlins under licence from Rolls-Royce. The US Army Air Forces ordered 2,200 of the new P-51B model. By the end of 1943 American pilots in Britain were flying it on operations. German fighters that had once been able to wait for the escorts to turn home now faced Mustangs deep inside Germany.',
+      'An American company, Packard, was already making Merlins under licence from Rolls-Royce. The US Army Air Forces ordered 2,200 Merlin-powered Mustangs. By the end of 1943 American pilots in Britain were flying them on operations. German fighters that had once been able to wait for the escorts to turn home now faced Mustangs deep inside Germany.',
     ],
     sources: [],
   },
@@ -152,7 +152,7 @@ export const modernUnitReading: Partial<Record<UnitKind, Pick<HistoryReading, 'm
   },
   StealthFighter: {
     more: [
-      'At Tyndall Air Force Base in Florida a team of specialists looks after the outer skin of the F-22. Part of what makes the aircraft hard to detect is a coating on that skin. The team checks it for damage and restores it after repairs. Even work on parts inside the aircraft can give the people who look after the surface a job to do.',
+      'At Tyndall Air Force Base in Florida a team of specialists looked after the outer skin of the F-22. Part of what makes the aircraft hard to detect is a coating on that skin. The team checked it for damage and restored it after repairs. Even work on parts inside the aircraft can give the people who look after the surface a job to do.',
       'Over Syria and Iraq the F-22’s ability to keep track of what was happening around it became useful to other crews. Its pilots helped direct operations and escorted aircraft through dangerous areas. In 2015 a senior US Air Force commander said there were places where he would only send other aircraft if Raptors went with them.',
     ],
     sources: [
