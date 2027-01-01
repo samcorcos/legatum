@@ -720,16 +720,8 @@ pub(crate) fn unit_outbids_industry(
     to: UnitKind,
     resource: Resource,
     war_percent: i32,
-    keshig_priority: bool,
 ) -> bool {
-    // A promoted Horseman is ready now; a Forge's future yield is not the army's Iron bid.
-    if war_percent == 0
-        || (keshig_priority
-            && view.faction_of(view.me) == Faction::Mongols
-            && from == UnitKind::Horseman
-            && to == UnitKind::Cataphract
-            && resource == Resource::Iron)
-    {
+    if war_percent == 0 {
         return true;
     }
     let waiting = SupplyKind::from_resource(resource).and_then(|kind| waiting(view, kind));
@@ -1029,7 +1021,6 @@ mod tests {
                 UnitKind::Pikeman,
                 Resource::Iron,
                 pct,
-                false,
             )
         };
         // Iron for two and two cities ready for a Forge: every use is wanted.

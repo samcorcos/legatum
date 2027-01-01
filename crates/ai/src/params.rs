@@ -920,6 +920,9 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Normal-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_NORMAL_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
+    // Research Chivalry after the first mounted push. Feudalism is its other prerequisite.
+    (Faction::Mongols, "feudalism_bias", 60),
+    (Faction::Mongols, "chivalry_bias", 120),
     // Normal Aztecs (#1088/#1460): wide expansion, guard, frontier Walls, 2nd-front & econ/sci.
     (Faction::Aztecs, "second_front_temperament", -50),
     (Faction::Aztecs, "walls_near_enemy_bonus", 150),

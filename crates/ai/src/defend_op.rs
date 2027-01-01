@@ -3596,7 +3596,7 @@ mod tests {
             let mut v = at_war_view(
                 ViewBuilder::new(24, 16)
                     .faction(Faction::Mongols)
-                    .known_techs(&[TechId::IronWorking])
+                    .known_techs(&[TechId::IronWorking, TechId::Horsemanship, TechId::Chivalry])
                     .gold(gold)
                     .city(1, ME, home, 3)
                     .unit(1, ME, UnitKind::Horseman, home)
@@ -3621,7 +3621,7 @@ mod tests {
             }
             if let Some(u) = v.units.iter_mut().find(|u| u.id == UnitId(1)) {
                 u.upgrade_cost = Some(50);
-                u.upgrade_to = Some(UnitKind::Cataphract);
+                u.upgrade_to = Some(legatum_core::data::KESHIG_KIND);
                 u.upgrade_need = Some(legatum_core::resources::Resource::Iron);
                 u.upgrade_breakdown = Some(
                     legatum_core::Breakdown {

@@ -228,6 +228,7 @@ describe('a loss with no battle behind it (#2097)', () => {
 describe('what flies', () => {
   it('scales by the shooter and its era', () => {
     expect(shotKindFor('Archer', 0, null, false)).toBe('arrows');
+    expect(shotKindFor('Knight', 2, null, false)).toBe('arrows'); // Keshig
     expect(shotKindFor('Crossbowman', 2, null, false)).toBe('bolts');
     expect(shotKindFor('Arquebusier', 3, null, false)).toBe('shot');
     expect(shotKindFor('FieldCannon', 4, null, false)).toBe('ball');

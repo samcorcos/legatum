@@ -196,8 +196,7 @@ fn step_cost_for(faction: Faction, kind: UnitKind, to: UnitKind) -> i32 {
     if faction == Faction::Inca {
         return 0;
     }
-    // Never negative: a faction piece dearer than what it upgrades to (a Keshig is close to a
-    // Cataphract's price) upgrades for nothing rather than for a refund.
+    // Never refund Gold if a faction unit costs more than its successor.
     let diff =
         (data::unit_stats_for(faction, to).cost - data::unit_stats_for(faction, kind).cost).max(0);
     UPGRADE_COST_PERCENT * diff / 100

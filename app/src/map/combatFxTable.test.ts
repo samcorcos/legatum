@@ -518,7 +518,7 @@ it('keeps a straight mark on the spearhead and clears it within 70 ms', () => {
 
 it('puts a charging Keshig’s flash at the defender, away from his bow hand', () => {
   const v = { tiles: [{ terrain: 'Grassland' }] } as unknown as PlayerView;
-  const { tail, strike } = clashStart(v, { kind: 'Cataphract' } as UnitView, 'Mongols', 0);
+  const { tail, strike } = clashStart(v, { kind: 'Knight' } as UnitView, 'Mongols', 0);
   expect(tail).toBe(true);
   expect(strike).toBeUndefined();
   const fight = clash({ guns: false, mounted: true });

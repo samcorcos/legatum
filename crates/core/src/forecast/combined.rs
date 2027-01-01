@@ -2235,9 +2235,9 @@ mod tests {
         // turn's resolution. Combined ranged forecasts must still include all 3 units.
         let mut s = flat_state(Faction::Mongols, Faction::Celts);
         let target = Hex::new(6, 5);
-        let k1 = spawn(&mut s, P0, UnitKind::Cataphract, Hex::new(5, 5), 100);
-        let k2 = spawn(&mut s, P0, UnitKind::Cataphract, Hex::new(4, 6), 100);
-        let k3 = spawn(&mut s, P0, UnitKind::Cataphract, Hex::new(6, 4), 100);
+        let k1 = spawn(&mut s, P0, KESHIG_KIND, Hex::new(5, 5), 100);
+        let k2 = spawn(&mut s, P0, KESHIG_KIND, Hex::new(4, 6), 100);
+        let k3 = spawn(&mut s, P0, KESHIG_KIND, Hex::new(6, 4), 100);
         let def = spawn(&mut s, P2, UnitKind::Spearman, target, 100);
         let decoy = spawn(&mut s, P2, UnitKind::Spearman, Hex::new(5, 6), 100);
 

@@ -405,6 +405,7 @@ impl Planner<'_> {
     /// and pays every step.
     pub(crate) fn refit(&self, u: &UnitView) -> Option<(i32, i32, i32)> {
         if !composition::is_combat(u.kind)
+            || !self.upgrade_gains(u)
             || u.upgrade_supply_blocker.is_some()
             || self.view().actions.retire.as_ref().is_some_and(|r| {
                 r.veterans
@@ -514,8 +515,7 @@ impl Planner<'_> {
         if self.decisions.modernization_upgrade == 0 {
             return;
         }
-        // The mounted veteran is already paid for and keeps its promotions. Iron that can
-        // equip it takes precedence over an idle Forge's future production.
+        // Give mounted veterans their bows before spending the materials on buildings.
         if self.mongol_horde() && self.decisions.mongol_horde >= 2 {
             let veterans: Vec<_> = self
                 .ctx

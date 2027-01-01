@@ -845,14 +845,12 @@ pub const TANK_MOVES: i32 = 5;
 pub const EARLY_TANK_MOVES: i32 = 3;
 pub const AUTONOMOUS_ARMOUR_MOVES: i32 = 6;
 
-/// The Keshig, the Mongol horse archer (`unit_stats_for`): the Mongols' Classical mounted unit
-/// (user, 2026-10-17: "the Mongol horde was in the 1200s... premature to give it right at the
-/// start"), so the Mongols build ordinary Horsemen in the Ancient era. Its Production price, and
-/// the ranged attack it has on top of the Cataphract's melee strength and moves. Set with the
-/// combat scenario simulator (`combat_scenarios --keshig`, `docs/sim-results/unit-classes/keshig.txt`).
-pub const KESHIG_KIND: UnitKind = UnitKind::Cataphract;
-pub const KESHIG_COST: i32 = 164;
-pub const KESHIG_RANGED: i32 = 18;
+/// The Mongol Keshig replaces the Medieval Knight at Chivalry (#4988). Keep the
+/// bow's share of the era's melee strength (18 × 32 / 26) and the price premium
+/// over the ordinary rider (164 × 204 / 150) from its former Classical slot.
+pub const KESHIG_KIND: UnitKind = UnitKind::Knight;
+pub const KESHIG_COST: i32 = 223;
+pub const KESHIG_RANGED: i32 = 22;
 pub const KESHIG_RANGE: i32 = 2;
 
 /// Whether a unit fights by closing in (the melee line, mounted units, Scouts): it can capture a
@@ -2205,8 +2203,7 @@ fn compute_unit_stats_made_by(
             s.strength += 4;
         }
         (Faction::Mongols, KESHIG_KIND) if !off.contains(FactionRule::MongolsKeshig) => {
-            // The Keshig, the Mongol horse archer (user, 2026-10-17): a Cataphract that can also
-            // shoot. Each turn it charges (a melee order) or shoots (a RangedAttack), never both.
+            // Each turn a Keshig can charge or shoot, never both.
             s.cost = KESHIG_COST;
             s.ranged = KESHIG_RANGED;
             s.range = KESHIG_RANGE;
