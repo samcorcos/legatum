@@ -76,6 +76,7 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
     ],
   },
   Mongols: {
+    related: ['History of Karakorum', 'History of the Keshig'],
     title: 'History of the Mongols', place: 'Karakorum, Mongolia', period: 'From late 1253',
     summary: 'At the end of 1253 a friar named William of Rubruck reached the court of Möngke Khan, a grandson of Genghis Khan. In the Mongol capital, Karakorum, he met people from as far away as France and Syria. One was a goldsmith from Paris, Guillaume Boucher. He had made the khan a tree of silver. Four silver lions at its foot poured out mare’s milk. Pipes in the branches poured wine, honey drink and rice drink. At the top stood an angel with a trumpet. When more drink was wanted, a man hidden underneath blew into a pipe, and the trumpet sounded.',
     sources: [

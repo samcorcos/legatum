@@ -7,6 +7,8 @@ export interface HistoryReading {
   place: string;
   period: string;
   summary: string;
+  more?: readonly string[];
+  related?: readonly string[];
   sources: readonly { label: string; url: string }[];
 }
 
@@ -50,7 +52,17 @@ export const WORLD_WONDER_HISTORY = {
   BletchleyPark: {
     title: 'Bletchley Park', place: 'Buckinghamshire, Britain', period: 'Second World War',
     summary: 'At Bletchley Park, codebreakers and a much larger supporting workforce turned intercepted messages into intelligence for the Allied war effort. Women formed most of the staff, operating machinery, handling communications, translating and analysing information. Machines such as Colossus helped process the enormous volume of work. The achievement depended on organised teams and information moving between them, not one solitary genius. Secrecy concealed much of their contribution during the war and afterwards.',
-    sources: [{ label: 'Bletchley Park: the women of Bletchley Park', url: 'https://artsandculture.google.com/story/the-women-of-bletchley-park-bletchley-park/qgVxQIAxvdB-JA?hl=en' }],
+    more: [
+      'Bletchley Park was Britain’s wartime centre for reading secret enemy messages. In October 1942 a team there began to build up a picture of the German defences in France. What it learnt week by week helped the Allies plan their invasion.',
+      'On D-Day the commanders needed to know how the Germans were responding as the landings took place. In some cases, less than three hours passed between the interception of a German message and the moment Bletchley Park sent out a translated report.',
+      'The work also brought electronic computing to Bletchley Park. In early February 1944 the first Colossus was running there. Rachel Hockenhull, who operated a Colossus later that year, remembered a big brown machine that reminded her of a telephone switchboard. She knew what her team was trying to do but at the time she had no idea where the results went.',
+    ],
+    related: ['History of Electronics'],
+    sources: [
+      { label: 'Bletchley Park: the women of Bletchley Park', url: 'https://artsandculture.google.com/story/the-women-of-bletchley-park-bletchley-park/qgVxQIAxvdB-JA?hl=en' },
+      { label: 'Bletchley Park: planning the D-Day landings', url: 'https://bletchleypark.org.uk/wp-content/uploads/2024/10/FINAL-Bletchley-Parks-once-secret-D-Day-role-to-be-highlighted-on-D-Day-80.pdf' },
+      { label: 'The National Museum of Computing: Colossus', url: 'https://www.tnmoc.org/colossus' },
+    ],
   },
   KennedySpaceCenter: {
     title: 'Kennedy Space Center', place: 'Florida, United States', period: 'Established in 1962',

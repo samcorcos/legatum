@@ -2,7 +2,9 @@ import type { Faction, UnitKind } from '../types';
 import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
-import { HistoryArticle, HistoryLink, WonderHistory } from './WonderHistory';
+import { HistoryArticle, HistoryLink } from './WonderHistory';
+import { cityHistory, namedHistory } from '../historyLookup';
+import { worldWonderHistory } from '../wonderHistory';
 import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
@@ -481,9 +483,6 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </ul>
         <p>The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them.</p>
         <p>You build a world wonder for the mission that asks for it, in that mission’s city. It is built with Production (surplus Food for Egypt), on an owned land tile within three tiles of the city. The tile gives up its yield and improvement. A world wonder scores no VP by itself: the mission does.</p>
-      <details className="guide-wonder-history"><summary>World wonders in history</summary>
-        {GREAT_WORKS.map(kind => <WonderHistory key={kind} kind={kind} />)}
-      </details>
       <h3>Great deeds</h3>
       <p>Most peoples have one mission that asks for a great deed: something only they can do. A great deed can be done only while that mission is under way, and it scores through the mission.</p>
       <p><b>Colonia Victrix (Rome):</b> found a city with a level {RULES.coloniaLevel} melee veteran within {RULES.coloniaBorderReach} tiles of land a rival owns. A teammate’s land does not count. The site is judged from the borders on the turn the city is founded. Only one stands at a time. Select the veteran and the Settle lens rings each site that counts in gilt. If no site you know counts yet, explore within {RULES.coloniaBorderReach} tiles of a rival’s land.</p>
@@ -522,7 +521,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings, units and peoples, earliest first.</p>
+      <p>What the things in the game were in real history, and what each one does here. Browse resources, technologies, buildings, units, peoples, cities and world wonders.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
@@ -537,6 +536,15 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </HistoryArticle>)}
       {(Object.keys(PEOPLE_HISTORY) as Faction[]).map((people) => <HistoryArticle key={people} article={PEOPLE_HISTORY[people]} icon={<FactionSeal faction={people} size={28} />}>
         <p><b>In the game.</b> {peopleInGame(people)}</p>
+      </HistoryArticle>)}
+      {[...namedHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
+        <p><b>In the game.</b> {unitInGame(KESHIG_KIND, 'Mongols', industry).replace('Your people train', 'The Mongols train')}</p>
+      </HistoryArticle>)}
+      {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
+        <p><b>In the game.</b> The Mongols start with {name} as their capital.</p>
+      </HistoryArticle>)}
+      {GREAT_WORKS.map(kind => <HistoryArticle key={kind} article={worldWonderHistory(kind)!}>
+        <p><b>In the game.</b> {buildingInGame(kind, undefined, industry)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

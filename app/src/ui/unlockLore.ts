@@ -13,7 +13,7 @@ export const UNIT_LORE: Record<UnitKind, string> = {
   CompositeArcher: 'Horn, sinew and wood laminated into one short, powerful bow: the weapon of the Scythians, Parthians and Assyrian guard.',
   Cataphract: 'Parthian and Sassanian horsemen armoured from rider to horse; their charge broke Crassus\'s legions at Carrhae in 53 BC.',
   Pikeman: 'Swiss pike squares of the 1400s stopped the charge of Burgundy\'s knights at Grandson and Morat.',
-  Crossbowman: 'Crossbowmen could put a bolt through plate from forty paces; in 1139 a Church council banned the weapon as too deadly.',
+  Crossbowman: 'In 1139 a church council forbade the use of crossbowmen and archers against Christians.',
   Knight: 'Mailed and trained from boyhood, the knight made the mounted charge the decisive blow of medieval war.',
   Arquebusier: 'Spanish arquebusiers behind pike squares won Cerignola in 1503: the first battle decided by gunfire.',
   Cuirassier: 'Breastplate and backplate, a brace of pistols and a heavy horse: the cuirassier carried the wars of religion.',

@@ -324,3 +324,20 @@ it('says what a member that joins after the War has started does, and promises n
   expect(victory).toContain('If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition.');
   expect(victory).not.toContain('Declare War now');
 });
+
+it.each([false, true])('every related article has one destination with industry=%s', (industry) => {
+  const { views, seat } = useGame.getState();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    useGame.setState({ seat: 0, views: [{ rule_experiments: { industry } } as PlayerView] });
+    act(() => root.render(<GuideContent section="history" />));
+    const headings = [...host.querySelectorAll('h3')].map((h) => h.textContent);
+    const titles = [...host.querySelectorAll('.history-related button')].map((b) => b.textContent);
+    expect(titles).toContain('Bletchley Park');
+    expect(titles.filter((title) => headings.filter((h) => h === title).length !== 1)).toEqual([]);
+  } finally {
+    act(() => root.unmount());
+    useGame.setState({ views, seat });
+  }
+});

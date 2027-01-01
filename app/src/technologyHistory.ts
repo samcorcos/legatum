@@ -5,7 +5,7 @@ import type { Faction, TechId, TechUnlock } from './types';
 import type { HistoryReading } from './wonderHistory';
 
 /** History articles for the technologies (#4839), earliest eras first. They hold history only: what each one does in the
- * game comes from `techInGame`. What each source supports is listed in docs/design/technology-history-sources.md. */
+ * game comes from `techInGame`. What each source supports is listed in docs/design/technology-history-sources.md and docs/design/technology-choices.md. */
 export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   Irrigation: {
     title: 'History of Irrigation', place: 'Mesopotamia', period: 'Before 5000 BC to after 1000 BC',
@@ -281,7 +281,13 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   SteamPower: {
     title: 'History of Steam Power', place: 'Britain', period: '1712 to 1769',
     summary: 'Deep mines fill with water, and pumping it out by hand or with horses was slow and costly. In 1712 Thomas Newcomen, an ironmonger from Devon, built a steam engine that did the work at a coal mine near Dudley. It lifted ten gallons of water with each stroke, twelve times a minute. But it wasted much of its heat, because the cylinder was heated and cooled again every time. James Watt, a Scottish instrument maker, was given a model of the engine to repair. He added a separate chamber to cool the steam, and patented it in 1769. His engines later drove mills and factories too.',
+    more: [
+      'An early steam engine made sense at a coal mine for two reasons. The mine needed a pump, and the pump needed cheap fuel. Newcomen’s engines turned less than one hundredth of the energy in their coal into useful work. Paying to carry that much coal a long way could make an engine too expensive to run.',
+      'Watt’s design saved enough fuel to change how engines were sold. Watt and his partner Matthew Boulton let customers spread payments over several years, with charges tied to coal use. In Legatum, the benefit to mines recalls the work steam engines did before they drove factory machinery.',
+    ],
+    related: ['History of Coal', 'History of the Factory'],
     sources: [
+      { label: 'Science Museum: Watt, fuel costs and engine payments', url: 'https://blog.sciencemuseum.org.uk/james-watt-high-street-fashion/' },
       { label: 'BBC History: Thomas Newcomen', url: 'https://www.bbc.co.uk/history/historic_figures/newcomen_thomas.shtml' },
       { label: 'BBC History: James Watt', url: 'https://www.bbc.co.uk/history/historic_figures/watt_james.shtml' },
       { label: 'Encyclopedia.com: Thomas Newcomen', url: 'https://www.encyclopedia.com/people/science-and-technology/technology-biographies/thomas-newcomen' },
@@ -377,6 +383,7 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   Electronics: {
     title: 'History of Electronics', place: 'Bletchley Park, England', period: '1944',
     summary: 'Early calculating machines used switches with moving metal parts. Electronic valves worked much faster, but people thought they failed too often to use in large numbers. Tommy Flowers, an engineer at the British Post Office, had found that valves lasted if nobody switched them off. His team built Colossus, a machine with more than a thousand of them. It helped to break a German cipher from early 1944. It read the messages from a loop of paper tape and found the settings of the German cipher machine. By the end of the war Bletchley Park had ten. Colossus stayed secret for many years afterwards.',
+    related: ['Bletchley Park'],
     sources: [
       { label: 'IEEE Spectrum: Colossus', url: 'https://spectrum.ieee.org/colossus-computer-ieee-milestone' },
       { label: 'The National Museum of Computing: Colossus', url: 'https://www.tnmoc.org/colossus' },
@@ -453,7 +460,15 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
   Semiconductors: {
     title: 'History of Semiconductors', place: 'New Jersey, United States', period: 'December 1947',
     summary: 'A semiconductor carries electricity less well than a metal, but better than glass. Telephone networks once needed glass valves, which were unreliable. At Bell Labs, John Bardeen and Walter Brattain looked for something better. In December 1947 they pressed two tiny metal contacts onto a small piece of germanium, a semiconductor. A weak signal went in and a stronger one came out. The new device was named the transistor. Later transistors were smaller and more reliable than valves, and used less power. Bardeen, Brattain and William Shockley, who led their group, shared the Nobel Prize in Physics in 1956 for this work.',
+    more: [
+      'A transistor can also act as a switch. Engineers learned to put many switches and their connections on one chip. In 1961 engineers at MIT began testing integrated circuits for the computer that would guide Apollo spacecraft. By 1969 a set of just four chips did the calculations in a portable calculator made by Sharp.',
+      'In Legatum, Semiconductors covers the rise of computers as well as the devices inside them. Researchers can learn to make chips before they know how to build a jet fighter. That gives you time to build a Chip Fab while your researchers are still working on the aircraft.',
+    ],
+    related: ['History of Silicon', 'History of Microchips', 'History of the Chip Fab'],
     sources: [
+      { label: 'Computer History Museum: logic circuits', url: 'https://www.computerhistory.org/siliconengine/glossary/' },
+      { label: 'MIT: choosing circuits for the Apollo guidance computer', url: 'https://archive.computerhistory.org/resources/access/text/2019/01/102649288-05-01-acc.pdf#page=24' },
+      { label: 'Computer History Museum: chips for calculators', url: 'https://www.computerhistory.org/siliconengine/first-commercial-mos-ic-introduced/' },
       { label: 'Computer History Museum: the transistor, 1947', url: 'https://www.computerhistory.org/siliconengine/invention-of-the-point-contact-transistor/' },
       { label: 'PBS: the invention of the first transistor', url: 'https://www.pbs.org/transistor/background1/events/miraclemo.html' },
       { label: 'Computer History Museum: 75 years of the transistor', url: 'https://computerhistory.org/blog/the-surface-state-job/' },
