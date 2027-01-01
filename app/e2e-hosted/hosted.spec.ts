@@ -94,6 +94,16 @@ function watch(page: Page, origin: string, isReloading?: () => boolean, dropped?
   return problems;
 }
 
+/** The pictures `watch` saw cancelled that the host does not serve: each is a problem. */
+async function droppedThatDoNotLoad(request: APIRequestContext, dropped: Set<string>) {
+  const broken: string[] = [];
+  for (const url of dropped) {
+    const picture = await request.get(url);
+    if (!picture.ok() || !picture.headers()['content-type']?.startsWith('image/') || !(await picture.body()).length) broken.push(`cancelled, and does not load: ${url}`);
+  }
+  return broken;
+}
+
 /** Close whatever the turn opened (alarms, the report, research, celebrations), as Escape does for a player. */
 const clear = (page: Page) => clearOverlays(page);
 
@@ -159,14 +169,15 @@ test('an engine that cannot download shows Reload, never a blank page', async ({
   await expect(page.getByRole('heading', { name: 'Legatum', exact: true })).toBeVisible({ timeout: 60_000 });
 });
 
-test('a kept build plays from its own address, and sends new games to the newest version', async ({ page, baseURL }) => {
+test('a kept build plays from its own address, and sends new games to the newest version', async ({ page, request, baseURL }) => {
   let navigating = false;
   const whileNavigating = async <T>(fn: () => Promise<T>): Promise<T> => {
     navigating = true;
     try { return await fn(); }
     finally { navigating = false; }
   };
-  const problems = watch(page, new URL(baseURL!).origin, () => navigating);
+  const dropped = new Set<string>();
+  const problems = watch(page, new URL(baseURL!).origin, () => navigating, dropped);
   // tools/release/keep-builds.mjs lists this build first and publishes it at v/<id>/ too.
   const list = JSON.parse(readFileSync(new URL('../dist/versions.json', import.meta.url), 'utf8')) as { builds: { id: string }[] };
   const mine = list.builds[0];
@@ -184,6 +195,7 @@ test('a kept build plays from its own address, and sends new games to the newest
   });
   await expect(page.getByRole('button', { name: /^Start game/ })).toBeVisible({ timeout: 60_000 });
   expect(new URL(page.url()).pathname).toBe('/');
+  problems.push(...await droppedThatDoNotLoad(request, dropped));
   expect(problems).toEqual([]);
 });
 
@@ -456,10 +468,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await expect(page.getByTestId('turn-number')).toHaveText(String(turn), { timeout: 60_000 });
   expect((await empire(page)).cities).toBe(2);
 
-  for (const url of dropped) {
-    const picture = await request.get(url);
-    if (!picture.ok() || !picture.headers()['content-type']?.startsWith('image/') || !(await picture.body()).length) problems.push(`cancelled, and does not load: ${url}`);
-  }
+  problems.push(...await droppedThatDoNotLoad(request, dropped));
   expect(problems, 'no console errors, failed requests, or requests beyond the static files').toEqual([]);
   if (gamesOrigin) expect(uploads.length, 'the game was sent to the upload Worker').toBeGreaterThan(0);
 });
