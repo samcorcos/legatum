@@ -82,9 +82,9 @@ describe('what a building gives a city that loses yields to corruption', () => {
 describe('what a building gives any other city', () => {
   it('gives the strength and health of new Walls', () => {
     const walls = text('Walls', 'Rome', { ...gain(y()), new_walls: { strength: 15, health: 500, standard: 15 } });
-    expect(walls.row).toBe('Finished defenses give +15 city strength and 500 Walls health. Fires at enemies');
+    expect(walls.row).toBe('+15 city strength and 500 Walls health. Fires when complete');
     expect(walls.tip).toEqual(['Finished defenses give +15 city strength and 500 Walls health.', 'Hits land on the Walls first; the city fires at enemies within 2 tiles.', 'Castrum replaces Walls.']);
-    expect(walls.sentence('Roma')).toBe('With Castrum complete, Roma has +15 city strength and 500 Walls health and can fire.');
+    expect(walls.sentence('Roma')).toBe('With Castrum complete, Roma has +15 city strength and 500 Walls health. The city can then fire.');
   });
 
   it('has no text of its own without a number, or for a building that makes no yields', () => {
