@@ -306,11 +306,19 @@ describe('situational tips', () => {
     expect(say()).toBeNull();
     detail.turns_to_grow = 14;
     expect(say()).toMatchObject({ id: `tip:growth:${city.id}`, title: `Build Granary in ${city.name}`,
-      why: `${city.name} needs 14 turns to grow. Granary adds 2 Food a turn.`,
+      why: `${city.name} grows in 14 turns. Granary adds 2 Food a turn.`,
       steps: [{ target: { kind: 'tile', hex: city.pos } }, { instruction: 'Build Granary.', target: { kind: 'control', name: 'build', value: 'b:Granary' } }] });
     expect(say([], false)?.id).not.toMatch(/^tip:growth/);
     expect(say([{ type: 'SetProduction', city: city.id, item: granary.item }])).toBeNull();
     expect(say([{ type: 'BuyItem', city: city.id, item: granary.item }])).toBeNull();
+    // With no Food to spare it never grows.
+    detail.turns_to_grow = null;
+    detail.yields.total.food = 4;
+    expect(say()?.why).toBe(`${city.name} isn’t growing. Granary adds 2 Food a turn.`);
+    detail.resistance = 3;
+    expect(say()).toBeNull();
+    detail.resistance = 0;
+    detail.turns_to_grow = 14;
     // Food it would hardly notice is not worth interrupting for.
     detail.yields.total.food = 40;
     expect(say()).toBeNull();

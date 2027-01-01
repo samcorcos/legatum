@@ -475,8 +475,10 @@ const SLOW_GROWTH_TURNS = 12;
  */
 function growthTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
   const faction = v.players.find((p) => p.id === v.me)?.faction;
-  const slow = buildCities(v).filter((c) => (c.detail?.turns_to_grow ?? 0) >= SLOW_GROWTH_TURNS && razeStep(c, orders) === 'off')
-    .sort((a, b) => b.detail!.turns_to_grow! - a.detail!.turns_to_grow!);
+  // A city with no Food to spare never grows. Egypt's pause while it builds with Food, and resistance, end by themselves.
+  const wait = ({ detail: d, ...c }: CityView) => d?.turns_to_grow
+    ?? (d && !d.food_construction_paused && !d.resistance && d.yields.total.food === 2 * c.population ? Infinity : 0);
+  const slow = buildCities(v).filter((c) => wait(c) >= SLOW_GROWTH_TURNS && razeStep(c, orders) === 'off').sort((a, b) => wait(b) > wait(a) ? 1 : wait(b) < wait(a) ? -1 : 0);
   for (const city of slow) {
     const detail = city.detail!, spare = detail.yields.total.food - foodEaten(city);
     const added = (item: ProductionItem) => item.kind !== 'Building' ? 0
@@ -487,7 +489,7 @@ function growthTip(v: PlayerView, touch: boolean, selection: { kind: string; id:
     if (!option) continue;
     const name = itemName(option.item, faction);
     return { key: `growth:${city.id}`, kind: 'growth', title: `Build ${name} in ${city.name}`,
-      why: `${city.name} needs ${detail.turns_to_grow} turns to grow. ${name} adds ${added(option.item)} Food a turn.`,
+      why: `${city.name} ${detail.turns_to_grow ? `grows in ${detail.turns_to_grow} turns` : 'isn’t growing'}. ${name} adds ${added(option.item)} Food a turn.`,
       ...cityBuildSteps(selection, city, openCityStep(v, touch, selection, city),
         { instruction: `Build ${name}.`, target: { kind: 'control', name: 'build', value: itemKey(option.item) } }) };
   }
