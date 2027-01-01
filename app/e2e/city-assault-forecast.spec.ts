@@ -87,6 +87,18 @@ async function cityPoint(page: Page, c: Case) {
   return last;
 }
 
+/** Where to tap it: a tap can't follow the map as a hover does, so wait until the city has stood still for longer than the
+ * map takes to start its glide (420 ms after the panel settles). */
+async function steadyCityPoint(page: Page, c: Case) {
+  let last = await cityPoint(page, c), since = Date.now();
+  await expect.poll(async () => {
+    const now = await cityPoint(page, c);
+    if (now.x !== last.x || now.y !== last.y) { last = now; since = Date.now(); }
+    return Date.now() - since;
+  }, { intervals: [50], timeout: 20_000 }).toBeGreaterThan(900);
+  return last;
+}
+
 async function hoverAssault(page: Page, c: Case, expected = 'forecast-assault') {
   await expect.poll(async () => {
     const at = await cityPoint(page, c);
@@ -567,7 +579,7 @@ test.describe('touch', () => {
       s.editOrders((o) => [...o, { type: 'MoveUnit', unit: c.second, to: c.pos }]);
       s.select({ kind: 'unit', id: c.first }, true);
     }, c);
-    const at = await cityPoint(page, c);
+    const at = await steadyCityPoint(page, c);
     await page.touchscreen.tap(at.x, at.y);
     const card = page.locator('.map-touch-card'), note = card.getByTestId('forecast-assault-garrison');
     await expect(note).toContainText('→');
@@ -585,7 +597,7 @@ test.describe('touch', () => {
       s.set({ views: s.views!.map((v) => ({ ...v, players: v.players.map((p) => (p.id === v.cities.find((x) => x.id === city)?.owner ? { ...p, faction: 'Switzerland' as const } : p)) })) });
       s.select({ kind: 'unit', id }, true);
     }, { id: c.first, city: c.city });
-    const at = await cityPoint(page, c);
+    const at = await steadyCityPoint(page, c);
     await page.touchscreen.tap(at.x, at.y);
     const card = page.locator('.map-touch-card'), walls = card.getByTestId('forecast-defender-walls');
     await expect(walls).toContainText('Alpine Redoubt');
