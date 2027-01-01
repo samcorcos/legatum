@@ -257,6 +257,13 @@ describe.skipIf(!available)('move preview city fire', () => {
       const { gold, stock } = pendingSpend(live.view, []).available({ type: 'UpgradeUnit', unit: live.me.id });
       expect(eligibleUpgradeTarget(live.me, live.view, gold, stock)).toBe('Phalangite');
       expect(unitsNeedingOrders(live.view, []).map((u) => u.id)).toContain(live.me.id);
+      // Once an offer promises the Gold, no order can save it: it doesn't hold the turn (#4798).
+      const offer: Order = { type: 'ProposeTreaty', to: live.view.players.find((p) => p.team !== live.view.team)!.team, kind: 'Peace', gold: live.view.economy.gold };
+      expect(live.me.upgrade_cost).toBeGreaterThan(0);
+      expect(unitsNeedingOrders(live.view, [offer]).map((u) => u.id)).not.toContain(live.me.id);
+      select(live, [offer]);
+      upgradeSelected();
+      expect(useGame.getState().orders[1]).toEqual([offer]);
       expect(lesson(live, [], [])).toMatchObject({ id: 'modernize', why: expect.stringContaining('Phalangite') });
       select(live, []);
       upgradeSelected();

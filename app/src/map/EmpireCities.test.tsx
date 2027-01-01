@@ -126,7 +126,7 @@ it('asks someone who only watches for nothing', () => {
   // Nor does a finished game, or a player who is out.
   act(() => useGame.setState({ observer }));
   view = { ...view, finished: true } as PlayerView;
-  expect(tabs()).toEqual(['Overview', 'Cities']);
+  expect(tabs()).toEqual(['Overview', 'Cities', 'Army']);
   view = { ...view, cities: [] };
   tabs();
   expect(host.querySelector('.ec-none')!.textContent).toBe('No cities.');

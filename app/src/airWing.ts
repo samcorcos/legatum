@@ -18,7 +18,6 @@ import { upperFirst } from './plural';
 import { isIndustryMode } from './industry';
 import { upgradeCosts, withThe } from './resources';
 import { materialShortage } from './stockpile';
-import { lessPromised } from './deals';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
 export { isFighter, strikeRange, guardRange, readyNotice };
@@ -84,12 +83,14 @@ export const healedToFull = (held: Hold | undefined, plane: AircraftView) => !!h
 
 /** The postures after an edit of the orders. A new order replaces an aircraft's posture; taking back an upgrade (`undone`) gives it back. */
 export function holdAfterEdit(hold: Hold, turn: number, changed: readonly number[], upgraded: readonly number[], undone: readonly number[]): Hold {
+  // Kept as they were for one turn only, and `hold` may be from an earlier one.
+  const held = hold.turn === turn ? hold.planes : [];
   const old = hold.before?.turn === turn ? hold.before : { turn, planes: [], asleep: [], healing: [] };
   // An upgrade swapped for another one keeps what the first replaced; any other order ends it.
   const keep = (was: readonly number[], now: readonly number[] = []) => [...was.filter((id) => !undone.includes(id) && (!changed.includes(id) || upgraded.includes(id))), ...now.filter((id) => upgraded.includes(id) && !was.includes(id))];
   const after = (now: readonly number[] = [], was: readonly number[]) => [...now.filter((id) => !changed.includes(id)), ...was.filter((id) => undone.includes(id) && !now.includes(id))];
-  const before = { turn, planes: keep(old.planes, hold.planes), asleep: keep(old.asleep, hold.asleep), healing: keep(old.healing, hold.healing) };
-  return { ...hold, planes: after(hold.planes, old.planes), asleep: after(hold.asleep, old.asleep), healing: after(hold.healing, old.healing), before };
+  const before = { turn, planes: keep(old.planes, held), asleep: keep(old.asleep, hold.asleep), healing: keep(old.healing, hold.healing) };
+  return { ...hold, turn, planes: after(held, old.planes), asleep: after(hold.asleep, old.asleep), healing: after(hold.healing, old.healing), before };
 }
 
 /** When a turn's views arrive, end each Heal that reached full health (or whose plane is gone), so a plane
@@ -498,7 +499,7 @@ export function upgradeEffect(to: UnitKind): string {
  */
 export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirState, orders: Order[], errors: { index: number; message?: string }[]) {
   const spend = pendingSpend(view, orders, errors as Parameters<typeof pendingSpend>[2]);
-  const before = lessPromised(view, orders, errors, spend.available({ type: 'UpgradeAircraft', plane: plane.id }));
+  const before = spend.available({ type: 'UpgradeAircraft', plane: plane.id });
   const options = state.kind === 'ordered' ? [] : (plane.upgrade_options ?? []).map((option) => {
     const needs = upgradeCosts(plane.kind, option.to, isIndustryMode(view));
     const blocker = before.gold < option.cost ? `Not enough Gold: the upgrade costs ${option.cost} and ${goldOnHand(before.gold, view)}.`

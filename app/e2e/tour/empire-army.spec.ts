@@ -13,6 +13,11 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
 
   test('what waits, 12 types, a whole type upgraded and undone, every column, and a unit on the close map', async ({ page }) => {
     await openEmpire(page, 'p892-race-panel-t203', 203);
+    // The engine has never heard of the units added below, and would refuse their orders. Another client starts the panel afresh, so this comes first.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ client: Object.assign(Object.create(s.client!), { validate: () => [] }) } as never);
+    });
     await page.locator('.ep-nav').getByRole('button', { name: 'Army' }).click();
     const types = page.getByTestId('empire-type'), panel = page.locator('.ep-body');
     await expect(types.first()).toBeVisible();
@@ -35,11 +40,6 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
       v.research.known.push('Rifling', 'ReplaceableParts');
       const stock = v.stockpiles!;
       stock.splice(0, stock.length, ...stock.filter((p) => p.kind !== 'Munitions'), { ...stock[0]!, kind: 'Munitions', revealed: true, held: 25, set_aside: 0, set_aside_by: [], income: { total: 0, parts: [] }, coming: [0], deposits: [] });
-    });
-    // The engine has never heard of these units, and would refuse their orders.
-    await page.evaluate(() => {
-      const store = (window as unknown as GameWindow).legatum, s = store.getState();
-      store.setState({ client: Object.assign(Object.create(s.client!), { validate: () => [] }) } as never);
     });
     await expect(types).toHaveCount(12);
     expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);

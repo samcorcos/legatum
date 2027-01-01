@@ -2,13 +2,14 @@
 // Gold gifts to any met empire not at War, and Open Borders. Pure helpers for the diplomacy
 // panel and the report; nothing here works out a rule the core does not state.
 import { isNoGoldPlayer } from './data';
+import { diplomaticCost } from './diplomacy';
 import { empireMembers } from './empires';
 import { MATERIALS, withThe } from './resources';
 import { SMALL_COST, freeStock, lumpOf, peacePaidBy, pendingOutgoingResources } from './stockpile';
 import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
 import { upperFirst, verbFor } from './plural';
 import type { ForYou } from './diplomacyTerms';
-import type { ActiveGptDeal, Order, OrderError, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
+import type { ActiveGptDeal, Order, PeaceProposal, PlayerId, PlayerView, ResourceTerm, TeamId, TreatyKind, StockpileView, SupplyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
 export const MAX_DEAL_GOLD = 999;
@@ -139,7 +140,7 @@ export const treatyNoun = (kind: TreatyKind | null | undefined): string =>
 
 /**
  * Gold already promised by queued orders: gifts, offers we pay
- * for (`gold > 0`), and accepting an offer that asks us for Gold. Every Gold forecast takes it off the treasury (UI review of PR 184).
+ * for (`gold > 0`), accepting an offer that asks us for Gold, and the price of leaving an Alliance early. Every Gold forecast takes it off the treasury (UI review of PR 184).
  */
 export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Partial<Pick<PlayerView, 'me' | 'city_buys'>>, orders: Order[]): number {
   return orders.reduce((n, o) => {
@@ -147,24 +148,14 @@ export function promisedGold(view: Pick<PlayerView, 'team' | 'diplomacy'> & Part
     // Byzantium's city purchase: its price leaves the treasury when the turn ends.
     if (o.type === 'BuyCity') return n + (view.city_buys?.find((b) => b.city === o.city && b.buyer === view.me)?.price ?? 0);
     if (o.type === 'ProposeTreaty') return n + Math.max(0, o.gold ?? 0);
+    // Leaving an Alliance inside its protected turns, or declaring War on the ally.
+    if (o.type === 'BreakTreaty' || o.type === 'DeclareWar') return n + (diplomaticCost(view, o) ?? 0);
     if (o.type === 'RespondToProposal' && o.accept) {
       const p = view.diplomacy?.proposals?.find((x) => x.id === o.proposal);
       return n + (p ? Math.max(0, -goldForViewer(view, p)) : 0) + (peacePaidBy(view, o)?.gold ?? 0);
     }
     return n + (peacePaidBy(view, o)?.gold ?? 0);
   }, 0);
-}
-
-/**
- * `left` (from `pendingSpend`) without what this turn's orders promise but pay later: a city purchase, gifts, deals, Peace
- * payments and sales by hand. An upgrade that used it would break the earlier order.
- */
-export function lessPromised(view: PlayerView, orders: readonly Order[], errors: readonly Pick<OrderError, 'index'>[], left: { gold: number; stock: readonly StockpileView[] }): { gold: number; stock: StockpileView[] } {
-  const kept = orders.filter((_, i) => !errors.some((e) => e.index === i));
-  return {
-    gold: left.gold - Math.min(Math.max(0, left.gold), promisedGold(view, kept)),
-    stock: left.stock.map((s) => { const given = Math.min(Math.max(0, freeStock(s)), promisedResources(view, kept, s.kind)); return given ? { ...s, held: s.held - given } : s; }),
-  };
 }
 
 /** Gold/turn already promised by queued orders (outgoing GPT offers or accepting incoming GPT demands). */

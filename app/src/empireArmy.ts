@@ -10,7 +10,6 @@ import type { VpModel } from './vpModel';
 import type { PendingDecision } from './turnFlow';
 import type { Cost, Order, OrderError, PlayerView, SupplyKind } from './types';
 import { hurtNearEnemies } from './ui/advisorTips';
-import { lessPromised } from './deals';
 import { pendingSpend } from './ui/productionPurchases';
 import { UPGRADE_INCA_CITY, UPGRADE_TERRITORY } from './ui/UnitImprovements';
 
@@ -54,7 +53,7 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
       if (after.entries.length === spend.entries.length + 1) { list = next; spend = after; offers.push(now); taken.push(unit); continue; }
     }
     // With too little material left the unit would stop at an older one: what it lacks is the newer one's.
-    const short = first.needs.find((c) => { const s = lessPromised(view, list, errors, spend).stock.find((x) => x.kind === c.kind); return s && freeStock(s) < c.amount; });
+    const short = first.needs.find((c) => { const s = spend.available(first.order).stock.find((x) => x.kind === c.kind); return s && freeStock(s) < c.amount; });
     rest.push({ unit, offer: first, why: first.blocker ?? now?.blocker ?? (short ? `Needs ${short.amount} ${short.kind}: you have 0` : 'Not enough Gold') });
   }
   const by = new Map<string, typeof rest>();
@@ -64,9 +63,8 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
   }
   const some = offers.length > 0 || units.some((u) => upgradeOf(orders, u) && !u.refused);
   const whom = (n: number) => (n < rest.length ? ` for ${n} of them` : !some ? (n === 1 ? '' : ` for all ${n}`) : n === 1 ? ' for the last one' : ` for the other ${n}`);
-  const left = lessPromised(view, list, errors, spend);
   const gaps = [...by].map(([key, rows]): UpgradeGap => {
-    const n = rows.length, why = rows[0]!.why, kind = shortKind(why);
+    const left = spend.available(rows[0]!.offer.order), n = rows.length, why = rows[0]!.why, kind = shortKind(why);
     if (kind) { const s = left.stock.find((x) => x.kind === kind); return { kind, after: ` needed${whom(n)}`, text: `${Math.max(1, rows.reduce((sum, r) => sum + amountOf(r.offer.needs, kind), 0) - Math.max(0, s ? freeStock(s) : 0))} more ` }; }
     if (key === 'Gold') return { text: `${Math.max(1, rows.reduce((sum, r) => sum + (r.offer.cost ?? 0), 0) - left.gold)} more Gold needed${whom(n)}` };
     if (why === UPGRADE_TERRITORY) return { text: `${n} ${is(n)} outside your territory` };

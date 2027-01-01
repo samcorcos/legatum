@@ -17,7 +17,6 @@ import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWi
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
-import { lessPromised } from '../deals';
 import { pendingSpend } from './productionPurchases';
 import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -462,7 +461,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // A unit walled-city fire destroys before anyone moves is offered no Upgrade or Siege (its card has none, #1632),
   // unless the upgrade itself saves it (it lands before the shot).
   if (selected && available('modernize')) {
-    const balance = lessPromised(v, ctx.orders, ctx.errors ?? [], pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length));
+    const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeUnit', unit: unit.id }, ctx.orders.length);
     const upgrade = upgradeCheck(unit, v, balance.gold, balance.stock);
     const liveTarget = upgrade && !upgrade.blocker && upgrade.cost != null ? upgrade.to : null;
     if (upgrade && !upgrade.blocker && upgrade.cost != null && (!cityFireIsLethal(v, unit) || upgradeSaves(v, unit, liveTarget))) {
@@ -473,7 +472,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   if (selected && available('siege') && unit.siege_offer && !cityFireIsLethal(v, unit)) {
-    const balance = lessPromised(v, ctx.orders, ctx.errors ?? [], pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length));
+    const balance = pendingSpend(v, ctx.orders, ctx.errors ?? []).available({ type: 'UpgradeSiege', unit: unit.id }, ctx.orders.length);
     if (!siegeBlocker(unit, v, balance.gold, balance.stock)) return lesson('siege', 'Equip Siege',
       siegeExplained(Math.max(1, siegeTier(v.research.known))),
       [{ instruction: `${click} Siege.`, target: control('siege') }], 0);

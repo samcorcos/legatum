@@ -9,12 +9,11 @@ import { materialShortage } from './stockpile';
 import { useGame } from './store';
 import { thousands } from './score';
 import type { Cost, Order, OrderError, PlayerView, UnitKind } from './types';
-import { lessPromised } from './deals';
 import { pendingSpend } from './ui/productionPurchases';
 import { upgradeCheck, upgradeGain } from './ui/UnitImprovements';
 
 /** One upgrade a unit or aircraft can take now, at its price, or why not. */
-export type ArmyOffer = { order: Order; name: string; cost: number | null; needs: readonly Cost[]; blocker: string | null; /** What it gains, before its levels: "+10 Strength". */ gain?: string };
+export type ArmyOffer = { order: Extract<Order, { type: 'UpgradeUnit' | 'UpgradeAircraft' }>; name: string; cost: number | null; needs: readonly Cost[]; blocker: string | null; /** What it gains, before its levels: "+10 Strength". */ gain?: string };
 /** One unit or aircraft of yours with what it can upgrade to. */
 export type ArmyUnitRow = { id: number; air: boolean; kind: UnitKind; name: string; /** Empty for a Scout or a civilian. */ class: string; era: number; hp: number; status: string; heldBack?: string; offers: ArmyOffer[] };
 
@@ -33,8 +32,8 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
   const name = (kind: Parameters<typeof unitClass>[0]) => itemName({ kind: 'Unit', unit: kind }, faction);
   const ground = view.units.filter((u) => u.owner === view.me && only(u.id, false)).map((u): ArmyUnitRow => {
     const pending = pendingUnitOrder(orders, u.id);
-    const order: Order = { type: 'UpgradeUnit', unit: u.id };
-    const balance = lessPromised(view, orders, errors, spend.available(order));
+    const order = { type: 'UpgradeUnit' as const, unit: u.id };
+    const balance = spend.available(order);
     const check = upgradeCheck(u, view, balance.gold, balance.stock);
     const status = unitStatus(u, orders);
     const held = check?.heldBack;
@@ -44,7 +43,7 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
   });
   const air = (view.aircraft ?? []).filter((u) => u.owner === view.me && only(u.id, true)).map((u): ArmyUnitRow => {
     const pending = pendingAirOrder(orders, u.id);
-    const balance = lessPromised(view, orders, errors, spend.available({ type: 'UpgradeAircraft', plane: u.id }));
+    const balance = spend.available({ type: 'UpgradeAircraft', plane: u.id });
     return { id: u.id, air: true, kind: u.kind, name: name(u.kind), class: 'Air', era: unitEraTier(u.kind), hp: u.hp,
       status: aircraftStatus(u, orders),
       offers: (u.upgrade_options ?? []).map((option) => {

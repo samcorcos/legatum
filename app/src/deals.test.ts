@@ -290,6 +290,12 @@ describe('materials in a deal', () => {
     });
   });
 
+  it('counts the price of leaving an Alliance early as promised (#4798)', () => {
+    const v = stockView(), leave: Order = { type: 'BreakTreaty', with: 1, agreement: 'Security' }, war: Order = { type: 'DeclareWar', against: 1, breach: true };
+    const priced = { ...v, diplomacy: { ...v.diplomacy, actions: [leave, war].map((order) => ({ order, cost: 120 })) } } as unknown as typeof v;
+    expect([promisedGold(priced, [leave]), promisedGold(priced, [war]), promisedGold(v, [leave])]).toEqual([120, 120, 0]);
+  });
+
   it('moves an amount once, limited to what the seller has free', () => {
     const v = stockView();
     expect(mutuallyRevealedResources(v, 1)).toEqual(['Iron', 'Niter']);

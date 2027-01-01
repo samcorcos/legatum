@@ -693,6 +693,14 @@ it('gives a posture back when an upgrade is taken back, but not after another or
   expect(holdAfterEdit(upgraded, 10, [], [], [51])).toMatchObject({ asleep: [] });
 });
 
+it('asks again about an aircraft held on an earlier turn, though its upgrade was taken back (#4798)', () => {
+  const old: Hold = { turn: 8, planes: [50], asleep: [52] };
+  const upgraded = holdAfterEdit(old, 9, [50], [50], []);
+  // Another aircraft is held on this turn in between.
+  const undone = holdAfterEdit({ ...upgraded, turn: 9, planes: [53] }, 9, [], [], [50]);
+  expect(undone).toMatchObject({ turn: 9, planes: [53], asleep: [52] });
+});
+
 describe('an aircraft upgrade (issue 2142)', () => {
   it('leaves the Gold of a gift and the materials of a sale alone (#4798)', () => {
     const { v, bomber } = wing();

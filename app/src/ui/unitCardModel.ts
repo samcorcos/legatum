@@ -20,7 +20,6 @@ import { attackableEnemies } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
 import { COLONIA_FOUND_LABEL, isColoniaFounder } from '../goalCities';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
-import { lessPromised } from '../deals';
 import { pendingSpend } from './productionPurchases';
 import { pendingRetire, retireEntry } from '../goalActions';
 import { greatDeedOpen } from '../missions/model';
@@ -125,7 +124,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const siegeOrder = { type: 'UpgradeSiege', unit: unit.id } as const;
   const upgradeAt = orders?.findIndex((o) => o.type === 'UpgradeUnit' && o.unit === unit.id) ?? -1;
   const siegeAt = orders?.findIndex((o) => o.type === 'UpgradeSiege' && o.unit === unit.id) ?? -1;
-  const free = (order: typeof upgradeOrder | typeof siegeOrder, at: number) => lessPromised(view, orders ?? [], errors ?? [], spend.available(order, at < 0 ? orders?.length ?? 0 : at));
+  const free = (order: typeof upgradeOrder | typeof siegeOrder, at: number) => spend.available(order, at < 0 ? orders?.length ?? 0 : at);
   const upgradeBalance = free(upgradeOrder, upgradeAt);
   const siegeBalance = free(siegeOrder, siegeAt);
   const gold = upgradeBalance.gold;
