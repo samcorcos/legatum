@@ -48,13 +48,13 @@ it('imposes Peace on the cities you occupy, whatever the offer slot says', () =>
   view.diplomacy.actions[0]!.blocked_reason = 'You already have an open offer with them';
   open();
   expect(container.textContent).toContain('They can’t refuse');
-  // Yours come home without a switch, and a free city of theirs can't be taken.
-  expect(tid('settle-12').textContent).toContain('Comes home');
+  // Yours return without a switch, and a free city of theirs can't be taken.
+  expect(tid('settle-12').textContent).toContain('Returns to you');
   expect(tid('settle-12').querySelector('button')).toBeNull();
   expect(tid('settle-13')).toBeNull();
-  expect(tid('settle-count').textContent).toBe('2 to choose, 1 comes home');
+  expect(tid('settle-count').textContent).toBe('2 to choose, 1 returns to you');
   choose(10, true);
-  expect(tid('settle-count').textContent).toBe('1 to choose, 1 kept, 1 comes home');
+  expect(tid('settle-count').textContent).toBe('1 to choose, 1 kept, 1 returns to you');
   choose(11, false);
   expect(tid('settlement-propose').textContent).toBe('Impose Peace');
   act(() => tid('settlement-propose').click());

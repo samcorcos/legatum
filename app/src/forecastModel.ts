@@ -14,7 +14,7 @@ import { defenderAt, exactOdds } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
 import { backlashText, fallBacklash } from './limitedWars';
-import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine } from './ui/forecastWarnings';
+import { liberationLine, assaultSummary, attackerRisk, lastCityWarning, occupationLockWarning, cityFireOutcome, cityShotTarget, cityStrikeWarning, celticSack, forecastWinLabel, homecoming, homecomingLine, type AssaultHealth } from './ui/forecastWarnings';
 
 /** The target's name for titles ("Attack Sunken India"), never raw coordinates. */
 export function forecastTargetName(view: PlayerView, target: Hex): string | null {
@@ -110,6 +110,14 @@ export function forecastHeadline(p: {
         ? `You deal more damage: ${target} loses ${p.theyLose} health; you lose ${p.youLose} health.`
         : `An even trade: you each lose ${p.youLose} health.`;
   // Combat has no roll (rules 103): each chance is 0 or 100, so the outcome is certain.
+  // Your other attacks on the city land all the same: the health below is what they leave.
+  const others = p.pooled && pooledTake ? `Your other attacks take ${pooledTake}.` : null;
+  if (p.intercepted && others) {
+    const title = `Air Defence ${p.mayPass ? 'may stop' : 'stops'} this strike`;
+    return p.loss >= 100
+      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `${title}. ${others}`, title: `Your ${p.unitLabel} ${p.mayPass ? 'may' : 'will'} be destroyed` }
+      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `${p.mayPass ? `If it does, your` : 'Your'} ${p.unitLabel} loses ${p.youLose} health. ${others}`, title };
+  }
   if (p.intercepted && p.mayPass) {
     // Both outcomes: only the bad one made a strike that may well land read as pointless (#2539).
     const t = p.through;
@@ -239,7 +247,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const defMax = city && !(defUnit && defUnit.military) ? city.max_hp : 100;
   // When a combined field-unit forecast is active, show one ending-health figure for the combined
   // sequence rather than projecting a conflicting single-attack ending health.
-  const defAfter = intercept ? f.defender_hp
+  const defAfter = intercept && !(city && assault && assault.attacks > 1) ? f.defender_hp
     : !city && combined ? combined.hp_after
     : assault && city && !defUnit?.military ? assault.city_hp_after
     // A city on 0 health: the garrison takes every queued attack directly, so its column pools them too (#2682).
@@ -251,7 +259,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const interceptedWithCombined = !!intercept && !city && !!combined;
   // The Walls bar pools the same way as the city's health: with other attacks queued on the city, core's assault says what is left of it.
   const pooledWalls = assault && city && !defUnit?.military && (assault.attacks > 1 || !f.walls) && (assault.walls_hp ?? 0) > 0;
-  const wallsLoss = city && !(defUnit && defUnit.military) && !intercept
+  const wallsLoss = city && !(defUnit && defUnit.military)
     ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, ownWalls)
     : 0;
   // Walls that take the whole hit leave the city's own health as it was: no "200 → 200" on the card or the touch summary (#2696).
@@ -457,17 +465,20 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
   const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, factionIfMet(view, g.owner)) : null;
-  // The defender's column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
-  const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
+  const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked);
   if (m.assault.liberated_to != null) {
     const freed = capturedNow(m);
     summary.capture = liberationLine(view, m.city.name, m.assault.liberated_to, freed);
     summary.captureTone = freed || m.assault.liberated_to === view.me ? 'good' : 'plain';
   }
-  // A fallen city's garrison is that column itself, so it gets no second row (#2682).
-  const own = !!g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after;
-  // A row whose health does not change says nothing: the capture line already says what the garrison keeps (#2696).
-  return { ...summary, rows: summary.rows.filter((r) => r.hp !== r.after && !(own && r.key === 'garrison')) };
+  return summary;
+}
+
+/** The garrison inside a city that still stands, before and after all your attacks: the second bar under the city's own (#5029).
+ * A fallen city's garrison is the defender's column itself (#2682). */
+export function garrisonHealth(m: ReturnType<typeof forecastModel>): AssaultHealth | null {
+  const g = m.assault?.garrison;
+  return g && m.assault!.city_hp > 0 ? { hp: g.hp, after: g.hp_after } : null;
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */
