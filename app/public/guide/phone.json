@@ -190,7 +190,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It starts at once. Your units can attack this turn if they can reach the target. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases and fighting, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It starts at once. Your units can attack this turn if they can reach the target. Until the turn ends, **Cancel War** in This Turn takes the declaration back, along with any attack or move that needed it. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. You can give Gold to a teammate from the Your team section of the diplomacy panel. It arrives next turn, after this turn's purchases and fighting, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -648,7 +648,7 @@
     },
     {
      "k": "p",
-     "t": "**Occupied cities and Peace.** A city you capture is occupied, not yours. It pays nobody, gives no VP, and can’t build or grow. You can’t start a mission in an occupied city, and it doesn’t count as one you own. Taking it, or holding it for the turns a mission asks, does count. From the turn after capture you can raze it while your army holds it, unless you founded it or it is an original capital. Destroying it counts as a conquest and gives you no land. If the city is retaken or freed, the razing stops at once. Peace stops it after that turn’s loss. Either way the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War go home. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. In a Peace you may also ask for a city your army never took, even when no city is occupied, but not for a capital."
+     "t": "**Occupied cities and Peace.** A city you capture is occupied, not yours. It pays nobody, gives no VP, and can’t build or grow. You can’t start a mission in an occupied city, and it doesn’t count as one you own. Taking it, or holding it for the turns a mission asks, does count. From the turn after capture you can raze it while your army holds it, unless you founded it or it is an original capital. Destroying it counts as a conquest and gives you no land. If the city is retaken or freed, the razing stops at once. Peace stops it after that turn’s loss. Either way the city keeps the population it has left. An empire is not eliminated while it still owns an occupied city. On the map an occupied city wears stripes in its owner’s colour. An offer of Peace names the cities each side keeps. The other cities occupied by either side in this War return to their owners. Terms that ask for the other side’s cities are demands. Terms that take its last city demand its surrender. In a Peace you may also ask for a city your army never took, even when no city is occupied, but not for a capital."
     },
     {
      "k": "p",
@@ -676,7 +676,7 @@
     },
     {
      "k": "p",
-     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. Your team needs a free city and must occupy at least one of theirs. You choose Keep or Give back for each city your team occupies. If you open the Peace table from an occupied city, that city starts as Keep. You can change it. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War go home. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target."
+     "t": "**Imposed Peace.** Once every city an enemy team owns is occupied, you can impose Peace. This Turn offers it on the turn it becomes possible, and Diplomacy keeps it after that. Your team needs a free city and must occupy at least one of theirs. You choose Keep or Give back for each city your team occupies. If you open the Peace table from an occupied city, that city starts as Keep. You can change it. An empire that loses its last city is out of the game. The button says Annex if the whole enemy team is eliminated. Other cities occupied by either side in this War return to their owners. Cities held by a third army stay occupied. They can’t refuse, and the War ends that turn. If the enemy team regains or founds a free city first, your terms fail. Nobody can impose Peace while either side is holding its victory target."
     },
     {
      "k": "p",
@@ -1206,7 +1206,7 @@
     },
     {
      "k": "p",
-     "t": "Celts sack and burn the cities they capture, carrying off 60 Gold per population. Original capitals are the exception: the Celts occupy one they capture, and score its 1 VP only once a Peace gives it to them. A city you founded comes home intact when you retake it."
+     "t": "Celts sack and burn the cities they capture, carrying off 60 Gold per population. Original capitals are the exception: the Celts occupy one they capture, and score its 1 VP only once a Peace gives it to them. A city you founded returns to you intact when you retake it."
     },
     {
      "k": "p",
@@ -1306,7 +1306,7 @@
     },
     {
      "k": "p",
-     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Damage carried over from a ranged attack can kill a garrison, but never captures the city. A garrison that steps out of its city that round is not reached. When several of your attacks hit a city in the same turn, the forecast lists each one’s share. It shows how much each takes off the Walls, off the city’s health, and off the garrison behind them. An air strike stopped by Air Defence deals nothing."
+     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. The forecast shows a bar for the city and another for its garrison, so you can see which one your attack hurts. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Damage carried over from a ranged attack can kill a garrison, but never captures the city. A garrison that steps out of its city that round is not reached. When several of your attacks hit a city in the same turn, the forecast lists each one’s share. It shows how much each takes off the Walls, off the city’s health, and off the garrison behind them. An air strike stopped by Air Defence deals nothing."
     },
     {
      "k": "p",
