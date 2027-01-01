@@ -40,6 +40,9 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await expect(page.locator('.minimap')).toBeHidden();
     await parkMouse(page);
     await shot(page, size, 'beside-cities-3d');
+    // The parked mouse opens the Gold chip's tip, and Escape closes a tip before the panel.
+    await panel(page).locator('.ep-body').hover();
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(panel(page)).toBeHidden();
     await expect(page.locator('.minimap')).toBeVisible();
