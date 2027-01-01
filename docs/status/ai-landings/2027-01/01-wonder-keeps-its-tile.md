@@ -1,0 +1,5 @@
+**A begun world wonder stays on its tile (`production.rs::best_wonder_site`, #5239, 2027-01-01, at every level, no new parameters).**
+
+Production for a wonder is kept separately for each tile. The AI chose the tile again every turn by `wonder_tile_penalty` alone, so a rival's unit or border moving could send a half-built wonder to another tile, where it started from nothing. Now the legal tile with the most Production for that wonder comes first, whether it is being built or banked; if two hold the same amount, the one being built wins. Otherwise the penalty decides between tiles with equal work. Unassigned Production counts for no tile. Missions, routine production, the victory planner and the Yam Relay Station, built or bought, all use this one check. The mission planner can interrupt a build with three turns or fewer remaining to resume the same wonder on a tile with more Production.
+
+Evidence: two uploaded games. Khanbaliq had 179 Production spread over three Grand Canals, and Tenochtitlan left 95 behind to start again next door. Unit tests cover each choice. No simulations were run, so we claim no gain in strength.
