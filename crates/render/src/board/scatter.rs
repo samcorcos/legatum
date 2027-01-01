@@ -15,16 +15,16 @@ pub const TREE: u16 = 6;
 /// The same for a bush, a tuft or anything else small that belongs to the ground: it goes into the fog of war as trees do.
 pub const PROP: u16 = 16;
 /// The trees of the pack `trees`. The shrubs, dry grass and stones in it are `growth`'s.
-pub const MODELS: [&str; 13] = [
+pub const MODELS: [&str; 14] = [
     "oakA", "oakB", "oakC", "oakD", "firA", "firB", "poplar", "pine", "olive", "spruce", "lime",
-    "young", "snag",
+    "young", "snag", "palm",
 ];
 /// Their height and the reach of their crowns in map units, as the pack's own list has them.
 pub const HIGH: [f32; MODELS.len()] = [
-    11.6, 9.66, 12.06, 10.24, 15.12, 14.04, 15.83, 12.05, 7.22, 17.64, 14.75, 6.36, 8.61,
+    11.6, 9.66, 12.06, 10.24, 15.12, 14.04, 15.83, 12.05, 7.22, 17.64, 14.75, 6.36, 8.61, 19.13,
 ];
 pub const REACH: [f32; MODELS.len()] = [
-    8., 8.7, 5.9, 10., 4.2, 4.8, 3.1, 5.33, 4.52, 3.6, 6.23, 1.62, 2.44,
+    8., 8.7, 5.9, 10., 4.2, 4.8, 3.1, 5.33, 4.52, 3.6, 6.23, 1.62, 2.44, 6.46,
 ];
 const OAKS: [u8; 4] = [0, 1, 2, 3];
 const FIR: u8 = 4;
@@ -36,6 +36,7 @@ const SPRUCE: u8 = 9;
 const LIME: u8 = 10;
 const YOUNG: u8 = 11;
 const SNAG: u8 = 12;
+const PALM: u8 = 13;
 
 /// Refuse a pack whose trees have another size than the placing rules count on.
 pub fn check(pack: &super::pack::Pack) -> Result<(), String> {
@@ -285,7 +286,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         let known = near.filter(|&j| (land.terrain)(j).is_some());
         for j in std::iter::once(tile).chain(known) {
             let [x, y] = middle(j);
-            if from_road([at[0] - x, at[1] - y], (land.road)(j), (land.strays)(j)) < ROAD + clear {
+            if from_road([at[0] - x, at[1] - y], (land.road)(j), (land.strays)(j)) < ROAD + crown {
                 return None;
             }
         }
@@ -348,7 +349,53 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         } else if luck(926) < 0.12 {
             size *= if rim { 0.7 } else { 1.2 };
         }
-        let kind = (model, fitted(model, size) * t.scale as f32, tint);
+        let latitude = ((t.tile as i32 / w) as f32 / (h - 1).max(1) as f32 - 0.5).abs();
+        // Keep tall accents within the usual clearing around a town.
+        let accent = |model: u8, size: f32| {
+            let near_town = (land.town)(t.tile)
+                || (0..6)
+                    .filter_map(|e| neighbor_index(t.tile, e, w, h))
+                    .any(|i| (land.terrain)(i).is_some() && (land.town)(i));
+            let m = model as usize;
+            let reach = if near_town { 16.9 } else { 19.5 };
+            (
+                model,
+                size.min(reach / (NORMAL * HIGH[m] + 0.35 * REACH[m])),
+                tint,
+            )
+        };
+        let kind = if t.cold && t.group == 0 {
+            // Keep the taller firs in stands. An occasional pine in a leafy wood stays small.
+            let [x, y] = at;
+            let patch = rnd(
+                ((x + 0.32 * y) / 21.).floor() as i64,
+                ((y - 0.32 * x) / 21.).floor() as i64,
+                945,
+            );
+            let fir = if patch < 0.22 {
+                BLUE_FIR
+            } else if patch < 0.35 {
+                SPRUCE
+            } else {
+                FIR
+            };
+            let size = if deep < 6. + 4. * luck(927) {
+                0.91
+            } else if luck(926) > 0.62 {
+                1.0
+            } else {
+                1.45
+            };
+            accent(fir, size * (0.92 + 0.16 * luck(928)))
+        } else if !rim
+            && t.group == 1
+            && latitude < 0.105
+            && luck(925) < if deep < 9. { 0.04 } else { 0.16 }
+        {
+            accent(PALM, 1.19)
+        } else {
+            (model, fitted(model, size) * t.scale as f32, tint)
+        };
         out.extend(plant(t.tile, at, kind, false));
         // Where a border runs through the wood, bushes of the same kind fill the ground up to its line.
         for at in around(t.tile, at, land) {
@@ -461,7 +508,8 @@ impl Tree {
                 continue;
             }
             let low = (0.25 * s.high + LOWEST * d) / high;
-            let beside = (d - s.base) / crown;
+            // Leave the ring visible even when the treetop projects across it.
+            let beside = (d - s.base) / crown.max(NORMAL * high + 0.35 * crown);
             // Below half its height a tree looks like a bush, so it goes.
             let keep = low.min(beside);
             if keep < 1. {
@@ -625,7 +673,10 @@ mod tests {
             for i in [HERE, next] {
                 let [x, y] = middle(i);
                 let own = strays(i, road(i), i % 2 == 0);
-                assert!(from_road([t.at[0] - x, t.at[1] - y], road(i), own) >= ROAD + crown);
+                assert!(
+                    from_road([t.at[0] - x, t.at[1] - y], road(i), own)
+                        >= ROAD + REACH[t.model as usize] * t.scale
+                );
             }
             assert!(river(t.at) >= crown);
             let [x, y] = middle(80);
@@ -927,6 +978,11 @@ mod tests {
                     ..*t
                 };
                 let near: Vec<_> = own.iter().filter(near).map(room).collect();
+                for t in near.iter().filter(|t| t.scale > 0.) {
+                    let m = t.model as usize;
+                    let distance = (t.at[0] - s.at[0]).hypot(t.at[1] - s.at[1]);
+                    assert!(distance >= base + t.scale * (NORMAL * HIGH[m] + 0.35 * REACH[m]));
+                }
                 for angle in [20f32, 35., 50., 70.] {
                     for side in 0..12 {
                         let side = side as f32 * std::f32::consts::TAU / 12.;
