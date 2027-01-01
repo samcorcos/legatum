@@ -1495,6 +1495,55 @@ impl Planner<'_> {
             .collect();
         let hands = missions::MAX_UNDER_WAY.saturating_sub(going.len());
         let plan = best_offers(&offers, &begun, hands, worth);
+        // Discovery only. Preserve the other selected offer, including its host and targets.
+        let ears = Slot {
+            chapter: 1,
+            route: 2,
+        };
+        if self.faction == Faction::Aztecs
+            && self.difficulty == legatum_core::AiDifficulty::Normal
+            && let Some(chosen) = plan.iter().find(|o| o.slot == ears)
+        {
+            let other = plan.iter().find(|o| o.slot != ears);
+            let mut continuing = begun.clone();
+            if let Some(o) = other {
+                continuing.push(o.slot);
+            }
+            let alternative = offers
+                .iter()
+                .filter(|o| {
+                    o.slot != ears
+                        && other
+                            .is_none_or(|b| o.slot != b.slot && o.city != b.city && !o.clashes(b))
+                        && !o
+                            .slot
+                            .mission(self.faction)
+                            .deeds
+                            .iter()
+                            .copied()
+                            .any(needs_war)
+                        && worth(o.slot, o.cost, &continuing) > 0
+                })
+                .min_by_key(|o| {
+                    (
+                        std::cmp::Reverse(worth(o.slot, o.cost, &continuing)),
+                        o.cost,
+                        o.slot,
+                        o.city,
+                    )
+                });
+            let (ch, route, cost) =
+                alternative.map_or((0, 0, 0), |o| (o.slot.chapter, o.slot.route, o.cost));
+            let peace = self.active_war_teams().is_empty();
+            let target = self
+                .routed_plan()
+                .and_then(|p| p.kind.war_target())
+                .is_some();
+            eprintln!(
+                "AZSTART {} {} {} {} {} {} {} {} {}",
+                self.seed, v.me.0, v.turn, peace as u8, target as u8, chosen.cost, ch, route, cost
+            );
+        }
         let orders = stop.into_iter().map(|s| (s, None));
         let orders = orders.chain(moved.map(|(s, city)| (s, Some(city))));
         let orders = orders.chain(plan.into_iter().map(|o| (o.slot, Some(o.city))));
