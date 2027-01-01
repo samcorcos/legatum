@@ -12,6 +12,8 @@ it('has an article for every unit', () => {
 it.each(Object.keys(UNIT_HISTORY) as UnitKind[])('has a sourced %s article of 80 to 150 words, with its game line, for every people', (unit) => {
   const article = UNIT_HISTORY[unit]!;
   expect(article.title.replace('History of the ', 'History of ')).toBe(`History of ${itemName({ kind: 'Unit', unit })}`);
+  expect(article.more?.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(article.sources.map(s => s.url)).size).toBe(article.sources.length);
   expect(article.sources.length).toBeGreaterThanOrEqual(2);
   for (const source of article.sources) expect(source.url).toMatch(/^https:\/\//);
   for (const faction of [undefined, ...FACTIONS]) for (const industry of [true, false]) {

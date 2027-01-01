@@ -30,9 +30,9 @@ export const namedBuildingHistory: Record<string, HistoryReading> = {
   },
   'Ruhr Foundry': {
     title: 'History of the Ruhr Foundry', place: 'Essen, Germany', period: '1800s',
-    summary: 'Three interlocking rings became the mark of the Krupp steelworks in 1875. Each ring stood for a railway tyre, the metal rim around a wheel. As trains ran faster, a rim that broke at speed put everyone on board in danger. Alfred Krupp found a way to make the rim as a single piece of steel, with no joint to come apart. Railways gave the steelmakers of Essen, in the Ruhr region of Germany, a growing market for these tyres, as well as for axles and springs.',
+    summary: 'Three overlapping rings became the mark of the Krupp steelworks in 1875. Each ring stood for a railway tyre, the metal rim around a wheel. As trains ran faster, a rim that broke at speed put everyone on board in danger. Alfred Krupp found a way to make the rim as a single piece of steel, with no joint to come apart. Railways gave the steelmakers of Essen, in the Ruhr region of Germany, a growing market for these tyres, as well as for axles and springs.',
     more: [
-      'Friedrich Krupp and two partners had started the business in 1811. Their aim was to make cast steel of the kind then made in England. His son Alfred tried many uses for it, from piano wire and machine parts to guns. In 1859 the Prussian military ordered steel for hundreds of gun barrels.',
+      'Friedrich Krupp and two partners had started the business in 1811. Their aim was to make cast steel of the kind then made in England. Alfred Krupp tried many uses for it, from piano wire and machine parts to guns. In 1859 the Prussian military ordered steel for hundreds of gun barrels.',
       'A railway could buy several parts for a single train from the same works. The three rings on the company’s products told customers which of those parts had made its name. Legatum uses the Ruhr Foundry for Germany’s Forge, so it appears much earlier than the industry that inspired it.',
     ],
     sources: [
@@ -67,7 +67,7 @@ export const namedBuildingHistory: Record<string, HistoryReading> = {
     ],
   },
   Castrum: {
-    title: 'History of the Castrum', place: 'Roman camps and forts in Britain', period: 'Roman Republic and Empire',
+    title: 'History of the Castrum', place: 'Roman army and frontier forts in Britain', period: 'Roman Republic and Empire',
     summary: 'How did a Roman army find room for thousands of men at the end of a march? The Greek historian Polybius describes how the Romans set out a camp. First they chose the spot for the commander’s tent and marked it with a flag. They measured out a square around it. Then they laid out the tents of the officers and the places for the troops. The gaps between the rows formed streets. Soldiers arriving on a new patch of ground would find a familiar plan.',
     more: [
       'A fort that held a garrison for years could attract a settlement outside its walls. At Housesteads on Hadrian’s Wall in Britain, civilians and traders lived close to the soldiers. The remains of the barracks still show where the soldiers slept.',
@@ -94,7 +94,7 @@ export const namedBuildingHistory: Record<string, HistoryReading> = {
   },
   Tambos: {
     title: 'History of Tambos', place: 'Andes and Pacific coast of South America', period: 'Inca Empire, 1400s',
-    summary: 'A traveller on an Inca road could spend the night at a lodging called a tampu, or tambo. Some travellers came alone. Others arrived with an army or a caravan of llamas. At a stop they could cook and eat in an open courtyard and sleep under cover in a room with a single door. The keeper and his family lived there too. A traveller arriving tired and hungry could find water and food waiting at the end of the day.',
+    summary: 'A traveller on an Inca road could spend the night at a lodging called a tampu, or tambo. Some travellers came alone. Others arrived with an army or a caravan of llamas. At a stop they could cook and eat in an open courtyard and sleep under cover in a room with a single door. The keeper’s household also lived at the tambo. A traveller arriving tired and hungry could find water and food waiting at the end of the day.',
     more: [
       'The roads leading out of Cusco crossed very different landscapes. Builders used stone they could gather in the mountains and bricks of sun-dried earth on the coast. A traveller could recognise much the same arrangement of rooms and open space in both places.',
       'The Inca built on roads that earlier communities had laid out. By the 1400s their network reached from high passes to the coast. Knowing where the next meal and shelter would come from made a long journey easier to plan. Legatum represents those stops by extending the reach of Inca roads.',
