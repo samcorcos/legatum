@@ -40,6 +40,8 @@ pub const DEFINITIONS: Definitions = Definitions {
 /// Captures of cities and eliminations already have canonical fields.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Collector {
+    original_owners: BTreeMap<u32, u8>,
+    original_losses: BTreeSet<u8>,
     missions: BTreeMap<(PlayerId, u8, u8), MissionHistory>,
     /// Rival units destroyed and rival cities taken by each seat, never barbarians (#4022).
     fights: BTreeMap<u8, u32>,
@@ -396,6 +398,7 @@ impl Collector {
                 .insert(player.id.0, EmpireFlowTelemetry::default());
             self.teams.insert(player.id.0, player.team.0);
             if let Some(capital) = state.cities_of(player.id).find(|c| c.original_capital) {
+                self.original_owners.insert(capital.id.0, player.id.0);
                 self.cities_founded.insert(player.id.0, 1);
                 self.openings
                     .entry(player.id.0)
@@ -432,6 +435,12 @@ impl Collector {
     }
 
     pub fn observe_event(&mut self, resolved_turn: u32, event: &Event) {
+        if let Event::CityCaptured { city, from, to, .. } = *event
+            && from != to
+            && self.original_owners.get(&city.0) == Some(&from.0)
+        {
+            self.original_losses.insert(from.0);
+        }
         match *event {
             Event::MissionBegun {
                 player,
@@ -1199,6 +1208,8 @@ impl Collector {
 
     pub fn finish(&self, state: &GameState, elimination_count: usize) -> GameTelemetry {
         GameTelemetry {
+            original_owners: self.original_owners.clone(),
+            original_losses: self.original_losses.clone(),
             missions: Some(MissionGame {
                 ignored_seats: Vec::new(),
                 fights: self.fights.clone(),
@@ -1647,6 +1658,10 @@ struct MissionHistory {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameTelemetry {
+    #[serde(default)]
+    pub original_owners: BTreeMap<u32, u8>,
+    #[serde(default)]
+    pub original_losses: BTreeSet<u8>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub missions: Option<MissionGame>,
     /// VP race observations (leaders, lead changes, era objectives).
@@ -2279,6 +2294,30 @@ mod tests {
     use legatum_core::missions::fixture::score;
     use legatum_core::state::Map;
     use legatum_core::{Faction, GameSetup, TeamId, Terrain};
+
+    #[test]
+    fn original_capital_losses_count_the_founder_once() {
+        let state = legatum_core::new_game(&GameSetup::all_ai(5300001));
+        let mut c = Collector::default();
+        c.observe_initial(&state);
+        assert_eq!(c.original_owners.len(), state.players.len());
+        let (&id, &owner) = c.original_owners.first_key_value().unwrap();
+        let capture = |city, from, to| Event::CityCaptured {
+            city: legatum_core::CityId(city),
+            from: PlayerId(from),
+            to: PlayerId(to),
+            food: None,
+            bounty: None,
+        };
+        c.observe_event(1, &capture(u32::MAX, owner, 50));
+        assert!(c.original_losses.is_empty());
+        c.observe_event(2, &capture(id, owner, 50));
+        assert_eq!(c.original_losses, BTreeSet::from([owner]));
+        c.observe_event(3, &capture(id, 50, 51));
+        c.observe_event(4, &capture(id, 51, owner));
+        c.observe_event(5, &capture(id, owner, 51));
+        assert_eq!(c.original_losses, BTreeSet::from([owner]));
+    }
 
     #[test]
     fn the_tech_calendar_lists_the_tree_of_the_mode_played() {
