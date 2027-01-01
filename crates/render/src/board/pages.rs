@@ -23,7 +23,7 @@ pub const EACH: usize = 32;
 /// chip about 3 ms, so a full sheet holds a picture up for a tenth of a second. A sharper screen needs more pages for the same
 /// ground, and with fewer it would stay soft for longer. Ground with no paint at all does not wait.
 pub fn shown(density: f32) -> usize {
-    ((16. * density) as usize).clamp(16, EACH)
+    ((14. * density) as usize).clamp(14, EACH)
 }
 
 /// How far ahead of a moving view its ground is painted, in CSS pixels at the aim, and in how many steps.
