@@ -46,6 +46,17 @@ for (const size of SIZES) test.describe(`closed connection ${size.name}`, () => 
     await shot(page, size as (typeof SIZES)[number], 'c03-closed-with-notice');
   });
 
+  test('offers to reconnect to a host that is not answering', async ({ page }) => {
+    await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+    await stage(page, 'open', null, 'The host isn’t answering.');
+    const notice = page.locator('.game-error-toast'), button = notice.getByRole('button', { name: 'Reconnect' });
+    await button.click({ trial: true }); // Nothing covers it.
+    const [box, words] = await Promise.all([button, notice.locator('.toast-message')].map(async (part) => (await part.boundingBox())!));
+    expect(box!.x).toBeGreaterThanOrEqual(words!.x + words!.width);
+    expect(box!.height).toBeLessThan(48); // One line.
+    await shot(page, size as (typeof SIZES)[number], 'c04-host-silent');
+  });
+
   test('a tile\'s hover card stays off the banner and its buttons', async ({ page }) => {
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
     await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);

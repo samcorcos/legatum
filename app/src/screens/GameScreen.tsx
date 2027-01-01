@@ -4,7 +4,7 @@ import { PeopleIntro } from '../celebrate/PeopleIntro';
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { warmAdvisorArt, warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
-import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
+import { HOST_SILENT, isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
 import { empireSwitchOn } from '../empireUnlock';
 import { EmpireView } from '../map/EmpireView';
@@ -106,6 +106,7 @@ export function GameErrorToast() {
   return (
     <div className={`toast game-error-toast ${error.startsWith('Save updated:') ? 'good' : 'bad'}`} role="alert">
       <span className="toast-message">{plainOrderError(error)}</span>
+      {error === HOST_SILENT && <button type="button" className="btn primary" onClick={() => useGame.getState().rejoinOnline()}>Reconnect</button>}
       <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => set({ error: null })}>×</button>
     </div>
   );
