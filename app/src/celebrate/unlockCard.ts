@@ -106,7 +106,7 @@ function plainSentence(item: ProductionItem, faction: Faction, sameAs?: string, 
   if (item.kind === 'Project' || item.kind === 'Improvement') return description;
   if (item.kind === 'Building') {
     if (item.building === 'ImperialDiwan') return `Build the ${name} during ${deedMission(faction)}. Every city you own needs a Revenue Office`;
-    if (item.building === 'WallsOfConstantinople') return `Build the stronger ${name} in your first capital during ${deedMission(faction)}`;
+    if (item.building === 'WallsOfConstantinople') return `Build the ${name} in your first capital during ${deedMission(faction)}. They are stronger than ordinary Walls`;
   }
   // A faction's unique piece is structured data (numbers and rule sentences), never prose to strip.
   const minPopulation = item.kind === 'Building' ? buildingMinPopulation(item.building, industry) : 0;

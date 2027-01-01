@@ -76,7 +76,7 @@ describe.skipIf(!available)('the unlock card for every technology', () => {
       expect.stringMatching(/^Build a Revenue Office in any city: \+3 Gold/),
       'Build the Imperial Diwan during the Renaissance Age mission “Count ten years’ crops”. Every city you own needs a Revenue Office',
     ]);
-    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the stronger Walls of Constantinople in your first capital during the Medieval Age mission “Break the great siege”');
+    expect(sentence('Byzantium', 'Engineering').find((line) => line?.includes('Walls of Constantinople'))).toBe('Build the Walls of Constantinople in your first capital during the Medieval Age mission “Break the great siege”. They are stronger than ordinary Walls');
     // The Granary needs no research now: Irrigation unlocks no building, only +1 Food a city and bare-land Farms (#526).
     expect(unlockCardFor(views.get('India')!, 'Irrigation').tiles.map((t) => t.name)).toEqual([
       '+1 Food in every city',
