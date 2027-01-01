@@ -7,6 +7,7 @@ import { playerQueue } from '../provinces';
 import { bannerMeters } from '../map/render';
 import { CityPanel } from './CityPanel';
 import { CityList } from './CityList';
+import { useGuide } from './guideState';
 import { signed, TileFocusNote } from './bits';
 import { TileCard } from './TileCard';
 import { fromOffset } from '../hex';
@@ -58,6 +59,18 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   act(() => root.render(<CityPanel city={c} view={view} />));
   return { client, city: c, view };
 }
+
+it("a building's details open its history article, whether the city can build it yet or not", async () => {
+  const { city, view } = await renderCity();
+  city.detail!.unavailable!.push({ item: { kind: 'Building', building: 'University' }, cost: 220, reason: 'Needs 5 population', production_banked: 0 });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  for (const name of ['Granary', 'University']) {
+    openDetails(name);
+    const link = [...document.querySelectorAll<HTMLButtonElement>('.tip-bubble button')].find((b) => b.textContent === `History of the ${name}`)!;
+    act(() => link.click());
+    expect(useGuide.getState()).toMatchObject({ section: 'history', heading: `History of the ${name}` });
+  }
+});
 
 it('names the watched empire on mission and goal lines without offering mission buttons', async () => {
   const { city, view } = await renderCity('Egypt');

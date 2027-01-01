@@ -150,6 +150,8 @@ mod intel_tests;
 #[cfg(test)]
 mod market_tests;
 #[cfg(test)]
+mod near_win_tests;
+#[cfg(test)]
 mod normal_defense_tests;
 #[cfg(test)]
 mod payment_tests;

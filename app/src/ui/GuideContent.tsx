@@ -3,6 +3,7 @@ import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
 import { HistoryArticle, WonderHistory } from './WonderHistory';
+import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
@@ -507,7 +508,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
             <p>{FACTION_SHEETS[faction].lore}</p>
             {FACTION_SHEETS[faction].pairs.map((pair, i) => <Fragment key={i}>{pair.strength && <p><b>Strength:</b> <Amounts text={pair.strengthDetail ?? pair.strength} /></p>}{pair.price && <p><b>Price:</b> <Amounts text={pair.priceDetail ?? pair.price} /></p>}</Fragment>)}
             {/* A sheet whose pair lines already carry the piece's numbers and its comparison (Germany's Foundry) says them once. */}
-            {info.unique && <p><Amounts text={FACTION_SHEETS[faction].piecePairs ? uniquePieceBare(faction) : info.unique} /></p>}
+            {info.unique && <p><Amounts text={FACTION_SHEETS[faction].piecePairs ? uniquePieceBare(faction, industry) : info.unique} /></p>}
             {!FACTION_SHEETS[faction].piecePairs && comparedItems(faction).map((item) => {
               const c = pieceComparison(faction, item);
               return c && <p key={itemKey(item)} className="guide-piece-vs"><Amounts text={comparisonSentence(c)} /></p>;
@@ -518,12 +519,15 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first.</p>
+      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
       {treeTechs(industry).filter((tech) => TECHNOLOGY_HISTORY[tech]).map((tech) => <HistoryArticle key={tech} article={TECHNOLOGY_HISTORY[tech]!}>
         <p><b>In the game.</b> {techInGame(tech, faction, industry, unlocks)}</p>
+      </HistoryArticle>)}
+      {buildingsWithHistory(industry).map((building) => <HistoryArticle key={building} article={BUILDING_HISTORY[building]!}>
+        <p><b>In the game.</b> {buildingInGame(building, faction, industry)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

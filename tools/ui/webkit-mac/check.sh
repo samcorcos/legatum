@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The map in real WebKit on this Mac (the engine of Safari), which Playwright's Linux WebKit and
 # Chromium do not reproduce: playtest 8.9.4 showed rectangles of water on land that appeared in about half of fresh
-# loads until the chunk readback in TerrainCache.renderChunk (docs/learnings.md, 2026-10-18).
+# loads (docs/learnings/2026-10.md, 2026-10-18). The painter with that bug is gone; this still checks the plain 2D map.
 #
 #   tools/ui/webkit-mac/check.sh [--runs N] [--dist DIR] [--save FILE] [--out DIR]
 #

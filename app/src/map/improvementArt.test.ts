@@ -1,7 +1,5 @@
 import { expect, it, vi } from 'vitest';
 
-const ground = vi.hoisted(() => ({ loaded: true }));
-vi.mock('./groundTerrain', () => ({ improvementGroundTexture: () => (ground.loaded ? {} : undefined) }));
 const mill = vi.hoisted(() => ({ loaded: false }));
 vi.mock('./millPieces', () => ({ millPiecesReady: () => mill.loaded }));
 const mine = vi.hoisted(() => ({ loaded: false }));
@@ -149,14 +147,10 @@ it('painted improvements fade in their own ground tone with no pale deckle rim',
   }
 });
 
-it('draws no disc on a standing Farm: its painted fields carry it; a pillaged Farm and every other improvement keep theirs', () => {
+it('draws no disc on a standing Farm: its fields are part of the land; a pillaged Farm and every other improvement keep theirs', () => {
   expect(fieldsOnly('Farm', false)).toBe(true);
   expect(fieldsOnly('Farm', true)).toBe(false);
   for (const kind of ['Pasture', 'Quarry', 'Mine', 'LumberMill', 'Aquaculture'] as const) expect(fieldsOnly(kind, false)).toBe(false);
-  // Without the field texture the terrain cannot paint the fields, so the disc comes back.
-  ground.loaded = false;
-  expect(fieldsOnly('Farm', false)).toBe(false);
-  ground.loaded = true;
 });
 
 it('draws no disc on a standing Lumber Mill in a forest once its sawmill and log art has loaded', () => {

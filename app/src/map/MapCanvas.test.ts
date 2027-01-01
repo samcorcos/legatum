@@ -26,7 +26,7 @@ import { buildCombatPlan, captureTime } from './combatFx';
 import { playedBoard } from './playedBoard';
 import { buildMomentPlan } from './momentFx';
 import { MAP_STYLES } from './style';
-import { TerrainCache } from './terrain';
+import { TableLand } from './terrain';
 import { Game } from '../wasm-pkg/legatum.js';
 import type { Event, Hex, PlayerView } from '../types';
 
@@ -38,6 +38,7 @@ vi.hoisted(() => {
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 // Measuring a banner draws text, which this DOM cannot: a fixed reach stands in for it.
 const BANNER = { left: 106, top: 90, right: 106, bottom: 20 };
+vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: async () => {} }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), repaintLand: vi.fn(), draw: vi.fn(() => ({ labelRects: [], bannerRects: [], ambient: [] })) }));
 
 const gpuBoard = () => { const { width, height } = useGame.getState().views![0]; return new Board(tableStandIn(width, height, 0)); };
@@ -322,7 +323,7 @@ it('never stands a new turn\'s marks over the last turn\'s board', async () => {
   expect(vi.mocked(draw).mock.lastCall![1]).toBe(gpu.draw.mock.lastCall![0]);
 });
 
-it('evicts painted chunks before recording a fogged seat with the same player id', () => {
+it('repaints the land before recording a fogged seat with the same player id', () => {
   const state = useGame.getState();
   expect(state.views![0].me).toBe(0);
   act(() => useGame.setState({ observer: { ...state.observer, active: true, perspective: 'god' } }));
@@ -2135,7 +2136,7 @@ describe('two cities lost far apart in one turn (#4453)', () => {
     act(() => useGame.setState({ views: [after], anim: { start, duration: 0, rate: 1, paths: new Map(), plan, moments, board } }));
     const input = (t: number) => { frame(start + t); return vi.mocked(draw).mock.lastCall![1]; };
     /** Who the real terrain says holds each lost hex, given what the map hands the renderer. */
-    const terrain = new TerrainCache(after, MAP_STYLES.atlas, 1, undefined, true);
+    const terrain = new TableLand(after, MAP_STYLES.atlas);
     const painted = (t: number) => {
       const { view, moments: m } = input(t);
       terrain.update(view);

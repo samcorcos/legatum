@@ -16,4 +16,4 @@
 - **Terrain colours with a light tint.** Rejected: it was hard to see who owned what.
 - **Terrain colours with a stronger tint.** Chosen.
 
-**The paintings stay in the repository for now.** The setup screens, panels and Guide use many of them. Deleting the unused ones is step 3 of #4843.
+**The paintings stay in the repository for now.** The setup screens, panels and Guide use many of them. Deleting the unused ones is step 3 of #4843. (Done 2027-01-01: the animated unit sheets, the coast, sea, field and rock textures, the log stacks and two accents are gone. What the 3D map, panels, Guide and films use stays.)

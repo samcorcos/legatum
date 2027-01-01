@@ -163,7 +163,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       });
       const button = page.getByRole('region', { name: 'Minimap' }).getByTestId('whole-map');
       const settled = async () => { let last = ''; await expect.poll(async () => { const now = JSON.stringify(await camera(page)), same = now === last; last = now; return same; }, { intervals: [200] }).toBe(true); };
-      await page.waitForTimeout(700); // The map moves the selected unit clear of its card 420 ms after it opens.
+      // The map moves clear of an open panel a moment after it loads (#4892). Moving it yourself ends that.
+      await page.locator('[data-game-map]').focus();
+      await page.keyboard.down('ArrowRight');
+      await page.waitForTimeout(250);
+      await page.keyboard.up('ArrowRight');
       await settled();
       const left = await camera(page), selected = await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection);
       expect(selected).not.toBeNull();

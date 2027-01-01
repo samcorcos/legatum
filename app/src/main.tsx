@@ -46,9 +46,9 @@ useGame.subscribe((state) => {
   setMusicForView(view, (view && state.meetingPeople) || people, me?.era ?? 1);
 });
 
-// The terrain art (organic S2) must be decoded before the first map chunk is baked.
+// The painted ground, trees and works must be decoded before the 3D map draws with them.
 // It is several megabytes, so it loads behind the title screen: React mounts once the engine is ready, and the
-// screens that paint terrain (setup backdrops, the game) wait for it (App.tsx).
+// 3D game waits for it (App.tsx).
 // Until React mounts, index.html's static loading plate fills #root. An engine that is in the build but
 // fails to download or start shows the crash card with Reload instead of the app (a build without the
 // engine keeps its own "missing from this build" screen).

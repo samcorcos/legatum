@@ -1,3 +1,5 @@
+import { BUILDING_HISTORY } from '../buildingHistory';
+import { HistoryLink } from './WonderHistory';
 import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
 import { openMissions } from '../missions/state';
 import { AskCity } from './ask/AskCity';
@@ -922,8 +924,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const hasSecondary = asked || touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
-      <Tip as="div" placement="right" info={`Details of ${name}`} summary={details}
-        content={built && o.item.kind === 'Building' ? <>{details}<YieldsAfter now={now} after={built} /><p>Food left over after feeding the population{corruptGain && d.corruption?.shares_food ? ', before Food is shared' : ''}: {built.total.food - 2 * city.population}.</p></> : details}>{card}</Tip>
+      <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(o.item) || undefined}
+        content={o.item.kind === 'Building' ? <>{details}{built && <><YieldsAfter now={now} after={built} /><p>Food left over after feeding the population{corruptGain && d.corruption?.shares_food ? ', before Food is shared' : ''}: {built.total.food - 2 * city.population}.</p></>}<HistoryLink article={historyOf(o.item)} /></> : details}>{card}</Tip>
       {hasSecondary && <div className="production-secondary">
         {touch && !asked && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once you have enough' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
@@ -984,8 +986,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const rowEffect = rowSummary(u.item, effect);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
     const hasSecondary = touch || hasBuy;
+    const details = <RowDetails lines={[why.full, u.item.kind === 'Unit' && rowEffect === effect ? null : effect, descriptionOf(u.item, faction)]}>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</RowDetails>;
     const choice = <div className={`production-choice unavailable${hasSecondary ? '' : ' no-secondary'}`} key={key} data-item={key} data-unavailable="true">
-      <Tip as="div" placement="right" info={`Details of ${name}`} content={<RowDetails lines={[why.full, u.item.kind === 'Unit' && rowEffect === effect ? null : effect, descriptionOf(u.item, faction)]}>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</RowDetails>}>
+      <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(u.item) || undefined} content={<>{details}<HistoryLink article={historyOf(u.item)} /></>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>
           <span className="prod-icons"><ItemArt item={u.item} faction={owner?.faction} size={ROW_ART} /></span>
           <span className="prod-text">
@@ -1539,6 +1542,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     </div>
   );
 }
+
+/** A building's history article, opened from its build row's details. */
+const historyOf = (item: ProductionItem) => item.kind === 'Building' ? BUILDING_HISTORY[item.building] : undefined;
 
 const plain = (text: string) => text.toLowerCase().replace(/[.\s]+$/, '');
 /** A build row's details: each line once, dropping one that a longer line already says. */
