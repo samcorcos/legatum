@@ -11,7 +11,7 @@ import { buildCombatPlan } from '../map/combatFx';
 import { Advisor, AdvisorRing, advisorGameKey, derivePlacementMode, cardEdgePosition, initialPlacement, onMapSurface, placementEqual, placementStyle, stepInstruction, targetElement, tileCardBlocker, tileCardTops } from './Advisor';
 import { cardCovers } from './advisorStage';
 import { AdvisorTail } from './AdvisorFigure';
-import { advisorSuggestion, EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
+import { EMPTY_TURN_SCOPE, itemsForTurn, readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { neighbors } from '../hex';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
@@ -107,9 +107,29 @@ it('protects the city the lesson names when another garrison already has Peace q
   view.players.push(second);
   view.cities.push(held);
   view.units.push({ ...unit, id: 95, pos: held.pos, occupation_lock: second.id });
-  const lesson = advisorSuggestion({ view, orders: [{ type: 'ProposeSettlement', to: rival.team, cities: [city.id], impose: true }],
-    humans: 1, selection: null, touch: false, plan: [] }, ['welcome', 'report', 'howToWin'], []);
-  expect(lesson).toMatchObject({ id: 'garrisonLock', title: expect.stringContaining(held.name), garrisonAt: held.pos });
+  view.turn = 5;
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  vi.stubGlobal('innerWidth', 1000);
+  vi.stubGlobal('innerHeight', 600);
+  // Only the extra clearance for the named garrison reaches the card's column.
+  const point = (y: number) => ({ x: 720, y, radius: 32 });
+  setMapProjector((h) => h === city.pos ? point(150) : h === held.pos ? point(365) : null);
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return this.matches('.advisor-card') ? new DOMRect(330, parseFloat(this.style.top) || 76, 340, 160) : new DOMRect();
+  });
+  try {
+    render(<div className="game"><Advisor /></div>);
+    const check = (name: string, y: number) => {
+      const card = screen.getByTestId('advisor');
+      expect(card.textContent).toContain(name);
+      expect(cardCovers([tileCardBlocker(720, y, 32)], card.getBoundingClientRect())).toBe(false);
+    };
+    check(city.name, 150);
+    act(() => useGame.setState({ orders: [[{ type: 'ProposeSettlement', to: rival.team, cities: [city.id], impose: true }]] }));
+    check(held.name, 365);
+    act(() => useGame.setState({ orders: [[]] }));
+    check(city.name, 150);
+  } finally { setMapProjector(null); }
 });
 
 it.each([false, true])('rings the card itself: plain click replaces research, Shift+click queues next (touch: %s)', (touch) => {

@@ -675,7 +675,8 @@ export function Advisor() {
   }, [techOpen]);
   const inPlacement = !!placingBuild && !modal;
   const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement });
-  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
+  const held = suggestion?.garrisonAt;
+  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}${held ? `:${held.q},${held.r}` : ''}`;
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
@@ -1007,7 +1008,7 @@ export function Advisor() {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
+  }, [placementMode, stepKey, modal, selection, view, foot, stepTargetKey, touch]);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
