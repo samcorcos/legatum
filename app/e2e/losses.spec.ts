@@ -1,4 +1,5 @@
 import { expect, test } from './devServer';
+import { expectAllInView } from './layoutAudit';
 import { disableHints, openSave, readSaveFile } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -193,12 +194,14 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await expect(card.getByRole('button', { name: 'Show losses on map' })).toBeHidden();
     await expect(card.locator('.losses-list button').first()).toBeVisible();
     await page.screenshot({ path: `${art}/${width}x${height}-20-narrow-card.png` });
+    await expectAllInView(page, '20-narrow-card');
     await page.keyboard.press('l');
     await expect(report).toBeVisible();
     await clear(report, 'the turn report');
     await expect(city, 'no part of the city panel shows round the report').toBeHidden();
     await expect(page.locator('.game .minimap'), 'nor of the minimap').toBeHidden();
     await page.screenshot({ path: `${art}/${width}x${height}-21-narrow-report.png` });
+    await expectAllInView(page, '21-narrow-report');
     await page.keyboard.press('l');
     await expect(city).toBeVisible();
     // The report hides the panel, so choosing what the panel shows closes the report, even the city already selected.
@@ -225,6 +228,7 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
     await expect(notice).toBeHidden();
     await page.screenshot({ path: `${art}/${width}x${height}-22-narrow-report-notice.png` });
+    await expectAllInView(page, '22-narrow-report-notice');
     // The same in a wider window, where the report's title is under the notice's place too (#2428).
     await page.setViewportSize({ width: 1000, height });
     await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });

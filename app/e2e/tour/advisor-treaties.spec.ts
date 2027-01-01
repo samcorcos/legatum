@@ -62,14 +62,18 @@ function* turnsAhead(name: string, seat: number) {
 /** Positions with a War the AI's plan wants to end, the clearest first. */
 const WARS = {
   free: [['p895-athens-bomber-1916', 3], ['sidebar-mid-t117', 2], ['sidebar-mid-t119', 7], ['p892-fighter-t204-1432', 6]],
-  priced: [['p892-fighter-t204-1432', 3], ['sidebar-mid-t119', 2], ['p892-race-panel-t203', 0], ['p892-race-panel-t203', 5]],
+  priced: [['p892-fighter-t204-1432', 3], ['sidebar-mid-t119', 2], ['sidebar-mid-t119', 7], ['p892-race-panel-t203', 0], ['p892-race-panel-t203', 5]],
 } as const;
 
-/** The first position where the advisor's Peace tip names an empire that takes Peace as it stands (`free`) or for Gold the seat has (`priced`).
+/** Nothing more urgent than a tip opens the turn: no offer waits for an answer, and none of the seat's cities was hit, so none is about to fall (ui/ask/moments.ts). */
+const quiet = (v: PlayerView) => !v.diplomacy.proposals.some((p) => p.to === v.team) && !v.cities.some((c) => c.owner === v.me && c.detail?.attacked_last_turn);
+
+/** The first quiet position where the advisor's Peace tip names an empire that takes Peace as it stands (`free`) or for Gold the seat has (`priced`).
  * An AI change moves who asks and for how much, so the engine is asked, never assumed. */
 function peacePosition(price: keyof typeof WARS) {
   const seen: string[] = [];
   for (const [save, seat] of WARS[price]) for (const { game, later, view, plan } of turnsAhead(save, seat)) {
+    if (!quiet(view)) { seen.push(`${save} seat ${seat} turn ${view.turn}: not quiet`); continue; }
     // The tip takes the plan's first offer they would sign (ui/advisorTips.ts). One about occupied cities has its own table.
     for (const o of plan) {
       if (o.type === 'ProposeSettlement') break;
@@ -326,6 +330,8 @@ for (const size of SIZES) test.describe(`advisor treaties ${size.name}`, () => {
     await build.scrollIntoViewIfNeeded();
     await build.click();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().place?.building ?? null)).toBe(building);
+    // The instruction wraps beside the buttons: "Click the ringed tile." was cut to "Click the ring".
+    expect(await card.locator('.advisor-step').evaluate((el) => el.scrollWidth - el.clientWidth), 'the whole step shows').toBeLessThanOrEqual(1);
     await picture(page, 'wonder-2-tile');
   });
 });

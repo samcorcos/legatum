@@ -15,7 +15,7 @@ import { improvementCity, UPGRADE_TECHS } from '../../src/test/improvementsFixtu
 import { turnReportFixture } from '../../src/test/turnReportFixture';
 import { supplyCity } from '../../src/test/supplyFixture';
 import { diplomacyState } from '../../src/test/diplomacyFixture';
-import { SIZES, closeReportIfOpen, dismissCelebrations, hexPoint, loadFixture, mapSettled, openReport, selectThing, shot, type GameWindow } from './helpers';
+import { SIZES, closeReportIfOpen, dismissCelebrations, fourthGainCut, hexPoint, loadFixture, mapSettled, openReport, selectThing, shot, type GameWindow } from './helpers';
 import { choosePeople, setMapSeed } from '../mapSeed';
 
 // Each test starts from its own save, so tests can run on separate workers.
@@ -57,6 +57,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const setup = wallsFixture();
     const own = setup.fixture.cities.find((c) => c.id === setup.own)!;
     own.buildings = [];
+    // No Redoubt begun: an unfinished one keeps its health, and its card quotes only what is left to pay.
+    own.wallsLevel = undefined;
     own.producing = null;
     setup.fixture.players[0].faction = 'Switzerland';
     setup.fixture.players[0].techs.push('Masonry');
@@ -238,7 +240,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const cut = await research.locator('.tree-plan').evaluate((queue) => [...queue.querySelectorAll<HTMLElement>('summary, li:first-child button, li:first-child small')]
       .filter((e) => getComputedStyle(e).display !== 'none' && e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className}: ${e.textContent}`));
     expect(cut, 'queue head text and slot 1 are not truncated').toEqual([]);
-    await shot(page, size, '12-research');
+    await shot(page, size, '12-research', fourthGainCut(size));
     await research.getByRole('button', { name: 'Close research', exact: true }).click();
     await expect(research).toHaveCount(0);
 
