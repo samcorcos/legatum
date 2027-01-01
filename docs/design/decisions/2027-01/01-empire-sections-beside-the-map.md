@@ -46,7 +46,7 @@ The agent's choices, for everything the World market window shows to have a plac
 - **News is a link beside next turn's Gold.** It opens the window's own list in place of the materials. Opening it is what the advisor's lesson on prices waits for, and that lesson leads there, with the panel open or closed.
 - **A material's page ends with its latest trades:** the last three turns it was traded in.
 - **Somebody who only watches** reads the same news with every empire called by its name, or "An empire not met yet".
-- **A refused rule is marked like a refused order**, in red, in this list and in the window's: "Can’t keep at least 100". The rule that stays in force is still named. The window used to name only one rule of two.
+- **A refused rule is marked like a refused order**, in red, in this list and in the window's: "Can’t keep at least 100". Its reason and its Cancel are under "Trades this turn", as for any other refused order. The rule that stays in force is still named. The window used to name only one rule of two.
 
 **What is left before the switch goes on for everyone** (the next pull request on #5068):
 

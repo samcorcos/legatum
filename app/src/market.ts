@@ -2,7 +2,8 @@
 // (`crates/client/src/market.rs`). They hold for the whole turn, whatever other empires trade.
 import { isNoGoldPlayer } from './data';
 import { dealsOn, freeGold, promisedGold, promisedGpt, promisedResources } from './deals';
-import { acceptedOrders } from './orders';
+import { acceptedOrders, heldOrder } from './orders';
+import { thousands } from './score';
 import rules from './rules.generated.json' with { type: 'json' };
 import { freeStock, looseStock, peacePaidBy, pendingOutgoingResources } from './stockpile';
 import type { Breakdown, BuyRule, Cost, GoldPlan, MarketView, Order, OrderError, PlayerView, Resource, StockForecast, StockpileView, StockPlan, SupplyKind } from './types';
@@ -209,3 +210,15 @@ export function marketPrice(view: PlayerView, kind: SupplyKind, amount: number):
 /** How to get more of `kind`, for advice: "buy Iron at the world market", "buy Iron in a deal", or for the Inca, who use no Gold, "trade for Iron in a deal". Null when there is no way. */
 export const howToGet = (view: PlayerView, kind: SupplyKind, name: string = kind): string | null =>
   canTrade(view, kind) ? `buy ${name} at the world market` : !dealsOn(view) ? null : `${isNoGoldPlayer(view) ? 'trade for' : 'buy'} ${name} in a deal`;
+
+/** This turn's changes to a material's rules that were refused, and what each asked for in words: of its own row, or with the material's `name`. */
+export function refusedRules(orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind, name = false): { order: Order; refused: string; text: string }[] {
+  const of = name ? ` ${kind}` : '';
+  return (['SetStandingBuy', 'SetSellAbove'] as const).flatMap((type) => {
+    const held = heldOrder(orders, errors, (o) => o.type === type && o.kind === kind), o = held?.order;
+    if (!held?.refused || !o) return [];
+    const text = o.type === 'SetStandingBuy' ? o.rule ? `Can’t keep at least ${thousands(o.rule.keep)}${of}` : `Can’t stop keeping ${name ? kind : 'a stock'}`
+      : o.type === 'SetSellAbove' ? o.above !== null ? `Can’t sell${of} above ${thousands(o.above)}` : `Can’t stop selling ${name ? kind : 'extra'}` : '';
+    return [{ order: o, refused: held.refused, text }];
+  });
+}

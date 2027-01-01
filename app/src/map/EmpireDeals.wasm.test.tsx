@@ -145,7 +145,7 @@ it('counts a rule that keeps a stock wherever a standing sale counts, and every 
   expect(text(at('stockpile-rule-purchase'))).toBe('Your market rule will buy50');
   // Refused, the rule buys nothing anywhere.
   const errors: OrderError[] = [{ index: 0, message: 'Not now.' }];
-  expect(sureTrades(view(), [keep], errors)).toEqual([]);
+  expect(sureTrades(view(), [keep], errors)).toMatchObject([{ text: 'Can’t keep at least 100 Coal', refused: errors[0]!.message }]);
   expect(materialRow(view(), [keep], errors, 'Coal')).toEqual(was);
   expect(goldNextTurn(view(), [keep], errors).total).toBe(goldBefore);
   // And the turn does what they say.
@@ -1084,6 +1084,13 @@ it('marks a refused rule like a refused order, and every rule in force, in both 
     }
     act(() => root.unmount()); root = createRoot(host);
   }
+  // Its reason and its Cancel are in Trades this turn, and nothing is traded by it.
+  open(EmpireTrade);
+  act(() => useGame.setState({ orders: [cases[1]![0]], errors: [[{ index: 0, message: 'Not now.' }]] }));
+  const line = [...at('sure-trades')!.querySelectorAll('li.refused')];
+  expect(line.map((l) => text(l).trim())).toEqual(['Can’t keep at least 100 CoalNot now.Cancel']);
+  click(line[0]!.querySelector('button')!);
+  expect(orders()).toEqual([above(150)]);
   // A rule that can't be changed stays in force, and both are said.
   open(EmpireTrade);
   change((v) => { v.market!.find((m) => m.kind === 'Coal')!.standing = { above: 50 } as never; });

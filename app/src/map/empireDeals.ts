@@ -6,7 +6,7 @@ import { incomingOffers, isOffer, offerLabel, otherTeam, relationWith, treatyLab
 import { imposes, offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { concessionTerm } from '../limitedWars';
-import { buyRule, hasMarket, isHandOrder, rulePurchases, ruleSale, sellsAbove, tradeQuote } from '../market';
+import { buyRule, hasMarket, isHandOrder, refusedRules, rulePurchases, ruleSale, sellsAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
 import { acceptedOrders, heldOrder, orderTitle, refusalOf } from '../orders';
 import { runningPayments } from '../peacePayments';
@@ -50,6 +50,7 @@ export function sureTrades(view: PlayerView, orders: readonly Order[], errors: r
         text: `${buying ? (refused ? 'Can’t buy' : 'Buying') : refused ? 'Can’t sell' : 'Selling'} ${order.amount} ${row.kind}${gold === null ? '' : ` for ${thousands(gold)} Gold`}`, note: buying ? 'Arrives next turn.' : 'The Gold arrives next turn.',
       });
     }
+    for (const r of refusedRules(orders, errors, row.kind, true)) out.push({ key: `${row.kind}-${r.order.type}`, kind: row.kind, text: r.text, note: '', refused: r.refused, cancel: drop(r.order) });
     const buy = kept?.get(row.kind), rule = buyRule(row, live);
     if (buy && rule && buy.bought > 0) out.push({ key: `${row.kind}-keep`, kind: row.kind, rule: 'buy', text: `Buying ${thousands(buy.bought)} ${row.kind} for ${thousands(buy.gold)} Gold`, note: `Keeps at least ${thousands(rule.keep)}, for up to ${thousands(rule.price)} Gold each.` });
     if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, rule: 'sell', text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellsAbove(row, live)!)}.` });
