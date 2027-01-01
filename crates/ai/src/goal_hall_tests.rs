@@ -571,7 +571,7 @@ fn a_begun_station_stays_on_its_tile() {
     let (mut v, site, begun, free) = two_station_sites();
     let chosen = |v: &PlayerView| {
         let p = planner(v);
-        p.hall_item(p.hall_site().unwrap())
+        p.hall_option(p.hall_site().unwrap()).map(|o| o.item)
     };
     assert_eq!(chosen(&v), Some(begun));
     for o in &mut city_mut(&mut v, site).options {
@@ -599,5 +599,23 @@ fn gold_never_buys_a_second_station_site() {
         let buys = |item| orders.contains(&Order::BuyItem { city: site, item });
         assert!(!buys(free), "{turns}: {orders:?}");
         assert_eq!(buys(begun), turns > 1, "{turns}: {orders:?}");
+    }
+}
+
+#[test]
+fn the_station_forecast_reads_the_tile_it_will_use() {
+    let (mut v, site, begun, _) = two_station_sites();
+    v.turn = legatum_core::data::EXPECTED_GAME_TURNS - 10;
+    let detail = city_mut(&mut v, site);
+    detail.producing = Some(begun);
+    for o in &mut detail.options {
+        (o.production_stored, o.turns) = if o.item == begun { (40, 3) } else { (0, 60) };
+    }
+    for _ in 0..2 {
+        assert!(
+            planner(&v).hall_wanted(),
+            "3 turns are left on its own tile"
+        );
+        city_mut(&mut v, site).options.reverse();
     }
 }

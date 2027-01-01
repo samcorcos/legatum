@@ -4331,8 +4331,8 @@ impl Planner<'_> {
     }
 
     /// Whether this is the tile to use for its wonder in this city: the legal tile with the most
-    /// Production already there, then the lowest `wonder_tile_penalty`. Progress does not move
-    /// between tiles. True for anything but a wonder.
+    /// Production already there (the one being built wins a tie), then the lowest
+    /// `wonder_tile_penalty`. Progress does not move between tiles. True for anything but a wonder.
     pub(crate) fn best_wonder_site(&self, d: &CityDetail, opt: &ProductionOption) -> bool {
         let ProductionItem::Wonder { building, .. } = opt.item else {
             return true;
@@ -4343,8 +4343,10 @@ impl Planner<'_> {
                 |o| matches!(o.item, ProductionItem::Wonder { building: b, .. } if b == building),
             )
             .min_by_key(|o| {
+                let progress = Self::own_progress(d, o);
                 (
-                    std::cmp::Reverse(Self::own_progress(d, o)),
+                    std::cmp::Reverse(progress),
+                    progress == 0 || d.producing != Some(o.item),
                     self.wonder_tile_penalty(o),
                 )
             })

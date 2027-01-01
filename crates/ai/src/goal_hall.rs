@@ -9,7 +9,7 @@
 
 use crate::goal_actions::{GREAT_DEED_WEIGHT, last_turn, standing};
 use crate::scripted::Planner;
-use legatum_core::view::{CityView, CourierHallView};
+use legatum_core::view::{CityView, CourierHallView, ProductionOption};
 use legatum_core::{BuildingKind, Faction, ProductionItem, UnitKind};
 
 /// Cities the Mongols has before the Station is worth its Production (its opening is expansion).
@@ -46,12 +46,12 @@ impl Planner<'_> {
         )
     }
 
-    fn hall_item(&self, c: &CityView) -> Option<ProductionItem> {
+    /// The Station on the tile this city should use.
+    fn hall_option<'c>(&self, c: &'c CityView) -> Option<&'c ProductionOption> {
         let d = c.detail.as_ref()?;
         d.options
             .iter()
             .find(|o| Self::is_hall(o.item) && self.best_wonder_site(d, o))
-            .map(|o| o.item)
     }
 
     /// Our own Yam Relay Station, wherever it stands and whoever holds it.
@@ -102,7 +102,7 @@ impl Planner<'_> {
     /// Production.
     fn hall_build_turns(&self, c: &CityView) -> i32 {
         let d = c.detail.as_ref().expect("own city");
-        if let Some(opt) = d.options.iter().find(|o| Self::is_hall(o.item)) {
+        if let Some(opt) = self.hall_option(c) {
             return opt.turns.max(1);
         }
         let cost = self
@@ -240,7 +240,7 @@ impl Planner<'_> {
         }
         if let Some(site) = self.hall_site()
             && !steps.iter().any(|(id, _)| *id == site.id)
-            && let Some(item) = self.hall_item(site)
+            && let Some(item) = self.hall_option(site).map(|o| o.item)
         {
             steps.push((site.id, item));
         }

@@ -962,6 +962,9 @@ fn a_half_built_wonder_stays_on_its_tile() {
         b
     );
     assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 52)], Some(0), 0), a);
+    // Equal work: the one being built, so the work is not split.
+    assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 101)], Some(0), 0), a);
+    assert_eq!(wonder_tile(&[(a, 9, 101), (b, 0, 101)], None, 0), b);
     // No work yet: unassigned Production belongs to no tile, so the cheapest tile wins.
     assert_eq!(wonder_tile(&[(a, 9, 0), (b, 0, 0)], None, 50), b);
     assert_eq!(wonder_tile(&[(a, 9, 0), (b, 0, 0)], Some(0), 0), b);
@@ -983,25 +986,50 @@ fn moves_build(orders: &[Order]) -> Option<Item> {
 #[test]
 fn the_last_point_does_not_move_a_begun_wonder() {
     let (begun, free) = (off(3, 4), off(2, 3));
-    let (mut v, _) = wonder_sites(&[(free, 0, 0), (begun, 9, 4)], Some(1), 0);
-    for o in &mut v.cities[0].detail.as_mut().unwrap().options {
-        if matches!(o.item, Item::Wonder { .. }) {
-            o.turns = 20;
+    // Little work against none, and a tie close to the end.
+    for (here, there, turns) in [(4, 0, 20), (350, 350, 3)] {
+        let (mut v, _) = wonder_sites(&[(free, 0, there), (begun, 9, here)], Some(1), 0);
+        let detail = v.cities[0].detail.as_mut().unwrap();
+        for o in &mut detail.options {
+            if matches!(o.item, Item::Wonder { .. }) {
+                o.turns = turns;
+            }
         }
+        detail.turns_to_complete = Some(turns);
+        v.standings = vec![legatum_core::view::TeamStanding {
+            team: v.team,
+            members: vec![ME],
+            vp: 19,
+            target: 20,
+            victory_hold: None,
+            fought: true,
+        }]
+        .into();
+        assert!(normal(&v).pursuing_victory());
+        let orders = orders(&v);
+        assert_eq!(moves_build(&orders), None, "{orders:?}");
     }
-    v.cities[0].detail.as_mut().unwrap().turns_to_complete = Some(20);
-    v.standings = vec![legatum_core::view::TeamStanding {
-        team: v.team,
-        members: vec![ME],
-        vp: 19,
-        target: 20,
-        victory_hold: None,
-        fought: true,
-    }]
-    .into();
-    assert!(normal(&v).pursuing_victory());
+}
+
+#[test]
+fn a_troop_paused_for_gold_gives_way_to_the_begun_wonder() {
+    let (begun, free) = (off(3, 4), off(2, 3));
+    let (mut v, building) = wonder_sites(&[(free, 0, 0), (begun, 9, 4)], None, 0);
+    let troop = Item::Unit {
+        unit: UnitKind::Spearman,
+    };
+    (v.economy.gold, v.economy.gold_per_turn.total) = (5, -3);
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    (detail.producing, detail.turns_to_complete) = (Some(troop), Some(2));
+    (detail.options).retain(|o| {
+        o.item == troop || matches!(o.item, Item::Wonder { building: b, .. } if b == building)
+    });
     let orders = orders(&v);
-    assert_eq!(moves_build(&orders), None, "{orders:?}");
+    let wonder = Item::Wonder {
+        building,
+        tile: begun,
+    };
+    assert_eq!(moves_build(&orders), Some(wonder), "{orders:?}");
 }
 
 #[test]
