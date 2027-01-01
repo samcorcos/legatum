@@ -103,7 +103,7 @@ scripts/build-wasm.sh && cd app && npm ci && npx playwright install chromium && 
 
 These are the checks to run locally before a pull request. Hosted CI (`.github/workflows/ci.yml`) covers the same ground, split
 across jobs, and skips the jobs a change can't affect. Browser end-to-end tests (Playwright) are
-described in [app/README.md](app/README.md#browser-end-to-end-tests). CI runs a smoke subset on every pull request (the `e2e-smoke` job); the full suite runs nightly on `master`.
+described in [app/README.md](app/README.md#browser-end-to-end-tests). CI runs a smoke subset on every pull request (the `e2e-smoke` job); the full suite runs every four hours on `master`.
 
 Positions in `scenarios/` are AI measurement fixtures, including the stable `scenarios/lab/` cuts from
 recorded games. They are not a player menu. See [scenarios/README.md](scenarios/README.md) for cutting,
