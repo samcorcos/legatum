@@ -1864,7 +1864,7 @@ export type GameAction =
   | { action: 'Tomb'; build: boolean }
   /** Athens, Share the Learning: every rival outside the team gains free techs of its choice. */
   | { action: 'Broadcast' }
-  /** Spend a broadcast's free technologies (1 to the pending count, prerequisites known or listed first). */
+  /** Spend a broadcast's free technologies (1 to the pending count, prerequisites already known). */
   | { action: 'ChooseFreeTechs'; techs: TechId[] }
   /** Sparta, Honour the Fallen: retire a veteran standing in an own Agoge city. */
   | { action: 'RetireVeteran'; unit: UnitId }
