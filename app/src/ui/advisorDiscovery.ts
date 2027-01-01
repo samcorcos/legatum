@@ -15,7 +15,7 @@ import { payLimits, payPairs } from '../settlementPayment';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
-import { chipStockpiles, waitingBuilds } from './SupplyChips';
+import { blockingKinds, chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
 import { cityAdvised, cityNow, pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
@@ -239,7 +239,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   if (!ctx.placingBuild && !choosing && available('stockpiles')) {
     const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
     const short = [...waitingBuilds(v, spend), ...(openCity ? cityNow(v, openCity, spend).detail?.options ?? [] : [])].filter((o) => o.resource_blocker);
-    const chip = chipStockpiles(v, spend.forecast()).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
+    const chip = chipStockpiles(v, spend.forecast(), blockingKinds(v, ctx.errors ?? [], spend)).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const amount = Math.min(...short.filter((o) => shortKind(o.resource_blocker!) === chip.kind).map((o) => amountOf(itemCosts(v, o.item), chip.kind)));
       const trade = canTrade(v, chip.kind);
@@ -305,7 +305,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // Every technology is known and there are chips to spare after this turn's orders: Science has one more use.
   const again = v.research.again;
   if (!ctx.placingBuild && !ctx.selection && available('recursiveAiAgain') && again && !again.under_way && again.gain > 0 && again.turns !== null
-    && !materialShortage(pendingSpend(v, ctx.orders, ctx.errors ?? []).stock, [{ kind: 'Microchips', amount: again.microchips }])) {
+    && !materialShortage(pendingSpend(v, ctx.orders, ctx.errors ?? []).spare(), [{ kind: 'Microchips', amount: again.microchips }])) {
     return lesson('recursiveAiAgain', 'Research Recursive AI again',
       `Each time adds ${RECURSIVE_AI_PERCENT}% ${faction === 'Egypt' ? 'to the progress Food makes on builds' : 'Production in every city'}. It costs ${again.microchips} Microchips and all your Science until it is done.`,
       [{ instruction: `${click} Research at the top to compare it with your other choices.`, target: control('research') }], 0);

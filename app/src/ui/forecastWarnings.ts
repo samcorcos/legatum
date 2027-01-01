@@ -19,6 +19,7 @@ import { cityAfterTakeover, movesThisTurn, runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 import { materialShortage, shortKind } from '../stockpile';
+import { setHandOrder, type HandOrder } from '../market';
 import { cityAtTurnEnd, pendingSpend, SELL_LESS, type PendingSpend } from './productionPurchases';
 
 export { productionStallText };
@@ -472,6 +473,25 @@ export function waitingBuild(view: PlayerView, city: CityView, spend: PendingSpe
   if (start !== 'Ready') return { item, block: { kind: start === 'Never' ? 'gone' : 'room' } };
   const costs = itemCosts(view, item), why = spend.takenAtQueue(city.id, costs) ?? materialShortage(spend.atQueue(city.id), costs);
   return { item, block: why ? { kind: 'resource', why } : null };
+}
+
+/**
+ * What a sale by hand does to queued builds: "If you sell 10 Iron, Sparta can’t start its Swordsman this turn." Null when each build that
+ * starts when the turn ends still does. `orders`: this turn's, without the refused ones. A sale of the same material is the one being
+ * changed, so it doesn't count; a purchase does, because it also pauses the rule that sells (#5136). Every sale form asks here.
+ */
+export function saleStopsBuilds(view: PlayerView, orders: readonly Order[], sale: HandOrder): string | null {
+  const before = pendingSpend(view, orders.filter((o) => !(o.type === 'MarketSell' && o.kind === sale.kind))).starts();
+  const still = [...pendingSpend(view, setHandOrder(orders, sale)).starts()], faction = view.players.find((p) => p.id === view.me)?.faction;
+  const stopped = before.flatMap(({ city, item }) => {
+    const at = still.findIndex((s) => s.city === city && sameItem(s.item, item));
+    if (at >= 0) still.splice(at, 1);
+    return at >= 0 ? [] : [{ city: view.cities.find((c) => c.id === city)!.name, build: itemName(item, faction) }];
+  });
+  if (!stopped.length) return null;
+  const [first] = stopped, sell = `If you sell ${sale.amount} ${sale.kind},`;
+  return stopped.length === 1 ? `${sell} ${first!.city} can’t start its ${first!.build} this turn.`
+    : `${sell} these builds can’t start this turn: ${stopped.map((s) => `${s.build} in ${s.city}`).join(', ')}.`;
 }
 
 const STARTS_ITSELF = 'starts by itself when the turn ends.';

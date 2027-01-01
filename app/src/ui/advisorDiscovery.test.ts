@@ -17,6 +17,7 @@ import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import type { MarketView, Order, ProductionItem, SupplyKind } from '../types';
 import { treeTechs } from '../data';
 import { ARCHER_WITHOUT_STEEL, CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
+import { stockpileChips } from './SupplyChips';
 
 async function fixture() {
   const client = new FixtureClient();
@@ -316,6 +317,14 @@ describe('feature discovery', () => {
     // With that city open, choosing its build comes first.
     ctx.selection = { kind: 'city', id: city.id };
     expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
+    // A material you have none of and make nowhere has its chip only while that build waits for it (#5136).
+    ctx.selection = null; view.stockpiles = [stockRow('Munitions', 0)];
+    city.detail!.options = [{ ...option, resource_blocker: 'Needs 10 Munitions: you have 0.' }];
+    expect(stockpileChips(view).map((c) => c.kind)).toEqual(['Munitions']);
+    expect(discoverySuggestion(ctx, others, [], {})).toMatchObject({ id: 'stockpiles', title: 'You need more Munitions', steps: [{ target: { kind: 'control', name: 'stockpile', value: 'Munitions' } }] });
+    city.detail!.production_queue = [];
+    expect(stockpileChips(view)).toEqual([]);
+    expect(discoverySuggestion(ctx, others, [], {})?.id).not.toBe('stockpiles');
   });
 
   it('says what the shortage is, and where to buy the material', async () => {
@@ -491,6 +500,12 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Microchips', 9)];
     expect(offered()?.id).not.toBe('recursiveAiAgain');
     view.stockpiles = [stockRow('Microchips', 10)];
+    // Chips that an offer or a sale of this turn is to pay with are not free (#5136).
+    for (const order of [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Microchips', amount: 1 }] }, { type: 'MarketSell', kind: 'Microchips', amount: 1 }] as Order[]) {
+      ctx.orders = [order];
+      expect(offered()?.id, order.type).not.toBe('recursiveAiAgain');
+    }
+    ctx.orders = [];
     for (const change of [{ under_way: true }, { gain: 0 }, { turns: null }]) {
       view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 12, turns: 5, ...change };
       expect(offered()?.id, JSON.stringify(change)).not.toBe('recursiveAiAgain');
