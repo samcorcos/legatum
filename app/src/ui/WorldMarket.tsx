@@ -95,8 +95,12 @@ function News({ view, rows }: { view: PlayerView; rows: MarketView[] }) {
       <h3>{turn === view.turn - 1 ? 'Last turn' : `Turn ${turn}`}</h3>
       <ul>{all.filter((n) => n.turn === turn).sort((a, b) => b.units - a.units).map((n) => {
         const from = price(n.from), to = price(n.to);
+        const direction = n.to > n.from ? 'rose' : 'fell';
+        const headline = n.from === n.to ? `${n.kind} still costs ${to} Gold.`
+          : from === to ? `${n.kind} ${direction} slightly, to ${to} Gold.`
+          : `${n.kind} ${direction} from ${from} to ${to} Gold.`;
         return <li key={n.kind}><SupplyIcon resource={n.kind} size={24} /><div>
-          <strong>{from === to ? `${n.kind} still costs ${to} Gold.` : `${n.kind} ${n.to > n.from ? 'rose' : 'fell'} from ${from} to ${to} Gold.`}</strong>
+          <strong>{headline}</strong>
           <p>{[...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).map(([id, amount]) => `${name(id)} ${amount > 0 ? 'bought' : 'sold'} ${Math.abs(amount)}.`).join(' ')}</p>
         </div></li>;
       })}</ul>

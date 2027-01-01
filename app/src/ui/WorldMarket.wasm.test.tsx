@@ -288,6 +288,27 @@ describe('keeping a stock', () => {
   });
 });
 
+it('Trade and News agree when Iron moves within the displayed tenth', () => {
+  open();
+  for (const [type, amount, direction] of [['MarketBuy', 3, 'Rose'], ['MarketSell', 2, 'Fell']] as const) {
+    client.endTurn({ 0: [{ type, kind: 'Iron', amount }] });
+    act(() => useGame.setState({ views: [client.view(0)] }));
+    expect(host.querySelector('[data-testid=market-row-Iron] .market-moved')?.getAttribute('aria-label')).toBe(`${direction} last turn`);
+    click(button('News'));
+    expect(host.querySelector('.market-news strong')?.textContent).toBe(`Iron ${direction.toLowerCase()} slightly, to 4.6 Gold.`);
+    click(button('Trade'));
+  }
+});
+
+it('equal purchases and sales leave Iron unchanged in Trade and News', () => {
+  open();
+  client.endTurn({ 0: [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }], 1: [{ type: 'MarketSell', kind: 'Iron', amount: 10 }] });
+  act(() => useGame.setState({ views: [client.view(0)] }));
+  expect(host.querySelector('[data-testid=market-row-Iron] .market-moved')).toBeNull();
+  click(button('News'));
+  expect(host.querySelector('.market-news strong')?.textContent).toBe('Iron still costs 4.6 Gold.');
+});
+
 it('the news says who traded what, and what it did to the price', () => {
   const before = open({ change: (s) => { s.players[0]!.stock = { Iron: 20 }; } });
   click(button('News'));
