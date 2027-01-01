@@ -171,12 +171,15 @@ def commit_trusted(repo: Path, commit: str, log) -> bool:
                for ref in refs)
 
 
-def engine_bins(home: Path, commit: str, log) -> dict | None:
-    """game_dump and legatum-analyze built at `commit`, cached under engine/bin/<commit>."""
+def engine_bins(home: Path, commit: str, log, extra: Path | None = None) -> dict | None:
+    """game_dump and legatum-analyze built at `commit`, cached under engine/bin/<commit>. `extra` is an example of our
+    own (this checkout's file, never an upload's) to copy into that commit and build beside them."""
     if len(commit) != 40 or not all(c in "0123456789abcdef" for c in commit):
         return None
     out = home / "engine" / "bin" / commit
     bins = {"game_dump": out / "game_dump", "analyze": out / "legatum-analyze"}
+    if extra:
+        bins[extra.stem] = out / extra.stem
     if all(p.exists() for p in bins.values()):
         return bins
     repo = home / "engine" / "repo"
@@ -195,11 +198,16 @@ def engine_bins(home: Path, commit: str, log) -> dict | None:
         shutil.rmtree(wt, ignore_errors=True)
     run(["git", "-C", str(repo), "worktree", "add", "--detach", str(wt), commit], log)
     env = dict(os.environ, CARGO_TARGET_DIR=str(home / "engine" / "target"))
-    run(["nice", "-n", "15", "cargo", "build", "--release", "--quiet", "-p", "legatum-sim", "--example", "game_dump"], log, cwd=wt, env=env)
+    examples = ["--example", "game_dump"]
+    if extra:
+        shutil.copy2(extra, wt / "crates" / "sim" / "examples" / extra.name)
+        examples += ["--example", extra.stem]
+    run(["nice", "-n", "15", "cargo", "build", "--release", "--quiet", "-p", "legatum-sim", *examples], log, cwd=wt, env=env)
     run(["nice", "-n", "15", "cargo", "build", "--release", "--quiet", "-p", "legatum-analysis", "--bin", "legatum-analyze"], log, cwd=wt, env=env)
     target = home / "engine" / "target" / "release"
     out.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(target / "examples" / "game_dump", bins["game_dump"])
+    for name in examples[1::2]:
+        shutil.copy2(target / "examples" / name, bins[name])
     shutil.copy2(target / "legatum-analyze", bins["analyze"])
     run(["git", "-C", str(repo), "worktree", "remove", "--force", str(wt)], log, check=False)
     return bins

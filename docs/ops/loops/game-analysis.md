@@ -8,7 +8,7 @@ This is the uploaded-games half of Loop 1. The other half is [desktop play](play
 
 **Measure of success:** confirmed problems that get fixed and then stop appearing in later games. Reviews written and tickets filed are not progress. Read each review's claims against the [principles charters](../../design/design-doc.md#principles-charters).
 
-**Healthy:** the maintainer got a report less than 26 hours ago. **Stop:** pause it in T3 Code's scheduled tasks. **Runs on:** the maintainer's server, in T3 Code, at 1 in the morning Pacific time. It has no hourly check-in, because T3 Code wakes the lead whenever a reviewer finishes. **State:** `~/LegatumData/game-reviews/` on that machine, never in the repository: `ledger.json`, `reviews/<game id>.md` and `patterns.md`.
+**Healthy:** the maintainer got a report less than 26 hours ago. **Stop:** pause it in T3 Code's scheduled tasks. **Runs on:** the maintainer's server, in T3 Code, at 1 in the morning Pacific time. It has no hourly check-in, because T3 Code wakes the lead whenever a reviewer finishes. **State:** `~/LegatumData/game-reviews/` on that machine, never in the repository: `ledger.json`, the `reviews` folder and `patterns.md`.
 
 ## Stub (the whole scheduled prompt)
 

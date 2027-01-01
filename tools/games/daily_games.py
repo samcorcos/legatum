@@ -32,6 +32,7 @@ from tools.games import analyse_games as ag  # noqa: E402
 
 HOME = Path("~/LegatumData/game-reviews").expanduser()
 BUCKET = "legatum-games"
+TAPE_ORDERS = Path(__file__).resolve().parents[2] / "crates" / "sim" / "examples" / "tape_orders.rs"
 API = "https://api.cloudflare.com/client/v4"
 IDLE_HOURS = 24  # a game still in progress and untouched this long counts as left
 NEW_TURNS = 25  # a reviewed game still in progress comes back only after this many more turns
@@ -53,7 +54,7 @@ REMOVED = "[text removed]"
 FREE_TEXT = frozenset(("explanation",))
 # Keys of the engine's own output that hold names and sentences. A player can name a unit, so these may contain
 # typed text too.
-ENGINE_TEXT = frozenset(("reason", "cause", "name", "unit_name", "place", "parts", "direction", "city", "city_name"))
+ENGINE_TEXT = frozenset(("reason", "cause", "name", "unit_name", "place", "parts", "direction", "city", "city_name", "old", "lost", "done_in"))
 
 
 def number(value):
@@ -69,35 +70,13 @@ def whole_list(value) -> list[int]:
     return [v for v in value[:64] if ag.whole(v, 64) is not None] if isinstance(value, list) else []
 
 
-class Words:
-    """The order types, field names and values that the game's own code defines at one commit."""
-
-    def __init__(self, source: str, orders: str):
-        code = re.sub(r"//.*", "", source)
-        self.fields = frozenset(re.findall(r"\b([a-z][a-z0-9_]*)\s*:", code)) | {"type"}
-        self.values = frozenset(re.findall(r"\b[A-Z][A-Za-z0-9]*\b", code))
-        body = re.search(r"pub enum Order \{\n(.*?)\n\}", orders, re.S)
-        self.orders = frozenset(re.findall(r"^    ([A-Z][A-Za-z0-9]*)", body[1], re.M) if body else ())
-
-    def clean(self, value, key: str = ""):
-        if isinstance(value, dict):
-            return {k: self.clean(v, k) for k, v in value.items() if k in self.fields and k not in FREE_TEXT and k != "name"}
-        if isinstance(value, list):
-            return [self.clean(v, key) for v in value]
-        if isinstance(value, str):
-            return value if value in self.values else REMOVED
-        return number(value)
-
-    def order(self, order) -> dict | None:
-        kind = order.get("type") if isinstance(order, dict) else None
-        return {**self.clean(order), "type": kind} if isinstance(kind, str) and kind in self.orders else None
-
-
-def words_at(home: Path, commit: str, log) -> Words:
-    git = ["git", "-C", str(home / "engine" / "repo")]
-    source = subprocess.run([*git, "grep", "-h", "-e", "", commit, "--", "crates/core/src"], capture_output=True, text=True, timeout=120, check=True)
-    orders = subprocess.run([*git, "show", f"{commit}:crates/core/src/orders.rs"], capture_output=True, text=True, timeout=60, check=True)
-    return Words(source.stdout, orders.stdout)
+def clean_order(value):
+    """An order as the engine wrote it back, without the text a person can type into one."""
+    if isinstance(value, dict):
+        return {k: clean_order(v) for k, v in value.items() if k not in FREE_TEXT and k != "name"}
+    if isinstance(value, list):
+        return [clean_order(v) for v in value]
+    return value if not isinstance(value, str) or WORD.fullmatch(value) else REMOVED
 
 
 def safe_record(record: dict, gid: str) -> dict:
@@ -165,8 +144,12 @@ def clean_engine(value, typed: frozenset[str], key: str = ""):
         return [clean_engine(v, typed, key) for v in value]
     if not isinstance(value, str):
         return value
-    allowed = SENTENCE if key in ENGINE_TEXT else WORD
-    return value if allowed.fullmatch(value) and not any(t in squeeze(value) for t in typed) else REMOVED
+    if key not in ENGINE_TEXT:
+        return value if WORD.fullmatch(value) else REMOVED
+    text = squeeze(value)
+    # A name of one or two letters is in almost every sentence and can say nothing, so only the exact name goes.
+    hit = any(t == text if len(t) < 3 else t in text for t in typed)
+    return value if SENTENCE.fullmatch(value) and not hit else REMOVED
 
 
 # ---------------------------------------------------------------- the private bucket
@@ -315,6 +298,8 @@ def check_record(record: dict) -> None:
     m = record["metadata"]
     if m.get("mode") is not None:
         raise Rejected("a training or experimental game")
+    if any(p.get("search") for p in rows(record["tape"]["setup"].get("players"))):
+        raise Rejected("a training game")
     if record.get("initial_state"):
         raise Rejected("starts in the middle of a game, so it cannot be replayed")
     if not six_player_normal(" ".join(f"{s.get('faction')}{'*' if s.get('human') else ''}:{s.get('difficulty')}" for s in m["seats"])):
@@ -350,12 +335,15 @@ def prepare_game(home: Path, game: dict, log) -> dict:
 
         shutil.rmtree(out, ignore_errors=True)
         out.mkdir(parents=True)
-        typed, words, safe = typed_names(record["tape"]), words_at(home, commit, log), safe_record(record, gid)
+        typed, safe = typed_names(record["tape"]), safe_record(record, gid)
         for name in ("events", "snaps", "sites"):
             clean_lines(private / "dump" / f"{name}.jsonl", out / f"{name}.jsonl", typed)
-        write_lines(out / "orders.jsonl", ({"turn": t["turn"], "seat": int(seat), "order": clean}
-                                           for t in record["tape"]["turns"] for seat, orders in t["orders"].items()
-                                           for o in orders if (clean := words.order(o))))
+        o = subprocess.run([str(bins / TAPE_ORDERS.stem), str(private / "tape.json")], capture_output=True, text=True, timeout=300)
+        if o.returncode != 0:
+            raise RuntimeError("the orders could not be read")
+        write_lines(out / "orders.jsonl", ({"turn": t["turn"], "seat": int(seat), "order": clean_order(order)}
+                                           for t in map(json.loads, o.stdout.splitlines())
+                                           for seat, orders in t["orders"].items() for order in orders))
         for path in (private / "ai").glob("*.incidents.json"):
             (out / "incidents.json").write_text(json.dumps(clean_engine(json.loads(path.read_text()), typed), indent=1))
         events = [json.loads(line) for line in (out / "events.jsonl").read_text().splitlines()]
@@ -434,7 +422,7 @@ def prepare(args) -> int:
                 private.mkdir(parents=True, exist_ok=True)
                 record = download(g["key"], private / "record.json.gz")
                 check_record(record)
-                if not ag.engine_bins(home, str(record["metadata"]["engine_commit"]), log):
+                if not ag.engine_bins(home, str(record["metadata"]["engine_commit"]), log, TAPE_ORDERS):
                     raise Rejected("no engine commit")
                 built.append(g)
             except Exception as e:

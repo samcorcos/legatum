@@ -39,12 +39,12 @@ sign-in, so `wrangler` must be installed and signed in there. Its ledger and fil
 ```sh
 python3 tools/games/daily_games.py prepare --dry-run   # which games are new
 python3 tools/games/daily_games.py prepare             # replay them and write games/<game id>/
-python3 tools/games/daily_games.py finish <game id>    # after reviews/<game id>.md is written
+python3 tools/games/daily_games.py finish <game id>    # after its review is written to the path `prepare` gave
 ```
 
 These reviewers have tools, so no text from an upload may reach the files they read:
 
-- Orders keep only the order types, fields and values that the game's code defines at the commit it was played on. Names
+- The engine reads the orders and writes them back (`crates/sim/examples/tape_orders.rs`), so only what it knows is left. Names
   a player typed and the reasons attached to diplomatic answers are dropped.
 - Every other field taken from the record is named in `safe_record` and is a number, a date or a word from a fixed list.
 - A game counts only if the engine accepts the recording and the replay matches it on every turn.

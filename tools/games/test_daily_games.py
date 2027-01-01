@@ -73,17 +73,15 @@ class NoStrangersText(unittest.TestCase):
             "turns": [{"turn": 3, "orders": {"0": [{"type": "RenameUnit", "unit": 4, "name": EVIL}],
                                              "1": [{"type": "RespondToProposal", "explanation": {"score": 1, "reasons": [EVIL]}}]}}]}
 
-    WORDS = dg.Words("pub struct X { pub unit: u32, pub to: Id, kind: K } // secret: Hidden\nenum K { Peace, Archer }",
-                     "pub enum Order {\n    /// Rename\n    RenameUnit {\n        unit: UnitId,\n    },\n    SkipUnit { unit: UnitId },\n}\n")
+    def test_orders_lose_the_text_a_person_can_type(self):
+        for order in self.TAPE["turns"][0]["orders"].values():
+            self.assertNotIn("gnore", json.dumps(dg.clean_order(order)))
+        self.assertEqual(dg.clean_order({"type": "RenameUnit", "unit": 4, "name": "Nickname"}), {"type": "RenameUnit", "unit": 4})
 
-    def test_orders_hold_only_what_the_game_defines(self):
-        order = self.WORDS.order
-        self.assertEqual(order({"type": "RenameUnit", "unit": 4, "name": "Nickname"}), {"type": "RenameUnit", "unit": 4})
-        self.assertEqual(order({"type": "SkipUnit", "unit": 4, "secret": 1, "note": EVIL, "kind": "Hidden", "explanation": {"reasons": [EVIL]}}),
-                         {"type": "SkipUnit", "unit": 4, "kind": dg.REMOVED})
-        self.assertEqual(order({"type": "SkipUnit", "kind": "Peace", "to": 10**12})["kind"], "Peace")
-        for bad in ({"type": "RunThis", "unit": 1}, {"type": ["SkipUnit"]}, "SkipUnit", None):
-            self.assertIsNone(order(bad))
+    def test_a_short_unit_name_does_not_blank_the_game(self):
+        typed = dg.typed_names({"turns": [{"orders": {"0": [{"type": "RenameUnit", "name": "A"}]}}]})
+        self.assertEqual(dg.clean_engine({"type": "Battle", "reason": "0 spare Iron to export", "unit_name": "A"}, typed),
+                         {"type": "Battle", "reason": "0 spare Iron to export", "unit_name": dg.REMOVED})
 
     def test_engine_output_keeps_its_own_names_but_not_typed_ones(self):
         typed = dg.typed_names(self.TAPE)
@@ -106,7 +104,7 @@ class NoStrangersText(unittest.TestCase):
     def record(self):
         seats = [{"faction": f, "difficulty": "Hard", "human": f == "Rome", "team": i, "name": EVIL}
                  for i, f in enumerate(("Rome", "Egypt", "Athens", "Inca", "Sparta", "India"))]
-        return {"metadata": {"seats": seats, "outcome": "turn-limit", "winner": EVIL, "turn_count": 40, "engine_commit": "a" * 40,
+        return {"tape": self.TAPE, "metadata": {"seats": seats, "outcome": "turn-limit", "winner": EVIL, "turn_count": 40, "engine_commit": "a" * 40,
                              "created_at": "2027-01-01T10:00:00.5Z " + EVIL, "map": {"x": EVIL}},
                 "telemetry": [{"turn": 1, EVIL: 1, "Sneaky": 2, "players": [{"player": 0, "vp": "Sneaky", "wars": [EVIL, 1], "alive": True, "Sneaky": 3}]}],
                 "turn_times": [{"turn": 1, "active_seconds": 9, "session_id": x, "workload": {"clicks": 4, "Sneaky": 1}} for x in (EVIL, "b", EVIL)],
@@ -129,7 +127,9 @@ class NoStrangersText(unittest.TestCase):
         dg.check_record(self.record())
         for change in ({"mode": "training"}, {"seats": self.record()["metadata"]["seats"][:5]}):
             with self.assertRaises(dg.Rejected):
-                dg.check_record({"metadata": self.record()["metadata"] | change})
+                dg.check_record(self.record() | {"metadata": self.record()["metadata"] | change})
+        with self.assertRaises(dg.Rejected):
+            dg.check_record(self.record() | {"tape": {"setup": {"players": [{"difficulty": "Hard", "search": True}]}}})
         with self.assertRaises(dg.Rejected):
             dg.check_record(self.record() | {"initial_state": {"turn": 9}})
 
@@ -148,7 +148,7 @@ class Preparing(unittest.TestCase):
         home, g = Path(tmp.name), game()
         private = home / "private" / dg.game_id(g["key"])
         private.mkdir(parents=True)
-        record = NoStrangersText().record() | {"tape": NoStrangersText.TAPE}
+        record = NoStrangersText().record()
         (private / "record.json.gz").write_bytes(json.dumps(record).encode())
 
         def run(cmd, log, **kw):
@@ -162,7 +162,8 @@ class Preparing(unittest.TestCase):
                 return SimpleNamespace(returncode=0, stdout=dump)
             return SimpleNamespace(returncode=0, stdout="They were lost.")
 
-        with mock.patch.object(ag, "run", run), mock.patch.object(dg, "words_at", lambda *a: NoStrangersText.WORDS):
+        orders = SimpleNamespace(returncode=0, stdout="".join(json.dumps(t) + "\n" for t in NoStrangersText.TAPE["turns"]))
+        with mock.patch.object(ag, "run", run), mock.patch.object(dg.subprocess, "run", return_value=orders):
             return home, dg.prepare_game(home, g, lambda m: None)
 
     def test_nothing_a_reviewer_reads_holds_the_strangers_text(self):
