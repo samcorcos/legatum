@@ -498,9 +498,17 @@ impl Place {
     /// Low houses fit under the wings. Towers on the city grid must clear the tips.
     pub fn under_piece(&self, t: &Taken, lots: &[Lot]) -> bool {
         let lot = &lots[self.lot];
-        // The landmark stays on the skyline even when a wing reaches its lot.
-        self.under(t)
+        // The landmark stays on the skyline even when a wing reaches its lot. An Ancient temple has no room past the ring of a chariot
+        // inside its Walls, so that ring lies over its lowest steps.
+        let temple = lot.model == "temple";
+        let wide = if temple {
+            t.wide.min(super::ON_FOOT)
+        } else {
+            t.wide
+        };
+        self.distance(t.at) < wide
             || (lot.kind != Some(Kind::Peak)
+                && !temple
                 && t.wings
                     .as_ref()
                     .is_some_and(|w| w.meets(self, t.at, lot.high)))
@@ -1216,7 +1224,15 @@ impl Plan {
         if let Some(own) = &self.village {
             return self.in_village(own, at);
         }
-        let house = self.houses(at);
+        let mut house = self.houses(at);
+        // Inside the Walls of an early town no grass is left between its houses.
+        if self
+            .walls
+            .as_ref()
+            .is_some_and(|w| w.scale() > 1.2 && w.outside(at) < 0.)
+        {
+            house *= 0.35;
+        }
         // A lane is lost in the grass a little past the last house.
         let lanes = self.lanes.iter().filter(|_| house < 5.);
         let lanes = lanes.map(|way| from_way(at, way) - LANE);
@@ -1948,7 +1964,7 @@ mod tests {
     /// A skyline keeps its landmark whoever comes and goes, and the houses under a piece make way.
     #[test]
     fn the_landmark_of_a_large_town_never_makes_way() {
-        use crate::board::{AIR_WIDE, Garrison, ON_FOOT, ON_HORSE, WIDEST};
+        use crate::board::{AIR_WIDE, Garrison, ON_FOOT, WIDEST};
         let base = |name: &str| {
             let of = Pack::read(&pack::files(name)).unwrap().manifest;
             of["base"]["radius"].as_f64().unwrap() as f32
@@ -2028,13 +2044,6 @@ mod tests {
                                 // vehicle too in the late ones.
                                 let alone = who.units == 1 && who.air.is_none() && !who.gear;
                                 let sure = alone && (who.base < WIDEST || streets(&lots));
-                                // The temple of a village stands in proportion to its houses, and a chariot or an elephant does
-                                // take some of its ground.
-                                if age == 0 && who.base == WIDEST {
-                                    let alone = mark.distance([0.; 2]) >= ON_HORSE;
-                                    assert!(alone || shut != 0, "{tile} {roads:b} {mark:?}");
-                                    continue;
-                                }
                                 assert!(
                                     (shut & 0b11_0000 != 0 && !sure)
                                         || !takes.iter().any(|t| mark.under_piece(t, &lots)),

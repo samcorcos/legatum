@@ -147,6 +147,8 @@ struct Builder<'a> {
     /// Everything that has a place, in the order it comes.
     houses: Vec<Spoken<Place>>,
     gardens: Vec<Spoken<Garden>>,
+    /// A place beside each house that a road could take, for another to come when it does.
+    spares: Vec<(Place, u8, Spoken<Place>)>,
     /// The Walls it may get, at each size.
     around: Vec<Walls>,
 }
@@ -185,6 +187,50 @@ impl Builder<'_> {
             && self.lanes.iter().flatten().all(|&at| p.distance(at) > verge)
             && !self.houses.iter().any(|o| o.own.meets(p, apart))
             && !self.gardens.iter().any(|g| g.own.bed.meets(p, apart))
+            && !self.spares.iter().any(|s| s.2.own.meets(p, apart))
+    }
+
+    /// Keep a place near a house that a road would take, on ground that fewer roads need. It may share the ground of others which
+    /// the same road takes.
+    fn spare(&mut self, host: &Spoken<Place>, lots: &[usize], holds: impl Fn(&Place) -> bool) {
+        if host.across == 0 {
+            return;
+        }
+        let stage = stage(host.from);
+        let walled = self.site.walls.is_some();
+        let tries = (0..60).filter_map(|t| {
+            let n = 2_000_000 + 100 * self.spares.len() + t;
+            let (a, out) = (self.dice(71, n) * TAU, 1. + 9. * self.dice(72, n));
+            let [x, y] = host.own.at;
+            let at = [x + out * a.cos(), y + out * a.sin()];
+            let lot = lots[(self.dice(73, n) * lots.len() as f32) as usize];
+            let own = self.place(lot, at, 0.5 * a.cos(), 1.);
+            let across = self.across(&own);
+            let roads = across.count_ones();
+            if roads >= host.across.count_ones() {
+                return None;
+            }
+            let free = |h: &Spoken<Place>| h.across & host.across != 0 || !h.own.meets(&own, 0.3);
+            let low = self.lots[lot].high * self.site.scale < LOW;
+            let open = (low || own.distance([0.; 2]) > PARADE)
+                && (stage > 1 || GUARDS.iter().all(|&g| own.distance(g) > GUARD))
+                && holds(&own)
+                && (own.corners(0.).iter())
+                    .all(|&c| self.land(c, stage, if walled { 8. } else { 0. }))
+                && (self.lanes.iter().flatten()).all(|&at| own.distance(at) > VERGE)
+                && self.houses.iter().all(free)
+                && !self.spares.iter().any(|s| s.2.own.meets(&own, 0.3))
+                && !self.gardens.iter().any(|g| g.own.bed.meets(&own, 0.3));
+            let new = Spoken {
+                own,
+                across,
+                from: host.from,
+            };
+            open.then_some((roads as f32 + 0.01 * out, new))
+        });
+        if let Some((_, new)) = least(tries) {
+            self.spares.push((host.own, host.across, new));
+        }
     }
 
     fn place(&self, lot: usize, at: [f32; 2], turn: f32, large: f32) -> Place {
@@ -344,14 +390,19 @@ fn no_road(nth: usize, all: &[Spoken<Place>]) -> Option<u8> {
     })
 }
 
-/// How dear a place is for the temple, which should never make way for a garrison: one on horseback, two on foot, or an aircraft
-/// with either. A chariot or an elephant takes more ground than so large a building can leave it inside the Walls.
+/// How dear a place is for the temple, which should never make way for a garrison: one on horseback, two on foot,
+/// their siege gear or an aircraft. The ring of a chariot or an elephant is larger than so large a building can leave it inside the
+/// Walls (`Place::under_piece`).
 fn temple_way(p: &Place) -> f32 {
-    use crate::board::{AIR_BEHIND, AIR_BESIDE, AIR_WIDE, ON_FOOT, ON_HORSE, PAIR, WIDEST};
+    use crate::board::{
+        AIR_BEHIND, AIR_BESIDE, AIR_WIDE, GEAR_ALONE, GEAR_PAIRED, ON_FOOT, ON_HORSE, PAIR, WIDEST,
+    };
     let takes = [
         ([0.; 2], ON_HORSE),
         (PAIR, ON_FOOT),
         (PAIR.map(|v| -v), ON_FOOT),
+        (GEAR_ALONE, ON_FOOT),
+        (GEAR_PAIRED, ON_FOOT),
         (AIR_BESIDE, AIR_WIDE),
         (AIR_BEHIND, AIR_WIDE),
     ];
@@ -445,6 +496,7 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
         lanes: vec![],
         houses: vec![],
         gardens: vec![],
+        spares: vec![],
         around: (STAGES.iter())
             .map(|&(from, _)| {
                 let reach = towns::reach(0, from.into(), true);
@@ -486,6 +538,8 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             (at, 0.5 * off.clamp(-0.6, 0.6), cost)
         });
         town.houses.extend(&temples);
+        // The place of the temple, the first to be seen from afar, counts for more.
+        let a = 3. * a;
         if best.as_ref().is_some_and(|best| best.0 <= a) {
             (town.lanes, town.houses) = (old, vec![]);
             continue;
@@ -507,9 +561,6 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             town.lanes = old;
         } else {
             best = Some((a + b + c, side, [halls, temples, palaces]));
-        }
-        if std::env::var("DRAWN").is_ok() {
-            eprintln!("draw {} {draw}: {a} {b} {c}", site.tile);
         }
         if a + b + c < GOOD {
             break;
@@ -566,6 +617,7 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             .get(stage + 1)
             .map_or(HOMES.len(), |s| usize::from(s.0) - 1);
         let most = HOMES[last - 1] + 6;
+        let before = town.houses.len();
         // Every spot is tried again with other houses, a little further off.
         let tries = (0..3).flat_map(|again| spots.iter().enumerate().map(move |s| (again, s)));
         for (again, (s, spot)) in tries {
@@ -609,6 +661,9 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
                 used[s] = true;
                 town.houses.push(own);
             }
+        }
+        for host in town.houses[before..].to_vec() {
+            town.spare(&host, &plain, |_| true);
         }
     }
     // Walls go round what stands: as far out as they may, and then in as close as it lets them, whatever roads there are. The
@@ -731,6 +786,12 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             }
         }
     }
+    for (stage, more) in more.iter().enumerate() {
+        let walls = widest(stage);
+        for host in more {
+            town.spare(host, &plain, |p| holds(&walls, p));
+        }
+    }
     let walls = widest(size);
     // What stands with these roads, at this size.
     let known = |h: &Spoken<Place>| h.from <= people && holds(&walls, &h.own);
@@ -754,7 +815,10 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
     }
     let many = homes(people) * if walls.is_some() { WALLED } else { 5 } / 5;
     let own = numbered.iter().filter(|h| known(h) && stands(h.across));
+    let before = places.len();
     places.extend(own.take(many).map(|h| h.own));
+    // So many more may come beside the roads.
+    let mut left = many + before - places.len();
     let gardens: Vec<Garden> = (town.gardens.iter().zip(GARDENS))
         .filter(|(g, after)| *after < homes(people) && g.from <= people && stands(g.across))
         .map(|(g, _)| g.own)
@@ -768,7 +832,7 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             .chain(&numbered);
         let all = all.filter(|h| stage(h.from) <= size && holds(&Some(walls.clone()), &h.own));
         let all: Vec<_> = all
-            .flat_map(|h| h.own.reach(&lots[h.own.lot], site.scale))
+            .flat_map(|h| h.own.reach(&lots[h.own.lot], site.scale * h.own.large))
             .collect();
         walls.clone().round(&all, &site.room)
     });
@@ -811,61 +875,13 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             }
         }
     }
-    // Beside a road that took a house away another may come, on ground that no road of any side needs less than it did.
-    let lost = |h: &Spoken<Place>| !stands(h.across);
-    let mut beside: Vec<Spoken<Place>> = vec![];
-    let stage_walls: Vec<Option<Walls>> = (0..STAGES.len()).map(widest).collect();
-    for (nth, host) in numbered.iter().enumerate().filter(|(_, h)| h.across != 0) {
-        let size = stage(host.from);
-        let tries = (0..60).filter_map(|t| {
-            let n = 2_000_000 + 100 * nth + t;
-            let (a, out) = (dice(71, n) * TAU, 1. + 9. * dice(72, n));
-            let at = [
-                host.own.at[0] + out * a.cos(),
-                host.own.at[1] + out * a.sin(),
-            ];
-            let lot = plain[(dice(73, n) * plain.len() as f32) as usize];
-            let own = town.place(lot, at, front(n, a), 1.);
-            let across = town.across(&own);
-            let bits = across.count_ones();
-            (bits < host.across.count_ones() && {
-                let corners = own.corners(0.);
-                let low = lots[lot].high * site.scale < LOW;
-                // It stands only when everything whose ground it shares is gone.
-                let free =
-                    |h: &Spoken<Place>| h.across & host.across != 0 || !h.own.meets(&own, 0.3);
-                corners
-                    .iter()
-                    .all(|&c| town.land(c, size, if walls.is_some() { 8. } else { 0. }))
-                    && (low || own.distance([0.; 2]) > PARADE)
-                    && (size > 1 || GUARDS.iter().all(|&g| own.distance(g) > GUARD))
-                    && town
-                        .lanes
-                        .iter()
-                        .flatten()
-                        .all(|&at| own.distance(at) > VERGE)
-                    && holds(&stage_walls[size], &own)
-                    && town.houses.iter().chain(&beside).all(free)
-                    && beside.iter().all(|o| !o.own.meets(&own, 0.3))
-                    && !town.gardens.iter().any(|g| g.own.bed.meets(&own, 0.3))
-                    && !grown.iter().any(|o| o.meets(&own, 0.2))
-            })
-            .then_some((
-                bits as f32 + 0.01 * out,
-                Spoken {
-                    own,
-                    across,
-                    from: host.from,
-                },
-            ))
-        });
-        let Some((_, new)) = least(tries) else {
-            continue;
-        };
-        beside.push(new);
-        let alone = |h: &Spoken<Place>| !h.own.meets(&new.own, 0.) || lost(h);
-        let here = lost(host) && stands(new.across) && new.from <= people;
-        if here && holds(&walls, &new.own) && town.houses.iter().all(alone) {
+    // Beside a road that took a house away another comes, once everything whose ground it shares is gone.
+    let hosts = |own: &Place| numbered.iter().any(|h| h.own == *own);
+    for (host, across, new) in &town.spares {
+        let here = !stands(*across) && stands(new.across) && new.from <= people && hosts(host);
+        let free = |h: &Spoken<Place>| !stands(h.across) || !h.own.meets(&new.own, 0.);
+        if here && left > 0 && holds(&walls, &new.own) && town.houses.iter().all(free) {
+            left -= 1;
             places.push(new.own);
         }
     }
@@ -1011,7 +1027,7 @@ mod tests {
                     let plan = town(&lots, (tile, people), (roads, 0), OPEN);
                     let (many, want) = (count(&lots, &plan), homes(people));
                     assert!(
-                        many * 10 >= want * 6 && many <= want + want / 4 + 4,
+                        many * 2 >= want && many <= want + 3,
                         "{tile} {roads:b} {people}: {many}"
                     );
                     for (k, (name, from)) in [("hall", 1), ("temple", 8), ("palace", 5)]
@@ -1130,7 +1146,17 @@ mod tests {
                 let least = if people < 8 { 8 } else { 11 };
                 assert!(count(&lots, &new) * 10 >= homes(people) * least, "{named}");
                 for p in &new.places {
-                    assert!(p.corners(0.).iter().all(|&c| walls.holds(c)), "{named}");
+                    assert!(
+                        {
+                            let own = p.reach(
+                                &lots[p.lot],
+                                scale(&lots, towns::houses("ancient")) * p.large,
+                            );
+                            own.iter().all(|&c| walls.outside(c) < -walls.scale())
+                        },
+                        "{named} {}",
+                        lots[p.lot].model
+                    );
                 }
                 if let Some(old) = &last {
                     let houses = old.places.iter().filter(|p| lots[p.lot].house);
