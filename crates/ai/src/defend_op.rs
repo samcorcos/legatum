@@ -1199,7 +1199,9 @@ impl<'a> Planner<'a> {
                             || strike_turns(e, city.pos) <= 1)
                 });
                 !city.walls
-                    && (!imminent || opt.turns == 1)
+                    && (!imminent
+                        || opt.turns == 1
+                        || (has_garrison_or_bought && city.walls_hp > 0))
                     && (committed
                         || opt.turns <= arrival.max(1) + 1
                         || (!risk.falls && has_garrison_or_bought && opt.turns <= 6))
@@ -3423,9 +3425,27 @@ mod tests {
                 }
             }
         }
+        let mut unstarted = defend_planner(&v, CityId(1), 0, 6);
+        unstarted.defend_city_production();
+        assert!(unstarted.orders.iter().any(|o| matches!(
+            o, Order::SetProduction { city: CityId(1), item } if crate::production::is_military_unit(*item)
+        )));
+
+        v.cities[0].walls_level = 1;
+        v.cities[0].walls_hp = 50;
+        v.cities[0].walls_max_hp = 100;
         let mut p = defend_planner(&v, CityId(1), 0, 6);
         p.defend_city_production();
-        assert!(p.orders.is_empty(), "keep building Walls");
+        assert!(
+            p.orders.is_empty(),
+            "keep building Walls as attackers approach"
+        );
+
+        v.units.iter_mut().find(|u| u.owner == ENEMY).unwrap().pos = off(9, 6);
+        v.cities[0].detail.as_mut().unwrap().walls_blocked = true;
+        let mut adjacent = defend_planner(&v, CityId(1), 0, 6);
+        adjacent.defend_city_production();
+        assert!(adjacent.orders.is_empty(), "stay on Walls after contact");
     }
 
     #[test]

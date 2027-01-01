@@ -1726,7 +1726,7 @@ impl Planner<'_> {
                             && matches!(
                                 first,
                                 Item::Building {
-                                    building: B::UpgradeWalls
+                                    building: B::Walls | B::UpgradeWalls
                                 }
                             ))
                         || matches!(first,Item::Unit{unit} if self.troop_unfunded(i,c,unit))
