@@ -169,7 +169,8 @@
 .advisor-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; margin-top: 10px; }
 .advisor-step strong { font-size: 13px; line-height: 1.35; }
 .advisor-count { flex-basis: 100%; color: var(--ink-2); font-size: 10px; }
-.advisor-ring.map-target { border: 0; border-radius: 0; box-shadow: none; color: var(--gilt); }
+/* Hover cards (66) cover the ring on the map. */
+.advisor-ring.map-target { z-index: 65; border: 0; border-radius: 0; box-shadow: none; color: var(--gilt); }
 .advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }
