@@ -3075,7 +3075,7 @@ fn the_loose_pens_are_drawn_on_the_mirrored_side() {
     let tile = (2 * SIZE[0]..8 * SIZE[0])
         .find(|&t| {
             let name = works::pens(t as u32, SIZE[0] as u32);
-            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32)
+            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32, 0, 0.)
         })
         .unwrap();
     let mut board = sea(&gpu, [-1, -1], -400.);
@@ -3089,7 +3089,7 @@ fn the_loose_pens_are_drawn_on_the_mirrored_side() {
     let manifest = include_str!("../../../assets/tabletop/works/manifest.json");
     let list: serde_json::Value = serde_json::from_str(manifest).unwrap();
     let feet: works::Feet = serde_json::from_value(list["feet"].clone()).unwrap();
-    let placed = feet.place("fish-floats", tile as usize, (0, [0.; 2]), |_| {
+    let placed = feet.place("fish-floats", (tile as usize, 0), (0, [0.; 2]), 0, |_| {
         [f32::MAX; 2]
     });
     let [a, b] = works::moved_by(placed);
@@ -3881,8 +3881,8 @@ fn differs(a: &image::RgbaImage, b: &image::RgbaImage, [x, y]: [u32; 2], least: 
     (0..3).any(|i| a[i].abs_diff(b[i]) > least)
 }
 
-/// A pillaged Pasture burns where its pen and byre stand, whichever way they are turned, and the open ground on the other side
-/// of its hex stays green. The land it lies on shows through.
+/// A pillaged Lumber Mill burns where it stands, whichever way it is turned, and the open ground on the other side of its hex
+/// stays green. A Pasture is its whole hex, and the fire ran over that in patches. The land they lie on shows through.
 #[test]
 fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let Some(gpu) = gpu() else {
@@ -3892,7 +3892,7 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let pens = [3 * SIZE[0] + 3, 3 * SIZE[0] + 6, 5 * SIZE[0] + 4];
     let (size, _) = shores(&land(|_| true).1, 4., [0; 4]);
     let inland = [255, 0, 90, 0].repeat((size[0] * size[1]) as usize);
-    // A road runs from west to east through the second pen, and three meet in the third, which leaves only a close one room.
+    // A road runs from west to east through the second hex, and three meet in the third, which leaves only a close one room.
     let start = |ground: &str| {
         let tiles = vec![(ground, true, 0); count];
         let land = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
@@ -3910,8 +3910,8 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
             see(&gpu, board, [x, y, 4., 90., 0.])
         })
     };
-    let build = |board: &mut Board, pillaged: bool| {
-        let rows = pens.map(|t| serde_json::json!({"tile": t, "kind": "Pasture", "upgraded": false, "pillaged": pillaged}));
+    let build = |board: &mut Board, kind: &str, pillaged: bool| {
+        let rows = pens.map(|t| serde_json::json!({"tile": t, "kind": kind, "upgraded": false, "pillaged": pillaged}));
         let rows = serde_json::json!([0, rows]).to_string();
         board.update_improvements(&rows).unwrap();
         gpu.packs(board);
@@ -3940,8 +3940,8 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let out = |[u, v]: [f32; 2]| u.abs().max(0.5 * u.abs() + 0.866 * v.abs());
     let mut board = start("Grassland");
     let bare = look(&mut board);
-    let whole = build(&mut board, false);
-    let raided = build(&mut board, true);
+    let whole = build(&mut board, "LumberMill", false);
+    let raided = build(&mut board, "LumberMill", true);
     let mut sides = Vec::new();
     for (n, tile) in pens.into_iter().enumerate() {
         let within = squares.iter().copied().filter(|&at| out(at) < 26.);
@@ -3954,7 +3954,7 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
             far.fold(f32::MAX, f32::min)
         };
         let clear: Vec<_> = within.filter(|&at| away(at) > 10.).collect();
-        // The pen where three roads meet is a close one.
+        // The one where three roads meet is a close one.
         assert!(
             work.len() > [100, 100, 30][n] && clear.len() > 60,
             "{tile}: {} and {}",
@@ -3978,7 +3978,7 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
         println!(
             "{tile}: the work lies about {middle:?}; {on} of it burnt, {off} of the clear ground, {spilt} pixels spilt"
         );
-        assert!(on > 0.8, "{tile}: only {on} of the pen and byre is burnt");
+        assert!(on > 0.8, "{tile}: only {on} of the mill is burnt");
         assert!(off < 0.2, "{tile}: {off} of the clear ground is burnt");
         assert_eq!(spilt, 0, "{tile}: the burn runs over the hex's side");
         sides.push(middle);
@@ -3986,7 +3986,7 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
     let apart = |[a, b]: [f32; 2], [c, d]: [f32; 2]| (a - c).hypot(b - d);
     assert!(
         sides.iter().any(|&s| apart(s, sides[0]) > 8.),
-        "every pen lies on the same side: {sides:?}"
+        "every mill lies on the same side: {sides:?}"
     );
     // The burnt ground's own colour: warm, and redder where sand lies under the char than where grass does.
     let color = |whole: &image::RgbaImage, raided: &image::RgbaImage| {
@@ -3999,7 +3999,7 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
         sum.map(|c| c / n)
     };
     let mut desert = start("Desert");
-    let [before, after] = [false, true].map(|pillaged| build(&mut desert, pillaged));
+    let [before, after] = [false, true].map(|pillaged| build(&mut desert, "LumberMill", pillaged));
     let [grass, sand] = [color(&whole[0], &raided[0]), color(&before[0], &after[0])];
     println!("on grass {grass:?}, on sand {sand:?}");
     assert!(
@@ -4010,6 +4010,14 @@ fn a_raided_work_burns_where_it_stands_and_the_land_shows_through() {
         sand[0] - sand[1] > grass[0] - grass[1],
         "{grass:?} {sand:?}"
     );
+    let [herded, empty] = [false, true].map(|pillaged| build(&mut board, "Pasture", pillaged));
+    for (n, tile) in pens.into_iter().enumerate() {
+        let field: Vec<_> = squares.iter().filter(|&&at| out(at) < 22.).collect();
+        let burnt = (field.iter()).filter(|&&&at| share(at, &|p| darker(&herded[n], &empty[n], p)));
+        let part = burnt.count() as f32 / field.len() as f32;
+        println!("{tile}: {part} of the pasture burnt");
+        assert!((0.25..0.9).contains(&part), "{tile}: {part}");
+    }
 }
 
 /// Its shore can bring a little land into a sea hex while the hex it belongs to is still unexplored.
@@ -6671,6 +6679,11 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
     via_paint_ground
         .set_view(aim, 1.4, 50., 0., [360., 225.])
         .unwrap();
+    let mut batches = 1;
+    while via_paint_ground.paint_ground(&gpu.device, &gpu.queue, size, 0.) {
+        batches += 1;
+        assert!(batches < 200, "never painted");
+    }
     let fast_img = gpu.picture(&mut via_paint_ground, size);
 
     // Its shaders have not been used ahead of the first frame either.
@@ -6696,6 +6709,12 @@ fn paint_ground_matches_full_frame_loop_pixel_for_pixel() {
         fast_img.as_raw(),
         full_img.as_raw(),
         "paint_ground + single draw must match multi-frame draw pixel for pixel (frames={frames})"
+    );
+    // The first picture paints one batch and each after it three, or the player waits longer for a new map.
+    assert!(batches > 4, "{batches} batches tell nothing");
+    assert!(
+        frames <= 1 + (batches - 1_usize).div_ceil(3),
+        "{frames} {batches}"
     );
 }
 

@@ -172,7 +172,7 @@ export function ForecastCard({
   touch?: boolean;
   /** The whole fight at an enemy city with your other queued attacks on it (core `forecast_city_assault`). */
   assault?: CityAssaultForecast | null;
-  /** Wave-based combined forecast against a visible hostile field unit when 2+ attacks/city fire target it. */
+  /** Field combat with multiple sources or city fire on the selected melee attacker. */
   combined?: CombinedUnitForecast | null;
   /** Other melee attackers while the city forecast is pending. */
   partners?: number | null;
@@ -252,7 +252,7 @@ export function ForecastCard({
           owner="You"
           era={unit.military ? unitEra(unit.kind as UnitKind) : undefined}
           color={playerInk(unit.owner)}
-          strength={m.strengths.you.total}
+          strength={m.strengths?.you.total}
           hp={f.attacker_hp}
           max={100}
           after={m.hpAfter}
@@ -268,7 +268,7 @@ export function ForecastCard({
           owner={m.ownerName}
           era={m.defUnit?.military ? unitEra(m.defUnit.kind as UnitKind) : undefined}
           color={unmetPlayer(view, m.defOwner) ? undefined : playerInk(m.defOwner)}
-          strength={m.strengths.them.total}
+          strength={m.strengths?.them.total}
           strengthLabel={m.intercepted ? 'Air Defence' : undefined}
           hp={f.defender_hp}
           max={m.defMax}
@@ -283,7 +283,7 @@ export function ForecastCard({
       </div>
       {m.aftermath && !m.aftermath.severe && <AftermathLine m={m} />}
       {city && m.assault && <AssaultBlock m={m} view={view} unit={unit} home={homecoming(city, unit, ranged)} />}
-      {!city && combined && <CombinedBlock combined={combined} />}
+      {m.combinedInfo && combined && <CombinedBlock combined={combined} />}
       {n.lock && <div className="forecast-risk bad" role="alert" data-testid="forecast-occupation-lock">{n.lock.text}</div>}
       {n['last-city'] && <div className="forecast-risk bad" role="alert" data-testid="forecast-last-city">{n['last-city'].text}</div>}
       {n.conquests && <div className="forecast-risk bad" data-testid="forecast-conquests">{n.conquests.text}</div>}
@@ -302,10 +302,10 @@ export function ForecastCard({
       {n.bow && <div className="forecast-shield forecast-bow-note" data-testid="forecast-shot-why">{n.bow.text}</div>}
       {n.risk && <div className="forecast-risk bad" role="alert">{n.risk.text}</div>}
       <FortifyLine m={m} />
-      <div className="forecast-bd">
+      {m.strengths && <div className="forecast-bd">
         <BreakdownTable b={m.strengths.you} title="Your strength" />
         <BreakdownTable b={m.strengths.them} title={m.intercepted ? 'Air Defence strength' : 'Their strength'} />
-      </div>
+      </div>}
       {n.sack && <div className="forecast-foot" data-testid="forecast-sack">{n.sack.text}</div>}
       {opens && fire && strike && <details className="forecast-foot forecast-strike"><summary>How city fire works</summary><span className="forecast-strike-math">{rule('city-fire-how')}</span></details>}
       {n['city-fire-elsewhere'] && <div className="forecast-foot forecast-strike" data-testid="forecast-city-fire-elsewhere">
@@ -356,7 +356,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
     {m.rebelWarning && <div className="forecast-summary-shield" data-testid="forecast-last-city">{m.rebelWarning}</div>}
     {m.conquestWarning && <div className="forecast-summary-shield" data-testid="forecast-conquests">{m.conquestWarning}</div>}
   </>;
-  const combinedText = !m.city && combined ? combinedSummary(combined) : null;
+  const combinedText = m.combinedInfo;
   return (
     <div className="forecast-summary" data-testid="forecast-summary" data-verdict={m.verdict}>
       <div className="forecast-summary-line">
@@ -434,7 +434,7 @@ function Side({
   faction?: Faction;
   owner: string;
   color?: string;
-  strength: number;
+  strength?: number;
   /** Whose strength it is, when it is not this side's own (an Air Defence fights for its city). */
   strengthLabel?: string;
   hp: number;
@@ -464,7 +464,7 @@ function Side({
         <RankMark level={level ?? 0} faction={faction} compact />{name}
       </div>
       <div className="fside-owner">{owner}{era !== undefined && <> <EraTab era={era} /></>}</div>
-      <div className="fside-str">{right ? <><span className="fside-str-label">{strengthLabel}</span>{strength}</> : <>{strength}<span className="fside-str-label">{strengthLabel}</span></>}</div>
+      {strength != null && <div className="fside-str">{right ? <><span className="fside-str-label">{strengthLabel}</span>{strength}</> : <>{strength}<span className="fside-str-label">{strengthLabel}</span></>}</div>}
       {walls && <>
         {/* The Walls take the hit first, so their stone bar and before → after come above health (UI review, PR 212). */}
         <div className="hpbar fside-walls-bar">

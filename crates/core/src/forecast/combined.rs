@@ -56,6 +56,17 @@ pub struct CombinedAttackInput {
     pub path: Vec<Hex>,
 }
 
+/// The duel at the start of this melee round, before sharing the counterattack.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MeleeContact {
+    pub attacker_strength: Breakdown,
+    pub defender_strength: Breakdown,
+    pub defender_hp: i32,
+    pub win_chance: u32,
+    /// Health this attacker would lose to the entire reply against it.
+    pub full_reply: i32,
+}
+
 /// One of the viewer's units participating in the combined forecast.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CombinedAttacker {
@@ -73,6 +84,9 @@ pub struct CombinedAttacker {
     /// Damage this unit takes from visible hostile Wave 1 city fire before melee contact.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub damage_before_contact: i32,
+    /// Only present for melee units that actually fight.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact: Option<MeleeContact>,
     /// True when visible hostile Wave 1 city fire destroys this melee attacker before it can make
     /// contact.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -600,6 +614,7 @@ pub fn forecast_combined_attack_with_departing(
             damage_to_defender: raw,
             damage_to_attacker: 0,
             damage_before_contact: 0,
+            contact: None,
             killed_before_contact: false,
             skipped_after_lethal_volley: false,
         });
@@ -614,6 +629,7 @@ pub fn forecast_combined_attack_with_departing(
             damage_to_defender: raw,
             damage_to_attacker: 0,
             damage_before_contact: 0,
+            contact: None,
             killed_before_contact: false,
             skipped_after_lethal_volley: false,
         });
@@ -647,6 +663,7 @@ pub fn forecast_combined_attack_with_departing(
                         damage_to_defender: 0,
                         damage_to_attacker: 0,
                         damage_before_contact: pre_dmg,
+                        contact: None,
                         killed_before_contact: pre_dmg >= u.hp,
                         skipped_after_lethal_volley: true,
                     });
@@ -689,7 +706,7 @@ pub fn forecast_combined_attack_with_departing(
             start_hp: i32,
             hp_before_round: i32,
             pre_contact_dmg: i32,
-            att_strength: i32,
+            contact: MeleeContact,
             raw_to_def: i32,
             raw_reply: i32,
         }
@@ -729,7 +746,13 @@ pub fn forecast_combined_attack_with_departing(
                 start_hp: orig_u.hp,
                 hp_before_round: hp_now,
                 pre_contact_dmg,
-                att_strength: bf.attacker_strength.total,
+                contact: MeleeContact {
+                    attacker_strength: bf.attacker_strength,
+                    defender_strength: bf.defender_strength,
+                    defender_hp: bf.defender_hp,
+                    win_chance: bf.win_chance,
+                    full_reply: bf.expected_damage_to_attacker,
+                },
                 raw_to_def,
                 raw_reply,
             });
@@ -744,6 +767,7 @@ pub fn forecast_combined_attack_with_departing(
                 damage_to_defender: 0,
                 damage_to_attacker: 0,
                 damage_before_contact: pre_contact_dmg,
+                contact: None,
                 killed_before_contact: true,
                 skipped_after_lethal_volley: false,
             });
@@ -760,7 +784,7 @@ pub fn forecast_combined_attack_with_departing(
         let strongest_idx = planned
             .iter()
             .enumerate()
-            .max_by_key(|(_, m)| (m.att_strength, Reverse(m.unit)))
+            .max_by_key(|(_, m)| (m.contact.attacker_strength.total, Reverse(m.unit)))
             .map(|(i, _)| i)
             .expect("nonempty planned melee");
         let shared_reply = if counterattack_spent {
@@ -772,7 +796,7 @@ pub fn forecast_combined_attack_with_departing(
         let n = planned.len() as i32;
         let mut round_damage = 0i32;
 
-        for (i, m) in planned.iter().enumerate() {
+        for (i, m) in planned.into_iter().enumerate() {
             let share = (shared_reply / n
                 + if i == strongest_idx {
                     shared_reply % n
@@ -791,6 +815,7 @@ pub fn forecast_combined_attack_with_departing(
                 damage_to_defender: m.raw_to_def,
                 damage_to_attacker: share,
                 damage_before_contact: m.pre_contact_dmg,
+                contact: Some(m.contact),
                 killed_before_contact: false,
                 skipped_after_lethal_volley: false,
             });
@@ -1321,6 +1346,11 @@ mod tests {
             .expect("healthy");
         assert_eq!(a_low.damage_to_defender, 0);
         assert_eq!(a_low.damage_to_attacker, 0);
+        assert!(a_low.contact.is_none());
+        assert_eq!(
+            a_healthy.contact.as_ref().unwrap().full_reply,
+            a_healthy.damage_to_attacker
+        );
         assert!(a_healthy.damage_to_defender > 0);
         assert_eq!(f2.total_reply, a_healthy.damage_to_attacker);
 

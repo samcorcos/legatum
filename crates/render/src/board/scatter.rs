@@ -15,16 +15,16 @@ pub const TREE: u16 = 6;
 /// The same for a bush, a tuft or anything else small that belongs to the ground: it goes into the fog of war as trees do.
 pub const PROP: u16 = 16;
 /// The trees of the pack `trees`. The shrubs, dry grass and stones in it are `growth`'s.
-pub const MODELS: [&str; 13] = [
+pub const MODELS: [&str; 14] = [
     "oakA", "oakB", "oakC", "oakD", "firA", "firB", "poplar", "pine", "olive", "spruce", "lime",
-    "young", "snag",
+    "young", "snag", "palm",
 ];
 /// Their height and the reach of their crowns in map units, as the pack's own list has them.
 pub const HIGH: [f32; MODELS.len()] = [
-    11.6, 9.66, 12.06, 10.24, 15.12, 14.04, 15.83, 12.05, 7.22, 17.64, 14.75, 6.36, 8.61,
+    11.6, 9.66, 12.06, 10.24, 15.12, 14.04, 15.83, 12.05, 7.22, 17.64, 14.75, 6.36, 8.61, 19.13,
 ];
 pub const REACH: [f32; MODELS.len()] = [
-    8., 8.7, 5.9, 10., 4.2, 4.8, 3.1, 5.33, 4.52, 3.6, 6.23, 1.62, 2.44,
+    8., 8.7, 5.9, 10., 4.2, 4.8, 3.1, 5.33, 4.52, 3.6, 6.23, 1.62, 2.44, 6.46,
 ];
 const OAKS: [u8; 4] = [0, 1, 2, 3];
 const FIR: u8 = 4;
@@ -36,6 +36,7 @@ const SPRUCE: u8 = 9;
 const LIME: u8 = 10;
 const YOUNG: u8 = 11;
 const SNAG: u8 = 12;
+const PALM: u8 = 13;
 
 /// Refuse a pack whose trees have another size than the placing rules count on.
 pub fn check(pack: &super::pack::Pack) -> Result<(), String> {
@@ -199,8 +200,8 @@ fn look(group: usize, sprite: usize) -> (u8, f32, [f32; 3]) {
     }
 }
 
-/// A size at which a tree hides no more behind it than the pack's tallest fir does, so that towns, borders and units keep the
-/// room they had.
+/// Ordinary trees keep the original fir's clearance. Tall accents have a separate limit
+/// so their tops can stand out while still fitting beside towns and borders.
 fn fitted(model: u8, size: f32) -> f32 {
     let hides = |m: usize| NORMAL * HIGH[m] + 0.35 * REACH[m];
     size.min(hides(usize::from(FIR)) / hides(usize::from(model)))
@@ -276,7 +277,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         let crown = REACH[model as usize] * size;
         let [x, y] = middle(tile);
         let own = [at[0] - x, at[1] - y];
-        // A crown may lean over the verge, never over the road, the water or a building.
+        // Allow the outer crown over water and works, but keep its full radius off roads.
         let clear = 0.6 * crown;
         if (land.works)(tile, own) < clear {
             return None;
@@ -285,7 +286,7 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         let known = near.filter(|&j| (land.terrain)(j).is_some());
         for j in std::iter::once(tile).chain(known) {
             let [x, y] = middle(j);
-            if from_road([at[0] - x, at[1] - y], (land.road)(j), (land.strays)(j)) < ROAD + clear {
+            if from_road([at[0] - x, at[1] - y], (land.road)(j), (land.strays)(j)) < ROAD + crown {
                 return None;
             }
         }
@@ -348,7 +349,54 @@ pub fn trees(tiles: &[usize], land: &Land) -> Vec<Tree> {
         } else if luck(926) < 0.12 {
             size *= if rim { 0.7 } else { 1.2 };
         }
-        let kind = (model, fitted(model, size) * t.scale as f32, tint);
+        let latitude = ((t.tile as i32 / w) as f32 / (h - 1).max(1) as f32 - 0.5).abs();
+        // Keep tall accents within the usual clearing around a town.
+        let accent = |model: u8, size: f32| {
+            let near_town = (land.town)(t.tile)
+                || (0..6)
+                    .filter_map(|e| neighbor_index(t.tile, e, w, h))
+                    .any(|i| (land.terrain)(i).is_some() && (land.town)(i));
+            let m = model as usize;
+            let reach = if near_town { 16.9 } else { 19.5 };
+            (
+                model,
+                size.min(reach / (NORMAL * HIGH[m] + 0.35 * REACH[m])),
+                tint,
+            )
+        };
+        let kind = if t.cold && t.group == 0 {
+            // Keep the taller firs in stands. An occasional pine in a leafy wood stays small.
+            let [x, y] = at;
+            let patch = rnd(
+                ((x + 0.32 * y) / 21.).floor() as i64,
+                ((y - 0.32 * x) / 21.).floor() as i64,
+                945,
+            );
+            let fir = if patch < 0.22 {
+                BLUE_FIR
+            } else if patch < 0.35 {
+                SPRUCE
+            } else {
+                FIR
+            };
+            let size = if deep < 6. + 4. * luck(927) {
+                0.91
+            } else if luck(926) > 0.62 {
+                1.0
+            } else {
+                1.45
+            };
+            accent(fir, size * (0.92 + 0.16 * luck(928)))
+        } else if !rim
+            && !t.cold
+            && t.group == 1
+            && latitude < 0.105
+            && luck(925) < if deep < 9. { 0.04 } else { 0.16 }
+        {
+            accent(PALM, 1.19)
+        } else {
+            (model, fitted(model, size) * t.scale as f32, tint)
+        };
         out.extend(plant(t.tile, at, kind, false));
         // Where a border runs through the wood, bushes of the same kind fill the ground up to its line.
         for at in around(t.tile, at, land) {
@@ -461,11 +509,19 @@ impl Tree {
                 continue;
             }
             let low = (0.25 * s.high + LOWEST * d) / high;
-            let beside = (d - s.base) / crown;
-            // Below half its height a tree looks like a bush, so it goes.
-            let keep = low.min(beside);
+            let gap = d - s.base;
+            let hides = crown.max(NORMAL * high + 0.35 * crown);
+            let keep = if s.base >= 15. {
+                // Leave low trees beside wide bases. Allow for half the extra
+                // distance a treetop projects beyond the crown in the usual view.
+                low.min(gap / (0.5 * (crown + hides)))
+            } else {
+                // Keep even the projected treetop off a foot unit's ring.
+                let beside = gap / hides;
+                (low.min(beside) - 0.5) * 2.
+            };
             if keep < 1. {
-                share = share.min(((keep - 0.5) * 2.).max(0.));
+                share = share.min(keep.max(0.));
                 if share == 0. {
                     return 0.;
                 }
@@ -536,6 +592,106 @@ mod tests {
             .collect();
         assert_eq!(one, trees(&[HERE], &bare(&wood)));
         assert!((30..80).contains(&one.len()), "{}", one.len());
+    }
+
+    #[test]
+    fn climate_keeps_palms_scarce_and_firs_together() {
+        let own = trees(&all(), &bare(&wood));
+        assert!(own.iter().any(|t| t.model == PALM));
+        for i in all() {
+            let on = |t: &&Tree| t.tile == i as u32;
+            let palms = own.iter().filter(on).filter(|t| t.model == PALM).count();
+            assert!(palms == 0 || (4..=6).contains(&(i / 14)));
+            assert!(palms * 2 < own.iter().filter(on).count());
+            let cold = |j| Some(if j == i { Forest } else { Tundra });
+            let stand = trees(&[i], &bare(&cold));
+            assert!(stand.iter().all(|t| t.model != PALM));
+            let tall = stand
+                .iter()
+                .filter(|t| matches!(t.model, FIR | BLUE_FIR | SPRUCE) && t.scale > 1.1)
+                .count();
+            assert!(tall > 0, "{i}");
+            assert!(
+                stand
+                    .iter()
+                    .filter(|t| matches!(t.model, FIR | BLUE_FIR | SPRUCE))
+                    .count()
+                    * 2
+                    > stand.len()
+            );
+        }
+    }
+
+    #[test]
+    fn temperate_wood_keeps_its_original_models_and_sizes() {
+        // Road-free tile on the third row south of the pole, recorded before #4468.
+        let stand = trees(&[46], &bare(&wood));
+        assert_eq!(
+            stand.iter().map(|t| t.model).collect::<Vec<_>>(),
+            [
+                3, 10, 1, 10, 1, 3, 1, 3, 3, 4, 2, 3, 2, 3, 3, 1, 1, 1, 3, 2, 11, 3, 2, 1, 3, 2, 3,
+                3, 6, 1, 2
+            ]
+        );
+        let sizes: Vec<_> = stand
+            .iter()
+            .map(|t| (1000. * t.scale).round() as u16)
+            .collect();
+        assert_eq!(
+            sizes,
+            [
+                1141, 1094, 1008, 953, 1131, 1173, 741, 936, 1147, 965, 1031, 773, 803, 711, 849,
+                883, 1243, 1025, 875, 1183, 1520, 773, 707, 795, 989, 736, 1136, 964, 835, 1227,
+                1215
+            ]
+        );
+    }
+
+    #[test]
+    fn a_unit_leaves_a_wood_on_its_own_hex() {
+        // Each row gives base radius, height, least and mean share of crown area.
+        // Sample leafy woods and isolated cold woods surrounded by tundra.
+        for cold in [false, true] {
+            for (base, high, floor, average) in if cold {
+                [
+                    (10.8, 27., 0.10, 0.22),
+                    (15.6, 33., 0.16, 0.29),
+                    (20., 22., 0.07, 0.17),
+                ]
+            } else {
+                [
+                    (10.8, 27., 0.30, 0.53),
+                    (15.6, 33., 0.32, 0.49),
+                    (20., 22., 0.17, 0.30),
+                ]
+            } {
+                let mut least = 1f32;
+                let mut total = 0.;
+                for i in 28..126 {
+                    let terrain = |j| Some(if cold && i != j { Tundra } else { Forest });
+                    let stand = Stand {
+                        at: middle(i),
+                        base,
+                        high,
+                    };
+                    let own = trees(&[i], &bare(&terrain));
+                    let area = |t: &Tree| (REACH[t.model as usize] * t.scale).powi(2);
+                    let left = own
+                        .iter()
+                        .map(|t| area(t) * t.room(&[stand]).powi(2))
+                        .sum::<f32>()
+                        / own.iter().map(area).sum::<f32>();
+                    least = least.min(left);
+                    total += left;
+                }
+                let mean = total / 98.;
+                println!("cover {cold} {base} min {least} mean {mean}");
+                assert!(
+                    least >= floor && mean >= average,
+                    "cold {cold}, base {base}, least {least}, mean {mean}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -625,7 +781,10 @@ mod tests {
             for i in [HERE, next] {
                 let [x, y] = middle(i);
                 let own = strays(i, road(i), i % 2 == 0);
-                assert!(from_road([t.at[0] - x, t.at[1] - y], road(i), own) >= ROAD + crown);
+                assert!(
+                    from_road([t.at[0] - x, t.at[1] - y], road(i), own)
+                        >= ROAD + REACH[t.model as usize] * t.scale
+                );
             }
             assert!(river(t.at) >= crown);
             let [x, y] = middle(80);
@@ -869,6 +1028,53 @@ mod tests {
         }
     }
 
+    #[test]
+    fn wide_rings_are_at_least_as_visible_as_before() {
+        // Hidden samples on master before #4468, 36 per ring on 98 tiles,
+        // at the usual 50 degrees looking north.
+        let side = std::f32::consts::FRAC_PI_2;
+        for (cold, base, high, before) in [
+            (false, 15.6, 33., 1040),
+            (false, 20., 22., 946),
+            (true, 15.6, 33., 749),
+            (true, 20., 22., 422),
+        ] {
+            let mut hidden = 0;
+            for i in 28..126 {
+                let terrain = |j| Some(if cold && i != j { Tundra } else { Forest });
+                let [x, y] = middle(i);
+                let stand = Stand {
+                    at: [x, y],
+                    base,
+                    high,
+                };
+                let tiles = std::iter::once(i)
+                    .chain((0..6).filter_map(|e| neighbor_index(i, e, SIZE[0], SIZE[1])))
+                    .collect::<Vec<_>>();
+                let mut wood = trees(&tiles, &bare(&terrain));
+                wood.retain(|t| (t.at[0] - x).hypot(t.at[1] - y) < 50.);
+                for tree in &mut wood {
+                    tree.scale *= tree.room(&[stand]);
+                }
+                // Probe the coloured band just inside the nominal radius.
+                let radius = base - 0.8;
+                for k in 0..36 {
+                    let (sin, cos) = (k as f32 * std::f32::consts::TAU / 36.).sin_cos();
+                    let dot = Stand {
+                        at: [x + radius * cos, y + radius * sin],
+                        base: 0.01,
+                        high: 0.2,
+                    };
+                    hidden += i32::from(seen(&wood, &dot, 50f32.to_radians(), side) < 0.5);
+                }
+            }
+            assert!(
+                hidden <= before,
+                "cold {cold}, base {base}, hidden {hidden} of 3528, previously {before}"
+            );
+        }
+    }
+
     /// The share of a unit's figure a player sees, looking from this height above the ground and this side.
     fn seen(trees: &[Tree], s: &Stand, angle: f32, side: f32) -> f32 {
         let wide = 0.4 * s.base;
@@ -914,7 +1120,7 @@ mod tests {
         let own = trees(&all(), &bare(&wood));
         let (mut worst, mut buried) = (1f32, 1f32);
         for i in (0..154).step_by(9) {
-            for (base, high) in [(10.8, 27.), (15.6, 33.)] {
+            for (base, high) in [(10.8, 27.), (15.6, 33.), (20., 22.)] {
                 let s = Stand {
                     at: middle(i),
                     base,
@@ -927,6 +1133,16 @@ mod tests {
                     ..*t
                 };
                 let near: Vec<_> = own.iter().filter(near).map(room).collect();
+                for t in near.iter().filter(|t| t.scale > 0.) {
+                    let m = t.model as usize;
+                    let distance = (t.at[0] - s.at[0]).hypot(t.at[1] - s.at[1]);
+                    let reach = if base < 15. {
+                        NORMAL * HIGH[m] + 0.35 * REACH[m]
+                    } else {
+                        REACH[m]
+                    };
+                    assert!(distance - base >= t.scale * reach - 0.00001);
+                }
                 for angle in [20f32, 35., 50., 70.] {
                     for side in 0..12 {
                         let side = side as f32 * std::f32::consts::TAU / 12.;
