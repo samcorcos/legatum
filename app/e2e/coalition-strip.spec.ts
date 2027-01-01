@@ -330,11 +330,10 @@ for (const width of [1000, 900, 720]) for (const [waived, gold, twin] of [[true,
   await page.setViewportSize({ width, height: 600 });
   await open(page);
   const v = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!; });
-  // Twelve cities: the longest price.
-  const mine = v.cities.find((c) => c.owner === v.me)!;
-  v.cities = [...v.cities.filter((c) => c.owner !== v.me), ...Array.from({ length: 12 }, () => mine)];
   // The longest name that must fit on one line.
   const other = v.players.find((p) => p.faction === 'Switzerland')!.team;
+  // The longest price, as the engine would quote it when the smaller empire has twelve cities.
+  v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === other)!.upkeep = 12;
   // Two empires of one people: the title takes a second line ("Switzerland · AI 7").
   if (twin) v.players.find((p) => p.team !== v.team && p.team !== other)!.faction = 'Switzerland';
   if (waived) v.diplomacy.upkeep_waivers = [[other, v.standings.map((s) => s.team).find((t) => t !== v.team && t !== other)!]];
