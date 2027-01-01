@@ -197,20 +197,16 @@ impl Pages {
         self.now += 1;
         let now = self.now;
         let mut list: Vec<Key> = Vec::new();
-        let mut nothing = BTreeSet::new();
         for &k in self.want.iter().rev() {
             let held = self.have.get_mut(&k).map(|page| page.1 = now).is_some();
             if held && !self.stale.contains(&k) {
                 continue;
             }
-            // Coarse ones come first, so what lies over this one has been looked at.
-            let over = (k.0 + 1, k.1 >> 1, k.2 >> 1);
-            let unpainted = over.0 == LEVELS || nothing.contains(&over);
-            // A page that is out of date has the full sheet too, or sharp ground would go soft for longer when it changes.
-            if list.len() < if unpainted || held { EACH } else { most } {
+            // The coarsest come first and are never held back, so no ground is bare. Nor is a page that is out of date, or ground
+            // that stood there sharp would go soft for longer when it changes.
+            let full = k.0 + 1 == LEVELS || held;
+            if list.len() < if full { EACH } else { most } {
                 list.push(k);
-            } else if unpainted {
-                nothing.insert(k);
             }
         }
         self.busy = !list.is_empty();

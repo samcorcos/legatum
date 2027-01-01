@@ -7,10 +7,11 @@ Measured on High, 1440x900, Intel UHD 770, a late save, panning at 600 screen pi
 - `Ahead` in `pages.rs` now paints the ground a steady view is about to reach, a little in each picture. A view that turns, zooms or jumps cannot be
   foreseen, so `shown` also limits a picture to 14 pages (28 on a screen with twice the pixels). Ground with no paint at all, and ground whose paint is out
   of date, still has the full 32.
-- **Look ahead by time, not by distance.** With a fixed distance, a view that only swayed by 48 units painted about 150 pages it never showed, where master
-  painted 5. `PICTURES` bounds it: what the view covers in 24 pictures at its present pace.
-- **Neither part was enough alone.** Painting ahead saved 18% of the 95th percentile, and both together 35%. The slow pictures that were left after the first
-  came from mountains, which need far more pages than flat land, and from jumps.
+- **Look ahead by time, not by distance.** With a fixed distance, a view that only swayed by 48 units painted about 150 pages, most of which it never showed.
+  Master, which paints only what is in sight, painted 5 in all. `PICTURES` bounds it: what the view covers in 24 pictures at its present pace.
+- **The limit makes it quick, and painting ahead keeps the ground sharp.** In the browser, painting ahead by itself lowered the 95th percentile by 18%, and both
+  together by 35%. The limit by itself was tried only in a model of the page choice: as quick as both, but with coarser ground in sight for 12.8 of 25 s, where
+  master has 6.8 s and both together 7.4 s.
 - **The places for pages are the limit, not how far ahead to look.** A view of mountains, or any view at twice the pixels, can want all 640 places, and then
   there is no room for what comes next. Looking twice as far ahead changed almost nothing. Each 64 more places cost about 22 MB.
 - **Try such a change outside the browser first.** `view.rs` and `pages.rs` need only `glam`. Compiled by themselves with the save's own mountains and hills, they
