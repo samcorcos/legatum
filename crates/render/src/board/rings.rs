@@ -72,7 +72,10 @@ pub fn lay_on_the_land(name: &str, pack: &mut Pack, clips: &BTreeMap<String, Cli
     let Some(bend) = pack.bend.as_mut().filter(|b| !b.holds.is_empty()) else {
         return;
     };
-    if !name.starts_with("unit-") || name == "unit-ship" || flight::flies(name) {
+    if !name.starts_with("unit-")
+        || name.strip_prefix("unit-").is_some_and(super::cast::boat)
+        || flight::flies(name)
+    {
         return;
     }
     // The corners of each part, from the finest copy: those that hang mostly on its bone.
@@ -356,7 +359,11 @@ mod tests {
                     "{name} {clip}: {:.1}% under the land, now {:.1}%; beside the stone {:.2} deep, now {:.2}; up {most:.2}, {hop:.2} in a row",
                     was.0, now.0, was.1, now.1
                 );
-                if name == "unit-ship" || flight::flies(&name) {
+                if name
+                    .strip_prefix("unit-")
+                    .is_some_and(crate::board::cast::boat)
+                    || flight::flies(&name)
+                {
                     assert_eq!(most, 0., "{name}");
                     seen += 1;
                     continue;

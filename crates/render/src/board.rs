@@ -1775,10 +1775,11 @@ impl Board {
             // the page would show its 2D painting until the pack is here.
             names.extend(["trees", "tufts", "works"].map(String::from));
         }
-        // Whoever knows some sea may see a unit cross it.
+        // A march can reach known water before another cast. Request only the
+        // transports of this seat's visible land units, once per design.
         if known().any(sea) {
             let afloat = |u: &&Unit| !legatum_core::data::is_aircraft(u.kind);
-            names.extend(self.units.iter().find(afloat).map(|u| piece(u, true).0));
+            names.extend(self.units.iter().filter(afloat).map(|u| piece(u, true).0));
         }
         if !self.improvements.is_empty() || self.sites.iter().any(|s| works::site(s.kind).is_some())
         {
@@ -3159,12 +3160,13 @@ impl Board {
                 }
                 continue;
             }
+            let hull = afloat::hull(piece);
+            let boat = hull.is_some();
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
                 // Keep the top of the stone at the same height on land, on a bridge or at sea.
                 let buried = loaded.base.map_or(0., |b| (scale - 1.) * b.high);
                 let high = model.high * scale - buried;
-                let boat = piece == "ship";
                 let down = if boat {
                     p.sunk(high, base) + afloat::DRAFT * scale
                 } else {
@@ -3199,7 +3201,7 @@ impl Board {
                     body.tint[0] = 0;
                 }
                 // A boat asks for its frames with the swell below, and for none where that can't be seen.
-                if idle.is_some() && piece != "ship" {
+                if idle.is_some() && !boat {
                     let middle = [x, y, at[2] + high / 2.];
                     if sees(middle, (model.radius * scale).hypot(high / 2.)) {
                         let flies = flight::flies(&name);
@@ -3220,7 +3222,7 @@ impl Board {
                     lean::STANDS
                 };
                 let mut lap = None;
-                if piece == "ship" {
+                if let Some(hull) = hull {
                     let middle = |tile: u32| {
                         geom::center(tile as i32 % land.width(), tile as i32 / land.width())
                     };
@@ -3238,6 +3240,7 @@ impl Board {
                         turn: body.turn,
                         shown: shown * f32::from(p.shows(true) - 128) / 127.,
                         tip: body.tip,
+                        hull,
                     });
                 } else {
                     lean::give(&mut body, p.lean, carriage);
@@ -3279,7 +3282,7 @@ impl Board {
                 }
             }
             // A boat carries it out of sight.
-            let gear = unit.gear.filter(|_| piece != "ship" && p.fade < 1.);
+            let gear = unit.gear.filter(|_| !boat && p.fade < 1.);
             if let Some((pack, model)) = gear.and_then(|g| {
                 let (pack, loaded) = models.find(GEAR)?;
                 Some((pack, loaded.pack.models.get(g.model())?))
