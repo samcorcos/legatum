@@ -47,8 +47,6 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) {
     await expect(page.getByTestId('cities-overview')).toBeVisible();
     await go('trade');
     await expect(page.getByTestId('diplomacy-takeover')).toBeVisible();
-    await expect(page.getByTestId('quick-trade')).toBeVisible();
-    await go('buy');
     await expect(page.getByRole('tab', { name: 'World market' })).toHaveAttribute('aria-selected', 'true');
     await go('buy resources');
     await expect(page.getByTestId('quick-deals-tab-buy')).toHaveAttribute('aria-selected', 'true');

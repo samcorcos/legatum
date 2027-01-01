@@ -1,7 +1,7 @@
 import { empireLockText, empireOpenIn, empireSwitchOn } from '../empireUnlock';
 import { showEmpire, showRelations, showTrade } from '../map/empireOpen';
 import { goTo, useEmpire } from '../map/empire';
-import { openPanel } from '../map/empirePanelShown';
+import { closePanel, openPanel } from '../map/empirePanelShown';
 import { isNoGoldPlayer, itemName } from '../data';
 import { dealsOn } from '../deals';
 import { empireTitle, isTeamAlive } from '../empires';
@@ -140,24 +140,22 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const report = (reportTurn: number | null) => () => s.set({ reportOpen: true, reportTurn, reportFocus: undefined, reportArrow: null });
   const trade = !view.diplomacy.legacy && dealsOn(view);
   const cityTabs = {
-    cities: row('Cities', 'Overview', 'production buildings population economy change production', overview('cities')),
-    army: row('Army', 'Overview', 'military units upgrades aircraft', overview('army')),
+    cities: row('Cities', 'Your empire', 'production buildings population economy change production', overview('cities')),
+    army: row('Army', 'Your empire', 'military units upgrades aircraft', overview('army')),
   } satisfies Record<State['citiesTab'], Destination>;
-  // The Trade section calls them materials; the old window's rows say resources.
-  const traded = empireSwitchOn() ? { name: 'materials', group: 'Trade', also: true } : { name: 'resources', group: 'Quick deals', also: false };
-  const deals = {
-    treaties: row('Quick deals', 'Diplomacy', 'trade trading treaties gold', diplomacy('trade')),
-    buy: row(`Buy ${traded.name}`, traded.group, `${traded.also ? 'buy resources ' : ''}trade imports`, diplomacy('trade', null, 'buy')),
-    sell: row(`Sell ${traded.name}`, traded.group, `${traded.also ? 'sell resources ' : ''}trade exports`, diplomacy('trade', null, 'sell')),
-  } satisfies Record<State['dealsTab'], Destination>;
+  const market = !!view.market?.length && !isNoGoldPlayer(view);
+  // Treaties and their prices are in Diplomacy, materials in Trade. The old windows' names still find them.
   const diplomacyTabs = {
-    inbox: [row('Diplomacy', 'Empires', 'inbox offers peace allies declare war make peace treaty alliance gift send give gold borders' + (trade ? '' : ' trade deals treaties'), diplomacy('inbox'))],
-    trade: trade ? Object.values(deals) : [],
-    market: view.market?.length && !isNoGoldPlayer(view) ? [row('World market', 'Diplomacy', 'buy sell resources materials goods trade prices', diplomacy('market'))] : [],
+    inbox: [row('Diplomacy', 'Your empire', 'empires inbox offers peace allies declare war make peace treaty treaties alliance gift send give gold borders quick deals' + (trade ? '' : ' trade deals'), diplomacy('inbox'))],
+    trade: trade || market ? [
+      row('Trade', 'Your empire', 'trading quick deals' + (market ? ' world market' : '') + ' goods prices news', () => { if (!showTrade()) diplomacy(market ? 'market' : 'trade')(); }),
+      row('Buy materials', 'Trade', 'buy resources trade imports', diplomacy('trade', null, 'buy')),
+      row('Sell materials', 'Trade', 'sell resources trade exports', diplomacy('trade', null, 'sell')),
+    ] : [],
     relations: [row('Relations', 'Diplomacy', 'alliances wars', diplomacy('relations'))],
-  } satisfies Record<State['diplomacyTab'], Destination[]>;
+  } satisfies Record<Exclude<State['diplomacyTab'], 'market'>, Destination[]>;
   const screens = {
-    cities: Object.values(cityTabs),
+    cities: [...(empireSwitchOn() && empireOpenIn(s) ? [row('Overview', 'Your empire', 'gold materials missions needs', () => { openPanel('Overview'); })] : []), ...Object.values(cityTabs)],
     research: [row('Research', 'Technology tree', 'tech technologies science', () => s.set({ techOpen: true }))],
     diplomacy: Object.values(diplomacyTabs).flat(),
     victory: [row('Victory race', 'Missions', 'vp points goals', () => s.set({ vpExpanded: true }))],
@@ -170,7 +168,7 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
     row('Rivals', 'Victory race', 'standings leaderboard rankings stats statistics demographics compare', () => sidebar('race')),
     row('Settings', 'Menu', 'options audio music effects volume graphics preferences', () => menu('settings')),
     row('Menu', 'Settings and files', 'game file', () => menu('menu')),
-    row('Map', 'Return to map', 'world', () => s.select(null)));
+    row('Back to the map', 'Close what is open', 'world', () => { closePanel(); s.select(null); }));
   // Once the Empire view is open it is the whole map, so each place has one row. A whole map shown before that still has its way back.
   const { ready, empire } = useEmpire.getState(), flat = empireSwitchOn() && ready, open = flat && empireOpenIn(s), { on } = useWholeMap.getState();
   if (!s.observer.active && on && !(open && empire)) rows.push(row('Go back on the map', 'Map', 'whole map return close', toggleWholeMap));

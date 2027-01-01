@@ -48,6 +48,23 @@ The agent's choices, for everything the World market window shows to have a plac
 - **Somebody who only watches** reads the same news with every empire called by its name, or "An empire not met yet".
 - **A refused rule is marked like a refused order**, in red, in this list and in the window's: "Can’t keep at least 100". The rule that stays in force is still named. The window used to name only one rule of two.
 
+## The Whole map button goes once Empire does the same
+
+The agents' choice, not Sam's.
+
+- **On the 3D map, from the Medieval Age, there is no Whole map button.** Empire shows the same land, so two buttons side by side would do one thing. One that led back from a whole map opened before that Age stays until it is used.
+- **Before that Age, and always on the 2D map, it stays, with its name.** There it is the only way to see everything.
+- **M works everywhere.** On the 3D map from the Medieval Age it changes between Tactical and Empire, and the button that leads to the other view says so on hover.
+
+## Left out on purpose
+
+Where each part of the old windows went is in the pull request that turns the switch on. The agents left these out, besides the list in the issue:
+
+- **The Gold you have**, above the deals: the top bar shows it. The old line also took off Gold already promised in this turn's offers and gifts. The top bar does not.
+- **Food before the people eat** ("12 grown") in the list of cities: the city's own panel has both figures.
+
+An empire's AI level, its refused offers and its betrayals moved from the list of empires to its own page. God view's list keeps the AI level.
+
 **What is left before the switch goes on for everyone** (the next pull request on #5068):
 
-- **The advisor, the Guide, How to Play and "Whole map"** still describe the old windows.
+- **The advisor's lessons on prices and the market** still describe the old windows where the side panel is off.

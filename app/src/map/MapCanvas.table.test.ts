@@ -567,11 +567,22 @@ describe('the lock of the Empire view', () => {
     rest();
     expect(share()).toBe(0);
     expect(hook().camera).toMatchObject(left);
+    // Empire does the same now, so the button is gone with the way back.
+    expect(document.querySelector('.whole-map')).toBeNull();
     // The next press has nowhere to go back to.
     act(() => toggleWholeMap()); rest();
     expect(share()).toBe(1);
     act(() => toggleWholeMap()); rest();
     expect(share()).toBe(0);
+  });
+  it('keeps the Whole map button until Empire does the same, and always on the 2D map', () => {
+    const button = () => document.querySelector('.whole-map');
+    age(EMPIRE_AGE - 1);
+    expect(button()).not.toBeNull();
+    age(EMPIRE_AGE);
+    expect(button()).toBeNull();
+    act(() => useEmpire.setState({ ready: false }));
+    expect(button()).not.toBeNull();
   });
   it('the command bar lists one way to each place, also when the wheel went there', () => {
     const at = { x: W / 2, y: H / 2 }, names = ['Whole map', 'Go back on the map', 'Empire view', 'Tactical view'];

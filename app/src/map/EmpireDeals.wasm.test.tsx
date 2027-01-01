@@ -247,7 +247,7 @@ it('is opened from anywhere, and leaves the old windows closed', () => {
   expect([useEmpirePanel.getState().section, useEmpirePanel.getState().side]).toEqual(['Trade', 'sell']);
   click(at('trade-good-Iron')!);
   expect(text(host.querySelector('.trade-subtab[aria-pressed="true"]'))).toBe('Sell');
-  go('World market');
+  go('Trade');
   expect(useEmpirePanel.getState().side).toBeUndefined();
   expect([useEmpirePanel.getState().section, state().marketDraft, state().diplomacyOpen]).toEqual(['Trade', null, false]);
   go('Diplomacy');
@@ -629,7 +629,7 @@ it('clears windows and pinned breakdowns off the panel it opens, and finds treat
   }
   expect(closed).toHaveBeenCalledTimes(3);
   const section = (label: string) => { act(() => { destinations(state(), () => {}, () => {}).find((d) => d.label === label)!.go(); }); return useEmpirePanel.getState().section; };
-  expect(['Quick deals', 'Buy materials', 'Sell materials'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade']);
+  expect(['Diplomacy', 'Trade', 'Buy materials', 'Sell materials'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade', 'Trade']);
 });
 
 it('has in God view what is true of every empire, and counts nothing for who only watches', async () => {
