@@ -87,7 +87,7 @@
 .ed .market-standing { padding-top: 10px; margin-top: 12px; font-size: 13px; }
 /* The list above ends in a line of its own. */
 .ed section:has(> .ed-list) + .market-standing { margin-top: 0; border-top: 0; }
-.ed .market-news { padding: 0; font-size: 13px; }
+.ed .market-news { margin-top: 8px; padding: 0; font-size: 13px; }
 .ed .market-latest p { margin: 3px 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
 .ed .market-latest b { color: var(--ink); font-weight: 600; }
 /* A note with no cost or gain beside it needs no mark. */
