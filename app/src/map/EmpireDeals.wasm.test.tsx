@@ -79,6 +79,17 @@ it('counts a standing sale in the stock and Gold of next turn, and an offer in n
   expect(waitingTrades(view(), offer, [])).toMatchObject([{ team: 1, when: 'Sent when you end the turn.' }]);
 });
 
+it('says while buying that the material is also sold every turn, and leads to that sale', () => {
+  open(EmpireTrade);
+  act(() => useGame.setState({ orders: [[{ type: 'SetSellAbove', kind: 'Iron', above: 150 }]], marketDraft: { kind: 'Iron', side: 'buy' } }));
+  expect(text(at('buying-over-sale'))).toBe('You sell all Iron above 150 every turn. Change the sale');
+  submit();
+  expect(text(at('buying-over-sale'))).toContain('every turn, but not this turn.');
+  click(button(/^Change the sale$/));
+  expect(at('buying-over-sale')).toBeNull();
+  expect((at('market-standing')!.querySelector('[type="checkbox"]') as HTMLInputElement).checked).toBe(true);
+});
+
 it('offers a material to an empire at its price, apart from what is certain, or opens the table on those terms', () => {
   open(EmpireTrade);
   act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));

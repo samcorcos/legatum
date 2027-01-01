@@ -16,3 +16,9 @@
 - **Someone who watches one empire has all five sections in every Age**, without orders. God view keeps the race and the Overview as they are.
 - **Relations** in the command bar opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy resources and Sell resources open Trade, and a material chosen there opens on that side.
 - **Buying a material that is also sold every turn** shows the standing sale and a link to change it.
+
+**What is left before the switch goes on for everyone** (the next pull request on #5068):
+
+- **The trading screen's additions** (#4768, `claude/trading-screen`) go into the Trade section before the World market window is removed: the rule that keeps a stock by buying, the market's news, the three figures for each material with price arrows, and its advisor lessons.
+- **The advisor's lessons must know which sections are open.** With Cities and Army beside the map, the panel has no Diplomacy or Trade button, so a lesson about either has nothing to ring.
+- **The advisor, the Guide, How to Play and "Whole map"** still describe the old windows.
