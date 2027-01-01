@@ -80,7 +80,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     // With the table closed the coalition card cancels the War, and This Turn doesn't show a second Cancel for it (#5029).
     await page.getByTestId('leader-ribbon-toggle').first().click();
     await expect(page.locator('.lr-coalition-card').getByTestId('coalition-queued-war')).toBeVisible();
-    await expect(page.locator('.lr-coalition-card').getByTestId('coalition-queued-war').getByRole('button')).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.lr-coalition-card').getByTestId('coalition-queued-war').getByRole('button', { name: 'Cancel War', exact: true })).toBeInViewport({ ratio: 1 });
     await expect(page.getByTestId('war-queued')).toHaveCount(0);
     if (SHOTS) await page.screenshot({ path: `${SHOTS}/${size.width}x${size.height}-04-one-cancel.png` });
   });
