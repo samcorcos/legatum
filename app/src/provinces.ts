@@ -166,9 +166,9 @@ export function provinceJoins(view: PlayerView, hex: Hex): ProvinceJoins | null 
   return known.at.get(key)!;
 }
 
-/** The Settler's preview line: who will run a city founded there. */
-export function joinsText(j: ProvinceJoins): string {
-  if (j === 'HandRun') return 'You will run this city yourself.';
+/** The Settler's preview line: the province a city founded there joins. A city you run needs no line. */
+export function joinsText(j: ProvinceJoins): string | undefined {
+  if (j === 'HandRun') return undefined;
   if ('Province' in j) return `Joins ${j.Province.name}. Its governor will choose what to build.`;
   return j.NewProvince.name ? `Starts a new province, ${j.NewProvince.name}. Its governor will choose what to build.`
     : 'Starts a new province. Its governor will choose what to build.';

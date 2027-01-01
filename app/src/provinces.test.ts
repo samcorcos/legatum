@@ -7,7 +7,7 @@ import type { CityView, Order, PlayerView, ProductionItem, Province } from './ty
 const P: Province = { id: 7, name: 'Raetia', focus: 'Food', cities: [3] };
 
 it('says who will run a city founded on a tile', () => {
-  expect(joinsText('HandRun')).toBe('You will run this city yourself.');
+  expect(joinsText('HandRun')).toBeUndefined();
   expect(joinsText({ Province: { id: 1, name: 'Gallia Narbonensis' } })).toBe('Joins Gallia Narbonensis. Its governor will choose what to build.');
   expect(joinsText({ NewProvince: { name: 'Hispania' } })).toContain('Starts a new province, Hispania.');
   expect(joinsText({ NewProvince: { name: null } })).toContain('Starts a new province.');
