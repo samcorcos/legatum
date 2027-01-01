@@ -56,7 +56,8 @@ Before designing a makeover, inspect the live surface in the running game on thr
 5. Stop and pause rules
 - Skip cleanly when a surface passes audit (`Keep`); never invent cosmetic churn just to open a PR.
 - Stop trying to redesign a surface after **2 failed attempts** (rejected by blind preference or review); log why in its ledger file and move to the next surface.
-- Pause automatically after **5 clean (`Keep`) surfaces in a row**, **5 consecutive non-winning redesign candidates**, **7 days without a confirmed gain**, or once the full surface inventory has been audited — waking on new UI additions or Loop 1 UI friction/dismissal reports.
+- After **5 consecutive non-winning redesign candidates** or **7 days without a confirmed gain**, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`).
+- Pause automatically when those five fail too, after **5 clean (`Keep`) surfaces in a row**, or once the full surface inventory has been audited — waking on new UI additions or Loop 1 UI friction/dismissal reports.
 - Clean up scratch builds, temporary screenshots, and merged worktrees after every PR.
 ```
 

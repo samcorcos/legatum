@@ -18,7 +18,7 @@ Read the campaign ledger first. Fetch origin master and read docs/ops/loops/dipl
 
 ## Lead prompt
 
-Improve Legatum's diplomacy until alliances deter and hold, allies help each other in ways that matter, reputation affects who will deal with you, deals clear at sensible market rates, and rivals check a runaway. Stop when the finish criteria below pass, when the plateau auto-pause rule triggers, or when the maintainer says to stop.
+Improve Legatum's diplomacy until alliances deter and hold, allies help each other in ways that matter, reputation affects who will deal with you, deals clear at sensible market rates, and rivals check a runaway. Stop when the finish criteria below pass, when the five new directions tried after a plateau have failed too, or when the maintainer says to stop.
 
 Use six players in total with every AI on Normal for discovery, saved-position forks, mixed tables and confirmation. Apply the same setup to human calibration games. Two human allies face four Normal AIs. Check the [shared settings](README.md#shared-measurement-and-anti-waste-rules) before delegating or resuming a round.
 
@@ -89,7 +89,7 @@ All five criteria must pass on one frozen `master` commit with every AI on Norma
 4. **No exploits.** A paired [`human_bench.py`](../../../tools/sim/human_bench.py) run (`python3 tools/sim/human_bench.py run --mode all --out <dir> --base-bin <starting-sim> --cand-bin <candidate-sim> --base-replay-bin <starting-hill-suite> --cand-replay-bin <candidate-hill-suite>`, never an unpaired run) prints `Gate: PASS` against the **starting baseline commit**. Separately, scripted diplomacy exploits gain nothing over honest play: the ally who never fights, sign-and-quit, token war participation, peace farming, troops parked under Open Borders, and one defector among cooperators.
 5. **Healthy games and runtime.** Dead turns, second-enemy lag, early eliminations, war scale, and game length (`diplomacy_metrics.py`, comparing baseline and candidate together in one invocation) are no worse than at the start (never refit favourite-conversion definitions across separate runs to claim a gain). Simulation turn time on matched hardware and settings does not regress. Recorded human games track toward the [16 December war-scale targets](../../design/decisions/2026-12/16-alliances-balance-of-power.md) (about even on one front, usually losing cities on two, almost never surviving three).
 
-### Strategy check and auto-pause rules
+### Strategy check and pause rules
 
 After every round, and at least every four hours during active work, write five lines in the ledger:
 
@@ -99,7 +99,7 @@ After every round, and at least every four hours during active work, write five 
 4. Are we fooling ourselves (reused seeds, moved targets, refitted metrics, a revived closed idea, or an unseparated bundle)?
 5. What would we do differently starting today? Every third check, send the raw games *before* the ledger to a different model family (Opus or Astra) for an adversarial critique, and answer its strongest objection in writing.
 
-**Auto-pause on plateau:** pause automatically after **5 consecutive non-winning candidates**, **7 days without a confirmed gain**, or **two consecutive strategy checks finding nothing worth building**. Notify the maintainer, release claims, and pause until a new human multiplayer game, a Loop 1 diplomacy ticket, a merged Loop 4 rules batch, or an explicit maintainer request wakes the loop.
+**When progress stops:** after **5 consecutive non-winning candidates**, **7 days without a confirmed gain**, or **two consecutive strategy checks finding nothing worth building**, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause only when those fail too. Then notify the maintainer, release claims, and wait until a new human multiplayer game, a Loop 1 diplomacy ticket, a merged Loop 4 rules batch, or an explicit maintainer request wakes the loop.
 
 Respect all repository rules (two-key peer review, human-only paths, deterministic integer core, readable breakdowns, `RULES_VERSION`). Parallelize across independent, non-overlapping lanes using isolated worktrees and `CARGO_TARGET_DIR`s, and clean up worktrees, build output, scratch files, and temporary remote sessions as you go.
 
