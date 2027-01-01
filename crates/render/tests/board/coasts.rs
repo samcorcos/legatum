@@ -239,6 +239,7 @@ fn ice_does_not_reach_the_open_water_or_hide_the_snow() {
         );
         samples += usize::from(snow[0] > sea[0] && sea[2] > sea[0]);
     }
+    eprintln!("{samples} clear snow and water pairs of 150");
     assert!(samples >= 136, "only {samples} clear snow and water pairs");
 }
 

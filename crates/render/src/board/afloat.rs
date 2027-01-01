@@ -1,6 +1,6 @@
 //! How a boat rides the swell, and the foam where its hull meets the water (afloat.wgsl).
 //!
-//! Its beat and its way are those of the swell in ground.wgsl. All of it follows from the boat's
+//! Its beat and its way are those of the surf that the player sees come in (water.wgsl). All of it follows from the boat's
 //! hex, its number and the clock, so it never jumps and the camera changes nothing. The page knows nothing of it: a boat's
 //! badge and the marks on its hex stay where they are.
 use super::gpu::{self, Draw, Into};

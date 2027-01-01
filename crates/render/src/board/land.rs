@@ -1124,7 +1124,7 @@ impl Land {
     /// by. Its rocky stretches, where sand is narrow, are told apart only where no desert is near (`desert`).
     pub fn off_sand(&self, x: f32, y: f32, desert: bool) -> f32 {
         let inland = self.inland(x, y);
-        if inland > 13. {
+        if inland >= 15.75 {
             return inland;
         }
         let rocky = match desert {
