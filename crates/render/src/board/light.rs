@@ -1,7 +1,7 @@
 //! The sun: one picture of what it reaches, fitted to the part of the board in sight.
 use super::gpu::{self, Draw, Into, Picture};
 use super::land::Rect;
-use crate::view::{HIGHEST, View};
+use crate::view::View;
 use glam::{Mat4, Vec3, Vec4, vec3};
 use wgpu::{
     BindGroup, BindGroupLayout, BindingResource, Color, CommandEncoder, Device, LoadOp,
@@ -13,6 +13,10 @@ use wgpu::{
 pub const fn shadow_side(low: bool) -> u32 {
     if low { 1536 } else { 4096 }
 }
+
+/// The sun's picture is fitted to land up to this height. A few summits stand higher (`HIGHEST` in view.rs), and only at the very
+/// edge of the view can they miss a part of their shadow. Another number here moves the edge of every shadow on the map a little.
+const FITTED: f32 = 72.;
 
 /// Towards the sun: west-south-west, a third of the way up.
 pub const SUN: Vec3 = vec3(-0.730_5, 0.390_3, 0.560_4);
@@ -30,7 +34,7 @@ impl Sun {
         for k in 0..81 {
             let at = |n: i32, size: f32| size * n as f32 / 8.;
             let screen = [at(k % 9, view.size[0]), at(k / 9, view.size[1])];
-            for z in [0., HIGHEST] {
+            for z in [0., FITTED] {
                 let Some([x, y]) = view.level(screen, z) else {
                     continue;
                 };

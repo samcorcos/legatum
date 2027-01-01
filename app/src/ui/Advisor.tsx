@@ -15,12 +15,13 @@ import { tileOnScreen } from '../map/screenPos';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
 import { isPaused } from '../pause';
 import type { GameClient } from '../client';
-import type { Hex, PlayerView } from '../types';
+import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
-import { bigMoment } from './ask/moments';
+import { bigMoment, momentShown } from './ask/moments';
+import { useEmpireIntro } from './empireIntro';
 import { Kbd } from './index';
 import { useGuide } from './guideState';
 import { useOverlays } from '../map/overlays';
@@ -399,12 +400,6 @@ export function placementStyle(placement: AdvisorPlacement, viewportHeight: numb
   }
 }
 
-export function garrisonCardCity(suggestionId: string, view: PlayerView | undefined) {
-  if (suggestionId !== 'garrisonLock' || !view) return null;
-  const unit = view.units.find((u) => u.owner === view.me && u.occupation_lock != null);
-  return unit ? view.cities.find((c) => c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) ?? null : null;
-}
-
 // The ring checks the centre. A promotion can pass that check while its effect is below the fold.
 // Reveal the whole control once, after the dock and its scroll hint have taken their space.
 function revealDockControl(el: HTMLElement, area: HTMLElement): boolean {
@@ -660,14 +655,16 @@ export function Advisor() {
     void loadWasmModule().then(() => { if (active) refreshPlan((n) => n + 1); }).catch(() => { /* Basic guidance remains available. */ });
     return () => { active = false; };
   }, [view, enabled]);
-  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || pickingMission || !enabled || !view || view.finished;
+  // The Empire view is introduced with his tips off too: he is here for that, and no longer.
+  const talking = useAsk((s) => s.talking), intro = useEmpireIntro(view, touch), on = enabled || !!intro || talking === 'audience';
+  const takenOver = blockingOverlay || guideOpen || holding || !!celebration || lossesShown || fightsPlaying || pickingMission || !on || !view || view.finished;
   const hidden = paused || takenOver || !view;
   const canAsk = useCanAsk();
   const turnLabel = document.querySelector<HTMLElement>('.seatbar .cta-label')?.textContent?.trim()
     ?? document.querySelector<HTMLElement>('[data-advisor-target="turn-next"]')?.getAttribute('aria-label')?.replace(/^Next decision: /, '') ?? undefined;
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
-  const advice = view && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
+  const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
     humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: empirePanel ? undefined : tableView, empirePanel, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
@@ -690,10 +687,10 @@ export function Advisor() {
   useEffect(() => { if (learned && view) markSeen(learned, view.turn); }, [learned]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';
   useEffect(() => { setLiveAnchorKind(null); }, [stepTargetKey]);
-  const talking = useAsk((s) => s.talking);
   // While he talks his card is off the screen, so nothing counts as shown.
   // Nor while he is about to step forward for a big moment.
-  const big = view && !hidden && !awaitingGameSync && !techOpen && !place && !talking ? bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) : null;
+  const big = view && !hidden && !awaitingGameSync && !techOpen && !place && !talking
+    ? enabled && bigMoment(view, tips, report?.turn === view.turn - 1 ? report.events[seat] ?? [] : []) || (momentShown(tips, view.turn) ? null : intro) : null;
   const [waited, setWaited] = useState<string | null>(null);
   const bigId = big && `${view!.turn}:${big.id}`, forward = bigId !== null && bigId !== waited;
   useEffect(() => {
@@ -701,7 +698,7 @@ export function Advisor() {
     // Once the turn has settled: whatever it opens with comes first. Where he has no room, the everyday card goes on.
     const step = window.setTimeout(() => {
       const screen = readScreen();
-      if (screen && stageLayout('audience', screen).panel.width >= 520) openAsk('advice', big); else setWaited(bigId);
+      if (screen && stageLayout('audience', screen).panel.width >= (big === intro ? 400 : 520)) openAsk('advice', big); else setWaited(bigId);
     }, 700), give = window.setTimeout(() => setWaited(bigId), 1000);
     return () => { window.clearTimeout(step); window.clearTimeout(give); };
   }, [bigId, forward]);
@@ -732,7 +729,8 @@ export function Advisor() {
   }, [techOpen]);
   const inPlacement = !!placingBuild && !modal;
   const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement });
-  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}`;
+  const held = suggestion?.garrisonAt;
+  const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}${held ? `:${held.q},${held.r}` : ''}`;
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
@@ -847,8 +845,7 @@ export function Advisor() {
         const inspectedAt = inspected && tileOnScreen(inspected);
         const inspectedTile = inspectedAt ? new DOMRect(inspectedAt.x - inspectedAt.radius, inspectedAt.y - inspectedAt.radius, 2 * inspectedAt.radius, 2 * inspectedAt.radius) : null;
         // The garrison lesson points at Diplomacy, but its held city must remain visible too.
-        const heldCity = garrisonCardCity(suggestion.id, view);
-        const heldAt = heldCity && tileOnScreen(heldCity.pos);
+        const heldAt = suggestion.garrisonAt && tileOnScreen(suggestion.garrisonAt);
         const heldTile = heldAt ? tileCardBlocker(heldAt.x, heldAt.y, heldAt.radius) : null;
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
@@ -1065,7 +1062,7 @@ export function Advisor() {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [placementMode, suggestion?.id, suggestion?.current, modal, selection, view, foot, stepTargetKey, touch]);
+  }, [placementMode, stepKey, modal, selection, view, foot, stepTargetKey, touch]);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
@@ -1075,7 +1072,7 @@ export function Advisor() {
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && (enabled || talking) && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
