@@ -66,6 +66,11 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test(`the advisor keep
   await page.mouse.up();
   const left = await away();
   expect(Math.hypot(left.x, left.y)).toBeLessThan(30);
+  // His card stays where his bubble stood while that is clear. After a look at Research it is placed afresh, at the top.
+  await page.keyboard.press('t');
+  await expect(page.locator('dialog.tech-modal[open]')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('dialog.tech-modal[open]')).toHaveCount(0);
   const cardTop = async () => Math.round((await advisor.boundingBox())?.y ?? Infinity);
   await expect.poll(cardTop).toBe(76);
   for (const [consented, status] of [[true, 'listening'], [false, 'consent']] as const) {
