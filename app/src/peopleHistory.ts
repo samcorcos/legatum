@@ -11,6 +11,8 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
     sources: [
       { label: 'National Geographic: who was Egypt’s first pharaoh?', url: 'https://www.nationalgeographic.com/history/history-magazine/article/who-was-egypts-first-pharaoh' },
       { label: 'Lumen Learning: the Palette of Narmer', url: 'https://courses.lumenlearning.com/suny-ncc-zeliart/chapter/the-palette-of-narmer/' },
+      { label: 'Australian Museum: ancient Egyptian timeline', url: 'https://australian.museum/learn/cultures/international-collection/ancient-egyptian/ancient-egyptian-timeline/' },
+      { label: 'EBSCO: the unification of Lower and Upper Egypt', url: 'https://www.ebsco.com/research-starters/history/unification-lower-and-upper-egypt' },
     ],
   },
   Athens: {
@@ -33,7 +35,7 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
     ],
   },
   Sparta: {
-    title: 'History of Sparta', place: 'Leuctra and Messene, Greece', period: '371 to 369 BC',
+    title: 'History of Sparta', place: 'Leuctra and Messene, Greece', period: 'From 371 BC',
     summary: 'Spartan citizens could train for war because other people farmed for them. These were the helots, who were not free. Many came from Messenia, which Sparta had conquered. In 371 BC a Spartan army met the army of Thebes at Leuctra. Only 700 of its men were full citizens, and about 400 of those were killed. A festival was under way when the news reached Sparta, and the women were told not to cry out. Then the Theban general Epaminondas marched into Sparta’s land. He freed the helots of Messenia, and a walled city, Messene, was built for them. Sparta was never a great power again.',
     sources: [
       { label: 'Fordham University: Xenophon on Leuctra', url: 'https://sourcebooks.web.fordham.edu/ancient/371leuctra.asp' },
@@ -44,8 +46,8 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
     ],
   },
   Rome: {
-    title: 'History of Rome', place: 'Timgad, Algeria', period: 'AD 100 to the 700s',
-    summary: 'Rome sometimes settled its old soldiers together in a new town. In AD 100 the emperor Trajan founded Thamugadi, in what is now Algeria, for men who had served in the Third Augustan Legion. It was planned like an army camp. It was almost square, and its straight streets crossed like the lines on a chessboard. The town did well and spread far outside its first walls. By the 200s about 15,000 people lived there. It was left empty in the 700s, and sand from the Sahara covered it. Today it is called Timgad. It is one of the few Roman towns that have been dug up whole.',
+    title: 'History of Rome', place: 'Timgad, Algeria', period: 'From AD 100',
+    summary: 'Rome sometimes settled its old soldiers together in a new town. In AD 100 the emperor Trajan founded Thamugadi, in what is now Algeria, for men who had served in the Third Augustan Legion. It was planned like an army camp. It was almost square, and its straight streets crossed like the lines on a chessboard. The town did well and spread far outside its first walls. At its height about 15,000 people lived there. In the end everyone left, and sand from the Sahara covered it. Today it is called Timgad. It is one of the few Roman towns that have been dug up whole.',
     sources: [
       { label: 'National Geographic: the Roman city the Sahara buried', url: 'https://www.nationalgeographic.com/history/history-magazine/article/thamugadi-roman-outpost-ruins' },
       { label: 'Great Danish Encyclopedia: Thamugadi (in Danish)', url: 'https://lex.dk/Thamugadi' },
@@ -74,7 +76,7 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
     ],
   },
   Mongols: {
-    title: 'History of the Mongols', place: 'Karakorum, Mongolia', period: '1253 to 1254',
+    title: 'History of the Mongols', place: 'Karakorum, Mongolia', period: 'From late 1253',
     summary: 'At the end of 1253 a friar named William of Rubruck reached the court of Möngke Khan, a grandson of Genghis Khan. In the Mongol capital, Karakorum, he met people from as far away as France and Syria. One was a goldsmith from Paris, Guillaume Boucher. He had made the khan a tree of silver. Four silver lions at its foot poured out mare’s milk. Pipes in the branches poured wine, honey drink and rice drink. At the top stood an angel with a trumpet. When more drink was wanted, a man hidden underneath blew into a pipe, and the trumpet sounded.',
     sources: [
       { label: 'University of Washington: William of Rubruck’s account', url: 'https://depts.washington.edu/silkroad/texts/rubruck.html' },
@@ -93,7 +95,7 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
   },
   Aztecs: {
     title: 'History of the Aztecs', place: 'Near Tenochtitlan, now Mexico City', period: '1507',
-    summary: 'The Aztecs counted time in rounds of 52 years. At the end of each round they feared that the world might end too. People cleaned their houses and threw out their old pots. When night came they put out every fire and waited in the dark. Priests climbed a hill outside the city and watched the stars. If the Pleiades reached the right place, the world was safe. The priests killed a prisoner and lit a new fire on his chest. From there fire was carried to the temples and then to every home. The last of these ceremonies was held in 1507, before the Spanish came.',
+    summary: 'The Aztecs counted time in rounds of 52 years. At the end of each round they feared that the world might end too. People cleaned their houses and threw out their old pots. When night came they put out every fire and waited in the dark. Priests climbed a hill outside the city and watched the stars. If the Pleiades reached the right place, the world was safe. One priest then lit a great new fire, and people could see it from their rooftops. From there fire was carried to the temples and then to every home. The last of these ceremonies was held in 1507, before the Spanish came.',
     sources: [
       { label: 'University of South Florida: caves and New Fire ceremonies', url: 'https://digitalcommons.usf.edu/kip_articles/983/' },
       { label: 'Mexico City: the New Fire Museum', url: 'https://mexicocity.cdmx.gob.mx/venues/museo-fuego-nuevo/?lang=en' },
@@ -112,7 +114,7 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
   },
   Germany: {
     title: 'History of Germany', place: 'Essen, Germany', period: '1811 to 1887',
-    summary: 'In 1811 Friedrich Krupp helped to start a small steel works in Essen. It lost money, and when he died in 1826 it had only a handful of workers. His widow kept it open with the help of their son Alfred, who was fourteen. Then the railways came. Alfred Krupp found a way to make steel tyres for train wheels with no join, so that they did not crack. He also sold guns to the Prussian army. In 1850 he had about 240 workers. By 1873 there were almost 12,000 in Essen, and when he died in 1887 the firm had more than 20,000.',
+    summary: 'In 1811 Friedrich Krupp helped to start a small steel works in Essen. It lost money, and when he died in 1826 it had only a handful of workers. His widow kept it open with the help of their son Alfred, who was fourteen. Then the railways came. Alfred Krupp found a way to make steel tyres for train wheels with no join, so that they did not crack. He also sold guns to the Prussian army. The works grew from about 240 people to almost 12,000. When Alfred died in 1887, his firm had more than 20,000.',
     sources: [
       { label: 'Encyclopedia.com: Krupp', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/krupp-0' },
       { label: 'Thyssenkrupp: the history of Krupp', url: 'https://www.thyssenkrupp.com/en/company/history/krupp-and-thyssen-history/krupp-corporate-history' },
