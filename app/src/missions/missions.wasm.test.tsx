@@ -595,6 +595,9 @@ describe('the advisor', () => {
   const tip = (v: PlayerView) => strategyTip({ ...v, turn: 30 }, {})?.id;
   it('offers a first mission, and is quiet once one is under way', () => {
     expect(tip(stand({ '1.1': ['available', open()] }))).toBe('tip:mission:begin');
+    // Refused, the line beside the map still reads it as begun, with its Cancel (#5077).
+    const refused: Order[] = [{ type: 'PursueMission', chapter: 1, route: 1, city: home }];
+    expect(strategyTip({ ...stand({ '1.1': ['available', open()] }), turn: 30 }, {}, false, null, [], null, {}, [], null, undefined, refused)?.id).not.toBe('tip:mission:begin');
     expect(tip(stand({ '1.1': ['active', { city: home, deeds: [deed(0, 1)] }], '1.2': ['available', open()] }))).not.toBe('tip:mission:begin');
     expect(strategyTip({ ...stand({ '1.1': ['available', open()] }), turn: 30 }, {})?.detail).toContain('move or stop one from its card');
   });

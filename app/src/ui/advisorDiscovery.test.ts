@@ -33,6 +33,9 @@ async function fixture() {
   return { view, city, scout, ctx };
 }
 const seen = ['welcome', 'report', 'howToWin'];
+/** The lesson offered while `order` stands refused in the list: its button already shows it as chosen (#5077). */
+const pastRefused = (ctx: AdvisorContext, order: Order, learned: readonly string[] = seen) =>
+  discoverySuggestion({ ...ctx, orders: [order], errors: [{ index: 0, message: 'The game refused this.' }] }, learned, [], {})?.id;
 
 describe('feature discovery', () => {
   it('explains crossing a nearby ridge once when a Swiss unit is selected', async () => {
@@ -68,6 +71,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'autoExplore', current: 1, steps: [
       {}, { target: { kind: 'control', name: 'explore' }, key: 'E' },
     ] });
+    expect(pastRefused(ctx, { type: 'SetAutomation', unit: scout.id, automation: 'Explore' })).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, [], { explore: 1 })?.id).not.toBe('autoExplore');
     expect(discoverySuggestion(ctx, seen, ['autoExplore'], {})?.id).not.toBe('autoExplore');
     scout.hp = 59;
@@ -154,6 +158,7 @@ describe('feature discovery', () => {
     expect(healLesson?.why).toMatch(/orders/i);
     expect(healLesson?.current).toBe(1);
     expect(healLesson?.steps[1]?.target).toEqual({ kind: 'control', name: 'heal' });
+    expect(pastRefused(ctx, { type: 'SleepUnit', unit: scout.id })).not.toBe('heal');
     // City fire that destroys the unit before anyone moves: resting saves nothing.
     fire.lethal = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
@@ -167,6 +172,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('heal');
     scout.hp = 100; scout.kind = 'Archer'; scout.ranged = 5; scout.pos = city.pos;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).toBe('autoFire');
+    expect(pastRefused(ctx, { type: 'SetAutoFire', unit: scout.id, enabled: true })).not.toBe('autoFire');
     scout.standing_order = 'AutoFire';
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('autoFire');
   });
@@ -179,6 +185,10 @@ describe('feature discovery', () => {
     const tile = view.tiles.find((t) => t.owner === view.me);
     expect(tile).toBeTruthy();
     expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('80 Gold'), steps: [{ target: { name: 'upgrade' } }] });
+    expect(pastRefused(ctx, { type: 'UpgradeUnit', unit: scout.id })).not.toBe('modernize');
+    // Another unit's refused upgrade, or another refused order for this one, leaves its Upgrade button free.
+    expect(pastRefused(ctx, { type: 'UpgradeUnit', unit: 9001 })).toBe('modernize');
+    expect(pastRefused(ctx, { type: 'MoveUnit', unit: scout.id, to: neighbors(scout.pos)[0]! })).toBe('modernize');
     // A unit city fire destroys before anyone moves is offered no Upgrade (#1632).
     fire.lethal = true;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
@@ -250,6 +260,7 @@ describe('feature discovery', () => {
     ctx.selection = { kind: 'air', id: 500 };
     expect(advisorSuggestion(ctx, seen, [])).toMatchObject({ id: 'airHeal', why: expect.stringContaining('20 health a turn'), steps: [{ target: { name: 'heal' } }] });
     expect(advisorSuggestion(ctx, seen, [])?.why).toContain('full in 3 turns');
+    expect(pastRefused(ctx, { type: 'AirRecon', plane: 500, target: city.pos })).not.toBe('airHeal');
     // Already healing (a client hold): the lesson moves on.
     ctx.local = { ...(ctx.local ?? { humans: [], orders: [], errors: [] }), airHeld: { [view.me]: { turn: view.turn, planes: [], healing: [500] } } } as typeof ctx.local;
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('airHeal');
@@ -274,6 +285,7 @@ describe('feature discovery', () => {
     view.aircraft = [{ id: 500, owner: view.me, kind: 'Biplane', city: city.id, hp: 100 }];
     ctx.selection = { kind: 'air', id: 500 };
     expect(advisorSuggestion(ctx, seen, [])).toMatchObject({ id: 'airOperations', steps: [{ target: { name: 'airRecon' } }] });
+    expect(pastRefused(ctx, { type: 'AirRecon', plane: ctx.selection!.id, target: city.pos })).not.toBe('airOperations');
     ctx.orders = [{ type: 'AirRecon', plane: 500, target: city.pos }];
     expect(discoverySuggestion(ctx, seen, [], {})).toBeNull();
     ctx.selection = null; ctx.orders = []; ctx.canPing = false;
@@ -519,6 +531,8 @@ describe('feature discovery', () => {
     view.economy.gold = 0; view.stockpiles = [stockRow('Iron', 10)];
     const siegeTip = discoverySuggestion(ctx, [...learned, 'modernize'], [], {});
     expect(siegeTip?.id).toBe('siege');
+    expect(pastRefused(ctx, { type: 'UpgradeSiege', unit: scout.id }, [...learned, 'modernize'])).not.toBe('siege');
+    expect(pastRefused(ctx, { type: 'UpgradeSiege', unit: 9001 }, [...learned, 'modernize'])).toBe('siege');
     expect(siegeTip?.why).toBe('Without Siege, attacks do half damage to Walls. With Siege, this unit does full damage to Walls up to level I.');
     fire.lethal = true;
     expect(discoverySuggestion(ctx, [...learned, 'modernize'], [], {})?.id).not.toBe('siege');
@@ -620,6 +634,7 @@ describe('feature discovery', () => {
     expect(dip.why).not.toContain('Gold');
     const deals = discoverySuggestion(baseCtx, [...seen, 'diplomacy'], [], {})!;
     expect(deals.id).toBe('deals');
+    expect(pastRefused(baseCtx, { type: 'ProposeTreaty', to: 1, kind: 'OpenBorders' }, [...seen, 'diplomacy'])).not.toBe('deals');
     expect(deals.why).not.toContain('Gold');
 
     // A Gold-using viewer facing a mixed rival team containing a living Inca player also cannot trade Gold.
@@ -677,6 +692,7 @@ describe('feature discovery', () => {
     expect(discoverySuggestion(selected, seen, [], {})?.id).not.toBe('pillage');
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: 999 } }, seen, [], {}))
       .toMatchObject({ id: 'pillage', current: 1 });
+    expect(pastRefused({ ...ctx, selection: { kind: 'unit', id: 999 } }, { type: 'Pillage', unit: 999 })).not.toBe('pillage');
   });
 
   it('teaches pillaging when an eligible unit stands on an enemy improvement, respects learning/priority, and explains Pillage and Repair', async () => {
@@ -1434,6 +1450,8 @@ describe('feature discovery', () => {
     const selected = discoverySuggestion({ ...ctx, selection: { kind: 'unit', id: unit.id } }, seen, [], {});
     expect(selected?.id).toBe('promotion');
     expect(selected?.current).toBe(1);
+
+    expect(pastRefused(ctx, { type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' })).not.toBe('promotion');
 
     // Queuing PromoteUnit counts as using the feature and suppresses the lesson.
     expect(discoveriesUsed([{ type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' }])).toContain('promotion');

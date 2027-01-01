@@ -11,7 +11,7 @@ import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { hexEq, neighbors, tileIndex } from '../hex';
 import type { BuildingKind, Order, PlayerView, ProductionOption, TechId, Yields } from '../types';
 import { TECH_NAME } from '../data';
-import { itemName } from '../data';
+import { itemKey, itemName } from '../data';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/warForecast';
 import type { DiplomaticAction } from '../types';
@@ -659,6 +659,35 @@ describe('one decision at a time', () => {
     const s = advisorSuggestion(ctx([], null, null), ['welcome'], []);
     expect(s).toMatchObject({ id: `city:${city.id}`, title: `Choose a build in ${city.name}` });
     expect(s!.steps[1].instruction).toBe('Choose a unit or building to build.');
+  });
+
+  it('never asks for a build, move or promotion the game has just refused: it is already chosen (#5077)', async () => {
+    const { view, city, unit, build, plan, ctx } = await opening();
+    const seen = ['welcome', 'report', 'howToWin', 'promotion', 'rivers'];
+    /** The card past the "Fix order" decision, with `order` refused and `before` accepted. */
+    const past = (order: Order, before: Order[] = [], chosen: Order[] = plan) =>
+      advisorSuggestion({ ...ctx([...before, order], null, chosen), errors: [{ index: before.length, message: 'The game refused this.' }] }, seen, []);
+    const rings = (card: ReturnType<typeof past>) => (card?.steps ?? []).map((s) => s.target);
+    const first = { kind: 'control', name: 'build', value: itemKey(build) };
+    expect(rings(advisorSuggestion(ctx(), seen, []))).toContainEqual(first);
+    const card = past(plan[0]!);
+    expect(card?.id).toBe(`city:${city.id}`);
+    expect(rings(card)).not.toContainEqual(first);
+    // Another build refused there: the plan's is still good advice.
+    const other = city.detail!.options.find((o) => itemKey(o.item) !== itemKey(build))!.item;
+    expect(rings(past({ type: 'SetProduction', city: city.id, item: other }))).toContainEqual(first);
+
+    const to = (plan[1] as Extract<Order, { type: 'MoveUnit' }>).to;
+    expect(rings(advisorSuggestion(ctx([plan[0]!]), seen, []))).toContainEqual({ kind: 'tile', hex: to });
+    expect(rings(past(plan[1]!, [plan[0]!]))).not.toContainEqual({ kind: 'tile', hex: to });
+    expect(past({ type: 'SleepUnit', unit: unit.id }, [plan[0]!], [])?.id).not.toBe(`unit:${unit.id}`);
+
+    view.turn = 5;
+    Object.assign(unit, { kind: 'Spearman', military: true, promotions: [], promotion_choices: ['Bulwark', 'Shock'] });
+    const promote: Order = { type: 'PromoteUnit', unit: unit.id, perk: 'Bulwark' };
+    expect(advisorSuggestion(ctx([plan[0]!], null, [promote]), seen, [])?.id).toBe(`promotion:${unit.id}`);
+    expect(past(promote, [plan[0]!], [promote])?.title ?? '').not.toMatch(/^Promote your /);
+    expect(past({ ...promote, perk: 'Shock' } as Order, [plan[0]!], [promote])?.id).toBe(`promotion:${unit.id}`);
   });
 
   it('leaves a destination to the unit already going there and restores advice on cancellation', async () => {

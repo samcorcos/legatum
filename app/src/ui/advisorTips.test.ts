@@ -225,6 +225,8 @@ describe('situational tips', () => {
         { instruction: `Use Heal, or move toward ${mine(v).name}.`, target: { kind: 'control', name: 'heal' } }],
       current: 0, acknowledge: true, tip: true });
     expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })?.current).toBe(1);
+    // Heal refused: its button is already chosen (#5077).
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], [], undefined, [{ type: 'SleepUnit', unit: unit.id }])?.id).not.toBe(`tip:heal:${unit.id}`);
     // An auto-exploring unit retreats and rests by itself: no Heal tip.
     unit.automation = 'Explore';
     expect(strategyTip(v, {})?.id).not.toBe(`tip:heal:${unit.id}`);
@@ -514,10 +516,12 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})?.title).toBe('Found a city near the Iron');
     v.economy.gold = 200;
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyTile', city: city.id, tile: spot.pos }])).toBeNull();
-    // A click on a tile whose purchase is refused only takes the order back (#5077).
+    // A refused purchase still takes the city's one place, a tile's or an item's: Buy a tile isn't there (#5077).
     expect(strategyTip(v, {})?.title).toBe(`Buy the Iron tile near ${city.name}`);
     expect(pastDecisions(v, [], [])?.id).toBe('tip:resource:Iron');
-    expect(pastDecisions(v, [{ type: 'BuyTile', city: city.id, tile: spot.pos }], [])?.id).not.toBe('tip:resource:Iron');
+    for (const held of [{ type: 'BuyTile', city: city.id, tile: spot.pos }, { type: 'BuyTile', city: city.id, tile: city.pos }, { type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } }] as Order[]) {
+      expect(pastDecisions(v, [held], [])?.title).toBe('Found a city near the Iron');
+    }
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyItem', city: city.id, item: { kind: 'Unit', unit: 'Spearman' } }])?.title).toBe('Found a city near the Iron');
     city.detail = { ...city.detail!, buy_tile_blocker: 'Bought already this turn' };
     expect(strategyTip(v, {})?.title).toBe('Found a city near the Iron');
@@ -672,6 +676,12 @@ describe('siege tip', () => {
     expect(strategyTip(v, {}, false, null, [{ type: 'UpgradeSiege', unit: unit.id }])?.id).not.toBe(`tip:siege:${walled.owner}`);
     expect(pastDecisions(v, [], [])?.id).toBe(`tip:siege:${walled.owner}`);
     expect(pastDecisions(v, [{ type: 'UpgradeSiege', unit: unit.id }], [])?.id, 'refused (#5077)').not.toBe(`tip:siege:${walled.owner}`);
+    // Another unit that can take Siege is advised instead of the refused one.
+    const second = { ...unit, id: 9002, pos: neighbors(unit.pos)[0]! };
+    v.units.push(second);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], null, undefined, [{ type: 'UpgradeSiege', unit: unit.id }]))
+      .toMatchObject({ title: 'Equip Siege to break Walls', steps: [{ target: { kind: 'tile', hex: second.pos } }, {}] });
+    v.units.pop();
     unit.siege = true;
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
   });
@@ -839,7 +849,7 @@ describe('upgrade and buy tips follow the AI\'s plan', () => {
     // Not without the plan, not when already ordered, not when short of Gold.
     expect(strategyTip(v, {}, false, null, [], null, {}, [], [])?.id).not.toBe('tip:upgrade');
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe('tip:upgrade');
-    // Nor when that order is refused: a click on Upgrade would only take it back (#5077).
+    // Nor when that order is refused: its button is already chosen (#5077).
     expect(pastDecisions(v, [], plan)?.id).toBe('tip:upgrade');
     expect(pastDecisions(v, plan, plan)?.id).not.toBe('tip:upgrade');
     v.economy = { ...v.economy, gold: 50 };
@@ -1222,8 +1232,19 @@ describe('coalition tip', () => {
     v.stockpiles = [stockRow('Silicon', 10)];
     expect(tip()!.id).toBe(id);
     expect(tip()!.title).toBe('Upgrade your Jet Fighter');
-    // Queued but refused: a click on Upgrade would only take it back (#5077).
-    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [], undefined, [{ type: 'UpgradeAircraft', plane: 99 }])?.id).not.toBe(id);
+    // Refused, that plane's card has Cancel in the button's place, and nothing guards the sky yet (#5077): another Jet
+    // Fighter to upgrade comes next, then a city that can build one, then no advice.
+    const held: Order[] = [{ type: 'UpgradeAircraft', plane: 99 }], jets = v.aircraft!, options = city.detail!.options;
+    const past = () => strategyTip(v, {}, false, null, [], null, {}, [airStrike], [], undefined, held);
+    v.aircraft = [...jets, { ...jets[0]!, id: 97 }];
+    expect(past()).toMatchObject({ id, title: 'Upgrade your Jet Fighter' });
+    expect(strategyTip(v, {}, false, { kind: 'air', id: 97 }, [], null, {}, [airStrike], [], undefined, held)?.current).toBe(1);
+    expect(strategyTip(v, {}, false, { kind: 'air', id: 99 }, [], null, {}, [airStrike], [], undefined, held)?.current).toBe(0);
+    v.aircraft = jets;
+    expect(past()).toMatchObject({ id, steps: [{}, { target: { name: 'build', value: 'u:StealthFighter' } }] });
+    city.detail = { ...city.detail!, options: base };
+    expect(past()?.id).not.toBe(id);
+    city.detail = { ...city.detail!, options };
     expect(tip()!.current).toBe(0);
     expect(tip()!.steps[0].target).toEqual({ kind: 'tile', hex: city.pos });
     expect(tip()!.steps[1]).toEqual({ instruction: 'Click Upgrade to Stealth Fighter.', target: { kind: 'control', name: 'upgrade' } });

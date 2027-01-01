@@ -23,6 +23,7 @@ import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
+import { refusedAmong, refusedBuild, sameUnitOrder } from './advisorHeld';
 import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
@@ -580,7 +581,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
   const rawPlan = ctx.plan === undefined ? advisorOrders(began) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
-  const orders = validOrders(ctx);
+  const orders = validOrders(ctx), refused = refusedAmong(ctx.orders, orders);
   // Match SeatBar. Error indexes refer to the original orders, including any that need fixing.
   const decisions = pendingDecisions(v, ctx.orders, ctx.errors, ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
@@ -620,7 +621,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   // A city alarm is answered on the map: when the AI's plan supports the city, that order comes before the alarm.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
-    const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
+    const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan, ctx.orders);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
   // Not now skips the advice, but the turn button still opens the same decision.
@@ -723,13 +724,15 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const city = ownCities(v).find((c) => c.id === d.id);
       if (!city || city.detail?.colony || skipped.includes(`city:${d.id}`)) continue;
       // Once the player chooses a wonder, let the plan point to its tile instead of asking them to choose again.
-      const wonder = !ctx.placingBuild && missionWonderTip(v, ctx.touch, ctx.selection, orders, city.id);
+      const wonder = !ctx.placingBuild && missionWonderTip(v, ctx.touch, ctx.selection, ctx.orders, city.id);
       if (wonder) {
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });
       }
       const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
-      return withTouchPanHint(citySuggestion(ctx, city, choice));
+      const first = choice?.type === 'SetProduction' ? choice.item : choice?.queue[0];
+      // Refused, that build is already chosen in the city's list: another is the player's to pick.
+      return withTouchPanHint(citySuggestion(ctx, city, first && refusedBuild(refused, city.id, itemKey(first)) ? undefined : choice));
     }
     if (d.kind === 'research') {
       if (skipped.includes('research') || researchChosen(orders, v.research)) continue;
@@ -746,7 +749,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
           steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
       }
       const planned = plan?.find((o) => o.type === 'PromoteUnit' && o.unit === unit.id);
-      if (planned) {
+      if (planned && !refused.some((o) => o.type === 'PromoteUnit' && o.unit === unit.id && planned.type === 'PromoteUnit' && o.perk === planned.perk)) {
         const suggestion = unitSuggestion(ctx, unit, planned);
         // Its own id: Not now puts off the promotion, not the unit's order for the turn.
         if (suggestion) return withTouchPanHint({ ...suggestion, id: `promotion:${unit.id}` });
@@ -759,8 +762,10 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       const planned = plan?.find((o) => UNIT_ACTIONS.has(o.type) && 'unit' in o && o.unit === unit.id);
       // The planner skips for reasons the card cannot show (an escort, a held-back unit), so "skip" would teach waiting.
       const choice = planned && (planned.type === 'SkipUnit' || opensWar(v, plan!, planned)
-        || destinationTaken(ctx, unit, planned, orders)) ? undefined : planned;
+        || destinationTaken(ctx, unit, planned, orders) || refused.some((o) => sameUnitOrder(o, planned))) ? undefined : planned;
       if (learned(practice, choice ? practiceKind(choice, v) : unit.kind === 'Settler' ? null : 'move')) continue;
+      // Without a plan the card points at Fortify or Sleep, which a refused one already holds.
+      if (!choice && refused.some((o) => o.type === 'SleepUnit' && o.unit === unit.id)) continue;
       const suggestion = unitSuggestion(ctx, unit, choice) ?? unitSuggestion(ctx, unit);
       if (suggestion) return withTouchPanHint(suggestion);
     }

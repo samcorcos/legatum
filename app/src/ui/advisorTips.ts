@@ -15,7 +15,8 @@ import { LOW_DEPOSIT_TURNS, STRATEGIC_RESOURCES, itemCosts, withArticle, withThe
 import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { pendingSpend, siegeCosts } from './productionPurchases';
-import { effectiveProduction, productionQueue } from '../orders';
+import { effectiveProduction, isPurchase, pendingAirOrder, productionQueue } from '../orders';
+import { asksAgain, refusedAmong } from './advisorHeld';
 import { isExploring } from '../automation';
 import { clicksTo, clicksToCity, tileCycle } from '../map/tileCycle';
 import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } from '../empires';
@@ -226,8 +227,8 @@ export function hurtNearEnemies(v: PlayerView, orders: readonly Order[]): UnitVi
     && !cityFireIsLethal(cityFireView(v, orders), u)).sort((a, b) => a.hp - b.hp || a.id - b.id);
 }
 
-function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
-  const unit = hurtNearEnemies(v, orders)[0];
+function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[]): Tip | null {
+  const unit = hurtNearEnemies(v, orders).find((u) => !held.some((o) => o.type === 'SleepUnit' && o.unit === u.id));
   if (!unit) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
   const city = nearest(ownCities(v), unit.pos);
@@ -278,8 +279,8 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const queuedOrBuilding = cities.some((c) => {
     const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
     return queue.some(isDefence);
-  }) || orders.some((o) => o.type === 'BuyItem' && isDefence(o.item))
-    || held.some((o) => o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter'));
+  }) || orders.some((o) => (o.type === 'BuyItem' && isDefence(o.item))
+    || (o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter')));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;
   const empire = empireOfPlayer(v, attackerId);
   const people = upperFirst(withThe(empire));
@@ -292,7 +293,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   // Against Stealth Bombers, a Jet Fighter you have becomes the Stealth Fighter for Gold, sooner than one can be built.
   // The one selected comes first, so the tip never sends you from it to another.
   const jets = !stealth ? [] : ordered.filter((c) => covers(c.pos, guardRange('StealthFighter')))
-    .flatMap((city) => (v.aircraft ?? []).filter((a) => a.owner === v.me && a.city === city.id).map((plane) => ({ city, plane })));
+    .flatMap((city) => (v.aircraft ?? []).filter((a) => a.owner === v.me && a.city === city.id && !pendingAirOrder([...held], a.id)).map((plane) => ({ city, plane })));
   const chosen = jets.findIndex(({ plane }) => selection?.kind === 'air' && plane.id === selection.id);
   if (chosen > 0) jets.unshift(...jets.splice(chosen, 1));
   for (const { city, plane } of jets) {
@@ -363,7 +364,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   const target = [...walled].sort((a, b) => near(a) - near(b) || a.id - b.id)[0];
   if (!target) return null;
   // A unit that already breaks Walls, or one ordered to equip Siege this turn, means the player knows.
-  if (mine.some(hasSiege) || held.some((o) => o.type === 'UpgradeSiege')) return null;
+  if (mine.some(hasSiege) || orders.some((o) => o.type === 'UpgradeSiege')) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   const level = target.walls_level ?? 1;
   // The target's Walls under its owner's name ("Bern has Alpine Redoubt II."); Walls are plural, a single fort is not.
@@ -383,7 +384,8 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
           { instruction: `${click(touch)} ${mathLabel}.`, target: { kind: 'control', name: 'tech', value: 'Mathematics' } }]
         : [{ instruction: `${click(touch)} Research and plan a path to ${mathLabel}.`, target: { kind: 'control', name: 'research' } }] };
   }
-  const byDistance = [...mine].sort((a, b) => distance(a.pos, target.pos) - distance(b.pos, target.pos) || a.id - b.id);
+  // A unit whose Siege was refused shows it as chosen already: another unit can still take it.
+  const byDistance = mine.filter((u) => !held.some((o) => o.type === 'UpgradeSiege' && o.unit === u.id)).sort((a, b) => distance(a.pos, target.pos) - distance(b.pos, target.pos) || a.id - b.id);
   // Gold and materials this turn's orders already use can block the button too, as on the unit's card.
   const spend = pendingSpend(v, [...orders], []);
   const ready = byDistance.find((u) => {
@@ -489,7 +491,7 @@ export const SUPPORT_EXPLAINED = 2;
  * garrisoned city that enemies can strike this turn. Support lasts one turn, so this shows every turn it holds,
  * unrationed, until the player orders it; the first showings explain what support does and how it differs from attacking.
  */
-export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders: readonly Order[]): { unit: UnitView; city: CityView; enemies: UnitView[] } | null {
+export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders: readonly Order[], held: readonly Order[] = orders): { unit: UnitView; city: CityView; enemies: UnitView[] } | null {
   for (const o of plan ?? []) {
     if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') continue;
     const unit = v.units.find((u) => u.id === o.unit && u.owner === v.me && u.military && u.occupation_lock == null);
@@ -499,15 +501,15 @@ export function supportMove(v: PlayerView, plan: readonly Order[] | null, orders
     if (cityFireIsLethal(cityFireView(v, orders), unit)) continue;
     const enemies = strikers(v, city);
     if (!enemies.length) continue;
-    // Already ordered: nothing to teach this turn.
-    if (orders.some((x) => (x.type === 'MoveUnit' || x.type === 'MoveUnitPath') && x.unit === unit.id && hexEq(x.to, city.pos))) continue;
+    // Already ordered, or refused and waiting for its fix: nothing to teach this turn.
+    if (held.some((x) => (x.type === 'MoveUnit' || x.type === 'MoveUnitPath') && x.unit === unit.id && hexEq(x.to, city.pos))) continue;
     return { unit, city, enemies };
   }
   return null;
 }
 
-function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], plan: readonly Order[] | null): Tip | null {
-  const found = supportMove(v, plan, orders);
+function supportTip(v: PlayerView, log: TipLog, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[], held: readonly Order[], plan: readonly Order[] | null): Tip | null {
+  const found = supportMove(v, plan, orders, held);
   if (!found) return null;
   const { unit, city, enemies } = found;
   const key = `support:${city.id}`;
@@ -538,7 +540,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
       && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
     if (bought && meleeOption(bought)) {
-      if (held.some((o) => o.type === 'BuyItem' && o.city === city.id)) continue;
+      if (held.some((o) => isPurchase(o, city.id))) continue;
       const name = itemName(bought, v.players.find((p) => p.id === v.me)?.faction);
       return { key: `defender:${city.id}`, kind: 'defender', title: `Buy a defender for ${city.name}`,
         why: `${enemyCount(v, enemies)} near ${city.name}, and only its garrison defends it. A melee unit bought there supports it this turn.`,
@@ -607,11 +609,11 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
-    const tileBought = held.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
+    const tileBought = orders.some((o) => o.type === 'BuyTile' && free.some((f) => hexEq(f.pos, o.tile)));
     if (tileBought) continue;
     // Gold a purchase or an offer already promises is not for spending twice.
     const gold = Math.min(v.economy.gold, freeGold(v, [...orders]));
-    const canBuy = (city: CityView) => !isNoGoldPlayer(v) && !city.detail?.buy_tile_blocker && !orders.some((o) => (o.type === 'BuyTile' || o.type === 'BuyItem') && o.city === city.id);
+    const canBuy = (city: CityView) => !isNoGoldPlayer(v) && !city.detail?.buy_tile_blocker && !held.some((o) => isPurchase(o, city.id));
     const offers = cities.filter(canBuy).flatMap((city) => (city.detail?.buyable_tiles ?? []).filter((b) => b.price <= gold).filter((b) => free.some((f) => hexEq(f.pos, b.tile))).map((b) => ({ city, ...b })))
       .sort((a, b) => a.price - b.price);
     if (offers[0]) {
@@ -648,14 +650,16 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const gold = v.economy.gold;
   // Swiss Gold earns interest in the treasury, so saving it is a real plan there; Inca has no Gold.
   if (v.turn < 10 || gold < 250 || isNoGoldPlayer(v) || v.players.find((p) => p.id === v.me)?.faction === 'Switzerland') return null;
-  if (orders.some((o) => o.type === 'MarketBuy') || held.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile')) return null;
+  if (orders.some((o) => o.type === 'BuyItem' || o.type === 'BuyTile' || o.type === 'MarketBuy')) return null;
+  // A refused purchase still takes its city's one place for a purchase.
+  const open = buildCities(v).filter((c) => !held.some((o) => isPurchase(o, c.id)));
   // A mission under way asks for this Gold to be saved.
   if (savingFor(v, orders)) return null;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   // What the AI's plan would buy for this seat, when the city can buy it now.
   const buy = plan?.flatMap((o) => {
     if (o.type !== 'BuyItem') return [];
-    const city = buildCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
+    const city = open.find((c) => c.id === o.city && c.occupation_lock == null);
     const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x) && !x.buy_blocker);
     return city && option ? [{ city, item: o.item }] : [];
   })[0];
@@ -668,7 +672,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
         { instruction: `${click(touch)} Buy beside ${named}.`, target: { kind: 'control', name: 'buyItem', value: itemKey(buy.item) } }) };
   }
   // Point at your first city (usually the capital); what to buy there is the player's call.
-  const city = buildCities(v)[0];
+  const city = open[0];
   if (!city) return null;
   return { key: 'gold', kind: 'gold', title: 'Spend your Gold',
     why: `You have ${thousands(gold)} Gold. Spend it on a unit, building or tile instead of saving it.`,
@@ -906,10 +910,10 @@ function buyTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
 }
 
 /** The support tip as a suggestion, or null. It answers a city alarm, so the advisor checks it before the turn's alarms too. */
-export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], plan: readonly Order[] | null = null): Suggestion | null {
+export function supportSuggestion(view: PlayerView, saved: TipLog, touch = false, selection: { kind: string; id: number } | null = null, orders: readonly Order[] = [], plan: readonly Order[] | null = null, held: readonly Order[] = orders): Suggestion | null {
   if (view.turn < 3) return null;
   const log = effectiveTipLog(saved, view.turn);
-  const tip = supportTip(view, log, touch, selection, orders, plan);
+  const tip = supportTip(view, log, touch, selection, orders, held, plan);
   return tip && { id: `tip:${tip.key}`, title: tip.title, why: tip.why, detail: tip.detail, steps: tip.steps, current: tip.current ?? 0, acknowledge: true, tip: true, ...(tip.keepClear ? { keepClear: tip.keepClear } : {}) };
 }
 
@@ -920,12 +924,14 @@ export function strategyTip(view: PlayerView, saved: TipLog, touch = false, sele
   // A log from a later turn than now belongs to another game: start clean (noteTip clears it when the next tip shows).
   const log = effectiveTipLog(saved, view.turn);
   // Support must be ordered again each turn the city can be struck, so it skips the rationing and goes first.
-  const support = supportSuggestion(view, saved, touch, selection, orders, plan);
+  const support = supportSuggestion(view, saved, touch, selection, orders, plan, held);
   if (support) return support;
   // An early War declared on you is shown the turn it arrives, past the rationing: it comes once per declaration.
   const early = earlyWarTip(view, touch, selection, events, plan);
-  const tips = [missionTip(view, touch, orders, selection), missionWonderTip(view, touch, selection, orders), missionDeedTip(view, touch, selection, orders), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, held, events), defenderTip(view, touch, selection, orders, held, plan), healTip(view, touch, selection, orders), siegeTip(view, touch, selection, orders, held), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, orders, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter((t): t is Tip => !!t);
-  const tip = early
+  // The missions beside the map and a city's list show refused orders too, so their tips read what is shown.
+  const refused = refusedAmong(held, orders), fresh = (t: Tip | null): t is Tip => !!t && !asksAgain(view, t.steps, refused);
+  const tips = [missionTip(view, touch, held, selection), missionWonderTip(view, touch, selection, held), missionDeedTip(view, touch, selection, held), garrisonTip(view, locks, orders), armyTip(view), warTip(view, touch, selection, events, plan), airDefenseTip(view, touch, selection, orders, held, events), defenderTip(view, touch, selection, orders, held, plan), healTip(view, touch, selection, orders, held), siegeTip(view, touch, selection, orders, held), foodTip(view, touch, selection, orders), resourceTip(view, touch, selection, orders, held, placingTile), missionRestTip(view, touch, held, selection), upgradeTip(view, touch, selection, orders, held, plan), peaceTip(view, touch, held, plan, dealPrice), allyTip(view, touch, held, plan, dealPrice), aidTip(view, touch, orders, held, plan), buyTip(view, touch, selection, orders, held), goldTip(view, touch, selection, orders, held, plan)].filter(fresh);
+  const tip = (fresh(early) ? early : null)
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'active-this-turn')
     ?? tips.find((t) => tipRationState(log, t.key, t.kind, view.turn).status === 'ready');
   if (!tip) return null;
