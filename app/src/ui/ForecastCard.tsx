@@ -197,7 +197,7 @@ export function ForecastCard({
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
   const defFaction = factionIfMet(view, m.defOwner);
   // Which lines show, and their words, come from forecastWhy.ts::forecastLines; the card only places them. The shot alternative keeps its own block here (it carries the key to press).
-  const lines = forecastLines(f, m, view, unit, target, { ranged, routeWarning, bowNote });
+  const lines = forecastLines(f, m, view, unit, target, { ranged, routeWarning: m.otherFire ?? routeWarning, bowNote });
   const n: Partial<Record<string, WhyNote>> = Object.fromEntries(lines.notes.map((x) => [x.key, x]));
   const rule = (key: WhyRule['key']) => lines.rules.find((r) => r.key === key)?.text;
   const shotHit = shot ? bombardText(shot, city?.name ?? null, false) : null;
@@ -210,13 +210,13 @@ export function ForecastCard({
     </div>}
     {city && !shotHit && <div className="forecast-alt-note">A shot can't take a city.</div>}
   </div>;
-  if (!ranged && reachTurns && reachTurns > 1) {
+  if (!ranged && (doomed || (reachTurns && reachTurns > 1))) {
     return (
       <div className="forecast" ref={placed.ref} style={placed.style} data-verdict="later">
         <div className="forecast-head even">
           <span className="forecast-kind">Attack</span>
           <div className="forecast-verdict" data-testid="forecast-headline">{laterAttackTitle(!!shotAlt)}</div>
-          {!doomed && <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? { city: m.city.name, turns: reachTurns } : { unit: `the enemy ${m.defName}` })}</div>}
+          {!doomed && reachTurns && <div className="forecast-outcome" data-testid="forecast-outcome">{laterAttackText(m.unitLabel, m.city ? { city: m.city.name, turns: reachTurns } : { unit: `the enemy ${m.defName}` })}</div>}
         </div>
         {shotAlt}
         {n.route && <div className={n.route.tone === 'plain' ? 'forecast-shield route-note' : 'forecast-risk bad'} role={n.route.tone === 'plain' ? undefined : 'alert'} data-testid="route-warning">{n.route.text}</div>}
@@ -343,11 +343,11 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
   }
   const m = forecastModel(f, ranged, view, unit, target, orders, assault, partners, combined);
   const garrison = garrisonHealth(m);
-  if (!ranged && reachTurns && reachTurns > 1) {
+  if (!ranged && (doomed || (reachTurns && reachTurns > 1))) {
     return (
       <div className="forecast-summary" data-testid="forecast-summary" data-verdict="later">
         <div className="forecast-summary-line"><b className="forecast-summary-verdict even">{laterAttackTitle(!!canShoot)}</b></div>
-        {!doomed && <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? { city: m.city.name, turns: reachTurns } : { unit: `the enemy ${m.defName}` })}</div>}
+        {!doomed && reachTurns && <div className="forecast-summary-line forecast-outcome">{laterAttackText(m.unitLabel, m.city ? { city: m.city.name, turns: reachTurns } : { unit: `the enemy ${m.defName}` })}</div>}
       </div>
     );
   }
@@ -374,6 +374,7 @@ export function ForecastSummary({ compact, forecast: f, ranged, view, unit, targ
       </div>
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
       {m.fire && m.city && <div className="forecast-summary-fire bad">{brief ? 'City' : `City fire: ${m.city.name}`} {f.walls && f.walls.covered > 0 ? 'still ' : ''}fires first, −{m.fire.fire} health</div>}
+      {m.otherFire && <div className="forecast-summary-fire bad">{m.otherFire}</div>}
       {hold && <div className="forecast-vp forecast-countdown" data-testid="forecast-hold">{hold}</div>}
       {hold && warnings}
       <div className={`forecast-summary-line forecast-outcome ${m.headline.tradeTone}`}>{tradeMark(m.headline.tradeTone)}{m.headline.detail}</div>
