@@ -1010,7 +1010,12 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         // A river runs on past the shore and spreads out thin.
         let out = max(-here.inland,0.);
         let mouth = (1.-smoothstep(-.3-1.6*out,.3+.4*out,river.far))*(1.-smoothstep(.5,8.,out));
-        base = mix(base,mix(sea_at(p,here,scale),pow(river.water,vec3(2.2)),mouth),sea);
+        let surf = sea_at(p,here,scale);
+        base = mix(base,mix(surf.color,pow(river.water,vec3(2.2)),mouth),sea);
+        // Keep the top few levels of wetness for breakers. Only open sand
+        // reaches full gloss here, so the frame needs no more texture reads.
+        let sand = select(0.,surf.breakers,wonder == 0u);
+        water *= 1.-.04*(1.-sand)*smoothstep(-14.,-10.,here.inland);
         if wonder == REEF || wonder == BAY || wonder == CAUSEWAY {
             base = mix(base,wondered(base,p-middle(hex),wonder,scale),sea);
             // An isle or a headland in it is no water.
@@ -1237,7 +1242,9 @@ fn eased(n: vec3f, rock: f32) -> vec4f {
         }
         if here.inland < -1. && here.inland > -15.9 {
             let wave = sin(6.2831853*(here.inland/WAVES-live*OFTEN+.7*large));
-            base *= 1.+.035*wave*smoothstep(-15.9,-8.,here.inland)*(1.-smoothstep(-4.,-1.,here.inland));
+            let crest = smoothstep(.87,.99,wave+.07*mid);
+            let broken = smoothstep(.963,1.,c.a)*smoothstep(-10.,-6.,here.inland)*(1.-smoothstep(-3.,-1.,here.inland));
+            base = mix(base,vec3(.95,.97,.94),.67*crest*broken);
         }
     }
     // The sunny side of a sand hill is painted pale, for warm light. Where the view puts it in the shade it takes on the brown of

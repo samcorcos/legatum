@@ -1,5 +1,5 @@
 // The board's seas and shores. The ground pages hold the beach, sea bed and broken foam.
-// Only the light on the swell moves, at the same pace as the boats.
+// Light and a few thin breakers off sand follow the same swell as the boats.
 const WAVES = 7.5;
 // How often one comes in, each second.
 const OFTEN = .105;
@@ -44,14 +44,19 @@ fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3
     sand *= 1.-.3*weed;
     let wet = 1.-smoothstep(1.,2.1,here.inland+.8*mid);
     sand *= mix(vec3(1.),vec3(.52,.55,.58),wet);
-    let frost = mix(pigment(99.,141.,165.),pigment(226.,237.,238.),smoothstep(.2,1.3,far+.5*fine));
+    // The shaded face narrows to nothing where snow projects over the water.
+    let ledge = grain(p,.075,scale);
+    let face = smoothstep(-.19,.08,ledge+.4*mid)*(1.-smoothstep(.1,1.2+2.6*max(ledge,-.3),far+.5*fine));
+    let frost = mix(pigment(226.,237.,238.),pigment(99.,141.,165.),face);
     sand = mix(sand,frost*(1.+.25*mid+.18*fine),ice);
     // The grass thins and pales before the sand begins.
     let edge = (1.-smoothstep(wide,wide+2.,far))*clear*(1.-ice)*(1.-smoothstep(14.,15.75,here.inland));
     return mix(mix(ground,ground*vec3(1.12,1.06,.86),.6*edge),sand,cover);
 }
 // The sea: sand that shows through at the edge, clear green water over it, the shelf, then the deep.
-fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
+struct Sea { color: vec3f, breakers: f32 }
+fn sea_at(p: vec2f, here: Shore, scale: f32) -> Sea {
+    var breakers = 0.;
     let large = grain(p,.065,scale);
     let mid = grain(p.yx+vec2(13.,9.),.26,scale);
     let far = grain(p+vec2(17.,53.),.011,scale);
@@ -61,6 +66,7 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
     // Fade each visible neighbour to zero before it leaves the four samples.
     var crag = 0.;
     var ice = 0.;
+    var sand = 0.;
     if here.inland > -15.9 {
         let row = i32(floor(p.y/DOWN));
         for (var r = row; r <= row+1; r++) {
@@ -72,6 +78,7 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
                 let weight = 1.-smoothstep(31.,53.,distance(p,middle(t)));
                 if (hex.z&3u) == HILLS || (hex.z&3u) == PEAKS { crag = max(crag,weight); }
                 if (hex.y&255u) == 3u { ice = max(ice,weight); }
+                else { sand = max(sand,weight); }
             }
         }
     }
@@ -110,11 +117,13 @@ fn sea_at(p: vec2f, here: Shore, scale: f32) -> vec3f {
         let lip = 1.-smoothstep(.22,1.05+.35/scale,abs(wash-1.6-1.4*large));
         let crest = 1.-smoothstep(.16,.88+.35/scale,abs(wash-5.3-5.*large-3.*broad));
         let open = select(1.,smoothstep(1.,5.,from_river(here,half_river(here))),here.half_width > 0.);
+        breakers = smoothstep(.08,.55,sand)*(1.-smoothstep(0.,.12,max(ice,crag)))*open
+            *smoothstep(-.12,.17,large+.45*mid+.2*fine)*smoothstep(-10.,-6.,here.inland);
         let foam = max(lip,.74*crest*exposed)*gaps*open*(1.-.7*ice);
         water = mix(water,pigment(233.,242.,233.),.82*foam);
     }
     water *= 1.+.16*broad+.10*min(long.cover,1.)*long.shade+.05*min(short.cover,1.)*short.shade+.3*(long.light+.5*short.light);
-    return water;
+    return Sea(water,breakers);
 }
 // ---- rivers
 // Which way a river runs here. The page says so in the river's own texels, clear of the sea, where the third number is a
