@@ -16,7 +16,7 @@ You do not judge balance, code or style. Other reviewers do.
 
 ## Check
 
-1. **Order and date.** Does each technology follow what it needed in history? Compare its place in `crates/core/src/eras.rs` with `TECH_REAL_YEARS` in `crates/core/src/calendar.rs`. Judge the year an average AI game learns it, not the turn a rush can. If the branch has no measurement and moves the pace, ask for one.
+1. **Order and date.** Does each technology follow what it needed in history? Compare its place in `crates/core/src/eras.rs` with `TECH_REAL_YEARS` in `crates/core/src/calendar.rs`. Judge the year the median empire learns it, not the turn a rush can: within 20 turns of its real year is fine, and eras should stay near 30 turns ("The pace of a game" in the arc of history). If the branch has no measurement and moves the pace, ask for one.
 2. **Recipe.** Is what a thing costs made of what it was really made from? Is anything made from nothing?
 3. **Size of the effect.** Does a wide-effect invention get a wide effect, and a narrow one a narrow effect?
 4. **Reach.** Can a player reach a building's materials before the building opens?

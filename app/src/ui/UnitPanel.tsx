@@ -1,3 +1,4 @@
+import { missionsLaid } from '../missions/model';
 import { AskNudge, facesWalls } from './ask/AskLink';
 import { recordLine } from '../battleRecord';
 import { leaveLandText } from '../armyStatus';
@@ -267,7 +268,8 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
   const set = useGame((s) => s.set);
   const jumpTo = useGame((s) => s.jumpTo);
   const editOrders = useGame((s) => s.editOrders);
-  const r = view.actions!.retire!;
+  // A mission begun this turn already opens its deed, as `useUnitCard` reads it.
+  const r = missionsLaid(view, useGame((st) => st.orders[st.seat]) ?? []).actions!.retire!;
   const goal = GREAT_DEED.Sparta;
   const agoge = view.cities.find((c) => r.shrines.includes(c.id));
   const reason = blocker && (agoge

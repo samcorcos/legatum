@@ -14,6 +14,7 @@ import { moveCost } from '../src/data';
 import { distance, tileIndex, within } from '../src/hex';
 import { lensRadio, overlayBox, showMapOptions } from './overlayHelpers';
 import { expectGameTurn } from './tour/helpers';
+import { expectAllInView } from './layoutAudit';
 
 type Tile = { index: number; band?: string; rank?: number };
 type MapWindow = Window & { legatum: typeof useGame; legatumMap: { camera: { zoom: number }; redraw(): void; lensTiles: Tile[]; toScreen(h: { q: number; r: number }): { x: number; y: number } } };
@@ -61,6 +62,7 @@ async function shot(page: Page, size: string, name: string) {
   await park(page);
   await mkdir(`${out}/${size}`, { recursive: true });
   await page.screenshot({ path: `${out}/${size}/${name}.png`, animations: 'disabled' });
+  await expectAllInView(page, name);
 }
 /** The legend says "Hover a tile for why": the answer must not open underneath it. */
 const expectClearOfLegend = async (page: Page) => {
@@ -158,6 +160,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await expectClearOfLegend(page);
       await mkdir(`${out}/${size}`, { recursive: true });
       await page.screenshot({ path: `${out}/${size}/02-hover-site.png` });
+      await expectAllInView(page, '02-hover-site');
       // The staged rich site: the top band, a wonder and strategic resources, in plain numbers.
       await page.evaluate((hex) => (window as unknown as MapWindow).legatum.getState().jumpTo(hex), rich!);
       await page.waitForTimeout(500);
@@ -167,6 +170,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await expect(card).toContainText(/Mount Fuji 2 tiles away: the owning city gets \+25% /);
       await expectClearOfLegend(page);
       await page.screenshot({ path: `${out}/${size}/02b-hover-exceptional.png` });
+      await expectAllInView(page, '02b-hover-exceptional');
       // The click-through keeps the same plain lead and puts every weight and point behind a Details toggle.
       await showMapOptions(page);
       const bestSite = page.getByRole('button', { name: 'Inspect best spot', exact: true });
@@ -204,6 +208,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await hoverHex(page, near);
       await expect(page.getByTestId('tile-note')).toContainText(/^Cannot settle here: Too close to .+; cities must be at least 3 tiles apart/);
       await page.screenshot({ path: `${out}/${size}/03-hover-illegal.png` });
+      await expectAllInView(page, '03-hover-illegal');
       expect(indiaThreeHexSite).not.toBeNull();
       await page.evaluate((hex) => (window as unknown as MapWindow).legatum.getState().jumpTo(hex), indiaThreeHexSite!);
       await page.waitForTimeout(500);
