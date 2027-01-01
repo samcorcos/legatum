@@ -451,6 +451,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
         }
     };
     let mut stopped = BTreeSet::new();
+    let mut support = CitySupport::default();
     let mut round = 0u64;
     let mut pursuit = start_pursuits(state, awaiting_war, &turn_start, &mut stopped, events);
     // A move onto a city of a team declared on this turn holds until War opens its borders.
@@ -509,6 +510,7 @@ pub(crate) fn resolve_movement_with_standby_dirty(
                 &mut pursuit,
                 &mut held,
                 standby,
+                &mut support,
                 occ,
                 borders,
                 routing,
@@ -534,6 +536,11 @@ pub(crate) fn resolve_movement_with_standby_dirty(
             round += 1;
         }
     });
+    for (id, (_, step, reason)) in support.waiting {
+        if state.units.contains_key(&id) {
+            events.push(step.blocked(reason));
+        }
+    }
     // Held shots whose city nobody came in to defend land on it as before.
     battle::release_held_shots(state, &held, events);
     finish_pursuits(state, &pursuit, first_event, events);
@@ -1190,7 +1197,15 @@ fn stop_blocked_moves(
 ) {
     let mut blocked: FlatMap<UnitId, Hex> = FlatMap::new();
     for e in &events[first_event..] {
-        if let Event::MoveBlocked { unit, toward, .. } = e {
+        if let Event::MoveBlocked {
+            unit,
+            toward,
+            reason,
+            ..
+        } = e
+            && reason != CITY_HELD
+            && reason != SUPPORT_CUT
+        {
             blocked.insert(*unit, *toward);
         }
     }
@@ -2452,6 +2467,42 @@ pub fn quickest_way(
     None
 }
 
+/// Only declared, affordable final steps can wait. Keep the original cost and
+/// defer the block report until we know whether the unit actually stepped in.
+#[derive(Default)]
+struct CitySupport {
+    waiting: BTreeMap<UnitId, (CityId, Intent, String)>,
+    pooled_replies: BTreeSet<UnitId>,
+}
+
+impl Intent {
+    fn blocked(self, reason: String) -> Event {
+        Event::MoveBlocked {
+            unit: self.unit,
+            owner: self.owner,
+            at: self.from,
+            toward: self.to,
+            reason,
+        }
+    }
+}
+
+fn besieged(
+    state: &GameState,
+    i: &Intent,
+    intents: &FlatMap<UnitId, Intent>,
+    held: &[battle::HeldShot],
+) -> bool {
+    intents.values().any(|j| {
+        j.to == i.to
+            && hostile(state, j.owner, i.owner)
+            && matches!(j.step, Step::Attack(_) | Step::Meet(_))
+    }) || held.iter().any(|h| {
+        // The city a shot was held for can be gone by now (a Celtic capture razes it).
+        state.cities.get(&h.city).is_some_and(|c| c.pos == i.to) && hostile(state, h.owner, i.owner)
+    })
+}
+
 /// The relief of each city tile this round (user, 2026-10-04 and 2026-11-11): every
 /// military unit of the city's owner stepping in (a plain move) while an enemy attacks that
 /// tile this round, in the order they take over as its garrison: the one that can soak the most
@@ -2477,19 +2528,10 @@ fn reserves(
             continue;
         }
         // A shot held for this fallen city besieges it too: whoever steps in is its target.
-        let besieged = intents.values().any(|j| {
-            j.to == i.to
-                && hostile(state, j.owner, i.owner)
-                && matches!(j.step, Step::Attack(_) | Step::Meet(_))
-        }) || held.iter().any(|h| {
-            // The city a shot was held for can be gone by now (a Celtic capture razes it).
-            state.cities.get(&h.city).is_some_and(|c| c.pos == i.to)
-                && hostile(state, h.owner, i.owner)
-        });
         let caught = intents
             .values()
             .any(|j| j.step == Step::Attack(Target::Unit(i.unit)));
-        if besieged && !caught {
+        if !caught && besieged(state, i, intents, held) {
             out.entry(i.to).or_default().push(i.unit);
         }
     }
@@ -2869,6 +2911,7 @@ fn movement_round(
         pursuit,
         held,
         standby,
+        &mut CitySupport::default(),
         &mut occ,
         &mut borders,
         &mut routing,
@@ -2893,6 +2936,7 @@ fn movement_round_cached(
     pursuit: &mut Pursuit,
     held: &mut Vec<battle::HeldShot>,
     standby: &BTreeMap<UnitId, CityId>,
+    support: &mut CitySupport,
     occ: &mut Occupancy,
     borders: &mut MovementBorderCache,
     routing: &mut RoundRouting,
@@ -3379,6 +3423,26 @@ fn movement_round_cached(
     // garrison it meets. The owner's other units stepping in are its relief (user,
     // 2026-11-11): they wait outside the contest for the tile, take over in order as each
     // garrison falls or steps out, and the city falls only when all of them are dead.
+    // Waiting never declares a new move or reserves a route. Only an assault
+    // brings the step back, including when a simultaneous hit cuts support.
+    support.waiting.retain(|id, (city, step, _)| {
+        if !state
+            .units
+            .get(id)
+            .is_some_and(|u| u.owner == step.owner && u.pos == step.from)
+            || !state
+                .cities
+                .get(city)
+                .is_some_and(|c| c.owner == step.owner && c.pos == step.to)
+        {
+            return false;
+        }
+        if besieged(state, step, intents, held) {
+            intents.insert(*id, *step);
+            return false;
+        }
+        true
+    });
     // A unit bought this turn beside its garrisoned city stands by as if ordered to step in;
     // `reserves` keeps it only when an enemy attacks the city this round.
     let mut standing_by: BTreeSet<UnitId> = BTreeSet::new();
@@ -3733,7 +3797,13 @@ fn movement_round_cached(
             })
             .collect();
         let chain = battle::carried_damage(state, fights, &leaving, &relief_cities);
-        battle::apply_movement_fights_mut(state, fights, &chain, events);
+        battle::apply_movement_fights_mut(
+            state,
+            fights,
+            &chain,
+            &mut support.pooled_replies,
+            events,
+        );
     }
     let at = |h: Hex| occ.at(h);
     // One attack per order (G18, rules 121): every surviving unit that attacked (including
@@ -4413,6 +4483,17 @@ fn movement_round_cached(
         {
             continue;
         }
+        // Check the actual garrison after swaps and other friendly traffic.
+        let waiting_city = at(i.to).city.filter(|city| {
+            i.military
+                && i.step == Step::Move
+                && i.from.distance(i.to) == 1
+                && state.units[&i.unit].goto == Some(i.to)
+                && state.cities.get(city).is_some_and(|c| c.owner == i.owner)
+                && state
+                    .units_at(i.to)
+                    .any(|g| g.owner == i.owner && is_military(g.kind))
+        });
         let u = state.units.get_mut(&i.unit).expect("blocked unit is alive");
         if u.path_stop_on_block {
             u.needs_orders = true;
@@ -4426,13 +4507,14 @@ fn movement_round_cached(
         }
         match reasons.get(&i.unit) {
             Some(r) if r.starts_with("bounced") => bounces.entry(i.to).or_default().push(i.unit),
-            r => events.push(Event::MoveBlocked {
-                unit: i.unit,
-                owner: i.owner,
-                at: i.from,
-                toward: i.to,
-                reason: r.cloned().unwrap_or_else(|| "tile occupied".into()),
-            }),
+            r => {
+                let reason = r.cloned().unwrap_or_else(|| "tile occupied".into());
+                if let Some(city) = waiting_city {
+                    support.waiting.insert(i.unit, (city, *i, reason));
+                } else {
+                    events.push(i.blocked(reason));
+                }
+            }
         }
     }
     for (tile, units) in bounces {

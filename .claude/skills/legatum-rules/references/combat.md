@@ -229,7 +229,9 @@ function decides what an attack on a hostile city's tile damages:
   first, then the damage is spread among the units supporting the city; "it's basically the same
   result as if you put all the attacking units on one hex and all the defending units on one hex".
   - **Who supports.** All of the owner's military units stepping into their own city, ranged ones
-    included since 2026-12-31 (a plain move) in a round in which an enemy attacks that tile. Owner only. A unit an enemy
+    included since 2026-12-31. A unit can help from the round it can take the final step. If its
+    own garrison still holds the tile, it waits beside the city and supports it against later
+    assaults that turn (#5126). Arriving later cannot change an earlier hit. A unit an enemy
     attacks where it stands that round gives no support (cut support: pin it), and doesn't keep out
     the enemy that takes the city that round, garrisoned or not (#4604, #4787, `movement.rs::cut_supporters`; `MoveBlocked`
     "an enemy attack kept it out of the city"). If nobody attacks
@@ -277,8 +279,9 @@ function decides what an attack on a hostile city's tile damages:
     counterattack against the same strongest melee attacker (its
     defence on the city's terrain, unfortified, class bonuses). The replies are added and split
     among the melee attackers as in "Split counterattack" (even, remainder to the strongest).
-    Still once per turn per defender; ranged attacks still draw no reply; the wall strike is
-    unchanged. Supporters fight no Battle of their own: their replies show in the attackers'
+    A surviving supporter still shares later hits. Once it has replied, it cannot reply again
+    that turn, even if attacked directly or now the garrison. This includes bought supporters.
+    A held shot or meeting alone spends no reply. Supporters fight no Battle of their own: their replies show in the attackers'
     `damage_to_attacker`.
   - **Capture.** The city is captured that round only when every supporter is dead, the garrison is
     dead or has left, and a melee attacker took part (the usual captor choice). A supporter killed this way

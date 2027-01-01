@@ -225,7 +225,7 @@ pub fn apply_fights(
 ) -> BTreeSet<UnitId> {
     let carry = carried_damage(state, fights, &BTreeSet::new(), &BTreeMap::new());
     let mut owned = fights.to_vec();
-    apply_movement_fights_mut(state, &mut owned, &carry, events)
+    apply_movement_fights_mut(state, &mut owned, &carry, &mut BTreeSet::new(), events)
 }
 
 /// [`apply_fights`] for a movement round: `carry` is what [`carried_damage`] planned for the
@@ -235,9 +235,10 @@ pub(crate) fn apply_movement_fights_mut(
     state: &mut GameState,
     fights: &mut [Fight],
     carry: &Carry,
+    pooled_replies: &mut BTreeSet<UnitId>,
     events: &mut Vec<Event>,
 ) -> BTreeSet<UnitId> {
-    split_counterattacks(state, fights, events, carry, &mut BTreeSet::new());
+    split_counterattacks(state, fights, events, carry, pooled_replies);
     apply_stage(state, fights, &mut [], carry, events)
 }
 
