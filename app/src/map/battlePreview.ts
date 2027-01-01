@@ -69,12 +69,17 @@ export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, o
 }
 
 function chargePath(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]): Hex[] | null {
+  const route = chargeRoute(view, unitId, target, orders);
+  return route?.arrives ? route.path : null;
+}
+
+function chargeRoute(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[]) {
   const raw = view.units.find((v) => v.id === unitId);
   if (!raw) return null;
   const maxMoves = turnMaxMoves(raw, orders);
   if (maxMoves <= 0) return null;
   const order = orders.find((o) => (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unitId && hexEq(o.to, target));
-  if (distance(raw.pos, target) === 1 && order?.type !== 'MoveUnitPath') return [target];
+  if (distance(raw.pos, target) === 1 && order?.type !== 'MoveUnitPath') return { path: [target], arrives: true };
   let path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, raw.pos, target, [...orders], raw.id);
   if (!path || path.length === 0) return null;
   const mover = { ...raw, max_moves: maxMoves };
@@ -98,7 +103,8 @@ function chargePath(view: PlayerView, unitId: number, target: Hex, orders: reado
       if (!path?.length || claimed(alternate.risk, path[0]) || blockedAttackCrossing(view, path, mover, crossable)) return null;
     }
   }
-  return planTurns(view, path, raw.pos, maxMoves, crossable, mover).every((step) => step.turn === 1) ? path : null;
+  const arrives = planTurns(view, path, raw.pos, maxMoves, crossable, mover).every((step) => step.turn === 1);
+  return { path, arrives };
 }
 
 /** Collect all of the viewer's queued legal attacks targeting `target` this turn, plus an optional hovered candidate. */
@@ -118,9 +124,11 @@ export function combinedAttacksAt(
   const charges = plan.filter((o): o is Extract<Order, { type: 'MoveUnit' | 'MoveUnitPath' }> =>
     (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target));
   for (const o of charges.sort((a, b) => a.unit - b.unit)) {
-    const path = chargePath(view, o.unit, target, plan);
-    if (!path) continue;
-    routes.set(o.unit, path);
+    const route = chargeRoute(view, o.unit, target, plan);
+    if (!route) continue;
+    const { path, arrives } = route;
+    if (arrives) routes.set(o.unit, path);
+    // Even a late unit reserves its first step.
     if (path.length > 1) plan[plan.indexOf(o)] = { ...o, type: 'MoveUnitPath', path };
   }
   for (const o of orders) {
@@ -136,8 +144,7 @@ export function combinedAttacksAt(
   if (hovered?.kind === 'Melee' && !hovered.path?.length) {
     // Preview the same approach the click will queue, including a detour around a friend.
     const path = routes.get(hovered.unit);
-    if (path && (queued || path.length > 1)) out.push({ ...hovered, path });
-    else if (!queued) out.push(hovered);
+    if (path) out.push(queued || path.length > 1 ? { ...hovered, path } : hovered);
   } else if (hovered) {
     out.push(hovered);
   }

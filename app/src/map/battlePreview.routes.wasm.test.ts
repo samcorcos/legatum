@@ -418,7 +418,38 @@ it.each(['MoveUnit', 'MoveUnitPath', 'saved'] as const)('checks field arrivals w
     const { client, card, play } = battle(game, target);
     expect(client.validate(0, orders)).toEqual([]);
     const model = card(front.id, orders);
+    const hover = card(front.id, orders.slice(0, -1));
+    const rearCard = card(pick(others).id, orders);
     const { hp } = play(orders);
+    expect(hover.defAfter).toBe(hp(garrison));
+    expect(rearCard.defAfter).toBe(hp(garrison));
     expect([model.defAfter, model.hpAfter], `seed ${start}`).toEqual([hp(garrison), hp(front.id)]);
   }
+});
+
+it.each([false, true])('reserves the approach of a hovered attacker that arrives too late (saved routes %s)', (saved) => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = { q: 9, r: 6 };
+  const at = (q: number, r: number) => ({ q, r });
+  fixture.units.find((u) => u.id === garrison)!.pos = target;
+  const a = fixture.units.find((u) => u.id === open.first)!;
+  const b = fixture.units.find((u) => u.id === open.second)!;
+  const selected = spawnUnit(fixture, 0, 'Spearman', saved ? at(9, 4) : at(7, 6), false);
+  const orders: Order[] = [];
+  if (saved) {
+    Object.assign(a, { pos: at(9, 5), goto: target, path: [target] });
+    Object.assign(b, { pos: at(8, 6), goto: target, path: [target] });
+    const last = spawnUnit(fixture, 0, 'Spearman', at(10, 4), false);
+    Object.assign(last, { goto: target, path: [a.pos, target] });
+  } else {
+    a.pos = at(7, 7);
+    b.pos = at(9, 5);
+    for (const u of [b, a]) orders.push({ type: 'MoveUnit', unit: u.id, to: target });
+  }
+  const { card, play, view } = battle(game, target);
+  const model = card(selected.id, orders);
+  const path = previewPath(view, selected.pos, target, orders, selected.id, { avoidEnemyReach: true })!;
+  const { hp } = play([...orders, { type: 'MoveUnitPath', unit: selected.id, to: target, path }]);
+  expect(model.defAfter).toBe(hp(garrison));
 });
