@@ -289,10 +289,10 @@ it('keeps city damage inside the town, clear of the garrison and the attacker be
   const [cue] = battleCues([battle({ defender: { kind: 'City', city: 3, owner: 2 } })], view, '3d');
   const plate = { x: 400, y: 170, w: 200, h: 40 }, tank = { x: 466, y: 95, w: 68, h: 75 };
   const garrison = { x: 475, y: 250, w: 50, h: 75 };
-  const first = townCueSpot(cue, { x: 500, y: 300 }, 90, 18, 48, [plate], [tank, garrison], 1000, 600, true);
+  const first = townCueSpot(cue, { x: 500, y: 300 }, 90, 18, 48, [plate], [tank, garrison], 1000, 600, { front: 325, width: 35 });
   expect(Math.abs(first.x - 500)).toBeGreaterThan(49);
   expect(Math.hypot(first.x - 500, first.y - 300)).toBeLessThan(90);
-  const moved = townCueSpot(cue, { x: 420, y: 230 }, 45, 18, 48, [], [], 1000, 600, true);
+  const moved = townCueSpot(cue, { x: 420, y: 230 }, 45, 18, 48, [], [], 1000, 600, { front: 325, width: 35 });
   expect(moved.x - 420).toBeCloseTo((first.x - 500) / 2);
   expect(moved.y - 230).toBeCloseTo((first.y - 300) / 2);
 });

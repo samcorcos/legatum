@@ -1644,8 +1644,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
         const tile = S2(c.hex), sign = banners.find((b) => hexEq(b.c.pos, c.hex))?.cover;
         if ((tile.x < -hexPx || tile.x > w + hexPx || tile.y < -hexPx || tile.y > h + hexPx) &&
           (!sign || !rectsMeet(sign, { x: 0, y: 0, w, h }))) continue;
-        const garrison = resting.some((p) => hexEq(p.pos, c.hex));
-        const spot = townCueSpot(c, tile, hexPx, cueSize, ctx.measureText(c.text).width, covers, bodies, w, h, garrison);
+        // The garrison can still be standing when the city takes damage, even if it falls
+        // later in the turn and is absent from the final view.
+        const guard = resting.find((p) => hexEq(p.pos, c.hex));
+        const fallen = !guard && cues.find((u) => u.fallen && hexEq(u.fallen.at, c.hex))?.fallen;
+        const front = guard ? guard.rect.y + guard.rect.h : fallen ? losses.get(fallen.unit)?.front.y : undefined;
+        const loss = guard && cues.find((u) => u.unit === guard.id);
+        const garrison = front == null ? undefined : { front, width: ctx.measureText(loss?.text ?? '−00').width };
+        const spot = townCueSpot(c, tile, hexPx, cueSize, ctx.measureText(c.text).width, covers, bodies, w, h, garrison, figureBoxes);
         const box = cueBox(c.text, cueSize, spot);
         covers.push(box);
         figureBoxes.push(box);

@@ -217,7 +217,7 @@ export function tableCueSpot(front: Point, piece: Box, width: number, size: numb
 /** Keep a town's number within its tile, including when a garrison occupies the centre.
  * The sign can be well behind the town, over the attackers in the next row. */
 export function townCueSpot(cue: MapCue, tile: Point, hexPx: number, size: number, width: number,
-  covers: readonly Box[], bodies: readonly Box[], w: number, h: number, garrison: boolean) {
+  covers: readonly Box[], bodies: readonly Box[], w: number, h: number, garrison?: { front: number; width: number }, held: readonly Box[] = []) {
   // Fit the whole pop and drift on screen. Keep the original tile offset for later pans.
   const half = width / 2 + 2, high = size / 2 + 2;
   const spot = (offset: Point) => ({
@@ -226,14 +226,23 @@ export function townCueSpot(cue: MapCue, tile: Point, hexPx: number, size: numbe
     down: true, under: null,
   });
   if (cue.placement?.tile) return spot(cue.placement.tile);
-  let best = { x: 0, y: 0 }, least = Infinity;
-  for (const y of [0, 0.3, -0.3, 0.55]) for (const x of [0, -0.35, 0.35, -0.65, 0.65]) {
-    // The place below the base belongs to the unit, even if its own number appears later.
+  // Reserve the entire line under the base, including the margin used by tableCueSpot.
+  const below = garrison && { x: tile.x - garrison.width / 2 - 3, y: garrison.front + 2, w: garrison.width + 6, h: size + 6 };
+  const reserved = below ? [...held, below] : held;
+  let best = { x: 0, y: 0 }, least = Infinity, blocked = Infinity;
+  for (const y of [0, 0.3, -0.3, 0.55, -0.75]) for (const x of [0, -0.35, 0.35, -0.65, 0.65]) {
+    // Use the back edge only if a result blocks every nearer place.
+    if (y === -0.75 && !blocked) break;
     if (garrison && x === 0) continue;
     const at = spot({ x, y });
     const box = { x: at.x - width / 2 - 2, y: at.y - size / 2 - CUE_DRIFT, w: width + 4, h: size + CUE_DRIFT + 6 };
     const score = overlap(box, covers) * 10 + overlap(box, bodies) + Math.hypot(x, 2 * y);
-    if (score < least) { best = { x, y }; least = score; }
+    const ink = overlap(box, reserved);
+    if (ink < blocked || ink === blocked && score < least) {
+      best = { x, y };
+      least = score;
+      blocked = ink;
+    }
   }
   if (cue.placement && cue.alpha > 0) cue.placement.tile = best;
   return spot(best);
