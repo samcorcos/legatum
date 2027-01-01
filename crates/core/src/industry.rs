@@ -9,7 +9,7 @@
 //!   1. **Forge / Ruhr Foundry**: 1 Steel (kept when upgraded to a `Factory`).
 //!   2. **Munitions Works**: 2 Munitions.
 //!   3. **Factory**: 1 Machines.
-//!   4. **Chip Fab**: 2 Microchips, 3 after Nuclear Fission.
+//!   4. **Chip Fab**: 2 Microchips.
 //!   - **Haber–Bosch Plant** (`MassMobilisation`, at a working Factory): that city makes `2` Niter
 //!     a turn instead of Steel, for good.
 //!   - **Steam Power**: improved Iron deposits pay `+1` extra Iron (`+2` for Germany).
@@ -58,9 +58,6 @@ pub const MACHINES_PER_FACTORY: i32 = 1;
 
 /// Microchips one Chip Fab makes a turn.
 pub const MICROCHIPS_PER_FAB: i32 = 2;
-
-/// Extra Microchips each Chip Fab makes a turn once `NuclearFission` is known.
-pub const NUCLEAR_FISSION_MICROCHIPS: i32 = 1;
 
 /// The Oil a tank, motor vehicle or crewed aircraft costs beside its goods.
 pub const OIL_PER_ENGINE: i32 = 10;

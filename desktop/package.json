@@ -36,6 +36,7 @@
     },
     "files": [
       "main.cjs",
+      "graphics.cjs",
       "preload.cjs",
       "serve.cjs",
       "package.json"

@@ -9,6 +9,9 @@
 //! Well), and nothing before (maintainer, 2026-12-31, #4641). What things cost (`unit_need`, `building_need`) and how it is saved, spent and traded are in
 //! `stockpile`.
 //!
+//! **Deposits run out** (maintainer, 2026-12-31, #4768). Each holds what its `DepositSize` says. What
+//! its Mine digs comes out of it, and when nothing is left the resource leaves the tile ([`dig`]).
+//!
 //! Placement (`placement`) is a separate, seeded mapgen layer run after starts are chosen.
 
 use crate::data;
@@ -204,8 +207,81 @@ pub fn is_strategic(resource: Resource) -> bool {
 /// What an improved strategic deposit (or one a city is built on) pays a turn. One without its
 /// improvement pays nothing.
 pub const SUPPLY_PER_MINE: i32 = 1;
-/// Settle scoring: each known strategic deposit within the work radius is worth this much.
-pub const STRATEGIC_SITE_VALUE: i32 = 12;
+/// The turn report warns when a deposit has this many turns left.
+pub const LOW_DEPOSIT_TURNS: i32 = 10;
+
+/// How much a strategic deposit holds when the game starts.
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+pub enum DepositSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+    Vast,
+}
+
+impl DepositSize {
+    pub const ALL: [DepositSize; 4] = [
+        DepositSize::Small,
+        DepositSize::Medium,
+        DepositSize::Large,
+        DepositSize::Vast,
+    ];
+
+    /// What it holds before anyone digs.
+    pub const fn holds(self) -> i32 {
+        match self {
+            DepositSize::Small => 30,
+            DepositSize::Medium => 60,
+            DepositSize::Large => 120,
+            DepositSize::Vast => 250,
+        }
+    }
+
+    pub(crate) fn is_medium(&self) -> bool {
+        *self == DepositSize::Medium
+    }
+}
+
+/// How much a deposit held at first and holds now. Public on explored land, like the deposit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Ground {
+    pub size: DepositSize,
+    pub left: i32,
+}
+
+/// What is in the ground under a strategic resource.
+pub fn ground(tile: &Tile) -> Option<Ground> {
+    tile.resource.filter(|r| is_strategic(*r))?;
+    let size = tile.deposit_size;
+    Some(Ground {
+        size,
+        left: (size.holds() - tile.dug).max(0),
+    })
+}
+
+/// Whether the tile's record of its deposit agrees with itself: something is left in a strategic
+/// deposit, and land without one, or worked out, holds nothing.
+pub(crate) fn ground_holds(tile: &Tile) -> bool {
+    if tile.resource.is_some_and(is_strategic) {
+        (0..tile.deposit_size.holds()).contains(&tile.dug) && tile.emptied.is_none()
+    } else {
+        tile.dug == 0
+            && tile.deposit_size.is_medium()
+            && tile.low_warned.is_none()
+            && tile
+                .emptied
+                .is_none_or(|r| is_strategic(r) && tile.resource.is_none())
+    }
+}
+
+/// Settle scoring: what a known strategic deposit within the work radius is worth, by what is left
+/// in it. A full Medium one is worth 12.
+pub fn site_value(left: i32) -> i32 {
+    6 + left.clamp(0, 240) / 10
+}
 /// Border growth leans toward known strategic deposits, as Civ's does toward resources:
 /// the deposit tile scores this much extra...
 pub const BORDER_PULL_DEPOSIT: i32 = 3;
@@ -363,6 +439,7 @@ pub struct Deposit {
     pub resource: Resource,
     pub at: Hex,
     pub city: Option<CityId>,
+    pub ground: Ground,
     /// A working Mine on the deposit (or a city built on it) adds `SUPPLY_PER_MINE` (false while pillaged).
     pub mined: bool,
     /// The improvement on this deposit is pillaged (needs repair for the bonus supply).
@@ -399,12 +476,21 @@ pub fn deposit_supply(
     }
 }
 
-/// Rule- and tech-aware supply from one deposit: in Industry (Beta), `SteamPower` adds
-/// `STEAM_POWER_IRON_MINE_BONUS` (`+1`) Iron supply per improved Iron deposit (doubled for
-/// Germany alongside base deposit supply).
+/// Rule- and tech-aware supply from one deposit with plenty left: [`dig_rate`], doubled for Germany.
 pub fn deposit_supply_for(
     rules: crate::experiments::RuleExperiments,
     faction: Faction,
+    techs: &KindSet<TechId>,
+    resource: Resource,
+    mined: bool,
+) -> i32 {
+    paid_for(rules, faction, dig_rate(rules, techs, resource, mined))
+}
+
+/// What a working Mine takes out of the ground a turn: in Industry (Beta), `SteamPower` adds
+/// `STEAM_POWER_IRON_MINE_BONUS` (`+1`) at Iron deposits.
+pub fn dig_rate(
+    rules: crate::experiments::RuleExperiments,
     techs: &KindSet<TechId>,
     resource: Resource,
     mined: bool,
@@ -418,20 +504,104 @@ pub fn deposit_supply_for(
     } else {
         0
     };
-    let base = if mined {
+    if mined {
         SUPPLY_PER_MINE + steam_bonus
     } else {
         0
-    };
+    }
+}
+
+/// What an empire is paid for `dug` from one deposit. Germany gets twice what leaves the ground.
+fn paid_for(rules: crate::experiments::RuleExperiments, faction: Faction, dug: i32) -> i32 {
     if faction == Faction::Germany
         && !rules
             .faction_rules_off
             .contains(crate::experiments::FactionRule::GermanyDoubleSupply)
     {
-        2 * base
+        2 * dug
     } else {
-        base
+        dug
     }
+}
+
+/// What leaves `deposit` this turn as things stand.
+fn digs(state: &GameState, p: PlayerId, deposit: &Deposit) -> i32 {
+    if deposit.supply() == 0 {
+        return 0;
+    }
+    let rules = state.setup.rule_experiments;
+    dig_rate(rules, &state.player(p).techs, deposit.resource, true).min(deposit.ground.left)
+}
+
+/// How many turns `deposit` lasts at this turn's rate. None while nothing is dug.
+fn turns_left(state: &GameState, p: PlayerId, deposit: &Deposit) -> Option<i32> {
+    let rate = digs(state, p, deposit);
+    (rate > 0).then(|| turns_at(deposit.ground.left, rate))
+}
+
+fn turns_at(left: i32, rate: i32) -> i32 {
+    (left + rate - 1) / rate
+}
+
+/// End of turn: what each empire was paid for leaves the ground (`stockpile::collect`). An emptied
+/// deposit is gone: the land counts as ordinary land again, and keeps its Mine only where one could
+/// stand anyway.
+pub(crate) fn dig(
+    state: &mut GameState,
+    dug: &[(PlayerId, Vec<Deposit>)],
+    events: &mut Vec<Event>,
+) {
+    for (player, deposits) in dug {
+        for d in deposits {
+            let amount = digs(state, *player, d);
+            if amount == 0 {
+                continue;
+            }
+            let tile = state.map.get_mut(d.at).expect("on map");
+            tile.dug += amount;
+            let left = d.ground.left - amount;
+            if left == 0 {
+                exhaust(tile, d.resource);
+                events.push(Event::DepositEmpty {
+                    player: *player,
+                    resource: d.resource,
+                    city: d.city,
+                    at: d.at,
+                });
+                continue;
+            }
+            let turns = turns_at(left, amount);
+            if turns <= LOW_DEPOSIT_TURNS && tile.low_warned != Some(*player) {
+                tile.low_warned = Some(*player);
+                events.push(Event::DepositLow {
+                    player: *player,
+                    resource: d.resource,
+                    city: d.city,
+                    at: d.at,
+                    left,
+                    turns,
+                });
+            }
+        }
+    }
+}
+
+fn exhaust(tile: &mut Tile, resource: Resource) {
+    let kind = crate::improvements::kind_for(resource);
+    if crate::improvements::has_resource_improvement(tile, resource) {
+        if crate::improvements::terrain_kind(tile.terrain) == Some(kind) {
+            tile.terrain_improvement = Some(kind);
+        } else {
+            tile.improved = false;
+            tile.pillaged = false;
+            tile.terrain_improvement = None;
+        }
+    }
+    tile.resource = None;
+    tile.dug = 0;
+    tile.deposit_size = DepositSize::default();
+    tile.low_warned = None;
+    tile.emptied = Some(resource);
 }
 
 pub fn mine_supply_gain(faction: Faction, off: crate::experiments::FactionRuleSet) -> i32 {
@@ -480,6 +650,7 @@ pub(crate) fn deposits_under(
                         resource: r,
                         at,
                         city: t.city,
+                        ground: ground(t).expect("strategic"),
                         mined: (res_imp && !t.pillaged) || centre,
                         pillaged: !centre && res_imp && t.pillaged,
                         blocked,
@@ -533,13 +704,7 @@ pub(crate) fn deposit_row(state: &GameState, p: PlayerId, deposit: &Deposit) -> 
     };
     (
         format!("{place}{suffix}"),
-        deposit_supply_for(
-            rules,
-            player.faction,
-            &player.techs,
-            resource,
-            deposit.mined,
-        ),
+        paid_for(rules, player.faction, digs(state, p, deposit)),
     )
 }
 
@@ -561,6 +726,13 @@ pub(crate) fn deposit_views(
             blocked: d.blocked,
             unguarded_outpost: d.unguarded_outpost,
             supply: deposit_row(state, p, d).1,
+            to_come: paid_for(
+                state.setup.rule_experiments,
+                state.player(p).faction,
+                d.ground.left,
+            ),
+            ground: d.ground,
+            turns_left: turns_left(state, p, d),
         })
         .collect()
 }
@@ -829,7 +1001,9 @@ pub fn source_counts(state: &GameState) -> SourceCounts {
         let mined = (res_imp && !t.pillaged) || centre;
         let e = counts.entry((owner, r, t.city)).or_default();
         e.0 += 1;
-        e.1 += deposit_supply_for(rules, player.faction, &player.techs, r, mined);
+        let left = ground(t).map_or(0, |g| g.left);
+        let dug = dig_rate(rules, &player.techs, r, mined).min(left);
+        e.1 += paid_for(rules, player.faction, dug);
     }
     counts
 }
@@ -899,6 +1073,13 @@ pub struct DepositView {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unguarded_outpost: bool,
     pub supply: i32,
+    /// What its owner is paid for all that is left in it.
+    pub to_come: i32,
+    /// What it held at first and holds now.
+    pub ground: Ground,
+    /// Turns until it is empty at this turn's rate. None while nothing is dug.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub turns_left: Option<i32>,
 }
 
 /// The resource a viewer sees on a tile: bonus resources wherever the tile is explored,

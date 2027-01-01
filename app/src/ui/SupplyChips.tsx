@@ -7,9 +7,9 @@ import { itemName, sameItem } from '../data';
 import { canTrade, ruleSale, sellable, sellingNow } from '../market';
 import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
-import { STRATEGIC_RESOURCES, eraResource } from '../resources';
+import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow } from '../resources';
 import { SMALL_COST, freeStock, peaceReserve, shortKind } from '../stockpile';
-import type { Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
+import type { DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { RESOURCE_HISTORY } from '../resourceHistory';
 import { AskNudge } from './ask/AskLink';
 import { Icon, MaskIcon, signed } from './bits';
@@ -69,9 +69,39 @@ export function heldLines(s: StockpileView, selling = 0): [string, number][] {
   return kept.length ? [have, ...kept, ['Free to spend', Math.max(0, freeStock(s) - selling)]] : [have];
 }
 
+const turnsText = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
+/** How long a deposit lasts, or why nothing is dug there. */
+export function depositNote(d: DepositView, kind: Resource): string {
+  if (d.unguarded_outpost) return 'occupied city';
+  if (d.blocked) return 'enemy on it';
+  if (d.pillaged) return 'pillaged';
+  return d.turns_left ? turnsText(d.turns_left) : `needs ${aWorks(kind)}`;
+}
+
+/** Each deposit inside your borders, the soonest to end first: what it pays, what is left of what it held, and for how long. */
+function DepositRows({ deposits, kind, view }: { deposits: readonly DepositView[]; kind: Resource; view: PlayerView }) {
+  const placeOf = (d: DepositView) => { const city = view.cities.find((c) => c.id === d.city); return city ? `Near ${city.name}` : 'In your land'; };
+  const rows = [...deposits].sort((a, b) => (a.turns_left ?? Infinity) - (b.turns_left ?? Infinity) || a.ground.left - b.ground.left);
+  const places = rows.map(placeOf);
+  return <div className="deposit-rows" data-testid={`deposits-${kind}`}>
+    {rows.map((d, i) => {
+      const place = places[i]!, same = places.filter((p) => p === place).length > 1 ? places.slice(0, i + 1).filter((p) => p === place).length : 0;
+      return <div className={`deposit-row${runningLow(d.ground, digRate(view, kind, view.me)) ? ' low' : ''}`} key={`${d.hex.q},${d.hex.r}`}>
+        <button type="button" className="link" aria-label={`${place}${same ? `, deposit ${same}` : ''}, show on map`} onClick={() => useGame.getState().jumpTo(d.hex, true, true)}>{place}</button>
+        <span className="deposit-pays">{d.supply ? signed(d.supply) : null}</span>
+        <span className="deposit-bar" aria-hidden><i style={{ width: `${Math.max(4, 100 * groundShare(d.ground))}%` }} /></span>
+        <b>{d.ground.left}</b><em>{depositNote(d, kind)}</em>
+      </div>;
+    })}
+    <div className="bd-row"><span>Left in your ground</span><span>{deposits.reduce((sum, d) => sum + d.ground.left, 0)}</span></div>
+  </div>;
+}
+
 /** What a chip opens: the same lines on every screen. `ruleSells` is said apart from the sum: builds can still use that stock first. */
 export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: { s: StockpileView; view: PlayerView; selling?: number; ruleSells?: number; children?: ReactNode }) {
-  const { total, parts } = s.income;
+  const { total } = s.income;
+  // The core lists the deposits' lines first, one for each: their rows below say more.
+  const deposits = s.deposits ?? [], parts = s.income.parts.slice(deposits.length);
   return <div className="bd supply-tip" data-testid={`stockpile-tip-${s.kind}`}>
     <div className="bd-title">{s.kind}</div>
     {heldLines(s, selling).map(([label, n], i) => <Fragment key={label}>
@@ -80,10 +110,11 @@ export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: 
         return c && <div className="bd-row stock-aside" key={city}><span>{c.name}: {itemName(item, view.players.find((p) => p.id === c.owner)?.faction ?? 'India')}</span></div>; })}
     </Fragment>)}
     {ruleSells > 0 && <div className="bd-row" data-testid="stockpile-rule-sale"><span>Your market rule will sell</span><span>{ruleSells}</span></div>}
-    {parts.length > 0 && <>
+    {s.income.parts.length > 0 && <>
       <div className="bd-row bd-total"><span>{signed(total)} a turn</span></div>
       {parts.map(([label, n], i) => <div className="bd-row" key={`${label}-${i}`}><span>{label}</span><span>{signed(n)}</span></div>)}
     </>}
+    {deposits.length > 0 && isRaw(s.kind) && <DepositRows deposits={deposits} kind={s.kind} view={view} />}
     {total <= 0 && <div className="bd-note">{s.hint}</div>}
     {children}
   </div>;

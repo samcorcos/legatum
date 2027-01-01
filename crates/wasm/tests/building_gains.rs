@@ -51,7 +51,15 @@ fn load(save: &[u8]) -> GameState {
         .read_to_string(&mut text)
         .unwrap();
     let wrapper: serde_json::Value = serde_json::from_str(&text).unwrap();
-    let game = legatum_wasm::json::fixture_state(wrapper["game"].as_str().unwrap()).unwrap();
+    let mut game: serde_json::Value =
+        serde_json::from_str(wrapper["game"].as_str().unwrap()).unwrap();
+    // Some of these saves are older than missions that ask for a payment, so the game refuses them as they are. The
+    // archive describes the game with its missions.
+    game.as_object_mut().unwrap().remove("archive");
+    for player in game["players"].as_array_mut().unwrap() {
+        player.as_object_mut().unwrap().remove("missions");
+    }
+    let game = legatum_wasm::json::fixture_state(&game.to_string()).unwrap();
     let session = Session::from_save_json(&game, |_| BrainKind::Scripted).unwrap();
     session.state.clone()
 }
@@ -155,8 +163,6 @@ fn quiet(save: &[u8]) -> GameState {
         p.gold = 1_000_000;
         p.researching = None;
         p.research_queue.clear();
-        // Some of these saves are older than missions that ask for a payment, and can't play one on.
-        p.missions.clear();
         // Every city buys at once, so the empire must have the Steel and the rest for all of them.
         for kind in SupplyKind::ALL {
             p.stock.insert(kind, 1_000);

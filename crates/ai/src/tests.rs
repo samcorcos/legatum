@@ -374,6 +374,12 @@ fn adjacent_military_defends_threatened_supply_deposit_over_ruin() {
                 blocked: false,
                 unguarded_outpost: false,
                 supply: 1,
+                to_come: 60,
+                ground: legatum_core::resources::Ground {
+                    size: legatum_core::resources::DepositSize::Medium,
+                    left: 60,
+                },
+                turns_left: Some(60),
             }],
             ..crate::fixture::stockpile(legatum_core::SupplyKind::Iron, 0, 1)
         });

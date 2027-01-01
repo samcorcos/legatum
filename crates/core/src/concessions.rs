@@ -183,7 +183,8 @@ impl Record {
         TURNS.saturating_sub(u32::try_from(so_far.len()).unwrap_or(TURNS))
     }
 
-    fn goods_left(&self) -> u32 {
+    /// Collections of the material still to come.
+    pub fn goods_left(&self) -> u32 {
         self.to_come(self.terms.rate(), &self.paid)
     }
 

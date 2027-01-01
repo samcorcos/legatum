@@ -261,7 +261,6 @@ fn works(buildings: &[BuildingKind]) -> (GameState, CityId) {
     s.setup = industry::apply(&setup);
     let p = s.player_mut(P0);
     p.techs.extend(TechId::ALL);
-    p.techs.remove(&TechId::NuclearFission);
     p.techs.remove(&TechId::FusionPower);
     for &b in buildings {
         economy::install_building(s.cities.get_mut(&a).unwrap(), b);
@@ -414,4 +413,30 @@ fn the_same_orders_leave_the_same_stockpiles() {
     let mut other = one.clone();
     *other.player_mut(P0).stock.entry(Iron).or_default() += 1;
     assert_ne!(other.hash(), one.hash());
+}
+
+#[test]
+fn a_shortage_counts_what_each_coming_turn_brings() {
+    use crate::stockpile::{shortage_text, turns_to};
+    let needs = crate::industry::Cost {
+        kind: SupplyKind::Iron,
+        amount: 10,
+    };
+    let text = |coming: &[i32]| shortage_text(needs, 4, 0, coming, "Find more.");
+    assert_eq!(
+        text(&[1, 2, 3, 4, 5, 6]),
+        "Needs 10 Iron: you have 4. +1\u{a0}a\u{a0}turn, ready in 6 turns."
+    );
+    assert_eq!(
+        text(&[1, 2, 3, 3, 3, 3]),
+        "Needs 10 Iron: you have 4. You won't have enough within 60 turns."
+    );
+    assert_eq!(text(&[0, 0]), "Needs 10 Iron: you have 4. Find more.");
+    assert_eq!(
+        text(&[0, 0, 6]),
+        "Needs 10 Iron: you have 4. Ready in 3 turns.",
+        "a Peace takes everything until it ends"
+    );
+    let turns = [1, 3, 6, 8, 9].map(|n| turns_to(&[3, 6, 8, 8], n));
+    assert_eq!(turns, [Some(1), Some(1), Some(2), Some(3), None]);
 }

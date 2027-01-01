@@ -540,6 +540,7 @@ fn generated_qualities(seed: u64, factions: [Faction; 2]) -> Vec<i32> {
         t.owner = None;
         t.wonder = real.wonder;
         t.resource = real.resource;
+        t.ground = crate::resources::ground(real);
     }
     (0..v.tiles.len())
         .map(|i| hex_at(&v, i))

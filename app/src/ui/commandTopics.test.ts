@@ -117,8 +117,7 @@ it('explains what the unit needs before opening Research', () => {
   expect(says('Rocket Artillery')).toMatch(/Costs 30 Microchips · 30 Munitions/);
   expect(says('what units need Microchips?')).toMatch(/Rocket Artillery.*Jet Fighters.*Stealth Bombers/);
   expect(says('what units need chips?')).toBe(says('what units need Microchips?'));
-  // This fixture already knows Nuclear Fission.
-  expect(says('Chip Fab')).toContain('Makes 3 Microchips each turn');
+  expect(says('Chip Fab')).toContain('Makes 2 Microchips each turn');
   expect(says('Spearman')).not.toContain('Costs 10');
   expect(says('which units use Oil?')).toMatch(/Each of these costs Oil: 10 for Tanks/);
   expect(says('what units need Niter?')).toContain('A Munitions Works costs 50 Niter, once.');

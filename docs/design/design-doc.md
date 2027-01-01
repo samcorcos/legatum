@@ -37,6 +37,10 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 | [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
 | [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
 
+### The arc of history
+
+[The arc of history](arc-of-history.md) is the view of history the game plays: which inventions changed the most, when they arrived, what things are made from, and the departures we chose. Read it before changing a technology, material, building, unit or date.
+
 ### What makes the next era worth playing?
 
 Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory principles live in [Principles of Victory](principles-of-victory.md); see [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
