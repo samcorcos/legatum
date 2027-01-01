@@ -95,7 +95,7 @@ it('the touch preview names the camp and says what clearing it gives, above Conf
     const s = useGame();
     const input = { view: g.view, ownSel: g.archer, seat: 0, mode: s.mode, orders, orderErrors: undefined, client: s.client, forecastTick: 0, pingMode: false, hover: null, dragTarget: null };
     const preview = useMapPreview(input);
-    return <MapCards preview={preview} view={g.view} orders={orders} ownSel={g.archer} seat={0} mode={s.mode} hover={null} anchor={null} mouse={false} gesturing={false} tileHoverReady={false}
+    return <MapCards preview={preview} view={g.view} ownSel={g.archer} seat={0} mode={s.mode} hover={null} anchor={null} mouse={false} gesturing={false} tileHoverReady={false}
       inspectorRef={createRef()} lens="default" scoreUnit={null as never} siteAt={() => null as never} inspectedSite={null} canPing={false} clickHex={() => {}} confirmOrder={() => {}} />;
   }
   render(<Cards />);

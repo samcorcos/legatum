@@ -22,7 +22,7 @@ import { useStoryWaits } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import type { Order, OrderError, PlayerView, UnitView } from '../types';
 import { teamName, withLocalDiplomacy } from '../diplomacy';
-import { describeOrder, isReplacedOrder, shownOrders } from '../orders';
+import { describeOrder, isReplacedOrder, orderTitle, shownOrders } from '../orders';
 import { playerColor, playerInk } from '../theme';
 import { Icon, Kbd, Tip } from './index';
 import { CrestMedallion, PanelHead } from '../brand/ornaments';
@@ -73,7 +73,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
       if (!err && (isReplacedOrder(orders, i) || isWonderRelease(orders, view, o))) return null;
-      const description = describeOrder(o, view, orders);
+      const description = err ? orderTitle(o, view, orders) : describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><OrderText order={o} view={view} text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord) => withoutOrderAt(ord, view, i)); }} title="Cancel" aria-label={`Cancel ${description}`}>

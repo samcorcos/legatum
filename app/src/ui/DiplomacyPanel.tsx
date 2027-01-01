@@ -22,7 +22,7 @@ import { hiddenEmpire } from '../offerStatus';
 import { WorldMarket } from './WorldMarket';
 import { QuickTradeView } from './QuickTradeView';
 import { VpPips } from './vpParts';
-import { diplomacyDesk, DiplomacyInbox, DiplomacyRules, DiplomaticReplies, EmpireActions, EmpireNotes, RelationLines, RelationsView } from './diplomacyParts';
+import { diplomacyDesk, DiplomacyInbox, DiplomacyRules, DiplomaticReplies, EmpireActions, EmpireNotes, Refusals, RelationLines, RelationsView } from './diplomacyParts';
 
 export { Terms } from './diplomacyParts';
 export { actionLines, goldTerm, offerForecast, offerHeadline, peaceBorders, respondToOffer, warLines, type ForYou };
@@ -173,7 +173,7 @@ export function DiplomacyPanel() {
             </div>
           </div>}
           <DiplomaticReplies view={view} />
-          {desk.errors.map((e, i) => <p className="order-error" key={i}>{e.text}</p>)}
+          <Refusals errors={desk.errors} />
         </div>
       </div>}
     </div>

@@ -53,7 +53,7 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
       return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: `${garrison ? `${c.name} (${garrison})` : c.name}${empire === c.name ? '' : ` · ${empire}`}` };
     }),
     ...units.filter((u, i) => !cities.some((c) => hexEq(c.pos, u.pos)) && units.findIndex((o) => hexEq(o.pos, u.pos)) === i)
-      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${rowOwner(view, u.owner).split(' · ')[0]}` })),
+      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${rowOwner(view, u.owner)}` })),
     // Rules 141: an empty barbarian camp in sight can be blown up from the air (no Gold).
     ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
       .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
@@ -432,10 +432,10 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const state = airState(view, city, plane, accepted, held);
   const fighter = isFighter(plane.kind);
   const unlimited = hasUnlimitedAirRange(plane.kind);
-  const reach = spotsIn(view, city, unlimited ? Infinity : strikeRange(plane.kind), orders);
+  const reach = spotsIn(view, city, unlimited ? Infinity : strikeRange(plane.kind), accepted);
   const inReach = reach.hostile.length + reach.peaceful.length;
   // Something here can be struck, or have War declared on it now: not so under a Peace guarantee, or with War on an ally already queued (#2805).
-  const canStrike = reach.hostile.length > 0 || reach.peaceful.some((s) => !warQueuedLater(view, orders, s.team) && 'action' in warDeclaration(view, s.team));
+  const canStrike = reach.hostile.length > 0 || reach.peaceful.some((s) => !warQueuedLater(view, accepted, s.team) && 'action' in warDeclaration(view, s.team));
   const standing = state.kind === 'guard' || state.kind === 'idle';
   const heldNow = standing && state.held;
   const asleep = standing && state.asleep;

@@ -18,14 +18,14 @@ export function MissionGift({ view, node, orders }: { view: PlayerView; node: Mi
   const met = new Set(view.players.filter((p) => p.alive && p.team !== view.team &&
     (view.diplomacy.met === undefined || view.diplomacy.met.includes(p.team))).map((p) => p.team));
   // A surprise war also brings in defenders. Keep direct declarations even when they take effect later.
-  const wars = new Set(queuedWarTeams(view, orders));
-  for (const order of orders) if (order.type === 'DeclareWar') wars.add(order.against);
+  const live = acceptedOrders(orders, errors), wars = new Set(queuedWarTeams(view, live));
+  for (const order of live) if (order.type === 'DeclareWar') wars.add(order.against);
   const subsidy = !!node.text.subsidy;
   const targets = [...met].flatMap((team) => {
     const to = giftRecipient(view, team);
     if (to === null || !canGiftTo(view, team) || wars.has(team) || (subsidy && !subsidyCounts(view, team, wars))) return [];
     // A refused gift keeps its place and its Cancel, but gives nothing.
-    return [{ to, queued: !!heldOrder(orders, errors, (o) => o.type === 'GiveGold' && o.to === to), ...queuedGift(view, to, acceptedOrders(orders, errors)) }];
+    return [{ to, queued: !!heldOrder(orders, errors, (o) => o.type === 'GiveGold' && o.to === to), ...queuedGift(view, to, live) }];
   });
   const reason = isNoGoldPlayer(view) ? 'Your empire doesn’t use Gold.'
     : !dealsOn(view) ? 'Gifts to other teams are off in this game.'

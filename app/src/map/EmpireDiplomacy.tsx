@@ -13,7 +13,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { playerInk } from '../theme';
 import type { Order, OrderError, PlayerView, SupplyKind, TeamId } from '../types';
 import { Amounts } from '../ui/Amounts';
-import { DiplomacyInbox, DiplomacyRules, DiplomaticReplies, EmpireActions, EmpireNotes, RelationLines, RelationsView } from '../ui/diplomacyParts';
+import { DiplomacyInbox, DiplomacyRules, DiplomaticReplies, EmpireActions, EmpireNotes, Refusals, RelationLines, RelationsView } from '../ui/diplomacyParts';
 import { EmpireMark, EmpireWhere } from '../ui/EmpireIdentity';
 import { TeamGifts } from '../ui/GiveGold';
 import { useTradeRows } from '../ui/dealQuotes';
@@ -51,7 +51,7 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
   const carded = new Set([...desk.open, ...desk.sent].flatMap((p) => ('ally' in p ? [p.ally] : [p.from, p.to])));
   return <>
     {!readOnly && <DiplomacyInbox view={view} orders={orders} desk={desk} apart />}
-    {desk.errors.map((e, i) => <p className="order-error" key={i}>{e.text}</p>)}
+    <Refusals errors={desk.errors} />
     <section aria-label="Empires"><h3>Empires</h3>
       {teams.length === 0 && <p className="muted">No empires met yet.{!readOnly && ' Explore the map to meet them.'}</p>}
       <ul ref={list} className="ed-list ed-met">{teams.map((team) => {
@@ -95,7 +95,7 @@ function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
     {watching ? <Watched view={view} team={team} />
       : <section className="ed-stands" aria-label={`Between you and ${name}`}><RelationLines view={view} team={team} /><EmpireNotes view={view} team={team} /></section>}
     {!readOnly && <section className="ed-do" data-team={team} aria-label={`What you can do with ${name}`}><EmpireActions view={view} team={team} orders={orders} desk={{ ...desk, current: asked ? desk.current! : undefined! }} panel /></section>}
-    {desk.errors.filter((e) => e.team === team).map((e, i) => <p className="order-error" key={i}>{e.text}</p>)}
+    <Refusals errors={desk.errors.filter((e) => e.team === team)} />
     {free.length > 0 && <section aria-label={`What ${name} has free to sell`}><h4>Free to sell</h4>
       <p className="ed-free">{free.map(([k, n]) => <button type="button" key={k} className="link" aria-label={`${n} ${k}. Buy ${k}`} onClick={() => showGood(k, 'buy')}><SupplyIcon resource={k} size={14} />{thousands(n)} {k}</button>)}</p></section>}
     <p className="ed-where"><EmpireWhere view={view} team={team} /></p>

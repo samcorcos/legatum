@@ -798,7 +798,7 @@ it('keeps an offer waiting, and its answer to cancel, when accepting it is refus
   });
   act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 901, accept: true }]], errors: [[{ index: 0, message: 'You have no Coal to give.' }]] }));
   const line = at('diplomacy-queued')!;
-  expect(text(line)).toMatch(/Accept .*not possible\. Cancel$/);
+  expect(text(line)).toBe(' Accept Trade: not possible. You have no Coal to give. Cancel');
   expect(line.querySelector('.diplomacy-queued-check')).toBeNull();
   expect(line.classList.contains('bad')).toBe(true);
   click(button(/^Cancel$/, line));
@@ -810,15 +810,16 @@ it('keeps an offer waiting, and its answer to cancel, when accepting it is refus
 
 it('names the order a refusal is about, and keeps it off the page of another empire', () => {
   open(EmpireDiplomacy);
-  const why = 'An offer can carry at most 999 Gold.', war: Order = { type: 'DeclareWar', against: 2 };
+  const why = 'An offer can carry at most 999 Gold.', war = view().diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === 2)!.order;
   act(() => useGame.setState({ orders: [[{ type: 'ProposeTreaty', to: 2, kind: 'Trade', gold: 1_000 }, war]], errors: [[{ index: 0, message: why }, { index: 1, message: 'Not now.' }]] }));
   const red = () => [...host.querySelectorAll('.order-error')].map((e) => text(e));
-  expect(red()).toEqual([`Offer Trade to Sparta: ${why}`, 'Declare War on Sparta: Not now.']);
+  expect(red()).toEqual([`Offer Trade to Sparta: ${why} Cancel`, 'Declare War on Sparta: Not now. Cancel']);
   act(() => useGame.setState({ diplomacyTeam: 1 }));
   expect(red()).toEqual([]);
-  // On its own page the reasons need no name.
+  // On its own page the reason needs no name, and the War says its own beside its Cancel.
   act(() => useGame.setState({ diplomacyTeam: 2 }));
-  expect(red()).toEqual([why, 'Not now.']);
+  expect(red()).toEqual([`${why} Cancel`]);
+  expect(text(at('diplomacy-queued')).trim()).toBe('Declare War: not possible. Not now. Cancel');
 });
 
 it('lets a Peace carry the Food the engine takes, beside Food for another empire', () => {

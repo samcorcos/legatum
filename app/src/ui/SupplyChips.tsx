@@ -11,7 +11,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
 import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow, waitingWorks } from '../resources';
 import { SMALL_COST, freeStock, needAmount, peaceReserve, shortAmount, shortKind } from '../stockpile';
-import { describeOrder } from '../orders';
+import { orderTitle } from '../orders';
 import type { CityView, DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
 import { RESOURCE_HISTORY } from '../resourceHistory';
 import { AskNudge } from './ask/AskLink';
@@ -53,7 +53,7 @@ export const blockingKinds = (view: PlayerView, errors: readonly OrderError[]): 
 export function shortFor(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], kind: SupplyKind): { what: string; needs: number; short: number }[] {
   const me = view.players.find((p) => p.id === view.me)?.faction;
   const chosen = [
-    ...errors.flatMap((e) => (orders[e.index] ? [[describeOrder(orders[e.index]!, view, orders), e.message] as const] : [])),
+    ...errors.flatMap((e) => (orders[e.index] ? [[orderTitle(orders[e.index]!, view), e.message] as const] : [])),
     ...view.cities.flatMap((c) => { const o = waitingBuild(view, c); return o ? [[`${c.name}: build ${itemName(o.item, me)}`, o.resource_blocker!] as const] : []; }),
   ];
   return chosen.filter(([, why]) => shortKind(why) === kind).map(([what, why]) => ({ what, needs: needAmount(why), short: shortAmount(why) })).sort((a, b) => b.short - a.short);
