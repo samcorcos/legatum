@@ -129,6 +129,10 @@ pub fn tile_kind_with(
     if let Some(kind) = terrain_improvement {
         return Some(kind);
     }
+    // Still remembered from before the deposit ran out.
+    if let Some(r) = tile.emptied.filter(|_| tile.resource.is_none()) {
+        return Some(kind_for(r));
+    }
     if let Some(owner) = tile.owner {
         let techs = &state.player(owner).techs;
         kind_for_tile(state.setup.rule_experiments, tile, |tech| {

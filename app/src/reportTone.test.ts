@@ -325,6 +325,8 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
   BarbarianScoutSpotted: [['your city spotted', ev({ type: 'BarbarianScoutSpotted', unit: 9, city: 1, owner: 0, at }), 'bad']],
   BarbarianRaidLaunched: [['raid on you', ev({ type: 'BarbarianRaidLaunched', camp: 1, city: 1, owner: 0, direction: 'north' }), 'bad']],
   BarbarianCampCleared: [['you cleared it', ev({ type: 'BarbarianCampCleared', camp: 1, at, by: 0, unit: 7, gold: 50 }), 'good']],
+  DepositLow: [['yours', ev({ type: 'DepositLow', player: 0, resource: 'Iron', city: 1, at: { q: 0, r: 0 }, left: 10, turns: 10 }), 'bad']],
+  DepositEmpty: [['yours', ev({ type: 'DepositEmpty', player: 0, resource: 'Iron', city: 1, at: { q: 0, r: 0 } }), 'bad']],
   ResourcesRevealed: [['yours', ev({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }), 'good']],
   MarketBought: [
     ['yours', ev({ type: 'MarketBought', player: 0, kind: 'Iron', amount: 10, gold: 60 }), 'neutral'],
@@ -407,6 +409,51 @@ describe('"from where?" on combat lines', () => {
     expect(m.hp).toEqual([{ text: '−35 health', tone: 'good' }, { text: '−12 health', tone: 'bad' }]);
     expect(lineSegments(m).filter((s) => s.tone).map((s) => [s.text, s.tone])).toEqual([['−35 health', 'good'], ['−12 health', 'bad']]);
     expect(lineSegments(m).map((s) => s.text).join('')).toBe(m.text);
+  });
+
+  describe('simultaneous lethal hits (#4949)', () => {
+    const wounded = { ...ctx, unitHpBefore: (id: number) => id === 7 ? 20 : 100 };
+    const city = { kind: 'City', city: 1, owner: 2 };
+    const assault = battle({ ranged: false, defender: city, damage_to_defender: 47, defender_hp_after: 0, damage_to_attacker: 10, attacker_hp_after: 0 });
+    const ally = battle({ ranged: false, attacker: 8, defender: city, damage_to_defender: 30, defender_hp_after: 0, damage_to_attacker: 9, attacker_hp_after: 91 });
+    const target = { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Archer' };
+    const flank = battle({ ranged: false, attacker: 9, attacker_owner: 2, defender: target, defender_hp_after: 0, damage_to_attacker: 26, attacker_hp_after: 74 });
+
+    it.each([
+      ['shared assault', [assault, ally, flank]],
+      ['assault first', [assault, flank]],
+      ['flank first', [flank, assault]],
+    ] as const)('omits the dead unit’s share on both lines (%s)', (_, hits) => {
+      const lines = formatEvents([...hits], wounded);
+      const text = lines.map((l) => l.text).join(' ');
+      expect(text).not.toMatch(/−0 health|your Archer −/i);
+      expect(text).toContain('the Spearman −26 health. Your Archer was destroyed.');
+      expect(lines.flatMap((l) => l.details)).toContain('Dealt 35, took 26.');
+      if (hits.includes(ally)) expect(text).toContain('The attackers shared its counterattack: −10, −9');
+    });
+
+    it('omits the loss for a defender hit three times', () => {
+      const shots = [10, 11].map((attacker) => battle({ attacker, attacker_owner: 2, defender: target, defender_hp_after: 0 }));
+      const [first] = formatEvents([flank, ...shots], wounded);
+      expect(first.text).toContain('the Spearman −26 health. Your Archer was destroyed.');
+      expect(first.hp).toEqual([{ text: '−26 health', tone: 'good' }]);
+    });
+
+    it('keeps the single fatal loss when two Archers shoot each other in either order', () => {
+      const archers = { ...ctx, unitKind: () => 'Archer' as const, unitHpBefore: (id: number) => id === 9 ? 20 : 100 };
+      const fatal = battle({ defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' }, defender_hp_after: 0 });
+      const reply = battle({ attacker: 9, attacker_owner: 2, defender: target, attacker_hp_after: 0 });
+      for (const events of [[fatal, reply], [reply, fatal]]) {
+        const lines = formatEvents(events, archers);
+        expect(lines.find((l) => l.text.includes('destroyed'))?.text).toContain('−20 health, destroyed');
+      }
+    });
+
+    it('caps a lone lethal hit at the health left by any earlier stage', () => {
+      const earlier = battle({ attacker: 10, attacker_owner: 2, defender: target, damage_to_defender: 8, defender_hp_after: 12 });
+      expect(formatEvents([flank], wounded)[0].text).toContain('your Archer −20 health');
+      expect(formatEvents([earlier, flank], wounded)[1].text).toContain('your Archer −12 health');
+    });
   });
 
   it('clamps lethal melee health loss to prior health and omits it when prior health is unknown (#1921)', () => {

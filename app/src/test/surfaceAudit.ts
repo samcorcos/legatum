@@ -17,7 +17,9 @@ import type { Event, PlayerView } from '../types';
  *   - A built wonder is the one the view lists on that tile, and one being built is as far on as the view says of its city. Both are public
  *     also on land the seat has not explored, so a row is the tile, the name and the stage and nothing else.
  *   - Fish swim on a tile in sight now where the view lists Fish.
- *   - A caravan is one the view lists for this seat, and its road runs over explored tiles by the links the view has there.
+ *   - A caravan or a scholar is one the view lists for this seat, a scholar only from an empire this seat has met, and its road runs over explored tiles by the links the view has there.
+ *   - A hex that caravans keep away from is explored. The seat's own events have a fight or a fallen town there or beside its town,
+ *     or the view lists that town as attacked last turn or soldiers in sight beside it that are at War with its owner.
  *   - Border lines lie on explored tiles the view gives an owner, on the sides toward another's or unexplored land.
  *   - Roads lie on explored tiles only, and leave by the sides the view has there. So do rivers.
  *   - While a turn plays back (`before`, the seat's own view of the turn before), a town, a work, a camp, a ruin, a road
@@ -62,7 +64,7 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
   };
   const unmet = (owner: number) => {
     const team = view.players.find((p) => p.id === owner)?.team, { met, relations } = view.diplomacy ?? {};
-    return !view.finished && team !== view.team && !!met && !met.includes(team!) && !relations!.some((r) =>
+    return !view.finished && team !== view.team && !!met && !met.includes(team!) && !relations!.some((r) => !r.queued &&
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) && [r.a, r.b].includes(team!) && [r.a, r.b].includes(view.team));
   };
   const city = ([tile, id, tier, era, faction, walls, , burnt, color]: [number, number, number, number, string | null, number, number, number, number[]]) => {
@@ -167,8 +169,29 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
     for (let i = 1; i < rows.length; i += poseWidth) seen(rows[i], 'a unit placed');
     return found;
   }
-  const [owner, rows] = JSON.parse(args[0] as string) as [number, unknown[]];
+  const [owner, rows, shut] = JSON.parse(args[0] as string) as [number, unknown[], number[]?];
   seat(owner);
+  if (method === 'update_caravans') for (const tile of shut ?? []) {
+    const town = view.cities.find((c) => at(c.pos) === tile);
+    const near = (p?: { q: number; r: number } | null) => {
+      if (!p || !town) return !!p && at(p) === tile;
+      const q = p.q - town.pos.q, r = p.r - town.pos.r;
+      return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r)) <= 1;
+    };
+    const fought = told?.events?.some((e) => e.type === 'Battle' ? near(e.at) || !e.air_strike && near(e.attacker_at)
+      : e.type === 'CityRazed' || e.type === 'CityLiberated' ? near(e.at) : e.type === 'CityCaptured' && e.city === town?.id);
+    // A War counts once it is on, between empires the seat has met. Seat 255 is the barbarians, who fight everyone but the Celts.
+    const foes = (a: number, b: number) => {
+      if (a === b) return false;
+      const other = a === 255 ? b : b === 255 ? a : undefined, { legacy, relations } = view.diplomacy ?? { legacy: true };
+      if (!legacy && [a, b].some((id) => id !== 255 && unmet(id))) return false;
+      if (other !== undefined) return people(other) !== 'Celts' || !!view.rule_experiments?.faction_rules_off?.includes('celts_barbarian_peace');
+      const [x, y] = [a, b].map((id) => view.players.find((p) => p.id === id)?.team);
+      return x !== y && (!!legacy || !!relations?.some((r) => r.state === 'War' && !r.queued && (r.a === x && r.b === y || r.a === y && r.b === x)));
+    };
+    const camped = !!town && view.units.some((u) => u.military && u.hp > 0 && at(u.pos) !== tile && near(u.pos) && foes(u.owner, town.owner));
+    if (!tiles[tile]?.explored || !fought && !camped && !town?.detail?.attacked_last_turn) found.push(`caravans kept away from tile ${tile} for nothing the view shows`);
+  }
   for (const row of rows) {
     if (method === 'update_units') unit(row as { id: number; kind: string; faction: string | null });
     else if (method === 'update_cities') city(row as Parameters<typeof city>[0]);
@@ -184,8 +207,10 @@ export function leaks(view: PlayerView, method: string, args: readonly unknown[]
       seen(row, 'fish');
       if (tiles[row as number]?.resource !== 'Fish') found.push(`fish on tile ${String(row)} that the view does not have`);
     } else if (method === 'update_caravans') {
-      const { path, load, era, ...more } = row as { path: number[]; load: number; era: number };
-      if (!view.caravans?.some((c) => c.load === load && c.era === era && c.path.join() === path.join()) || Object.keys(more).length) found.push(`a caravan the view does not have, from tile ${path[0]}`);
+      const { path, load, era, scholar, ...more } = row as { path: number[]; load: number; era: number; scholar?: number[] };
+      const same = (c: { path: number[]; era: number }) => c.era === era && c.path.join() === path.join();
+      const listed = scholar ? load === 1 && view.scholars?.some((s) => same(s) && !unmet(s.from)) : view.caravans?.some((c) => c.load === load && same(c));
+      if (!listed || Object.keys(more).length) found.push(`a caravan the view does not have, from tile ${path[0]}`);
       path.forEach((tile, k) => {
         const step = path[k + 1], t = tiles[tile], col = tile % width, row = Math.floor(tile / width), odd = row & 1;
         const next = [[1, 0], [odd, 1], [odd - 1, 1], [-1, 0], [odd - 1, -1], [odd, -1]].map(([x, y]) => (row + y!) * width + col + x!);

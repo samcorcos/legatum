@@ -556,7 +556,6 @@ pub enum TechId {
     JetEngines,
     GreenRevolution,
     Semiconductors,
-    NuclearFission,
     AutonomousSystems,
     Robotics,
     FusionPower,
@@ -565,7 +564,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 57] = [
+    pub const ALL: [TechId; 56] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -617,7 +616,6 @@ impl TechId {
         TechId::JetEngines,
         TechId::GreenRevolution,
         TechId::Semiconductors,
-        TechId::NuclearFission,
         TechId::AutonomousSystems,
         TechId::Robotics,
         TechId::FusionPower,
@@ -672,7 +670,7 @@ impl TechId {
             "Rocketry" => TechId::Rocketry,
             "ArmouredWarfare" => TechId::ArmouredWarfare,
             "AirPower" => TechId::AirPower,
-            "Electronics" => TechId::Electronics,
+            "Electronics" | "NuclearFission" => TechId::Electronics,
             "Penicillin" => TechId::Penicillin,
             "Refrigeration" => TechId::Refrigeration,
             "MechanisedWarfare" => TechId::MechanisedWarfare,
@@ -681,7 +679,6 @@ impl TechId {
             "JetEngines" => TechId::JetEngines,
             "GreenRevolution" => TechId::GreenRevolution,
             "Semiconductors" => TechId::Semiconductors,
-            "NuclearFission" => TechId::NuclearFission,
             "AutonomousSystems" => TechId::AutonomousSystems,
             "Robotics" => TechId::Robotics,
             "FusionPower" => TechId::FusionPower,

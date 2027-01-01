@@ -439,7 +439,7 @@ impl Planner<'_> {
     fn stable_jitter(&self, tech: TechId) -> i32 {
         // Keep existing jitter keys when inserting technologies into earlier eras: these take the
         // next free key, in the order they were added, and the rest count without them.
-        const INSERTED: [TechId; 8] = [
+        const INSERTED: [TechId; 7] = [
             TechId::Sailing,
             TechId::Refrigeration,
             TechId::PikeAndShot,
@@ -447,7 +447,6 @@ impl Planner<'_> {
             TechId::Automobile,
             TechId::Penicillin,
             TechId::Semiconductors,
-            TechId::NuclearFission,
         ];
         let key = match INSERTED.iter().position(|t| *t == tech) {
             Some(i) => 49 + i as u64,
@@ -955,14 +954,6 @@ impl Planner<'_> {
                 // The Supermarket, the Food line's third building.
                 TechId::GreenRevolution => 70 + k.economy + 60 * stalled_growth.min(3),
                 TechId::Semiconductors => 40 + k.economy / 2 + k.science / 2,
-                TechId::NuclearFission => {
-                    let fabs = self
-                        .view()
-                        .industry
-                        .as_ref()
-                        .map_or(0, |iv| iv.chip_fab_cities.len() as i32);
-                    35 + k.economy / 2 + 60 * fabs.min(3)
-                }
                 TechId::FusionPower => 100 + k.economy + self.ctx.own_cities.len() as i32 * 12,
                 TechId::StealthTechnology => {
                     40 + k.military

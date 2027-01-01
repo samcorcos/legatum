@@ -1184,8 +1184,7 @@ pub fn tech_card_effect_list(
         Electricity => &[("+1 Science per University family", CityScience)],
         Currency | Writing | Industrialization | Electronics => &[],
         // Industry only (`industry_card_effects`).
-        PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors
-        | NuclearFission => &[],
+        PikeAndShot | ScientificMethod | Automobile | Penicillin | Semiconductors => &[],
     }
 }
 
@@ -1205,7 +1204,6 @@ fn industry_card_effects(tech: TechId) -> Option<&'static [(&'static str, CardEf
             ("Upgrade Gold costs −50%", Gold),
         ],
         ScientificMethod => &[("+10% Science in cities with a University", CityScience)],
-        NuclearFission => &[("+1 Microchips a turn from each Chip Fab", Other)],
         ReplaceableParts => &[("Riflemen can upgrade to Trench Infantry", Other)],
         RecursiveAi => &[
             (

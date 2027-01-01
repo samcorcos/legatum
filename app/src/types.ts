@@ -243,7 +243,6 @@ export type TechId =
   | 'MechanisedWarfare'
   | 'CompositeArmour'
   | 'Semiconductors'
-  | 'NuclearFission'
   | 'GuidedMissiles'
   | 'JetEngines'
   | 'GreenRevolution'
@@ -310,6 +309,10 @@ export interface TileView {
   owner: PlayerId | null;
   /** A resource the viewer knows (G11): bonus ones on explored tiles, strategic ones once revealed. */
   resource?: Resource | null;
+  /** What is left of a strategic resource here: public and current on explored tiles. */
+  ground?: Ground | null;
+  /** A strategic resource the viewer knows ran out here. */
+  emptied?: Resource | null;
   /** A built improvement on the tile's resource, last seen. */
   improvement?: TileImprovement | null;
   /** The tile's road links (core `Tile::road`): bit d links to the neighbour in direction d, 64 marks a road tile. Public and always current on explored tiles. Absent = no road. */
@@ -363,8 +366,12 @@ export interface WonderPreview { tile: Hex; lost: Yields }
 export type Resource = 'Wheat' | 'Cattle' | 'Stone' | 'Copper' | 'Fish' | 'Iron' | 'Niter' | 'Coal' | 'Oil' | 'Silicon';
 export type ResourceClass = 'Bonus' | 'Strategic';
 
+/** How much a deposit held at first and holds now (core `resources::Ground`). */
+export interface Ground { size: DepositSize; left: number }
+export type DepositSize = 'Small' | 'Medium' | 'Large' | 'Vast';
+
 /** One deposit inside your borders (core `resources::DepositView`). */
-interface DepositView {
+export interface DepositView {
   hex: Hex;
   city: CityId | null;
   mined: boolean;
@@ -373,6 +380,11 @@ interface DepositView {
   unguarded_outpost?: boolean;
   /** What it pays each turn. */
   supply: number;
+  /** What it pays for all that is left in it. */
+  to_come: number;
+  ground: Ground;
+  /** Turns until it is empty at this turn's rate. Absent while nothing is dug. */
+  turns_left?: number | null;
 }
 
 /** An amount of one material, paid once (core `industry::Cost`). */
@@ -396,6 +408,8 @@ export interface StockpileView {
   peace_reserve?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
+  /** How much more than now can be spent after each of the next 60 turns: add it to `freeStock`, never to `held`. */
+  coming: number[];
   /** How to earn it when nothing comes in, or the technology that reveals it. */
   hint: string;
   /** The deposits as data, so the tooltip can show each on the map. Omitted when empty. */
@@ -705,6 +719,8 @@ export interface BuyableTile {
   tile: Hex;
   ring: number;
   price: number;
+  /** What the natural wonder on it would add to this city each turn, as the city is today with nothing being built. Absent when it isn't known. */
+  wonder_gain?: Yields;
 }
 
 interface ClaimPreview {
@@ -859,6 +875,7 @@ export interface TechOption {
   foundation_era?: number | null;
   /** Unknown technologies in `foundation_era` and earlier that still block this technology. */
   missing_foundations?: TechId[];
+  /** What each city would gain now from a technology that changes yields by itself, after every other rule. */
   income_change?: YieldSource[];
   /** How many other living empires know it. Public, wherever they are: not the discount (`cheaper_from`). */
   known_by: number;
@@ -1474,13 +1491,7 @@ export interface MissionView {
   cities?: MissionCity[];
 }
 
-export interface Campaign {
-  city: CityId; at: Hex; name: string; owner: PlayerId; members: UnitId[]; stopped: string | null;
-  recovering: UnitId[]; quiet: number; stalled: number; lost: number;
-}
-
 export interface PlayerView {
-  campaigns?: Campaign[];
   /** Watched, not played (AI against AI, or a spectator's whole-map view): omitted when false. */
   observer?: boolean;
   /** Missions (#3430): absent or empty in a game saved before they were the standard. */
@@ -1534,6 +1545,8 @@ export interface PlayerView {
   tomb_sites?: GoalCityView[];
   /** 3D road traffic in travel order. Own deliveries have the full known path and load. Other traffic has only visible stretches and a coarse rate. The sender’s era is 0-based. */
   caravans?: { path: number[]; load: number; era: number }[];
+  /** The stretches in sight of the roads by which each empire that makes the current research cheaper sends its scholar, in travel order. `percent` is what they take off together. */
+  scholars?: { from: PlayerId; path: number[]; era: number; percent: number }[];
   /** Your team's aircraft, each in one city's hangar (never on the map). */
   aircraft?: AircraftView[];
   /** Rival aircraft currently visible in a city's hangar; no private health. */
@@ -1669,8 +1682,6 @@ export type Chronicle =
 export type AirPick = 'strike' | 'rebase' | 'recon';
 
 export type Order =
-  | { type: 'SetCampaign'; city: CityId; members: UnitId[] }
-  | { type: 'CampaignReport'; groups: Campaign[] }
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
@@ -1941,6 +1952,10 @@ export type Event =
   | { type: 'BarbarianCampCleared'; camp: number; at: Hex; by: PlayerId; unit: UnitId | null; gold: number; bombed?: boolean; food?: FoodReward | null }
   /** A strategic source became usable near `city` (or, with no city, a tech revealed it with none in your borders). */
   | { type: 'ResourcesRevealed'; player: PlayerId; resource: Resource; city: CityId | null; sources: number; supply: number }
+  /** A deposit the empire mines runs out in `turns` turns. */
+  | { type: 'DepositLow'; player: PlayerId; resource: Resource; city: CityId | null; at: Hex; left: number; turns: number }
+  /** A deposit the empire mined ran out this turn. */
+  | { type: 'DepositEmpty'; player: PlayerId; resource: Resource; city: CityId | null; at: Hex }
   | { type: 'UnitPromoted'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; level: number; healed: number; at: Hex }
   | { type: 'UnitSpecialized'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; perk: VeteranPerk; at: Hex }
   | { type: 'UnitNamed'; unit: UnitId; owner: PlayerId; unit_kind: UnitKind; name: string; deed: NameDeed; place: string; at: Hex }
@@ -2111,7 +2126,6 @@ export interface RuleSwitches {
   no_purchase_under_threat?: boolean;
   /** Opt-in Industry (Beta) mode (#3333): uneven Coal/Oil fields, Steel & Machines chain, and road corridors. */
   industry?: boolean;
-  campaigns?: boolean;
   colonies?: boolean;
 }
 
@@ -2219,6 +2233,13 @@ export interface SettlementSite extends SettlementScore {
   unknown_tiles: number;
   threats: number;
   /** Known resources and unowned wonders within the work radius that make up the quality. */
-  resources: { resource: Resource; distance: number }[];
+  /** `value`: what a strategic deposit adds to the quality, more for a bigger one. */
+  resources: { resource: Resource; distance: number; value: number }[];
   wonders: { wonder: Wonder; distance: number; value: number }[];
+  /** What the new city would gain and lose on its first turn. */
+  founding?: SiteFounding;
 }
+
+/** `count`: linked cities (the network) or tiles from the capital (corruption). `yields`: gained or lost, never signed; all 0 is a known zero, absent is not known. */
+export interface FoundingChange { count: number; percent: number; yields?: Yields }
+export interface SiteFounding { network?: FoundingChange; corruption?: FoundingChange; wonders?: [Wonder, Yields][] }

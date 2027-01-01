@@ -3,7 +3,8 @@
 //!
 //! Only a change on a hex that was in sight on the last frame, and still is, counts as new. So there is no dust when a
 //! game opens, when land comes back into sight, or when the view moves. A new piece's pack may still be on its way: it has its
-//! dust if it comes in time, and simply stands there if it comes later.
+//! dust if it comes in time, and simply stands there if it comes later. A standing town keeps its old buildings until
+//! its new pack arrives. Only then does its dust start, if the town is still in sight.
 use super::landmarks::Landmark;
 use super::packets::{City, Improvement, Sight, Site};
 use legatum_core::types::ImprovementKind::{Aquaculture, FishingBoats};
@@ -60,11 +61,16 @@ impl Settling {
         }
     }
 
+    /// Whether there was a live view of this tile on the preceding frame.
+    pub(super) fn was_seen(&self, tile: u32) -> bool {
+        self.seen.get(tile as usize) == Some(&true)
+    }
+
     /// Something new stands on a hex.
     pub fn add(&mut self, sight: &Option<Sight>, kind: Kind, tile: u32, from: Came) {
         let live = (sight.as_ref().and_then(|s| s.tile(tile))).is_some_and(|t| t.1);
         self.end(kind, [tile]);
-        if live && self.seen.get(tile as usize) == Some(&true) {
+        if live && self.was_seen(tile) {
             self.due.push(((kind, tile), from, None));
         }
     }

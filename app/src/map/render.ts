@@ -10,7 +10,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
 import type { CityPlan } from './orderMarks';
-import type { BuildingKind, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import type { BuildingKind, CityView, Event, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
 import { isWaterTerrain, unitIconName, itemIcon, itemName, sameItem, unitClass } from '../data';
@@ -33,7 +33,7 @@ import { getBorderVariant } from './borderVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, stackOffset, stackSpacing, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, type MapCue, type ReportArrow } from './cues';
+import { cueBox, cueSpot, lossAlpha, spreadCues, tableCueSpot, townCueSpot, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeBadgeBox, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -250,6 +250,10 @@ export interface RenderInput {
   /** Natural wonders with ground of their own on the 3D board, which need no painting. */
   modeledWonders?: ReadonlySet<number>;
   view: PlayerView;
+  /** What this seat saw happen in the turn that just ended, one list a turn. */
+  events?: readonly Event[];
+  /** The view the turn ends in, while `view` is still playing back to it. */
+  settled?: PlayerView;
   /** What each own city was told to build this turn (an order not yet resolved), so its banner shows the choice at once. */
   cityBuilds?: ReadonlyMap<number, ProductionItem>;
   /** Own cities whose growth forecast this turn's orders change. */
@@ -313,7 +317,6 @@ export interface RenderInput {
   pathConfirm?: boolean;
   /** A friend on this turn's route that may stop it (path.ts:previewRoute). */
   pathRisk?: Hex | null;
-  campaignTargets?: { at: Hex; defend: boolean }[];
   /** Queued moves and shots of units other than the selected one, and every planned air order (`air`: from its base). */
   pendingLines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[];
   /** Each own city's air-wing badge for the answers its aircraft have this turn (orderMarks.ts `wingMarksFor`). */
@@ -972,21 +975,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   // Industry (Beta) (#3333): contestable Factory-to-Factory road corridors beneath units and banners.
   drawCorridorLines(ctx, view, inp.selectedCity, S2, hexPx, w, h, look);
 
-  // Mark the objective even on a turn when the entire force holds position.
-  for (const goal of inp.campaignTargets ?? []) {
-    const { x, y } = S2(goal.at);
-    ctx.save();
-    ctx.setLineDash([6, 4]);
-    for (const [stroke, width] of [[S.tone.vellum, 5], [goal.defend ? S.ink.route : S.ink.attack, 3]] as const) {
-      ctx.beginPath();
-      ctx.arc(x, y, Math.max(12, hexPx * 0.6), 0, Math.PI * 2);
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = width;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   // Pending move lines for other units.
   for (const l of inp.pendingLines) {
     const a = S2(l.from);
@@ -1606,12 +1594,12 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   // Where the turn's damage figures go: placed before the fights are drawn, whose captions keep clear of them.
   const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
   const cues = inp.cues ?? [];
-  const figures = (table ? cues.filter((c) => c.unit == null) : cues).map((c) => {
+  const figures = (table ? [] : cues).map((c) => {
     const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
     // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
     const tile = S2(c.hex);
-    if (!own && !far && !table) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
-    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, table ? badgeRadius(hexPx) + 6 : far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
+    if (!own && !far) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
+    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
     return { cue: c, text: c.text, own: !!own, spot };
   }).sort((a, b) => Number(b.own) - Number(a.own));
   // A city's figure keeps its place; the others step clear of it.
@@ -1632,9 +1620,29 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       const f = factionOf.get(u.owner), spot = pieceSpot(cam, w, h, hxCenter(pos), pieceShape(view, { ...u, pos }, f)), badge = badgeRect(spot.badge, badgeRadius(hexPx), u, f, false, false);
       return { pos, badge, rect: pieceRect(spot, badge, z) };
     };
-    // A survivor keeps the space by its base while a loss beside it fades.
-    for (const c of [...cues].sort((a, b) => Number(!!a.fallen) - Number(!!b.fallen))) {
-      if (c.unit == null) continue;
+    // Reserve held results first. Among new results the town chooses before its garrison,
+    // and a survivor keeps the space by its base while a loss beside it fades.
+    const order = (c: MapCue) => c.placement?.base || c.placement?.tile ? 0 : c.unit == null ? 1 : c.fallen ? 3 : 2;
+    for (const c of [...cues].sort((a, b) => order(a) - order(b))) {
+      if (c.unit == null) {
+        const tile = S2(c.hex), sign = banners.find((b) => hexEq(b.c.pos, c.hex))?.cover;
+        if ((tile.x < -hexPx || tile.x > w + hexPx || tile.y < -hexPx || tile.y > h + hexPx) &&
+          (!sign || !rectsMeet(sign, { x: 0, y: 0, w, h }))) continue;
+        // The garrison can still be standing when the city takes damage, even if it falls
+        // later in the turn and is absent from the final view.
+        const guard = resting.find((p) => hexEq(p.pos, c.hex));
+        const fallen = !guard && cues.find((u) => u.fallen && hexEq(u.fallen.at, c.hex))?.fallen;
+        const front = guard ? guard.rect.y + guard.rect.h : fallen ? losses.get(fallen.unit)?.front.y : undefined;
+        const loss = guard && cues.find((u) => u.unit === guard.id);
+        const garrison = front == null ? undefined : { front, width: ctx.measureText(loss?.text ?? '−00').width };
+        const spot = townCueSpot(c, tile, hexPx, cueSize, ctx.measureText(c.text).width, covers, bodies, w, h, garrison, figureBoxes);
+        const box = cueBox(c.text, cueSize, spot);
+        covers.push(box);
+        figureBoxes.push(box);
+        figures.push({ cue: c, text: c.text, own: true, spot });
+        spots.push(spot);
+        continue;
+      }
       const lost = losses.get(c.unit);
       if (c.fallen && !lost && !inp.reducedMotion) continue;
       const alpha = lost?.alpha ?? c.alpha;
@@ -1645,7 +1653,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       const front = lost?.front ?? { x: end.x, y: rect.y + rect.h };
       const travel = { x: here.x - end.x, y: here.y - end.y };
       const width = ctx.measureText(c.text).width + (c.fallen ? cueSize + 4 : 0);
-      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, { bodies, markers: medallions, loss: !!c.fallen, travel, now: gone ? undefined : unitStands.get(c.unit), ...besideFight(fights, c.unit, !!c.fallen) });
+      const at = tableCueSpot(front, rect, width, cueSize, w, h, covers, { placement: alpha > 0 ? c.placement : undefined, bodies, markers: medallions, loss: !!c.fallen, travel, now: gone ? undefined : unitStands.get(c.unit), ...besideFight(fights, c.unit, !!c.fallen) });
       if (!at) continue;
       const spot = { x: at.x, y: at.y, down: true, under: at.y };
       covers.push(at.box);

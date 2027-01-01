@@ -382,8 +382,6 @@ pub struct RuleExperiments {
     /// contestable road production corridors.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub campaigns: bool,
     /// Overseas expansion playtest (#4035).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub colonies: bool,

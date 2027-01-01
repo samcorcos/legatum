@@ -136,6 +136,8 @@ type Edge = [[f32; 2]; 2];
 
 pub(super) struct Set {
     pub middle: [f32; 2],
+    /// Its look, if it is a lone mountain's (`LOOKS` in lone.rs).
+    pub look: u8,
     reach: f32,
     pub crests: Vec<Crest>,
     /// Its highest place, how far out its crests run, and how fast at the least the slopes fall away beyond them.
@@ -143,7 +145,7 @@ pub(super) struct Set {
 }
 
 impl Set {
-    fn new(middle: [f32; 2], reach: f32, crests: Vec<Crest>) -> Self {
+    fn new((middle, look): ([f32; 2], u8), reach: f32, crests: Vec<Crest>) -> Self {
         let mut bound = [0f32, 0., f32::MAX];
         for c in &crests {
             for [x, y, high] in [c.from, c.to] {
@@ -154,6 +156,7 @@ impl Set {
         }
         Self {
             middle,
+            look,
             reach,
             crests,
             bound,
@@ -303,7 +306,7 @@ pub(super) fn way_in(edges: &[Edge], at: [f32; 2], far: f32) -> [f32; 2] {
 }
 
 /// The corner of a hex before its edge `e`, or a place out from there, as many sides from the hex's middle.
-fn corner([x, y]: [f32; 2], e: usize, far: f32) -> [f32; 2] {
+pub(super) fn corner([x, y]: [f32; 2], e: usize, far: f32) -> [f32; 2] {
     let a = (e as f32 - 0.5) * FRAC_PI_3;
     [x + far * HEX_SIZE * a.cos(), y + far * HEX_SIZE * a.sin()]
 }
@@ -558,20 +561,21 @@ fn descent(a: [f32; 3], b: [f32; 2], luck: impl Fn(i64) -> f32) -> Vec<Crest> {
 impl Mountain {
     /// `mountain` and `hill` say no for land the seat does not know. `hill` is asked only about this tile and its neighbours, and
     /// `mountain` one hex further, for whether a neighbour stands alone.
-    /// `river` gives a mountain tile's river edges, a bit for each from the east clockwise.
+    /// `river` gives a mountain tile's river edges, a bit for each from the east clockwise, and `look` a lone mountain's look.
     pub fn new(
         tile: usize,
         [w, h]: [i32; 2],
         mountain: &dyn Fn(usize) -> bool,
         hill: &dyn Fn(usize) -> bool,
         river: &dyn Fn(usize) -> u8,
+        look: &dyn Fn(usize) -> u8,
     ) -> Mountains {
         let next = |i| (0..6).filter_map(move |e| neighbor_index(i, e, w, h));
         let grouped = |i| mountain(i) && next(i).any(mountain);
         let lone = |i| mountain(i) && !grouped(i);
         [
-            Self::of(tile, [w, h], [&grouped, hill], river, false),
-            Self::of(tile, [w, h], [&lone, &|_| false], river, true),
+            Self::of(tile, [w, h], [&grouped, hill], river, None),
+            Self::of(tile, [w, h], [&lone, &|_| false], river, Some(look)),
         ]
     }
 
@@ -581,7 +585,7 @@ impl Mountain {
         [w, h]: [i32; 2],
         [mountain, hill]: [&dyn Fn(usize) -> bool; 2],
         river: &dyn Fn(usize) -> u8,
-        alone: bool,
+        alone: Option<&dyn Fn(usize) -> u8>,
     ) -> Option<Self> {
         let middle = |i: usize| [center_x(i, w) as f32, center_y(i, w) as f32];
         let here = Some(tile).filter(|&i| mountain(i));
@@ -655,7 +659,7 @@ impl Mountain {
             _ => None,
         };
         // Only ranges fan out from their tops.
-        let ranged = || all.iter().filter(|_| !alone);
+        let ranged = || all.iter().filter(|_| alone.is_none());
         let tops: Vec<_> = ranged()
             .map(|&i| summit(i, middle(i)))
             .map(|[x, y, _]| [x, y])
@@ -663,30 +667,42 @@ impl Mountain {
         let hubs = (ranged().map(|&i| middle(i)))
             .filter(|&m| rank(m) == 0)
             .collect();
-        let (own, [ease, soft]): (fn(_, _) -> _, _) = match alone {
-            true => (lone::crests, lone::SOFT),
-            false => (own, [EASE, SOFT]),
+        let [ease, soft] = if alone.is_some() {
+            lone::SOFT
+        } else {
+            [EASE, SOFT]
         };
         let mut crests: Vec<_> = (all.iter())
-            .map(|&i| (middle(i), REACH[0], own(i, middle(i))))
+            .map(|&i| {
+                let look = alone.map_or(0, |look| look(i));
+                let set = match alone {
+                    Some(_) => lone::crests(i, middle(i), look),
+                    None => own(i, middle(i)),
+                };
+                ((middle(i), look), REACH[0], set)
+            })
             .collect();
         for [a, b] in pairs {
             let luck = |salt: i64| rnd(a as i64, b as i64, 1000 + salt) as f32;
             let (p, q) = (middle(a), middle(b));
             let low = rank(p) > 0 && rank(q) > 0;
             let edge = [(p[0] + q[0]) / 2., (p[1] + q[1]) / 2.];
-            crests.push((edge, REACH[1], joint(summit(a, p), summit(b, q), low, luck)));
+            crests.push((
+                (edge, 0),
+                REACH[1],
+                joint(summit(a, p), summit(b, q), low, luck),
+            ));
         }
         for [a, b] in descents {
             let luck = |salt: i64| rnd(a as i64, b as i64, 1100 + salt) as f32;
             let (p, q) = (middle(a), middle(b));
             let edge = [(p[0] + q[0]) / 2., (p[1] + q[1]) / 2.];
-            crests.push((edge, REACH[1], descent(summit(a, p), q, luck)));
+            crests.push(((edge, 0), REACH[1], descent(summit(a, p), q, luck)));
         }
         let crests = (crests.into_iter())
-            .map(|(middle, reach, mut set)| {
+            .map(|(of, reach, mut set)| {
                 set.retain(|c| c.near([x, y], ease) > -soft);
-                Set::new(middle, reach, set)
+                Set::new(of, reach, set)
             })
             .filter(|set| !set.crests.is_empty() || set.reach == REACH[1])
             .collect();
@@ -964,7 +980,7 @@ mod tests {
                 (0..6).filter(wet).map(|e| 1 << e).sum::<u8>()
             };
             let all: Vec<_> = (0..81)
-                .map(|i| Mountain::new(i, SIZE, &mountain, &hill, &river))
+                .map(|i| Mountain::new(i, SIZE, &mountain, &hill, &river, &|_| 0))
                 .collect();
             let high = |i: usize, at| {
                 let [range, lone] = &all[i];
@@ -996,7 +1012,7 @@ mod tests {
             let across = next(HERE, e);
             let river = |i: usize| if i == HERE { 1 << e } else { 0 };
             let make = |i, river: &dyn Fn(usize) -> u8| {
-                let [range, _] = Mountain::new(i, SIZE, &|_| true, &|_| false, river);
+                let [range, _] = Mountain::new(i, SIZE, &|_| true, &|_| false, river, &|_| 0);
                 range.unwrap()
             };
             for i in [HERE, across] {
@@ -1033,10 +1049,10 @@ mod tests {
             assert!(i == HERE || near.contains(&i), "asked about {i}");
             false
         };
-        let own = Mountain::new(HERE, SIZE, &asked, &beside, &dry)[0]
+        let own = Mountain::new(HERE, SIZE, &asked, &beside, &dry, &|_| 0)[0]
             .take()
             .unwrap();
-        let none = Mountain::new(HERE, SIZE, &|_| false, &|_| true, &dry);
+        let none = Mountain::new(HERE, SIZE, &|_| false, &|_| true, &dry, &|_| 0);
         assert!(none.iter().all(Option::is_none));
         // Every side but the shared one comes down to its foot.
         for e in [3, 4, 5] {
@@ -1051,7 +1067,7 @@ mod tests {
             for e in 0..6 {
                 // Mountains all round but for this one hex.
                 let flat = next(i, e);
-                let beside = Mountain::new(flat, SIZE, &|j| j != flat, &|_| false, &dry);
+                let beside = Mountain::new(flat, SIZE, &|j| j != flat, &|_| false, &dry, &|_| 0);
                 let beside = beside[0].as_ref().unwrap();
                 let [x, y] = middle(flat);
                 for (dx, dy) in (-31..=31).flat_map(|a| (-31..=31).map(move |b| (a, b))) {
@@ -1071,7 +1087,7 @@ mod tests {
     fn a_mountain_towers_but_stays_under_the_highest_ground() {
         for i in 0..81 {
             for range in [true, false] {
-                let own = Mountain::new(i, SIZE, &|j| range || j == i, &|_| false, &dry);
+                let own = Mountain::new(i, SIZE, &|j| range || j == i, &|_| false, &dry, &|_| 0);
                 assert!(own[1].is_none() == range);
                 let [x, y] = middle(i);
                 let mut top = 0f32;

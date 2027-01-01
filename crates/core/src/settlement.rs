@@ -757,6 +757,9 @@ pub struct WorkedTile {
 pub struct SiteResource {
     pub resource: Resource,
     pub distance: i32,
+    /// What a strategic deposit adds to the quality (`resources::site_value`). 0 for a bonus resource.
+    #[serde(default)]
+    pub value: i32,
 }
 
 /// A natural wonder no one owns within the work radius, with the points it adds to the quality.
@@ -765,6 +768,31 @@ pub struct SiteWonder {
     pub wonder: Wonder,
     pub distance: i32,
     pub value: i32,
+}
+
+/// What cities close by, or corruption, change in a city founded here, in its yields on its first turn.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FoundingChange {
+    /// Cities that link to this one (the network), or tiles from the capital (corruption).
+    pub count: i32,
+    /// `count` as a percentage of the city's yields.
+    pub percent: i32,
+    /// Yields gained (the network) or lost (corruption). Zero is a known zero; None is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yields: Option<Yields>,
+}
+
+/// What a city founded here would gain or lose on its first turn, from what the viewer knows today.
+/// The client works it out for one site at a time (`legatum_client::founding`).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SiteFounding {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<FoundingChange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub corruption: Option<FoundingChange>,
+    /// Natural wonders the city would own from its first turn, with what each adds where that is known.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wonders: Vec<(Wonder, Yields)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -798,6 +826,9 @@ pub struct SettlementSite {
     pub travel_turns: Option<i32>,
     pub threats: u32,
     pub rank: Option<u8>,
+    /// Set by the client for the one site a player points at; None when there is nothing to say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub founding: Option<SiteFounding>,
 }
 
 /// Work-radius potential, also used when the AI decides whether to build another settler.
@@ -878,14 +909,19 @@ fn site_tile_yields(
     }
 }
 
-/// Known strategic deposits a city here could claim: within the work radius, not foreign.
+/// What the known strategic deposits a city here could claim are worth (`resources::site_value`):
+/// within the work radius, not foreign.
 pub fn site_strategic(view: &PlayerView, pos: Hex) -> i32 {
     pos.within_iter(CITY_WORK_RADIUS)
         .filter_map(|h| view.tile(h))
-        .filter(|t| {
-            t.owner.is_none_or(|o| o == view.me) && t.resource.is_some_and(resources::is_strategic)
-        })
-        .count() as i32
+        .map(|t| tile_strategic(view, t))
+        .sum()
+}
+
+fn tile_strategic(view: &PlayerView, t: &crate::view::TileView) -> i32 {
+    t.deposit()
+        .filter(|_| t.owner.is_none_or(|o| o == view.me))
+        .map_or(0, |(_, g)| resources::site_value(g.left))
 }
 
 /// A nearby unclaimed landmark is a compounding city asset; ring one is claimed at founding.
@@ -937,6 +973,7 @@ pub fn site_resources(view: &PlayerView, pos: Hex) -> Vec<SiteResource> {
             Some(SiteResource {
                 resource: t.resource?,
                 distance: h.distance(pos),
+                value: tile_strategic(view, t),
             })
         })
         .collect();
@@ -947,7 +984,7 @@ pub fn site_resources(view: &PlayerView, pos: Hex) -> Vec<SiteResource> {
 pub fn base_site_score(view: &PlayerView, pos: Hex) -> i32 {
     let (yields, foreign) = site_potential(view, pos);
     tile_score(yields, CityFocus::Balanced) - foreign * 8
-        + site_strategic(view, pos) * resources::STRATEGIC_SITE_VALUE
+        + site_strategic(view, pos)
         + site_wonders(view, pos)
 }
 
@@ -990,17 +1027,17 @@ struct SiteFacts {
 }
 
 /// Everything a tile adds to the sites around it: its `site_potential` contribution and
-/// whether it counts for `site_strategic` (a known strategic deposit, not foreign).
+/// what it adds to `site_strategic` (a known strategic deposit, not foreign).
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct TileInput {
     contribution: Contribution,
-    strategic: bool,
+    strategic: i32,
     /// Exact extra Food when this tile is the city center rather than a worked river tile
     /// (computed after applying any faction Food multiplier once to the full center yield).
     river_center_extra: i32,
 }
 
-/// A site's potential, foreign tile count and strategic count: a function of the
+/// A site's potential, foreign tile count and strategic worth: a function of the
 /// `TileInput`s within `CITY_WORK_RADIUS` of it and nothing else.
 type SiteSums = (Yields, i32, i32);
 
@@ -1172,8 +1209,7 @@ impl SiteBasics {
                     };
                     TileInput {
                         contribution,
-                        strategic: t.owner.is_none_or(|o| o == view.me)
-                            && t.resource.is_some_and(resources::is_strategic),
+                        strategic: tile_strategic(view, t),
                         river_center_extra,
                     }
                 })
@@ -1267,7 +1303,7 @@ impl SiteBasics {
             CITY_WORK_RADIUS,
             |j, outer| {
                 let input = inputs[j];
-                strategic += i32::from(input.strategic);
+                strategic += input.strategic;
                 match input.contribution {
                     Contribution::None => {}
                     Contribution::Foreign => foreign += 1,
@@ -1304,7 +1340,7 @@ impl SiteBasics {
 
     fn score_of(&self, view: &PlayerView, i: usize, f: SiteFacts) -> i32 {
         tile_score(f.potential, CityFocus::Balanced) - f.foreign * 8
-            + f.strategic * resources::STRATEGIC_SITE_VALUE
+            + f.strategic
             + self.site_wonders(view, hex_at(view, i))
     }
 }
@@ -1605,13 +1641,8 @@ fn analyze_sites_with_travel(
             let strategic = facts.strategic;
             if strategic > 0 {
                 value = adjust(
-                    &|| {
-                        format!(
-                            "Known strategic deposits within 3: +{} × {strategic}",
-                            resources::STRATEGIC_SITE_VALUE
-                        )
-                    },
-                    value + strategic * resources::STRATEGIC_SITE_VALUE,
+                    &|| "Known strategic deposits within 3, by what is left".into(),
+                    value + strategic,
                 );
             }
             let wonders = basics.site_wonders(view, pos);
@@ -1734,6 +1765,7 @@ fn analyze_sites_with_travel(
                 travel_turns: turns,
                 threats: threats[i],
                 rank: None,
+                founding: None,
             })
         })
         .collect()

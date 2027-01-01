@@ -79,8 +79,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 **Industry is the default ruleset for all new games** (solo, AI spectators, online rooms, and `legatum-sim` unless `--no-industry` is passed; #3930, 2026-12-29). The older comparison (`--no-industry`) ruleset keeps the base table above; Industry changes only the lines below, while every other name, cost, era and unlock is the same. One rule shapes it: **a strategic resource and the units that use it are always on separate technologies** (Sam, 2026-12-28; test `industry_never_unlocks_a_unit_with_its_own_material`).
 
 - **How it is built.** One `TechId` enum and table. `eras::INDUSTRY_CHANGES` lists Industry's costs and prerequisites over `eras::TECHS`; `eras::in_tree(rules, tech)` says whether a game's tree has a technology. Every empire starts knowing the ones its tree leaves out (`data::skipped_techs`), so they never block an era, and scores, graphs and reports leave them out (`eras::known_count`). Every lookup (`tech_def`, `prerequisites`, `unit_requires`, `building_requires`, `revealed_by`, `tech_card_effect_list`) takes the game's `RuleExperiments`. The app reads the same differences from `rules.generated.json` (`industry`).
-- **Left out of default Industry:** Military Engineering, Heavy Ordnance (`Rocketry`), Composite Armour. **Left out of the older `--no-industry` comparison tree:** Pike and Shot, Scientific Method, Automobile, Penicillin, Semiconductors, Nuclear Fission.
-- **Technologies per era:** Industry (default) 6, 6, 6, 6, 6, 7, 6, 6, 5; older `--no-industry` comparison tree 6, 6, 6, 5, 6, 6, 6, 5, 5. The renamed `Steel` card still reads "Indirect Fire" in Industry.
+- **Left out of default Industry:** Military Engineering, Heavy Ordnance (`Rocketry`), Composite Armour. **Left out of the older `--no-industry` comparison tree:** Pike and Shot, Scientific Method, Automobile, Penicillin, Semiconductors.
+- **Technologies per era:** Industry (default) 6, 6, 6, 6, 6, 7, 6, 5, 5; older `--no-industry` comparison tree 6, 6, 6, 5, 6, 6, 6, 5, 5. The renamed `Steel` card still reads "Indirect Fire" in Industry.
 
 | Era | Tech | Cost | What differs in Industry |
 |---|---|---:|---|
@@ -90,7 +90,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Renaissance | Metallurgy | 208 | Also unlocks the Venetian Arsenal |
 | Renaissance | Banking | 212 | Also halves upgrade Gold (`data::upgrade_discount_tech`) |
 | Renaissance | Printing Press | 216 | |
-| Renaissance | **Scientific Method** (`ScientificMethod`, needs Printing Press) | 220 | +10% Science in cities with a University (`data::SCIENTIFIC_METHOD_PERCENT`) |
+| Renaissance | **Scientific Method** (`ScientificMethod`, needs Printing Press) | 220 | +10% Science in cities with a University (`data::SCIENTIFIC_METHOD_PERCENT`). The technology's details show this and Recursive AI as an amount with today's cities and nothing being built (`TechOption.income_change`, #4879); Egypt's Recursive AI keeps its percentage |
 | Industrial | Rifling, Ballistics | 344, 356 | Need Pike and Shot, not Gunpowder |
 | Industrial | Industrialization | 368 | Factory and Fertilizer Works. Coal is already visible. |
 | Industrial | Railways | 376 | Needs only Steam Power |
@@ -104,7 +104,6 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Modern | **Semiconductors** (`Semiconductors`, needs Electronics) | 860 | Reveals Silicon and unlocks the Chip Fab |
 | Modern | Guided Missiles (needs Mass Mobilisation and Semiconductors) | 880 | |
 | Modern | Jet Engines (also needs Semiconductors) | 900 | |
-| Modern | **Nuclear Fission** (needs Electronics) | 900 | Each Chip Fab makes 1 more Microchips a turn (`industry::NUCLEAR_FISSION_MICROCHIPS`). |
 | Modern | Green Revolution | 920 | |
 | Modern | Mechanised Warfare | 940 | Also unlocks the Main Battle Tank |
 | Future | Autonomous Systems (also needs Semiconductors) | 1350 | No longer reveals Silicon |

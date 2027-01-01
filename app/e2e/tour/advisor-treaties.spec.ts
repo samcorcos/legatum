@@ -18,7 +18,7 @@ const PLAYERS = 8;
 const LESSONS = ['welcome', 'report', 'howToWin', 'researchQueue', 'garrisonLock', 'warWeariness', 'barbarianGuns', 'autoExplore', 'tileImprovements',
   'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy',
   'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints',
-  'campaigns', 'provinceFocus', 'joinProvince', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'market', 'recursiveAiAgain', 'commandBar'];
+  'provinceFocus', 'joinProvince', 'tableView', 'foodTrade', 'foodSharing', 'alpinePasses', 'stockpiles', 'market', 'recursiveAiAgain', 'commandBar'];
 /** The tips that could come before a treaty's, and the turns that must pass between two tips (ui/advisorTips.ts). */
 const OTHER_TIPS = ['mission', 'missionWonder', 'missionRest', 'army', 'war', 'airDefense', 'heal', 'food', 'resource', 'gold', 'buy', 'upgrade',
   'garrison', 'defender', 'siege', 'peace', 'ally', 'aid'];

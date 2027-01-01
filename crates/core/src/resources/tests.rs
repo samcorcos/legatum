@@ -1000,3 +1000,144 @@ fn a_deposit_that_pays_nothing_says_why() {
         format!("You occupy {name}. Its Iron is yours only if you keep the city at Peace.")
     );
 }
+
+/// `iron_game` with a Mine on the Iron, which has dug all but `left` of a Medium deposit.
+fn nearly_dug(left: i32) -> (GameState, CityId, Hex) {
+    let (mut s, id, iron) = iron_game();
+    let t = s.map.get_mut(iron).unwrap();
+    t.improved = true;
+    t.dug = DepositSize::Medium.holds() - left;
+    (s, id, iron)
+}
+
+fn next(s: &GameState) -> (GameState, Vec<Event>) {
+    resolve_turn(s, &BTreeMap::new())
+}
+
+#[test]
+fn a_mine_takes_what_it_pays_out_of_the_ground() {
+    let (s, _, iron) = nearly_dug(60);
+    let before = self::iron(&s);
+    let (s, _) = next(&s);
+    assert_eq!(self::iron(&s), before + 1);
+    assert_eq!(ground(s.map.get(iron).unwrap()).unwrap().left, 59);
+    let d = iron_view(&s).deposits[0];
+    assert_eq!((d.ground.left, d.turns_left), (59, Some(59)));
+
+    // Germany is paid double for the same Iron.
+    let mut s = s;
+    s.player_mut(P0).faction = Faction::Germany;
+    let before = self::iron(&s);
+    let (s, _) = next(&s);
+    assert_eq!(self::iron(&s), before + 2);
+    assert_eq!(ground(s.map.get(iron).unwrap()).unwrap().left, 58);
+}
+
+#[test]
+fn an_unimproved_deposit_keeps_what_it_holds() {
+    let (s, _, iron) = iron_game();
+    let (s, _) = next(&s);
+    assert_eq!(s.map.get(iron).unwrap().dug, 0);
+    let d = iron_view(&s).deposits[0];
+    assert_eq!((d.ground.left, d.turns_left), (60, None));
+}
+
+#[test]
+fn an_empty_deposit_is_gone_and_pays_no_more() {
+    let (s, id, iron) = nearly_dug(1);
+    let before = self::iron(&s);
+    let (s, events) = next(&s);
+    assert_eq!(self::iron(&s), before + 1, "the last one is paid");
+    assert!(events.contains(&Event::DepositEmpty {
+        player: P0,
+        resource: Resource::Iron,
+        city: Some(id),
+        at: iron,
+    }));
+    let t = s.map.get(iron).unwrap();
+    assert_eq!((t.resource, t.emptied), (None, Some(Resource::Iron)));
+    assert!(iron_view(&s).deposits.is_empty());
+    assert_eq!(
+        player_view(&s, P0).tile(iron).unwrap().emptied,
+        Some(Resource::Iron)
+    );
+    let (s, _) = next(&s);
+    assert_eq!(self::iron(&s), before + 1);
+}
+
+#[test]
+fn the_works_stay_only_where_the_land_could_hold_them() {
+    for (terrain, resource, stays) in [
+        (Terrain::Hills, Resource::Iron, true),
+        (Terrain::Tundra, Resource::Iron, false),
+        (Terrain::Desert, Resource::Oil, false),
+    ] {
+        let (mut s, _, h) = nearly_dug(1);
+        s.player_mut(P0).techs.insert(TechId::Combustion);
+        let t = s.map.get_mut(h).unwrap();
+        (t.terrain, t.resource) = (terrain, Some(resource));
+        let (s, _) = next(&s);
+        assert_eq!(s.map.get(h).unwrap().improved, stays, "{terrain:?}");
+    }
+}
+
+#[test]
+fn the_report_warns_once_at_ten_turns() {
+    let (mut s, id, iron) = nearly_dug(12);
+    let mut warned = Vec::new();
+    for _ in 0..5 {
+        let (n, events) = next(&s);
+        warned.extend(
+            events
+                .into_iter()
+                .filter(|e| matches!(e, Event::DepositLow { .. })),
+        );
+        s = n;
+    }
+    let low = |left, turns| Event::DepositLow {
+        player: P0,
+        resource: Resource::Iron,
+        city: Some(id),
+        at: iron,
+        left,
+        turns,
+    };
+    assert_eq!(warned, [low(10, 10)]);
+
+    // Steam Power doubles the digging: 15 left at 1 a turn becomes 7 turns, and that is news.
+    let (mut s, _, _) = nearly_dug(15);
+    s.setup.rule_experiments.industry = true;
+    s.player_mut(P0).techs.insert(TechId::SteamPower);
+    let dig_now = |s: &mut GameState| {
+        let mut events = Vec::new();
+        let deposits = vec![(P0, deposits(s, P0))];
+        dig(s, &deposits, &mut events);
+        events
+    };
+    assert_eq!(dig_now(&mut s), [low(13, 7)]);
+    assert_eq!(dig_now(&mut s), []);
+
+    // A deposit that was already low when its first Mine works, or when it changes hands, is news.
+    let (mut s, _, _) = nearly_dug(5);
+    assert_eq!(dig_now(&mut s), [low(4, 4)]);
+    s.map.get_mut(iron).unwrap().low_warned = Some(PlayerId(1));
+    assert_eq!(dig_now(&mut s), [low(3, 3)]);
+}
+
+#[test]
+fn every_map_has_one_vast_deposit_of_each_kind_and_pockets_outside_the_fields() {
+    for seed in 0..6 {
+        let state = crate::game::new_game(&GameSetup::all_ai(seed));
+        let of = |r, size| {
+            let tiles = state.map.tiles.iter();
+            tiles
+                .filter(|t| t.resource == Some(r) && t.deposit_size == size)
+                .count()
+        };
+        for r in Resource::STRATEGIC {
+            assert_eq!(of(r, DepositSize::Vast), 1, "seed {seed} {r:?}");
+            assert!(of(r, DepositSize::Large) > 0, "seed {seed} {r:?}");
+            assert!(of(r, DepositSize::Small) > 0, "seed {seed} {r:?}");
+        }
+    }
+}

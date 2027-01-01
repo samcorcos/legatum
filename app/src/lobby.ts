@@ -43,7 +43,6 @@ export interface Lobby {
   liveFeedback?: boolean;
   /** AI-vs-AI observer mode: every seat is AI-controlled (solo lobby only). */
   observer?: boolean;
-  campaigns?: boolean;
   colonies?: boolean;
 }
 

@@ -424,6 +424,9 @@ for (const size of SIZES) test.describe(`peace offers, diplomacy text and gold g
     for (const label of ['Accept', 'Decline', 'Decide later']) {
       const button = card.getByRole('button', { name: label, exact: true });
       await expect(button).toBeVisible();
+      // For a moment after the card opens, its buttons take no press and are faint to show it (negotiation/guard.ts).
+      await expect(button).not.toHaveAttribute('aria-disabled');
+      await expect(button).toHaveCSS('opacity', '1');
       for (const hover of [false, true]) {
         if (hover) await button.hover(); else await page.mouse.move(4, 4);
         await expect(refuse).toHaveCSS('color', lightInk);

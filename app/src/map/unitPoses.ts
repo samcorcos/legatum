@@ -2,7 +2,7 @@ import { isWaterTerrain, unitClass } from '../data';
 import { pixelToHex, tileIndex } from '../hex';
 import type { Hex, PlayerView, Terrain, UnitKind, UnitView } from '../types';
 import { shownPlane } from './aircraftHud';
-import { asPiece, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
+import { asPiece, flightHeight, flyersOf, sighted, type AirLook, type AirSpot, type Flyer } from './airFlights';
 import { deathPos, DEATH_MS, fallenAway, fallTimes, flinch, fxUnits, glideEase, lungeAmount, lungeReach, lungeTimes, SOLID_PACE, stepPos, WIND_UP_MS, world, type CombatPlan, type FxClash, type FxDeath, type FxShot, type FxStep, type Pt, type ShotKind } from './combatFx';
 import { edgeOfPlan, overAt, type EdgeTimes } from './edgeOfSight';
 import { AIR_BEHIND, AIR_BESIDE, AIR_BESIDE_HEADING, BESIDE_AIR, HEX_SIZE, pieceOffset, townStack } from './grid';
@@ -1204,7 +1204,7 @@ export function unitPoser() {
         air.set(f.id, { home, share });
         // One that set out as a sprite stays one until it is back.
         if (home >= 0 && looks.get(f.id)?.solid !== false) rows.push(shown!.members.length + i, home, spot.x, spot.y, spot.heading, 1,
-          ALOFT + IN_THE_AIR[spot.clip], clamp(spot.share), spot.height, spot.roll, 1 - clamp(spot.alpha * share), spot.x, spot.y, spot.x, spot.y, 0, 0);
+          ALOFT + IN_THE_AIR[spot.clip], clamp(spot.share), flightHeight(input.cam, input.width, input.height, spot), spot.roll, 1 - clamp(spot.alpha * share), spot.x, spot.y, spot.x, spot.y, 0, 0);
       });
       return { rows: new Float32Array(rows), places, air, dust, settling };
     },

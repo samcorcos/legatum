@@ -245,6 +245,21 @@ pub struct Tile {
     /// A map resource (G11). Omitted when absent, so resource-free maps keep their hashes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<crate::resources::Resource>,
+    /// How much a strategic `resource` held at first (`resources::ground`). Omitted at Medium.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::resources::DepositSize::is_medium"
+    )]
+    pub deposit_size: crate::resources::DepositSize,
+    /// What has been dug out of it. Omitted at 0.
+    #[serde(default, skip_serializing_if = "is_zero_i32")]
+    pub dug: i32,
+    /// The empire told that it runs out soon (`resources::dig`), so it is told once.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub low_warned: Option<PlayerId>,
+    /// The strategic resource that ran out here (`resources::dig`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emptied: Option<crate::resources::Resource>,
     /// The tile has been improved by its owning city (`crate::improvements`).
     /// Omitted when false, so old hashes hold.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -282,6 +297,10 @@ impl Tile {
             owner: None,
             city: None,
             resource: None,
+            deposit_size: Default::default(),
+            dug: 0,
+            low_warned: None,
+            emptied: None,
             improved: false,
             terrain_improvement: None,
             pillaged: false,
@@ -1194,8 +1213,6 @@ pub struct Player {
     /// Owner-only history keeps stateless AI budgets stable across save/load.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub military_purchases: u32,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub campaigns: Vec<crate::campaigns::Campaign>,
     /// Science generated in each of the last few turns, newest last (for "Most Advanced").
     pub science_history: Vec<i32>,
     /// Total yields (Food + Production + Gold + Science) of each of the last turns,
@@ -1528,7 +1545,6 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     failed_city_sites: BTreeSet::new(),
     ruins_explored: 0,
     settlers_trained: 0,
-    campaigns: Vec::new(),
     military_purchases: 0,
     science_history: Vec::new(),
     power_history: Vec::new(),

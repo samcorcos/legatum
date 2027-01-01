@@ -144,7 +144,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     });
     await selectThing(page, 'city', opening.capital);
     await shot(page, size, '05-first-turn');
-    // The advisor speaks beside the open city, clear of every button on the minimap (#4780).
+    await expect(page.getByTestId('advisor')).toBeVisible();
+    // The open city hides the minimap. With it closed, the advisor keeps clear of every button on it (#4780).
+    await expect(page.locator('.minimap')).toBeHidden();
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await expect(page.locator('.minimap')).toBeVisible();
     await expect(page.getByTestId('advisor')).toBeVisible();
     expect(await page.locator('.minimap button').evaluateAll((els) => els.filter((el) => {
       const r = el.getBoundingClientRect();
@@ -488,7 +492,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(tip.locator('.bd-title')).toHaveText('Iron');
     await expect(tip).toContainText('You have4');
     await expect(tip).toContainText('+1 a turn');
-    await expect(tip).toContainText('Iron near');
+    // One row for each deposit, named for the city it is near: what it pays, what is left and for how long (#4768).
+    const deposit = tip.getByTestId('deposits-Iron').locator('.deposit-row');
+    await expect(deposit).toHaveCount(1);
+    await expect(deposit.getByRole('button', { name: 'Near Astra, show on map' })).toBeVisible();
+    await expect(deposit).toContainText('60 turns');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '98a-stockpile-chip');
     await page.keyboard.press('Escape');

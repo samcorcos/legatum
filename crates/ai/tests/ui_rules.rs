@@ -7,7 +7,8 @@ use legatum_core::{
     data,
     diplomacy::{ALLIANCE_PROTECTED_TURNS, BETRAYAL_TURNS, PEACE_TRUCE_TURNS, TreatyKind},
     experiments::RuleExperiments,
-    goals, resources,
+    goals,
+    resources::{self, DepositSize},
     rules::promotion,
 };
 use serde_json::{Value, json};
@@ -105,7 +106,6 @@ fn industry_tree() -> Value {
         "machinesPerFactory": legatum_core::industry::MACHINES_PER_FACTORY,
         "munitionsPerWorks": legatum_core::industry::MUNITIONS_PER_WORKS,
         "microchipsPerFab": legatum_core::industry::MICROCHIPS_PER_FAB,
-        "nuclearFissionMicrochips": legatum_core::industry::NUCLEAR_FISSION_MICROCHIPS,
         "recursiveAiMicrochips": legatum_core::recursive_ai::COST.amount,
         "techsLeftOut": left_out(industry),
         "techs": techs,
@@ -622,7 +622,9 @@ fn ui_rules_match_core() {
             "cost": legatum_core::industry::SMALL_COST,
             "marketMost": legatum_core::market::MOST_A_TURN,
             "perMine": resources::SUPPLY_PER_MINE,
-            "strategicSiteValue": resources::STRATEGIC_SITE_VALUE,
+            "deposits": DepositSize::ALL.map(|s| json!({ "size": s, "holds": s.holds() })),
+            "lowDepositTurns": resources::LOW_DEPOSIT_TURNS,
+            "depositSiteValue": resources::site_value(DepositSize::Medium.holds()),
             "unitNeeds": unit_needs,
             "buildingNeeds": building_needs,
             "eraResources": resources::ERA_RESOURCES,

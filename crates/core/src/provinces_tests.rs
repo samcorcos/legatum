@@ -267,40 +267,6 @@ fn a_mission_takes_over_what_the_governor_was_already_making() {
 }
 
 #[test]
-fn a_governor_builds_while_a_campaign_moves_the_garrison() {
-    let (mut s, _, rest) = empire(&[(5, 9)]);
-    s.setup.rule_experiments.campaigns = true;
-    war(&mut s, true);
-    let city = rest[0];
-    let at = s.cities[&city].pos;
-    let unit = crate::game::spawn_unit(&mut s, ME, UnitKind::Spearman, at);
-    crate::game::spawn_unit(&mut s, FOE, UnitKind::Spearman, Hex::from_offset(7, 9));
-    let assign = Order::SetCampaign {
-        city,
-        members: vec![unit],
-    };
-    let (groups, errors) = crate::campaigns::edited(&player_view(&s, ME), &[assign]);
-    assert!(errors.is_empty(), "{errors:?}");
-    let to = Hex::from_offset(6, 9);
-    let orders = vec![
-        Order::SetProvinceFocus {
-            province: s.player(ME).provinces.of(city).unwrap().id,
-            focus: ProvinceFocus::Food,
-        },
-        Order::MoveUnit { unit, to },
-        Order::CampaignReport { groups },
-    ];
-    let (s, _) = resolve_turn(&s, &BTreeMap::from([(ME, orders)]));
-    assert_eq!(s.units[&unit].pos, to);
-    assert_eq!(s.player(ME).campaigns[0].members, [unit]);
-    assert_eq!(
-        s.player(ME).provinces.of(city).unwrap().focus,
-        ProvinceFocus::Food
-    );
-    assert!(s.cities[&city].governor_pick.is_some());
-}
-
-#[test]
 fn an_empty_queue_hands_the_city_back() {
     let (s, _, rest) = empire(&[(5, 9)]);
     let clear = Order::SetProductionQueue {
@@ -660,6 +626,15 @@ fn from_the_industrial_era_the_first_five_may_join_provinces_and_return() {
     // The empire is full, and a province city is not the player's to give.
     assert_eq!(validate_orders(&s, ME, &[take(rest[1])]).len(), 1);
     assert_eq!(validate_orders(&s, ME, &[give(rest[0])]).len(), 1);
+    // Giving one away frees its place for another in the same turn, in that order only.
+    assert_eq!(
+        validate_orders(&s, ME, &[take(rest[1]), give(hand[0])]).len(),
+        1
+    );
+    let (swapped, _) = play(&s, vec![give(hand[0]), take(rest[1])]);
+    let own = &swapped.player(ME).provinces;
+    assert!(own.hand_run.contains(&rest[1]) && own.of(hand[0]).is_some());
+    assert_eq!(own.hand_run.len(), HAND_RUN_CITIES);
 
     // A project would never end, so it stops for the governor. Other work goes on.
     let gold = ProductionItem::Project {

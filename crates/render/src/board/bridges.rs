@@ -31,6 +31,13 @@ pub struct Bridge {
     pub model: &'static str,
 }
 
+impl Bridge {
+    /// How far it reaches along the road from its middle.
+    pub fn long(&self) -> f32 {
+        SPANS.iter().find(|s| s.0 == self.model).map_or(0., |s| s.1) / 2. + RAMP
+    }
+}
+
 /// A hex's own road in steps of about a quarter of a unit (`from_road` in ground.wgsl): from the middle of side `e` to the
 /// one other side it leads to, or else to the middle, which in a town is its square.
 pub fn course(

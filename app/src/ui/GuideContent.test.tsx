@@ -3,6 +3,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { expect, it } from 'vitest';
+import { missionTree } from '../missions/catalog';
+import { PEOPLE_HISTORY } from '../peopleHistory';
 import { FACTION_INFO, RULES, UNIT_NAME, UNIT_STATS, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent } from '../data';
 import { TREATY_DEFINITION, allianceTerms } from '../treaties';
 import { eraResource } from '../resources';
@@ -172,7 +174,7 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   expect(cities).toContain('Switch the city to something else and you get them back.');
   expect(cities).toContain('Disbanding a unit gives nothing back.');
   expect(cities).not.toMatch(/\bidle until|unsupplied|\bspare\b|\blease/i);
-  expect(cities).toContain('Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away');
+  expect(cities).toContain('Every start has a Copper deposit two tiles away and a Medium Iron deposit three to five tiles away');
 });
 
 it('explains that the Mongols never have Walls and get cheaper horse-mounted units', () => {
@@ -323,4 +325,34 @@ it('says what a member that joins after the War has started does, and promises n
   const victory = renderToStaticMarkup(<GuideContent section="victory" />);
   expect(victory).toContain('If you join after the coalition has gone to War, you declare War when your next turn ends, if you can. If you’re still at Peace at the end of that turn, you leave the coalition.');
   expect(victory).not.toContain('Declare War now');
+});
+
+it.each([false, true])('every related article has one destination with industry=%s', (industry) => {
+  const { views, seat } = useGame.getState();
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  try {
+    useGame.setState({ seat: 0, views: [{ rule_experiments: { industry } } as PlayerView] });
+    act(() => root.render(<GuideContent section="history" />));
+    const headings = [...host.querySelectorAll('h3')].map((h) => h.textContent);
+    const titles = [...host.querySelectorAll('.history-related button')].map((b) => b.textContent);
+    expect(titles).toContain('Bletchley Park');
+    expect(titles.filter((title) => headings.filter((h) => h === title).length !== 1)).toEqual([]);
+  } finally {
+    act(() => root.unmount());
+    useGame.setState({ views, seat });
+  }
+});
+
+it('explains combat through a mission from each people’s own tree', () => {
+  const page = document.createElement('div');
+  page.innerHTML = renderToStaticMarkup(<GuideContent section="history" />);
+  for (const [people, article] of Object.entries(PEOPLE_HISTORY)) {
+    const tree = missionTree(people as keyof typeof PEOPLE_HISTORY)!;
+    const fights = tree.missions.filter(m => m.fights);
+    const section = page.querySelector(`section[aria-label="${article.title}"]`)!;
+    expect(section.textContent).toContain(`${fights.length} of ${tree.missions.length} missions require combat`);
+    expect(fights.some(m => section.textContent?.includes(m.history))).toBe(true);
+  }
+  expect(page.textContent).toContain('Bern conquered Vaud');
 });

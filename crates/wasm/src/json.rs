@@ -130,6 +130,9 @@ pub fn state_from_value(mut v: Value, check_version: bool) -> Result<GameState, 
             legatum_core::RULES_VERSION
         ));
     }
+    if !check_version {
+        forget_fission(&mut v);
+    }
     // Tooling reads of an older state (upgrades, rehashes) convert the retired Castle and Star Fort.
     if !check_version && version.is_none_or(|n| n < u64::from(legatum_core::RULES_VERSION)) {
         migrate_legacy_walls(&mut v);
@@ -197,6 +200,20 @@ fn adopt_missions(v: &mut Value) {
     );
     if let Some(age) = age {
         state.insert("world_age".into(), Value::from(age.max(1)));
+    }
+}
+
+/// Nuclear Fission left the tree with finite deposits (#4768). Standard empires all started with it,
+/// so it leaves their known and queued technologies and gives nothing in return. Anything else that
+/// names it, such as an old report, reads as Electronics (`TechId::from_name`).
+fn forget_fission(v: &mut Value) {
+    match v {
+        Value::Array(items) => {
+            items.retain(|item| item != "NuclearFission");
+            items.iter_mut().for_each(forget_fission);
+        }
+        Value::Object(object) => object.values_mut().for_each(forget_fission),
+        _ => {}
     }
 }
 
@@ -885,6 +902,30 @@ mod tests {
         for tech in TechId::ALL {
             let known = tech == TechId::BronzeWorking || !legatum_core::eras::in_tree(rules, tech);
             assert_eq!(p.techs.contains(&tech), known, "{tech:?}");
+        }
+    }
+
+    /// Standard empires started with Nuclear Fission, so losing it must not hand them Electronics.
+    #[test]
+    fn a_retired_technology_leaves_an_old_position_with_nothing_new() {
+        use legatum_core::TechId;
+        let owner = legatum_core::PlayerId(0);
+        for researched in [false, true] {
+            let mut state = legatum_core::new_game(&GameSetup::all_ai(3));
+            let p = state.player_mut(owner);
+            p.techs.remove(&TechId::Electronics);
+            if researched {
+                p.techs.insert(TechId::Electronics);
+            }
+            let known = p.techs.clone();
+            let mut old: Value = serde_json::from_str(&state_to_json(&state)).unwrap();
+            for list in ["techs", "research_queue"] {
+                let list = old["players"][0][list].as_array_mut().unwrap();
+                list.push("NuclearFission".into());
+            }
+            let read = parse_state_for_rehash(&old.to_string()).unwrap();
+            assert_eq!(read.player(owner).techs, known);
+            assert!(read.player(owner).research_queue.is_empty());
         }
     }
 

@@ -167,10 +167,9 @@ describe('Industry (Beta) Web UI', () => {
     expect(costText(unitIndustryCosts('StealthFighter'))).toBe('30 Microchips · 10 Oil');
   });
 
-  it('says what each works makes, with one more Microchips after Nuclear Fission', () => {
+  it('says what each works makes', () => {
     const fab = { kind: 'Building', building: 'ChipFab' } as const;
     expect(itemSummary(fab, 'Germany', true)).toContain('Makes 2 Microchips each turn');
-    expect(itemSummary(fab, 'Germany', true, ['NuclearFission'])).toContain('Makes 3 Microchips each turn');
     expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Rome', true)).toContain('Makes 1 Steel each turn');
     expect(itemSummary({ kind: 'Building', building: 'Factory' }, 'Rome', true, ['Combustion'])).toContain('Makes 1 Machines each turn');
   });
