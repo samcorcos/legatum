@@ -185,11 +185,11 @@ const load = Object.values(import.meta.glob<RendererModule>('../map-gpu-pkg/lega
 const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_bg.wasm', { eager: true, query: '?url', import: 'default' })).at(0);
 
 /** The packs a map of this view needs whatever else it shows, as `packs_wanted` in crates/render/src/board.rs has them. They come while
- * the shaders build (#5058). Any other is known only once the renderer is up. */
+ * the shaders build (#5058). Any other is known only once the renderer is up: the cliffs too, which only a high range needs. */
 function packsAtOnce({ tiles }: RenderInput['view']): string[] {
-  const known = tiles.filter((t) => t.explored);
-  if (!known.length || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return [];
-  return ['works', 'trees', 'tufts', ...known.some((t) => t.wonder) ? ['wonders'] : [], ...known.some((t) => t.terrain === 'Mountains') ? ['cliff'] : []];
+  if ((navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return [];
+  const known = tiles.filter((t) => t.explored), land = known.some((t) => t.terrain !== 'Ocean' && t.terrain !== 'Coast');
+  return [...land ? ['works', 'trees', 'tufts'] : [], ...known.some((t) => t.wonder) ? ['wonders'] : []];
 }
 /** The packs that change the shape of the land, and the rock of the high ranges. The first picture waits this long for them, so that no ground changes under the player's eyes. */
 const SHAPES: ReadonlySet<string> = new Set(['works', 'wonders', 'cliff']);

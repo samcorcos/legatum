@@ -717,20 +717,25 @@ it('fetches what the seat already knows it needs while the renderer starts, and 
   const view = land([tile({ wonder: 'Uluru' }), tile({ terrain: 'Mountains' })]), asked = () => pack.mock.calls.map(([name]) => name);
   const starting = boot.start('high', view);
   await vi.waitFor(() => expect(boot.open).toHaveBeenCalled());
-  expect(asked()).toEqual(['works', 'trees', 'tufts', 'wonders', 'cliff']);
+  expect(asked()).toEqual(['works', 'trees', 'tufts', 'wonders']);
   opening.finish();
   const surface = await starting;
   for (let n = 0; n < 8; n++) { surface.draw(frame(surface, view)); await new Promise((next) => setImmediate(next)); }
-  expect(asked().slice(5)).toEqual(['unit-foot']);
+  expect(asked().slice(4)).toEqual(['cliff', 'unit-foot']);
   expect(boot.map.install_pack).toHaveBeenCalledTimes(6);
   surface.dispose();
 });
 
-it('fetches no wonders or cliffs the seat has not seen ahead, and nothing when the browser saves data', async () => {
+it('fetches ahead no wonders the seat has not seen, no land for a view of water, and nothing when the browser saves data', async () => {
   const pack = vi.fn<Pack>(async () => ({})), boot = activation(pack);
   const view = land([tile(), { explored: false, wonder: 'Uluru', terrain: 'Mountains' }]);
   (await boot.start('high', view)).dispose();
   expect(pack.mock.calls.map(([name]) => name)).toEqual(['works', 'trees', 'tufts']);
+  pack.mockClear();
+  (await boot.start('high', land([tile({ terrain: 'Ocean' }), tile({ terrain: 'Coast' }), { explored: false, terrain: 'Plains' }]))).dispose();
+  expect(pack).not.toHaveBeenCalled();
+  (await boot.start('high', land([tile({ terrain: 'Coast', wonder: 'GreatBarrierReef' })]))).dispose();
+  expect(pack.mock.calls.map(([name]) => name)).toEqual(['wonders']);
   pack.mockClear();
   vi.stubGlobal('navigator', { gpu: {}, connection: { saveData: true } });
   (await boot.start('high', view)).dispose();
