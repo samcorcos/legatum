@@ -719,7 +719,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   /** The details of a building row whose listed yields stand: each listed amount, then what else the building is. */
   const listedLines = (item: ProductionItem, listed: string): string[] | null => {
     if (item.kind !== 'Building' || !owner || isUpgradeWalls(item)) return null;
-    const amounts = recipeOf(item) || Object.keys(BUILDING_STATS[item.building].yields).length ? listed.split(' · ').map((s) => s.split('; ')[0].replace(/\.?$/, '.')) : [];
+    const amounts = recipeOf(item) || Object.keys(BUILDING_STATS[item.building].yields).length ? listed.split(' · ').map((s) => s.split('; ')[0]!.replace(/\.?$/, '.')) : [];
     return [...amounts, ...buildingUse(item.building, owner.faction, { industry: industryMode })];
   };
   /** What a building gives this city, in the engine's own before and after (#4755, #4777). Null where its listed text stands. */

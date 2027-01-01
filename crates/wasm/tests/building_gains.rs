@@ -633,13 +633,16 @@ fn roadworks_open_the_silk_road_and_share_the_food_their_row_promised() {
                     *t.skipped.entry("the building did not arrive").or_default() += 1;
                     continue;
                 }
-                // The row's own promise: the building and its roads, in the cities as they were when it was read.
+                // The row's own promise: the building and the roads it lays, in the cities as they were when it was read.
                 let mut standing = start.clone();
                 economy::install_building(
                     standing.cities.get_mut(id).unwrap(),
                     BuildingKind::Roadworks,
                 );
-                legatum_core::roads::extend_roadworks(&mut standing);
+                for (tile, laid) in standing.map.tiles.iter_mut().zip(&played.map.tiles) {
+                    tile.road = laid.road;
+                }
+                standing.map.roaded = played.map.roaded;
                 let view = player_view(&standing, player.id);
                 let stands = idle(cities(&view)[id]) - idle(was);
                 let food = ten_turns(standing, player.id) - shared_before[at];
