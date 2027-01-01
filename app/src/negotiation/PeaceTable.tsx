@@ -45,7 +45,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   /** The deal's own table: their offer, or an ordinary Peace, where Gold can be part of it. */
   const toDeal = () => useGame.getState().set({ diplomacyTakeover: offer ? { mode: 'offer', id: offer.id } : { mode: 'deal', team, kind: 'Peace' } });
   /** Every change to the cities. When the table was opened to ask for some and none is left, there is nothing to settle here. */
-  const change = (cities: readonly CityId[], payment?: Payment, decided?: CityId) => (asking && !cities.length ? toDeal() : d.set(cities, payment, decided));
+  const change = (cities: readonly CityId[], payment?: Payment, one?: CityId) => (asking && !cities.length ? toDeal() : d.set(cities, payment, one));
   /** Their offer can be signed, but no Peace of yours can be offered now. */
   const readOnly = reading && !!d.blocked, { changing, change: changeTerms, stop } = useChangeTerms(reading), fixed = readOnly || (reading && !changing);
   /** The empire that answers these terms: whoever pays. */

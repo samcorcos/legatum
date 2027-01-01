@@ -8,6 +8,8 @@ Agent decision, 1 January 2027, after the maintainer's own game. It changes one 
 
 **Why not start with every city kept?** That would put the player over the coalition line, or remove an empire from the game, without a choice. That is why the earlier decision started with every city given back. Both starting points make a permanent choice for the player. An imposed Peace cannot be refused and applies the same turn, so nobody else can catch the mistake.
 
+**The chosen side is easy to see.** On each switch the chosen side is now dark, Keep and Give back alike. He had thought Keep was the highlighted one, because a chosen Give back was only pale beige.
+
 **What stays.** An ordinary Peace offer still opens with every city given back. It needs the other side's answer.
 
 **What would change it:** players with many occupied cities find the extra click slow.

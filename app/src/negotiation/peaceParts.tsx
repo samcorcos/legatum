@@ -73,7 +73,7 @@ export function CityList({ view, d, cities, name, fixed, quick, onSwitch, onQuic
   const own = rows.every((r) => r.kind === 'lost' || r.kind === 'asked'), mixed = !own && rows.some((r) => r.kind !== 'held');
   return <>
     <h2>{mixed ? 'Cities' : own ? 'Your cities' : 'Cities you hold'}<small data-testid="settle-count" title={countText(rows, mixed)}>{countText(rows, mixed)}</small>
-      {!fixed && quick.length > 0 && <span className="pt-all">{quick.map((t) => <button key={t.label} type="button" disabled={t.on} onClick={() => onQuick(t)}>{t.label}</button>)}</span>}</h2>
+      {!fixed && quick.length > 0 && <span className="pt-all">{quick.map((t) => <button key={t.label} type="button" aria-disabled={t.on || undefined} onClick={() => { if (!t.on) onQuick(t); }}>{t.label}</button>)}</span>}</h2>
     <div ref={list} className={`pt-cities${cities.length > 8 ? ' more' : ''}`}>{rows.map(({ c, kind, on, open }) => {
       const [yes, no] = choices(kind, mixed, possessiveName(name)), home = d.impose && kind === 'lost';
       // You can't offer them a free city yourself: once the terms are yours it stays with you.

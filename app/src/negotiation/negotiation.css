@@ -164,8 +164,8 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .pt-terms h2 small[data-testid] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.3; }
 .pt-all { flex: none; margin-left: auto; display: flex; gap: 14px; }
 .nt .pt-all button { margin: -7px 0; padding: 7px 0; border: 0; background: none; font: 600 12.5px/1 var(--sans); text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
-.nt .pt-all button:hover:not(:disabled) { color: var(--accent); }
-.nt .pt-all button:disabled { color: var(--ink-2); text-decoration: none; opacity: .75; cursor: default; }
+.nt .pt-all button:hover:not([aria-disabled]) { color: var(--accent); }
+.nt .pt-all button[aria-disabled] { color: var(--ink-2); text-decoration: none; opacity: .75; cursor: default; }
 .pt-terms > .pt-cities { flex: 0 1 auto; min-height: 60px; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--rule); }
 .pt-cities > :nth-child(even) { border-left: 1px solid var(--rule); }
 .pt-cities::-webkit-scrollbar { width: 11px; } .pt-cities::-webkit-scrollbar-thumb { background: var(--ink-2); border: 2px solid var(--panel); } .pt-cities::-webkit-scrollbar-track { background: var(--panel); }
@@ -181,8 +181,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt .pt-seg button:disabled { cursor: default; }
 .nt .pt-city.open .pt-seg { border-color: var(--primary-bg); } .nt .pt-city.open .pt-seg button { color: var(--ink); }
 .nt .pt-seg button:focus-visible { outline-offset: -3px; }
-.nt .pt-keep button[aria-pressed="true"] { background: var(--panel-3); color: var(--ink); }
-.nt .pt-city.kept .pt-keep button[aria-pressed="true"] { background: var(--primary-bg); color: var(--primary-ink); }
+.nt .pt-keep button[aria-pressed="true"] { background: var(--primary-bg); color: var(--primary-ink); }
 .nt .pt-form button[aria-pressed="true"] { background: #dccda6; color: var(--ink); font-weight: 700; box-shadow: inset 0 0 0 1px var(--ink-2); }
 .nt .pt-pay { min-height: 62px; } .pt-pay .nt-pic { width: 84px; }
 .nt .pt-pay.added { background: color-mix(in srgb, var(--good) 13%, transparent); box-shadow: inset 4px 0 0 var(--good); }

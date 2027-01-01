@@ -91,6 +91,28 @@ it('sends no imposed Peace before every city has an answer', () => {
   expect(tid('settlement-propose').disabled).toBe(false);
 });
 
+it('a city occupied while the table is open waits for an answer too', () => {
+  war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
+  open();
+  quick('Give all back');
+  expect(tid('settlement-propose').disabled).toBe(false);
+  const wars = view.diplomacy.limited!.wars!.map((w) => ({ ...w, cities: [...w.cities!, city(12, 2, 0)] }));
+  act(() => useGame.setState({ views: [{ ...view, diplomacy: { ...view.diplomacy, limited: { ...view.diplomacy.limited!, wars } } }] }));
+  expect(tid('settle-count').textContent).toBe('1 to choose, 2 go back');
+  expect(tid('settlement-propose').disabled).toBe(true);
+});
+
+it('the button that answers for every city keeps the focus', () => {
+  war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
+  open();
+  const all = [...container.querySelectorAll('button')].find((b) => b.textContent === 'Give all back')!;
+  all.focus();
+  act(() => all.click());
+  expect(all.getAttribute('aria-disabled')).toBe('true');
+  expect(all.disabled).toBe(false);
+  expect(document.activeElement).toBe(all);
+});
+
 it('opened from a city, that one is kept and the others wait for an answer', () => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
   useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace', ask: 10 } });
