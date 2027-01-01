@@ -18,7 +18,7 @@ export interface TurnFrameTime {
 export interface Scene { units: number; cities: number; zoom: number; canvasPixels: number }
 
 /**
- * Work the app can name when a long task is counted: drawing the map, painting terrain chunks (part of a draw), and
+ * Work the app can name when a long task is counted: drawing the map, painting the flat map's land (part of a draw), and
  * calls into the engine (with packing and unpacking their JSON). The rest of a long task (React, layout, garbage
  * collection) is `long_task_ms` less these three.
  */
@@ -185,7 +185,7 @@ export function startFrameTelemetry() {
   }
 }
 
-/** A map canvas draw that just ended took `ms`, of which `terrainMs` painted terrain chunks (render.ts). */
+/** A map canvas draw that just ended took `ms`, of which `terrainMs` painted the flat map's land (render.ts). */
 export function noteMapDraw(ms: number, terrainMs = 0) {
   stats.draw(ms);
   if (!started || ms <= 0) return;

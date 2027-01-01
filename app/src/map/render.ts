@@ -28,7 +28,7 @@ import type { LookId } from '../brand/look';
 import { SELECT_HALO, SELECT_INK, orderConfirmRing, selectionBreath, selectionBurst, selectionOrbit } from './selectionMark';
 import { MAP_STYLES, mapBorderColor, mapPlayerColor, markEdge, type MapStyle } from './style';
 import { blockedCityDirs, cityBannerRise, cityDrawDrop, cityDrawScale, cityStem, cityTier, placeCity } from './cityArt';
-import { CITY_DROP, TerrainCache, TOWN_OVAL } from './terrain';
+import { CITY_DROP, TableLand, TOWN_OVAL } from './terrain';
 import { getBorderVariant } from './borderVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, stackOffset, stackSpacing, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
@@ -381,7 +381,7 @@ export interface TerritoryOverlay {
 
 let labelCache: { view: PlayerView; labels: MapLabel[] } | null = null;
 
-let surfaceMarks: { view: PlayerView; cache: TerrainCache; dpr: number; variant: ReturnType<typeof getBorderVariant> } | null = null;
+let surfaceMarks: { view: PlayerView; cache: TableLand } | null = null;
 
 const plainGround = new PlainGround();
 
@@ -395,11 +395,11 @@ export function repaintLand() {
 }
 
 /** The marks on the 3D map's land: fog, borders and washes. */
-function terrainFor(view: PlayerView, style: MapStyle, dpr: number): TerrainCache {
+function terrainFor(view: PlayerView, style: MapStyle): TableLand {
   const variant = getBorderVariant();
-  if (!surfaceMarks || surfaceMarks.cache.style.id !== style.id || surfaceMarks.dpr !== dpr || surfaceMarks.variant !== variant ||
+  if (!surfaceMarks || surfaceMarks.cache.style.id !== style.id || surfaceMarks.cache.variant !== variant ||
       surfaceMarks.view.me !== view.me || surfaceMarks.view.width !== view.width || surfaceMarks.view.height !== view.height) {
-    surfaceMarks = { view, cache: new TerrainCache(view, style, dpr, variant, true), dpr, variant };
+    surfaceMarks = { view, cache: new TableLand(view, style, variant) };
   } else if (surfaceMarks.view !== view) {
     surfaceMarks.cache.update(view);
     surfaceMarks.view = view;
@@ -636,7 +636,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   const unmetIds = unmetSeats(view), isUnmet = (owner: number) => unmetIds.has(owner);
   const factionOf = vc.factionOf;
 
-  const terrain = table ? terrainFor(view, S, dpr) : null;
+  const terrain = table ? terrainFor(view, S) : null;
   const overlays = inp.overlays ?? DEFAULT_OVERLAYS;
   terrain?.setArtFade(artFadeFor(inp.lens, overlays));
   const moments = inp.moments ?? null;
@@ -1873,7 +1873,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     performance.measure('legatum:mapDraw', { start: t0, end: t0 + ms });
   perf.frames++;
   perf.drawMs += ms;
-  const workMs = terrain?.lastWorkMs ?? plainGround.lastWorkMs;
+  const workMs = table ? 0 : plainGround.lastWorkMs;
   noteMapDraw(ms, workMs);
   noteGameMapDrawn();
   perf.workMs += workMs;
@@ -2239,7 +2239,7 @@ function drawTableHover(ctx: CanvasRenderingContext2D, hex: Hex, select: boolean
  * The page the 3D table lays on its land: borders, tints, ranges and the selection, looking straight down on
  * `inp.width` x `inp.height` px round `inp.cam`. Nothing on it depends on how the table stands or on the clock.
  */
-export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, seenDpr: number) {
+export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput) {
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
   const S = MAP_STYLES[look];
@@ -2247,7 +2247,7 @@ export function drawTablePage(ctx: CanvasRenderingContext2D, inp: RenderInput, s
   const at = (hx: Hex) => { const p = hexToPixel(hx, HEX_SIZE); return worldToScreen(cam, w, h, p.x, p.y); };
   const worldT = () => ctx.setTransform(dpr * z, 0, 0, dpr * z, dpr * (w / 2 - cam.x * z), dpr * (h / 2 - cam.y * z));
   const screenT = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const terrain = terrainFor(view, S, seenDpr);
+  const terrain = terrainFor(view, S);
   terrain.setArtFade(artFadeFor(inp.lens, inp.overlays ?? DEFAULT_OVERLAYS));
   terrain.setHold(inp.moments?.hold ?? null);
   drawWonderArt(ctx, view, cam, w, h, dpr, inp.lens, (inp.overlays ?? DEFAULT_OVERLAYS).yields, undefined, inp.modeledWonders);

@@ -11,6 +11,7 @@ import { eraArt, worldEra } from './celebrate/eraArt';
 import { isIndustryMode } from './industry';
 import { techTreeArtUrls } from './ui/techTreeArt';
 import { advisorArtUrls } from './ui/advisorArt';
+import setupBackdrop from './assets/art/setup-backdrop.webp';
 import type { PlayerView } from './types';
 
 const AT_ONCE = 4;
@@ -118,12 +119,12 @@ export function warmDiplomacyArt(view: PlayerView): void {
 
 let setupWarmed = false;
 /**
- * From the title screen, once its own art and the map art have loaded: the setup screen's portraits (your empire's
- * and the "?" of a random seat), so Single Player opens with its pictures already decoded.
+ * From the title screen, once its own art and the map art have loaded: the setup screen's backdrop and portraits
+ * (your empire's and the "?" of a random seat), so Single Player opens with its pictures already decoded.
  */
 export function warmSetupArt(): void {
   if (setupWarmed || typeof Image === 'undefined' || (navigator as { connection?: { saveData?: boolean } }).connection?.saveData) return;
   setupWarmed = true;
-  const urls = [leaderPortraitUrl(DEFAULT_PEOPLE), RANDOM_PORTRAIT_URL].filter((u): u is string => !!u);
+  const urls = [setupBackdrop, leaderPortraitUrl(DEFAULT_PEOPLE), RANDOM_PORTRAIT_URL].filter((u): u is string => !!u);
   queueWarm(urls);
 }

@@ -1,12 +1,4 @@
-// The terrain look: organic S2 is the default (decided 2026-10-11). Forests are drawn by connected region from the painted
-// tree library (forest.ts), hills and mountains as shaded relief (relief.ts), so a wood reads as one forest and a range as
-// one range. One switch stays in the URL for comparing looks (not remembered: reloading without it is the shipped look):
-//
-//   ?terrain=current   the old drawn circles, triangles and arcs
-//
-// The retired round 1 and 2 directions (A, B, A-light, S1, S3) are recorded in docs/design/terrain-art/README.md. The
-// old one-sprite-per-hex S2 art (public/terrain/forests, hills, mountains and far, with `?organic=0`) was deleted on
-// 2026-12-20; an old `?organic=0` link now shows the default look.
+// Loads the painted ground, trees and works the 3D map uses: its open ground, and what stands in while a model is missing.
 import { untilStalled } from './artWait';
 import { loadGroundArt } from './groundTerrain';
 import { loadTerrainLibrary, treesReady } from './forest';
@@ -18,23 +10,12 @@ import { loadSaltpetrePieces } from './saltpetrePieces';
 import { loadOilPieces } from './oilPieces';
 import { loadQuartzPieces } from './quartzPieces';
 
-export const TERRAIN_VARIANTS = ['current', 's2'] as const;
-export type TerrainVariant = (typeof TERRAIN_VARIANTS)[number];
-
-const params = new URLSearchParams(globalThis.location?.search ?? '');
-const parse = (v: string | null | undefined): TerrainVariant | null => (TERRAIN_VARIANTS as readonly string[]).includes(v ?? '') ? (v as TerrainVariant) : null;
-let active: TerrainVariant = parse(params.get('terrain')) ?? 's2';
-export const getTerrainVariant = (): TerrainVariant => active;
-export function setTerrainVariant(v: TerrainVariant) { active = v; }
-
-// Region-based terrain (organicTerrain.ts): on unless the old look is chosen, and only once the tree library has loaded,
-// so the map never shows covered forest hexes with no trees (the drawn glyphs stand in instead).
 let treesLoaded = false;
-/** The organic look is active: not the old look, and the painted trees have loaded. */
-export const isOrganic = (): boolean => active !== 'current' && treesLoaded;
+/** Whether the painted trees loaded in time, so works can stand among them as loose pieces instead of discs. */
+export const isOrganic = (): boolean => treesLoaded;
 
 let spritesReady: Promise<void> | null = null;
-/** The terrain art, loaded once: the title screen shows without it, every screen that paints terrain waits for it. */
+/** The terrain art, loaded once: the title screen shows without it, a game on the 3D map waits for it. */
 export function terrainSpritesReady(): Promise<void> {
   return (spritesReady ??= loadTerrainSprites().catch(() => undefined));
 }
@@ -42,7 +23,7 @@ export function terrainSpritesReady(): Promise<void> {
 /** Load the terrain art; await it before the first map draw. */
 async function loadTerrainSprites(): Promise<void> {
   await untilStalled(Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces(), loadQuarryPieces(), loadPasturePieces(), loadSaltpetrePieces(), loadOilPieces(), loadQuartzPieces()]));
-  // Decided once: trees that arrive later must not change the look of chunks already drawn.
+  // Decided once: trees that arrive later must not change a map already drawn.
   treesLoaded = treesReady();
 }
 

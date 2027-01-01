@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { TileView } from '../types';
-import { ATLAS } from './style';
-import { buildRiverNetwork, changedRiverRects, drawRivers } from './riverArt';
+import { buildRiverNetwork, changedRiverRects } from './riverArt';
 import { centerY } from './grid';
 
 function tile(terrain: TileView['terrain'], river = 0, explored = true): TileView {
@@ -36,26 +35,9 @@ describe('riverArt', () => {
     expect(net!.curves.length).toBeGreaterThan(0);
     // At least one curve should be an estuary tongue joining the coastal water.
     expect(net!.curves.some((c) => c.estuary)).toBe(true);
-    // Draw onto a stubbed 2D canvas context without throwing.
-    const calls: string[] = [];
-    const ctx = {
-      save: () => calls.push('save'),
-      restore: () => calls.push('restore'),
-      beginPath: () => {},
-      moveTo: () => {},
-      lineTo: () => {},
-      stroke: () => calls.push('stroke'),
-      lineCap: 'butt',
-      lineJoin: 'miter',
-      lineWidth: 1,
-      strokeStyle: '',
-      globalAlpha: 1,
-    } as unknown as CanvasRenderingContext2D;
-    drawRivers(ctx, net, -200, -200, 600, 600, ATLAS, 1);
-    expect(calls.filter((c) => c === 'stroke').length).toBeGreaterThan(0);
   });
 
-  it('reports changed upstream river rects across chunk boundaries when a downstream mouth is revealed', () => {
+  it('reports changed upstream river rects when a downstream mouth is revealed', () => {
     // Long 14-row river running north-south: rows 1..12 explored, row 0 Coast initially hidden.
     const w = 3;
     const h = 14;

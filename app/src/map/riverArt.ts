@@ -3,11 +3,9 @@
 // Core `TileView::river` uses bit `d` (0..5 = E, NE, NW, W, SW, SE from `hex.ts`), which maps to
 // `grid.ts` edge `e = (6 - d) % 6` (CORNERS[e] -> CORNERS[(e + 1) % 6]). Rivers are traced into
 // a vertex-and-edge network once per map update, assigned upstream discharge from headwaters to
-// coastal mouths for smooth width tapering, and painted into `TerrainCache` chunks in world space.
+// coastal mouths for smooth width tapering. Both maps draw them from here (`plainMap.ts`, `shoreField.ts`).
 import type { PlayerView, TileView } from '../types';
-import type { MapStyle } from './style';
 import { CORNERS, HEX_SIZE, K, centerX, centerY, neighborIndex } from './grid';
-import type { Ctx2D } from './noise';
 
 interface Pt {
   x: number;
@@ -58,7 +56,7 @@ export interface RiverCurve {
   estuary: boolean;
   /** Local biome tone for natural regional water variation (arid Nile-green, alpine glacial-slate, temperate river-teal). */
   biome: RiverBiome;
-  /** Bounding box for fast chunk culling. */
+  /** Bounding box. */
   minX: number;
   minY: number;
   maxX: number;
@@ -78,8 +76,8 @@ function curveSig(c: RiverCurve): string {
 
 /**
  * Return padded world bounding rects for every river curve whose presence, geometry, width, or
- * biome changed between `prev` and `next`. Used by `TerrainLayer` to invalidate upstream cached
- * chunks when revealing downstream terrain (e.g. a river mouth) changes discharge widths.
+ * biome changed between `prev` and `next`. Revealing land downstream (a river mouth, say) also widens
+ * the river far upstream, so the 3D shore (`shoreField.ts`) redraws there too.
  */
 export function changedRiverRects(
   prev: RiverNetwork | null,
@@ -452,123 +450,4 @@ export function riverCourse(c: RiverCurve): (Pt & { half: number })[] {
     const p = organicPoint(c.p0, c.pc, c.p1, t, 1, c.estuary);
     return { ...p, half: ((w0 + (w1 - w0) * t) * widthMod(p)) / 2 };
   });
-}
-
-/** Draw a smoothly tapered, organically meandering quadratic Bézier. */
-function strokeTapered(
-  ctx: Ctx2D,
-  p0: Pt,
-  pc: Pt,
-  p1: Pt,
-  w0: number,
-  w1: number,
-  dx = 0,
-  dy = 0,
-  steps = 12,
-  warpScale = 1,
-  taperEnd = false,
-) {
-  let prev = organicPoint(p0, pc, p1, 0, warpScale, taperEnd);
-  for (let s = 1; s <= steps; s++) {
-    const t = s / steps;
-    const next = organicPoint(p0, pc, p1, t, warpScale, taperEnd);
-    const tm = (s - 0.5) / steps;
-    const mid: Pt = { x: (prev.x + next.x) * 0.5, y: (prev.y + next.y) * 0.5 };
-    ctx.lineWidth = Math.max(0.4, (w0 + (w1 - w0) * tm) * widthMod(mid));
-    ctx.beginPath();
-    ctx.moveTo(prev.x + dx, prev.y + dy);
-    ctx.lineTo(next.x + dx, next.y + dy);
-    ctx.stroke();
-    prev = next;
-  }
-}
-
-/**
- * Paint all rivers overlapping world rect `[x0, y0, x1, y1]` in aerial cartographic watercolor:
- * 1. Lush fertile riparian valley / floodplain (Nile/Mississippi valley green along the bends)
- * 2. Pale silty point-bar / riverbank margin
- * 3. Recessed NW-lit earthen bank shadow
- * 4. Deep earthy river-slate / dark olive-teal water body (realistic aerial river tone, not sky-blue)
- * 5. Deeper central thalweg channel for natural depth variation
- */
-export function drawRivers(
-  ctx: Ctx2D,
-  network: RiverNetwork | null,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  _style: MapStyle,
-  px: number,
-) {
-  if (!network || network.curves.length === 0) return;
-
-  // Pad visibility query by max meander warp so curves near chunk borders never clip.
-  const warpPad = 12 * K;
-  const visible: RiverCurve[] = [];
-  for (const c of network.curves) {
-    if (c.maxX + warpPad < x0 || c.minX - warpPad > x1 || c.maxY + warpPad < y0 || c.minY - warpPad > y1) continue;
-    visible.push(c);
-  }
-  if (visible.length === 0) return;
-
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  const minW = Math.max(0.95 * K, 1.05 * px);
-  const wAt = (w: number) => Math.max(minW, w);
-
-  // 1. Lush fertile riparian valley / floodplain wash (visually conveys +1 Food river fertility).
-  ctx.strokeStyle = 'rgba(88, 110, 64, 0.24)';
-  for (const c of visible) {
-    if (c.estuary) continue;
-    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 2.8, wAt(c.w1) * 2.8, 0, 0, 12, 0.92);
-  }
-
-  // 2. Subtle sandy/silty inner riverbank margin (alluvial banks like the Mississippi).
-  ctx.strokeStyle = 'rgba(174, 166, 134, 0.28)';
-  for (const c of visible) {
-    if (c.estuary) continue;
-    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 1.65, wAt(c.w1) * 1.65, -0.45 * K, -0.35 * K, 12, 1);
-  }
-
-  // 3. Recessed NW-lit earthen bank shadow (carves the riverbed into the terrain).
-  ctx.strokeStyle = 'rgba(54, 62, 52, 0.34)';
-  const shOff = 0.55 * K;
-  for (const c of visible) {
-    if (c.estuary) continue;
-    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 1.28, wAt(c.w1) * 1.28, shOff, shOff, 12, 1);
-  }
-
-  // 4. Biome-varied earthy river water body (arid Nile-green, alpine glacial-slate, temperate river-teal).
-  const bodyColor: Record<RiverBiome, string> = {
-    temperate: 'rgba(92, 122, 118, 0.92)',
-    arid: 'rgba(78, 112, 98, 0.92)',
-    alpine: 'rgba(104, 134, 142, 0.92)',
-  };
-  for (const c of visible) {
-    if (c.estuary) {
-      // Blend earthy river water smoothly into the paler coastal shallows at the mouth.
-      ctx.strokeStyle = 'rgba(136, 164, 166, 0.92)';
-      strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 1.05, wAt(c.w1) * 1.75, 0, 0, 8, 1, true);
-    } else {
-      ctx.strokeStyle = bodyColor[c.biome];
-      strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0), wAt(c.w1), 0, 0, 12, 1);
-    }
-  }
-
-  // 5. Deeper central thalweg channel (biome-matched depth gradient).
-  const coreColor: Record<RiverBiome, string> = {
-    temperate: 'rgba(60, 88, 86, 0.58)',
-    arid: 'rgba(48, 80, 68, 0.60)',
-    alpine: 'rgba(70, 100, 110, 0.56)',
-  };
-  for (const c of visible) {
-    if (c.estuary) continue;
-    ctx.strokeStyle = coreColor[c.biome];
-    strokeTapered(ctx, c.p0, c.pc, c.p1, wAt(c.w0) * 0.54, wAt(c.w1) * 0.54, 0, 0, 12, 1.04);
-  }
-
-  ctx.restore();
 }
