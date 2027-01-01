@@ -1,0 +1,58 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { coopVsAiSetup } from '../gameSetup';
+import { useGame } from '../store';
+import { FixtureClient } from '../test/fixtureEngine';
+import { SeatBar } from '../ui/SeatBar';
+import { useEmpire } from './empire';
+import { EmpirePanel } from './EmpirePanel';
+import { useEmpirePanel } from './empirePanelShown';
+
+let root: Root, host: HTMLDivElement;
+const view = () => useGame.getState().views![0]!;
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const client = new FixtureClient();
+  await client.newGame(coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }, { name: 'Bo', faction: 'Byzantium' }]));
+  useGame.setState(useGame.getInitialState(), true);
+  useGame.setState({ screen: 'game', client, humans: [0, 1], views: [0, 1].map((id) => client.view(id)), ready: [false, false], orders: [[], []], errors: [[], []] });
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+  useEmpire.setState({ empire: false });
+  useEmpirePanel.setState({ shown: false });
+  vi.unstubAllGlobals();
+});
+
+it('has one section button, and a row for what Return opens next', () => {
+  act(() => root.render(<EmpirePanel view={view()} />));
+  expect([...host.querySelectorAll('.ep-nav [aria-current]')].map((b) => b.textContent)).toEqual(['Overview']);
+  const rows = host.querySelectorAll<HTMLButtonElement>('.ep-needs li button');
+  expect(rows.length).toBeGreaterThan(0);
+  expect(host.querySelector('.ep-gold')?.textContent).toContain('a turn');
+});
+
+it('takes the place of This Turn while it shows, and the turn button stays', () => {
+  act(() => root.render(<SeatBar />));
+  expect(host.querySelector('#turn-details')).not.toBeNull();
+  act(() => useEmpirePanel.setState({ shown: true }));
+  expect(host.querySelector('#turn-details')).toBeNull();
+  expect(host.querySelector('.turn-action-dock .cta')).not.toBeNull();
+});
+
+it('moves the map for a unit’s orders, and not for a city’s production while the Empire view is open', () => {
+  const city = view().cities.find((c) => c.owner === 0)!, unit = view().units.find((u) => u.owner === 0)!;
+  useEmpire.setState({ empire: true });
+  const before = useGame.getState().focus;
+  act(() => useGame.getState().openDecision({ kind: 'city', id: city.id, label: '' }));
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+  expect(useGame.getState().focus).toBe(before);
+  act(() => useGame.getState().openDecision({ kind: 'unit', id: unit.id, label: '' }));
+  expect(useGame.getState().selection).toEqual({ kind: 'unit', id: unit.id });
+  expect(useGame.getState().focus?.hex).toEqual(unit.pos);
+});

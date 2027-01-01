@@ -1480,7 +1480,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const wrap = wrapRef.current;
     if (!wrap) return;
     // The seat bar by its two groups, as in `hudObstacles`. The open legend hangs outside the lens bar's own box.
-    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .lens-legend, .advisor-card, .topbar, .d-chrome, .conn-banner';
+    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .empire-panel, .game .report, .map-lenses, .lens-legend, .advisor-card, .topbar, .d-chrome, .conn-banner';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       const elements = [...document.querySelectorAll(selector)];
