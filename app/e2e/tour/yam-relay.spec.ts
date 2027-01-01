@@ -243,7 +243,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const details = page.locator('.tip-bubble:not([hidden])');
     await info.click();
     await expect(details).toContainText('Each Mongol empire gets one');
-    await expect(details).toContainText('It lays roads to every city on the map, and it can count toward a mission.');
+    await expect(details).toContainText('built during the mission that asks for it. It lays roads to every city on the map.');
     const copy = await details.innerText();
     expect(copy.split('Each Mongol empire gets one').length - 1, `the card copy appears once in the details: ${copy}`).toBe(1);
     await info.click();

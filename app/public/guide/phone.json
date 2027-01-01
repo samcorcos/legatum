@@ -2820,7 +2820,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Currency. India only: build after every owned city has a Revenue Office. It can count toward a mission."
+     "t": "**In the game.** Needs Currency. India only: build it during the mission that asks for it, once every city you own has a Revenue Office."
     },
     {
      "k": "h",
@@ -2844,7 +2844,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Engineering. Byzantium, first capital only: bigger Walls, growing each era, mending after 5 turns unattacked. Can count toward a mission; lost with the city."
+     "t": "**In the game.** Needs Engineering. Byzantium, first capital only, during the mission that asks for them: bigger Walls, growing each era, mending after 5 turns unattacked. Lost with the city."
     },
     {
      "k": "h",
@@ -2852,7 +2852,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission."
+     "t": "**In the game.** Each Mongol empire gets one, built during the mission that asks for it. It lays roads to every city on the map."
     },
     {
      "k": "h",

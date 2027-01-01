@@ -109,7 +109,7 @@ it('shows retained DisbandUnit after a reload before Ready, and lets the user ca
   expect(useGame.getState().net?.conn).toBe('open');
   useGame.getState().editOrders(() => []);
   useGame.getState().toggleReady();
-  expect(socket.sent.slice(1)).toEqual([{ type: 'orders', game_id: 'g1', turn: 1, orders: [] }, { type: 'ready', game_id: 'g1', turn: 1, ready: true }]);
+  expect(socket.sent.slice(1)).toEqual([{ type: 'orders', game_id: 'g1', turn: 1, revision: expect.any(Number), orders: [] }, { type: 'ready', game_id: 'g1', turn: 1, ready: true }]);
 });
 
 it('replaces the UI orders on reconnect, including a same-turn seat takeover', () => {

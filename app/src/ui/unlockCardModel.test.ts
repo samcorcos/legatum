@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUILDING_NAME, FACTIONS, itemDescription, TECHS, UNIT_NAME } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, DEED_BUILDINGS, FACTIONS, itemDescription, TECHS, UNIT_NAME } from '../data';
 import type { BuildingKind, Faction, ResearchView, TechUnlock, UnitKind } from '../types';
 import { techCardUnlocks } from './techCardUnlocks';
 import { parseUpgradeEffect, unitMatchup, unlockHover, upgradesFromUnit } from './unlockCardModel';
@@ -98,6 +98,12 @@ describe('unit hovercard', () => {
 });
 
 describe('building hovercard', () => {
+  it.each(DEED_BUILDINGS)('describes the mission as a requirement for %s', (kind) => {
+    const { summary, blurb } = BUILDING_STATS[kind];
+    expect(summary).toMatch(/during a mission/i);
+    expect(blurb).toContain('during the mission');
+  });
+
   it('keeps Egypt’s Venetian Arsenal hover consistent with its unlock and build cards', () => {
     const arsenal = building('MilitaryEngineering', 'VenetianArsenal', 'Venetian Arsenal', { yields: { ...yields, production: 2 } });
     const [{ e, h }] = hovers([arsenal], 'MilitaryEngineering', 'Egypt');
