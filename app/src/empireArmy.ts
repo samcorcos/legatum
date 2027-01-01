@@ -18,7 +18,7 @@ import { UPGRADE_INCA_CITY, UPGRADE_TERRITORY } from './ui/UnitImprovements';
 
 export interface ArmyUnit extends ArmyUnitRow { place: string | null; level: number; /** A veteran's own name. */ own?: string | null; /** What Return asks about it. */ waits?: PendingDecision; /** Badly hurt with an enemy near. */ danger: boolean; /** Why the engine refused its upgrade. */ refused?: string }
 /** Why some units of a type stay as they are: "15 more" + Munitions + "needed for the other 2". `kind`: the material to buy. */
-export interface UpgradeGap { text: string; kind?: SupplyKind; after?: string }
+export interface UpgradeGap { text: string; kind?: SupplyKind; after?: string; /** An amount of Gold or a material. */ lacks?: boolean; /** No click here changes it, so it is said once the type is open. */ quiet?: boolean }
 /** What one click upgrades, its whole price, and what keeps the others from it. */
 export interface TypeUpgrade { to: string; gain?: string; /** How many of `offers` wait for orders or a promotion, and whether a badly hurt one near an enemy is among them. */ waiting: number; danger: boolean; offers: ArmyOffer[]; gold: number; needs: Cost[]; /** Units with this upgrade, those it can't pay for too. */ of: number; gaps: UpgradeGap[]; /** No click here can change what it lacks: a technology, a place or another order. */ locked: boolean }
 /** The order that rests a type, as its unit card names it. `Rest`: some fortify, and those at sea sleep. */
@@ -75,16 +75,17 @@ function planUpgrade(view: PlayerView, orders: Order[], errors: OrderError[], un
   }
   const some = offers.length > 0 || units.some((u) => upgradeOf(orders, u) && !u.refused);
   const whom = (n: number) => (n < rest.length ? ` for ${n} of them` : !some ? (n === 1 ? '' : ` for all ${n}`) : n === 1 ? ' for the last one' : ` for the other ${n}`);
-  const gaps = [...by].map(([key, rows]): UpgradeGap => {
+  const gaps = [...by].map(([key, rows]): UpgradeGap => ({ ...gapOf(key, rows), quiet: QUIET.test(rows[0]!.why) }));
+  function gapOf(key: string, rows: typeof rest): UpgradeGap {
     const left = spend.available(rows[0]!.offer.order), n = rows.length, why = rows[0]!.why, kind = shortKind(why);
-    if (kind) { const s = left.stock.find((x) => x.kind === kind); return { kind, after: ` needed${whom(n)}`, text: `${Math.max(1, rows.reduce((sum, r) => sum + amountOf(r.offer.needs, kind), 0) - Math.max(0, s ? freeStock(s) : 0))} more ` }; }
-    if (key === 'Gold') return { text: `${Math.max(1, rows.reduce((sum, r) => sum + (r.offer.cost ?? 0), 0) - left.gold)} more Gold needed${whom(n)}` };
+    if (kind) { const s = left.stock.find((x) => x.kind === kind); return { kind, lacks: true, after: ` needed${whom(n)}`, text: `${Math.max(1, rows.reduce((sum, r) => sum + amountOf(r.offer.needs, kind), 0) - Math.max(0, s ? freeStock(s) : 0))} more ` }; }
+    if (key === 'Gold') return { text: `${Math.max(1, rows.reduce((sum, r) => sum + (r.offer.cost ?? 0), 0) - left.gold)} more Gold`, lacks: true, after: ` needed${whom(n)}` };
     if (why === UPGRADE_TERRITORY) return { text: `${n} ${is(n)} outside your territory` };
     if (why === UPGRADE_INCA_CITY) return { text: `${n} ${is(n)} outside your cities` };
     if (/occupied city/.test(why)) return { text: `${n} ${is(n)} in an occupied city` };
     if (why === OTHER_ORDERS) return { text: `${n} ${n === 1 ? 'has' : 'have'} other orders` };
     return { text: why.replace(/\.$/, '') };
-  });
+  }
   return { to, gain: wanting[0]?.offers.find((o) => o.name === to)?.gain, waiting: taken.filter((u) => u.waits).length, danger: taken.some((u) => u.danger), offers, gold: offers.reduce((n, o) => n + (o.cost ?? 0), 0), needs: addCosts(offers.map((o) => o.needs)), of: wanting.length, gaps, locked: rest.length > 0 && !offers.length && rest.every((r) => QUIET.test(r.why)) };
 }
 
