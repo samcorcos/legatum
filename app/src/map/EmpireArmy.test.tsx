@@ -215,7 +215,7 @@ function biplanes(gold: number) {
   const city = view.cities.find((c) => c.owner === view.me)!.id;
   view.aircraft = [50, 51, 52, 53].map((id, level) => ({ id, owner: view.me, kind: 'Biplane', city, hp: 100, level, upgrade_options: [{ via: 'Fighter', to: 'Fighter', cost: 80 }, { via: 'Bomber', to: 'Bomber', cost: 140 }] })) as unknown as PlayerView['aircraft'];
   view.economy.gold = gold;
-  view.stockpiles = ['Oil', 'Machines', 'Steel', 'Munitions', 'Aluminium', 'Iron', 'Coal'].map((kind) => ({ ...view.stockpiles![0]!, kind, held: 1000 })) as unknown as StockpileView[];
+  view.stockpiles = ['Oil', 'Machines', 'Steel', 'Munitions', 'Iron', 'Coal'].map((kind) => ({ ...view.stockpiles![0]!, kind, held: 1000 })) as unknown as StockpileView[];
 }
 const typeText = (key: string) => host.querySelector(`[data-type="${key}"]`)!.parentElement!.textContent!;
 const planesOrdered = () => orders().flatMap((o) => (o.type === 'UpgradeAircraft' ? [o.plane] : []));
