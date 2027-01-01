@@ -30,7 +30,7 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await shot(page, size, 'empire-trade');
 
     await page.getByTestId('trade-good-Machines').click();
-    await expect(page.getByTestId('trade-empires')).toContainText('better than the market');
+    await expect(page.getByTestId('best-offer')).toContainText('less than the market');
     await fits(page);
     await shot(page, size, 'empire-trade-material');
     await page.getByRole('button', { name: /^Offer Rome/ }).click();
