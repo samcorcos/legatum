@@ -90,6 +90,42 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await expect(page.locator('.seatbar .cta .kbd').first()).toHaveCSS('visibility', 'visible');
   });
 
+  for (const action of ['Return', 'click']) test(`Show Market by ${action} reveals the full row without choosing it`, async ({ page }) => {
+    const state = researchFixture('Switzerland');
+    state.players[0].techs.push('Masonry', 'Writing');
+    state.players[0].research = 'Currency';
+    state.players[0].science = 5000;
+    await openGame(page, coreFixture(state), { turn: 2 });
+    await endPlanning(page);
+    const city = state.cities.find((c) => c.owner === 0 && c.isCapital)!;
+    const show = card(page).getByRole('button', { name: `Show Market in ${city.name}` });
+    await expect(show).toBeVisible();
+    const panel = page.locator('.city-panel');
+    if (action === 'Return') {
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }), city.id);
+      await expect(panel).toBeVisible();
+      await page.keyboard.press('Enter');
+    } else {
+      await expect(panel).toHaveCount(0);
+      await show.click();
+    }
+    await expect(card(page)).toHaveCount(0);
+    await expect(panel.locator('.cp-name')).toHaveText(city.name);
+    const row = panel.locator('.production-choice[data-item="b:Market"]');
+    const build = row.getByRole('button', { name: 'Build Market' });
+    await page.screenshot({ path: `test-results/show-market-${action}-${size.width}.png`, animations: 'disabled' });
+    // The sticky head covers part of the scroll area, even for a row fully in the viewport.
+    await expect(row).toBeInViewport({ ratio: 1 });
+    await expect(build).toBeInViewport({ ratio: 1 });
+    const head = await panel.locator('.cp-head').boundingBox();
+    expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(head!.y + head!.height);
+    await expect(build).not.toBeFocused();
+    expect(await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      return s.orders[s.seat].filter((o) => o.type === 'SetProduction' || o.type === 'SetProductionQueue' || o.type === 'BuyItem');
+    })).toEqual([]);
+  });
+
   test('a selected Settler\'s legend and the minimap stay behind the card, and come back after it', async ({ page }) => {
     await startOnTheLastResearchTurn(page, true);
     const settler = await page.evaluate(() => {
