@@ -135,6 +135,78 @@ export const BUILDING_HISTORY: Partial<Record<BuildingKind, HistoryReading>> = {
       { label: 'Institution of Mechanical Engineers: the mills today', url: 'https://www.imeche.org/news/news-article/going-out-with-a-bang' },
     ],
   },
+  Factory: {
+    title: 'History of the Factory', place: 'Lowell, Massachusetts', period: '1820s to 1840s',
+    summary: 'From the 1820s large cotton factories were built at Lowell in Massachusetts. Their owners hired young women from farms, who lived together in boarding houses near the mills. Most worked 12 to 14 hours a day, and a bell told them when to start and stop. In October 1836 they were told to pay more for their rooms and meals, which amounted to a pay cut. More than a thousand of them stopped work and marched through the streets, singing. One of them, Harriet Hanson, was only 11 years old. In the end many of the companies gave way, at least in part.',
+    sources: [
+      { label: 'US National Park Service: early strikes in Lowell', url: 'https://www.nps.gov/articles/000/early-strikes-in-lowell.htm' },
+      { label: 'US National Park Service: the mill girls of Lowell', url: 'https://www.nps.gov/lowe/learn/historyculture/the-mill-girls-of-lowell.htm' },
+      { label: 'History Matters: Harriet Hanson Robinson on the strike', url: 'https://historymatters.gmu.edu/d/5714.html' },
+    ],
+  },
+  FertilizerWorks: {
+    title: 'History of the Fertilizer Works', place: 'Deptford, London', period: '1840s and 1850s',
+    summary: 'Farmers used to spread crushed bones on their fields, but bones break down slowly. John Bennet Lawes owned an estate at Rothamsted in England and tried to find something better. He learned that bones treated with sulphuric acid helped plants much faster. Turnips grew far better with the result, which is called superphosphate. Lawes patented it in 1842 and soon had a factory at Deptford in London. By 1854 it was making 30,000 tons a year. In 1843 he began long field tests at Rothamsted with the chemist Joseph Henry Gilbert. They worked together for 57 years, and researchers still study crops there today.',
+    sources: [
+      { label: 'Rothamsted Research: history', url: 'https://www.rothamsted.ac.uk/node/363' },
+      { label: 'The Garden History Blog: dinosaurs and superphosphates', url: 'https://thegardenhistory.blog/2015/08/29/dinosaurs-and-superphosphates' },
+      { label: 'Mary Mills: the Lawes works', url: 'https://maryswritegreenwich.blogspot.com/2024/12/lawes-works.html' },
+    ],
+  },
+  StockExchange: {
+    title: 'History of the Stock Exchange', place: 'Amsterdam', period: '1602 to 1611',
+    summary: 'In 1602 Dutch merchants formed the United East India Company to trade with Asia. People living in the Dutch Republic could buy a share in it. One buyer was Neeltgen Cornelis, a maid who earned half a guilder a day. She put in 100 guilders. Shares could also be sold to somebody else, so people in Amsterdam began to trade them in the open air, on a bridge. The first payment to shareholders came in 1609. It was made in mace, a spice. In 1611 a new exchange opened, designed by Hendrick de Keyser. It had a courtyard with a covered walk around it. Merchants could trade goods and shares there every day except Sunday.',
+    sources: [
+      { label: 'Euronews: how a Dutch trading company started a stock exchange', url: 'https://www.euronews.com/business/2025/04/13/how-a-dutch-trading-company-started-the-worlds-first-stock-exchange' },
+      { label: 'The Low Countries: Lodewijk Petram on the Amsterdam exchange', url: 'https://the-low-countries.com/wp-content/uploads/2024/08/TLC_21_LodewijkPetram.pdf' },
+      { label: 'Harvard Business School: stock exchanges', url: 'https://www.library.hbs.edu/hc/cc/stockexchanges.html' },
+    ],
+  },
+  HaberBoschPlant: {
+    title: 'History of the Haber–Bosch Plant', place: 'Oppau, Germany', period: '1913 to 1921',
+    summary: 'In the early 1900s many farmers relied on saltpetre from Chile to feed their crops, and people feared that it would run out. Fritz Haber found a way to make ammonia from hydrogen and the nitrogen in the air. Carl Bosch and his team then had to make it work in a factory, under great heat and pressure. Many of their test reactors exploded. Their plant at Oppau in Germany started work on 9 September 1913. Its ammonia went into fertilizer, and also into explosives for the First World War. In 1921 workers used small blasts to loosen fertilizer that had set hard in a silo. It exploded, and more than 500 people died.',
+    sources: [
+      { label: 'BASF: Carl Bosch', url: 'https://www.basf.com/global/en/who-we-are/history/Carl-Bosch' },
+      { label: 'Heise: ammonia and the Haber–Bosch process', url: 'https://heise.de/-9848904' },
+      { label: 'National Film Board of Canada: the Oppau explosion', url: 'https://collection.nfb.ca/film/the-oppau-factory-explosion' },
+    ],
+  },
+  ResearchLab: {
+    title: 'History of the Research Lab', place: 'Menlo Park, New Jersey', period: 'From 1876',
+    summary: 'In 1876 Thomas Edison opened a laboratory in the village of Menlo Park, New Jersey. It was a white building with two floors. Downstairs was a machine shop, and upstairs was a laboratory. Edison did not work alone. He began with two experimenters and three machinists. He promised “a minor invention every ten days and a big thing every six months or so”. In 1877 came the phonograph, a machine that could record a sound and play it back. Edison showed it to the president at the White House. A full system of electric lighting followed. Later research laboratories, such as Bell Laboratories, were built on the same idea.',
+    sources: [
+      { label: 'Rutgers University: building the lab', url: 'https://edison.rutgers.edu/life-of-edison/biographical-essays/factory/building-the-lab' },
+      { label: 'US National Park Service: Edison’s life', url: 'https://www.nps.gov/edis/learn/historyculture/edison-biography.htm' },
+      { label: 'The Henry Ford: the Menlo Park laboratory', url: 'https://www.thehenryford.org/collections/explore/articles/thomas-edisons-menlo-park-laboratory' },
+    ],
+  },
+  Supermarket: {
+    title: 'History of the Supermarket', place: 'Memphis, Tennessee', period: '1916',
+    summary: 'Grocery shops once kept their goods behind a counter. A clerk fetched each thing, packed it and added up the cost. In September 1916 Clarence Saunders opened a shop in Memphis, Tennessee, that worked in a new way. He called it Piggly Wiggly. Customers followed one path past all the shelves, chose things for themselves and paid at the end. Every price was marked. The shop needed fewer clerks, so it could charge less. Saunders also knew that people who saw more would buy more. Makers now had to design packets that stood out on the shelf. Saunders patented his idea and let other grocers open shops under the same name.',
+    sources: [
+      { label: 'Tennessee Encyclopedia: Piggly Wiggly', url: 'https://tennesseeencyclopedia.net/?p=1435' },
+      { label: 'Mental Floss: how Piggly Wiggly changed shopping', url: 'https://www.mentalfloss.com/food/grocery-stores/market-disrupted-how-piggly-wiggly-revolutionized-grocery-shopping' },
+      { label: 'Supermarket News: Clarence Saunders', url: 'https://www.supermarketnews.com/grocery-operations/sn-hall-of-fame-2013-clarence-saunders' },
+    ],
+  },
+  AirDefence: {
+    title: 'History of Air Defence', place: 'United States', period: '1954 to 1974',
+    summary: 'In the 1950s the United States feared that Soviet bombers would attack its cities. From 1954 the army built about 300 bases around the country, armed with Nike missiles. Nineteen stood around New York and 22 around Chicago. At each base one radar searched for enemy aircraft, a second followed the target, and a third guided the missile to it. The missiles were kept underground and raised by lifts. Soldiers and guard dogs protected them, sometimes right beside people’s homes. Then the Soviet Union built missiles that could cross the world, and the Nikes could not stop those. Most of the bases had closed by 1974.',
+    sources: [
+      { label: 'US National Park Service: Nike missiles around New York', url: 'https://www.nps.gov/gate/learn/historyculture/nike-missile.htm' },
+      { label: 'NBC News and LiveScience: the forgotten missile sites', url: 'https://www.nbcnews.com/news/amp/wbna53404344' },
+      { label: 'WBEZ: Nike missile sites around Chicago', url: 'https://www.wbez.org/stories/what-happened-to-nike-missile-sites-around-chicago/b09ed69c-cdf0-4382-a7ac-75480a3d4cb7' },
+    ],
+  },
+  ChipFab: {
+    title: 'History of the Chip Fab', place: 'Hsinchu, Taiwan', period: 'From 1987',
+    summary: 'A factory that makes microchips is called a fab, and it costs a great deal to build. In the 1980s most chips were made by very large companies. Taiwan wanted a chip industry of its own. Its government invited Morris Chang, an engineer who had worked for 25 years at Texas Instruments in America. In 1987 he founded TSMC, with money from the government and from Philips, a Dutch company. It began in a fab rented from a state research institute. TSMC made chips only for other companies, which was a new idea. People with a good design no longer needed to build a fab. Many new companies grew up that only design chips.',
+    sources: [
+      { label: 'Computer History Museum: Morris Chang', url: 'https://computerhistory.org/profile/morris-chang-honorary-council/' },
+      { label: 'Encyclopedia.com: Taiwan Semiconductor Manufacturing Company', url: 'https://encyclopedia.com/books/politics-and-business-magazines/taiwan-semiconductor-manufacturing-company-ltd' },
+      { label: 'TechInsights: the early years of TSMC', url: 'https://techinsights.com/blog/trip-down-tsmc-memory-lane-part-1' },
+    ],
+  },
 };
 
 /** What a building does in this game, from the same live rules as its build card, in the viewer's own names. */
