@@ -15,7 +15,7 @@ import { drawSiegeSealRing } from './siegeMark';
 import LOOK from './mapLook.json' with { type: 'json' };
 import { sitesOf } from './constructionSites';
 import { borderPath, drawPopulation, drawWallsRing, FAR_WALL, wallsRing } from './plainMap';
-import { drawCount, gather, type Stand } from './unitGroups';
+import { countRect, coveredBy, drawCount, gather, type Stand } from './unitGroups';
 import { drawSprite, FONTS, nameSprite } from './sprites';
 import { ATLAS, mapBorderColor, mapPlayerColor } from './style';
 import { badgeRadius, badgeRect, drawPieceBadge, leftMark, pieceRank, pieceShape, pieceSpot } from './tableMarks';
@@ -34,6 +34,8 @@ const APART = 8, BESIDE = 4;
 const T = ATLAS.tone;
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const discRadius = (c: CityView, mine: boolean) => Math.min(13, (mine ? 9.5 : 8.5) + c.population * 0.25);
+/** How large a unit's flag is for the share `k` of its way to the Empire map. */
+const flagRadius = (hexPx: number, k: number) => Math.round(badgeRadius(hexPx) * mix(1, 0.88, k) * 2) / 2;
 /** The cities with Walls being built. */
 const wallsRising = (view: PlayerView) => new Set(sitesOf(view).filter((s) => s.walls).map((s) => s.city));
 /** How far a city's mark goes from its middle, its Walls included. */
@@ -51,10 +53,10 @@ const gap = (px: number) => px > 14 ? 0.24 : 0.1;
 interface Group { lead: UnitView; x: number; y: number; ids: number[] }
 /** Where a unit's standard would be by itself: `dx`, `dy` px from the middle of its hex. */
 interface Spread extends Stand { u: UnitView; dx: number; dy: number }
-interface Plan { factions: ReadonlyMap<number, Faction>; spread: Spread[]; groups: { key: string; of: Map<number, Group> } | null; towns: Map<string, number>; named: Set<number>; empires: Named[] }
+interface Plan { factions: ReadonlyMap<number, Faction>; spread: Spread[]; groups: { key: string; of: Map<number, Group> } | null; towns: Map<string, number>; named: Map<number, Point>; empires: Named[] }
 const plans = new WeakMap<PlayerView, { zoom: number; turn: number; plan: Plan }>();
 
-/** What does not change while the view moves, so that no name comes or goes under way: which cities have room for a name at the zoom `far`, and where each empire's own name lies on a map turned by `turn`. */
+/** What does not change while the view moves, so that no name comes or goes under way: which cities have room for a name at the zoom `far` and on which side, and where each empire's own name lies on a map turned by `turn`. */
 function planOf(view: PlayerView, far: number, turn: number): Plan {
   const known = plans.get(view);
   if (known?.zoom === far && known.turn === turn) return known.plan;
@@ -74,13 +76,18 @@ function planOf(view: PlayerView, far: number, turn: number): Plan {
     });
   }
   // The empires' names keep clear of every group as it stands at rest, so that none moves when a unit is selected.
-  const led = [...gather(spread).keys()];
-  const named: Plan['named'] = new Set();
+  const all = gather(spread), led = [...all.keys()], r = flagRadius(HEX_SIZE * far, 1);
+  // So do the cities' names, where they can: under the city, over it, beside it, or under or over it and to one side.
+  const flags = [...all].flatMap(([s, of]) => [badgeRect(s, r, s.u, factions.get(s.u.owner), false, !!leftMark(view, s.u)), ...of.length > 1 ? [countRect(of.length, s.x + r - 1, s.y - r - 3)] : []]);
+  const named: Plan['named'] = new Map();
   for (const c of [...view.cities].sort((a, b) => Number(b.owner === view.me) - Number(a.owner === view.me) || b.population - a.population)) {
-    const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), box = { x: p.x - w / 2, y: p.y + round(c) + 0.5, w, h: 12 };
-    if (taken.some((t) => t.x < box.x + box.w && t.x + t.w > box.x && t.y < box.y + box.h && t.y + t.h > box.y)) continue;
-    taken.push(box);
-    named.add(c.id);
+    const p = place(c.pos), { w } = nameSprite('atlas', c.name, 1), down = round(c) + 6, side = round(c) + w / 2 + 0.5, aside = w / 2 - round(c);
+    const box = (at: Point) => ({ x: p.x + at.x - w / 2, y: p.y + at.y - 5.5, w, h: 11 });
+    const open = [{ x: 0, y: down }, { x: 0, y: -down }, { x: side, y: 0 }, { x: -side, y: 0 }, ...[down, -down].flatMap((y) => [{ x: aside, y }, { x: -aside, y }])].filter((at) => !coveredBy(box(at), taken));
+    const covered = open.map((at) => coveredBy(box(at), flags)), at = open[covered.indexOf(Math.min(...covered))];
+    if (!at) continue;
+    taken.push(box(at));
+    named.set(c.id, at);
   }
   // Each empire's name lies over the largest piece of its land.
   const owners = view.tiles.map((t) => t.explored && t.owner != null ? t.owner : -1), seen = new Uint8Array(owners.length), best = new Map<number, number[]>();
@@ -217,7 +224,7 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
   }
 
   // Units: the standard the 3D map hung over the piece comes down to the piece's own place.
-  const k = stageAt(e, 'units'), r = Math.round(badgeRadius(hexPx) * mix(1, 0.88, k) * 2) / 2, hits: Drawn['unitHits'] = [], edged = inp.edgeUnits;
+  const k = stageAt(e, 'units'), r = flagRadius(hexPx, k), hits: Drawn['unitHits'] = [], edged = inp.edgeUnits;
   const veil = (id: number) => edged?.get(id)?.veil ?? 0;
   const units = [...view.units.filter((u) => !edged?.has(u.id)), ...[...edged?.values() ?? []].filter((x) => x.veil < 1 && x.lit).map((x) => x.unit)];
   const chosen = (u: UnitView) => u.id === inp.selectedUnit;
@@ -283,12 +290,12 @@ export function drawEmpire(ctx: CanvasRenderingContext2D, inp: RenderInput, e: n
     const size = r1 * 1.25, unknown = counted ? null : tintedIcon('city', symbolInk(color), Math.round(size * dpr));
     if (counted) drawPopulation(ctx, c.population, x, y, r, symbolInk(color), mix(8, r1 * LOOK.city.number, down));
     else if (unknown) ctx.drawImage(unknown, x - size / 2, y - size / 2, size, size);
-    const name = nameSprite('atlas', c.name, dpr), stays = plan.named.has(c.id) ? 1 : 1 - stage(e, 0.16, 0.36);
+    const name = nameSprite('atlas', c.name, dpr), place = plan.named.get(c.id), stays = place ? 1 : 1 - stage(e, 0.16, 0.36);
     if (stays > 0) {
       // On the sign it stands after the number and the people's glyph, in the sign's own size.
       const type = high / 1.73, size = mix(s ? type / 11 : 1, 1, down), start = (s ? s.x + 10 + (counted ? 19 + 2 * r0 : 0) + type * 0.95 + 4 : end.x) + (name.w / 2 - 4) * size;
       ctx.save();
-      ctx.translate(mix(start, end.x, down), mix(s ? s.y + s.h / 2 : end.y, end.y + reach(c, mine, rising.has(c.id)) + 6, down));
+      ctx.translate(mix(start, end.x + (place?.x ?? 0), down), mix(s ? s.y + s.h / 2 : end.y, end.y + (place?.y ?? reach(c, mine, rising.has(c.id)) + 6), down));
       ctx.scale(size, size);
       drawSprite(ctx, name, 0, 0, here * stays);
       ctx.restore();
