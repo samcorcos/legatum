@@ -3,7 +3,7 @@
 import type { Locator } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
-import { crowdedSite, realAmounts } from '../../src/test/realAmountsFixture';
+import { WONDER_CARDS, crowdedSite, realAmounts, wonderCard } from '../../src/test/realAmountsFixture';
 import { SIZES, aim, loadFixture, parkMouse, selectThing, shot } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
@@ -67,6 +67,21 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(card).toBeInViewport({ ratio: 1 });
     await keepsOff(card, page.locator('.unit-panel'));
     await shot(page, size, '03-wonder-tile');
+  });
+
+  for (const [i, kind] of WONDER_CARDS.entries()) test(`a natural wonder's card keeps off the Settler's panel and its buttons: ${kind.kind}`, async ({ page }) => {
+    const { fixture, settler, tile } = wonderCard(kind);
+    await loadFixture(page, coreFixture(fixture), 2);
+    await selectThing(page, 'unit', settler);
+    await page.evaluate((hex) => (window as unknown as { legatum: { getState(): { jumpTo(h: unknown): void } } }).legatum.getState().jumpTo(hex), tile);
+    const card = page.locator('.tilecard');
+    await aim(page, tile, card);
+    await expect(card.getByTestId('wonder-owner')).toHaveText(kind.says);
+    await expect(card).toBeInViewport({ ratio: 1 });
+    await shot(page, size, `07-wonder-card-${i + 1}`);
+    const panel = page.locator('.unit-panel');
+    await expect(panel.getByRole('button', { name: /^Found City/ })).toBeEnabled();
+    await keepsOff(card, panel);
   });
 
   test('a percentage technology says what it adds with today’s cities', async ({ page }) => {

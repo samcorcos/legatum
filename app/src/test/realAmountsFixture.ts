@@ -53,3 +53,29 @@ export function crowdedSite() {
   for (const p of f.players) { p.explored.fill(1); p.explored[at(14, 5)] = 0; f.knownTerrain![p.team]![at(14, 5)] = 0; }
   return { fixture: f, settler, site };
 }
+
+/** A natural wonder's card in every kind, with long names, while a Settler waits for orders. `says`: the line that makes the kind. */
+export const WONDER_CARDS = [
+  { kind: 'takeable, Egypt', faction: 'Egypt', wonder: 'IguazuFalls', says: / would get \+\d+ Food from it each turn\. Surplus Food builds\.$/ },
+  { kind: 'takeable with no gain', faction: 'India', wonder: 'GreatBarrierReef', poor: true, at: [9, 3], says: / would get no extra Science from it each turn\.$/ },
+  { kind: 'owned', faction: 'India', wonder: 'GreatBarrierReef', owner: 0, says: /^Held by your city .+, where that bonus is \d+ Science a turn\.$/ },
+  { kind: 'owned and useless', faction: 'Egypt', wonder: 'GiantsCauseway', owner: 0, says: /^Held by your city .+\. Your cities make no Production, so it adds nothing\.$/ },
+  { kind: 'useless', faction: 'Egypt', wonder: 'GiantsCauseway', says: /own it\. Your cities make no Production, so it adds nothing\.$/ },
+  { kind: 'amount not known', faction: 'Egypt', wonder: 'IguazuFalls', tomb: true, says: /^Unclaimed: grow a city's borders over it to own it\.$/ },
+  { kind: 'out of reach', faction: 'India', wonder: 'GiantsCauseway', at: [10, 4], says: /^Unclaimed: grow a city's borders over it to own it\.$/ },
+  { kind: 'held by a rival', faction: 'India', wonder: 'GiantsCauseway', owner: 1, says: /^Held by / },
+] as const satisfies readonly { kind: string; faction: 'Egypt' | 'India'; wonder: Wonder; owner?: 0 | 1; at?: readonly [number, number]; poor?: boolean; tomb?: boolean; says: RegExp }[];
+
+export function wonderCard(card: { faction: 'Egypt' | 'India'; wonder: Wonder; owner?: 0 | 1; at?: readonly [number, number]; poor?: boolean; tomb?: boolean }) {
+  const { fixture: f, settler, wonder } = realAmounts();
+  const tile = card.at ? fromOffset(...card.at) : wonder, i = tileIndex(tile, f.width, f.height);
+  f.players[0].faction = card.faction; f.setup.players[0]!.faction = card.faction;
+  const mine = f.cities.filter((c) => c.owner === 0), names = card.faction === 'Egypt' ? ['Hierakonpolis', 'Deir el-Medina', 'Herakleopolis', 'Antinoopolis'] : ['Fatehpur Sikri', 'Murshidabad', 'Ranthambore', 'Daulatabad'];
+  mine.forEach((c, n) => { c.name = names[n]!; if (card.poor) { c.population = 1; c.buildings = []; } });
+  f.wonder!.fill(null); f.wonder![i] = card.wonder; f.terrain[i] = card.wonder === 'GreatBarrierReef' ? 'Coast' : card.wonder === 'IguazuFalls' ? 'Forest' : 'Hills';
+  if (card.owner !== undefined) { f.owner[i] = card.owner; f.tileCity[i] = (card.owner === 0 ? mine[0]! : f.cities.find((c) => c.owner === 1)!).id; }
+  f.players[0].tombWork = card.tomb;
+  refreshVision(f);
+  for (const p of f.players) p.explored.fill(1);
+  return { fixture: f, settler, tile };
+}

@@ -40,4 +40,6 @@
 - **Left out: which city would win back the most from a Revenue Office.** The list of places to build covers only expensive
   buildings, and the Office costs too little to be in it, so this needs a new list. The technology's city forecasts already show
   each city's change with the Office.
+- **A natural wonder's card is up to 380 pixels wide in a short window** (1000x600), so that none of its kinds covers the selected
+  Settler's buttons. At 340 the card of a wonder that adds nothing for your people still did.
 - **No rule changed.**
