@@ -2859,19 +2859,18 @@ fn tech_diffusion_lowers_cost() {
     s.player_mut(P0).techs.insert(TechId::Irrigation);
     assert_eq!(economy::tech_cost(&s, P0, tech).total, at_percent_off(0));
     s.player_mut(P1).techs.insert(tech);
-    s.player_mut(P2).techs.insert(tech);
-    // Two empires: -20%.
+    // One empire: -20%.
     assert_eq!(economy::tech_cost(&s, P0, tech).total, at_percent_off(20));
-    for p in 3..=4 {
-        s.player_mut(PlayerId(p)).techs.insert(tech);
-    }
-    // Four empires: -40%.
+    s.player_mut(P2).techs.insert(tech);
+    // Two empires: -40%.
     assert_eq!(economy::tech_cost(&s, P0, tech).total, at_percent_off(40));
-    s.player_mut(PlayerId(5)).techs.insert(tech);
-    // Capped at -50%.
+    s.player_mut(PlayerId(3)).techs.insert(tech);
+    // A third reaches the limit of -50%.
     let capped = at_percent_off(50);
     assert_eq!(economy::tech_cost(&s, P0, tech).total, capped);
-    s.player_mut(PlayerId(6)).techs.insert(tech);
+    for p in 4..=6 {
+        s.player_mut(PlayerId(p)).techs.insert(tech);
+    }
     assert_eq!(
         economy::tech_cost(&s, P0, tech).total,
         capped,

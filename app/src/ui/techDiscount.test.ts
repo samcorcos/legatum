@@ -33,4 +33,6 @@ it('says to meet an empire first while one is still unknown', () => {
 it('says nothing when nobody else knows it, and offers no road past the cap', () => {
   expect(text(0)).toBeNull();
   expect(text(6, [1, 2, 3, 4, 5])).toBe('Athens, the Mongols, Rome, Sparta and Germany make this 50% cheaper.');
+  expect(text(4, [1, 2, 3])).toBe('Athens, the Mongols and Rome make this 50% cheaper.');
+  expect(text(4, [1, 2, 3], ['Education'])).toBe(`Athens, the Mongols and Rome make this ${50 + TECH_DIFFUSION_EDUCATION}% cheaper.`);
 });

@@ -75,7 +75,7 @@ fn only_an_empire_joined_by_road_makes_a_technology_cheaper() {
     assert_eq!(shown(&s, P0), (0, vec![]));
     assert_eq!(option(&s, P0).known_by, 2);
     join_by_road(&mut s);
-    assert_eq!(shown(&s, P0), (20, vec![P1, P2]));
+    assert_eq!(shown(&s, P0), (40, vec![P1, P2]));
 }
 
 #[test]
@@ -131,7 +131,7 @@ fn an_empire_that_skipped_a_technology_teaches_nobody() {
 fn education_needs_a_road_too() {
     let mut s = world();
     s.player_mut(P0).techs.insert(TechId::Education);
-    assert_eq!(shown(&s, P0), (15, vec![P1]));
+    assert_eq!(shown(&s, P0), (25, vec![P1]));
     // India still knows it, but no road joins it.
     s.player_mut(P1).techs.remove(&TECH);
     assert_eq!(shown(&s, P0), (0, vec![]));
@@ -289,9 +289,9 @@ fn a_scholar_comes_from_each_empire_that_makes_the_research_cheaper() {
     join_by_road(&mut s);
     s.player_mut(P0).techs.insert(TechId::Education);
     let from: BTreeSet<_> = sent(&s).iter().map(|x| (x.from, x.percent)).collect();
-    assert_eq!(from, BTreeSet::from([(P1, 25), (P2, 25)]));
+    assert_eq!(from, BTreeSet::from([(P1, 45), (P2, 45)]));
     let (off, who) = shown(&s, P0);
-    assert_eq!((off, who), (25, vec![P1, P2]));
+    assert_eq!((off, who), (45, vec![P1, P2]));
 
     // Nobody for a technology that nobody teaches, for none at all, or once the empires are unmet.
     let mut none = s.clone();
