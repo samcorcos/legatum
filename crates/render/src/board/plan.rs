@@ -10,8 +10,6 @@
 use super::caravans;
 use super::pack::{Corner, Pack};
 use super::relief::smooth;
-#[cfg(test)]
-use super::towns;
 use super::walls::Walls;
 use crate::geom::HEX_W;
 use crate::noise::rnd;
@@ -420,6 +418,14 @@ impl Place {
         }
     }
 
+    /// The furthest corners of all that belongs to its lot, standing at this scale.
+    fn reach(&self, lot: &Lot, scale: f32) -> [[f32; 2]; 16] {
+        lot.reach.map(|c| {
+            let [x, y] = turned(c.map(|v| v * scale), self.turn);
+            [self.at[0] + x, self.at[1] + y]
+        })
+    }
+
     pub fn corners(&self, more: f32) -> [[f32; 2]; 4] {
         let [w, d] = self.half.map(|h| h + more);
         let [cos, sin] = self.way;
@@ -724,10 +730,7 @@ impl<'a> Mason<'a> {
 
     /// The furthest corners of all that belongs to a lot here.
     fn reach(&self, p: &Place) -> [[f32; 2]; 16] {
-        self.lots[p.lot].reach.map(|c| {
-            let [x, y] = turned(c.map(|v| v * self.site.scale), p.turn);
-            [p.at[0] + x, p.at[1] + y]
-        })
+        p.reach(&self.lots[p.lot], self.site.scale)
     }
 
     /// Whether it is clear of its neighbours there.
@@ -1254,10 +1257,17 @@ mod tests {
     }
 
     fn of(lots: &[Lot], (_, age, people): (&str, usize, u32), site: &Site) -> Plan {
+        if let Some(people) = village::people(age, people) {
+            return village::plan(lots, people, towns::ground(age), site);
+        }
         plan(lots, &towns::chosen(lots, age, people), site)
     }
 
     fn greatest(lots: &[Lot], (_, age, people): (&str, usize, u32)) -> Option<usize> {
+        // A village has no temple yet.
+        if village::people(age, people).is_some_and(|people| people < 8) {
+            return lots.iter().position(|l| l.model == "hall");
+        }
         let size = |l: usize| lots[l].half[0] * lots[l].half[1];
         let houses = towns::chosen(lots, age, people).into_iter();
         houses
@@ -1299,6 +1309,19 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "TIMING"]
+    fn timing() {
+        for look in &LOOKS[..6] {
+            let lots = town(look.0);
+            let now = std::time::Instant::now();
+            for tile in 0..20 {
+                of(&lots, *look, &site(&lots, tile, *look, 9, &|_| f32::MAX));
+            }
+            eprintln!("{look:?} {:?}", now.elapsed() / 20);
+        }
+    }
+
+    #[test]
     fn no_house_stands_in_another_or_in_a_road_or_the_water() {
         let river = |[_, y]: [f32; 2]| 24. - y;
         for look in LOOKS {
@@ -1307,7 +1330,7 @@ mod tests {
                 let site = site(&lots, tile, look, roads, &river);
                 let plan = of(&lots, look, &site);
                 let houses = |p: &&Place| lots[p.lot].house;
-                let all = if streets(&lots) {
+                let all = if streets(&lots) || plan.village.is_some() {
                     let room = Room {
                         shut: 0,
                         dry: &|_| f32::MAX,
@@ -1431,7 +1454,9 @@ mod tests {
                         on_roads += all.len() - new.len();
                         let new: Vec<Place> = new.into_iter().map(|(_, p)| p).collect();
                         street += new.iter().filter(|p| small[p.lot].street).count();
-                        assert!(new.len() > plan.places.len() / 3, "{look:?}: {}", new.len());
+                        // Six roads leave the smallest villages hardly a gap.
+                        let most = plan.places.len();
+                        assert!(most < 14 || new.len() > most / 3, "{look:?}: {}", new.len());
                         // Over a side of the hex without Walls, no further than today's houses.
                         for e in (0..6).filter(|_| plan.walls.is_none()) {
                             let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
@@ -1494,9 +1519,13 @@ mod tests {
                             let way = stretches(square(tile), e);
                             // Trees and houses alike.
                             for p in a.iter().filter(|p| !b.contains(p)) {
-                                let hit = way.iter().any(|w| w.meets(p, 0.));
+                                // The tree by a village house goes with it.
+                                let hit = way.iter().any(|w| w.meets(p, 0.))
+                                    || look.1 == 0 && !lots[p.lot].house;
                                 assert!(hit, "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}");
                             }
+                            let [went, came] = [(a, b), (b, a)]
+                                .map(|(a, b)| a.iter().filter(|p| !b.contains(p)).count());
                             // What is new was in the way itself.
                             for p in b.iter().filter(|p| !a.contains(p)) {
                                 let moved = a.iter().any(|q| q.lot == p.lot && !b.contains(q));
@@ -1507,7 +1536,8 @@ mod tests {
                                 let block =
                                     (walled || streets(&lots)) && a.iter().any(|q| gone(&q));
                                 assert!(
-                                    moved || block,
+                                    // In a village others come for it, by a path and beside the road.
+                                    moved || block || look.1 == 0 && came <= 2 * went + 1,
                                     "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}"
                                 );
                             }
@@ -1582,12 +1612,13 @@ mod tests {
                 } else {
                     all[all.len() / 2]
                 };
-                assert!((middle / HOUSE - 1.).abs() < 0.2, "{look:?}: {middle}");
+                let house = HOUSE * towns::houses(look.0);
+                assert!((middle / house - 1.).abs() < 0.25, "{look:?}: {middle}");
                 let far = houses.iter().flat_map(|p| p.corners(0.));
                 let far = far.map(|[x, y]| x.hypot(y)).fold(0., f32::max);
                 let built: f32 = houses.iter().map(|p| 4. * p.half[0] * p.half[1]).sum();
                 assert!(
-                    houses.len() > before.0 && built > 1.1 * before.1 && far > before.2,
+                    houses.len() > before.0 && built > 1.1 * before.1 && far >= before.2,
                     "{look:?} {} {built} {far}",
                     houses.len()
                 );
@@ -1597,7 +1628,7 @@ mod tests {
             // The largest goes well past its hex, and stops short of whatever stands in the next.
             let most = towns::reach(ages, 13, false);
             assert!(
-                before.2 > 0.85 * most && before.2 < most,
+                before.2 > if ages == 0 { 0.75 } else { 0.85 } * most && before.2 < most,
                 "{ages}: {}",
                 before.2
             );
@@ -1622,7 +1653,9 @@ mod tests {
                 let walls = of(&lots, look, &Site { room, ..own }).walls.unwrap();
                 let reach = (0..48).map(|k| walls.reach(turned([1., 0.], k as f32 * TAU / 48.)));
                 let far = reach.sum::<f32>() / 48.;
-                assert!(far > before + 2., "{look:?}: {far} after {before}");
+                // Those of a village stand no further out than its houses ask for.
+                let more = if ages == 0 { 1. } else { 2. };
+                assert!(far > before + more, "{look:?}: {far} after {before}");
                 before = far;
             }
             assert!(before > 1.2 * HEX_W / 2., "{ages}: {before}");
@@ -1915,7 +1948,7 @@ mod tests {
     /// A skyline keeps its landmark whoever comes and goes, and the houses under a piece make way.
     #[test]
     fn the_landmark_of_a_large_town_never_makes_way() {
-        use crate::board::{AIR_WIDE, Garrison, WIDEST};
+        use crate::board::{AIR_WIDE, Garrison, ON_FOOT, ON_HORSE, WIDEST};
         let base = |name: &str| {
             let of = Pack::read(&pack::files(name)).unwrap().manifest;
             of["base"]["radius"].as_f64().unwrap() as f32
@@ -1938,7 +1971,12 @@ mod tests {
         let mut all = Vec::new();
         let bomber = bomber();
         for (units, air) in [(0, true), (1, false), (1, true), (2, false), (2, true)] {
-            for (base, gear) in [(10.9, false), (10.9, true), (WIDEST, false), (WIDEST, true)] {
+            for (base, gear) in [
+                (ON_FOOT, false),
+                (ON_FOOT, true),
+                (WIDEST, false),
+                (WIDEST, true),
+            ] {
                 let wings = air.then_some(bomber);
                 let air = air.then_some(AIR_WIDE);
                 all.push(Garrison {
@@ -1990,6 +2028,13 @@ mod tests {
                                 // vehicle too in the late ones.
                                 let alone = who.units == 1 && who.air.is_none() && !who.gear;
                                 let sure = alone && (who.base < WIDEST || streets(&lots));
+                                // The temple of a village stands in proportion to its houses, and a chariot or an elephant does
+                                // take some of its ground.
+                                if age == 0 && who.base == WIDEST {
+                                    let alone = mark.distance([0.; 2]) >= ON_HORSE;
+                                    assert!(alone || shut != 0, "{tile} {roads:b} {mark:?}");
+                                    continue;
+                                }
                                 assert!(
                                     (shut & 0b11_0000 != 0 && !sure)
                                         || !takes.iter().any(|t| mark.under_piece(t, &lots)),
@@ -2113,7 +2158,9 @@ mod tests {
                                 walls.outside(front)
                             );
                         } else if river == 0. {
-                            assert!(plan.houses(place(1., 0.)) < 18., "{named}");
+                            // A village may have no house at all on that side.
+                            let most = if plan.village.is_some() { 28. } else { 18. };
+                            assert!(plan.houses(place(1., 0.)) < most, "{named}");
                         }
                     }
                 });

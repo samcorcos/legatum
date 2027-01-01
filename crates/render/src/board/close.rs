@@ -776,7 +776,7 @@ mod tests {
         let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
         (board.update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)).unwrap();
         let towns: Vec<_> = (towns.iter())
-            .map(|(tile, walls)| serde_json::json!({"tile": tile, "id": tile, "tier": 3, "era": 1, "faction": null, "walls": walls, "approaches": 0}))
+            .map(|(tile, walls)| serde_json::json!({"tile": tile, "id": tile, "tier": 3, "people": 20, "era": 1, "faction": null, "walls": walls, "approaches": 0}))
             .collect();
         (board.update_cities(&serde_json::json!([0, towns]).to_string())).unwrap();
         board
@@ -987,43 +987,47 @@ mod tests {
         let Some((d, q)) = &graphics() else {
             return eprintln!("skipped: no graphics here");
         };
-        let (town, hill, [w, h]) = (105, 152, GRASS);
-        let mut board = grass(d, q, Some(hill), &[(town, 0)]);
-        // Every way out of the town goes to the middle of the next hex, and the one over the hill straight on or round a bend.
-        let mut roads = vec![0u8; w * h];
-        roads[town] = 63;
-        for e in 0..6 {
-            roads[noise::neighbor_index(town, e, w as i32, h as i32).unwrap()] |=
-                1 << ((e + 3) % 6);
+        let [w, h] = GRASS;
+        let mut stood = 0;
+        for (town, hill, walls) in (0..6).map(|k| (105 + 3 * k, 152 + 3 * k, [0, 2][k % 2])) {
+            let mut board = grass(d, q, Some(hill), &[(town, walls)]);
+            // Every way out of the town goes to the middle of the next hex, and the one over the hill straight on or round a bend.
+            let mut roads = vec![0u8; w * h];
+            roads[town] = 63;
+            for e in 0..6 {
+                roads[noise::neighbor_index(town, e, w as i32, h as i32).unwrap()] |=
+                    1 << ((e + 3) % 6);
+            }
+            let mut bent = roads.clone();
+            (bent[hill], bent[hill + 48]) = (0b100100, 0b100000);
+            board.update_roads(&roads).unwrap();
+            install(&mut board, d, q, PACKS[0]);
+            let [x, y] = geom::center(town as i32 % w as i32, town as i32 / w as i32);
+            board.set_view([x, y], 4.8, 50., 0., [1440., 900.]);
+            frame(&mut board, d, q);
+            install(&mut board, d, q, PACKS[1]);
+            // The small things, each with its place and its tint.
+            let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
+                board.update_roads(roads).unwrap();
+                board.prepare(d, q);
+                board.close_up(d);
+                let own = &board.closeups[&(town as u32)];
+                assert!(!own.stale);
+                let small = own.pieces.iter().filter(|p| p.yields);
+                small.map(|p| (p.model.clone(), p.at, p.tint)).collect()
+            };
+            let off = |at: [f32; 3]| {
+                let [a, b] = geom::center(hill as i32 % w as i32, hill as i32 / w as i32);
+                let strays = strays(hill, bent[hill], true);
+                from_road([x + at[0] - a, y + at[1] - b], bent[hill], strays)
+            };
+            let (before, after) = (stand(&roads), stand(&bent));
+            stood += before.iter().filter(|p| off(p.1) < 2.).count();
+            assert!(after.iter().all(|p| off(p.1) > 3.1));
+            let far = |p: &&(_, [f32; 3], _)| off(p.1) > 12.;
+            assert!(before.iter().filter(far).eq(after.iter().filter(far)));
+            assert_eq!(stand(&roads), before);
         }
-        let mut bent = roads.clone();
-        (bent[hill], bent[200]) = (0b100100, 0b100000);
-        board.update_roads(&roads).unwrap();
-        install(&mut board, d, q, PACKS[0]);
-        let [x, y] = geom::center(town as i32 % w as i32, town as i32 / w as i32);
-        board.set_view([x, y], 4.8, 50., 0., [1440., 900.]);
-        frame(&mut board, d, q);
-        install(&mut board, d, q, PACKS[1]);
-        // The small things, each with its place and its tint.
-        let mut stand = |roads: &[u8]| -> Vec<(String, [f32; 3], [u8; 3])> {
-            board.update_roads(roads).unwrap();
-            board.prepare(d, q);
-            board.close_up(d);
-            let own = &board.closeups[&(town as u32)];
-            assert!(!own.stale);
-            let small = own.pieces.iter().filter(|p| p.yields);
-            small.map(|p| (p.model.clone(), p.at, p.tint)).collect()
-        };
-        let off = |at: [f32; 3]| {
-            let [a, b] = geom::center(hill as i32 % w as i32, hill as i32 / w as i32);
-            let strays = strays(hill, bent[hill], true);
-            from_road([x + at[0] - a, y + at[1] - b], bent[hill], strays)
-        };
-        let (before, after) = (stand(&roads), stand(&bent));
-        assert!(before.iter().any(|p| off(p.1) < 2.), "nothing stood there");
-        assert!(after.iter().all(|p| off(p.1) > 3.1));
-        let far = |p: &&(_, [f32; 3], _)| off(p.1) > 12.;
-        assert!(before.iter().filter(far).eq(after.iter().filter(far)));
-        assert_eq!(stand(&roads), before);
+        assert!(stood > 0, "nothing stood there");
     }
 }

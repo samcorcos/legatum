@@ -253,6 +253,10 @@ struct Town {
 /// Where the page puts the first of two in a town, from the middle; the other stands opposite (`townStack` in grid.ts). The widest
 /// base and a walker's have room there.
 const PAIR: [f32; 2] = [13.6, -7.85];
+/// Half as wide as the ground one on foot takes there.
+const ON_FOOT: f32 = 10.9;
+/// And as wide as one on horseback does.
+const ON_HORSE: f32 = 15.7;
 /// Where it puts the aircraft shown over a town in which one unit stands, who has the second of those two places then, and where
 /// if two stand there (`townStack`).
 const AIR_BESIDE: [f32; 2] = [20.59, -11.89];
@@ -4029,7 +4033,7 @@ fn village(city: &City) -> Option<u8> {
         0 => (from + 2).min(last),
         people => people.clamp(from, last),
     };
-    plan::village::people(age(city), people, city.walls > 0)
+    plan::village::people(age(city), people)
 }
 
 /// How large its houses stand, and all that keeps their scale.
@@ -5011,7 +5015,7 @@ mod tests {
                 let clear = [
                     far(alone, stand([0.; 2])) - 15.6,
                     far(paired, one) - 15.6,
-                    far(paired, two) - 10.9,
+                    far(paired, two) - ON_FOOT,
                 ];
                 let least = clear.into_iter().fold(f32::MAX, f32::min);
                 assert!(least > 9.07, "{named} {clear:?} {alone:?} {paired:?}");

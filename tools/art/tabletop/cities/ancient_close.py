@@ -58,7 +58,7 @@ def thatch():
     course = ((y + 3 * noise(rng, TILE, TILE, 18, 40)) % 21) / 21
     n = 0.84 + 0.2 * course + 0.13 * noise(rng, TILE, TILE, 2, 26) + 0.06 * noise(rng, TILE, TILE, 40, 40)
     grey = (noise(rng, TILE, TILE, 50, 60) > 0.7)[..., None] * np.array((-16, -12, 2.0))
-    return picture(tone((212, 182, 128), n) + grey)
+    return picture(tone((224, 190, 126), n) + grey)
 
 
 def trodden(colour, rough=0.07):

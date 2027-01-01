@@ -146,7 +146,7 @@ pub fn ring(walls: u8, roads: u8) -> impl Iterator<Item = (&'static str, usize)>
 
 /// The beaten earth or paving under a town, for ground.wgsl's `worn`: lower is paler, and from 230 it is paved.
 pub fn ground(age: usize) -> u8 {
-    [105, 80, 100, 70, 150, 170, 236, 242, 248][age.min(8)]
+    [125, 80, 100, 70, 150, 170, 236, 242, 248][age.min(8)]
 }
 
 /// Pick separated houses on either flank and at the back, away from the gate where the garrison stands.

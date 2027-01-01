@@ -13,7 +13,8 @@ FINE = 2
 rng = np.random.default_rng(31)
 COLOURS = dict(olive=(112, 118, 78), palm=(98, 112, 62), trunk=(112, 86, 60), beam=(104, 78, 54), reed=(178, 154, 104), earth=(166, 140, 104),
                clay=(168, 106, 74), dark=(58, 46, 38), stone=(172, 160, 138), crop=(132, 134, 78), water=(92, 112, 112))
-MUD, PALE, WARM = (190, 158, 118), (212, 194, 160), (176, 136, 98)
+# The walls are darker than the roofs above them, or a house is a pale spot from further off.
+MUD, PALE, WARM = (172, 140, 102), (200, 180, 146), (156, 116, 82)
 
 
 # ---- Paint -----------------------------------------------------------------------------------------------------------------
@@ -78,13 +79,13 @@ def thatch():
     course = wave % 86 / 86
     shade = 0.86 + 0.22 * course + 0.12 * field(n, n, 3, 60) + 0.06 * field(n, n, 60, 50)
     grey = (field(n, n, 90, 80)[..., None] > 0.6) * np.array((-14, -10, 2.))
-    return Image.fromarray(((np.array((210, 182, 130.)) + grey) * shade[..., None]).clip(0, 255).astype('u1')).resize((TILE, TILE), Image.LANCZOS)
+    return Image.fromarray(((np.array((226, 192, 128.)) + grey) * shade[..., None]).clip(0, 255).astype('u1')).resize((TILE, TILE), Image.LANCZOS)
 
 
 def mud():
     """The left half is a flat roof, trodden and patched; the right one bare brick in courses."""
     n = TILE * FINE
-    roof = np.array(plaster(n // 2, n, (194, 166, 128)), float) * (1 + 0.05 * field(n // 2, n, 26, 26))[..., None]
+    roof = np.array(plaster(n // 2, n, (212, 182, 138)), float) * (1 + 0.05 * field(n // 2, n, 26, 26))[..., None]
     y, x = np.mgrid[:n, :n // 2]
     joint = (y % 20 < 3) | ((x + y // 20 % 2 * 20) % 40 < 3)
     brick = np.array((178, 140, 100.)) * (np.where(joint, 0.76, 1) * (1 + 0.06 * field(n // 2, n, 40, 20) + 0.05 * field(n // 2, n, 90, 120)))[..., None]

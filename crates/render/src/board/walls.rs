@@ -61,6 +61,16 @@ impl Walls {
     /// Where a town's Walls may stand at the most: out in some directions and in at others, by the town's own dice, and on dry
     /// ground.
     pub fn mark_out(tile: usize, scale: f32, dry: &Room) -> Self {
+        Self::marked(tile, scale, dry, 24)
+    }
+
+    /// The most they may take in, the same way in every direction but for the water.
+    pub fn widest(scale: f32, dry: &Room) -> Self {
+        Self::marked(0, scale, dry, 0)
+    }
+
+    /// Out of so many drawn by the dice, or none.
+    fn marked(tile: usize, scale: f32, dry: &Room, drawn: usize) -> Self {
         let dice = |k: usize, salt| rnd(tile as i64, k as i64, salt) as f32;
         // The furthest a corner goes in a direction: to the end of the room, or to the first water on the way.
         let most = |a: f32| {
@@ -92,7 +102,7 @@ impl Walls {
         let even = draw(0, 0.);
         let enough = ENOUGH * even.ground();
         let mut best = even.drained(dry);
-        for n in 0..24 {
+        for n in 0..drawn {
             let walls = draw(n, 1. - 0.02 * n as f32);
             if walls.ground() < enough || !walls.stands(&[]) {
                 continue;

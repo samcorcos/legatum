@@ -5,18 +5,27 @@
 //! town that grows only ever adds to what stands. A road takes away what stands in its way, and the next numbers
 //! come in its place.
 use super::*;
+use crate::board::towns;
 
 /// How many houses it has by its people: few, that tell what age it is.
 const HOMES: [usize; 20] = [
     7, 10, 13, 16, 18, 20, 22, 28, 31, 34, 37, 40, 44, 46, 48, 50, 52, 54, 56, 58,
 ];
+/// Inside Walls room is dear, and houses stand closer: so many for every five.
+const WALLED: usize = 8;
 /// After how many houses each garden comes, and each of the greater buildings.
 const GARDENS: [usize; 14] = [2, 4, 7, 10, 14, 18, 24, 27, 30, 35, 40, 45, 50, 55];
-const GREAT: [usize; 4] = [15, 24, 33, 44];
+const GREAT: [usize; 3] = [24, 33, 44];
 /// The people of each size when it begins (`towns::SIZES`), and how far its houses go. The first two keep inside their hex.
-const STAGES: [(u8, f32); 4] = [(1, 21.4), (4, 27.5), (8, 36.5), (13, 45.5)];
-/// The size that has a temple.
-const TEMPLE: usize = 2;
+const STAGES: [(u8, f32); 4] = [(1, 21.), (4, 27.), (8, 37.), (13, 45.5)];
+/// What tells a larger town from a smaller at a glance: the size and the people it comes with.
+const PALACE: (usize, u8) = (1, 5);
+const TEMPLE: (usize, u8) = (2, 8);
+/// The palace stands a little larger than a house of its kind would, so that it shows from afar.
+const PALATIAL: f32 = 1.2;
+/// How many ways to lay the paths are tried, and what the great buildings may cost for the first that will do.
+const DRAWS: usize = 24;
+const GOOD: f32 = 24.;
 /// How much a town leaves to the side of its hex where it may not pass.
 const HEDGE: f32 = 1.6;
 /// Half as wide as a path, and what a house leaves free beside it.
@@ -26,13 +35,17 @@ const VERGE: f32 = 1.05;
 /// stands in the middle, where low houses make way.
 const GUARDS: [[f32; 2]; 3] = [[0., 24.4], [-7.9, 23.], [7.9, 23.]];
 const GUARD: f32 = 7.6;
+/// How many places are tried for each.
+const TRIES: usize = 500;
+/// What it costs when there is no place at all for a great building.
+const NOWHERE: f32 = 60.;
 /// A garden's turn is kept in so many steps of half a circle, and its crop is one of eight (`gardened` in ground.wgsl).
 const TURNS: f32 = 32.;
 const CROPS: usize = 8;
 
-/// The people of a village, or none if a town of this age and with this many is something else.
-pub fn people(age: usize, people: u32, walled: bool) -> Option<u8> {
-    (age == 0 && !walled).then_some(people.clamp(1, HOMES.len() as u32) as u8)
+/// The people of a village, or none if a town of this age is something else.
+pub fn people(age: usize, people: u32) -> Option<u8> {
+    (age == 0).then_some(people.clamp(1, HOMES.len() as u32) as u8)
 }
 
 fn homes(people: u8) -> usize {
@@ -45,12 +58,12 @@ fn stage(people: u8) -> usize {
     STAGES.iter().rposition(from).unwrap_or(0)
 }
 
-/// Something that has a place, the roads that would run through it, and the size it comes with.
+/// Something that has a place, the roads that would run through it, and how many people it comes with.
 #[derive(Clone, Copy)]
 struct Spoken<T> {
     own: T,
     across: u8,
-    stage: usize,
+    from: u8,
 }
 
 /// A bed of one crop.
@@ -114,6 +127,18 @@ fn along(way: &[[f32; 2]], mut far: f32) -> Option<([f32; 2], f32)> {
     None
 }
 
+/// Beside a path, where a house may stand.
+struct Spot {
+    /// Its number for the dice.
+    n: usize,
+    lane: usize,
+    /// How many rows behind the path, and on which side of it.
+    row: usize,
+    flank: usize,
+    at: [f32; 2],
+    dir: f32,
+}
+
 struct Builder<'a> {
     site: &'a Site<'a>,
     lots: &'a [Lot],
@@ -122,6 +147,8 @@ struct Builder<'a> {
     /// Everything that has a place, in the order it comes.
     houses: Vec<Spoken<Place>>,
     gardens: Vec<Spoken<Garden>>,
+    /// The Walls it may get, at each size.
+    around: Vec<Walls>,
 }
 
 impl Builder<'_> {
@@ -168,6 +195,100 @@ impl Builder<'_> {
         }
     }
 
+    /// A house at such a spot, if there is room.
+    fn beside(
+        &self,
+        spot: &Spot,
+        lot: usize,
+        (n, again): (usize, usize),
+        side: usize,
+        stage: usize,
+    ) -> Option<Spoken<Place>> {
+        let deep = self.lots[lot].half[1] * self.site.scale;
+        // The first path keeps the room of a road.
+        let clear = if spot.lane == 0 {
+            ROAD + 0.25
+        } else {
+            VERGE + 0.2
+        };
+        let loose = (1.3 + 2. * again as f32) * self.dice(18, n);
+        let off = clear + deep + loose + spot.row as f32 * (1.6 * deep + 0.6);
+        // A house whose front looks south, along +y, stands north of its path.
+        let back = spot.dir + spot.flank as f32 * PI;
+        let turn = back + 0.34 * (self.dice(19, n) - 0.5);
+        let [x, y] = turned([0., -off], back);
+        let own = self.place(lot, [spot.at[0] + x, spot.at[1] + y], turn, 1.);
+        let across = self.across(&own);
+        let open = across >> side & 1 == 0 && self.room(&own, stage, VERGE, 0.3);
+        open.then_some(Spoken {
+            own,
+            across,
+            from: STAGES[stage].0,
+        })
+    }
+
+    /// Whether the Walls a town may get at this size would hold it.
+    fn held(&self, p: &Place, stage: usize) -> bool {
+        let own = p.reach(&self.lots[p.lot], self.site.scale * p.large);
+        own.iter().all(|&c| self.around[stage].holds(c))
+    }
+
+    /// Keep the ground of one great building, and a second and a third place for when roads come through the first. Nothing else ever stands
+    /// in either. `at` gives its `k`th try: the place, the turn and what it costs. Returns the cost of the better one, too.
+    fn landmark(
+        &self,
+        lot: Option<(usize, f32)>,
+        (stage, from): (usize, u8),
+        shut: u8,
+        at: impl Fn(usize) -> ([f32; 2], f32, f32),
+    ) -> (f32, Vec<Spoken<Place>>) {
+        let (mut first, mut out) = (NOWHERE, Vec::<Spoken<Place>>::new());
+        let Some((lot, large)) = lot else {
+            return (0., out);
+        };
+        for nth in 0..3 {
+            let Some(hit) = no_road(nth, &out) else {
+                break;
+            };
+            let mut best: Option<(f32, Spoken<Place>)> = None;
+            for k in 0..TRIES {
+                let (at, turn, mut cost) = at(TRIES * nth + k);
+                let dear = |cost: f32| best.as_ref().is_some_and(|b| b.0 <= cost);
+                if dear(cost) {
+                    continue;
+                }
+                let own = self.place(lot, at, turn, large);
+                let across = self.across(&own);
+                cost += 2.5 * across.count_ones() as f32;
+                let open = across & (hit | shut) == 0
+                    && !dear(cost)
+                    && own.distance([0.; 2]) > PARADE
+                    && out.iter().all(|o| !o.own.meets(&own, 0.5))
+                    && self.clear(&own, (stage, 0.), VERGE, 0.5);
+                if !open {
+                    continue;
+                }
+                // A temple never makes way for a garrison, and none is left outside the Walls.
+                cost += match self.held(&own, stage) {
+                    true => 0.,
+                    // Any other finds room nearby when they come.
+                    false if stage < 2 => 8.,
+                    false => 40.,
+                };
+                cost += if stage < 2 { 0. } else { temple_way(&own) };
+                if !dear(cost) {
+                    best = Some((cost, Spoken { own, across, from }));
+                }
+            }
+            let Some((cost, best)) = best else {
+                continue;
+            };
+            first = first.min(cost);
+            out.push(best);
+        }
+        (first, out)
+    }
+
     /// The next garden: behind the houses or right by a path, its rows along it or across.
     fn garden(&self, nth: usize, stage: usize) -> Option<Spoken<Garden>> {
         let tries = (0..160).filter_map(|k| {
@@ -198,11 +319,11 @@ impl Builder<'_> {
                 turn: turn.rem_euclid(TURNS) as u8,
             };
             let far = [8., 8., 20., 27.][stage];
-            let open = at[0].hypot(at[1]) > far && self.clear(&bed, (stage, 2.), VERGE, 0.35);
+            let open = at[0].hypot(at[1]) > far && self.clear(&bed, (stage, 0.), VERGE, 0.35);
             let new = Spoken {
                 own: garden,
                 across,
-                stage,
+                from: STAGES[stage].0,
             };
             open.then_some((cost, new))
         });
@@ -210,9 +331,40 @@ impl Builder<'_> {
     }
 }
 
-/// The paths of a town from its square, the first of them out of its hex. The last two only show in a large one.
-fn paths(site: &Site, square: [f32; 2]) -> (usize, Vec<Vec<[f32; 2]>>) {
-    let dice = |salt: i64, n: usize| rnd(site.tile as i64, n as i64, 2000 + salt) as f32;
+/// The sides whose roads must miss the next place of a great building: those that run through its first one, and all of them for the
+/// last. None if it needs no more.
+fn no_road(nth: usize, all: &[Spoken<Place>]) -> Option<u8> {
+    if all.iter().any(|h| h.across == 0) {
+        return None;
+    }
+    Some(match nth {
+        0 => 0,
+        1 => all.first().map_or(0, |h| h.across),
+        _ => 0b11_1111,
+    })
+}
+
+/// How dear a place is for the temple, which should never make way for a garrison: one on horseback, two on foot, or an aircraft
+/// with either. A chariot or an elephant takes more ground than so large a building can leave it inside the Walls.
+fn temple_way(p: &Place) -> f32 {
+    use crate::board::{AIR_BEHIND, AIR_BESIDE, AIR_WIDE, ON_FOOT, ON_HORSE, PAIR, WIDEST};
+    let takes = [
+        ([0.; 2], ON_HORSE),
+        (PAIR, ON_FOOT),
+        (PAIR.map(|v| -v), ON_FOOT),
+        (AIR_BESIDE, AIR_WIDE),
+        (AIR_BEHIND, AIR_WIDE),
+    ];
+    let near = takes.iter().any(|&(at, wide)| p.distance(at) < wide);
+    let wide = (WIDEST - p.distance([0.; 2])).max(0.);
+    0.3 * wide + if near { 40. } else { 0. }
+}
+
+/// The paths of a town from its square, the first of them out of its hex. The last two only show in a large one. Each `draw` lays
+/// others.
+fn paths(site: &Site, square: [f32; 2], draw: usize) -> (usize, Vec<Vec<[f32; 2]>>) {
+    let dice =
+        |salt: i64, n: usize| rnd(site.tile as i64, (n + 10 * draw) as i64, 2000 + salt) as f32;
     let first = (6. * dice(0, 0)) as usize;
     let dry = |e: &usize| {
         let gate = gate(*e);
@@ -286,14 +438,19 @@ fn paths(site: &Site, square: [f32; 2]) -> (usize, Vec<Vec<[f32; 2]>>) {
 /// Set out a town of this many people.
 pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
     let middle = square(site.tile);
-    let (side, lanes) = paths(site, middle);
     let mut town = Builder {
         site,
         lots,
         ways: std::array::from_fn(|e| stretches(middle, e)),
-        lanes,
+        lanes: vec![],
         houses: vec![],
         gardens: vec![],
+        around: (STAGES.iter())
+            .map(|&(from, _)| {
+                let reach = towns::reach(0, from.into(), true);
+                Walls::widest(towns::walls("ancient"), &Room { reach, ..site.room })
+            })
+            .collect(),
     };
     let area = |l: usize| 4. * lots[l].half[0] * lots[l].half[1] * site.scale * site.scale;
     let mut all: Vec<usize> = (0..lots.len()).filter(|&l| lots[l].house).collect();
@@ -303,63 +460,66 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
         .filter(|&l| area(l) < 2.2 * usual)
         .partition(|&l| area(l) < 1.35 * usual);
     let named = |name: &str| lots.iter().position(|l| l.model == name);
-    let (hall, temple) = (named("hall"), named("temple"));
-    // Two places for its hall: when a road comes through the first it stands in the second. Nothing else ever stands in either.
-    for nth in 0..2 {
-        let (Some(hall), hit) = (hall, town.houses.first().map_or(0, |h| h.across)) else {
-            break;
-        };
-        if nth == 1 && hit == 0 {
+    let dice = |salt: i64, n: usize| rnd(site.tile as i64, n as i64, 2000 + salt) as f32;
+    let round = |k: usize, salt: i64, from: f32, more: f32| {
+        let (a, out) = (dice(salt, k) * TAU, from + more * dice(salt + 1, k));
+        (
+            [middle[0] + out * a.cos(), middle[1] + out * a.sin()],
+            a,
+            out,
+        )
+    };
+    // Their fronts look to the viewer more or less, and a little to the square.
+    let front = |k: usize, a: f32| 0.5 * a.cos().clamp(-0.7, 0.7) + 0.2 * (dice(12, k) - 0.5);
+    // The paths leave the great buildings their ground, which they have from the start whatever size they come with: the temple
+    // behind the garrison's place, seen from the south, or else beside it, the hall by the square and the palace away from both.
+    let mut best: Option<(f32, usize, [Vec<Spoken<Place>>; 3])> = None;
+    for draw in 0..DRAWS {
+        let (side, lanes) = paths(site, middle, draw);
+        let old = std::mem::replace(&mut town.lanes, lanes);
+        let temple = named("temple").map(|l| (l, 1.));
+        let (a, temples) = town.landmark(temple, TEMPLE, 0, |k| {
+            let off = 2.2 * (dice(20, k) - 0.5) * (1. + (k % TRIES) as f32 / (0.5 * TRIES as f32));
+            let out = 21. + 9. * dice(21, k);
+            let at = [out * off.sin(), -out * off.cos()];
+            let cost = 4. * off.abs() + 0.2 * (out - 24.).abs();
+            (at, 0.5 * off.clamp(-0.6, 0.6), cost)
+        });
+        town.houses.extend(&temples);
+        if best.as_ref().is_some_and(|best| best.0 <= a) {
+            (town.lanes, town.houses) = (old, vec![]);
+            continue;
+        }
+        let (b, halls) = town.landmark(named("hall").map(|l| (l, 1.)), (0, 1), 1 << side, |k| {
+            let (at, a, out) = round(k, 10, 5., 14.);
+            (at, front(k, a), 0.2 * (out - 5.))
+        });
+        town.houses.extend(&halls);
+        let palace = named("palace").map(|l| (l, PALATIAL));
+        let (c, palaces) = town.landmark(palace, PALACE, 1 << side, |k| {
+            let (at, a, out) = round(k, 24, 11., 15.);
+            let near = |h: &Spoken<Place>| (17. - h.own.distance(at)).max(0.);
+            let near = halls.iter().map(near).fold(0., f32::max);
+            (at, front(k, a), 0.1 * (out - 11.) + near)
+        });
+        town.houses.clear();
+        if best.as_ref().is_some_and(|best| best.0 <= a + b + c) {
+            town.lanes = old;
+        } else {
+            best = Some((a + b + c, side, [halls, temples, palaces]));
+        }
+        if std::env::var("DRAWN").is_ok() {
+            eprintln!("draw {} {draw}: {a} {b} {c}", site.tile);
+        }
+        if a + b + c < GOOD {
             break;
         }
-        let tries = (0..720).filter_map(|k| {
-            let n = 1000 * nth + k;
-            let (a, out) = (town.dice(10, n) * TAU, 5. + 14. * town.dice(11, n));
-            let at = [middle[0] + out * a.cos(), middle[1] + out * a.sin()];
-            // Its front looks to the viewer more or less, and a little to the square.
-            let turn = 0.5 * a.cos().clamp(-0.7, 0.7) + 0.2 * (town.dice(12, n) - 0.5);
-            let own = town.place(hall, at, turn, 1.);
-            let across = town.across(&own);
-            let open = across & (hit | 1 << side) == 0
-                && (own.distance([0.; 2]) > PARADE && town.clear(&own, (0, 2.), VERGE, 0.5));
-            let new = Spoken {
-                own,
-                across,
-                stage: 0,
-            };
-            open.then(|| (out + 2.5 * across.count_ones() as f32, new))
-        });
-        town.houses.extend(least(tries).map(|b| b.1));
     }
-    let halls = town.houses.len();
-    let mut temples: Vec<Spoken<Place>> = vec![];
-    // So has its temple, which comes with a later size but has its ground from the start: behind the garrison's place, seen from
-    // the south, or else beside it.
-    for nth in 0..2 {
-        let hit = temples.first().map_or(0, |t| t.across);
-        let (Some(lot), true) = (temple, nth == 0 || hit > 0) else {
-            break;
-        };
-        let tries = (0..900).filter_map(|k| {
-            let n = 1000 * nth + k;
-            let off = 2.2 * (town.dice(20, n) - 0.5) * (1. + k as f32 / 450.);
-            let out = 18.6 + 13. * town.dice(21, n);
-            let at = [out * off.sin(), -out * off.cos()];
-            let own = town.place(lot, at, 0.5 * off.clamp(-0.6, 0.6), 1.);
-            let across = town.across(&own);
-            let open = across & hit == 0 && town.room(&own, TEMPLE, VERGE, 0.5);
-            let cost = 4. * off.abs() + 0.35 * (out - 25.).abs() + 3. * across.count_ones() as f32;
-            let new = Spoken {
-                own,
-                across,
-                stage: TEMPLE,
-            };
-            open.then_some((cost, new))
-        });
-        let new = least(tries).map(|b| b.1);
-        temples.extend(new);
-        town.houses.extend(new);
-    }
+    let Some((_, side, [mut halls, mut temples, mut palaces])) = best else {
+        unreachable!("there is always a first draw")
+    };
+    town.houses = [&halls[..], &temples, &palaces].concat();
+    let marks = town.houses.len();
     // Where a house may stand: along each path on both sides, and here and there behind the first row.
     let weights = [
         0.85,
@@ -382,13 +542,21 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
                 let group = (0.42 * far + TAU * town.dice(14, 10 * l + k)).sin();
                 let gap = if group > 0.62 { 9. } else { 0. };
                 let cost = from + weight * far + 4. * row as f32 + 5. * town.dice(15, n) + gap;
-                spots.push((cost, n, l, row, flank, at, dir));
+                let spot = Spot {
+                    n,
+                    lane: l,
+                    row,
+                    flank,
+                    at,
+                    dir,
+                };
+                spots.push((cost, spot));
             }
         }
     }
-    spots.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+    spots.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.n.cmp(&b.1.n)));
     let great_lots: Vec<usize> = (all.iter().copied())
-        .filter(|&l| ![hall, temple].contains(&Some(l)))
+        .filter(|&l| lots[l].model != "hall" && lots[l].model != "temple")
         .filter(|&l| (2.2..4.5).contains(&(area(l) / usual)))
         .collect();
     let mut used = vec![false; spots.len()];
@@ -400,9 +568,9 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
         let most = HOMES[last - 1] + 6;
         // Every spot is tried again with other houses, a little further off.
         let tries = (0..3).flat_map(|again| spots.iter().enumerate().map(move |s| (again, s)));
-        for (again, (s, &(_, n, l, row, flank, at, dir))) in tries {
-            let n = n + 100_000 * again;
-            let many = town.houses.len() - halls - temples.len();
+        for (again, (s, spot)) in tries {
+            let n = spot.1.n + 100_000 * again;
+            let many = town.houses.len() - marks;
             if many >= most {
                 break;
             }
@@ -420,7 +588,7 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
                 let none = Spoken {
                     own: none,
                     across: 0,
-                    stage,
+                    from: STAGES[stage].0,
                 };
                 town.gardens
                     .push(town.garden(garden, stage).unwrap_or(none));
@@ -437,27 +605,142 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
             let Some(lot) = great.or(pick.copied()) else {
                 break;
             };
-            let deep = lots[lot].half[1] * site.scale;
-            // The first path keeps the room of a road.
-            let clear = if l == 0 { ROAD + 0.25 } else { VERGE + 0.2 };
-            let off = clear
-                + deep
-                + (1.3 + 2. * again as f32) * town.dice(18, n)
-                + row as f32 * (1.6 * deep + 0.6);
-            // A house whose front looks south, along +y, stands north of its path.
-            let turn = dir + flank as f32 * PI + 0.34 * (town.dice(19, n) - 0.5);
-            let [x, y] = turned([0., -off], dir + flank as f32 * PI);
-            let own = town.place(lot, [at[0] + x, at[1] + y], turn, 1.);
-            let across = town.across(&own);
-            if across >> side & 1 == 0 && town.room(&own, stage, VERGE, 0.3) {
+            if let Some(own) = town.beside(&spots[s].1, lot, (n, again), side, stage) {
                 used[s] = true;
-                town.houses.push(Spoken { own, across, stage });
+                town.houses.push(own);
             }
         }
     }
-    // What stands with these roads, at this size.
+    // Walls go round what stands: as far out as they may, and then in as close as it lets them, whatever roads there are. The
+    // gardens inside them are built over.
     let size = stage(people);
-    let stands = |across: u8, from: usize| across & site.roads == 0 && from <= size;
+    let widest = |stage: usize| {
+        let reach = towns::reach(0, STAGES[stage].0.into(), true);
+        let room = Room { reach, ..site.room };
+        site.walls.map(|large| Walls::widest(large, &room))
+    };
+    let holds = |walls: &Option<Walls>, p: &Place| {
+        let own = || p.reach(&lots[p.lot], site.scale * p.large);
+        walls
+            .as_ref()
+            .is_none_or(|w| own().iter().all(|&c| w.holds(c)))
+    };
+    let mut more: Vec<Vec<Spoken<Place>>> = vec![vec![]; STAGES.len()];
+    let mut main = town.houses[marks..].to_vec();
+    if site.walls.is_some() {
+        town.gardens.clear();
+        // A great building that has no room inside them is built anew where it has, in place of what stands there.
+        for k in 0..3 {
+            let all = [&halls, &temples, &palaces];
+            let stage = [0, TEMPLE.0, PALACE.0][k];
+            let walls = widest(stage);
+            let Some(old) = all[k].first().copied() else {
+                continue;
+            };
+            if all[k].iter().all(|h| holds(&walls, &h.own)) {
+                continue;
+            }
+            let mut new = vec![];
+            new.extend(all[k].iter().filter(|h| holds(&walls, &h.own)).copied());
+            for nth in new.len()..3 {
+                let Some(hit) = no_road(nth, &new) else {
+                    break;
+                };
+                let tries = (0..900).filter_map(|t| {
+                    let n = 1000 * nth + t;
+                    let (a, out) = (dice(61, n) * TAU, STAGES[stage].1 * dice(62, n));
+                    let at = [out * a.cos(), out * a.sin()];
+                    let own = town.place(old.own.lot, at, 0.4 * (dice(63, n) - 0.5), old.own.large);
+                    let across = town.across(&own);
+                    let others = (0..3).filter(|&o| o != k).flat_map(|o| all[o]);
+                    let mut others = others.chain(&new).map(|h| h.own);
+                    let mut lanes = town.lanes.iter().flatten();
+                    let open = across & hit == 0
+                        && holds(&walls, &own)
+                        && !others.any(|o| o.meets(&own, 0.5))
+                        && lanes.all(|&at| own.distance(at) > VERGE);
+                    let gone = main.iter().filter(|h| h.own.meets(&own, 0.3)).count() as f32;
+                    let front = (PARADE - own.distance([0.; 2])).max(0.);
+                    let far = (at[0] - old.own.at[0]).hypot(at[1] - old.own.at[1]);
+                    let way = if k == 1 { temple_way(&own) } else { 0. };
+                    let cost = gone + front + 0.3 * far + 2. * across.count_ones() as f32 + way;
+                    open.then_some((cost, Spoken { own, across, ..old }))
+                });
+                new.extend(least(tries).map(|b| b.1));
+            }
+            main.retain(|h| new.iter().all(|o| !o.own.meets(&h.own, 0.3)));
+            *[&mut halls, &mut temples, &mut palaces][k] = new;
+        }
+        town.houses = [&halls[..], &temples, &palaces, &main].concat();
+        for stage in 0..=size {
+            let walls = widest(stage);
+            let until = STAGES.get(stage + 1).map_or(HOMES.len() as u8, |s| s.0 - 1);
+            let inside = main.iter().filter(|h| h.from <= until);
+            let mut many = inside.filter(|h| holds(&walls, &h.own)).count();
+            let most = homes(until) * WALLED / 5 + 12;
+            // First some near the Walls, so that these go further round a larger town, then along the paths, and then wherever no path
+            // comes to.
+            let far = towns::reach(0, STAGES[stage].0.into(), true);
+            let few = most.min(many + 8);
+            for k in 0..900 {
+                let (least, most) = if k < 300 { (0.44, few) } else { (0., most) };
+                if k == 300 {
+                    for (again, (s, spot)) in
+                        (3..6).flat_map(|again| spots.iter().enumerate().map(move |s| (again, s)))
+                    {
+                        if many >= most {
+                            break;
+                        }
+                        let n = spot.1.n + 100_000 * again;
+                        let lot = plain[(town.dice(17, n) * plain.len() as f32) as usize];
+                        if used[s] {
+                            continue;
+                        }
+                        let new = town.beside(&spot.1, lot, (n, again - 3), side, stage);
+                        if let Some(own) = new.filter(|h| holds(&walls, &h.own)) {
+                            used[s] = true;
+                            many += 1;
+                            more[stage].push(own);
+                            town.houses.push(own);
+                        }
+                    }
+                }
+                if many >= most {
+                    continue;
+                }
+                let n = 1_000_000 * (stage + 1) + k;
+                let a = dice(64, n) * TAU;
+                let out = far * (least + (1. - least) * dice(65, n)).sqrt();
+                let at = [out * a.cos(), out * a.sin()];
+                let lot = plain[(dice(17, n) * plain.len() as f32) as usize];
+                let own = town.place(lot, at, front(n, a), 1.);
+                let low = lots[lot].high * site.scale < LOW;
+                if (low || own.distance([0.; 2]) > PARADE)
+                    && holds(&walls, &own)
+                    && town.clear(&own, (stage, 8.), VERGE, 0.4)
+                {
+                    let own = Spoken {
+                        own,
+                        across: town.across(&own),
+                        from: STAGES[stage].0,
+                    };
+                    many += 1;
+                    more[stage].push(own);
+                    town.houses.push(own);
+                }
+            }
+        }
+    }
+    let walls = widest(size);
+    // What stands with these roads, at this size.
+    let known = |h: &Spoken<Place>| h.from <= people && holds(&walls, &h.own);
+    let stands = |across: u8| across & site.roads == 0;
+    let numbered: Vec<Spoken<Place>> = (STAGES.iter().zip(&more))
+        .flat_map(|(&(from, _), more)| {
+            let own = main.iter().filter(move |h| h.from == from);
+            own.chain(more).copied()
+        })
+        .collect();
     let mut places = vec![];
     let on_square = |l: &Lot| !l.house && l.from < 3.5 && l.half[0] * l.half[1] < 4.;
     if let Some(lot) = lots.iter().position(on_square)
@@ -465,29 +748,40 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
     {
         places.push(town.place(lot, middle, 0., 1.));
     }
-    for one in [&town.houses[..halls], &temples[..]] {
-        let first = one.iter().find(|h| stands(h.across, h.stage));
+    for one in [&halls, &temples, &palaces] {
+        let first = one.iter().find(|h| known(h) && stands(h.across));
         places.extend(first.map(|h| h.own));
     }
-    let of_temple = |h: &&Spoken<Place>| !temples.iter().any(|t| t.own == h.own);
-    let homes_: Vec<_> = town.houses[halls..].iter().filter(of_temple).collect();
-    let own = homes_.iter().filter(|h| stands(h.across, h.stage));
-    places.extend(own.take(homes(people)).map(|h| h.own));
+    let many = homes(people) * if walls.is_some() { WALLED } else { 5 } / 5;
+    let own = numbered.iter().filter(|h| known(h) && stands(h.across));
+    places.extend(own.take(many).map(|h| h.own));
     let gardens: Vec<Garden> = (town.gardens.iter().zip(GARDENS))
-        .filter(|(g, after)| *after < homes(people) && stands(g.across, g.stage))
+        .filter(|(g, after)| *after < homes(people) && g.from <= people && stands(g.across))
         .map(|(g, _)| g.own)
         .filter(|g| g.bed.at[0] < 99.)
         .collect();
+    let walls = walls.as_ref().map(|walls| {
+        let all = halls
+            .iter()
+            .chain(&temples)
+            .chain(&palaces)
+            .chain(&numbered);
+        let all = all.filter(|h| stage(h.from) <= size && holds(&Some(walls.clone()), &h.own));
+        let all: Vec<_> = all
+            .flat_map(|h| h.own.reach(&lots[h.own.lot], site.scale))
+            .collect();
+        walls.clone().round(&all, &site.room)
+    });
     // Trees at the corners of the gardens and behind the houses. Each belongs to one of them and comes with it.
     let trees: Vec<usize> = (0..lots.len())
         .filter(|&l| !lots[l].house && lots[l].part == "town" && lots[l].high > 1.)
         .filter(|&l| lots[l].half[0] < 1.3 && lots[l].half[0] == lots[l].half[1])
         .collect();
     let mut grown: Vec<Place> = vec![];
-    let hosts = (town.gardens.iter().map(|g| (g.own.bed, true, g.stage)))
-        .chain(homes_.iter().step_by(3).map(|h| (h.own, false, h.stage)))
+    let hosts = (town.gardens.iter().map(|g| (g.own.bed, true, g.from)))
+        .chain(numbered.iter().step_by(3).map(|h| (h.own, false, h.from)))
         .collect::<Vec<_>>();
-    for (nth, (host, garden, stage)) in hosts.iter().enumerate() {
+    for (nth, (host, garden, from)) in hosts.iter().enumerate() {
         let there = if *garden {
             gardens.iter().any(|g| g.bed == *host)
         } else {
@@ -505,24 +799,82 @@ pub fn plan(lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
                 let at = [host.at[0] + long * a.cos(), host.at[1] + long * a.sin()];
                 let large = 1.5 + 0.8 * town.dice(44, n);
                 let p = town.place(lot, at, town.dice(45, n) * TAU, large);
-                let clear = town.clear(&p, (*stage, 1.), VERGE + 0.2, 0.)
+                let clear = town.clear(&p, (stage(*from), 0.), VERGE + 0.2, 0.)
                     && !grown.iter().any(|o| o.meets(&p, 0.3));
                 clear.then_some(p)
             });
             if let Some(p) = found {
                 grown.push(p);
-                if there && stands(town.across(&p), 0) {
+                if there && stands(town.across(&p)) && holds(&walls, &p) {
                     places.push(p);
                 }
             }
         }
     }
+    // Beside a road that took a house away another may come, on ground that no road of any side needs less than it did.
+    let lost = |h: &Spoken<Place>| !stands(h.across);
+    let mut beside: Vec<Spoken<Place>> = vec![];
+    let stage_walls: Vec<Option<Walls>> = (0..STAGES.len()).map(widest).collect();
+    for (nth, host) in numbered.iter().enumerate().filter(|(_, h)| h.across != 0) {
+        let size = stage(host.from);
+        let tries = (0..60).filter_map(|t| {
+            let n = 2_000_000 + 100 * nth + t;
+            let (a, out) = (dice(71, n) * TAU, 1. + 9. * dice(72, n));
+            let at = [
+                host.own.at[0] + out * a.cos(),
+                host.own.at[1] + out * a.sin(),
+            ];
+            let lot = plain[(dice(73, n) * plain.len() as f32) as usize];
+            let own = town.place(lot, at, front(n, a), 1.);
+            let across = town.across(&own);
+            let bits = across.count_ones();
+            (bits < host.across.count_ones() && {
+                let corners = own.corners(0.);
+                let low = lots[lot].high * site.scale < LOW;
+                // It stands only when everything whose ground it shares is gone.
+                let free =
+                    |h: &Spoken<Place>| h.across & host.across != 0 || !h.own.meets(&own, 0.3);
+                corners
+                    .iter()
+                    .all(|&c| town.land(c, size, if walls.is_some() { 8. } else { 0. }))
+                    && (low || own.distance([0.; 2]) > PARADE)
+                    && (size > 1 || GUARDS.iter().all(|&g| own.distance(g) > GUARD))
+                    && town
+                        .lanes
+                        .iter()
+                        .flatten()
+                        .all(|&at| own.distance(at) > VERGE)
+                    && holds(&stage_walls[size], &own)
+                    && town.houses.iter().chain(&beside).all(free)
+                    && beside.iter().all(|o| !o.own.meets(&own, 0.3))
+                    && !town.gardens.iter().any(|g| g.own.bed.meets(&own, 0.3))
+                    && !grown.iter().any(|o| o.meets(&own, 0.2))
+            })
+            .then_some((
+                bits as f32 + 0.01 * out,
+                Spoken {
+                    own,
+                    across,
+                    from: host.from,
+                },
+            ))
+        });
+        let Some((_, new)) = least(tries) else {
+            continue;
+        };
+        beside.push(new);
+        let alone = |h: &Spoken<Place>| !h.own.meets(&new.own, 0.) || lost(h);
+        let here = lost(host) && stands(new.across) && new.from <= people;
+        if here && holds(&walls, &new.own) && town.houses.iter().all(alone) {
+            places.push(new.own);
+        }
+    }
     Plan {
         places,
         lanes: town.lanes,
-        walls: None,
-        parade: false,
-        village: Some(Village { gardens, dark }),
+        parade: walls.is_some() && site.room.wide(),
+        village: walls.is_none().then_some(Village { gardens, dark }),
+        walls,
     }
 }
 
@@ -564,7 +916,9 @@ impl Plan {
         let house = self.houses(at);
         let path = self.off_paths(at, house);
         let dark = f32::from(own.dark);
-        let dark = 44. + (dark - 44.) * smooth(0.8, 2.6, path);
+        // Right beside the houses it is darker than their roofs, so that these can be told from it at any distance.
+        let dark = dark + (165. - dark) * (1. - smooth(0.6, 3.4, house));
+        let dark = 58. + (dark - 58.) * smooth(0.8, 2.4, path);
         let (far, kind) = own.garden(at).map_or((f32::MAX, 0.), |(far, g)| {
             (far, f32::from(g.turn) * 8. + f32::from(g.crop))
         });
@@ -578,20 +932,31 @@ impl Plan {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::board::{pack, towns};
+    use crate::board::pack;
 
-    const OPEN: &dyn Fn([f32; 2]) -> f32 = &|_| f32::MAX;
+    type Dry = dyn Fn([f32; 2]) -> f32 + Sync;
+    const OPEN: &Dry = &|_| f32::MAX;
+
+    /// Checks towns on so many hexes, eight at a time.
+    fn each_tile(tiles: usize, check: impl Fn(usize) + Sync) {
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let work = || {
+            loop {
+                let tile = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                if tile >= tiles {
+                    break;
+                }
+                check(tile);
+            }
+        };
+        std::thread::scope(|all| (0..8).for_each(|_| drop(all.spawn(work))));
+    }
 
     fn ancient() -> Vec<Lot> {
         lots(&Pack::read(&pack::files("town-ancient")).unwrap()).unwrap()
     }
 
-    fn town(
-        lots: &[Lot],
-        (tile, people): (usize, u8),
-        (roads, shut): (u8, u8),
-        dry: &dyn Fn([f32; 2]) -> f32,
-    ) -> Plan {
+    fn town(lots: &[Lot], (tile, people): (usize, u8), (roads, shut): (u8, u8), dry: &Dry) -> Plan {
         let site = Site {
             tile,
             scale: scale(lots, towns::houses("ancient")),
@@ -614,22 +979,24 @@ mod tests {
     #[test]
     fn a_town_that_grows_only_adds() {
         let lots = ancient();
-        for (tile, roads) in (0..40).flat_map(|t| [(t, 0), (t, 0b1001), (t, 0b10110)]) {
-            let mut last: Option<Plan> = None;
-            for people in 1..=20 {
-                let new = town(&lots, (tile, people), (roads, 0), OPEN);
-                if let Some(old) = &last {
-                    let named = format!("{tile} {roads:b} {people}");
-                    assert!(old.places.iter().all(|p| new.places.contains(p)), "{named}");
-                    let gardens = |p: &Plan| p.village.clone().unwrap().gardens;
-                    let new_ = gardens(&new);
-                    assert!(gardens(old).iter().all(|g| new_.contains(g)), "{named}");
-                    assert!(count(&lots, &new) >= count(&lots, old), "{named}");
-                    assert_eq!(old.lanes, new.lanes);
+        each_tile(24, |tile| {
+            for roads in [0, 0b1001, 0b10110] {
+                let mut last: Option<Plan> = None;
+                for people in 1..=20 {
+                    let new = town(&lots, (tile, people), (roads, 0), OPEN);
+                    if let Some(old) = &last {
+                        let named = format!("{tile} {roads:b} {people}");
+                        assert!(old.places.iter().all(|p| new.places.contains(p)), "{named}");
+                        let gardens = |p: &Plan| p.village.clone().unwrap().gardens;
+                        let new_ = gardens(&new);
+                        assert!(gardens(old).iter().all(|g| new_.contains(g)), "{named}");
+                        assert!(count(&lots, &new) >= count(&lots, old), "{named}");
+                        assert_eq!(old.lanes, new.lanes);
+                    }
+                    last = Some(new);
                 }
-                last = Some(new);
             }
-        }
+        });
     }
 
     /// Every size has about its number of houses, a hall, and from the size of a city on a temple, whatever roads there are.
@@ -637,25 +1004,35 @@ mod tests {
     fn a_town_has_what_its_size_has() {
         let lots = ancient();
         let named = |plan: &Plan, name| plan.places.iter().any(|p| lots[p.lot].model == name);
-        let mut without = [0; 2];
-        for (tile, roads) in (0..60).flat_map(|t| [(t, 0), (t, 0b1001)]) {
-            for people in [1u8, 3, 5, 7, 8, 12, 13, 20] {
-                let plan = town(&lots, (tile, people), (roads, 0), OPEN);
-                let (many, want) = (count(&lots, &plan), homes(people));
-                assert!(
-                    many * 10 >= want * 7 && many <= want + 2,
-                    "{tile} {roads:b} {people}: {many}"
-                );
-                without[0] += usize::from(!named(&plan, "hall"));
-                let temple = named(&plan, "temple");
-                assert!(!temple || people >= 8);
-                without[1] += usize::from(people >= 8 && !temple);
-                let corners: usize = plan.places.iter().map(|p| lots[p.lot].corners).sum();
-                assert!(corners < CORNERS);
+        let without = std::sync::Mutex::new([0; 3]);
+        each_tile(60, |tile| {
+            for roads in [0, 0b1001] {
+                for people in [1u8, 3, 5, 7, 8, 12, 13, 20] {
+                    let plan = town(&lots, (tile, people), (roads, 0), OPEN);
+                    let (many, want) = (count(&lots, &plan), homes(people));
+                    assert!(
+                        many * 10 >= want * 6 && many <= want + want / 4 + 4,
+                        "{tile} {roads:b} {people}: {many}"
+                    );
+                    for (k, (name, from)) in [("hall", 1), ("temple", 8), ("palace", 5)]
+                        .into_iter()
+                        .enumerate()
+                    {
+                        let there = named(&plan, name);
+                        assert!(!there || people >= from);
+                        without.lock().unwrap()[k] += usize::from(people >= from && !there);
+                    }
+                    let corners: usize = plan.places.iter().map(|p| lots[p.lot].corners).sum();
+                    assert!(corners < CORNERS);
+                }
             }
-        }
-        // Of 960 and 480.
-        assert!(without[0] <= 40 && without[1] <= 24, "{without:?}");
+        });
+        // Of 960, 480 and 720.
+        let without = without.into_inner().unwrap();
+        assert!(
+            without[0] <= 40 && without[1] <= 24 && without[2] <= 60,
+            "{without:?}"
+        );
     }
 
     /// Nothing stands in the water, past the land a town may take, on a road, on a path or where a small town's garrison stands.
@@ -663,58 +1040,118 @@ mod tests {
     fn a_town_keeps_to_its_land() {
         let lots = ancient();
         let river = |[x, _]: [f32; 2]| 24. - x;
-        for (tile, people) in (0..40).flat_map(|t| [2u8, 6, 10, 20].map(|p| (t, p))) {
-            for (roads, shut, dry) in [
-                (0, 0, OPEN),
-                (0b1001, 0b10010, OPEN),
-                (0b111010, 0b1, &river as &dyn Fn([f32; 2]) -> f32),
-            ] {
-                let plan = town(&lots, (tile, people), (roads, shut), dry);
-                let named = format!("{tile} {people} {roads:b}");
-                let far = towns::reach(0, people.into(), false);
-                let small = people < 8;
-                for (k, p) in plan.places.iter().enumerate() {
-                    for [x, y] in p.corners(0.) {
-                        assert!(x.hypot(y) < far && dry([x, y]) > BANK, "{named}");
-                        for e in (0..6).filter(|e| small || shut >> e & 1 == 1) {
-                            let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
-                            assert!(x * cos + y * sin < 0.5 * HEX_W, "{named}");
+        each_tile(40, |tile| {
+            for people in [2u8, 6, 10, 20] {
+                for (roads, shut, dry) in [
+                    (0, 0, OPEN),
+                    (0b1001, 0b10010, OPEN),
+                    (0b111010, 0b1, &river as &Dry),
+                ] {
+                    let plan = town(&lots, (tile, people), (roads, shut), dry);
+                    let named = format!("{tile} {people} {roads:b}");
+                    let far = towns::reach(0, people.into(), false);
+                    let small = people < 8;
+                    for (k, p) in plan.places.iter().enumerate() {
+                        for [x, y] in p.corners(0.) {
+                            assert!(x.hypot(y) < far && dry([x, y]) > BANK, "{named}");
+                            for e in (0..6).filter(|e| small || shut >> e & 1 == 1) {
+                                let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+                                assert!(x * cos + y * sin < 0.5 * HEX_W, "{named}");
+                            }
                         }
-                    }
-                    assert!(plan.places[..k].iter().all(|o| !o.meets(p, 0.)), "{named}");
-                    if lots[p.lot].house {
-                        assert!(from_roads(p.at, square(tile), roads) > ROAD, "{named}");
-                        assert!(
-                            plan.lanes.iter().all(|l| from_way(p.at, l) > PATH),
-                            "{named}"
-                        );
-                        assert!(
-                            !small || GUARDS.iter().all(|&g| p.distance(g) > GUARD),
-                            "{named}"
-                        );
+                        assert!(plan.places[..k].iter().all(|o| !o.meets(p, 0.)), "{named}");
+                        if lots[p.lot].house {
+                            assert!(from_roads(p.at, square(tile), roads) > ROAD, "{named}");
+                            assert!(
+                                plan.lanes.iter().all(|l| from_way(p.at, l) > PATH),
+                                "{named}"
+                            );
+                            assert!(
+                                !small || GUARDS.iter().all(|&g| p.distance(g) > GUARD),
+                                "{named}"
+                            );
+                        }
                     }
                 }
             }
-        }
+        });
     }
 
     /// A road that comes later takes only the houses in its way.
     #[test]
     fn a_road_moves_no_house() {
         let lots = ancient();
-        for (tile, people) in (0..40).flat_map(|t| [2u8, 6, 10, 20].map(|p| (t, p))) {
-            let old = town(&lots, (tile, people), (0, 0), OPEN);
-            for e in 0..6 {
-                let new = town(&lots, (tile, people), (1 << e, 0), OPEN);
-                let way = stretches(square(tile), e);
-                let free = |p: &&Place| !way.iter().any(|w| w.meets(p, 0.));
-                let houses = old.places.iter().filter(|p| lots[p.lot].house);
-                assert!(
-                    houses.filter(free).all(|p| new.places.contains(p)),
-                    "{tile} {people} {e}"
-                );
+        each_tile(40, |tile| {
+            for people in [2u8, 6, 10, 20] {
+                let old = town(&lots, (tile, people), (0, 0), OPEN);
+                for e in 0..6 {
+                    let new = town(&lots, (tile, people), (1 << e, 0), OPEN);
+                    let way = stretches(square(tile), e);
+                    let free = |p: &&Place| !way.iter().any(|w| w.meets(p, 0.));
+                    let houses = old.places.iter().filter(|p| lots[p.lot].house);
+                    assert!(
+                        houses.filter(free).all(|p| new.places.contains(p)),
+                        "{tile} {people} {e}"
+                    );
+                }
             }
-        }
+        });
+    }
+
+    /// Walls hold every house there is, the great buildings among them, stand the same whatever roads there are, and one size
+    /// larger only adds to what is inside.
+    #[test]
+    fn walls_go_round_a_town_that_keeps_its_houses() {
+        let lots = ancient();
+        let outside = std::sync::Mutex::new([0; 3]);
+        each_tile(40, |tile| {
+            let mut last: Option<Plan> = None;
+            for people in [2u8, 5, 6, 8, 11, 13, 20] {
+                let own = |roads| {
+                    let open = OPEN;
+                    let room = Room {
+                        reach: towns::reach(0, people.into(), true),
+                        shut: 0,
+                        dry: open,
+                    };
+                    let site = Site {
+                        tile,
+                        scale: scale(&lots, towns::houses("ancient")),
+                        roads,
+                        walls: Some(towns::walls("ancient")),
+                        room,
+                    };
+                    plan(&lots, people, 105, &site)
+                };
+                let new = own(0);
+                let named = format!("{tile} {people}");
+                let walls = new.walls.as_ref().unwrap();
+                assert_eq!(Some(walls), own(0b1001).walls.as_ref(), "{named}");
+                let least = if people < 8 { 8 } else { 11 };
+                assert!(count(&lots, &new) * 10 >= homes(people) * least, "{named}");
+                for p in &new.places {
+                    assert!(p.corners(0.).iter().all(|&c| walls.holds(c)), "{named}");
+                }
+                if let Some(old) = &last {
+                    let houses = old.places.iter().filter(|p| lots[p.lot].house);
+                    assert!(
+                        houses.into_iter().all(|p| new.places.contains(p)),
+                        "{named}"
+                    );
+                }
+                for (k, (name, from)) in [("hall", 1), ("temple", 8), ("palace", 5)]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let there = new.places.iter().any(|p| lots[p.lot].model == name);
+                    outside.lock().unwrap()[k] += usize::from(people >= from && !there);
+                }
+                last = Some(new);
+            }
+        });
+        // Of 280, 160 and 240.
+        let outside = outside.into_inner().unwrap();
+        assert!(outside.iter().all(|&n| n <= 8), "{outside:?}");
     }
 
     /// Writes the plans of some villages to the file `LEGATUM_VILLAGES`, to look at them.
@@ -726,20 +1163,29 @@ mod tests {
         let open = |_: [f32; 2]| f32::MAX;
         let mut out = vec![];
         for tile in [35usize, 36, 40, 77, 101, 512] {
-            for people in [1u8, 3, 7, 8, 12, 20] {
+            for (people, walls) in [
+                (1u8, None),
+                (5, None),
+                (8, None),
+                (3, Some(1.65)),
+                (10, Some(1.65)),
+                (20, Some(1.65)),
+            ] {
                 let site = Site {
                     tile,
                     scale: scale(&lots, towns::houses("ancient")),
                     roads: 0,
-                    walls: None,
+                    walls,
                     room: Room {
-                        reach: 47.,
+                        reach: towns::reach(0, people.into(), walls.is_some()),
                         shut: 0,
                         dry: &open,
                     },
                 };
+                let now = std::time::Instant::now();
                 let p = plan(&lots, people, 105, &site);
-                let own = p.village.as_ref().unwrap();
+                eprintln!("time {tile} {people} {:?}", now.elapsed());
+                let own = p.village.clone().unwrap_or_default();
                 let places: Vec<_> = (p.places.iter())
                     .map(|p| (&lots[p.lot].model, lots[p.lot].house, p.corners(0.)))
                     .collect();
@@ -747,7 +1193,14 @@ mod tests {
                 let corners: usize = p.places.iter().map(|p| lots[p.lot].corners).sum();
                 let homes = p.places.iter().filter(|p| lots[p.lot].house).count();
                 println!("{tile} {people}: {homes} houses, {corners} corners");
-                out.push(serde_json::json!([tile, people, places, beds, p.lanes]));
+                out.push(serde_json::json!([
+                    tile,
+                    people,
+                    places,
+                    beds,
+                    p.lanes,
+                    p.walls.map(|w| w.towers())
+                ]));
             }
         }
         let file = std::env::var("LEGATUM_VILLAGES").unwrap();

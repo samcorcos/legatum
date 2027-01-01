@@ -28,13 +28,28 @@ const ROOFS: [(&str, &[Roof]); 11] = [
     (
         "town-ancient",
         &[
+            ("hall", [0., -0.5]),
             ("temple", [0., -0.3]),
             ("palace", [0., 2.5]),
             ("shrine", [0., -0.45]),
-            ("hall", [0., -0.5]),
             ("upper-b", [-0.55, -0.35]),
+            ("upper-a", [-0.55, -0.35]),
             ("flat-d", [0., 0.]),
             ("flat-b", [0., 0.]),
+            ("flat-c", [0., 0.]),
+            ("flat-a", [0., 0.]),
+            ("ell-a", [-0.75, -0.45]),
+            ("ell-b", [-0.75, -0.45]),
+            ("yard-a", [-0.45, -0.7]),
+            ("yard-c", [-0.7, -0.8]),
+            ("yard-b", [0., -0.75]),
+            ("yard-d", [-0.4, -0.35]),
+            ("thatch-a", [0., 0.]),
+            ("thatch-b", [0., 0.]),
+            ("thatch-c", [0., 0.]),
+            ("hut-a", [0., 0.]),
+            ("hut-b", [-0.85, 0.]),
+            ("granaries", [-1., 0.]),
         ],
     ),
     (
@@ -261,10 +276,11 @@ pub fn spots(
     mesh: &(Vec<Corner>, Vec<u16>),
 ) -> Vec<[f32; 3]> {
     let roofs = ROOFS.iter().find(|r| r.0 == pack).map_or(&[][..], |r| r.1);
-    let mut roofs = roofs.iter().flat_map(|&(model, at)| {
+    let roofs = roofs.iter().flat_map(|&(model, at)| {
         let here = houses.iter().filter(move |h| h.0 == model);
         here.map(move |h| h.1.over(at, scale * h.1.large))
     });
+    let roofs: Vec<_> = roofs.collect();
     let stands = |[x, y]: [f32; 2]| {
         let z = top(mesh, [x, y])?;
         // No roof or tree where the cloth blows.
@@ -281,8 +297,15 @@ pub fn spots(
         places.sort_by_key(|p| p[1] < -BACK);
         places.into_iter().filter_map(stands)
     };
-    let mut roofs = near_first(&mut roofs);
-    let mut all: Vec<_> = roofs.next().into_iter().collect();
+    // In a village of a few houses the cloth may have to blow against the next one.
+    let any = || {
+        roofs
+            .iter()
+            .find_map(|&[x, y]| Some([x, y, top(mesh, [x, y])?]))
+    };
+    let mut clear = near_first(&mut roofs.iter().copied());
+    let first = clear.next().or_else(|| any().filter(|_| walls.is_none()));
+    let mut all: Vec<_> = first.into_iter().collect();
     let away = |all: &[[f32; 3]], p: &[f32; 3]| {
         let far = |o: &[f32; 3]| (o[0] - p[0]).hypot(o[1] - p[1]);
         all.iter().all(|o| far(o) > APART)
@@ -294,7 +317,7 @@ pub fn spots(
             let mut towers = (0..6).map(|k| walls.towers()[(first + k) % 6]);
             near_first(&mut towers).find(|p| away(&all, p))
         }
-        None if large => roofs.find(|p| away(&all, p)),
+        None if large => clear.find(|p| away(&all, p)),
         None => None,
     };
     all.extend(second);
