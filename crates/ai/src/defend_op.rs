@@ -2998,6 +2998,63 @@ mod tests {
     }
 
     #[test]
+    fn normal_defence_matches_round_two_after_the_garrison_swap() {
+        use legatum_core::{
+            GameSetup, PlayerId,
+            game::{blank_game, spawn_unit},
+            player_view, rules,
+            state::Map,
+        };
+        let home = off(8, 6);
+        let enemy = PlayerId(1);
+        let mut setup = GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        setup.players[0].faction = Faction::Athens;
+        setup.players[1].faction = Faction::India;
+        setup.legacy_all_war = true;
+        let mut s = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+        let settler = spawn_unit(&mut s, ME, UnitKind::Settler, home);
+        let city = rules::cities::found_city(&mut s, settler, &mut vec![]).unwrap();
+        s.cities.get_mut(&city).unwrap().hp = 0;
+        let old = spawn_unit(&mut s, ME, UnitKind::Archer, home);
+        let new = spawn_unit(&mut s, ME, UnitKind::Spearman, off(7, 6));
+        let helper = spawn_unit(&mut s, ME, UnitKind::Spearman, off(8, 5));
+        let approach = home.neighbor(4);
+        let distant = spawn_unit(&mut s, ME, UnitKind::Spearman, approach.neighbor(4));
+        let attacker = spawn_unit(&mut s, enemy, UnitKind::Pikeman, off(10, 6));
+        let view = player_view(&s, ME);
+        let mut p = defend_planner(&view, city, 0, 6);
+        let step = |unit, to| Order::MoveUnit { unit, to };
+        p.unit_order(old, step(old, off(7, 6)));
+        p.unit_order(new, step(new, home));
+        p.defend_city_support_orders();
+        assert!(p.orders.contains(&step(helper, home)), "{:?}", p.orders);
+        // Defend orders only the neighbour. Also play the two-step march Normal
+        // estimates by placing the distant unit on its approach tile.
+        p.unit_order(distant, step(distant, home));
+        let f = p
+            .supported_forecast(
+                &view.cities[0],
+                &p.ctx.enemy_units,
+                &[helper, distant],
+                Some((old, new)),
+            )
+            .unwrap();
+        let orders = [(ME, p.orders), (enemy, vec![step(attacker, home)])].into();
+        let (next, _) = rules::resolve_tactical_turn(&s, &orders);
+        assert_eq!(next.units[&new].pos, home);
+        assert_eq!(next.units[&old].pos, off(7, 6));
+        assert_eq!(next.units[&attacker].pos, off(9, 6));
+        assert_eq!(next.units[&distant].pos, approach);
+        assert_eq!(f.garrison.unwrap().hp_after, next.units[&new].hp);
+        assert_eq!(f.supporters.len(), 2);
+        for u in f.supporters {
+            assert_eq!(u.hp_after, next.units[&u.unit].hp);
+        }
+        assert_eq!(f.reply, 100 - next.units[&attacker].hp);
+    }
+
+    #[test]
     fn defend_support_orders_use_post_swap_garrison() {
         let home = off(8, 6);
         let mut v = at_war_view(
