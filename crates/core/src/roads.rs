@@ -1,4 +1,4 @@
-//! Roads: the Yam Relay Station's open road.
+//! Roads: the Yam Relay Station's network.
 //!
 //! When the first Yam Relay Station completes, every city on the map (all empires, enemy land
 //! included) is joined to the Station's city by roads, and a city founded later is joined the next

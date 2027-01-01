@@ -960,6 +960,8 @@ fn former_ally_stays_in_closed_land_then_can_attack_once_war_is_declared_on_it()
         target: h(7, 5),
     };
     assert!(!validate_orders(&s, PlayerId(0), std::slice::from_ref(&shot)).is_empty());
+    let (peace, _) = step(&s, &[]);
+    assert_ne!(peace.units[&archer].pos, h(6, 5));
     // It can't start the War from in there (#4136); the other side can.
     assert!(!validate_orders(&s, PlayerId(0), &[war(1)]).is_empty());
     let (s, _) = step(&s, &[(1, vec![war(0)])]);
@@ -4049,6 +4051,38 @@ fn only_the_side_that_is_outside_can_declare() {
 }
 
 #[test]
+fn ending_open_borders_requires_a_walk_on_the_next_turn() {
+    let mut s = game(&[0, 1]);
+    open_both_ways(&mut s, 0, 1);
+    hold_land(&mut s, 1, h(6, 5));
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(6, 5));
+    let end = Order::BreakTreaty {
+        with: TeamId(0),
+        agreement: legatum_core::diplomacy::Agreement::OpenBorders,
+    };
+    let (s, _) = step(&s, &[(1, vec![end])]);
+    assert_eq!(s.units[&unit].pos, h(6, 5));
+    assert!(!s.unit_in_open_land(&s.units[&unit]));
+    let (s, _) = step(&s, &[]);
+    assert!(s.unit_in_open_land(&s.units[&unit]));
+}
+
+#[test]
+fn new_borders_require_an_exit_unless_a_valid_surprise_war_opens_them() {
+    let mut s = game(&[0, 1]);
+    let unit = spawn_unit(&mut s, PlayerId(0), UnitKind::Spearman, h(8, 5));
+    let settler = spawn_unit(&mut s, PlayerId(1), UnitKind::Settler, h(8, 4));
+    let (s, _) = step(&s, &[(1, vec![Order::FoundCity { unit: settler }])]);
+    assert!(!s.unit_in_open_land(&s.units[&unit]));
+    let (walked, _) = step(&s, &[]);
+    assert!(walked.unit_in_open_land(&walked.units[&unit]));
+    assert_eq!(blocked(&s, 0, &war(1)), None);
+    let (fought, _) = step(&s, &[(0, vec![war(1)])]);
+    assert!(at_war(&fought, 0, 1));
+    assert_eq!(fought.units[&unit].pos, h(8, 5));
+}
+
+#[test]
 fn a_unit_the_borders_grew_over_does_not_hold_up_war_until_it_moves() {
     let mut s = game(&[0, 1]);
     open_both_ways(&mut s, 0, 1);
@@ -4238,7 +4272,9 @@ fn an_alliance_that_starts_a_war_waits_and_tells_the_other_side_nothing() {
     let reason = blocked(&inside, 0, &ally_offer(1)).expect("it would be at War with 2");
     assert!(reason.starts_with("You can't sign this Alliance while you have units in "));
 
-    // Offered from outside; then a unit of 0 stands inside when 1 answers.
+    // Acceptance checks positions at the boundary. Give 0 passage so its
+    // unit really is still inside when 1 answers.
+    open_both_ways(&mut s, 0, 2);
     let (offered, _) = step(&s, &[(0, vec![ally_offer(1)])]);
     let id = offered.diplomacy.as_ref().unwrap().proposals[0].id.0;
     let mut inside = offered.clone();
@@ -4596,7 +4632,9 @@ fn a_war_on_a_former_ally_held_up_by_units_inside_is_no_betrayal() {
     assert!(at_war(&fought, 0, 1));
     assert_eq!(betrayers(&fought), [(TeamId(0), TeamId(1))]);
     // A unit that takes the ten turns to leave leaves a War that betrays nobody.
-    let mut late = tried;
+    assert!(tried.unit_in_open_land(&tried.units[&unit]));
+    let mut late = s.clone();
+    open_both_ways(&mut late, 0, 1);
     while late.turn < s.turn + 10 {
         late = step(&late, &[]).0;
     }

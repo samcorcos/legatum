@@ -47,7 +47,7 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Research Lab (`ResearchLab`) | 360 | +6 Science; population 8 | Electronics |
 | Supermarket (`Supermarket`) | 360 | +4 Food (the Food line's third tier, after Granary and Mill); no materials | Green Revolution |
 | Factory | 440 | +5 Production; population 6; makes Machines | Industrialization |
-| Yam Relay Station (`YamRelayStation`, Mongols) | 600 (`data::YAM_RELAY_STATION_COST`) | The Mongols' great deed, on a chosen wonder tile; lays global road network and opens the holder's land at Peace | — (turn 1) |
+| Yam Relay Station (`YamRelayStation`, Mongols) | 600 (`data::YAM_RELAY_STATION_COST`) | The Mongols' great deed, on a chosen wonder tile; lays global road network | — (turn 1) |
 | Walls of Constantinople (`WallsOfConstantinople`, Byzantium) | 600 (`data::CONSTANTINOPLE_WALLS_COST`) | Byzantium's great deed; only in its original capital, never bought; 10× ordinary Walls HP bar, auto-scales and passively recovers | Engineering |
 | Marib Dam (`MaribDam`, Masonry, Ancient) | 360 | +1 Food | World wonder |
 | Library of Alexandria (`GreatLibrary`, Philosophy, Classical) | 400 | +1 Science | World wonder; needs a Library in its city |

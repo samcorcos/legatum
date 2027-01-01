@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FACTIONS, UNIT_KINDS } from '../data';
 import { canEnter } from '../diplomacy';
+import { reachTiles } from '../map/reach';
+import { unitsNeedingOrders } from '../orders';
 import { damage } from '../combat';
 import { distance, fromOffset, hexEq, neighbors, within } from '../hex';
 import type { CityView, Faction, Order, ProductionItem, UnitKind } from '../types';
@@ -296,11 +298,12 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const { s, unit, target } = crossing(holder, kind, hall);
       const core = load(s);
       const order: Order[] = [{ type: 'MoveUnit', unit: unit.id, to: target }];
+      const allowed = core.validate(1, order).length === 0;
       core.endTurn({ 1: order });
       const entered = hexEq(core.view(1).units.find((u) => u.id === unit.id)!.pos, target);
       // The view-side rule (diplomacy.canEnter) agrees with what the core did.
       // The core refuses a move order into closed land up front.
-      expect(core.validate(1, order).length === 0, `${kind} hall=${hall}`).toBe(entered);
+      expect(allowed, `${kind} hall=${hall}`).toBe(entered);
       expect(canEnter(core.view(1), kind, 0), `view ${kind} hall=${hall}`).toBe(entered);
       return entered;
     }
@@ -313,6 +316,27 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     it.each(MOVERS)('%s: a Mongol unit stays outside Indian land with or without a Station', (kind) => {
       expect(cross('India', kind, false)).toBe(false);
       expect(cross('India', kind, true)).toBe(false);
+    });
+
+    it('shows the Scout a legal exit, excludes the way back and lets a trapped unit wait', () => {
+      for (const trapped of [false, true]) {
+        const { s, unit, target } = crossing('Mongols', 'Scout', true);
+        unit.pos = target;
+        if (trapped) for (const h of neighbors(target)) spawnUnit(s, 0, 'Spearman', h, false);
+        const core = load(s);
+        const v = core.view(1), scout = v.units.find((u) => u.id === unit.id)!;
+        const stops = reachTiles(v, scout);
+        expect(unitsNeedingOrders(v, []).some((u) => u.id === scout.id)).toBe(!trapped);
+        expect(scout.exit_path).toBeDefined();
+        expect(stops.size === 0).toBe(trapped);
+        for (const h of neighbors(target)) {
+          const order: Order = { type: 'MoveUnit', unit: unit.id, to: h };
+          expect(stops.has(idxOf(s, h))).toBe(core.validate(1, [order]).length === 0);
+        }
+        const to = scout.exit_path?.at(-1) ?? target;
+        core.endTurn({});
+        expect(core.view(1).units.find((u) => u.id === unit.id)?.pos).toEqual(to);
+      }
     });
 
     it('a captured Station leaves both borders closed', () => {

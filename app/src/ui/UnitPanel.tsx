@@ -128,7 +128,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         {broken && <p className="up-status-why" data-testid="unit-order-error">{why}</p>}
         {cityFire && <p className="up-status-why up-city-fire" role={doomed ? 'alert' : undefined} data-testid="unit-city-fire"><Icon name="ui-alert" size={12} className="ui-mark" /> {fireLine}</p>}
         {closed && unitTile?.owner != null && <p className="up-status-why up-lock" data-testid="leave-land">
-          {unit.exit_path?.length === 0 ? 'Border closed. No way out this turn.' : `At Peace, leave ${possessiveName(ownerName(view, unitTile.owner))} land.`}
+          {`At Peace, leave ${possessiveName(ownerName(view, unitTile.owner))} land.`}
         </p>}
         {unit.military && unit.fortify > 0 && <Tip className="up-resting" content="Resting military units gain +3 defence per full turn without moving or fighting, up to +6. Movement or combat clears it.">Resting defence +{unit.fortify}</Tip>}
       </div>

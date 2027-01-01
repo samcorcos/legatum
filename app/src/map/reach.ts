@@ -32,9 +32,9 @@ export function reachTiles(view: PlayerView, u: Pick<UnitView, 'pos' | 'max_move
       const t = view.tiles[nb];
       if (!t.explored || neutralBlocker(view, hexAt(nb, W))) continue;
       const at = hexAt(nb, W);
-      const occupants = leaving ? view.units.filter((o) => o.pos.q === at.q && o.pos.r === at.r) : [];
+      const occupants = leaving ? (view.units ?? []).filter((o) => o.pos.q === at.q && o.pos.r === at.r) : [];
       if (leaving && (occupants.some((o) => atWar(view, o.owner))
-        || view.cities.some((c) => c.pos.q === at.q && c.pos.r === at.r && atWar(view, c.owner)))) continue;
+        || (view.cities ?? []).some((c) => c.pos.q === at.q && c.pos.r === at.r && atWar(view, c.owner)))) continue;
       const baseCost = unitTileMoveCost(view, t.terrain, t.road, u.owner);
       if (baseCost === null) {
         const attack = peakAttackCost(view, u, hexAt(nb, W), hexAt(i, W));
