@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { declaredWarTeams } from './empires';
 import { useGame } from './store';
+import type { MissionStop } from './missions/stops';
 import type { Order, PlayerView, TeamId } from './types';
 
 /** How long the confirmation stays over the map (G17): a few seconds, or until the next action. */
@@ -16,13 +17,13 @@ type Feedback = Parameters<ReturnType<typeof useGame.getState>['editOrders']>[1]
  */
 export function answerDecision(
   text: string | (() => string),
-  edit: (orders: Order[], view: PlayerView) => Order[],
+  edit: (orders: Order[], view: PlayerView, stops: MissionStop[]) => Order[],
   reopenOffer?: number,
   feedback?: Feedback,
   declaredWarTeam?: TeamId,
 ): boolean {
   const s = useGame.getState();
-  const before = s.orders[s.seat];
+  const before = s.orders[s.seat], stops = s.missionStops[s.seat] ?? [];
   s.editOrders(edit, feedback);
   const next = useGame.getState();
   const after = next.orders[s.seat];
@@ -31,7 +32,7 @@ export function answerDecision(
   // The answer may have left a queued market purchase less Gold (`store.ts::editOrders`).
   const also = next.notice?.after === after ? next.notice : null;
   const message = `${typeof text === 'function' ? text() : text}${also ? ` ${also.text}` : ''}`;
-  next.set({ notice: { id: ++seq, text: message, ...(also?.tone ? { tone: also.tone } : {}), seat: s.seat, before, after, reopenOffer, ...(declaredWarTeam !== undefined ? { declaredWarTeam } : {}) } });
+  next.set({ notice: { id: ++seq, text: message, ...(also?.tone ? { tone: also.tone } : {}), seat: s.seat, before, stops, after, reopenOffer, ...(declaredWarTeam !== undefined ? { declaredWarTeam } : {}) } });
   return true;
 }
 
@@ -41,7 +42,7 @@ export function undoNotice(): void {
   const n = s.notice;
   if (!n) return;
   if (n.seat !== s.seat || s.orders[s.seat] !== n.after) { s.set({ notice: null }); return; }
-  s.editOrders(() => n.before);
+  s.editOrders((_, __, stops) => { stops.splice(0, stops.length, ...n.stops); return n.before; });
   // Undoing an answer puts the offer or call back in front of you, not the list it came from.
   s.set({ notice: null, ...(n.reopenOffer !== undefined ? { diplomacyTakeover: { mode: 'offer', id: n.reopenOffer } } : {}) });
 }

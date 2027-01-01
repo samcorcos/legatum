@@ -1740,7 +1740,7 @@ export type AirPick = 'strike' | 'rebase' | 'recon';
 export type Order =
   /** Mission trees: begin a mission in a city, move it to another (it starts over), or stop it (`city: null`). Free. */
   /** `undo` is the app's own, and the engine skips it: the orders a stop was given over, which "Keep going" goes back to (`missions/plan.ts`). */
-  | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null; undo?: Order[] }
+  | { type: 'PursueMission'; chapter: number; route: number; city: CityId | null }
   | { type: 'DeclareWar'; against: TeamId; breach?: boolean }
   /** Byzantium only, at War with `to`: pay the quoted price and begin an enforced Peace this turn. */
   | { type: 'BreakTreaty'; with: TeamId; agreement: Agreement }

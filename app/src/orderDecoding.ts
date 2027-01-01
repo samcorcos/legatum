@@ -32,6 +32,6 @@ export function decodeOrders(value: unknown): Order[] {
       console.warn(`Dropped unknown order kind: ${String(order.type)}`);
       return [];
     }
-    return [{ ...order, type, ...('undo' in order && { undo: decodeOrders(order.undo) }) } as Order];
+    return [{ ...order, type } as Order];
   });
 }

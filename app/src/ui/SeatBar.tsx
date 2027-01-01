@@ -77,7 +77,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><OrderText order={o} view={view} text={description} /></span>
-        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord) => withoutOrderAt(ord, view, i)); }} title="Cancel" aria-label={`Cancel ${description}`}>
+        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord, _, stops) => withoutOrderAt(ord, view, i, stops)); }} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
         {err && <div className="order-error">{err.message}</div>}

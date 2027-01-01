@@ -35,6 +35,7 @@ import { MissionActions, MissionCardBody } from './MissionCard';
 import { MissionPicker } from './MissionPicker';
 import { beforeMissions, cannotBegin, cityAfterMission, cityChoices, cityMissionLines, demandNotes, demandWords, forMission, handPickNote, inTheWay, isYourMove, missionNode, missionRows, missionSeal, missionsLaid, missionSummary, missionTag, missionThen, missionWork, nameDemand, previewTargets, savingWarning, standWords, stateWords, subsidyCounts, targetRule, targetSeal, targetWords, treeOwners, wayFrom, wayWords, winRule, wonderToChoose } from './model';
 import { beginIn, stopIn, withoutMission, withoutOrderAt } from './plan';
+import type { MissionStop } from './stops';
 import { DeedPips, MissionArt } from './parts';
 import { MissionsPage } from './MissionsPage';
 import { MissionTree } from './MissionTree';
@@ -334,10 +335,10 @@ describe('the model', () => {
       const both = city(science, [granary], science, 'active');
       both.missions = both.missions!.map((x) => (x.chapter === 1 && x.route === 2 ? { ...x, status: 'available' as const, cities } : x));
       const own = setProductionQueue([], home, [science, warrior, granary], [science, granary]);
-      const swapped = beginIn(stopIn(own, both, one), both, two, home);
+      const notes: MissionStop[] = [], swapped = beginIn(stopIn(own, both, one, notes), both, two, home);
       expect(line(swapped, both)).toEqual([walls, warrior, granary]);
       expect(line(withoutMission(saved(swapped), both, two), both)).toEqual([warrior, granary]);
-      expect(withoutMission(saved(swapped), both, one)).toEqual(own);
+      expect(withoutMission(saved(swapped), both, one, notes)).toEqual(own);
     });
     it('a purchase still comes after the production of its city', () => {
       const v = city(granary, [], warrior), buy: Order = { type: 'BuyItem', city: home, item: granary };

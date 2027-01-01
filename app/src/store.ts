@@ -68,7 +68,8 @@ import { hostedFeedback, hostedGameSave, hostingRecord, keepHostedFeedback, star
 import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
-import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
+import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord, type KeptOrders } from './platform/autosaveStore';
+import { keepOnlineStops, liveStops, onlineStops, readStops, type MissionStop } from './missions/stops';
 import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
@@ -218,6 +219,8 @@ export interface SaveFile {
   rewinds?: Rewind[];
   /** Orders entered during this turn when saved to file, validated on load. Absent in older saves or when empty. */
   pendingOrders?: Order[][];
+  /** What undoes the stopped missions among them (`missions/stops.ts`), by seat. */
+  missionStops?: MissionStop[][];
 }
 
 /** Old local saves with several human empires must be resumed through an online room. */
@@ -270,6 +273,8 @@ export interface State {
   views: PlayerView[] | null;
   seat: Seat;
   orders: Order[][];
+  /** Per seat: what “Keep going” undoes for each mission stopped this turn. Beside the orders, never in them. */
+  missionStops: MissionStop[][];
   errors: OrderError[][];
   ready: boolean[];
   endTurnConfirmation: { seat: Seat; view: PlayerView; orders: Order[] } | null;
@@ -291,7 +296,7 @@ export interface State {
    * order edit, a seat change or a new turn clears it.
    */
   /** `tone: 'bad'` draws it as a warning. */
-  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
+  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; stops: MissionStop[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */
@@ -516,7 +521,8 @@ export interface State {
   /** `toPromote`: a garrison held in a captured city is refused unless it is picked only to choose its promotion. */
   select(sel: Selection, jump?: boolean, toPromote?: boolean): void;
   setMode(mode: 'normal' | 'ranged' | 'move'): void;
-  editOrders(fn: (orders: Order[], view: PlayerView) => Order[], feedback?: OrderFeedback): void;
+  /** `stops` is the seat's own copy of `missionStops`, for a mission's order to change in place. */
+  editOrders(fn: (orders: Order[], view: PlayerView, stops: MissionStop[]) => Order[], feedback?: OrderFeedback): void;
   nextUnit(): void;
   /** An aircraft selected from the queue was just answered (an order, Skip, Wait or Heal): move on, as a land unit's order does. */
   airAnswered(plane: number): void;
@@ -575,6 +581,7 @@ const emptySeats = (n: number) => ({
   attacker: null,
   notice: null,
   orders: Array.from({ length: n }, (): Order[] => []),
+  missionStops: Array.from({ length: n }, (): MissionStop[] => []),
   errors: Array.from({ length: n }, (): OrderError[] => []),
   ready: Array.from({ length: n }, () => false),
 });
@@ -841,6 +848,7 @@ export function saveFile(client: GameClient, views: PlayerView[], opts?: { inclu
     ...(includeLiveFeedback && state.liveFeedback.length ? { liveFeedback: state.liveFeedback } : {}),
     ...(state.rewinds.length ? { rewinds: state.rewinds } : {}),
     ...(pendingOrders ? { pendingOrders } : {}),
+    ...(pendingOrders && state.missionStops.some((list) => list.length) ? { missionStops: state.missionStops } : {}),
   };
 }
 
@@ -1060,10 +1068,11 @@ export const useGame = create<State>((set, get) => {
   };
 
   /** Validates the orders kept for this turn against the loaded client, silently dropping any the engine now refuses. */
-  const parsePendingOrders = (client: GameClient, humans: number[], text: string | null): { orders: Order[][]; errors: OrderError[][] } | null => {
-    if (text === null) return null;
-    let kept: unknown;
-    try { kept = JSON.parse(text); } catch { return null; }
+  const parsePendingOrders = (client: GameClient, humans: number[], pending: KeptOrders | null): { orders: Order[][]; missionStops: MissionStop[][]; errors: OrderError[][] } | null => {
+    if (pending === null) return null;
+    let kept: unknown, stops: unknown = null;
+    try { kept = JSON.parse(pending.text); } catch { return null; }
+    try { stops = JSON.parse(pending.stops ?? 'null'); } catch { /* the orders still stand */ }
     if (!Array.isArray(kept)) return null;
     const validate = (seat: number, orders: Order[]): OrderError[] => {
       const human = humans[seat];
@@ -1084,7 +1093,7 @@ export const useGame = create<State>((set, get) => {
       return list;
     });
     if (!nextOrders.some((list) => list.length)) return null;
-    return { orders: nextOrders, errors: humans.map((_, seat) => validate(seat, nextOrders[seat] ?? [])) };
+    return { orders: nextOrders, missionStops: nextOrders.map((list, seat) => readStops(Array.isArray(stops) ? stops[seat] : null, list)), errors: humans.map((_, seat) => validate(seat, nextOrders[seat] ?? [])) };
   };
 
   // The last good save string, to recover after a WASM panic (which leaves the module unusable
@@ -1227,7 +1236,7 @@ export const useGame = create<State>((set, get) => {
     });
   };
 
-  const afterLoad = (client: GameClient, pendingOrdersText: string | null = null) => {
+  const afterLoad = (client: GameClient, pending: KeptOrders | null = null) => {
     turnSeq++;
     observerStepping = false;
     const previous = get().client;
@@ -1265,7 +1274,7 @@ export const useGame = create<State>((set, get) => {
     const primaryView = views[0];
     const hex = primaryView ? capitalOrUnit(primaryView) : null;
     const seats = emptySeats(isObserver ? 1 : humans.length);
-    const restored = isObserver ? null : parsePendingOrders(client, humans, pendingOrdersText);
+    const restored = isObserver ? null : parsePendingOrders(client, humans, pending);
     const initialOrders = restored ? restored.orders : seats.orders;
     set({
       ...resetSessionUi(),
@@ -1338,7 +1347,7 @@ export const useGame = create<State>((set, get) => {
       const keptOrders = restoreOrders && resume
         ? await readPendingOrders(resume, client.view(0).turn)
         : !rewind && Array.isArray(save.pendingOrders)
-          ? JSON.stringify(save.pendingOrders)
+          ? { text: JSON.stringify(save.pendingOrders), stops: JSON.stringify(save.missionStops ?? null) }
           : null;
       campaign = resume ?? newCampaignId();
       measureTurn('afterLoad', () => afterLoad(client, keptOrders));
@@ -2089,6 +2098,7 @@ export const useGame = create<State>((set, get) => {
             introSeats: view.turn === 1 && introEnabled() && !orders[0]?.length ? [0] : [],
             ...emptySeats(1),
             orders,
+            missionStops: [onlineStops(rc.gameId, view.me, view.turn, orders[0]!)],
             busy: null,
             error: null,
             focus: hex ? { hex, seq: ++focusSeq } : null,
@@ -2122,6 +2132,7 @@ export const useGame = create<State>((set, get) => {
             introSeats: view.turn === 1 && introEnabled() && !orders[0]?.length ? [0] : [],
             ...emptySeats(1),
             orders,
+            missionStops: [onlineStops(rc.gameId, view.me, view.turn, orders[0]!)],
             busy: null,
             ...(ended ? { reportOpen: false, outcomeStage: 'report' as const } : {}),
           });
@@ -2152,7 +2163,7 @@ export const useGame = create<State>((set, get) => {
             // What one seat saw of the turn does not play on in another's view.
             ...((nextSpectator.perspective !== prevSpec.perspective || nextSpectator.watching !== prevSpec.watching) && { anim: null }),
             views: next,
-            ...(same ? {} : { orders }),
+            ...(same ? {} : { orders, missionStops: [liveStops(get().missionStops[0] ?? [], orders[0]!)] }),
             errors: [rc.validate(seatPlayer, submitted)],
             ...(hex ? { focus: { hex, seq: ++focusSeq } } : {}),
             ...(ended ? { ...resetTransientOverlays(), ...emptySeats(1), outcomeDismissed: false, outcomeStage: 'report' as const } : {}),
@@ -3078,7 +3089,8 @@ export const useGame = create<State>((set, get) => {
       const view = views?.[seat];
       if (isReadOnlyObserver(s) || !view || view.finished) return;
       const curOrders = orders[seat] ?? [];
-      const next = fn(curOrders, view);
+      const stops = [...(s.missionStops[seat] ?? [])];
+      const next = fn(curOrders, view, stops);
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(curOrders)) return;
       pendingPurchase = null;
@@ -3114,7 +3126,9 @@ export const useGame = create<State>((set, get) => {
         next.length < curOrders.length,
       );
       uncheckedEdit = isRemote ? { orders: next, changed } : null;
-      set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
+      const missionStops = s.missionStops.map((list, i) => (i === seat ? liveStops(stops, next) : list));
+      if (isRemote) keepOnlineStops(remote?.gameId ?? null, view.me, view.turn, missionStops[seat] ?? []);
+      set({ orders: o, missionStops, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };
@@ -3767,10 +3781,11 @@ function keepOrdersNow() {
   const turn = firstView.turn;
   const pending = s.orders.some((list) => list.length > 0);
   const text = pending ? JSON.stringify(s.orders) : null;
-  const key = `${campaign}:${turn}:${text}`;
+  const stops = pending && s.missionStops.some((list) => list.length) ? JSON.stringify(s.missionStops) : undefined;
+  const key = `${campaign}:${turn}:${text}:${stops}`;
   if (key === ordersKept) return;
   ordersKept = key;
-  writePendingOrders({ campaign, turn, text })
+  writePendingOrders({ campaign, turn, text, ...(stops && { stops }) })
     .then(() => { if (ordersKept === key) ordersAtRisk = false; })
     .catch(() => { if (ordersKept === key) ordersAtRisk = pending; });
 }

@@ -23,6 +23,7 @@ import { coloniaView } from '../goalCities';
 import { settlementScores } from '../settlement';
 import { cityAfterMission, cityChoices, deedToStart, landmarkOrdered, missionNode, missionOrder, missionsLaid, standingView, type Slot } from './model';
 import { beginIn, isMissionRelease, stopIn, withoutMission, withoutOrderAt } from './plan';
+import { liveStops, readStops, type MissionStop } from './stops';
 
 describe('through real turns', () => {
   const game = () => { const c = new FixtureClient(); c.load((JSON.parse(missionSave()) as { game: string }).game); return c; };
@@ -227,7 +228,7 @@ describe('through real turns', () => {
   it('stopping the mission ends the landmark in every forecast, as the engine does (#5028)', () => {
     const { client, text, v, begun, host, other, item } = yam();
     client.endTurn({ 0: edit(begun, v, host, [item, scout, scout]) });
-    const after = client.view(0), stopped = stopIn([], after, text), city = after.cities.find((c) => c.id === host)!;
+    const notes: MissionStop[] = [], after = client.view(0), stopped = stopIn([], after, text, notes), city = after.cities.find((c) => c.id === host)!;
     expect(cityOf(after, host).producing).toEqual(item);
     expect(queueOf(after, host, stopped)).toEqual([scout, scout]);
     const d = cityAfterMission(after, city, stopped).detail!, option = cityOf(after, host).options.find((o) => sameItem(o.item, scout))!;
@@ -240,7 +241,8 @@ describe('through real turns', () => {
     const changed = edit(stopped, after, host, [scout]);
     expect(queueOf(after, host, withoutOrderAt(changed, after, changed.length - 1))).toEqual([scout, scout]);
     // Keep going gives it back.
-    expect(withoutMission(stopped, after, text)).toEqual([]);
+    expect(withoutMission(stopped, after, text, notes)).toEqual([]);
+    expect(notes).toEqual([]);
     expect(client.validate(0, stopped)).toEqual([]);
     client.endTurn({ 0: stopped });
     expect(cityOf(client.view(0), host)).toMatchObject({ producing: scout });
@@ -249,20 +251,21 @@ describe('through real turns', () => {
 
   /** As an order list comes back from a save. */
   const reload = (orders: Order[]) => decodeOrders(JSON.parse(JSON.stringify(orders)));
+  /** The notes beside them, as a save gives them back; always a copy, which the plan may change. */
+  const again = (stops: MissionStop[], orders: Order[]) => readStops(JSON.parse(JSON.stringify(stops)), orders);
 
   it('“Keep going” gives back a landmark under construction after its queue was edited, in the turn that follows too (#5028)', () => {
-    for (const saved of [(o: Order[]) => o, reload]) {
+    for (const [saved, kept] of [[(o: Order[]) => o, (s: MissionStop[]) => [...s]], [reload, again]] as const) {
       const { client, text, v, begun, host, item } = yam();
       client.endTurn({ 0: edit(begun, v, host, [item, scout]) });
-      const after = client.view(0), edited = edit([], after, host, [item, scout, scout]), stopped = stopIn(edited, after, text);
+      const notes: MissionStop[] = [], after = client.view(0), edited = edit([], after, host, [item, scout, scout]), stopped = stopIn(edited, after, text, notes);
       expect(queueOf(after, host, stopped)).toEqual([scout, scout]);
-      const back = withoutMission(saved(stopped), after, text);
+      const back = withoutMission(saved(stopped), after, text, kept(notes, stopped));
       expect(back).toEqual(edited);
       // An edit made while it was stopped stays too.
-      expect(queueOf(after, host, withoutMission(edit(saved(stopped), after, host, [scout, scout, scout]), after, text))).toEqual([item, scout, scout, scout]);
-      // A list that came back from an online host has lost the app's own note.
-      const bare = stopped.map((o) => (o.type === 'PursueMission' ? { type: o.type, chapter: o.chapter, route: o.route, city: o.city } : o));
-      expect(queueOf(after, host, withoutMission(bare, after, text))).toEqual([item, scout, scout]);
+      expect(queueOf(after, host, withoutMission(edit(saved(stopped), after, host, [scout, scout, scout]), after, text, kept(notes, stopped)))).toEqual([item, scout, scout, scout]);
+      // Without the notes (an online guest in another browser), what the turn began with is back.
+      expect(queueOf(after, host, withoutMission(stopped, after, text))).toEqual([item, scout, scout]);
       expect(client.validate(0, stopped)).toEqual([]);
       client.endTurn({ 0: back });
       expect(standingOf(client.view(0), host)).toEqual([item, scout, scout]);
@@ -275,11 +278,11 @@ describe('through real turns', () => {
     client.endTurn({ 0: begun });
     const after = client.view(0);
     for (const orders of [build([], after, host, item), edit([], after, host, [...standingOf(after, host), item]), toggleBuy([], host, item)]) {
-      const stopped = stopIn(orders, after, text);
+      const notes: MissionStop[] = [], stopped = stopIn(orders, after, text, notes);
       expect(landmarkOrdered(after, stopped)).toBeNull();
-      expect(withoutMission(reload(stopped), after, text)).toEqual(orders);
+      expect(withoutMission(reload(stopped), after, text, again(notes, stopped))).toEqual(orders);
       // With that city's queue edited since, the landmark is back beside the edit.
-      const now = withoutMission(edit(reload(stopped), after, host, [...queueOf(after, host, stopped), scout]), after, text);
+      const now = withoutMission(edit(reload(stopped), after, host, [...queueOf(after, host, stopped), scout]), after, text, again(notes, stopped));
       expect(landmarkOrdered(after, now)?.city.id).toBe(host);
       expect(queueOf(after, host, now)).toEqual([...queueOf(after, host, orders), scout]);
       expect(client.validate(0, now)).toEqual([]);
@@ -287,8 +290,9 @@ describe('through real turns', () => {
     const egypt = deedGame('Egypt'), w = egypt.client.view(0);
     egypt.client.endTurn({ 0: beginIn([], w, egypt.text, at(w, egypt.text).cities!.find((c) => !c.blocker)!.city) });
     const next = egypt.client.view(0), tomb = goalDialogOrder(next, 'Tomb', null)!.edit([]);
-    expect(stopIn(tomb, next, egypt.text).some((o) => o.type === 'Action')).toBe(false);
-    expect(withoutMission(reload(stopIn(tomb, next, egypt.text)), next, egypt.text)).toEqual(tomb);
+    const notes: MissionStop[] = [], halted = stopIn(tomb, next, egypt.text, notes);
+    expect(halted.some((o) => o.type === 'Action')).toBe(false);
+    expect(withoutMission(reload(halted), next, egypt.text, again(notes, halted))).toEqual(tomb);
   });
 
   it('“Keep going” leaves another mission’s move and its release alone (#5028)', () => {
@@ -304,9 +308,10 @@ describe('through real turns', () => {
     const after = client.view(0), to = [b!, c].find((x) => x !== undefined && x !== home)!;
     const moved = beginIn([], after, slot, to);
     expect(moved.some((o) => isMissionRelease(moved, after, o))).toBe(true);
-    expect(withoutMission(reload(stopIn(moved, after, deed)), after, deed)).toEqual(moved);
+    const notes: MissionStop[] = [], halted = stopIn(moved, after, deed, notes);
+    expect(withoutMission(reload(halted), after, deed, again(notes, halted))).toEqual(moved);
     // Given the other way round, the move and its release stay, and the landmark is back.
-    const last = withoutMission(beginIn(stopIn([], after, deed), after, slot, to), after, deed);
+    const other: MissionStop[] = [], last = withoutMission(beginIn(stopIn([], after, deed, other), after, slot, to, other), after, deed, other);
     expect(last).toEqual(moved);
     expect(client.validate(0, last)).toEqual([]);
     // The move taken back after an edit gives the city its wonder again.
@@ -327,66 +332,155 @@ describe('through real turns', () => {
     const any = <T,>(list: readonly T[]): T | undefined => list[roll(list.length)];
     // Two copies of one game: in the second, every mission is stopped and kept going before the turn ends.
     const { client } = both(faction), { client: twin } = both(faction), tree = missionTree(faction)!.missions;
-    let stops = 0, landmarks = 0;
+    let stops = 0, landmarks = 0, pairs = 0;
     for (let turn = 0; turn < 4; turn++) {
       const v = client.view(0), mine = v.cities.filter((c) => c.owner === 0 && c.detail && !c.detail.governed);
       const own = v.missions!.filter((m) => m.player === 0);
       const append = (o: Order[], id: number) => edit(o, v, id, [...queueOf(v, id, o), scout]);
-      const begin = (o: Order[], among: readonly Slot[]) => {
+      const begin = (o: Order[], among: readonly Slot[], s: MissionStop[] = []) => {
         const m = any(among), c = m && any(cityChoices(v, missionNode(v, 0, tree.find((t) => t.chapter === m.chapter && t.route === m.route)!, o), o).filter((x) => !x.blocker && x.city !== (missionOrder(o, m)?.city ?? at(v, m).city)));
-        return c ? beginIn(o, v, m!, c.city) : o;
+        return c ? beginIn(o, v, m!, c.city, s) : o;
       };
-      const acts: ((o: Order[]) => Order[])[] = [
-        (o) => begin(o, own.filter((m) => m.status === 'available' || m.status === 'active')),
-        (o) => begin(o, own.filter((m) => tree.some((t) => t.great_deed !== undefined && t.chapter === m.chapter && t.route === m.route))),
-        (o) => { const m = any(own.filter((x) => x.status === 'active')); return m ? stopIn(o, v, m) : o; },
-        (o) => { const m = any(own.filter((x) => missionOrder(o, x))); return m ? withoutMission(o, v, m) : o; },
+      let notes: MissionStop[] = [];
+      const acts: ((o: Order[], s: MissionStop[]) => Order[])[] = [
+        (o, s) => begin(o, own.filter((m) => m.status === 'available' || m.status === 'active'), s),
+        (o, s) => begin(o, own.filter((m) => tree.some((t) => t.great_deed !== undefined && t.chapter === m.chapter && t.route === m.route)), s),
+        (o, s) => { const m = any(own.filter((x) => x.status === 'active')); return m ? stopIn(o, v, m, s) : o; },
+        (o, s) => { const m = any(own.filter((x) => missionOrder(o, x))); return m ? withoutMission(o, v, m, s) : o; },
         (o) => { const c = any(mine.filter((x) => landmark(v, x.id, o))), item = c && landmark(v, c.id, o)!.item; return item ? build(o, v, c.id, item) : o; },
         (o) => { const c = any(mine.filter((x) => landmark(v, x.id, o)?.buy_cost)), item = c && landmark(v, c.id, o)!.item; return item ? toggleBuy(o, c.id, item) : o; },
         (o) => { const c = any(mine)!, w = any(cityAfterMission(v, c, o).detail!.options.filter((x) => x.item.kind === 'Wonder' && !isDeedBuild(x.item))); return w ? build(o, v, c.id, w.item) : o; },
         (o) => { const row = goalRow(v, o); return row && 'dialog' in row && row.dialog && !row.why ? goalDialogOrder(missionsLaid(v, o), row.dialog, null)?.edit(o) ?? o : o; },
         (o) => append(o, any(mine)!.id),
         (o) => { const c = any(mine)!, q = queueOf(v, c.id, o), i = roll(q.length); return edit(o, v, c.id, q.filter((_, j) => j !== i)); },
-        (o) => (o.length ? withoutOrderAt(o, v, roll(o.length)) : o),
+        (o, s) => (o.length ? withoutOrderAt(o, v, roll(o.length), s) : o),
       ];
-      let orders: Order[] = [];
+      // Two missions begin as soon as they can, so that there are two to stop.
+      let orders = own.filter((m) => m.status === 'available').reduce((o, m) => (own.filter((x) => x.status === 'active' || missionOrder(o, x)).length < 2 ? begin(o, [m]) : o), [] as Order[]);
       for (let step = 0; step < 14; step++) {
-        const i = roll(acts.length), next = acts[i]!(orders), errors = client.validate(0, next);
+        const i = roll(acts.length), noted = [...notes], next = acts[i]!(orders, noted), errors = client.validate(0, next);
         // A choice the engine refuses is not the walk's subject, except where the app alone made the orders.
         if (errors.length) { expect({ act: i, errors }).not.toMatchObject({ act: 2 }); expect(i).not.toBe(3); continue; }
         orders = next;
+        notes = liveStops(noted, orders);
         const working = orders;
         for (const m of own.filter((x) => x.status === 'active' && missionOrder(working, x)?.city !== null)) {
-          const stopped = stopIn(working, v, m);
+          const held = [...notes], stopped = stopIn(working, v, m, held);
           stops += 1;
-          expect(withoutMission(stopped, v, m)).toEqual(working);
-          expect(withoutMission(reload(stopped), v, m)).toEqual(working);
+          expect(withoutMission(stopped, v, m, [...held])).toEqual(working);
+          expect(withoutMission(reload(stopped), v, m, again(held, stopped))).toEqual(working);
           // Edits made while it is stopped end where they do without the stop.
           for (const c of mine) {
             if (queueOf(v, c.id, working).some((x) => x.kind === 'Project')) continue;
-            const late = withoutMission(append(reload(stopped), c.id), v, m), plain = append(working, c.id);
+            const late = withoutMission(append(reload(stopped), c.id), v, m, again(held, stopped)), plain = append(working, c.id);
             if (!client.validate(0, plain).length) expect(client.validate(0, late)).toEqual([]);
             for (const x of mine) expect(queueOf(v, x.id, late)).toEqual(queueOf(v, x.id, plain));
             expect(late.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort()).toEqual(plain.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort());
           }
         }
+        // Two missions stopped and kept going in any order, and edits to any city between: the same orders, and the same queues.
+        const two = own.filter((x) => x.status === 'active' && missionOrder(working, x)?.city !== null);
+        for (const edits of two.length > 1 ? [false, true] : []) {
+          const held = [...notes];
+          let now = working, plain = working;
+          const toggle = (m: Slot) => { now = reload(missionOrder(now, m)?.city === null ? withoutMission(now, v, m, held) : stopIn(now, v, m, held)); };
+          for (let k = 0; k < 8; k++) {
+            if (edits && roll(3) === 0) {
+              const c = any(mine.filter((x) => !queueOf(v, x.id, working).some((y) => y.kind === 'Project')));
+              if (c) { now = append(now, c.id); plain = append(plain, c.id); }
+            } else toggle(any(two)!);
+            expect(held.length).toBe(now.filter((o) => o.type === 'PursueMission' && o.city === null).length);
+            if (!client.validate(0, plain).length) expect(client.validate(0, now)).toEqual([]);
+          }
+          for (const m of two) if (missionOrder(now, m)?.city === null) toggle(m);
+          pairs += 1;
+          if (!edits) expect(now).toEqual(working);
+          for (const x of mine) expect(queueOf(v, x.id, now)).toEqual(queueOf(v, x.id, plain));
+          expect(now.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort()).toEqual(plain.filter((o) => o.type !== 'SetProductionQueue').map((o) => JSON.stringify(o)).sort());
+        }
         // A mission begun or moved, then taken back, leaves no trace either.
         for (const m of own.filter((x) => !missionOrder(working, x))) {
-          const begun = begin(working, [m]);
-          if (begun !== working) expect(withoutMission(reload(begun), v, m)).toEqual(working);
+          const held = [...notes], begun = begin(working, [m], held);
+          if (begun !== working) expect(withoutMission(reload(begun), v, m, again(held, begun))).toEqual(working);
         }
         if (landmarkOrdered(v, orders)) landmarks += 1;
       }
-      const again = own.filter((m) => m.status === 'active' && missionOrder(orders, m)?.city !== null).reduce((o, m) => withoutMission(reload(stopIn(o, v, m)), v, m), orders);
+      const resumed = own.filter((m) => m.status === 'active' && missionOrder(orders, m)?.city !== null)
+        .reduce((o, m) => { const stopped = stopIn(o, v, m, notes); return withoutMission(reload(stopped), v, m, notes); }, orders);
       client.endTurn({ 0: orders });
-      twin.endTurn({ 0: again });
+      twin.endTurn({ 0: resumed });
       const [x, y] = [client.view(0), twin.view(0)];
       for (const c of x.cities.filter((z) => z.owner === 0 && z.detail)) expect(standingOf(y, c.id)).toEqual(standingOf(x, c.id));
       expect(y.missions).toEqual(x.missions);
     }
     expect(stops).toBeGreaterThan(10);
+    expect(pairs).toBeGreaterThan(0);
     if (faction === 'Mongols') expect(landmarks).toBeGreaterThan(0);
   }, 60_000);
+
+  it('two missions stopped and kept going many times leave orders no larger, which the engine and an online host take (#5028)', async () => {
+    const { client, slot, deed } = both(), v = client.view(0), free = (m: Slot) => at(v, m).cities!.filter((c) => !c.blocker).map((c) => c.city);
+    const a = free(slot)[0]!, b = free(deed).find((c) => c !== a)!;
+    client.endTurn({ 0: beginIn(beginIn([], v, slot, a), v, deed, b) });
+    const after = client.view(0), mine = after.cities.filter((c) => c.owner === 0 && c.detail && !c.detail.governed);
+    expect([slot, deed].map((m) => at(after, m).status)).toEqual(['active', 'active']);
+    const host = mine.find((c) => landmark(after, c.id, []))!.id;
+    let full = mine.reduce((o, c) => edit(o, after, c.id, [...queueOf(after, c.id, o).filter((x) => x.kind !== 'Project'), ...Array.from({ length: 50 }, () => scout)].slice(0, 49)), [] as Order[]);
+    full = edit(full, after, host, [landmark(after, host, full)!.item, ...queueOf(after, host, full)]);
+    expect(client.validate(0, full)).toEqual([]);
+    const size = (o: unknown) => JSON.stringify(o).length, bare = stopIn(stopIn(full, after, slot), after, deed);
+    const notes: MissionStop[] = [];
+    let orders = full, most = 0;
+    for (let i = 0; i < 60; i++) {
+      // Stop one, stop the other, keep the first going, keep the other going.
+      const m = [slot, deed][i % 2]!;
+      orders = missionOrder(orders, m)?.city === null ? withoutMission(orders, after, m, notes) : stopIn(orders, after, m, notes);
+      const on = [slot, deed].filter((x) => missionOrder(orders, x)?.city !== null);
+      if (on.length === 2) expect(orders).toEqual(full);
+      // As large as without any history, with no field the engine does not know.
+      if (on.length === 0) expect(size(orders)).toBe(size(bare));
+      if (on.length === 1) expect(size(orders)).toBe(size(stopIn(full, after, on[0] === slot ? deed : slot)));
+      for (const o of orders) if (o.type === 'PursueMission') expect(Object.keys(o).sort()).toEqual(['chapter', 'city', 'route', 'type']);
+      expect(notes).toHaveLength(2 - on.length);
+      // Flat: a note holds orders and nothing of the other note.
+      expect(JSON.stringify(notes)).not.toMatch(/"(undo|stops)"/);
+      most = Math.max(most, size(notes));
+      if (i < 4) expect(client.validate(0, orders)).toEqual([]);
+    }
+    expect(most).toBeLessThan(2 * size(full));
+    // The online host reads the same message a guest sends.
+    const both2 = stopIn(stopIn(full, after, slot), after, deed);
+    const { BrowserHost } = (await import('../wasm-pkg/legatum.js')) as unknown as { BrowserHost: new (save: string) => { connect(local: boolean, now: number): number; receive(conn: number, text: string, now: number): void; drain(now: number): string; free(): void } };
+    const room = new BrowserHost(client.save()), conn = room.connect(true, 1);
+    const told = () => (JSON.parse(room.drain(1)) as { texts: string[] }[]).flatMap((x) => x.texts.map((t) => JSON.parse(t) as { type: string; game_id?: string; token?: string; errors?: unknown[]; message?: string }));
+    room.receive(conn, JSON.stringify({ type: 'game_take', seat: 0 }), 1);
+    room.receive(conn, JSON.stringify({ type: 'join', seat: 0, name: 'Ada', token: told().find((m) => m.token)!.token }), 1);
+    const game_id = told().find((m) => m.type === 'welcome')!.game_id;
+    for (const sent of [both2, orders]) {
+      room.receive(conn, JSON.stringify({ type: 'orders', game_id, turn: after.turn, orders: sent }), 1);
+      const heard = told();
+      expect(heard.filter((m) => m.type === 'error')).toEqual([]);
+      expect(heard.find((m) => m.type === 'validation')).toMatchObject({ errors: [] });
+    }
+    room.free();
+  }, 60_000);
+
+  it('a stop that makes room for a mission begun before it goes ahead of it, when another stop is undone (#5028)', () => {
+    const { client } = both('Egypt'), open = (v: PlayerView, status: string) => v.missions!.filter((m) => m.player === 0 && m.status === status);
+    const begin = (o: Order[], v: PlayerView, notes?: MissionStop[]) => {
+      for (const m of open(v, 'available')) {
+        const c = missionOrder(o, m) ? undefined : cityChoices(v, missionNode(v, 0, missionTree('Egypt')!.missions.find((t) => t.chapter === m.chapter && t.route === m.route)!, o), o).find((x) => !x.blocker && !open(v, 'active').some((y) => y.city === x.city));
+        if (c) return beginIn(o, v, m, c.city, notes);
+      }
+      throw new Error('no mission can begin');
+    };
+    const v = client.view(0);
+    client.endTurn({ 0: begin(begin([], v), v) });
+    const after = client.view(0), [a, b] = open(after, 'active'), notes: MissionStop[] = [];
+    const orders = withoutMission(stopIn(begin(stopIn([], after, a!, notes), after, notes), after, b!, notes), after, a!, notes);
+    expect(orders.filter((o) => o.type === 'PursueMission').map((o) => o.city === null)).toEqual([true, false]);
+    expect(client.validate(0, orders)).toEqual([]);
+  });
 
   it('a laid view read without the orders is the turn’s own again (#5028)', () => {
     const { v, begun, host } = yam(), laid = missionsLaid(v, begun);

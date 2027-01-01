@@ -6,9 +6,12 @@ import { effectiveProduction, isProductionOrder, isPurchase, pendingUnitOrder, p
 import { playerQueue } from '../provinces';
 import type { CityId, Order, PlayerView, ProductionItem } from '../types';
 import { missionText } from './catalog';
+import type { MissionStop } from './stops';
 import { greatDeedOpen, MAX_UNDER_WAY, missionOrder, missionsLaid, sameSlot, underWay, viewOf, type PursueMission, type Slot } from './model';
 
+/** Every function here that takes `stops` keeps this turn's notes in step with the orders it returns, in place. */
 type Queue = readonly ProductionItem[];
+const text = (o: Order | Order[] | null) => JSON.stringify(o);
 /**
  * The mission's item first, then what the city was making, then its queue: one queued copy of the item moves up and
  * every other build stays. A project the city was running never waits, for it would hold up everything after it, and the
@@ -106,24 +109,26 @@ function dropDeed(orders: Order[], view: PlayerView): Order[] {
 const closeDeed = (orders: Order[], view: PlayerView): Order[] => (deedOpen(orders, view) ? orders : dropDeed(orders, view));
 
 /** Take back this turn's order for a mission, with the production it gave its city and the work only it allowed. */
-export function withoutMission(orders: Order[], view: PlayerView, slot: Slot): Order[] {
+export function withoutMission(orders: Order[], view: PlayerView, slot: Slot, stops: MissionStop[] = []): Order[] {
   if (!missionOrder(orders, slot)) return orders;
-  const out = takeBack(orders, view, slot);
+  const noted = [...stops], out = takeBack(orders, view, slot, stops);
+  if (deedOpen(out, view)) return out;
   // The landmark goes first, so the city's queue is the one the mission left.
-  return deedOpen(out, view) ? out : takeBack(dropDeed(orders, view), view, slot);
+  stops.splice(0, stops.length, ...noted);
+  return takeBack(dropDeed(orders, view), view, slot, stops);
 }
 
-function takeBack(orders: Order[], view: PlayerView, slot: Slot): Order[] {
+function takeBack(orders: Order[], view: PlayerView, slot: Slot, stops: MissionStop[]): Order[] {
   const order = missionOrder(orders, slot);
   if (!order) return orders;
   let out = orders.filter((o) => o !== order);
   // A mission begun in the room this one had made goes too, and first: its queue was made from this one's.
-  const moved = order.undo && missionOrder(order.undo, slot), left = underWay(view, moved ? [...out, moved] : out), mine = left.find((m) => sameSlot(m, slot));
+  const moved = order.city === null ? missionOrder((stops.find((s) => sameSlot(s, slot))?.gone ?? []).map((x) => x.order), slot) : undefined, left = underWay(view, moved ? [...out, moved] : out), mine = left.find((m) => sameSlot(m, slot));
   const clash = mine && (left.find((m) => !sameSlot(m, slot) && m.city === mine.city)
     ?? (left.length > MAX_UNDER_WAY ? out.findLast((o): o is PursueMission => o.type === 'PursueMission' && o.city !== null) : undefined));
-  if (clash && missionOrder(orders, clash)) return takeBack(takeBack(orders, view, clash), view, slot);
+  if (clash && missionOrder(orders, clash)) return takeBack(takeBack(orders, view, clash, stops), view, slot, stops);
   // The city it had been moved to has its own mission again: back to where the turn found it.
-  if (order.city === null) return clash ? takeBack(resume(orders, view, order), view, slot) : resume(orders, view, order);
+  if (order.city === null) return clash ? takeBack(resume(orders, view, slot, stops), view, slot, stops) : stopsFirst(resume(orders, view, slot, stops), view);
   const at = orders.indexOf(order);
   for (const { city, to } of changesOf(view, order)) {
     const before = production(view, orders.slice(0, at), city), now = production(view, orders, city);
@@ -142,56 +147,110 @@ function takeBack(orders: Order[], view: PlayerView, slot: Slot): Order[] {
   return out;
 }
 
-const text = (o: Order | Order[]) => JSON.stringify(o);
-const ordersOf = (orders: Order[], city: CityId) => orders.filter((o) => isProductionOrder(o, city) || isPurchase(o, city));
-/**
- * "Keep going": the orders the stop was given over, with every edit made since. Stopping them again says what the stop
- * changed, so only that is undone: a city left alone since has its own orders back, and an edited one gets back what the
- * stop took out of its queue. A stop that came back from an online host has lost `undo`, and only what the turn began with returns.
- */
-function resume(orders: Order[], view: PlayerView, stop: PursueMission): Order[] {
-  const before = stop.undo ?? [], stopped = stopOver(before, view, stop);
-  if (text(orders) === text(stopped)) return before;
-  const changed = view.cities.flatMap((c) => (text(ordersOf(before, c.id)) !== text(ordersOf(stopped, c.id)) ? [c.id] : []));
-  const edited = changed.filter((c) => text(ordersOf(orders, c)) !== text(ordersOf(stopped, c)));
-  const inOneOf = (cities: CityId[], o: Order) => cities.some((c) => isProductionOrder(o, c) || isPurchase(o, c));
-  const alone = changed.filter((c) => !edited.includes(c)), kept = new Set(stopped.map(text));
-  let out = orders.filter((o) => o !== stop && !inOneOf(alone, o));
-  before.forEach((o, i) => {
-    if (inOneOf(edited, o) || (!inOneOf(alone, o) && kept.has(text(o)))) return;
-    // A veteran ordered elsewhere since does not retire.
-    if (o.type === 'Action' && 'unit' in o.action && pendingUnitOrder(out, o.action.unit)) return;
-    const after = before.slice(0, i).findLast((x) => out.some((y) => text(x) === text(y)));
-    out.splice(after ? out.findLastIndex((y) => text(y) === text(after)) + 1 : 0, 0, o);
+/** The engine reads the list from the top: a stop that makes room for a mission begun before it in the list goes ahead of it. */
+function stopsFirst(orders: Order[], view: PlayerView): Order[] {
+  const full = orders.findIndex((o, i) => o.type === 'PursueMission' && o.city !== null && underWay(view, orders.slice(0, i + 1)).length > MAX_UNDER_WAY);
+  const stop = orders.find((o, i) => full >= 0 && i > full && o.type === 'PursueMission' && o.city === null);
+  return stop ? stopsFirst(orders.flatMap((o, i) => (o === stop ? [] : i === full ? [stop, o] : [o])), view) : orders;
+}
+
+const inCity = (o: Order, city: CityId) => isProductionOrder(o, city) || isPurchase(o, city);
+const builds = (orders: Order[], city: CityId) => orders.filter((o) => isProductionOrder(o, city));
+
+/** What a stop given over `before` changed, which left `after`. */
+function noteOf(view: PlayerView, before: Order[], after: Order[], slot: Slot): MissionStop {
+  const ordersOf = (orders: Order[], id: CityId) => text(orders.filter((o) => inCity(o, id)));
+  const changed = new Set(view.cities.flatMap(({ id }) => (ordersOf(before, id) === ordersOf(after, id) ? [] : [id])));
+  // A city whose orders only moved in the list counts too, so that the list can be put back as it was.
+  for (;;) {
+    const others = (orders: Order[]) => orders.flatMap((order) => { const city = view.cities.find((c) => inCity(order, c.id))?.id; return city === undefined || changed.has(city) ? [] : [{ order, city }]; });
+    const now = others(after), moved = others(before).find((x, i) => text(x.order) !== text(now[i]!.order));
+    if (!moved) break;
+    changed.add(moved.city);
+  }
+  const cities = [...changed].map((city) => ({ city, had: before.flatMap((order, at) => (inCity(order, city) ? [{ at, order }] : [])), left: after.filter((o) => inCity(o, city)) }));
+  const rest = after.map(text);
+  const gone = before.flatMap((order, at) => {
+    const i = rest.indexOf(text(order));
+    if (i >= 0) rest.splice(i, 1);
+    return i >= 0 || cities.some((c) => inCity(order, c.city)) ? [] : [{ at, order }];
   });
-  for (const city of edited) {
-    const { standing, queue } = production(view, orders, city);
-    const back = withoutChange(queue, production(view, before, city).queue, production(view, stopped, city).queue);
-    if (!same(back, queue)) out = setProductionQueue(out, city, back, standing);
-    const buy = before.find((o) => o.type === 'BuyItem' && o.city === city && isDeedBuild(o.item));
-    if (buy && !out.some((o) => isPurchase(o, city))) out = [...out, buy];
+  return { chapter: slot.chapter, route: slot.route, cities, gone };
+}
+
+/** The orders without one stop. A city left alone since has its own orders back; an edited one gets back what the stop
+ * took out of its queue, and the edit stays. */
+function withoutStop(orders: Order[], view: PlayerView, stop: MissionStop): Order[] {
+  let out = orders.filter((o) => !(o.type === 'PursueMission' && o.city === null && sameSlot(o, stop)) && !stop.cities.some((c) => inCity(o, c.city)));
+  const standing = out;
+  // A veteran ordered elsewhere since does not retire, and a mission ordered again since keeps its newer order.
+  const back = stop.gone.filter(({ order: o }) => !(o.type === 'Action' && 'unit' in o.action && pendingUnitOrder(standing, o.action.unit))
+    && !(o.type === 'PursueMission' && missionOrder(standing, o)) && !standing.some((x) => text(x) === text(o)));
+  const bought: Order[] = [];
+  for (const { city, had, left } of stop.cities) {
+    const now = orders.find((o) => isPurchase(o, city)), then = left.find((o) => isPurchase(o, city));
+    // A purchase the stop took out is back, unless the player has bought something else there; a later change to one stands.
+    const keeps = text(now ?? null) === text(then ?? null);
+    back.push(...had.filter(({ order }) => !isPurchase(order, city) || keeps));
+    if (now && !keeps) bought.push(now);
+  }
+  for (const { at, order } of back.sort((a, b) => a.at - b.at)) out = [...out.slice(0, at), order, ...out.slice(at)];
+  out = [...out, ...bought];
+  for (const { city, had, left } of stop.cities) {
+    if (text(builds(orders, city)) === text(builds(left, city))) continue;
+    const { standing: began, queue } = production(view, orders, city);
+    const merged = withoutChange(queue, production(view, had.map((x) => x.order), city).queue, production(view, left, city).queue);
+    if (!same(merged, production(view, out, city).queue)) out = setProductionQueue(out, city, merged, began);
   }
   return out;
 }
 
+/** Whether two lists come to the same turn: every city's queue, and every other order. */
+const sameTurn = (view: PlayerView, a: Order[], b: Order[]): boolean => {
+  const others = (orders: Order[]) => orders.filter((o) => o.type !== 'SetProduction' && o.type !== 'SetProductionQueue').map(text).sort().join();
+  return others(a) === others(b) && view.cities.every((c) => same(production(view, a, c.id).queue, production(view, b, c.id).queue));
+};
+
+/**
+ * "Keep going": the orders the stop was given over, with every edit made since. A stop without its note (the orders came
+ * from an online host in another browser) gives back what the turn began with. With other missions stopped since, those
+ * stops are undone first and given again after, so each note still fits the list it was made over.
+ */
+function resume(orders: Order[], view: PlayerView, slot: Slot, stops: MissionStop[]): Order[] {
+  const i = stops.findIndex((s) => sameSlot(s, slot));
+  if (i < 0) return withoutStop(orders, view, noteOf(view, [], stopOver([], view, slot, []), slot));
+  const [stop] = stops.splice(i, 1), plain = withoutStop(orders, view, stop!), later = stops.slice(i).filter((s) => missionOrder(orders, s)?.city === null);
+  if (!later.length) return plain;
+  let out = withoutStop(later.reduceRight((o, s) => withoutStop(o, view, s), orders), view, stop!);
+  const again = later.map((s) => { const before = out; out = stopOver(before, view, s, []); return noteOf(view, before, out, s); });
+  // An edit can stand in the way of giving a later stop again: then that stop stays as it is.
+  if (!sameTurn(view, out, plain)) return plain;
+  stops.splice(i, stops.length - i, ...again);
+  return out;
+}
+
 /** Begin a mission in a city, or move it there: the city turns to it at once. */
-export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: CityId): Order[] {
+export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: CityId, stops: MissionStop[] = []): Order[] {
   const v = viewOf(view, view.me, slot);
   let clean = orders;
   // A stop given over a move goes back to the move, which goes too.
-  while (missionOrder(clean, slot)) clean = takeBack(clean, view, slot);
+  while (missionOrder(clean, slot)) clean = takeBack(clean, view, slot, stops);
   // Back to the city it is already in: taking the order back is all it needs.
   if (v?.status === 'active' && v.city === city) return closeDeed(clean, view);
   return closeDeed(give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city }), view);
 }
 
 /** Stop a mission under way. Its city keeps an ordinary build, but not a project or wonder it only makes for the mission. */
-export function stopIn(orders: Order[], view: PlayerView, slot: Slot): Order[] {
-  if (viewOf(view, view.me, slot)?.status !== 'active') return withoutMission(orders, view, slot);
-  return missionOrder(orders, slot)?.city === null ? orders : stopOver(orders, view, slot);
+export function stopIn(orders: Order[], view: PlayerView, slot: Slot, stops: MissionStop[] = []): Order[] {
+  if (viewOf(view, view.me, slot)?.status !== 'active') return withoutMission(orders, view, slot, stops);
+  if (missionOrder(orders, slot)?.city === null) return orders;
+  const out = stopOver(orders, view, slot, stops), old = stops.findIndex((s) => sameSlot(s, slot));
+  if (old >= 0) stops.splice(old, 1);
+  stops.push(noteOf(view, orders, out, slot));
+  return out;
 }
-const stopOver = (orders: Order[], view: PlayerView, slot: Slot): Order[] =>
-  closeDeed(give(takeBack(orders, view, slot), view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null, ...(orders.length > 0 && { undo: orders }) }), view);
+const stopOver = (orders: Order[], view: PlayerView, slot: Slot, stops: MissionStop[]): Order[] =>
+  closeDeed(give(takeBack(orders, view, slot, stops), view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city: null }), view);
 
 /** Whether this order stops the great deed's mission, which ends its landmark in every city. */
 const stopsDeed = (view: PlayerView, o: PursueMission): boolean => o.city === null && textOf(view, o)?.great_deed !== undefined && viewOf(view, view.me, o)?.status === 'active';
@@ -217,7 +276,7 @@ export function isMissionRelease(orders: Order[], view: PlayerView, order: Order
 }
 
 /** Take one order out of the list; a mission's takes its city's production with it. */
-export function withoutOrderAt(orders: Order[], view: PlayerView | null, index: number): Order[] {
+export function withoutOrderAt(orders: Order[], view: PlayerView | null, index: number, stops: MissionStop[] = []): Order[] {
   const o = orders[index];
   // The player's order and the queue a mission made of it are one row in the turn's list.
   if (o?.type === 'SetProduction' || o?.type === 'SetProductionQueue') {
@@ -226,5 +285,5 @@ export function withoutOrderAt(orders: Order[], view: PlayerView | null, index: 
     if (release) rest.splice(rest.indexOf(release.away) + 1, 0, { type: 'SetProductionQueue', city: o.city, queue: release.queue });
     return rest;
   }
-  return view && o?.type === 'PursueMission' ? withoutMission(orders, view, o) : removeOrderAt(orders, index);
+  return view && o?.type === 'PursueMission' ? withoutMission(orders, view, o, stops) : removeOrderAt(orders, index);
 }
