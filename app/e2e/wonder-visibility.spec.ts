@@ -250,7 +250,7 @@ for (const size of SIZES) {
     const box = (await page.locator('canvas[data-game-map]').boundingBox())!;
     await page.mouse.move(box.x + at.x - 4, box.y + at.y + 3);
     await page.mouse.move(box.x + at.x, box.y + at.y);
-    await expect(page.getByTestId('wonder-owner')).toContainText(`Held by your city ${city.name}: +3 Science each turn.`);
+    await expect(page.getByTestId('wonder-owner')).toContainText(`Held by your city ${city.name}, where the +25% is 3 Science a turn.`);
     await page.screenshot({ path: join(SHOTS, `${size.name}-owned-wonder-tooltip.png`), animations: 'disabled' });
   });
 }
