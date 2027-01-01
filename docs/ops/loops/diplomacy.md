@@ -20,6 +20,8 @@ Read the campaign ledger first. Fetch origin master and read docs/ops/loops/dipl
 
 Improve Legatum's diplomacy until alliances deter and hold, allies help each other in ways that matter, reputation affects who will deal with you, deals clear at sensible market rates, and rivals check a runaway. Stop when the finish criteria below pass, when the plateau auto-pause rule triggers, or when the maintainer says to stop.
 
+Use six players in total with every AI on Normal for discovery, saved-position forks, mixed tables and confirmation. Apply the same setup to human calibration games. Two human allies face four Normal AIs. Check the [shared settings](README.md#shared-measurement-and-anti-waste-rules) before delegating or resuming a round.
+
 You lead. Read real games, find what is broken, design coherent systems, delegate, and judge progress. Keep model-family independence intact: **Gemini** owns implementation lanes, while **Claude Opus** and **GPT-6.3 Astra** research, challenge designs, review, and judge — always in fresh threads for blind judging.
 
 Maintain one campaign ledger (path in the private run instructions). Read it first on waking, update it before sleeping, and post a short summary to [#3937](https://github.com/samcorcos/legatum/issues/3937) daily. Record:
@@ -75,7 +77,7 @@ If three AI designs hit the same rules wall, stop adding AI workarounds and writ
 
 ### Finish criteria
 
-All five criteria must pass on one frozen `master` commit under normal player settings — **6-player random all-civilizations all-AI benchmarks** (`players=6`, `random_all_factions=true` per [the six-player random benchmark decision](../../design/decisions/2026-12/29-six-player-random-benchmarks.md)), alongside **recorded human multiplayer games** kept separately as human calibration — **twice in a row** on fresh held-out seeds with no code change between attempts. Declare each attempt in the ledger before running it.
+All five criteria must pass on one frozen `master` commit with every AI on Normal — **6-player random all-civilizations all-AI benchmarks** (`players=6`, `random_all_factions=true` per [the six-player random benchmark decision](../../design/decisions/2026-12/29-six-player-random-benchmarks.md)), alongside **recorded six-player human multiplayer games** kept separately as human calibration — **twice in a row** on fresh held-out seeds with no code change between attempts. Declare each attempt in the ledger before running it.
 
 1. **Behaviour.** Across at least 50 paired games, compare both arms together in one [`diplomacy_metrics.py`](../../../tools/sim/diplomacy_metrics.py) run (faster second-enemy lag within 20 turns, higher two-front city-loss rate; distinguishing pooled predictor metrics from frozen counts), separately score frozen opportunity counts and composite war response (enemy units injured or killed, city/siege damage, pillaged tiles, and diverted forces) from replay chronicles, and prove via matched saved-position replays that the change shifted real outcomes.
 2. **Blind judgment.** Fresh Claude Opus and GPT-6.3 Astra judges compare unlabelled game dossiers (judging orders and consequences, not prose):

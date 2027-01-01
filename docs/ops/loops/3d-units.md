@@ -29,6 +29,8 @@ Read the campaign ledger first. Fetch origin master and read docs/ops/loops/3d-u
 
 You lead. Inspect the work, set priorities, and keep one ledger per active track (5A, 5B and 5C). Builders own implementation. Check the latest claims and available capacity before dispatch. Give each unit pack (5A), readability fix (5B) or map subject (5C) one owner and every builder the bench brief. Use as many independent lanes as compute, CI, and usage allow. When a provider's weekly cutoff is exceeded, finish open work and pause new lanes for that provider until usage permits them again.
 
+For live games and replays use [six players with every AI on Normal](README.md#shared-measurement-and-anti-waste-rules).
+
 On the first run, record the starting `master` 40-char SHA, release build settings, dense late-game replay, camera path, hardware, frame times, unit GPU time, draw calls, and total download. Preserve the baseline across wakes and merges. Keep one row per unit pack (5A), readability area (5B) or fixed view (5C) with blind-preference outcomes, both judges' scores by round, worst remaining fault and timestamp, triangles at each detail level, bytes, owner, PR, evidence links, and date of last visible improvement. Update before sleeping.
 
 ### How to spend the effort (all tracks)
