@@ -10,8 +10,9 @@ the 3D map included, with every cinematic packed in (`tools/release/app-dist.sh`
   windows, and web links open in the system browser. On macOS it has the standard app menu.
 - `serve.cjs`: serves the build's files (content types, byte ranges for films and music, 404 for anything else).
 - `graphics.cjs`: turns on 3D on Linux X11 desktops, where Chromium only offers it when the whole app draws with Vulkan.
-  If the graphics process fails in the first seconds, or no window comes up, the app starts again without Vulkan. If the whole app ends first,
-  its next start goes without. That version of the app then stays in 2D. Delete `no-vulkan` in its data folder (`~/.config/Legatum`) to try 3D again.
+  If the graphics process fails, or the window isn't up 5 seconds after the page has loaded (20 after the start, if it never loads), the app starts
+  again without Vulkan. If the whole app ends first, its next start goes without. That version of the app then stays in 2D on X11.
+  Delete `no-vulkan` in its data folder (`~/.config/Legatum`) to try 3D again.
 - `preload.cjs`: tells the page it runs in the desktop app (`window.legatumDesktop`, read by `app/src/platform/app.ts`),
   and nothing more.
 - Electron bundles the same Chrome engine the game is tuned for, so the app plays like the website on every system.
@@ -30,7 +31,7 @@ Needs Node (the version in `.nvmrc`) and an app build:
 tools/release/app-dist.sh            # from the repository root: app/dist with the 3D map and the films packed in
 cd desktop && npm ci
 npm start                            # the app, on app/dist
-npm test                             # serve.cjs unit tests
+npm test                             # unit tests: serving files, and the start with 3D on X11
 npm run e2e                          # the offline play test (on Linux without a display: xvfb-run -a npm run e2e)
 npx electron-builder --dir           # an unpacked app in release/; LEGATUM_DESKTOP_EXECUTABLE=<its binary> npm run e2e tests it
 ```
