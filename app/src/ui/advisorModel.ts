@@ -417,11 +417,11 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
   const action = grow ? 'Grow' : `${verb} on ${name}`;
   const steps: AdvisorStep[] = [
     { instruction: `${press} ${city.name}.`, target: tile(city.pos) },
-    { instruction: name ? `${press} ${action}.` : refused ? 'Choose another unit or building.' : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
+    { instruction: name ? `${press} ${action}.` : refused ? `Change what ${city.name} builds.` : 'Choose a unit or building to build.', target: item ? control('build', itemKey(item)) : null },
     ...(wonder ? [{ instruction: `${press} the ringed tile.`, target: tile(wonder.tile) }] : []),
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
-    why: (order ? advisorWhy(order, ctx.view, city) : refused ? `${city.name} can't start the build you chose.` : `${city.name} needs something to build.`)
+    why: (order ? advisorWhy(order, ctx.view, city) : refused ? `The game refused your build order in ${city.name}.` : `${city.name} needs something to build.`)
       + (soldier ? ` ${cardReason(item!, factionOf(ctx.view))}` : ''),
     about: item ? { item, city: city.id, ...((isRepair || repairsWalls) && { repair: true }) } : undefined,
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,

@@ -12,6 +12,7 @@ import { hexEq, neighbors, tileIndex } from '../hex';
 import type { BuildingKind, Order, PlayerView, ProductionOption, TechId, Yields } from '../types';
 import { TECH_NAME } from '../data';
 import { itemKey, itemName } from '../data';
+import { queueAfterBuild } from '../orders';
 import { ownerName } from '../barbarians';
 import { warForecast } from '../map/warForecast';
 import type { DiplomaticAction } from '../types';
@@ -674,10 +675,14 @@ describe('one decision at a time', () => {
     const card = past(plan[0]!);
     expect(card?.id).toBe(`city:${city.id}`);
     expect(rings(card)).not.toContainEqual(first);
-    expect(card).toMatchObject({ why: `${city.name} can't start the build you chose.`, steps: [{}, { instruction: 'Choose another unit or building.' }] });
+    const change = { why: `The game refused your build order in ${city.name}.`, steps: [{}, { instruction: `Change what ${city.name} builds.`, target: null }] };
+    expect(card).toMatchObject(change);
     // Another build refused there: the plan's is still good advice.
     const other = city.detail!.options.find((o) => itemKey(o.item) !== itemKey(build))!.item;
     expect(rings(past({ type: 'SetProduction', city: city.id, item: other }))).toContainEqual(first);
+    // A later item can be what refuses the whole list. Build on the first item keeps that list as it is, so the card still doesn't ask for it.
+    expect(past({ type: 'SetProductionQueue', city: city.id, queue: [build, other] })).toMatchObject(change);
+    expect(queueAfterBuild([build, other], build, build)).toEqual([build, other]);
 
     const to = (plan[1] as Extract<Order, { type: 'MoveUnit' }>).to;
     expect(rings(advisorSuggestion(ctx([plan[0]!]), seen, []))).toContainEqual({ kind: 'tile', hex: to });

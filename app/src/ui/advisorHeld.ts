@@ -9,7 +9,7 @@ import type { CityId, CityView, Hex, Order, PlayerView, ProductionItem, TechId }
 /** The queued orders the game refuses. `orders`: the accepted ones, taken from `held`. */
 export const refusedAmong = (held: readonly Order[], orders: readonly Order[]): Order[] => held.filter((o) => !orders.includes(o));
 
-/** The build `city`'s list shows first, by an order the game refuses. */
+/** The build `city`'s list shows first, by an order the game refuses. A later item may be the cause, but Build on the first one still changes nothing. */
 export const refusedBuild = (refused: readonly Order[], city: CityId): ProductionItem | undefined => productionQueue(refused, city, null)[0];
 
 /** The view without those builds to choose, so a search for advice goes on to the next one. */
