@@ -28,7 +28,7 @@ import { WearyAlerts } from '../ui/WearyAlerts';
 import { EmpireArmy } from './EmpireArmy';
 import { EmpireCities } from './EmpireCities';
 import { Needs } from './EmpireNeeds';
-import { openSection, SECTION_NAMES, useEmpirePanel, type SectionName } from './empirePanelShown';
+import { openSection, SECTION_NAMES, sectionsNow, useEmpirePanel, type SectionName } from './empirePanelShown';
 import { DiplomacySection, TradeSection } from './EmpireSections';
 import { useDecisions } from './useDecisions';
 
@@ -50,8 +50,7 @@ export function EmpirePanel({ view, only, onClose }: { view: PlayerView; /** The
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
   const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS, god = useGame(isGodView);
   const observing = useGame((s) => s.observer.active), watching = useGame(isReadOnlyObserver);
-  // Nobody's cities, units, trade or treaties are open to someone who sees the whole map, as in the top bar.
-  const sections = god ? SECTIONS.filter((x) => x.name === 'Overview') : only ? only(section).map((name) => ({ name, ...SECTION[name] })) : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0] ?? SECTIONS[0]!;
+  const sections = (only?.(section) ?? sectionsNow(section, true, god)).map((name) => ({ name, ...SECTION[name] })), { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0] ?? SECTIONS[0]!;
   const touch = useCoarsePointer();
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
   const counts = useMemo(() => {

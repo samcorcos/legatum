@@ -22,7 +22,7 @@ export function publicRelationsModel(view: PlayerView, watching = false): { empi
   const label = (team: TeamId) => known.has(team) ? (team === view.team && !watching ? 'Your empire' : empireTitle(view, team))
     : `Unknown empire ${unknownNumbers.get(team) ?? ''}`.trim();
   const empires = view.standings
-    .filter((standing) => standing.team === view.team || view.players.some((p) => p.team === standing.team && p.alive))
+    .filter((standing) => (standing.team === view.team && !watching) || view.players.some((p) => p.team === standing.team && p.alive))
     .map((standing) => {
       const met = known.has(standing.team);
       return { team: standing.team, name: label(standing.team), known: met };

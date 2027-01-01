@@ -13,13 +13,30 @@
 - **Only the player's click or key opens it.** When the game moves the camera by itself, the panel neither opens nor closes.
 - **It makes room for the map.** Escape or × closes it. So does choosing a unit, Show on map, and picking a tile or a mission's city. C opens Cities, and a second C undoes the first: it closes the panel, or goes back to the close map if C or the Cities button zoomed out from there. Choosing a city keeps it open, because the city's own panel stands on the other side. Below 960 pixels wide choosing a city closes it, because almost no map is left between the two. While it is open, the small map, the race and the missions are hidden.
 - **Return goes to the next decision.** With none left, the first Return closes the panel, and only the next one ends the turn. A button in the panel keeps Return only for a player who moves with Tab. A keyboard player who closes the panel is back on the button that opened it.
-- **Someone who watches one empire has all five sections in every Age**, without orders. God view keeps the race and the Overview as they are.
+- **Someone who watches one empire has all five sections in every Age**, without orders. God view has three of them (below).
 - **Relations** in the command bar opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy materials and Sell materials open Trade, and a material chosen there opens on that side.
 - **The advisor only points at sections that are there.** With Cities and Army open, a lesson about Diplomacy, Trade, the race or the missions waits until the panel closes. While the panel is closed, the lesson on comparing prices leads through Diplomacy to Trade and a material.
 - **The 2D map says once when two sections become five.** The advisor tells the player when the Medieval Age begins there, in the place where he introduces the Empire view on the 3D map. Someone who changes to the 3D map later still gets that introduction. While he talks, the card of a tapped tile is hidden, and he ends short of the missions.
 - **The advisor's card stays off the panel** at every width (#5111).
 - **With `?desk=1`** the rail and the panel stand in the same place, so opening one closes the other.
 - **Buying a material that is also sold every turn** shows the standing sale and a link to change it.
+
+## God view shows only what is true of every empire
+
+God view is the first empire's view with the whole map revealed. So the old windows, and the panel before this change, would call that empire's cities, units, stock and relations "yours". In practice nobody could open the old windows there: the Cities button is hidden, and the command bar, C and the links in the race are closed to everyone who only watches. So **this adds something and takes nothing away**. One empire's own sections are there when it is chosen under Spectating. The agents decided this, not Sam.
+
+| Old window | In God view now |
+| --- | --- |
+| Victory race | Overview |
+| Diplomacy: Empires | Diplomacy: every living empire, with VP and AI level. Its page has its Wars and Alliances, since when, and Show on map |
+| Diplomacy: Relations | The same table, open under that list, with every empire named |
+| World market | Trade: the price of every material |
+| Cities, Army, Quick deals | Not there. Choose an empire under Spectating |
+
+- Going from one empire's cities or army to God view opens the Overview.
+- Beside the 2D map, God view has no button for the panel. It is there after opening it through one empire's eyes. On the 3D map the Empire view shows it.
+- A way to pick an empire inside Cities and Army was considered and left out: Spectating already does it.
+- What each empire has free to sell is left out, because the view only knows what the first empire may see.
 
 **What is left before the switch goes on for everyone** (the next pull request on #5068):
 

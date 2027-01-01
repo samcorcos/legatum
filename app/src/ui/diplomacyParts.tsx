@@ -265,7 +265,7 @@ export function RelationsView({ view, watching = false }: { view: PlayerView; wa
         </tr>)}</tbody>
       </table>
     </div>
-    <p className="muted relations-note">{view.ai_alliances && 'In this game the AI empires started allied in pairs. '}Wars and Alliances are public.{!watching && ' Unknown empires are hidden until you meet them.'}{model.empires.length > 4 && ' Scroll sideways to see every empire.'}</p>
+    <p className="muted relations-note">{view.ai_alliances && 'In this game the AI empires started allied in pairs. '}Wars and Alliances are public.{!watching && ' Unknown empires are hidden until you meet them.'}{model.empires.length > 4 && <span className="relations-wide">{' Scroll sideways to see every empire.'}</span>}</p>
   </section>;
 }
 

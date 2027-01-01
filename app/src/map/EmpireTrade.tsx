@@ -14,7 +14,7 @@ import { pluralName, verbFor } from '../plural';
 import { YIELD_COLORS } from '../theme';
 import { withThe } from '../resources';
 import { thousands } from '../score';
-import { isReadOnlyObserver, useGame } from '../store';
+import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import type { Order, OrderError, PlayerView, SupplyKind } from '../types';
 import { undeliveredTrades } from '../undelivered';
 import { Amounts } from '../ui/Amounts';
@@ -55,13 +55,26 @@ export default function EmpireTrade({ view }: { view: PlayerView }) {
     void loadWasmModule().then(() => { if (live) loaded((n) => n + 1); }, () => undefined);
     return () => { live = false; };
   }, []);
-  const kinds = tradedKinds(view), turn = { view, orders, errors, readOnly };
+  const god = useGame(isGodView), kinds = tradedKinds(view), turn = { view, orders, errors, readOnly };
   const good = draft && (draft.kind === 'Food' ? tradesFood(view) : kinds.some((k) => k.kind === draft.kind && !k.blocked)) ? draft.kind : null;
   const last = useRef<TradeItem | null>(null);
   useEffect(() => { if (good) last.current = good; }, [good]);
+  if (god) return <div className="ed diplomacy-panel" data-testid="empire-trade"><Prices view={view} /></div>;
   return <div className="ed diplomacy-panel" data-testid="empire-trade" onClickCapture={(e) => guardOrderClick(e, SWAP_MS)}>
     {good ? <Good key={`${good}-${requestKey(draft)}`} {...turn} good={good} side={draft!.side} amount={draft!.amount} /> : <Goods {...turn} kinds={kinds} back={last.current} />}
   </div>;
+}
+
+/** The world market for someone who sees the whole map: the prices, which are the same for everyone. */
+function Prices({ view }: { view: PlayerView }) {
+  const coin = <Icon name="yield-gold" size={11} color={YIELD_COLORS.gold} />;
+  if (!view.market?.length) return <p className="muted">This game has no world market.</p>;
+  return <table className="ed-goods">
+    <caption className="sr-only">Materials and their world market prices in Gold</caption>
+    <thead><tr><th scope="col"><h3>Materials</h3></th><th scope="col">Buy {LOT} {coin}</th><th scope="col">Sell {LOT} {coin}</th></tr></thead>
+    {view.market.map((row) => <tbody key={row.kind} data-good={row.kind} className="plain"><tr>
+      <th scope="row"><span><SupplyIcon resource={row.kind} size={16} />{row.kind}</span></th><td>{lotPrice(row, 'buy')}</td><td>{lotPrice(row, 'sell')}</td></tr></tbody>)}
+  </table>;
 }
 
 /** Back from a page to its list. It takes the keyboard of a player who uses it, and the list gives it to the row the page was opened from. */

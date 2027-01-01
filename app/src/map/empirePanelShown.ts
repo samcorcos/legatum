@@ -28,8 +28,11 @@ const PAIRS: readonly (readonly SectionName[])[] = [['Cities', 'Army'], ['Diplom
 /** The sections beside a map before the Empire view opens: the one asked for and the one that goes with it. */
 const pairOf = (section: SectionName): readonly SectionName[] => PAIRS.find((p) => p.includes(section)) ?? [];
 
+/** In God view: what is true of every empire. Cities and units are one empire's, and the Spectating menu leads to each of them. */
+const EVERYONE: readonly SectionName[] = ['Overview', 'Trade', 'Diplomacy'];
+
 /** The sections it has now, for the panel itself and for what points at it: all five once the Empire view is open in this game, and the pair before that. */
-export const sectionsNow = (section: SectionName, open: boolean): readonly SectionName[] => (open ? SECTION_NAMES : pairOf(section));
+export const sectionsNow = (section: SectionName, open: boolean, god = false): readonly SectionName[] => (god ? EVERYONE : open ? SECTION_NAMES : pairOf(section));
 
 /** What the keyboard opened it from, for the way back. */
 let opener: HTMLElement | null = null, wantsKeys = false;
@@ -44,10 +47,12 @@ const CLEAR = { diplomacyOpen: false, citiesOpen: false, vpExpanded: false, repo
 /**
  * Opens a section, asked for by the player's click or key. On the 3D map the Empire view has it once that is open: the map zooms out to
  * it. Everywhere else it stands beside the map. False where there is no such panel: the old windows open then.
+ * In God view nothing opens for Cities and Army, neither a section nor a window.
  */
 export function openPanel(section: SectionName): boolean {
   const s = useGame.getState(), { beside } = useEmpirePanel.getState(), { ready, empire } = useEmpire.getState();
-  if (!empireSwitchOn() || isGodView(s) || !s.views?.[s.seat]) return false;
+  if (!empireSwitchOn() || !s.views?.[s.seat]) return false;
+  if (isGodView(s) && !EVERYONE.includes(section)) return true;
   closeTips();
   s.set(CLEAR);
   if (ready && empireOpenIn(s) && !beside) {

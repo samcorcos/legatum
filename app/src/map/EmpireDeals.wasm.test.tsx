@@ -333,7 +333,7 @@ it('never says "you" to somebody who only watches', () => {
   const watch = (Body: typeof EmpireTrade) => {
     open(Body);
     change((v) => { v.diplomacy.gpt_deals = [{ from: 1, to: 0, gold_per_turn: 6, turns_left: 22 } as never]; });
-    act(() => useGame.setState({ observer: { ...state().observer, active: true } }));
+    act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
   };
   const clean = () => expect(text()).not.toMatch(/\byou(r|rs)?\b/i);
   watch(EmpireTrade);
@@ -569,7 +569,7 @@ it('clears windows and pinned breakdowns off the panel it opens, and finds treat
   expect(['Quick deals', 'Buy materials', 'Sell materials'].map(section)).toEqual(['Diplomacy', 'Trade', 'Trade']);
 });
 
-it('opens nobody’s Trade or Diplomacy in God view, and counts nothing for who only watches', () => {
+it('has in God view what is true of every empire, and counts nothing for who only watches', async () => {
   open(EmpirePanel as never);
   change((v) => { v.diplomacy.proposals = [{ ...OFFER, id: 901, from: 1, to: 0, needs: [0], gold: 40 }] as never; });
   act(() => useEmpirePanel.setState({ shown: true, section: 'Trade' }));
@@ -578,10 +578,28 @@ it('opens nobody’s Trade or Diplomacy in God view, and counts nothing for who 
   act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
   expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
   act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
-  expect(tabs()).toEqual(['Overview']);
-  expect(at('empire-trade')).toBeNull();
-  // A portrait or a link opens its window there, as without the panel.
-  expect([showEmpire(1), showTrade(), showGood('Iron')]).toEqual([false, false, false]);
+  expect(tabs()).toEqual(['Overview', 'Trade', 'Diplomacy']);
+  await act(async () => { await import('./EmpireSections'); });
+  await vi.waitFor(() => expect(at('empire-trade')).not.toBeNull());
+  // Every material with its price, whatever one empire knows, and nothing of one empire's stock or orders.
+  expect([...at('empire-trade')!.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toEqual(['Materials', 'Buy 10', 'Sell 10']);
+  expect(at('empire-trade')!.querySelectorAll('tbody')).toHaveLength(view().market!.length);
+  expect(at('empire-trade')!.querySelector('button')).toBeNull();
+  act(() => { showGood('Iron', 'buy'); });
+  expect(at('empire-trade')!.querySelectorAll('tbody')).toHaveLength(view().market!.length);
+  act(() => { showEmpire(null); });
+  await vi.waitFor(() => expect(at('empire-diplomacy')).not.toBeNull());
+  change((v) => { v.diplomacy.met = [1, 2]; });
+  const list = [...host.querySelectorAll('[data-testid="met-empire"]')];
+  expect(list).toHaveLength(view().players.filter((p) => p.alive).length);
+  expect(host.querySelectorAll('.relations-table tbody tr')).toHaveLength(list.length);
+  expect(host.textContent).not.toMatch(/\byou(rs?)?\b/i);
+  // The empire the view is taken from has its page too.
+  change((v) => { v.diplomacy.relations = [{ a: 0, b: 1, state: 'Alliance', effective_turn: 9 }, { a: 0, b: 2, state: 'War', effective_turn: 30 }] as never; });
+  act(() => { showEmpire(0); });
+  expect([...host.querySelectorAll('.ed-stands p')].map((p) => p.textContent)).toEqual([expect.stringMatching(/^At War with .* since turn 30\.$/), expect.stringMatching(/^Allied with .* since turn 9\.$/)]);
+  expect(host.textContent).not.toMatch(/\byou(rs?)?\b/i);
+  expect([...host.querySelectorAll('.ep-body button')].map((b) => b.textContent)).toEqual(['‹ All empires', 'Show on map']);
 });
 
 /** Sends offers to human rivals, who don't answer at once, so they wait over a turn end. */
@@ -976,7 +994,7 @@ it('lets an order use what an offer promises, and the offer then lapses', () => 
 
 it('gives somebody who only watches plain rows where a page would say nothing more', () => {
   open(EmpireTrade);
-  act(() => useGame.setState({ observer: { ...state().observer, active: true }, orders: [[{ type: 'SetSellAbove', kind: 'Iron', above: 150 }]] }));
+  act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 }, orders: [[{ type: 'SetSellAbove', kind: 'Iron', above: 150 }]] }));
   const shown = (good: string) => !!at(`trade-good-${good}`)!.querySelector('button');
   // Iron has a standing sale to show.
   expect([shown('Iron'), shown('Oil'), shown('Food')]).toEqual([true, false, false]);

@@ -143,7 +143,7 @@ it('asks someone who only watches for nothing', () => {
   act(() => useEmpirePanel.setState({ section: 'Cities' }));
   // God view is nobody's, as in the top bar.
   act(() => useGame.setState({ observer: { ...observer, active: true, perspective: 'god' } }));
-  expect([tabs(), ids()]).toEqual([['Overview'], []]);
+  expect([tabs(), ids()]).toEqual([['Overview', 'Trade', 'Diplomacy'], []]);
   // Nor does a finished game, or a player who is out.
   act(() => useGame.setState({ observer }));
   view = { ...view, finished: true } as PlayerView;

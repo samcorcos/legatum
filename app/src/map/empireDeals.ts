@@ -25,6 +25,13 @@ export function metEmpires(view: PlayerView): { teams: TeamId[]; unmet: number }
   return { teams, unmet: living.length - teams.length };
 }
 
+/** The Wars and Alliances of a team with everyone else alive, Wars first: what someone who sees the whole map is told of it. */
+export const tiesOf = (view: PlayerView, team: TeamId): { team: TeamId; state: 'War' | 'Alliance'; since: number }[] => view.diplomacy.relations
+  .flatMap(({ a, b, state, effective_turn }) => {
+    const other = a === team ? b : b === team ? a : null;
+    return other !== null && state !== 'Peace' && isTeamAlive(view, other) ? [{ team: other, state, since: effective_turn }] : [];
+  }).sort((x, y) => Number(y.state === 'War') - Number(x.state === 'War') || x.since - y.since);
+
 /** The materials of the Trade section: the market's, or for a people without Gold every one it knows, held or not: it can ask for them in a deal. */
 export const tradedKinds = (view: PlayerView): { kind: SupplyKind; blocked?: string }[] =>
   hasMarket(view) ? view.market!.map((m) => ({ kind: m.kind, blocked: m.blocked ?? undefined })) : (view.stockpiles ?? []).map((s) => ({ kind: s.kind, blocked: s.revealed ? undefined : s.revealed_by ? s.hint : `You can’t trade ${s.kind} yet.` }));

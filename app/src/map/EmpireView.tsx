@@ -10,7 +10,7 @@ import { useEmpireNew, useIntroducing } from '../ui/empireIntro';
 import { Tip } from '../ui/Tip';
 import { followShare, goTo, PANEL_W, panelWidth, setPanelWidth, useEmpire, WIDE_W } from './empire';
 import { EmpirePanel } from './EmpirePanel';
-import { closePanel, handOver, resetPanel, sectionsNow, slide, takeKeys, useEmpirePanel, useWideFits, watchTheMap } from './empirePanelShown';
+import { closePanel, handOver, openSection, resetPanel, sectionsNow, slide, takeKeys, useEmpirePanel, useWideFits, watchTheMap } from './empirePanelShown';
 import { stage, STAGES } from './empireStages';
 import './empire.css';
 
@@ -101,9 +101,11 @@ export function EmpireView() {
     if (picking && empire && at) s.jumpTo(at);
   }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = useEmpireOpen(), fresh = useEmpireNew(), introducing = useIntroducing(), moves = useCombatFx((s) => s.enabled);
-  // Nobody's sections are open to someone who sees the whole map, and a game gone back to an earlier Age has no Overview beside its map.
-  const gone = beside && (god || (!open && useEmpirePanel.getState().section === 'Overview'));
+  // A game gone back to an earlier Age has no Overview beside its map.
+  const gone = beside && !open && useEmpirePanel.getState().section === 'Overview';
   useEffect(() => { if (gone) closePanel(); }, [gone]);
+  // From one empire's cities or army to God view, which has neither.
+  useEffect(() => { if (god && !sectionsNow('Overview', true, true).includes(useEmpirePanel.getState().section)) openSection('Overview'); }, [god]);
   if (!view) return null;
   return (
     <>
@@ -116,7 +118,7 @@ export function EmpireView() {
           </Tip>}
       </div>}
       <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire && !beside} data-beside={beside || undefined} data-dismissible={beside ? 'panel' : undefined}>
-        {shown && <EmpirePanel view={view} only={(section) => sectionsNow(section, open)} onClose={beside ? closePanel : undefined} />}
+        {shown && <EmpirePanel view={view} only={(section) => sectionsNow(section, open, god)} onClose={beside ? closePanel : undefined} />}
       </aside>
     </>
   );
