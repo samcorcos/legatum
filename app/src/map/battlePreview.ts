@@ -194,11 +194,16 @@ export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[
   return out;
 }
 
-/** The route preview can flag a friend as stationary even when both units step aside and hit. */
-export function fieldRouteRisk(risk: RouteRisk | null, unit: number, combined: CombinedUnitForecast | null) {
-  if (!risk?.stays || risk.detour || !combined) return risk;
-  const hits = (id: number) => combined.attacks.some((a) => a.unit === id && a.attack_kind === 'Melee' && a.damage_to_defender > 0);
-  return hits(unit) && hits(risk.unit.id) ? null : risk;
+/** A confirmed path can still warn about a blocked tile after the combat forecast reroutes the attack. */
+export function battleRouteRisk(
+  risk: RouteRisk | null, unit: number, combined: CombinedUnitForecast | null, assault: CityAssaultForecast | null,
+) {
+  if (!risk || risk.detour || (!risk.stays && !risk.persistent)) return risk;
+  const hits = (id: number) => combined?.attacks.some((a) => a.unit === id && a.attack_kind === 'Melee' && a.damage_to_defender > 0)
+    || assault?.shares?.some((s) => s.unit === id && !s.air && !s.ranged && (s.walls > 0 || s.city_hp > 0 || (s.defenders ?? 0) > 0));
+  if (!hits(unit) || !hits(risk.unit.id)) return risk;
+  // A reserved tile stays occupied. A friend who stepped aside no longer blocks the route.
+  return risk.persistent ? { ...risk, detour: true } : null;
 }
 
 export function useBattlePreview(

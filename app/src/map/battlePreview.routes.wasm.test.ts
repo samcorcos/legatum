@@ -12,7 +12,7 @@ import type { Hex, Order } from '../types';
 import { Game } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
 import { advisorWhy } from '../ui/advisorModel';
-import { assaultAlongside, fieldRouteRisk, useBattlePreview, type BattlePreview } from './battlePreview';
+import { assaultAlongside, battleRouteRisk, useBattlePreview, type BattlePreview } from './battlePreview';
 
 function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean; fallen?: boolean; third?: Hex; bent?: boolean; savedStrict?: boolean }) {
   const game = assaultFixture();
@@ -253,8 +253,8 @@ for (const strict of [false, true]) {
     expect(front).toMatchObject({ hpAfter: 83, defAfter: 46 });
     const { risk } = plannedRoute(view, saved, target, orders, []);
     expect(risk?.unit.id).toBe(open.first);
-    expect(fieldRouteRisk(risk, saved.id, null)).toBe(risk);
-    expect(fieldRouteRisk(risk, saved.id, preview(saved.id, orders).combined)).toBeNull();
+    expect(battleRouteRisk(risk, saved.id, null, null)).toBe(risk);
+    expect(battleRouteRisk(risk, saved.id, preview(saved.id, orders).combined, null)).toBeNull();
     const { hp } = play(orders);
     expect(hp(saved.id)).toBe(front.hpAfter);
     expect(hp(open.first)).toBe(83);
@@ -292,7 +292,7 @@ it.each([
   fixture.units.find((u) => u.id === open.second)!.pos = three ? at(-1, -1) : at(1, 1);
   const ids = [open.second, open.first];
   if (three) ids.push(spawnUnit(fixture, 0, 'Spearman', at(2, -1), false).id);
-  const { view, card, play } = battle(game, target);
+  const { view, card, play, saved, preview } = battle(game, target);
   const orders: Order[] = [];
   for (const id of ids) {
     const unit = view.units.find((u) => u.id === id)!;
@@ -300,6 +300,11 @@ it.each([
     if (orders.length < 2) expect(path).toEqual([three ? at(-1, 0) : at(0, 1), target]);
     orders.push({ type: 'MoveUnitPath', unit: id, to: target, path, stop_on_block: shift });
   }
+  const { risk } = plannedRoute(view, saved, target, orders, []);
+  expect(risk?.persistent).toBe(true);
+  expect(battleRouteRisk(risk, saved.id, null, null)).toBe(risk);
+  const { combined, assault } = preview(saved.id, orders);
+  expect(battleRouteRisk(risk, saved.id, combined, assault)?.detour ?? false).toBe(!shift);
   const cards = ids.map((id) => card(id, orders));
   const { hp, city } = play(orders);
   expect(city.owner === 0).toBe(!shift);

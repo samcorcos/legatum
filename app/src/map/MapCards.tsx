@@ -29,7 +29,7 @@ import { possessiveName } from '../plural';
 import { empireTitle, nameIfMet, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { plannedRoute, routeClears } from '../movePreview';
-import { fieldRouteRisk, useBattlePreview } from './battlePreview';
+import { battleRouteRisk, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
 import { allyCityRefusal, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { sameOrderContext, type TapOrder } from './tapOrders';
@@ -135,10 +135,10 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
       }
     }
     const { steps, risk: routeRisk, danger } = plannedRoute(warView, ownSel, previewTarget, orders, queuedWars, exact);
-    const risk = hexEq(previewTarget, forecastTarget) ? fieldRouteRisk(routeRisk, ownSel.id, combined) : routeRisk;
+    const risk = hexEq(previewTarget, forecastTarget) ? battleRouteRisk(routeRisk, ownSel.id, combined, assault) : routeRisk;
     if (!steps) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     return { steps, unreachable: null, risk, warning: [routeCityFireText(fireView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
-  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, forecastTarget, combined]);
+  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, forecastTarget, combined, assault]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
