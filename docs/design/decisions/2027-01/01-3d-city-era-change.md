@@ -9,5 +9,6 @@ usual construction dust to hide the change. The new city can grow and gain Walls
 same turn. If the download never finishes, the old city stays in view.
 
 This affects the drawing alone. Damage still shows immediately. A capture, a different
-city on that tile, or a razed city cancels the pending change. Changing seats or going
-back to another turn discards the old transition.
+city on that tile, or a razed city cancels the pending change. Changing seats also cancels it.
+Going back to a turn with the same pending city keeps its old buildings until the
+new ones arrive, then shows them without construction dust.

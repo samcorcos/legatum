@@ -144,7 +144,7 @@ pub struct Board {
     marks: [f32; 4],
     cities: Vec<City>,
     /// Only the replacements of standing towns whose new pack is still on its way.
-    waiting_towns: Vec<City>,
+    waiting_towns: Vec<WaitingTown>,
     improvements: Vec<Improvement>,
     /// What each hex is tilled for: 0 nothing, 1 a farm, 2 a watered farm, 3 grazing.
     fields: Vec<u8>,
@@ -241,6 +241,12 @@ impl Work {
     fn placed(&self) -> works::Placed {
         (self.model, self.turn, self.over)
     }
+}
+
+struct WaitingTown {
+    city: City,
+    /// This change was already there in the turn we went back to.
+    quiet: bool,
 }
 
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
@@ -937,25 +943,25 @@ impl Board {
         Ok(())
     }
 
-    fn latest_cities(&self) -> Vec<City> {
-        let mut cities = self.cities.clone();
-        for city in &self.waiting_towns {
-            let i = cities.binary_search_by_key(&city.tile, |c| c.tile).unwrap();
-            cities[i] = city.clone();
-        }
-        cities
-    }
-
     fn set_cities(&mut self, mut cities: Vec<City>) {
         // Keep a standing town until we can build its replacement. Once the wait starts, even a
         // remembered town needs its old mesh when another city changes or another pack arrives.
         let waiting = std::mem::take(&mut self.waiting_towns);
+        let pending = |tile| {
+            waiting
+                .binary_search_by_key(&tile, |w| w.city.tile)
+                .ok()
+                .map(|i| &waiting[i])
+        };
+        let quiet = |city: &City| {
+            pending(city.tile).is_some_and(|w| {
+                w.quiet
+                    && (w.city.id, w.city.faction, w.city.era, w.city.tier)
+                        == (city.id, city.faction, city.era, city.tier)
+            })
+        };
         for city in &mut cities {
-            if !self.settling.was_seen(city.tile)
-                && waiting
-                    .binary_search_by_key(&city.tile, |c| c.tile)
-                    .is_err()
-            {
+            if !self.settling.was_seen(city.tile) && pending(city.tile).is_none() {
                 continue;
             }
             if self.lots.contains_key(&town(city)) {
@@ -966,7 +972,10 @@ impl Board {
                 if (old.id, old.faction) == (city.id, city.faction)
                     && self.towns.contains_key(&city.tile)
                 {
-                    self.waiting_towns.push(city.clone());
+                    self.waiting_towns.push(WaitingTown {
+                        city: city.clone(),
+                        quiet: quiet(city),
+                    });
                     (city.era, city.tier, city.walls) = (old.era, old.tier, old.walls);
                 }
             }
@@ -978,7 +987,7 @@ impl Board {
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
             for city in &cities {
-                if self.settling.town(city.tile).is_some() {
+                if self.settling.town(city.tile).is_some() || quiet(city) {
                     continue;
                 }
                 if let Some(came) = settling::grown(&self.cities, city, town) {
@@ -1737,7 +1746,10 @@ impl Board {
 
     /// The packs this board needs and has not got, by folder name.
     pub fn packs_wanted(&self) -> Vec<String> {
-        let mut towns = self.cities.iter().chain(&self.waiting_towns);
+        let mut towns = self
+            .cities
+            .iter()
+            .chain(self.waiting_towns.iter().map(|w| &w.city));
         let mut names: BTreeSet<String> = towns.clone().map(town).collect();
         if towns.any(|c| c.walls > 4) {
             names.insert(towns::WORKS.into());
@@ -1857,8 +1869,15 @@ impl Board {
         }
         if let Some(lots) = lots {
             self.lots.insert(name.into(), lots);
-            if self.waiting_towns.iter().any(|c| town(c) == name) {
-                self.set_cities(self.latest_cities());
+            if self.waiting_towns.iter().any(|w| town(&w.city) == name) {
+                let mut cities = self.cities.clone();
+                for w in &self.waiting_towns {
+                    let i = cities
+                        .binary_search_by_key(&w.city.tile, |c| c.tile)
+                        .unwrap();
+                    cities[i] = w.city.clone();
+                }
+                self.set_cities(cities);
             }
             self.unsettled = true;
         }
@@ -2193,11 +2212,10 @@ impl Board {
     /// The host shows another moment of the game, not the next one: what differs in it was there before.
     pub fn look_away(&mut self) {
         self.settling.look_away();
-        // An identical city packet is not sent twice, even on a rewind.
-        if !self.waiting_towns.is_empty() {
-            let cities = self.latest_cities();
-            self.waiting_towns.clear();
-            self.set_cities(cities);
+        // A rewind need not resend an identical packet. Keep the standing buildings until
+        // their replacements arrive, but don't play the construction again.
+        for w in &mut self.waiting_towns {
+            w.quiet = true;
         }
         self.lunged.clear();
         self.close_units.look_away();
@@ -4741,7 +4759,7 @@ mod tests {
         let original = bytes(&board, built_town(40));
         eprintln!(
             "standing town: {original} mesh bytes, {} bytes per waiting city",
-            size_of::<City>()
+            size_of::<WaitingTown>()
         );
         assert!(original > 0);
         board.update_cities(new).unwrap();
@@ -4773,10 +4791,10 @@ mod tests {
         draw(&mut board, 90.4);
         assert_eq!(board.towns(), [40, 60]);
         assert_eq!(board.waiting_towns.len(), 1);
-        assert_eq!(board.waiting_towns[0].tile, 40);
+        assert_eq!(board.waiting_towns[0].city.tile, 40);
         board.update(d, &land(0)).unwrap();
         draw(&mut board, 90.8);
-        // A different owner, removal, or a rewind must cancel the pending change.
+        // A different owner or removal must cancel the pending change.
         board
             .update_cities(r#"[0,[[40,1,2,7,"Sparta",0,0]]]"#)
             .unwrap();
@@ -4794,8 +4812,11 @@ mod tests {
         board.update_cities(new).unwrap();
         assert_eq!(board.waiting_towns.len(), 1);
         board.look_away();
-        assert!(board.waiting_towns.is_empty());
-        assert_eq!(board.cities[0].era, 9);
+        assert_eq!(board.waiting_towns.len(), 1);
+        assert_eq!(board.cities[0].era, 7);
+        assert_eq!(board.waiting_towns[0].city.era, 9);
+        draw(&mut board, 92.5);
+        assert_eq!(board.towns(), [40]);
         board.update_cities(old).unwrap();
         draw(&mut board, 93.);
         board.update_cities(new).unwrap();
