@@ -47,7 +47,7 @@ import { CITY_SHIMMER_MS, cityShimmer } from './cityShimmer';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
 import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
-import { UNIT_ACTIONS, orderUnit } from '../orders';
+import { acceptedOrders, UNIT_ACTIONS, orderUnit } from '../orders';
 import { eligibleUpgradeTarget, pendingSpend } from '../ui/productionPurchases';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
@@ -827,7 +827,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const doomedUnits = useMemo(() => {
     const ids = new Set<number>();
     if (!view) return ids;
-    const fire = cityFireView(view, orders);
+    const fire = cityFireView(view, acceptedOrders(orders, orderErrors));
     const failed = new Set(orderErrors?.map((e) => e.index));
     let spend: ReturnType<typeof pendingSpend> | null = null;
     for (const u of view.units) {

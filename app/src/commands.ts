@@ -533,7 +533,7 @@ export function upgradeSelected() {
   const errors = s.errors[s.seat] ?? [], balance = pendingSpend(v, orders, errors).available(order, at < 0 ? orders.length : at);
   const check = upgradeCheck(u, v, balance.gold, balance.stock);
   const liveTarget = check && (!check.blocker || at >= 0) && check.cost !== null ? check.to : null;
-  if (!upgradeSaves(cityFireView(v, orders), u, liveTarget) && doomedRefusal(u)) return;
+  if (!upgradeSaves(cityFireView(v, acceptedOrders(orders, errors)), u, liveTarget) && doomedRefusal(u)) return;
   if (!check) return;
   if (check.blocker && at < 0) { refuse(check.blocker); return; }
   if (check.cost === null && at < 0) return;
