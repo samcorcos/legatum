@@ -32,6 +32,7 @@ import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
 import { laterAttackText } from '../forecastModel';
 import { assaultAlongside, reachesThisTurn } from '../map/battlePreview';
+import { cityAdvised, pendingSpend } from './productionPurchases';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
 import type { SectionName } from '../map/empirePanelShown';
@@ -494,6 +495,12 @@ export function howToWin(v: PlayerView): Suggestion {
     steps: [{ instruction: missionsOpen(v) ? 'Missions and rival capitals score VP. “See all” opens your mission tree.' : 'Rival capitals score VP now. Missions open in the Classical Age.', target: control('missionTree') }] };
 }
 
+/** The plan predates this turn's orders: whether they leave too little for a build it picked, or something else needs its materials. */
+function lacksMaterials(ctx: AdvisorContext, id: number, item: ProductionItem | undefined): boolean {
+  const { view: v } = ctx, orders = validOrders(ctx), city = item ? v.cities.find((c) => c.id === id) : undefined;
+  return !!city && !!cityAdvised(v, city, pendingSpend(v, orders)).detail?.options.find((o) => itemKey(o.item) === itemKey(item!))?.resource_blocker;
+}
+
 /** A new era's most useful choices, read from the AI's plan and the view's own unlocks. */
 function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion | null {
   const { view: v, eraUp } = ctx;
@@ -506,6 +513,7 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
     // A city at work for its mission is left to it.
     if ('city' in order && typeof order.city === 'number' && missionWork(v, order.city, ctx.orders)) return false;
     const item = order.type === 'SetProduction' ? order.item : order.type === 'SetProductionQueue' ? order.queue[0] : null;
+    if (item && 'city' in order && typeof order.city === 'number' && lacksMaterials(ctx, order.city, item)) return false;
     return item && newlyKnown.some((unlock) => itemKey(unlock.item) === itemKey(item));
   }) ?? [];
   const build = builds[0];
@@ -747,7 +755,8 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
         if (skipped.includes(`tip:${wonder.key}`)) continue;
         return withTouchPanHint({ id: `city:${city.id}`, title: wonder.title, why: wonder.why, steps: wonder.steps, current: wonder.current ?? 0 });
       }
-      const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id);
+      const choice = plan?.find((o): o is Extract<Order, { type: 'SetProduction' | 'SetProductionQueue' }> => (o.type === 'SetProduction' && o.city === city.id && !lacksMaterials(ctx, city.id, o.item))
+        || (o.type === 'SetProductionQueue' && o.city === city.id && !lacksMaterials(ctx, city.id, o.queue[0])));
       return withTouchPanHint(citySuggestion(ctx, city, choice));
     }
     if (d.kind === 'research') {

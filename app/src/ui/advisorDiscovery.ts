@@ -17,7 +17,7 @@ import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWi
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
-import { pendingSpend } from './productionPurchases';
+import { cityAdvised, cityNow, pendingSpend } from './productionPurchases';
 import { incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { acceptedOrders } from '../orders';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -230,8 +230,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const openCity = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   const choosing = !!openCity?.detail && !openCity.detail.producing && !cityOrder(openCity.id);
   if (!ctx.placingBuild && !choosing && available('stockpiles')) {
-    const short = [...waitingBuilds(v), ...(openCity?.detail?.options ?? [])].filter((o) => o.resource_blocker);
-    const chip = chipStockpiles(v).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
+    const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
+    const short = [...waitingBuilds(v, spend), ...(openCity ? cityNow(v, openCity, spend).detail?.options ?? [] : [])].filter((o) => o.resource_blocker);
+    const chip = chipStockpiles(v, spend.forecast()).find((s) => short.some((o) => shortKind(o.resource_blocker!) === s.kind));
     if (chip) {
       const amount = Math.min(...short.filter((o) => shortKind(o.resource_blocker!) === chip.kind).map((o) => amountOf(itemCosts(v, o.item), chip.kind)));
       const trade = canTrade(v, chip.kind);
@@ -279,7 +280,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // A pile nothing waits for, so the world market pays Gold for it.
   if (!ctx.placingBuild && !ctx.selection && available('market')) {
     // Nor what any city's build is short of: the stockpiles lesson may have just said to get more.
-    const waits = [...waitingBuilds(v), ...cities.flatMap((c) => c.detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
+    const spend = pendingSpend(v, ctx.orders, ctx.errors ?? []);
+    const waits = [...waitingBuilds(v, spend), ...cities.flatMap((c) => cityNow(v, c, spend).detail?.options ?? [])].flatMap((o) => (o.resource_blocker ? [shortKind(o.resource_blocker)] : []));
     // Nor what Recursive AI again takes.
     const chips = v.research.again?.gain ? v.research.again.microchips : 0;
     // Nor what a build on offer costs.
@@ -327,7 +329,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   if (ctx.placingBuild) return null;
   if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isOccupied(city) && !cityOrder(city.id) && safe(city.pos)) {
-    const d = city.detail;
+    const d = cityAdvised(v, city, pendingSpend(v, ctx.orders, ctx.errors ?? [])).detail!;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     if (available('tileImprovements') && !d.producing && improvement) {
       const verb = improvement.improvement?.repair ? 'Repair' : 'Build';
