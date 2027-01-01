@@ -763,7 +763,8 @@ function followStoredSession() {
   const stored = readStoredSession();
   if (stored?.session.token !== snapshot.session?.token) {
     setSession(stored?.session ?? null, true, stored?.advisorEnabled);
-  } else if (stored && stored.advisorEnabled !== snapshot.advisorEnabled) {
+  } else if (stored?.advisorEnabled !== undefined && stored.advisorEnabled !== snapshot.advisorEnabled) {
+    // Older tabs can rewrite this session without the field. Only follow an explicit choice.
     ++advisorRequest;
     updateSnapshot({ advisorEnabled: stored.advisorEnabled, savingAdvisor: false, advisorSaveFailed: false });
   }

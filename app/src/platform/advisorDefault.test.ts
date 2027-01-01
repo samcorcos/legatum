@@ -11,7 +11,7 @@ const request = vi.fn<typeof fetch>();
 const record = (id: string, advisorEnabled?: boolean) => ({
   token: 'test-' + id, account: { id, email: id + '@example.invalid', advisorEnabled },
 });
-function otherTab(id: string, enabled: boolean) {
+function otherTab(id: string, enabled?: boolean) {
   localStorage.setItem(key, JSON.stringify(record(id, enabled)));
   window.dispatchEvent(new StorageEvent('storage', { key }));
 }
@@ -90,6 +90,19 @@ it('keeps the session and cloud saves when this tab or another changes the defau
     expect(getAccountSnapshot().cloudSaves).toBe(cloudSaves);
     expect(getAccountSnapshot().advisorEnabled).toBe(next);
   }
+});
+
+it('keeps the confirmed choice and pending save when an older tab rewrites the same session', async () => {
+  otherTab('a', false);
+  otherTab('a');
+  expect(getAccountSnapshot().advisorEnabled).toBe(false);
+  request.mockResolvedValueOnce(Response.json({ advisorEnabled: true }));
+  const pending = saveAdvisorDefault(true);
+  otherTab('a');
+  expect(getAccountSnapshot().savingAdvisor).toBe(true);
+  await pending;
+  expect(getAccountSnapshot()).toMatchObject({ advisorEnabled: true, savingAdvisor: false });
+  expect(JSON.parse(localStorage.getItem(key)!)).toEqual(record('a', true));
 });
 
 it.each(['save', 'refresh'])('ignores a late %s after changing accounts', async action => {

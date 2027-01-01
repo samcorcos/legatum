@@ -56,13 +56,16 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(dialog).toHaveCount(0);
     await expect(future).toBeChecked();
     await shot('signed-in');
-    await future.click();
+    await expect(future).toBeFocused();
+    await page.keyboard.press('Space');
     await expect(page.getByRole('alert')).toContainText('Couldn’t save');
     await expect(future).toBeChecked();
     await shot('failed');
     fail = false;
-    await future.click();
+    await expect(future).toBeFocused();
+    await page.keyboard.press('Space');
     await expect(future).not.toBeChecked();
+    await expect(future).toBeFocused();
     await page.keyboard.press('Escape');
     await start();
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
