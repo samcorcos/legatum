@@ -265,8 +265,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: `${click} Buy ${short}. Check Keep a stock, then set your stock and price limits.`, target: control('marketBuy', short) }],
       ctx.openChip === short ? 1 : 0);
   }
-  // Another empire moved a price enough to notice: why prices change, and where to read it. The side panel has no News yet (#5068).
-  if (!ctx.placingBuild && !ctx.selection && !ctx.panel && available('marketNews')) {
+  // Another empire moved a price enough to notice: why prices change, and where to read it.
+  if (!ctx.placingBuild && !ctx.selection && available('marketNews')) {
     const moved = (v.market ?? []).filter((m) => canTrade(v, m.kind)).flatMap((m) => {
       const n = m.news?.[0], most = n && [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       return n && most && most[0] !== v.me && most[0] !== null && n.turn === v.turn - 1 && Math.abs(n.to - n.from) * 100 >= n.from * NOTABLE_MOVE && most[1] > 0 === n.to > n.from
@@ -274,7 +274,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     })[0];
     if (moved) return lesson('marketNews', `Why ${moved.kind} got ${moved.rose ? 'dearer' : 'cheaper'}`,
       `${moved.who} ${moved.amount > 0 ? 'bought' : 'sold'} ${Math.abs(moved.amount)} ${moved.kind}. Buying raises prices and selling lowers them.`,
-      [{ instruction: `${click} Diplomacy, then World market, then News.`, target: control('diplomacy') }], 0);
+      [ctx.sections ? { instruction: 'Open Trade in the panel, then News.', target: control('panelNews') }
+        : ctx.panel ? { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and News.`, target: control('diplomacy') }
+          : { instruction: `${click} Diplomacy, then World market, then News.`, target: control('diplomacy') }], 0);
   }
   // A pile nothing waits for, so the world market pays Gold for it.
   if (!ctx.placingBuild && !ctx.selection && available('market')) {

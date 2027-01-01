@@ -42,7 +42,7 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove', 'SetStandingBuy']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade'; value?: string;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed' | 'panelTrade' | 'panelNews'; value?: string;
   /** On that empire's page in the Empire view: the very button or line the step is about. */ part?: 'deal' | 'weariness' } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
@@ -565,7 +565,7 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 }
 
 /** The section of the side panel that has what a step points at. */
-const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade' };
+const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade', panelNews: 'Trade' };
 
 /** What to suggest now. Before the Medieval Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {

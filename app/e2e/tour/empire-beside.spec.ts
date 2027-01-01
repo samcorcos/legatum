@@ -167,6 +167,42 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     });
   });
 
+  test('the market’s news in Trade, a material’s latest trades, and every rule in its row', async ({ page }) => {
+    await open(page, LATE, '', { hints: true, seenHints: ['welcome', 'report', 'howToWin'] });
+    await changeView(page, (v) => {
+      v.world_age = 3;
+      const turn = v.turn, [rival, other] = v.players.filter((p) => p.id !== v.me).map((p) => p.id);
+      const say = (kind: string, news: unknown[]) => { v.market!.find((m) => m.kind === kind)!.news = news as never; };
+      say('Iron', [{ turn: turn - 1, from: 460, to: 507, trades: [[rival, 50], [v.me, -5]] }, { turn: turn - 3, from: 455, to: 460, trades: [[null, 10]] }, { turn: turn - 4, from: 480, to: 455, trades: [[other, -40]] }, { turn: turn - 9, from: 470, to: 480, trades: [[rival, 10]] }]);
+      say('Coal', [{ turn: turn - 1, from: 620, to: 600, trades: [[other, -20]] }]);
+    });
+    await select(page, null);
+    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState();
+      const mine = [{ type: 'SetStandingBuy', kind: 'Coal', rule: { keep: 100, price: 9 } }, { type: 'SetSellAbove', kind: 'Coal', above: 150 }, { type: 'SetStandingBuy', kind: 'Steel', rule: { keep: 40, price: 20 } }];
+      g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? mine : o)) as never, errors: s.errors.map((e, i) => (i === s.seat ? [{ index: 2, message: 'Not now.' }] : e)) }); });
+    await page.getByTestId('cities-button').click();
+    await tab(page, 'Trade');
+    await stands(page);
+    await expect(page.getByTestId('trade-good-Coal')).toContainText('Keeps at least 100');
+    await expect(page.getByTestId('trade-good-Coal')).toContainText('Sells above 150');
+    await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .bad')).toHaveText('Can’t keep at least 40');
+    await page.waitForTimeout(1200);
+    await parkMouse(page);
+    await shot(page, size, 'beside-trade-three-figures');
+    await page.getByRole('button', { name: 'News', exact: true }).click();
+    await stands(page);
+    await expect(page.getByTestId('market-news').locator('li')).toHaveCount(5);
+    await shot(page, size, 'beside-trade-news');
+    await page.getByRole('button', { name: /All materials/ }).click();
+    await page.getByTestId('trade-good-Iron').click();
+    const latest = page.getByTestId('market-latest');
+    await expect(latest.locator('p')).toHaveCount(3);
+    await shot(page, size, 'beside-trade-material');
+    await latest.scrollIntoViewIfNeeded();
+    await stands(page);
+    await shot(page, size, 'beside-trade-latest');
+  });
+
   test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {
     await open(page, LATE);
     await changeView(page, (v) => { v.world_age = 2; });

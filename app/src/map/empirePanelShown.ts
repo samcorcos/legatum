@@ -16,13 +16,13 @@ export type SectionName = (typeof SECTION_NAMES)[number];
 /** `shown`: any of it is on the screen; This Turn is drawn there then, and beside the turn button otherwise. `section`: the one that is open.
  *  `beside`: the player opened it beside the close or the 2D map. The Empire view has it without that.
  *  `wide`: the player asked for every column of the Cities or the Army table.
- *  `side`: a material opens on this side from the list. `relations`: the table of wars and Alliances is asked for. */
-export const useEmpirePanel = create<{ shown: boolean; beside: boolean; section: SectionName; wide: boolean; side?: 'buy' | 'sell'; relations?: boolean }>(() => ({ shown: false, beside: false, section: 'Overview', wide: false }));
+ *  `side`: a material opens on this side from the list. `relations`: the table of wars and Alliances is asked for. `news`: Trade shows who traded what. */
+export const useEmpirePanel = create<{ shown: boolean; beside: boolean; section: SectionName; wide: boolean; side?: 'buy' | 'sell'; relations?: boolean; news?: boolean }>(() => ({ shown: false, beside: false, section: 'Overview', wide: false }));
 /** How far it is out beside a map, 0 to 1. The Empire view's own way in follows its zoom (`EmpireView.tsx`). */
 export const slide = { k: 0 };
 
 /** Changes the section of the panel that is on the screen. */
-export const openSection = (section: SectionName) => useEmpirePanel.setState({ section, side: undefined, relations: undefined });
+export const openSection = (section: SectionName) => useEmpirePanel.setState({ section, side: undefined, relations: undefined, news: undefined });
 
 const PAIRS: readonly (readonly SectionName[])[] = [['Cities', 'Army'], ['Diplomacy', 'Trade']];
 /** The sections beside a map before the Empire view opens: the one asked for and the one that goes with it. */
@@ -120,7 +120,7 @@ export function useWideFits(): boolean {
   return useSyncExternalStore(onResize, () => wideFits(open));
 }
 /** The panel as a new game finds it. */
-export const resetPanel = () => { slide.k = 0; opener = null; wantsKeys = false; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, side: undefined, relations: undefined }); };
+export const resetPanel = () => { slide.k = 0; opener = null; wantsKeys = false; useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, side: undefined, relations: undefined, news: undefined }); };
 
 /** Whether the player is in the panel's list of cities. */
 export const inCities = (): boolean => { const p = useEmpirePanel.getState(); return (p.beside || useEmpire.getState().empire) && p.section === 'Cities'; };

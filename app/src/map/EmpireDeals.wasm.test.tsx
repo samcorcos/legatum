@@ -22,6 +22,7 @@ import { stockpileChips } from '../ui/SupplyChips';
 import { pendingSpend } from '../ui/productionPurchases';
 import { freeStock } from '../stockpile';
 import { fromOffset } from '../hex';
+import { useAdvisor } from '../ui/advisorModel';
 import { WorldMarket } from '../ui/WorldMarket';
 import { imposedPeace, offerAtRisk, runningWith, sureTrades, waitingTrades } from './empireDeals';
 import EmpireDiplomacy from './EmpireDiplomacy';
@@ -34,6 +35,9 @@ vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 const state = () => useGame.getState(), view = (): PlayerView => state().views![0]!, orders = (): Order[] => state().orders[0]!;
 function Screen({ Body }: { Body: typeof EmpireTrade }) { return <Body view={useGame((s) => s.views![0]!)} />; }
+const NONE: never[] = [];
+/** The World market window, which stays until the switch is on for everyone. */
+const Old: typeof EmpireTrade = ({ view }) => <WorldMarket view={view} orders={useGame((s) => s.orders[0]) ?? NONE} errors={useGame((s) => s.errors[0]) ?? NONE} />;
 function open(Body: typeof EmpireTrade, options: Parameters<typeof marketState>[0] = {}) {
   client = new FixtureClient();
   client.load(coreFixture(marketState(options)));
@@ -126,7 +130,7 @@ it('counts a rule that keeps a stock wherever a standing sale counts, and every 
   expect(next.total).toBe(goldBefore + sold - gold);
   // What is bought arrives next turn: the same is free in the section, in the top bar and in the window.
   const figures = [...at('trade-good-Coal')!.querySelectorAll('td')].map((d) => d.textContent);
-  expect(figures.slice(0, 2)).toEqual([String(free), String(row.next)]);
+  expect(figures.slice(0, 2)).toEqual([String(free), row.income ? `${row.income > 0 ? '+' : '−'}${Math.abs(row.income)}` : '0']);
   const chip = stockpileChips(view(), orders()).find((c) => c.kind === 'Coal')!;
   expect(chip.free).toBe(free);
   click(button(/^Change the rule that buys Coal/));
@@ -197,7 +201,8 @@ it('says why a material is closed, and gives the Inca their deals without a mark
   expect(at('trade-good-Oil')).toBeNull();
   act(() => root.unmount()); root = createRoot(host);
   open(EmpireTrade, { faction: 'Inca' });
-  expect(text()).not.toContain('Buy 10');
+  expect(text()).not.toContain('Price');
+  expect(host.querySelector('.ed-news-link')).toBeNull();
   click(at('trade-good-Iron')!);
   expect(host.querySelector('form')).toBeNull();
   expect(text(at('trade-empires'))).toContain('no Gold');
@@ -640,9 +645,9 @@ it('has in God view what is true of every empire, and counts nothing for who onl
   await act(async () => { await import('./EmpireSections'); });
   await vi.waitFor(() => expect(at('empire-trade')).not.toBeNull());
   // Every material with its price, whatever one empire knows, and nothing of one empire's stock or orders.
-  expect([...at('empire-trade')!.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toEqual(['Materials', 'Buy 10', 'Sell 10']);
+  expect([...at('empire-trade')!.querySelectorAll('thead th')].map((t) => t.textContent!.trim())).toEqual(['Materials', 'Price']);
   expect(at('empire-trade')!.querySelectorAll('tbody')).toHaveLength(view().market!.length);
-  expect(at('empire-trade')!.querySelector('button')).toBeNull();
+  expect([...at('empire-trade')!.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['News']);
   act(() => { showGood('Iron', 'buy'); });
   expect(at('empire-trade')!.querySelectorAll('tbody')).toHaveLength(view().market!.length);
   act(() => { showEmpire(null); });
@@ -1060,4 +1065,56 @@ it('gives somebody who only watches plain rows where a page would say nothing mo
   expect(state().marketDraft).toBeNull();
   click(at('trade-good-Iron')!);
   expect(text()).toContain('Every turn, all Iron above 150 is sold.');
+});
+
+it('marks a refused rule like a refused order, and every rule in force, in both lists', () => {
+  const keep = (n: number): Order => ({ type: 'SetStandingBuy', kind: 'Coal', rule: { keep: n, price: 9 } }), above = (n: number | null): Order => ({ type: 'SetSellAbove', kind: 'Coal', above: n });
+  const cases: [Order[], number[], [string, boolean][]][] = [
+    [[keep(100), above(150)], [], [['Keeps at least 100', false], ['Sells above 150', false]]],
+    [[keep(100), above(150)], [0], [['Can’t keep at least 100', true], ['Sells above 150', false]]],
+    [[keep(100), above(150)], [1], [['Keeps at least 100', false], ['Can’t sell above 150', true]]],
+    [[{ type: 'MarketBuy', kind: 'Coal', amount: 10 }, keep(100)], [0, 1], [['Can’t buy 10', true], ['Can’t keep at least 100', true]]],
+  ];
+  for (const Body of [EmpireTrade, Old]) {
+    open(Body);
+    for (const [list, bad, marks] of cases) {
+      act(() => useGame.setState({ orders: [list], errors: [bad.map((index) => ({ index, message: 'Not now.' }))] }));
+      const seen = [...host.querySelectorAll(Body === Old ? '[data-testid="market-row-Coal"] small' : '[data-testid="trade-good-Coal"] .ed-notes td > span')].filter((e) => !e.classList.contains('good'));
+      expect(seen.map((e) => [text(e), e.classList.contains('bad')])).toEqual(marks);
+    }
+    act(() => root.unmount()); root = createRoot(host);
+  }
+  // A rule that can't be changed stays in force, and both are said.
+  open(EmpireTrade);
+  change((v) => { v.market!.find((m) => m.kind === 'Coal')!.standing = { above: 50 } as never; });
+  act(() => useGame.setState({ orders: [[above(null)]], errors: [[{ index: 0, message: 'Not now.' }]] }));
+  expect(text(at('trade-good-Coal'))).toContain('Can’t stop selling extra');
+  expect(text(at('trade-good-Coal'))).toContain('Sells above 50');
+});
+
+it('tells who traded what: News beside the list, and a material’s last turns on its page', () => {
+  noteTab();
+  open(EmpireTrade);
+  const news = [5, 4, 3, 2].map((ago) => ({ turn: view().turn - 6 + ago, from: 460, to: 490, trades: [[0, -20], [1, 50], [null, 5]] as [number | null, number][] }));
+  change((v) => { v.market!.find((m) => m.kind === 'Iron')!.news = news; });
+  expect(at('trade-good-Iron')!.querySelector('.market-moved')!.getAttribute('aria-label')).toBe('Rose last turn');
+  click(button(/^News$/));
+  expect(useAdvisor.getState().seen).toContain('marketNews');
+  expect(at('trade-good-Iron')).toBeNull();
+  expect(text(at('market-news')!.querySelector('li'))).toMatch(/^Iron rose from 4\.6 to 4\.9 Gold\..+ bought 50\. You sold 20\. An empire you have not met bought 5\.$/);
+  click(button(/All materials/));
+  // The keyboard is back on the link it left from.
+  expect(document.activeElement).toBe(button(/^News$/));
+  click(at('trade-good-Iron')!);
+  expect([...at('market-latest')!.querySelectorAll('b')].map((b) => b.textContent)).toEqual(['Last turn.', `Turn ${view().turn - 2}.`, `Turn ${view().turn - 3}.`]);
+  // Nobody is "you" to somebody who only watches.
+  act(() => useGame.setState({ marketDraft: null, observer: { ...state().observer, active: true, perspective: 0 } }));
+  click(button(/^News$/));
+  expect(text(at('market-news'))).toContain('An empire not met yet bought 5.');
+  expect(text()).not.toMatch(/\byou(rs?)?\b/i);
+  // God view has it too, and another section closes it.
+  act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
+  expect(at('market-news')).not.toBeNull();
+  act(() => { showTrade(); });
+  expect(at('market-news')).toBeNull();
 });

@@ -11,7 +11,7 @@
 .ed .bad { color: var(--bad); }
 .ed .strong { color: var(--ink); font-weight: 600; }
 .ed button.link { min-height: 24px; white-space: nowrap; }
-.ed-gold { margin: 0 0 4px !important; }
+.ed-gold { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 4px !important; }
 .ed-goods { width: 100%; border-collapse: collapse; font-variant-numeric: lining-nums tabular-nums; }
 .ed-goods :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
 .ed-goods thead th { padding-bottom: 2px; font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; }
@@ -85,6 +85,14 @@
 .ed .market-actions { gap: 6px 12px; }
 .ed .market-actions .btn { min-height: 34px; }
 .ed .market-standing { padding-top: 10px; margin-top: 12px; font-size: 13px; }
+/* The list above ends in a line of its own. */
+.ed section:has(> .ed-list) + .market-standing { margin-top: 0; border-top: 0; }
+.ed .market-news { padding: 0; font-size: 13px; }
+.ed .market-latest p { margin: 3px 0; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.ed .market-latest b { color: var(--ink); font-weight: 600; }
+/* A note with no cost or gain beside it needs no mark. */
+.ed .for-you-list:not(:has(.term-md)) .for-you-line.term.note { grid-template-columns: minmax(0, 1fr); }
+.ed .for-you-list:not(:has(.term-md)) .for-you-mark { display: none; }
 .ed .answer-row { gap: 14px; padding: 8px; }
 .ed .diplo-inbox-section { gap: 0; }
 .ed .diplo-inbox-section > .answer-row + .answer-row, .ed .diplo-inbox-section + * { margin-top: 8px; }

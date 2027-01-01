@@ -312,6 +312,23 @@ describe('the advisor’s way to Trade', () => {
     }
     rects.mockRestore();
   });
+  it('leads to News from another section, from a material’s page and from the list', () => {
+    const rects = vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([new DOMRect(0, 0, 100, 30)] as unknown as DOMRectList);
+    view = { ...view, market: view.market!.map((m) => ({ ...m, blocked: null })) };
+    start(3, false, true);
+    const step = { instruction: 'Open Trade in the panel, then News.', target: { kind: 'control', name: 'panelNews' } as const };
+    const says = () => stepInstruction(step, targetElement(step.target)), press = () => act(() => { fireEvent.click(targetElement(step.target)!); });
+    act(() => { openPanel('Diplomacy'); });
+    expect(says()).toBe(step.instruction);
+    press();
+    act(() => { showGood('Iron', 'buy'); });
+    expect(says()).toBe('Go back to All materials, then open News.');
+    press();
+    expect(says()).toBe('Open News.');
+    press();
+    expect(panel().news).toBe(true);
+    rects.mockRestore();
+  });
   it('says the world market is in Trade', () => {
     const own = { ...view, market: [{ kind: 'Iron', q: 0, buy_price: 480, sell_price: 320, can_sell: 10 }], stockpiles: view.stockpiles?.map((s) => ({ ...s, revealed: true })) } as PlayerView;
     const said = QUESTIONS.find((q) => q.id === 'iron')!.answer({ view: own, orders: [], errors: [] } as never).text.join(' ');

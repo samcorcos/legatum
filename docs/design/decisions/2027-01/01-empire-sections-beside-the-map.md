@@ -39,7 +39,15 @@ God view is the first empire's view with the whole map revealed. So the old wind
 - The market's news names every trader in God view (`view.rs::observer_view_for`), as the map there already shows every empire. A player still reads only the names of empires they have met. One empire's eyes see what that empire may. Saves and replays are unchanged.
 - What each empire has free to sell is left out, because the view only knows what the first empire may see.
 
+## The market's news is in Trade
+
+The agent's choices, for everything the World market window shows to have a place before that window goes:
+
+- **News is a link beside next turn's Gold.** It opens the window's own list in place of the materials. Opening it is what the advisor's lesson on prices waits for, and that lesson leads there, with the panel open or closed.
+- **A material's page ends with its latest trades:** the last three turns it was traded in.
+- **Somebody who only watches** reads the same news with every empire called by its name, or "An empire not met yet".
+- **A refused rule is marked like a refused order**, in red, in this list and in the window's: "Can’t keep at least 100". The rule that stays in force is still named. The window used to name only one rule of two.
+
 **What is left before the switch goes on for everyone** (the next pull request on #5068):
 
-- **The trading screen's additions** (#4768, `claude/trading-screen`) go into the Trade section before the World market window is removed: the market's news with its advisor lesson, and the three figures for each material with price arrows. The rule that keeps a stock by buying is there already.
 - **The advisor, the Guide, How to Play and "Whole map"** still describe the old windows.
