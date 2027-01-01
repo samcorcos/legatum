@@ -406,6 +406,8 @@ export interface StockpileView {
   set_aside_by?: { city: CityId; item: ProductionItem }[];
   /** What a Peace needs from stock this turn, beyond what the deposits bring in: not free to spend. Omitted when 0. */
   peace_reserve?: number;
+  /** Never from the core: what the app took off `held` because other orders pay with it later this turn (`pendingSpend`'s `available`). */
+  promised?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
   /** How much more than now can be spent after each of the next 60 turns: add it to `freeStock`, never to `held`. */

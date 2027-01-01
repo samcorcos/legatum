@@ -15,7 +15,8 @@ import { advisorSuggestion, useAdvisor, type AdvisorContext } from './advisorMod
 import { DISCOVERY_IDS, discoveriesUsed, discoverySuggestion } from './advisorDiscovery';
 import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
 import type { Order, ProductionItem, SupplyKind } from '../types';
-import { stockRow } from '../test/stockFixture';
+import { treeTechs } from '../data';
+import { CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
 
 async function fixture() {
   const client = new FixtureClient();
@@ -201,6 +202,19 @@ describe('feature discovery', () => {
     fire.saves = false;
     fire.lethal = false;
     view.economy.gold = 0;
+    expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
+  });
+
+  it('teaches no upgrade that would take a material a queued sale needs (#4798)', async () => {
+    const { ctx, view, city, scout } = await fixture();
+    ctx.selection = { kind: 'unit', id: scout.id };
+    view.economy.gold = 5000;
+    Object.assign(scout, CAVALRY_TO_ROBOTS, { pos: city.pos });
+    view.research.known = treeTechs(true);
+    view.industry = { works: [], corridors: [] } as never;
+    view.stockpiles = [stockRow('Microchips', 30), stockRow('Machines', 30), stockRow('Oil', 20)];
+    expect(discoverySuggestion(ctx, seen, [], {})).toMatchObject({ id: 'modernize', why: expect.stringContaining('480 Gold') });
+    ctx.orders = [{ type: 'MarketSell', kind: 'Microchips', amount: 30 }];
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('modernize');
   });
 

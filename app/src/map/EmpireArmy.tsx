@@ -105,7 +105,7 @@ function UpgradeLine({ u, chips, noGold, locked, touch, onUpgrade }: { touch: bo
   const notes = <>{u.gaps.map((g) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return <small key={g.text}>{g.kind ? <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}{g.after}</> : <Amounts text={g.text} />}</small>; })}
     {touch && n > 0 && !locked && <small><Amounts text={more} /></small>}</>;
   return <>
-    <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <> <Price gold={u.gold} needs={u.needs} noGold={noGold} /></> : null}</div>
+    <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <>{u.gain ? ' · ' : ' '}<Price gold={u.gold} needs={u.needs} noGold={noGold} /></> : null}</div>
       {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" onClick={once(onUpgrade)}>{u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`}</button></Tip>}</div>
     <section className="ea-notes">{notes}</section>
   </>;
@@ -141,7 +141,7 @@ function UnitRow({ u, type, locked, noGold, wide, watching, touch, then, onUndo 
   const under = [u.own && u.place && cap(u.place), touch && !locked && !ordered && open.map((o) => (u.offers.length > 1 ? `${o.name} ${price(o)}` : price(o))).join(', ')].filter(Boolean).join(' · ');
   // The type's line already says what is short, and Undo stands in the row of an upgrade.
   const blocker = ordered ? null : u.offers.map((o) => o.blocker).find((b) => b && !shortKind(b) && !/Gold|^Research /.test(b));
-  const why = blocker ? (/queued order/.test(blocker) ? 'Has other orders' : blocker) : u.level > 0 ? `Level ${u.level}` : '';
+  const why = blocker ?? (u.level > 0 ? `Level ${u.level}` : '');
   return <tr className={`ea-unit${u.waits ? ' needs' : ''}`} data-testid="empire-unit" data-unit={u.id} onClick={show}>
     <th scope="row" className="ec-name"><div><button type="button" aria-label={`Show ${type.name} ${place} on the map`} onClick={(e) => { e.stopPropagation(); show(); }}><span>{u.own ?? cap(place)}</span>{under && <small><Amounts text={under} /></small>}</button>
       {!locked && (ordered ? <button type="button" className="link" onClick={once(onUndo)}>{failed ? 'Cancel' : 'Undo'}</button>

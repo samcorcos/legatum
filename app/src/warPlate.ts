@@ -3,6 +3,7 @@
 // negotiation/WarTables.tsx::WarPlate, through ui/DeclareWarPrompt.tsx. Pure: no JSX.
 import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
+import { fundedExit } from './deals';
 import { relationWith, warDeclaration } from './diplomacy';
 import { thirdPartyBetrayalLine, warLines } from './diplomacyTerms';
 import { empireMembers, empireTitle, headNameIfMet, isTeamAlive, titleIfMet, unmetTeam } from './empires';
@@ -88,7 +89,7 @@ export interface WarPlateTerms {
 }
 
 export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, allies = [], orders = [] }: { attackText?: string; allies?: TeamId[]; orders?: readonly Order[] } = {}): WarPlateTerms {
-  const action = warAction(view, team);
+  const declare = warAction(view, team), action = declare && fundedExit(view, orders, declare);
   const ok = !!action && !action.blocked_reason;
   const thirdPartyBetrayal = ok ? thirdPartyBetrayalLine(action, view) : null;
   const lines = ok ? [

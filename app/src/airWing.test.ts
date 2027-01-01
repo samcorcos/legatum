@@ -3,6 +3,7 @@ import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
 import { holdAfterEdit, settleHealing, withAirHealing, aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, peaceWord, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
+import { armyRows } from './armyUpgrades';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -713,7 +714,9 @@ describe('an aircraft upgrade (issue 2142)', () => {
     const gift: Order = { type: 'GiveGold', to: 1, amount: 100 };
     expect(why(gift)).toContain('50 left after your queued orders');
     expect(why(gift, [{ index: 0 }])).toBeNull();
-    expect(why({ type: 'MarketSell', kind: 'Munitions', amount: 20 })).toMatch(/^Needs 30 Munitions: you have 20/);
+    expect(why({ type: 'MarketSell', kind: 'Munitions', amount: 20 })).toMatch(/^Needs 30 Munitions: you have 20 left after your queued orders\./);
+    expect(airUpgrades(v, plane, ready, [gift], []).kept).toBe(100);
+    expect(armyRows(v, [gift], []).find((r) => r.air)!.offers[0]!.blocker).toBe('Needs 100 Gold (50 left after your queued orders).');
   });
   const ready = { kind: 'ready' } as Parameters<typeof airUpgrades>[2];
   it('only the bomber branch costs Munitions, and two aircraft cannot spend the same 30', () => {

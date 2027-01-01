@@ -506,5 +506,5 @@ export function airUpgrades(view: PlayerView, plane: AircraftView, state: AirSta
       : materialShortage(before.stock, needs);
     return { ...option, needs, blocker, name: UNIT_NAME[option.to] };
   });
-  return { options, gold: before.gold };
+  return { options, gold: before.gold, kept: before.kept };
 }

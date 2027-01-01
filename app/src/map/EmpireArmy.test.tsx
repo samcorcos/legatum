@@ -85,7 +85,7 @@ it('marks exactly the units Return goes through, and counts them on the section 
 it('upgrades a whole type at the price it showed, and takes it back', () => {
   const units = add('Musketman', 4, 'Rifleman');
   draw();
-  expect(host.querySelector('.ea-up')!.textContent).toMatch(/340 Gold.*40 Munitions/);
+  expect(host.querySelector('.ea-up')!.textContent).toMatch(/Strength.* · 340 Gold.*40 Munitions/);
   press(button('Upgrade all 4'));
   expect(orders().map((o) => o.type === 'UpgradeUnit' && o.unit).sort()).toEqual(units.map((u) => u.id));
   expect(host.querySelector('.ea-up.done')!.textContent).toMatch(/Upgrading 4 to .*340 Gold.*40 Munitions/);

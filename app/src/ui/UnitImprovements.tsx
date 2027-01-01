@@ -39,7 +39,12 @@ const sentence = (why: string) => `${why.replace(/\.$/, '')}.`;
 /** What an order leaves of each material it costs, after the orders before it: "Iron: 10 → 0." Nothing for one it is short of, which the refusal names. */
 function MaterialsAfter({ costs, stock }: { costs: readonly Cost[]; stock: Stock }) {
   const paid = costs.flatMap(({ kind, amount }) => stock.filter((s) => s.kind === kind && freeStock(s) >= amount).map((s) => `${kind}: ${freeStock(s)} → ${freeStock(s) - amount}.`));
-  return paid.length ? <p>{paid.join(' ')}</p> : null;
+  return <>{paid.length > 0 && <p>{paid.join(' ')}</p>}{costs.map(({ kind }) => <OrdersKeep key={kind} amount={stock.find((s) => s.kind === kind)?.promised} of={kind} />)}</>;
+}
+
+/** Why the Gold or material above is less than the top bar shows: gifts, deals and purchases ordered this turn pay with the rest. */
+export function OrdersKeep({ amount = 0, of }: { amount?: number; of: 'Gold' | SupplyKind }) {
+  return amount > 0 ? <p><Amounts text={`Your other orders this turn keep ${thousands(amount)} ${of}.`} /></p> : null;
 }
 
 /** A blocked button's tooltip opens with why, then what the order would give. */
@@ -59,9 +64,11 @@ export function upgradeGain(unit: UnitView, faction: Faction, to: UpgradeCheck['
   return changes.join(' · ');
 }
 
-export function UnitImprovements({ unit, view, check, primary, pending, gold, siegeGold, stock = view.stockpiles ?? [], siegeStock = stock, siegeBlocker, noSiege = false }: {
+export function UnitImprovements({ unit, view, check, primary, pending, gold, siegeGold, keptGold, siegeKeptGold, stock = view.stockpiles ?? [], siegeStock = stock, siegeBlocker, noSiege = false }: {
   unit: UnitView; view: PlayerView; check: UpgradeCheck | null;
   primary: 'upgrade' | 'siege' | null; pending?: string; gold: number; siegeGold: number; siegeBlocker?: string | null;
+  /** The Gold this turn's other orders keep from each. */
+  keptGold?: number; siegeKeptGold?: number;
   /** The stockpiles the upgrade and Siege draw on, like `gold` and `siegeGold`. */
   stock?: Stock; siegeStock?: Stock;
   /** Leave Siege out (a unit city fire destroys this turn: Siege can't save it). */
@@ -108,7 +115,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         <p>{unitStatsFor(faction, check.to).moves} moves · {unitStatsFor(faction, check.to).strength} strength before promotions{unitStatsFor(faction, check.to).ranged > 0 && ` · ${unitStatsFor(faction, check.to).ranged} ranged · range ${unitStatsFor(faction, check.to).range}`}.</p>
         <p>{castrumHeal ? `Castrum restores ${castrumHeal} health, to ${unit.hp + castrumHeal}/100, once for this upgrade order.` : 'Keeps its health and promotions.'} Can act again next turn.</p>
         {unit.siege && builtInSiege(check.to) && <p>Its Siege is built in from then on.</p>}
-        {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold.`} /></p>}
+        {!isNoGoldPlayer(view, unit.owner) && check.cost !== null && <><p>Treasury: <Amounts text={`${thousands(gold)} Gold → ${thousands(gold - check.cost)} Gold.`} /></p><OrdersKeep amount={keptGold} of="Gold" /></>}
         <MaterialsAfter costs={upgradeNeeds} stock={stock} />
         {(check.breakdown ?? unit.upgrade_breakdown) && <BreakdownTable b={upgradeStepBreakdown((check.breakdown ?? unit.upgrade_breakdown)!, unit.kind as UnitKind, check.steps ?? (unit.upgrade_steps?.length ? unit.upgrade_steps : [check.to]), faction)} title="Upgrade cost" unit="Gold" plain />}
       </>} />}
@@ -123,7 +130,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
       primary={primary === 'siege'} active={pending === 'UpgradeSiege'} blocked={!!siegeBlocker} reasonId={siegeReasonId} onClick={siegeSelected}
       tip={<><p>{siegeExplained(siegeTier(view.research.known))}</p><p>Equipping it uses the unit's turn, and you can remove it later.</p>
         <MaterialsAfter costs={siegeNeeds} stock={siegeStock} />
-        {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold.`} /></p>
+        {offer.price.total > 0 && <><p>Treasury: <Amounts text={`${thousands(siegeGold)} Gold → ${thousands(siegeGold - offer.price.total)} Gold.`} /></p><OrdersKeep amount={siegeKeptGold} of="Gold" />
           <BreakdownTable b={offer.price} title="Siege cost" unit="Gold" /></>}</>} />}
     {removable && <ImproveRow label="Remove Siege" effect="Half damage to Walls again" icon="ui-siege" cost={0} givesBack={siegeNeeds}
       primary={false} active={pending === 'RemoveSiege'} blocked={false} onClick={removeSiegeSelected}
@@ -246,7 +253,7 @@ export function upgradeCheck(
   const material = ({ kind, amount }: Cost) => {
     const row = stock.find((s) => s.kind === kind);
     const met = row ? freeStock(row) >= amount : !supplyBlocker;
-    return { label: met || !row ? `${amount} ${kind}` : `${amount} ${kind} (you have ${freeStock(row)} free)`, met };
+    return { label: met || !row ? `${amount} ${kind}` : `${amount} ${kind} (${row.promised ? `${freeStock(row)} left after your queued orders` : `you have ${freeStock(row)} free`})`, met };
   };
   const needs = [
     ...(tech ? [{ label: techName(tech, industry), met: hasTech }] : []),

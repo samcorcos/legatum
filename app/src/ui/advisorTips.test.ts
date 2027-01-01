@@ -14,13 +14,13 @@ import { missionTree } from '../missions/catalog';
 import { FixtureClient } from '../test/fixtureEngine';
 import { hexAt, hexEq, neighbors, distance, tileIndex } from '../hex';
 import type { Event, Order, PeaceProposal, PlayerView, ProductionItem } from '../types';
-import { stockRow } from '../test/stockFixture';
+import { CAVALRY_TO_ROBOTS, stockRow } from '../test/stockFixture';
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, effectiveTipLog, strategyTip, TIP_COOLDOWN, TIP_GAP, tipRationState } from './advisorTips';
 import { ownerName } from '../barbarians';
 import * as cityFire from '../cityFire';
 import { captureForecast } from '../siege';
-import { itemKey, itemName } from '../data';
+import { itemKey, itemName, treeTechs } from '../data';
 
 async function game(turn = 20): Promise<PlayerView> {
   const client = new FixtureClient();
@@ -741,6 +741,24 @@ describe('upgrade and buy tips follow the AI\'s plan', () => {
     expect(tip(120, 20, [plan[0]!])).toMatchObject({ id: 'tip:upgrade', steps: [{ target: { kind: 'tile', hex: second.pos } }, {}] });
     expect(tip(119, 20, [plan[0]!])?.id).not.toBe('tip:upgrade');
     expect(tip(120, 10, [plan[0]!])?.id).not.toBe('tip:upgrade');
+  });
+
+  it('gives no upgrade tip for a unit whose upgrade would take a material a queued sale needs (#4798)', async () => {
+    const v = await game(40);
+    v.players.forEach((p) => { p.army = 20; });
+    const unit = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    unit.pos = mine(v).pos;
+    Object.assign(unit, CAVALRY_TO_ROBOTS);
+    v.research.known = treeTechs(true);
+    v.industry = { works: [], corridors: [] } as never;
+    v.stockpiles = [stockRow('Microchips', 30), stockRow('Machines', 30), stockRow('Oil', 20)];
+    v.economy = { ...v.economy, gold: 500 };
+    const plan: Order[] = [{ type: 'UpgradeUnit', unit: unit.id }];
+    const tip = (orders: Order[]) => strategyTip(v, {}, false, null, orders, null, {}, [], plan);
+    expect(tip([])).toMatchObject({ id: 'tip:upgrade', why: expect.stringContaining('can upgrade to Autonomous Armour for 480 Gold') });
+    expect(tip([{ type: 'MarketSell', kind: 'Microchips', amount: 30 }])?.id).not.toBe('tip:upgrade');
+    // The engine would still pick the newest unit, so the older Tank is no way round it.
+    expect(tip([{ type: 'MarketSell', kind: 'Microchips', amount: 10 }])?.id).not.toBe('tip:upgrade');
   });
 
   it('points at a unit the AI\'s plan upgrades, then the Upgrade button, only when it is affordable', async () => {

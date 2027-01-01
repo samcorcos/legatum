@@ -11,6 +11,7 @@ import {
   promisedGold,
   freeGold,
   freeGpt,
+  fundedExit,
   giftRecipient,
   goldForViewer,
   gptForViewer,
@@ -294,6 +295,22 @@ describe('materials in a deal', () => {
     const v = stockView(), leave: Order = { type: 'BreakTreaty', with: 1, agreement: 'Security' }, war: Order = { type: 'DeclareWar', against: 1, breach: true };
     const priced = { ...v, diplomacy: { ...v.diplomacy, actions: [leave, war].map((order) => ({ order, cost: 120 })) } } as unknown as typeof v;
     expect([promisedGold(priced, [leave]), promisedGold(priced, [war]), promisedGold(v, [leave])]).toEqual([120, 120, 0]);
+  });
+
+  it('blocks leaving a second Alliance early when the first exit took the Gold, and lets the first be replaced (#4798)', () => {
+    const exit = (team: number): DiplomaticAction => ({ order: { type: 'BreakTreaty', with: team, agreement: 'Security' }, effective_turn: 2, cost: 120, blocked_reason: null });
+    const war = (team: number): DiplomaticAction => ({ ...exit(team), order: { type: 'DeclareWar', against: team, breach: true } });
+    const base = view(150), v = { ...base, diplomacy: { ...base.diplomacy, actions: [exit(1), war(1), exit(2), war(2)] } } as PlayerView, first = [exit(1).order];
+    const why = (orders: Order[], a: DiplomaticAction) => fundedExit(v, orders, a).blocked_reason;
+    expect([exit(1), war(1), exit(2), war(2)].map((a) => why([], a))).toEqual([null, null, null, null]);
+    const short = 'Breaking the Alliance costs 120 Gold (30 left after your queued orders).';
+    expect([why(first, exit(2)), why(first, war(2))]).toEqual([short, short]);
+    // The queued exit itself stays as it is, and a War on the same ally takes its place.
+    expect([why(first, exit(1)), why(first, war(1))]).toEqual([null, null]);
+    expect(why([{ type: 'GiveGold', to: 2, amount: 31 }], exit(1))).toBe('Breaking the Alliance costs 120 Gold (119 left after your queued orders).');
+    // A free exit and a reason of the core's own are left alone.
+    expect(why(first, { ...exit(2), cost: 0 })).toBeNull();
+    expect(why(first, { ...exit(2), blocked_reason: 'No Alliance to leave' })).toBe('No Alliance to leave');
   });
 
   it('moves an amount once, limited to what the seller has free', () => {

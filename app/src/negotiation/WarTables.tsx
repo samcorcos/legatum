@@ -5,6 +5,7 @@ import { WAR_REPLY } from '../celebrate/greetings';
 import { withLocalDiplomacy } from '../diplomacy';
 import { callHeadline, callLines, callOutlook, respondToCall } from '../diplomacyTerms';
 import { empireMembers, empireTitle, unmetTeam } from '../empires';
+import { acceptedOrders } from '../orders';
 import { possessiveName, upperFirst } from '../plural';
 import { withThe } from '../resources';
 import { thousands } from '../score';
@@ -60,8 +61,8 @@ export function CallTable({ view, call, close }: { view: PlayerView; call: WarCa
 export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War', allies = [], onConfirm, onClose }: {
   view: PlayerView; team: TeamId; attackText?: string; confirmLabel?: string; allies?: TeamId[]; onConfirm(): void; onClose(): void;
 }) {
-  const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const terms = warPlateTerms(view, team, { attackText, allies, orders });
+  const orders = useGame((s) => s.orders[s.seat] ?? []), errors = useGame((s) => s.errors[s.seat]);
+  const terms = warPlateTerms(view, team, { attackText, allies, orders: acceptedOrders(orders, errors) });
   const { action, lines, launch, armyTeams } = terms;
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => { keep.current?.focus({ preventScroll: true }); }, [team]);

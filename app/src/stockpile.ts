@@ -29,7 +29,8 @@ export function turnsUntil(s: Pick<StockpileView, 'coming'>, amount: number): nu
 
 /** The core's refusal (`stockpile::shortage_text`), for a shortage that only this turn's orders cause. */
 export function shortageText(s: StockpileView, amount: number): string {
-  const have = `Needs ${amount} ${s.kind}: you have ${s.set_aside || peaceReserve(s) ? `${Math.max(0, freeStock(s))} free` : s.held}. `;
+  const free = Math.max(0, freeStock(s));
+  const have = `Needs ${amount} ${s.kind}: you have ${s.promised ? `${free} left after your queued orders` : s.set_aside || peaceReserve(s) ? `${free} free` : s.held}. `;
   const income = s.coming[0] ?? 0;
   const turns = turnsUntil(s, amount - freeStock(s));
   if (turns === null) return have + (income > 0 ? `You won't have enough within ${s.coming.length} turns.` : s.hint);
