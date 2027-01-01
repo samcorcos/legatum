@@ -21,4 +21,5 @@
 
 - **The trading screen's additions** (#4768, `claude/trading-screen`) go into the Trade section before the World market window is removed: the rule that keeps a stock by buying, the market's news, the three figures for each material with price arrows, and its advisor lessons.
 - **The advisor's lessons must know which sections are open.** With Cities and Army beside the map, the panel has no Diplomacy or Trade button, so a lesson about either has nothing to ring.
+- **The advisor's card must stay off the wide tables** (#5111). With a unit selected and All columns open, it covers the city and unit names at 1000x600 and 1280x720.
 - **The advisor, the Guide, How to Play and "Whole map"** still describe the old windows.
