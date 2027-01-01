@@ -1,7 +1,8 @@
 //! Compare the remaining paid commitments for world wonders using only PlayerView.
 use crate::{analysis::Ctx, scripted::Planner};
+use legatum_core::experiments::FactionRule;
 use legatum_core::kind_set::KindSet;
-use legatum_core::{BuildingKind, CityId, ProductionItem, TechId, data};
+use legatum_core::{AiDifficulty, BuildingKind, CityFocus, CityId, ProductionItem, TechId, data};
 use std::collections::BTreeSet;
 
 pub(crate) struct WorkPlan {
@@ -33,36 +34,20 @@ pub(crate) fn research_schedule(
     let r = &ctx.view.research;
     let mut have: KindSet<TechId> = r.known.iter().copied().collect();
     let mut pending = BTreeSet::new();
-    for &t in required {
-        pending.extend(legatum_core::eras::research_path(
-            ctx.view.rule_experiments,
-            &have,
-            t,
-        ));
-    }
-    if let Some(current) = r.current {
-        pending.extend(legatum_core::eras::research_path(
-            ctx.view.rule_experiments,
-            &have,
-            current,
-        ));
+    let rules = ctx.view.rule_experiments;
+    for t in required.iter().copied().chain(r.current) {
+        pending.extend(legatum_core::eras::research_path(rules, &have, t));
     }
     let mut ready = std::collections::BTreeMap::new();
     let mut spent = 0;
     let mut turn = 0;
     let rate = ctx.view.economy.science_per_turn.total.max(1);
     while !pending.is_empty() {
+        let available = |t: &TechId| legatum_core::eras::researchable_with(rules, &have, *t);
         let next = r
             .current
-            .filter(|t| {
-                pending.contains(t)
-                    && legatum_core::eras::researchable_with(ctx.view.rule_experiments, &have, *t)
-            })
-            .or_else(|| {
-                pending.iter().copied().find(|t| {
-                    legatum_core::eras::researchable_with(ctx.view.rule_experiments, &have, *t)
-                })
-            })
+            .filter(|t| pending.contains(t) && available(t))
+            .or_else(|| pending.iter().copied().find(available))
             .expect("acyclic technology tree");
         spent += r.catalog.iter().find(|o| o.tech == next).map_or(
             data::tech_stats(ctx.view.rule_experiments, next).cost,
@@ -86,13 +71,15 @@ pub(crate) struct Commission {
 }
 
 /// The wonder worth building now: a wonder is only ever the work of a mission.
-pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
-    commissioned_plan(ctx, threat, crate::missions::commission(ctx.view)?)
+fn work_plan(ctx: &Ctx<'_>, threat: &[i32], difficulty: AiDifficulty) -> Option<WorkPlan> {
+    let order = crate::missions::commission(ctx.view)?;
+    commissioned_plan(ctx, threat, difficulty, order)
 }
 
 pub(crate) fn commissioned_plan(
     ctx: &Ctx<'_>,
     threat: &[i32],
+    difficulty: AiDifficulty,
     commission: Commission,
 ) -> Option<WorkPlan> {
     let view = ctx.view;
@@ -213,22 +200,23 @@ pub(crate) fn commissioned_plan(
                         .iter()
                         .any(|b| i == ProductionItem::Building { building: *b })
             }) {
-                delay = d.turns_to_complete.unwrap_or(60);
+                if difficulty != AiDifficulty::Normal
+                    || !crate::missions::interruptible_project(view, city)
+                {
+                    delay = d.turns_to_complete.unwrap_or(60);
+                }
                 // That build spends its own production first; only this step's bank waits.
                 stored = first.map_or(0, |o| o.production_banked);
             }
-            let mut rate = d
-                .options
-                .iter()
-                .find(|o| o.yields.focus == legatum_core::CityFocus::Balanced)
-                .map_or(d.yields.total.production, |o| o.yields.total.production)
-                .max(1);
-            let mut work_rate = d
-                .options
-                .iter()
-                .find(|o| o.yields.focus == legatum_core::CityFocus::Production)
-                .map_or(rate, |o| o.yields.total.production)
-                .max(1);
+            let output = |focus| {
+                d.options
+                    .iter()
+                    .find(|o| o.yields.focus == focus)
+                    .map(|o| o.yields.total.production)
+            };
+            let base = d.yields.total.production;
+            let mut rate = output(CityFocus::Balanced).unwrap_or(base).max(1);
+            let mut work_rate = output(CityFocus::Production).unwrap_or(rate).max(1);
             for b in &steps {
                 let stats = view.rule_experiments.building_stats_for(faction, *b);
                 let cost = view
@@ -241,41 +229,33 @@ pub(crate) fn commissioned_plan(
                 delay += ((cost - stored).max(1) + rate - 1) / rate;
                 stored = 0;
                 let gain = if faction == legatum_core::Faction::India {
+                    let off = view.rule_experiments;
                     let nearby = ctx
                         .own_cities
                         .iter()
                         .filter(|c| {
-                            c.id != city.id
+                            !off.rule_off(FactionRule::IndiaNetwork)
+                                && c.id != city.id
                                 && c.occupied_from.is_none()
                                 && c.pos.distance(city.pos) <= data::INDIA_NETWORK_RADIUS
                         })
                         .count() as i32;
-                    let off = view.rule_experiments;
-                    let nearby =
-                        if off.rule_off(legatum_core::experiments::FactionRule::IndiaNetwork) {
-                            0
-                        } else {
-                            nearby
-                        };
                     let network = stats.yields.production
                         * (100 + nearby * data::INDIA_NETWORK_PERCENT_PER_CITY)
                         / 100;
                     let beyond = ctx
                         .capital()
-                        .filter(|_| {
-                            !off.rule_off(legatum_core::experiments::FactionRule::IndiaCorruption)
-                        })
+                        .filter(|_| !off.rule_off(FactionRule::IndiaCorruption))
                         .map_or(0, |c| {
                             (c.pos.distance(city.pos) - data::INDIA_CAPITAL_RADIUS).max(0)
                         });
                     network
-                        * (100 - data::india_city_loss_percent(
-                            beyond,
-                            data::has_building(&d.buildings, BuildingKind::Market)
-                                && !off.rule_off(
-                                    legatum_core::experiments::FactionRule::IndiaOfficeCorruption,
-                                ),
-                        ))
+                        * (100
+                            - data::india_city_loss_percent(
+                                beyond,
+                                data::has_building(&d.buildings, BuildingKind::Market)
+                                    && !off.rule_off(FactionRule::IndiaOfficeCorruption),
+                            ))
                         / 100
                 } else {
                     stats.yields.production
@@ -340,7 +320,7 @@ impl Planner<'_> {
     pub(crate) fn work_plan(&self) -> Option<&WorkPlan> {
         let threat = self.first_threat.as_ref().unwrap_or(&self.ctx.threat);
         self.work_plan
-            .get_or_init(|| work_plan(&self.ctx, threat))
+            .get_or_init(|| work_plan(&self.ctx, threat, self.difficulty))
             .as_ref()
     }
 
@@ -368,18 +348,23 @@ mod tests {
 
     fn planned(v: &legatum_core::PlayerView) -> Option<WorkPlan> {
         let ctx = Ctx::new(v);
-        work_plan(&ctx, &ctx.threat)
+        work_plan(&ctx, &ctx.threat, AiDifficulty::Normal)
+    }
+
+    fn two_cities() -> legatum_core::PlayerView {
+        let mut v = ViewBuilder::new(30, 20)
+            .known_techs(&TechId::ALL)
+            .city(1, ME, Hex::from_offset(5, 5), 8)
+            .city(2, ME, Hex::from_offset(12, 5), 8)
+            .build();
+        crate::fixture::begin_wonder(&mut v, CityId(1));
+        v
     }
 
     #[test]
     fn chooses_each_route_when_existing_investments_make_it_the_fastest() {
         for building in data::GREAT_WORKS {
-            let mut v = ViewBuilder::new(30, 20)
-                .known_techs(&TechId::ALL)
-                .city(1, ME, Hex::from_offset(5, 5), 8)
-                .city(2, ME, Hex::from_offset(12, 5), 8)
-                .build();
-            crate::fixture::begin_wonder(&mut v, CityId(1));
+            let mut v = two_cities();
             let required = data::great_work_requirement(building).map(|(required, _)| required);
             for city in &mut v.cities {
                 let d = city.detail.as_mut().unwrap();
@@ -393,8 +378,7 @@ mod tests {
                 d.yields.total.production = 20;
                 d.producing = None;
             }
-            let ctx = Ctx::new(&v);
-            let plan = work_plan(&ctx, &ctx.threat).unwrap();
+            let plan = planned(&v).unwrap();
             assert_eq!(plan.building, building);
             assert!(plan.research.is_empty());
             assert!(plan.steps.is_empty());
@@ -442,12 +426,7 @@ mod tests {
 
     #[test]
     fn committed_work_keeps_its_host_and_counts_support_in_resistance() {
-        let mut v = ViewBuilder::new(30, 20)
-            .known_techs(&TechId::ALL)
-            .city(1, ME, Hex::from_offset(5, 5), 8)
-            .city(2, ME, Hex::from_offset(12, 5), 8)
-            .build();
-        crate::fixture::begin_wonder(&mut v, CityId(1));
+        let mut v = two_cities();
         for city in &mut v.cities {
             city.detail.as_mut().unwrap().buildings = vec![BuildingKind::Bank];
         }

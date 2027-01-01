@@ -152,6 +152,23 @@ pub(crate) fn team_has_active_gift_mission(v: &PlayerView, team: legatum_core::T
     })
 }
 
+/// A running Project can yield to Wonder work unless a mission still needs it.
+pub(crate) fn interruptible_project(v: &PlayerView, c: &CityView) -> bool {
+    use IndustryProject::{Food, Grow};
+    let Some(Item::Project { project }) = c.detail.as_ref().and_then(|d| d.producing) else {
+        return false;
+    };
+    !active(v).any(|(m, d, p)| {
+        m.city == Some(c.id)
+            && !p.done
+            && match d {
+                Deed::Work(w, _) => w == project || (project == Grow && w == Food),
+                Deed::Grow(_) => project == Grow && v.faction_of(v.me) == Faction::Egypt,
+                _ => false,
+            }
+    })
+}
+
 /// The wonder an unfinished mission of the viewer's asks for.
 pub(crate) fn commission(v: &PlayerView) -> Option<Commission> {
     active(v).find_map(|(m, d, p)| match d {
@@ -371,10 +388,7 @@ impl Planner<'_> {
             || !v.missions.iter().any(|m| {
                 m.player == v.me
                     && matches!(m.status, Status::Available | Status::Active | Status::Lost)
-                    && slot(m)
-                        .mission(self.faction)
-                        .deeds
-                        .contains(&Deed::GreatDeed)
+                    && slot(m).has_great_deed(self.faction)
             })
         {
             return None;
@@ -389,9 +403,6 @@ impl Planner<'_> {
     }
 
     pub(crate) fn mission_need(&self, test: impl Fn(Deed) -> bool) -> i32 {
-        if !self.plays_missions() {
-            return 0;
-        }
         active(self.view())
             .filter(|(_, d, p)| !p.done && test(*d))
             .map(|(_, _, p)| (p.need - p.have).max(0))
@@ -771,9 +782,6 @@ impl Planner<'_> {
     /// The Gold a mission under way wants from a Peace. The whole of it, as the card says: what
     /// is still missing is private, and an offer would give it away.
     pub(crate) fn mission_tribute(&self) -> i32 {
-        if !self.plays_missions() {
-            return 0;
-        }
         active(self.view())
             .filter(|(_, d, p)| !p.done && matches!(d, Deed::Tribute(_)))
             .map(|(_, _, p)| p.need)
@@ -887,6 +895,7 @@ impl Planner<'_> {
                     let plan = commissioned_plan(
                         &self.ctx,
                         &quiet,
+                        self.difficulty,
                         Commission {
                             which,
                             city: c.id,
@@ -1527,9 +1536,6 @@ impl Planner<'_> {
     }
 
     pub(crate) fn mission_buildings(&self) -> Vec<Item> {
-        if !self.plays_missions() {
-            return Vec::new();
-        }
         active(self.view())
             .filter(|(_, _, p)| !p.done)
             .filter_map(|(m, d, _)| {

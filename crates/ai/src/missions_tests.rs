@@ -5,6 +5,40 @@ use legatum_core::missions::MissionCity;
 use legatum_core::{AiDifficulty, CityId, Faction, TeamId, TechId, UnitClass, UnitId};
 use std::collections::BTreeMap;
 
+fn progress(have: i32, need: i32, done: bool) -> DeedProgress {
+    DeedProgress {
+        have,
+        need,
+        done,
+        now: None,
+        saved: None,
+        total: None,
+    }
+}
+fn host(city: CityId, deeds: Vec<DeedProgress>) -> MissionCity {
+    MissionCity {
+        city,
+        deeds,
+        targets: vec![],
+        wonders: vec![],
+        next: None,
+        blocker: None,
+    }
+}
+fn assert_only_host(v: &PlayerView, id: CityId) {
+    let mut p = normal(v);
+    p.choose_missions();
+    assert!(matches!(p.orders.as_slice(),[Order::PursueMission{city:Some(c),..}] if *c==id));
+}
+
+fn stops(v: &PlayerView) -> bool {
+    let mut p = normal(v);
+    p.choose_missions();
+    p.orders
+        .iter()
+        .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
+}
+
 // Select real tree entries by deed, so reordering or renaming a chapter does not break the test.
 fn fixture(test: fn(Deed) -> bool) -> PlayerView {
     let (f, s) = Faction::ALL
@@ -47,14 +81,7 @@ fn fixture(test: fn(Deed) -> bool) -> PlayerView {
             .mission(f)
             .deeds
             .iter()
-            .map(|&d| DeedProgress {
-                have: if test(d) { 0 } else { 1 },
-                need: 1,
-                done: !test(d),
-                now: None,
-                saved: None,
-                total: None,
-            })
+            .map(|&d| progress(i32::from(!test(d)), 1, !test(d)))
             .collect(),
         stand_in: None,
         next: None,
@@ -82,14 +109,7 @@ fn naming(terms: fn(Terms) -> bool, taken: Option<u32>) -> PlayerView {
         .mission(f)
         .deeds
         .iter()
-        .map(|_| DeedProgress {
-            have: 0,
-            need: 1,
-            done: false,
-            now: None,
-            saved: None,
-            total: None,
-        })
+        .map(|_| progress(0, 1, false))
         .collect();
     m.targets = vec![missions::TargetView {
         city: CityId(2),
@@ -134,23 +154,8 @@ fn choose_one_city_only_and_ignore_the_disabled_tree() {
     let m = &mut v.missions[0];
     m.status = Status::Available;
     m.city = None;
-    m.cities.push(MissionCity {
-        targets: Vec::new(),
-        wonders: Vec::new(),
-        next: None,
-        city: CityId(1),
-        blocker: None,
-        deeds: m.deeds.clone(),
-    });
-    let mut p = normal(&v);
-    p.choose_missions();
-    assert!(matches!(
-        p.orders.as_slice(),
-        [Order::PursueMission {
-            city: Some(CityId(1)),
-            ..
-        }]
-    ));
+    m.cities.push(host(CityId(1), m.deeds.clone()));
+    assert_only_host(&v, CityId(1));
     v.missions.clear();
     assert!(!normal(&v).plays_missions());
 }
@@ -176,24 +181,9 @@ fn completed_route_releases_its_city_for_the_cheapest_remaining_work() {
             p.need = 10;
             p.have = if city == CityId(3) { 9 } else { 0 };
         }
-        m.cities.push(MissionCity {
-            targets: Vec::new(),
-            wonders: Vec::new(),
-            next: None,
-            city,
-            blocker: None,
-            deeds,
-        });
+        m.cities.push(host(city, deeds));
     }
-    let mut p = normal(&v);
-    p.choose_missions();
-    assert!(matches!(
-        p.orders.as_slice(),
-        [Order::PursueMission {
-            city: Some(CityId(3)),
-            ..
-        }]
-    ));
+    assert_only_host(&v, CityId(3));
 }
 
 #[test]
@@ -542,14 +532,7 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
         .mission(v.faction_of(ME))
         .deeds
         .iter()
-        .map(|_| DeedProgress {
-            have: 1,
-            need: 1,
-            done: true,
-            now: None,
-            saved: None,
-            total: None,
-        })
+        .map(|_| progress(1, 1, true))
         .collect();
     v.missions.push(other);
     for (i, m) in v.missions.iter_mut().enumerate() {
@@ -557,12 +540,8 @@ fn the_only_frontier_city_is_left_for_the_branch_that_needs_it() {
         m.city = None;
         for id in [1, 3] {
             m.cities.push(MissionCity {
-                targets: Vec::new(),
-                wonders: Vec::new(),
-                next: None,
-                city: CityId(id),
                 blocker: (id == 3 && i == 1).then(|| "wrong site".into()),
-                deeds: m.deeds.clone(),
+                ..host(CityId(id), m.deeds.clone())
             });
         }
     }
@@ -591,23 +570,8 @@ fn moves_a_doomed_project_to_a_safe_host() {
     v.units[0].owner = ENEMY;
     v.units[0].pos = off(4, 3);
     let m = &mut v.missions[0];
-    m.cities.push(MissionCity {
-        targets: Vec::new(),
-        wonders: Vec::new(),
-        next: None,
-        city: CityId(3),
-        blocker: None,
-        deeds: m.deeds.clone(),
-    });
-    let mut p = normal(&v);
-    p.choose_missions();
-    assert!(matches!(
-        p.orders.as_slice(),
-        [Order::PursueMission {
-            city: Some(CityId(3)),
-            ..
-        }]
-    ));
+    m.cities.push(host(CityId(3), m.deeds.clone()));
+    assert_only_host(&v, CityId(3));
 }
 
 #[test]
@@ -696,14 +660,7 @@ fn egypt_grows_on_its_own_project() {
         .mission(Faction::Egypt)
         .deeds
         .iter()
-        .map(|d| DeedProgress {
-            have: 0,
-            need: 1,
-            done: !matches!(d, Deed::Grow(_)),
-            now: None,
-            saved: None,
-            total: None,
-        })
+        .map(|d| progress(0, 1, !matches!(d, Deed::Grow(_))))
         .collect();
     let detail = v.cities[0].detail.as_mut().unwrap();
     detail.buildings.push(B::Granary);
@@ -718,6 +675,8 @@ fn egypt_grows_on_its_own_project() {
     };
     detail.options.push(grow.clone());
     assert_eq!(build(&v), Some(grow.item));
+    v.cities[0].detail.as_mut().unwrap().producing = Some(grow.item);
+    assert!(!interruptible_project(&v, &v.cities[0]));
 }
 
 #[test]
@@ -745,14 +704,7 @@ fn offer(v: &mut PlayerView, chapter: u8, route: u8, have: i32) {
         .mission(v.faction_of(ME))
         .deeds
         .iter()
-        .map(|_| DeedProgress {
-            have,
-            need: 10,
-            done: have >= 10,
-            now: None,
-            saved: None,
-            total: None,
-        })
+        .map(|_| progress(have, 10, have >= 10))
         .collect();
     let mut m = v.missions[0].clone();
     m.chapter = chapter;
@@ -765,14 +717,7 @@ fn offer(v: &mut PlayerView, chapter: u8, route: u8, have: i32) {
         .cities
         .iter()
         .filter(|c| c.owner == ME)
-        .map(|c| MissionCity {
-            targets: Vec::new(),
-            wonders: Vec::new(),
-            next: None,
-            city: c.id,
-            blocker: None,
-            deeds: deeds.clone(),
-        })
+        .map(|c| host(c.id, deeds.clone()))
         .collect();
     v.missions.push(m);
 }
@@ -864,13 +809,6 @@ fn the_first_of_a_pair_is_worth_more_than_a_leftover() {
 #[test]
 fn a_stalled_mission_yields_only_when_something_else_can_be_done() {
     let mut v = fixture(|d| matches!(d, Deed::Raid(_)));
-    let stops = |v: &PlayerView| {
-        let mut p = normal(v);
-        p.choose_missions();
-        p.orders
-            .iter()
-            .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
-    };
     v.turn = 60;
     assert!(!stops(&v));
     let grows = Slot::all()
@@ -883,6 +821,69 @@ fn a_stalled_mission_yields_only_when_something_else_can_be_done() {
     assert!(stops(&v));
     v.turn = 20;
     assert!(!stops(&v));
+}
+
+#[test]
+fn wonder_offers_respect_mission_projects_and_compete_when_both_slots_are_full() {
+    let mut v = fixture(|d| matches!(d, Deed::Work(..)));
+    v.players[0].faction = Faction::Athens;
+    v.turn = 82;
+    let m = &mut v.missions[0];
+    (m.chapter, m.route) = (3, 2);
+    m.deeds = vec![
+        progress(1, 1, true),
+        progress(2, 2, true),
+        progress(0, 5, false),
+    ];
+    v.cities[0].is_capital = false;
+    let d = v.cities[0].detail.as_mut().unwrap();
+    d.producing = Some(Item::Project {
+        project: IndustryProject::Science,
+    });
+    d.turns_to_complete = None;
+    d.yields.total.production = 40;
+    d.options.clear();
+    offer(&mut v, 5, 2, 10);
+    let city = &mut v.missions[1].cities[0];
+    city.deeds[0] = progress(0, 1, false);
+    city.blocker = Some("Busy".into());
+    assert!(!stops(&v));
+    // With a second mission running, the same offer in a free third city competes for a slot.
+    for id in [3, 4] {
+        let mut c = v.cities[0].clone();
+        c.id = CityId(id);
+        c.pos = off(id as i32 * 3, 6);
+        v.cities.push(c);
+    }
+    // A second Bank supports Suez. The city's Science work still takes precedence.
+    let support = |v: &PlayerView| {
+        let p = normal(v);
+        let order = Commission {
+            city: CityId(4),
+            which: Some(B::SuezCanal),
+            begun: false,
+        };
+        commissioned_plan(&p.ctx, &p.ctx.threat, p.difficulty, order)
+            .unwrap()
+            .turns
+    };
+    v.cities[3].detail.as_mut().unwrap().buildings = vec![B::Market, B::Bank];
+    v.cities[0].detail.as_mut().unwrap().buildings = vec![B::Market];
+    v.cities[2].detail.as_mut().unwrap().resistance = 1;
+    let protected = support(&v);
+    v.missions[0].deeds[2].done = true;
+    assert_eq!(protected, support(&v) + 60);
+    v.missions[0].deeds[2].done = false;
+    v.cities[2].detail.as_mut().unwrap().resistance = 0;
+    let mut second = v.missions[0].clone();
+    (second.chapter, second.route, second.city, second.since) =
+        (2, 2, Some(CityId(3)), Some(v.turn));
+    second.deeds = vec![progress(1, 1, true), progress(0, 10, false)];
+    v.missions.push(second);
+    let city = &mut v.missions[1].cities[0];
+    city.city = CityId(4);
+    city.blocker = None;
+    assert!(stops(&v));
 }
 
 #[test]
@@ -921,6 +922,33 @@ fn a_wonder_is_only_ever_the_work_of_a_mission() {
         option.turns = 12;
         detail.options.push(option.clone());
     }
+    detail
+        .options
+        .retain(|o| matches!(o.item, Item::Wonder { .. }));
+    let forecast = |v: &PlayerView| normal(v).work_plan().unwrap().turns;
+    detail.production_stored = 0;
+    detail.turns_to_complete = None;
+    detail.producing = None;
+    let idle = forecast(&v);
+    let set = |v: &mut PlayerView, item, bank, time| {
+        let d = v.cities[0].detail.as_mut().unwrap();
+        (d.producing, d.production_stored, d.turns_to_complete) = (Some(item), bank, time);
+    };
+    let gold = Item::Project {
+        project: IndustryProject::Gold,
+    };
+    set(&mut v, gold, 0, None);
+    assert_eq!(forecast(&v), idle);
+    let mut easy = normal(&v);
+    easy.difficulty = AiDifficulty::Easy;
+    assert_eq!(easy.work_plan().unwrap().turns, idle + 60);
+    set(&mut v, gold, 50, None);
+    assert_eq!(forecast(&v), idle);
+    set(&mut v, building(B::Walls), 0, None);
+    assert_eq!(forecast(&v), idle + 60);
+    set(&mut v, building(B::Walls), 0, Some(3));
+    assert_eq!(forecast(&v), idle + 3);
+    v.cities[0].detail.as_mut().unwrap().producing = None;
     let p = normal(&v);
     let plan = p.work_plan().expect("its mission is under way");
     assert_eq!(plan.host, CityId(1));
@@ -958,14 +986,7 @@ fn great_deed_builds_goal_prerequisites_even_away_from_its_host() {
         .mission(f)
         .deeds
         .iter()
-        .map(|d| DeedProgress {
-            done: *d != Deed::GreatDeed,
-            have: 0,
-            need: 1,
-            now: None,
-            saved: None,
-            total: None,
-        })
+        .map(|d| progress(0, 1, *d != Deed::GreatDeed))
         .collect();
     assert_eq!(build(&v), Some(building(B::Workshop)));
     v.missions[0].status = Status::Scored;
@@ -1085,13 +1106,6 @@ fn roads_are_planned_through_cities_in_range() {
 #[test]
 fn a_treasury_begun_when_rich_and_spent_since_begins_again() {
     let mut v = fixture(|d| matches!(d, Deed::Treasury(_)));
-    let stops = |v: &PlayerView| {
-        let mut p = normal(v);
-        p.choose_missions();
-        p.orders
-            .iter()
-            .any(|o| matches!(o, Order::PursueMission { city: None, .. }))
-    };
     let mission = slot(&v.missions[0]).mission(v.faction_of(ME));
     for (d, p) in mission.deeds.iter().zip(&mut v.missions[0].deeds) {
         if matches!(d, Deed::Treasury(_)) {
@@ -1122,14 +1136,7 @@ fn a_mission_with_everything_done_is_begun_and_kept() {
         .for_each(|d| (d.have, d.done) = (1, true));
     let mut offered = base.clone();
     (offered.status, offered.city, offered.since) = (Status::Available, None, None);
-    offered.cities = vec![MissionCity {
-        targets: Vec::new(),
-        wonders: Vec::new(),
-        next: None,
-        city: CityId(1),
-        blocker: None,
-        deeds: std::mem::take(&mut offered.deeds),
-    }];
+    offered.cities = vec![host(CityId(1), std::mem::take(&mut offered.deeds))];
     v.missions.push(offered);
     let mut p = normal(&v);
     p.choose_missions();
@@ -1351,12 +1358,6 @@ fn a_closed_way_lowers_the_campaign_and_then_ends_the_mission() {
         };
         let found = p.plan_candidates().into_iter().find(|c| target(&c.kind));
         found.map(|c| c.value)
-    };
-    let stops = |v: &PlayerView| {
-        let mut p = normal(v);
-        p.choose_missions();
-        let stop = |o: &Order| matches!(o, Order::PursueMission { city: None, .. });
-        p.orders.iter().any(stop)
     };
     let mut shut = v.clone();
     shut.missions[0].targets[0].way = None;
