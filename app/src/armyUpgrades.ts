@@ -2,7 +2,7 @@
 // reservations as the unit cards, and the guarded order that queues one. No JSX.
 import { aircraftStatus, unitStatus } from './armyStatus';
 import { isNoGoldPlayer, itemName, unitClass, unitEraTier, unitStatsFor } from './data';
-import { pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
+import { clearAirOrder, clearUnitOrder, pendingAirOrder, pendingUnitOrder, setAirOrder, setUnitOrder } from './orders';
 import { isIndustryMode } from './industry';
 import { upgradeCosts } from './resources';
 import { materialShortage } from './stockpile';
@@ -26,18 +26,45 @@ function airGain(faction: Parameters<typeof unitStatsFor>[0], from: UnitKind, to
   return `${more(b.ranged - a.ranged)} air strike · ${more(b.strength - a.strength)} against aircraft`;
 }
 
-/** The orders the Empire view's rest button gave, each with the order it replaced. One of them never blocks an upgrade: it is no choice made for that unit. */
-export const restedBy = new WeakMap<Order, { was?: Order }>();
+/** A seat's orders with what the core refused of them, by place in this very list. A changed list keeps both together. */
+export interface OrderList { orders: Order[]; errors: readonly OrderError[] }
+/** Who gave an order in the Army section: the button that rests a type, the one that upgrades a type, or a unit's own Upgrade. */
+export type GivenBy = 'rest' | 'type' | 'unit';
+/** The orders given in the Army section, each with the order it replaced, which its Undo gives back. */
+const given = new WeakMap<Order, { by: GivenBy; was?: Order }>();
+export const givenBy = (o: Order | undefined): GivenBy | undefined => (o ? given.get(o)?.by : undefined);
+type Who = Pick<ArmyUnitRow, 'id' | 'air'>;
+/** What holds a unit's or an aircraft's turn, refused or not. */
+export const orderOf = (orders: Order[], u: Who): Order | undefined => (u.air ? pendingAirOrder(orders, u.id) : pendingUnitOrder(orders, u.id));
+/** `next` with the refusals of the orders it still holds, wherever they moved. An order that is new to the list has none yet. */
+const carry = ({ orders, errors }: OrderList, next: Order[]): OrderList => ({ orders: next, errors: errors.flatMap((e) => {
+  const order = orders[e.index], index = order ? next.indexOf(order) : -1;
+  return index < 0 ? [] : [{ ...e, index }];
+}) });
+const put = (orders: Order[], order: Order) => ('plane' in order ? setAirOrder(orders, order) : setUnitOrder(orders, order));
+/** The list with `order` in place of what its unit was told before. */
+export function giveOrder(list: OrderList, order: Order, by: GivenBy): OrderList {
+  // A copy: the same offer can be taken, taken back and taken again.
+  const own = { ...order }, was = 'plane' in order ? pendingAirOrder(list.orders, order.plane) : 'unit' in order ? pendingUnitOrder(list.orders, order.unit) : undefined;
+  given.set(own, { by, was });
+  return carry(list, put(list.orders, own));
+}
+/** The list without the order of `u`, and with the one it replaced. */
+export function takeBack(list: OrderList, u: Who): OrderList {
+  const order = orderOf(list.orders, u), was = order && given.get(order)?.was;
+  return carry(list, was ? put(list.orders, was) : u.air ? clearAirOrder(list.orders, u.id) : clearUnitOrder(list.orders, u.id));
+}
 
 /** View-owned prices and the same reservations as the individual unit cards. `of`: only that one. */
-export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[], of?: { id: number; air: boolean }): ArmyUnitRow[] {
+export function armyRows(view: PlayerView, orders: Order[], errors: readonly OrderError[], of?: { id: number; air: boolean }): ArmyUnitRow[] {
   const spend = pendingSpend(view, orders, errors);
   const only = (id: number, air: boolean) => !of || (of.air === air && of.id === id);
   const noGold = isNoGoldPlayer(view);
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const name = (kind: Parameters<typeof unitClass>[0]) => itemName({ kind: 'Unit', unit: kind }, faction);
   const ground = view.units.filter((u) => u.owner === view.me && only(u.id, false)).map((u): ArmyUnitRow => {
-    const own = pendingUnitOrder(orders, u.id), pending = own && !restedBy.has(own) ? own : undefined;
+    // An order from the button that rests a type is no choice made for this unit, so it never blocks an upgrade.
+    const own = pendingUnitOrder(orders, u.id), pending = givenBy(own) === 'rest' ? undefined : own;
     const order = { type: 'UpgradeUnit' as const, unit: u.id };
     const balance = spend.available(order);
     const check = upgradeCheck(u, view, balance.gold, balance.stock);
@@ -68,8 +95,9 @@ export function armyRows(view: PlayerView, orders: Order[], errors: OrderError[]
 export function withUpgrade(list: Order[], current: PlayerView, me: number, offer: ArmyOffer): Order[] {
   const state = useGame.getState();
   if (current.me !== me || current.finished || !state.humans.includes(current.me) || !current.players.find((p) => p.id === current.me)?.is_human) return list;
-  const fresh = armyRows(current, list, state.errors[state.seat] ?? []).flatMap((r) => r.offers)
+  const errors = state.errors[state.seat] ?? [];
+  const fresh = armyRows(current, list, errors).flatMap((r) => r.offers)
     .find((o) => JSON.stringify(o.order) === JSON.stringify(offer.order));
   if (!fresh || fresh.blocker) return list;
-  return offer.order.type === 'UpgradeAircraft' ? setAirOrder(list, offer.order) : setUnitOrder(list, offer.order);
+  return giveOrder({ orders: list, errors }, offer.order, 'unit').orders;
 }

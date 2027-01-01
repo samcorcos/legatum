@@ -105,13 +105,13 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
     {t.rest && !alone && <RestLine r={t.rest} name={t.name} air={t.air} locked={locked} touch={touch} span={span} onRest={rest} />}
     {t.queued && <tr className="ea-up done"><td colSpan={span}><div>
       <p><Icon name="ui-check" size={13} className="ui-mark" /> Upgrading {t.queued.count}{t.queued.to.length > 0 && ` to ${t.queued.to.join(', ')}`} <Price gold={t.queued.gold} needs={t.queued.needs} noGold={noGold} /></p>
-      {!locked && t.queued.undo.length > 0 && <button type="button" className="btn" onClick={once(() => undo(t.queued!.undo, '.ea-up:not(.done) .btn'))}>{t.queued.undo.length < t.queued.count ? `Undo ${t.queued.undo.length}` : 'Undo'}</button>}
+      {!locked && t.queued.undo.length > 0 && <button type="button" className="btn" aria-label={`${t.queued.undo.length < t.queued.count ? `Undo ${counted(t.queued.undo.length, 'upgrade')}` : 'Undo upgrade'}, ${t.name}`} onClick={once(() => undo(t.queued!.undo, '.ea-up:not(.done) .btn'))}>{t.queued.undo.length < t.queued.count ? `Undo ${t.queued.undo.length}` : 'Undo'}</button>}
     </div></td></tr>}
     {t.refused.map((r) => <tr key={r.why} className="ea-up refused"><td colSpan={span}><div>
       <p><Icon name="ui-alert" size={13} className="ui-mark" /> Can’t upgrade {r.units.length}{r.to.length > 0 && ` to ${r.to.join(', ')}`}. <Amounts text={r.why.charAt(0).toUpperCase() + r.why.slice(1) + (/[.!?]$/.test(r.why) ? '' : '.')} /></p>
-      {!locked && <button type="button" className="btn" onClick={once(() => undo(r.units, '.ea-up:not(.done) .btn'))}>Cancel</button>}
+      {!locked && <button type="button" className="btn" aria-label={`Cancel upgrade, ${t.name}`} onClick={once(() => undo(r.units, '.ea-up:not(.done) .btn'))}>Cancel</button>}
     </div></td></tr>)}
-    {shown.map((u) => <tr key={u.to} className="ea-up"><td colSpan={span}><UpgradeLine u={u} chips={chips} noGold={noGold} locked={locked} touch={touch} onUpgrade={() => all(u.to)} /></td></tr>)}
+    {shown.map((u) => <tr key={u.to} className="ea-up"><td colSpan={span}><UpgradeLine u={u} name={t.name} chips={chips} noGold={noGold} locked={locked} touch={touch} onUpgrade={() => all(u.to)} /></td></tr>)}
     {open && t.heldBack.map((text) => <tr key={text} className="ea-up"><td colSpan={span}><small><Amounts text={text} /></small></td></tr>)}
     {open && t.units.map((u) => <UnitRow key={u.id} u={u} type={t} locked={locked} noGold={noGold} wide={wide} watching={watching} touch={touch} then={then} onUndo={() => undo([u], `[data-unit="${u.id}"] .link`)} />)}
   </tbody>;
@@ -155,15 +155,15 @@ function RestLine({ r, name, air, locked, touch, span, onRest }: { r: TypeRest; 
 /** "Fortify all 5", "Fortify 3 of 5". An order that is a name takes a colon: "Air superiority: all 3". */
 const restLabel = (order: RestOrder, n: number, of: number) => (of === 1 ? order : `${order}${order.includes(' ') ? ':' : ''} ${n < of ? `${n} of ${of}` : `all ${n}`}`);
 
-function UpgradeLine({ u, chips, noGold, locked, touch, onUpgrade }: { touch: boolean; u: TypeUpgrade; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
-  const n = u.offers.length, priceOf = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold);
+function UpgradeLine({ u, name, chips, noGold, locked, touch, onUpgrade }: { touch: boolean; u: TypeUpgrade; name: string; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
+  const n = u.offers.length, label = u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`, priceOf = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold);
   // On the button's hover; a touch screen has none, so it is written out there.
   const more = [u.of === 1 ? USES_TURN : 'Upgrading uses each unit’s turn.', u.waiting > 0 && n > 1 && `${u.waiting} of them ${u.waiting === 1 ? 'waits' : 'wait'} for you now.`, n < u.of && 'The highest levels go first.', u.danger && n > 1 && 'A badly hurt one near an enemy goes last.', n > 1 && u.offers.every((o) => priceOf(o) === priceOf(u.offers[0]!)) && `Each ${priceOf(u.offers[0]!)}.`].filter(Boolean).join(' ');
   const notes = <>{u.gaps.map((g) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return <small key={g.text}>{g.kind ? <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}{g.after}</> : <Amounts text={g.text} />}</small>; })}
     {touch && n > 0 && !locked && <small><Amounts text={more} /></small>}</>;
   return <>
     <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <Price gold={u.gold} needs={u.needs} noGold={noGold} /> : null}</div>
-      {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" onClick={once(onUpgrade)}>{u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`}</button></Tip>}</div>
+      {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" aria-label={`${label}, ${name}`} onClick={once(onUpgrade)}>{label}</button></Tip>}</div>
     <section className="ea-notes">{notes}</section>
   </>;
 }
