@@ -241,6 +241,8 @@ test.describe('the word Cities at 1000x600', () => {
     }
     await whole(page);
     await expect(word(page)).toBeVisible();
+    // The brand goes before the era's count: an early bar has room for it.
+    if (!when.includes('Medieval')) await expect(page.locator('.era-chip-count')).toBeVisible();
   });
   test('gives way to its icon on a late save with nine materials, after the brand', async ({ page }) => {
     await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz');
