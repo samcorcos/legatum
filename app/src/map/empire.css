@@ -92,9 +92,9 @@
 .ec-group th > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
 .ec-group b { font: 700 15px/1.2 var(--display); }
 .ec-group small { color: var(--ink-2); font-size: 12px; font-weight: 400; }
-.ec-group :is(.ec-focus, .pv-focus) { margin-left: auto; }
+.ec-group :is(.ec-focus, .pv-focus, small + small) { margin-left: auto; }
 .ec-focus { display: inline-flex; align-items: center; gap: 4px; min-height: 22px; padding: 0 6px; border: 1px solid var(--rule-2); background: none; color: var(--ink); font: 600 12px var(--sans); cursor: pointer; }
-.ec-focus:hover:not(:disabled) { background: var(--panel-2); }
+.ec-focus:hover { background: var(--panel-2); }
 .ec-group .pv-focus button { min-height: 24px; padding: 2px 7px; }
 .ec-table tfoot :is(td, th) { border-bottom: 0; font-weight: 700; }
 .ec-none { margin: 8px 0; }
@@ -149,6 +149,8 @@
 .ea-unit .link { flex: none; font-size: 12px; }
 .ea-table .ea-status { font-size: 12px; }
 .ea-table tbody .ea-why { color: var(--ink-2); font-size: 12px; white-space: normal; }
+/* On a touch screen a tap opens a card in the middle of the map: the part of it that the panel leaves free. */
+.game:has(.empire-panel:not([aria-hidden='true'])) .map-touch-card:not([data-settlement='true']) { left: calc((100% - var(--ep-beside, 352px)) / 2); }
 /* What someone who only watches controls stands over the two map buttons, clear of the panel. */
 .game:has(.empire-switch):has(.observer-bar:not(.clean)) { --obs-bar-room: 98px; }
 .game:has(.empire-switch) .observer-bar:not(.clean) { left: auto; right: calc(var(--ep-beside, 352px) + 16px); bottom: 62px; max-width: calc(100% - var(--ep-beside, 352px) - 32px); }

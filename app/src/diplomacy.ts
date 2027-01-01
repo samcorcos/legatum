@@ -391,12 +391,22 @@ export function queuedWarTeams(v: PlayerView, orders: readonly Order[]): TeamId[
   return out;
 }
 
+// The engine's city-fire cache is keyed by view. A new move doesn't change the wars.
+const warViews = new WeakMap<PlayerView, Map<string, PlayerView>>();
+
 /** `v` with the queued surprise wars on `teams` in force, for the battle preview's hostility checks (`atWar`). Marked `queued`: it names nobody. */
 export function withQueuedWars(v: PlayerView, teams: readonly TeamId[]): PlayerView {
   if (teams.length === 0 || !v.diplomacy) return v;
+  const key = [...new Set(teams)].sort().join(',');
+  let cache = warViews.get(v);
+  if (!cache) warViews.set(v, cache = new Map());
+  const hit = cache.get(key);
+  if (hit) return hit;
   const relations = v.diplomacy.relations.map((r) => {
     const other = r.a === v.team ? r.b : r.b === v.team ? r.a : null;
     return other !== null && teams.includes(other) && r.state === 'Peace' && v.turn >= r.guarantee_until ? { ...r, state: 'War' as const, queued: true as const } : r;
   });
-  return { ...v, diplomacy: { ...v.diplomacy, relations } };
+  const projected = relations.every((r, i) => r === v.diplomacy.relations[i]) ? v : { ...v, diplomacy: { ...v.diplomacy, relations } };
+  cache.set(key, projected);
+  return projected;
 }

@@ -11,7 +11,7 @@ import type { Order, PlayerView } from '../types';
 import { answerForge } from '../governorAnswer';
 import * as missions from '../missions/model';
 import { pendingDecisions } from '../turnFlow';
-import { CitiesButton } from '../ui/CitiesOverview';
+import { CitiesButton, CitiesOverview } from '../ui/CitiesOverview';
 import { panelWidth, shareShown, useEmpire } from './empire';
 import { EmpireCities } from './EmpireCities';
 import { EmpirePanel } from './EmpirePanel';
@@ -250,6 +250,39 @@ it('names the top bar’s button after what it opens', () => {
   expect([b().title, b().getAttribute('aria-haspopup'), b().getAttribute('aria-expanded')]).toEqual(['Every city of yours (C)', null, 'false']);
   act(() => b().click());
   expect(b().getAttribute('aria-expanded')).toBe('true');
+  expect(b().getAttribute('aria-keyshortcuts')).toBe('C');
+});
+
+it('calls no city yours to someone who watches through an empire’s eyes, and names no key that does nothing', () => {
+  act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true, perspective: view.me } }));
+  act(() => root.render(<><CitiesButton /><CitiesOverview /></>));
+  const b = () => host.querySelector('button')!;
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire, plus its army and upgrades', null]);
+  act(() => useGame.setState({ citiesOpen: true }));
+  expect(host.querySelector('.co-kick')!.textContent).toMatch(/^\s*Empire · turn/);
+  view = { ...view, provinces: { hand_run: mine().slice(0, 5).map((c) => c.id), provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: mine().slice(5).map((c) => c.id) }], next_name: null, replacements: [], offer: false } } as PlayerView;
+  act(() => useGame.setState({ views: [view] }));
+  expect([...host.querySelectorAll('.co-group b')].map((h) => h.textContent)).toEqual(['Run by hand', 'Bihar']);
+  act(() => useEmpire.setState({ empire: true }));
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire', null]);
+});
+
+it('says who runs each group in plain words to someone who only watches, with nothing to press', () => {
+  const [a, ...rest] = mine();
+  for (const x of rest) x.detail!.province = 3;
+  view.provinces = { hand_run: [a!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: rest.map((x) => x.id) }], next_name: null, replacements: [], offer: false, free_choice: true } as PlayerView['provinces'];
+  const heads = () => { draw(); return [...host.querySelectorAll('.ec-group')].map((h) => [h.querySelector('b')!.textContent, h.querySelectorAll('button').length, h.textContent!.includes('Food first')]); };
+  const { observer } = useGame.getState();
+  expect(heads()).toEqual([['Run by you', 0, false], ['Bihar', 1, true]]);
+  act(() => useGame.setState({ observer: { ...observer, active: true, perspective: view.me } }));
+  for (const wide of [false, true]) {
+    act(() => useEmpirePanel.setState({ wide }));
+    expect(heads()).toEqual([['Run by hand', 0, false], ['Bihar', 0, true]]);
+  }
+  // After your own game ends the cities are still yours, and the focus is settled.
+  act(() => useGame.setState({ observer }));
+  view = { ...view, finished: true } as PlayerView;
+  expect(heads()).toEqual([['Run by you', 0, false], ['Bihar', 0, true]]);
 });
 
 it('groups a province’s cities, sets what it puts first, and marks a city on the move', () => {
