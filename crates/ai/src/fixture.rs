@@ -30,6 +30,9 @@ pub fn stockpile(
         set_aside_by: Vec::new(),
         peace_reserve: 0,
         income: per_turn,
+        coming: (1..=legatum_core::stockpile::OUTLOOK_TURNS as i32)
+            .map(|turn| turn * income)
+            .collect(),
         hint: String::new(),
         deposits: Vec::new(),
     }
@@ -174,6 +177,8 @@ impl ViewBuilder {
             wonder_found: false,
             owner: None,
             resource: None,
+            ground: None,
+            emptied: None,
             improvement: None,
             road: 0,
             river: 0,

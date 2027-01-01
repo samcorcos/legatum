@@ -552,6 +552,10 @@
     },
     {
      "k": "p",
+     "t": "**Deposits run out.** A Small deposit holds 30, a Medium one 60, a Large one 120 and a Vast one 250. What a Mine gives comes out of the ground. In German hands only half of it does. On the map a bigger medallion is a bigger deposit. The ring around it shows what is left, and turns red near the end. Click a resource in the top bar to see how long each of your deposits will last. The turn report warns you when one has 10 turns left. When a deposit is empty, the tile is ordinary land again."
+    },
+    {
+     "k": "p",
      "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each thing you build costs its resources once, and uses no more after that. Units up to the Renaissance cost 10 of each resource or good they need. Industrial and Machine Age units cost 20, and later units 30. Units that burn Oil cost 10 Oil at any age. The buildings that make goods cost the most. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. You pay at once when you buy, upgrade or equip Siege. Removing Siege gives what it cost back at once. Disbanding a unit gives nothing back."
     },
     {
@@ -576,11 +580,11 @@
     },
     {
      "k": "p",
-     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. Your region may lack one entirely. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
+     "t": "Every start has a Copper deposit two tiles away and a Medium Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. One deposit of each is Vast. Small deposits lie outside the fields, and there may be none near you. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources (+12 for each known strategic deposit within 3 tiles that no rival owns). Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
+     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources that no rival owns. A full Medium deposit within 3 tiles counts +12, and a bigger one counts more. Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
     },
     {
      "k": "h",
@@ -608,7 +612,7 @@
     },
     {
      "k": "row",
-     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Microchips, 1 more with Nuclear Fission"
+     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Microchips"
     },
     {
      "k": "p",
@@ -772,7 +776,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Nuclear Fission adds 1 Microchips a turn from each Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
     },
     {
      "k": "p",
@@ -2324,7 +2328,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Nuclear Fission adds 1 more. Units that use Microchips cost 30 Microchips."
+     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Units that use Microchips cost 30 Microchips."
     },
     {
      "k": "h",
@@ -2932,7 +2936,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. Nuclear Fission adds 1 more a turn."
+     "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. For jets, stealth aircraft, rocket artillery and drones."
     },
     {
      "k": "h",

@@ -48,6 +48,12 @@ pub struct TileView {
     /// fogged tiles show them like terrain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<crate::resources::Resource>,
+    /// What is left of a strategic `resource`: public and current on explored land, like roads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground: Option<crate::resources::Ground>,
+    /// A strategic resource the viewer knows ran out here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emptied: Option<crate::resources::Resource>,
     /// An improvement on the tile's resource, last seen (`Tile::improved`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub improvement: Option<TileImprovement>,
@@ -84,6 +90,20 @@ impl TileView {
         self.terrain
             .and_then(Terrain::move_cost)
             .map(|c| if self.road != 0 { 1 } else { c })
+    }
+
+    /// The strategic resource here and what is left of it. A position recorded before deposits
+    /// ran out has no `ground`: its deposits count as full Medium ones.
+    pub fn deposit(&self) -> Option<(crate::resources::Resource, crate::resources::Ground)> {
+        let r = self
+            .resource
+            .filter(|r| crate::resources::is_strategic(*r))?;
+        let size = crate::resources::DepositSize::default();
+        let full = crate::resources::Ground {
+            size,
+            left: size.holds(),
+        };
+        Some((r, self.ground.unwrap_or(full)))
     }
 
     pub fn has_river(&self) -> bool {
@@ -556,6 +576,8 @@ fn shared_tiles_clone_copies_only_on_write_and_keeps_json_array() {
         wonder_found: false,
         owner: None,
         resource: None,
+        ground: None,
+        emptied: None,
         improvement: None,
         road: 0,
         river: 0,
@@ -3453,6 +3475,7 @@ fn build_player_view(
             known_res_mask |= 1u32 << (r as u32);
         }
     }
+    let known_res = |r: crate::resources::Resource| known_res_mask & (1u32 << (r as u32)) != 0;
     let has_discovered_wonders = !state.wonders_discovered.is_empty();
 
     let prepack = !lightweight;
@@ -3489,9 +3512,12 @@ fn build_player_view(
                     && t.wonder.is_some()
                     && state.wonders_discovered.contains(&state.map.hex_at(i)),
                 owner: t.owner,
-                resource: t
+                resource: t.resource.filter(|&r| known_res(r)),
+                ground: t
                     .resource
-                    .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                    .filter(|&r| known_res(r))
+                    .and_then(|_| crate::resources::ground(t)),
+                emptied: t.emptied.filter(|&r| known_res(r)),
                 improvement,
                 road: t.road,
                 river: t.river,
@@ -3520,6 +3546,8 @@ fn build_player_view(
                     wonder_found: false,
                     owner: if t.landmark.is_some() { t.owner } else { None },
                     resource: None,
+                    ground: None,
+                    emptied: None,
                     improvement: None,
                     road: 0,
                     river: 0,
@@ -3542,9 +3570,12 @@ fn build_player_view(
                         && t.wonder.is_some()
                         && state.wonders_discovered.contains(&state.map.hex_at(i)),
                     owner: t.owner,
-                    resource: t
+                    resource: t.resource.filter(|&r| known_res(r)),
+                    ground: t
                         .resource
-                        .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                        .filter(|&r| known_res(r))
+                        .and_then(|_| crate::resources::ground(t)),
+                    emptied: t.emptied.filter(|&r| known_res(r)),
                     improvement,
                     road: t.road,
                     river: t.river,
@@ -4265,6 +4296,8 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 wonder_found: t.wonder.is_some() && state.wonders_discovered.contains(&hex),
                 owner: t.owner,
                 resource: t.resource,
+                ground: crate::resources::ground(t),
+                emptied: t.emptied,
                 improvement: improvement_view(
                     state,
                     t.owner.unwrap_or(perspective),

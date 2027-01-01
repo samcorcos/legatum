@@ -2,6 +2,7 @@
 import type {
   BuildingKind,
   CityId,
+  DepositSize,
   Faction,
   GameSetup,
   Hex,
@@ -187,7 +188,7 @@ export interface MState {
   /** Whether any tile carries a road (core `Map::roaded`): Station roads or a city's Roadworks. */
   roaded?: boolean;
   /** What else each tile holds, in the core's own names. A scene that flattens the map must clear its rivers too. */
-  land?: { river?: number; terrain_improvement?: string; pillaged?: boolean }[];
+  land?: { river?: number; terrain_improvement?: string; pillaged?: boolean; deposit_size?: DepositSize; dug?: number; low_warned?: number; emptied?: Resource }[];
   /** Owner per tile, -1 = none. */
   owner: number[];
   /** Territory city per tile, -1 = none. */

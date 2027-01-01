@@ -5,12 +5,13 @@
  * cooldown per key, a gap between any two tips, and a tip shows only while its situation still holds.
  */
 import { canTrade, howToGet } from '../market';
-import { distance, hexAt, hexEq, neighbors } from '../hex';
+import { distance, hexAt, hexEq, neighbors, tileIndex } from '../hex';
+import { siteBlocker } from '../settlement';
 import { attacksInMelee, availableToPlayer, BUILDING_KINDS, UNIT_KINDS, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey, itemName, sameItem, techName, UNIT_STATS, unitClass, wallLevelLabel } from '../data';
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
+import { LOW_DEPOSIT_TURNS, STRATEGIC_RESOURCES, itemCosts, withArticle, withThe } from '../resources';
 import { SMALL_COST, amountOf, freeStock, materialShortage } from '../stockpile';
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { pendingSpend, siegeCosts } from './productionPurchases';
@@ -581,8 +582,12 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   for (const r of STRATEGIC_RESOURCES) {
     const s = v.stockpiles?.find((row) => row.kind === r);
     const user = s?.revealed ? firstUser(v, cities, r) : null;
-    if (!s || !user || s.deposits?.length || s.income.total > 0 || freeStock(s) >= user.amount) continue;
-    const reason = `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
+    if (!s || !user) continue;
+    // Its deposits are all about to run out: find the next one while there is time.
+    const ending = s.deposits?.length && s.deposits.every((d) => d.turns_left && d.turns_left <= LOW_DEPOSIT_TURNS)
+      ? Math.max(...s.deposits.map((d) => d.turns_left!)) : null;
+    if (!ending && (s.deposits?.length || s.income.total > 0 || freeStock(s) >= user.amount)) continue;
+    const reason = ending ? `Your last ${r} deposit runs out in ${ending} ${ending === 1 ? 'turn' : 'turns'}.` : `${upperFirst(withArticle(user.name))} costs ${user.amount} ${r}, and you don’t have enough${canTrade(v, r) ? '; the world market sells it' : ''}.`;
     const free = v.tiles.map((t, i) => ({ t, pos: hexAt(i, v.width) })).filter(({ t }) => t.explored && t.resource === r && t.owner === null);
     // Buying a tile beside a city is the quickest way; the cheapest offer wins.
     // Only a purchase the city can make now: Gold in hand, no blocker, no tile already ordered there.
@@ -603,12 +608,19 @@ function resourceTip(v: PlayerView, touch: boolean, selection: { kind: string; i
           { instruction: `${click(touch)} the ${r} tile.`, target: tile(at) }] };
     }
     const site = free.map((f) => ({ ...f, city: nearest(cities, f.pos) })).filter((f): f is typeof f & { city: CityView } => !!f.city && distance(f.city.pos, f.pos) <= 8)
-      .sort((a, b) => distance(a.city.pos, a.pos) - distance(b.city.pos, b.pos))[0];
-    if (!site) continue;
+      .sort((a, b) => distance(a.city.pos, a.pos) - distance(b.city.pos, b.pos))
+      // A tile too close to a city to found beside can't be claimed this way.
+      .find((f) => neighbors(f.pos).some((h) => v.tiles[tileIndex(h, v.width, v.height)]?.explored && !siteBlocker(v, h)));
+    if (!site) {
+      const get = ending && howToGet(v, r);
+      if (!get) continue;
+      return { key: `resource:${r}`, kind: 'resource', title: `Find more ${r}`, why: `${reason} You can ${get}.`,
+        steps: [{ instruction: `${click(touch)} ${r} at the top.`, target: { kind: 'control', name: 'stockpile', value: r } }] };
+    }
     const settler = v.units.find((u) => u.owner === v.me && u.kind === 'Settler');
     const settlerName = settler && itemName({ kind: 'Unit', unit: settler.kind }, v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland');
     return { key: `resource:${r}`, kind: 'resource', title: `Found a city near the ${r}`,
-      why: `${reason} There is unclaimed ${r} near ${site.city.name}. A city beside it can claim it and improve it.`,
+      why: ending ? `${reason} Another lies near ${site.city.name}.` : `${reason} There is unclaimed ${r} near ${site.city.name}. A city beside it can claim it and improve it.`,
       steps: [settler
         ? { instruction: `Send your ${settlerName} to found a city next to the ${r}.`, target: tile(site.pos) }
         : { instruction: `Build a Settler, then found a city next to the ${r}.`, target: tile(site.pos) }] };

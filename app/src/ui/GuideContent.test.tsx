@@ -172,7 +172,7 @@ it('explains map resources, reveals and stockpiles (G11)', () => {
   expect(cities).toContain('Switch the city to something else and you get them back.');
   expect(cities).toContain('Disbanding a unit gives nothing back.');
   expect(cities).not.toMatch(/\bidle until|unsupplied|\bspare\b|\blease/i);
-  expect(cities).toContain('Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away');
+  expect(cities).toContain('Every start has a Copper deposit two tiles away and a Medium Iron deposit three to five tiles away');
 });
 
 it('explains that the Mongols never have Walls and get cheaper horse-mounted units', () => {

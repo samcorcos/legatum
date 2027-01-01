@@ -1995,6 +1995,16 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           tone: toneFor(e.player),
         });
     }
+    case 'DepositLow':
+    case 'DepositEmpty': {
+      const what = `The ${RESOURCE_INFO[e.resource].name} ${e.city === null ? 'in your land' : `near ${ctx.cityName(e.city)}`}`;
+      return line('economy', e.type === 'DepositEmpty' ? `${what} has run out` : `${what} runs out in ${e.turns} ${e.turns === 1 ? 'turn' : 'turns'} (${e.left} left)`, {
+        at: e.at,
+        players: [e.player],
+        weight: mine(e.player) ? 2 : 0,
+        tone: toneFor(e.player, false),
+      });
+    }
     case 'SiegeBought':
       return line('economy', e.gold > 0
         ? `${unitLabel(ctx, e.unit, e.owner)} bought Siege for ${e.gold} Gold: full damage to Walls`
