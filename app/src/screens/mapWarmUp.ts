@@ -7,8 +7,7 @@ const ARRIVED_MS = 3000;
 
 /** Whether this browser draws the 3D map and does not ask pages to save data. */
 function wants3d(): boolean {
-  return import.meta.env.VITE_LEGATUM_MAP_PREVIEW === '1' && useMapDisplay.getState().enabled
-    && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
+  return useMapDisplay.getState().enabled && !(navigator as { connection?: { saveData?: boolean } }).connection?.saveData;
 }
 
 /**
@@ -18,7 +17,8 @@ function wants3d(): boolean {
  */
 export function useMapWarmUp(wanted: boolean): void {
   useEffect(() => {
-    if (!wanted) return;
+    // Checked here, beside the import, so that a build without the 3D map leaves its files out.
+    if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !wanted) return;
     const ctrl = new AbortController();
     let begun = false;
     const begin = () => {
