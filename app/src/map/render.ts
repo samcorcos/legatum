@@ -1469,8 +1469,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       const rad = sealRadius(hexPx);
       drawSiegeSealRing(ctx, city.x, city.y, rad, level, inp.pulseTime ?? inp.time, inp.reducedMotion);
       ambient.push(siegeSealRingBox(city.x, city.y, rad));
-      const mark = table ? alarmBy(city) : { x: 1, y: -1 };
-      drawSiegeBadge(ctx, city.x + mark.x * rad * 0.85, city.y + mark.y * rad * 0.85, 8, dpr);
+      // On the flat map it stands on the ring, clear of the number on the disc.
+      const mark = alarmBy(city), out = table ? rad * 0.85 : (rad + 8) * 0.75;
+      drawSiegeBadge(ctx, city.x + mark.x * out, city.y + mark.y * out, 8, dpr);
     } else {
       const motion = bannerMotion?.get(c.id);
       // A 3D garrison can project above its own roofs, unlike a flat counter.
@@ -2600,7 +2601,7 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
   return covers;
 }
 
-/** Which corner of a seal on the 3D table its alarm takes, by the city's name: the upper right, else one that the name is not on, nor the garrison's flag at the lower right. */
+/** Which corner of a seal its alarm takes, by the city's name: the upper right, else one that the name is not on, nor the garrison's flag at the lower right. */
 export function alarmBy(city: Pick<FarCity, 'x' | 'y'> & { name?: Point | null }): Point {
   const above = !!city.name && city.name.y < city.y;
   return { x: above || !!city.name && city.name.x > city.x ? -1 : 1, y: above ? 1 : -1 };
