@@ -631,8 +631,11 @@ fn closed_borders_require_progress_to_exit_and_forbid_healing_fortifying_or_atta
         .unwrap();
     assert_eq!(healing.total, 0);
     assert_eq!(healing.parts, vec![("Closed foreign territory".into(), 0)]);
-    let (s, _) = step(&s, &[(0, vec![Order::SkipUnit { unit: a }])]);
-    assert_eq!((s.units[&a].hp, s.units[&a].fortify), (60, 0));
+    let skip = Order::SkipUnit { unit: a };
+    assert!(!validate_orders(&s, PlayerId(0), std::slice::from_ref(&skip)).is_empty());
+    let (walking, _) = step(&s, &[(0, vec![skip])]);
+    assert_eq!((walking.units[&a].hp, walking.units[&a].fortify), (60, 0));
+    assert_ne!(walking.units[&a].pos, h(6, 5));
     let toward_exit = h(6, 5).neighbors()[0];
     let (s, _) = step(
         &s,
@@ -655,7 +658,10 @@ fn closed_borders_require_progress_to_exit_and_forbid_healing_fortifying_or_atta
             }],
         )],
     );
-    assert_eq!(next.units[&a].pos, toward_exit, "cannot move deeper");
+    assert!(
+        next.unit_in_open_land(&next.units[&a]),
+        "invalid move defaults to walking out"
+    );
     let mut s = s;
     spawn_unit(
         &mut s,
@@ -663,7 +669,7 @@ fn closed_borders_require_progress_to_exit_and_forbid_healing_fortifying_or_atta
         UnitKind::Spearman,
         toward_exit.neighbors()[0],
     );
-    let (s, _) = step(&s, &[(0, vec![war(2)])]);
+    let (s, _) = step(&s, &[(0, vec![war(2), walk(a, toward_exit.neighbor(1))])]);
     let order = Order::RangedAttack {
         unit: a,
         target: toward_exit.neighbors()[0],
@@ -708,7 +714,7 @@ fn explicit_attack_forecasts_reject_closed_territory_like_validation() {
                 errors,
                 vec![OrderError {
                     index: 0,
-                    message: "Cannot attack from closed foreign territory".into()
+                    message: "Move closer to an exit from closed foreign territory".into()
                 }]
             );
         } else {
@@ -2748,7 +2754,7 @@ fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
 }
 
 #[test]
-fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_or_waking_sleep() {
+fn peace_closing_borders_wakes_sleep_and_heal_without_claiming_full_heal() {
     let mut s = rich(game(&[0, 1]));
     // Isolate closed-border healing from faction rules (Byzantium camping / Celts attrition).
     s.player_mut(PlayerId(0)).faction = Faction::Switzerland;
@@ -2828,23 +2834,16 @@ fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_o
         Event::HealStopped { unit, .. } if *unit == nearly_full
     )));
 
-    // Ordinary Sleep is untouched by closed borders.
-    assert_eq!(
-        s.units[&sleeper].standing_order,
-        Some(legatum_core::types::StandingOrder::Sleep)
-    );
-    assert!(!s.units[&sleeper].needs_orders);
+    // Peace also wakes sleepers, without a Heal notice.
+    assert_eq!(s.units[&sleeper].standing_order, None);
+    assert!(s.units[&sleeper].needs_orders);
     assert!(!events.iter().any(|e| matches!(
         e,
         Event::HealStopped { unit, .. } | Event::UnitHealed { unit, .. } if *unit == sleeper
     )));
 
-    // Next turn: sleeper stays asleep with 0 heal; wounded unit does not emit HealStopped again.
     let (s, next_events) = step(&s, &[]);
-    assert_eq!(
-        s.units[&sleeper].standing_order,
-        Some(legatum_core::types::StandingOrder::Sleep)
-    );
+    assert_ne!(s.units[&sleeper].pos, sleeper_pos);
     assert_eq!(s.units[&sleeper].hp, 65);
     assert!(
         !next_events

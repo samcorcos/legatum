@@ -459,6 +459,8 @@ export interface UnitView {
   /** Only for this player's own units. */
   goto: Hex | null;
   path?: Hex[];
+  /** Owner only. This turn's walk out of closed land, empty if blocked. */
+  exit_path?: Hex[];
   automation?: Automation | null;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */
@@ -1548,7 +1550,7 @@ export interface PlayerView {
   faction_goal?: FactionGoalView | null;
   /** The viewer's one-time actions and pending free technologies. */
   actions?: ActionsView;
-  /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. Its holder's land is open to every empire at Peace. */
+  /** Every standing Yam Relay Station (public): whose it is, who holds it now (the owner of its city) and where. */
   courier_halls?: CourierHallView[];
   imperial_diwans?: ImperialDiwanView[];
   /** Every standing Colonia Victrix (public, through fog and on unexplored land): whose goal it is, who holds it, its city, place and name. */

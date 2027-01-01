@@ -691,11 +691,11 @@ pub(crate) fn restore_capital(state: &mut GameState, city: CityId) {
     }
 }
 
-/// Give `city` back whole. The units in it leave, unless a friend's army `freed` it.
+/// Give `city` back whole. The units in it leave, unless they can stay or walk out on their own.
 pub(crate) fn send_home(
     state: &mut GameState,
     city: CityId,
-    freed: bool,
+    keep_units: bool,
     events: &mut Vec<Event>,
 ) -> Option<SettledCity> {
     let c = state.cities.get(&city)?;
@@ -706,7 +706,7 @@ pub(crate) fn send_home(
         holder: c.owner,
         to: c.occupied_from?,
     };
-    if freed {
+    if keep_units {
         crate::buy_city::hand_over(state, city, row.to, events);
     } else {
         crate::buy_city::transfer_city(state, city, row.to, events);
@@ -986,7 +986,7 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
             c.occupied_from = None;
             c.razing = false;
         } else {
-            crate::buy_city::transfer_city(state, id, to, events);
+            crate::buy_city::hand_over(state, id, to, events);
             if crate::data::never_walls(
                 state.setup.rule_experiments.faction_rules_off,
                 state.player(to).faction,
@@ -1026,7 +1026,8 @@ pub fn settle(before: &GameState, state: &mut GameState, events: &mut Vec<Event>
         .retain(|c| next_turn < c.turn + CONQUEST_TURNS);
     state.diplomacy = Some(d);
     for id in home {
-        if let Some(row) = send_home(state, id, false, events) {
+        // A former garrison walks out next turn, just like the army outside.
+        if let Some(row) = send_home(state, id, true, events) {
             let war = pair(state.team_of(row.legal), state.team_of(row.holder));
             reports.entry(war).or_default().1.push(row);
         }

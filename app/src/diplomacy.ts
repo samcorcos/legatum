@@ -124,14 +124,13 @@ export function peacefulRangedAt(v: PlayerView, h: Hex): { kind: 'unit' | 'city'
   return c ? { kind: 'city', owner: c.owner, team: target.team, id: c.id } : null;
 }
 
-/** Own team, War, an Alliance (passage), Open Borders (deals), or the land of a Yam Relay Station's holder (open to every empire). */
+/** Own team, War, an Alliance (passage), or Open Borders (deals). */
 export function canEnter(view: PlayerView, _kind: UnitKind, owner: number | null, city = false): boolean {
   const team = owner === null ? undefined : view.players.find((p) => p.id === owner)?.team;
   const allied = team !== undefined && relationWith(view, team)?.state === 'Alliance';
   if (city && team !== undefined && team !== view.team && !atWar(view, owner!)) return false;
   return owner === null || team === view.team || atWar(view, owner)
-    || allied || (team !== undefined && bordersOpen(view, team))
-    || (view.courier_halls ?? []).some((h) => h.holder === owner);
+    || allied || (team !== undefined && bordersOpen(view, team));
 }
 /**
  * Another empire's guard in the city at `at` does not stop your soldiers (core `occupation::make_way`): it steps aside

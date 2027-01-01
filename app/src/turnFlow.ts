@@ -96,7 +96,7 @@ function releasedUnits(view: PlayerView, orders: Order[], local?: { humans: numb
   const seat = local?.seat ?? local?.humans.indexOf(view.me) ?? -1;
   return (local?.report?.released?.[seat] ?? []).filter((r) => {
     const unit = view.units.find((u) => u.id === r.unit);
-    return unit?.owner === view.me && unit.occupation_lock == null && !pendingUnitOrder(orders, r.unit);
+    return unit?.owner === view.me && unit.exit_path?.length !== 0 && unit.occupation_lock == null && !pendingUnitOrder(orders, r.unit);
   });
 }
 
@@ -208,7 +208,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
       const name = `${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)} #${u.id}`;
       const fix = issue ? `${name}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
       return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(healed.has(u.id) && !fix ? { healed: true } : {}),
-        label: fix ? `${fix} Change or remove its order.` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
+        label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${name} must leave closed land` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
     }),
     // A garrison the occupation lock fortified for you asks for orders once when its city is secure.
     ...releasedUnits(view, valid, local)

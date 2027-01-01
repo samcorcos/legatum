@@ -1,5 +1,5 @@
 //! Peace closes foreign borders to every unit kind unless a separate rule opens them.
-//! War, Alliance and the Yam Relay Station open passage.
+//! War, Alliance and Open Borders open passage.
 use legatum_core::diplomacy::RelationState;
 use legatum_core::game::{blank_game, spawn_unit};
 use legatum_core::state::Map;
@@ -200,7 +200,7 @@ fn hall_world() -> (GameState, CityId) {
 }
 
 #[test]
-fn the_yam_relay_station_opens_its_holders_land_to_a_spearman_at_peace_and_closes_when_it_falls() {
+fn the_station_does_not_open_a_border() {
     let (mut s, city) = hall_world();
     let spearman = spawn_unit(&mut s, ME, UnitKind::Spearman, h(3, 2));
     let go = |s: &GameState| {
@@ -220,10 +220,9 @@ fn the_yam_relay_station_opens_its_holders_land_to_a_spearman_at_peace_and_close
         .buildings
         .insert(BuildingKind::YamRelayStation);
     s.player_mut(THEM).hall_city = Some(city);
-    assert!(go(&s).is_empty(), "{:?}", go(&s));
-    // Resolution agrees: the army walks into the holder's land, then stands there at Peace.
+    assert!(!go(&s).is_empty());
     let (next, _) = resolve_turn(&s, &move_order(spearman, h(5, 2)));
-    assert_eq!(
+    assert_ne!(
         next.map.get(next.units[&spearman].pos).unwrap().owner,
         Some(THEM)
     );
@@ -237,8 +236,104 @@ fn the_yam_relay_station_opens_its_holders_land_to_a_spearman_at_peace_and_close
             "{kind:?}"
         );
     }
-    // The city falls (razed): the road is gone and the soldier, stranded inside, is closed out again.
-    s.cities.remove(&city);
-    assert!(!s.passage_allowed(ME, UnitKind::Spearman, Some(THEM)));
-    assert!(!go(&s).is_empty());
+}
+
+#[test]
+fn sparta_leaves_mongol_land_at_peace_in_as_many_turns_as_the_walk_needs() {
+    let (mut s, city) = hall_world();
+    s.cities
+        .get_mut(&city)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::YamRelayStation);
+    s.player_mut(THEM).hall_city = Some(city);
+    let at = h(6, 4);
+    for row in 0..8 {
+        for col in 2..=11 {
+            s.map.get_mut(h(col, row)).unwrap().owner = Some(THEM);
+        }
+    }
+    for i in 0..s.map.len() {
+        s.player_mut(ME).explored.set(i);
+    }
+    let id = spawn_unit(&mut s, ME, UnitKind::Spearman, at);
+    let moves = s.unit_moves_of(&s.units[&id]);
+    let mut remaining: i32 = 5;
+    while remaining > 0 {
+        let start = s.units[&id].pos;
+        let v = player_view(&s, ME);
+        let path = v
+            .units
+            .iter()
+            .find(|u| u.id == id)
+            .unwrap()
+            .exit_path
+            .as_ref()
+            .unwrap();
+        let (next, _) = resolve_turn(&s, &BTreeMap::new());
+        let end = next.units[&id].pos;
+        assert_eq!(Some(&end), path.last());
+        assert_eq!(start.distance(end), remaining.min(moves));
+        remaining = (remaining - moves).max(0);
+        assert_eq!(next.unit_in_open_land(&next.units[&id]), remaining == 0);
+        s = next;
+    }
+}
+
+#[test]
+fn an_embarked_unit_leaves_and_cancels_an_old_route() {
+    let mut s = world(Faction::Sparta);
+    let at = h(4, 3);
+    s.player_mut(ME).techs.insert(TechId::Sailing);
+    s.map.get_mut(at).unwrap().terrain = Terrain::Coast;
+    let id = spawn_unit(&mut s, ME, UnitKind::Spearman, at);
+    let u = s.units.get_mut(&id).unwrap();
+    u.goto = Some(h(5, 3));
+    u.path = vec![h(5, 3)];
+    u.path_stop_on_block = true;
+    let (next, _) = resolve_turn(&s, &BTreeMap::new());
+    assert!(next.unit_in_open_land(&next.units[&id]));
+    assert_eq!(next.units[&id].goto, None);
+}
+
+#[test]
+fn neither_the_exit_preview_nor_a_refusal_probes_fog() {
+    let mut s = world(Faction::Sparta);
+    let at = h(5, 4);
+    let id = spawn_unit(&mut s, ME, UnitKind::Spearman, at);
+    let preview = |s: &GameState| {
+        let view = player_view(s, ME);
+        let path = view
+            .units
+            .iter()
+            .find(|u| u.id == id)
+            .unwrap()
+            .exit_path
+            .clone();
+        (
+            path,
+            rules::validate_orders(
+                s,
+                ME,
+                &[
+                    Order::SkipUnit { unit: id },
+                    Order::MoveUnit {
+                        unit: id,
+                        to: h(10, 4),
+                    },
+                ],
+            ),
+        )
+    };
+    let before = preview(&s);
+    let hidden = h(10, 4);
+    s.map.get_mut(hidden).unwrap().owner = Some(THEM);
+    spawn_unit(&mut s, THEM, UnitKind::Archer, hidden);
+    assert_eq!(preview(&s), before);
+    assert!(
+        player_view(&s, THEM)
+            .units
+            .iter()
+            .all(|u| u.owner == THEM || u.exit_path.is_none())
+    );
 }

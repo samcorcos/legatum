@@ -276,7 +276,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
     });
   });
 
-  describe('the open road: passage through the holder’s land', () => {
+  describe('the Station leaves borders closed', () => {
     /** Player 0 holds a city with (or without) a Yam Relay Station of the Mongols empire; a unit of player 1 stands two hexes outside it and is told to step one hex in. */
     function crossing(holder: 'Mongols' | 'India', kind: UnitKind, hall: boolean) {
       const mover = holder === 'Mongols' ? 'India' : 'Mongols';
@@ -298,24 +298,24 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       const order: Order[] = [{ type: 'MoveUnit', unit: unit.id, to: target }];
       core.endTurn({ 1: order });
       const entered = hexEq(core.view(1).units.find((u) => u.id === unit.id)!.pos, target);
-      // The view-side rule (diplomacy.canEnter) reads courier_halls and agrees with what the core did.
+      // The view-side rule (diplomacy.canEnter) agrees with what the core did.
       // The core refuses a move order into closed land up front.
       expect(core.validate(1, order).length === 0, `${kind} hall=${hall}`).toBe(entered);
       expect(canEnter(core.view(1), kind, 0), `view ${kind} hall=${hall}`).toBe(entered);
       return entered;
     }
 
-    it.each(MOVERS)('%s: a India mover is shut out of Mongols land at Peace, and let in once a Hall stands there', (kind) => {
+    it.each(MOVERS)('%s: an Indian unit stays outside Mongol land with or without a Station', (kind) => {
       expect(cross('Mongols', kind, false)).toBe(false);
-      expect(cross('Mongols', kind, true)).toBe(true);
+      expect(cross('Mongols', kind, true)).toBe(false);
     });
 
-    it.each(MOVERS)('%s: a Mongols mover enters an India holder’s land with the Hall but is shut out without it', (kind) => {
+    it.each(MOVERS)('%s: a Mongol unit stays outside Indian land with or without a Station', (kind) => {
       expect(cross('India', kind, false)).toBe(false);
-      expect(cross('India', kind, true)).toBe(true);
+      expect(cross('India', kind, true)).toBe(false);
     });
 
-    it('opens only the holder’s land: once a rival holds it, the Mongols’ own cities are shut to everyone but their own team', () => {
+    it('a captured Station leaves both borders closed', () => {
       const s = fixture('Mongols', 'India');
       city(s, 0, 3, 3);
       const hall = hallCity(s, 0, 1, 14, 14);
@@ -325,7 +325,7 @@ describe.skipIf(!available)('Yam Relay Station and the Mongols goal: WASM behavi
       expect(canEnter(v, 'Spearman', 1)).toBe(true);
       const w = core.view(0);
       expect(canEnter(w, 'Spearman', 0)).toBe(true);
-      expect(canEnter(w, 'Spearman', 1)).toBe(true);
+      expect(canEnter(w, 'Spearman', 1)).toBe(false);
       expect(w.courier_halls).toMatchObject([{ of: 0, holder: 1, city: hall.id }]);
     });
   });

@@ -117,7 +117,13 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const previewDoomed = !!view && !!ownSel && aim !== 'ranged' && cityFireIsLethal(view, ownSel);
   // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
-    if (!warView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
+    if (!warView || !ownSel) return null;
+    if (!previewTarget || hexEq(previewTarget, ownSel.pos)) {
+      const path = ownSel.exit_path;
+      if (!path?.length || pingMode || orders.some((o) => orderUnit(o) === ownSel.id)) return null;
+      const steps = path.map((hex, i) => ({ hex, turn: 1, endsTurn: i === path.length - 1 }));
+      return { steps, unreachable: null, risk: null, warning: null };
+    }
     if (waypointBase?.length) {
       const end = waypointBase[waypointBase.length - 1];
       const others = (orders ?? []).filter((o) => !('unit' in o && o.unit === ownSel.id));
@@ -138,7 +144,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     // Friends the route passes through are never where a turn ends (core `path::hop`).
     const steps = planTurns(warView, p, ownSel.pos, turnMaxMoves(ownSel, orders ?? []), (h) => !!crossed?.some((c) => c.q === h.q && c.r === h.r), ownSel);
     return { steps, unreachable: null, risk, warning: [routeCityFireText(warView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), ...(previewDoomed ? [] : [civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)])].filter(Boolean).join(' ') || null };
-  }, [warView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
+  }, [warView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, pingMode]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected

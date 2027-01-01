@@ -556,15 +556,6 @@ pub fn imperial_diwans(state: &GameState) -> Vec<crate::view::ImperialDiwanView>
         .collect()
 }
 
-/// Whether `owner` holds a Yam Relay Station: every empire may then cross all of its land at Peace
-/// (`GameState::passage_allowed`).
-pub fn holds_open_road(state: &GameState, owner: PlayerId) -> bool {
-    state
-        .players
-        .iter()
-        .any(|p| p.hall_city.is_some() && hall_holder(state, p.id) == Some(owner))
-}
-
 /// Every standing Yam Relay Station, for the public view.
 pub fn courier_halls(state: &GameState) -> Vec<crate::view::CourierHallView> {
     state
