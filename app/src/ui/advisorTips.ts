@@ -212,16 +212,21 @@ export function warDeclared(v: PlayerView, touch: boolean, selection: { kind: st
         target: build ? { kind: 'control', name: 'build', value: itemKey(build) } : null }) };
 }
 
-function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
+/** Your badly hurt units with a visible enemy near, the worst first: those an attack could destroy, and not told to heal yet. */
+export function hurtNearEnemies(v: PlayerView, orders: readonly Order[]): UnitView[] {
   const enemies = v.units.filter((u) => u.military && u.hp > 0 && isThreat(v, u.owner) && rivalTeam(v, u.owner));
-  const unit = v.units.filter((u) => u.owner === v.me && u.military && u.hp < 40 && u.occupation_lock == null
+  return v.units.filter((u) => u.owner === v.me && u.military && u.hp < 40 && u.occupation_lock == null
     // A unit already told to heal needs no reminder (it stays near the enemy while it rests).
     && u.standing_order !== 'Heal' && !orders.some((o) => o.type === 'SleepUnit' && o.unit === u.id)
     // Auto-explore pulls a hurt unit back and rests it by itself (its card offers no Heal).
     && !isExploring(u, [...orders])
     && enemies.some((enemy) => distance(u.pos, enemy.pos) <= 3)
     // City fire destroys it this turn whatever it does: no Heal to point at (the card offers none).
-    && !cityFireIsLethal(cityFireView(v, orders), u)).sort((a, b) => a.hp - b.hp || a.id - b.id)[0];
+    && !cityFireIsLethal(cityFireView(v, orders), u)).sort((a, b) => a.hp - b.hp || a.id - b.id);
+}
+
+function healTip(v: PlayerView, touch: boolean, selection: { kind: string; id: number } | null, orders: readonly Order[]): Tip | null {
+  const unit = hurtNearEnemies(v, orders)[0];
   if (!unit) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, v.players.find((p) => p.id === v.me)?.faction);
   const city = nearest(ownCities(v), unit.pos);

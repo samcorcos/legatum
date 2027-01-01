@@ -22,7 +22,7 @@ import { PromotionLine, VeteranNameRow, VeteranPromotionPicker } from './UnitPan
 import { RecordTally } from './TallyMarks';
 import { recordLine } from '../battleRecord';
 import { perkName, perkSummary } from '../promotion';
-import { ImproveRow } from './UnitImprovements';
+import { ImproveRow, OrdersKeep } from './UnitImprovements';
 import { warForecast } from '../map/warForecast';
 import { RelationBadge, RingMedallion } from './ringMedallion';
 import { relationKindOf } from '../diplomacy';
@@ -112,7 +112,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const toggleHold = () => holdSleeps ? sleepAir(plane.id) : holdAir(plane.id);
   const stats = unitStatsFor(faction ?? 'India', plane.kind);
   // One row per line it can upgrade along (airWing.ts::airUpgrades).
-  const { options: upgrades, gold: goldBefore } = airUpgrades(view, plane, state, orders, errors);
+  const { options: upgrades, gold: goldBefore, kept } = airUpgrades(view, plane, state, orders, errors);
   return <section aria-label="Aircraft unit card" data-testid="air-wing" className="panel unit-panel refined-unit-panel paper-grain" style={{ ['--pc' as string]: playerInk(plane.owner) }}
     data-selected-plane={planeId} data-plane={plane.id} data-air-state={state.kind}>
     <div className="up-head">
@@ -180,7 +180,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             <ImproveRow label={`Upgrade to ${u.name}`} effect={upgradeEffect(u.to)} icon="ui-trend-up" cost={u.cost} supplies={u.needs}
               primary={false} active={false} blocked={view.finished || !!u.blocker} reasonId={u.blocker ? `upgrade-why-${plane.id}-${u.via}` : undefined}
               onClick={() => order({ type: 'UpgradeAircraft', plane: plane.id, ...(upgrades.length > 1 ? { to: u.via } : {}) })}
-              tip={<>{u.needs.length > 0 && <p><Amounts text={`${needText(u.needs)}.`} /></p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold.`} /></p></>} />
+              tip={<>{u.needs.length > 0 && <p><Amounts text={`${needText(u.needs)}.`} /></p>}<p>Treasury: <Amounts text={`${thousands(goldBefore)} Gold → ${thousands(goldBefore - u.cost)} Gold.`} /></p><OrdersKeep amount={kept} of="Gold" /></>} />
             {u.blocker && <p className="act-reason improve-reason" id={`upgrade-why-${plane.id}-${u.via}`}>{u.blocker}</p>}
           </div>)}
         </section>}

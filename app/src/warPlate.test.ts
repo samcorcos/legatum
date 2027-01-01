@@ -41,6 +41,19 @@ it('warns before declaring war on a former ally, including through an attack', a
   expect(warPlateTerms(duel, team).lines.join(' ')).not.toContain('Other AI empires');
 });
 
+it('a War on an ally waits when the orders of this turn leave too little Gold for breaking the Alliance (#4798)', async () => {
+  const v = await arenaView('Mongols');
+  const team = v.players.find((p) => p.id === 2)!.team;
+  declarable(v, team);
+  v.diplomacy.actions.at(-1)!.cost = 120;
+  v.economy = { ...v.economy, gold: 150 };
+  const ok = warPlateTerms(v, team);
+  expect(ok.action?.blocked_reason).toBeNull();
+  const other = v.players.find((p) => p.team !== v.team && p.team !== team)!.id;
+  const held = warPlateTerms(v, team, { orders: [{ type: 'GiveGold', to: other, amount: 120 }] });
+  expect(held.action?.blocked_reason).toBe('Breaking the Alliance costs 120 Gold (30 left after your queued orders).');
+});
+
 it('the war plate says what the attack that starts the War does', async () => {
   const v = await arenaView('Mongols');
   const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });

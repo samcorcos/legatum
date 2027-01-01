@@ -30,11 +30,11 @@ import type {
   TurnResult,
 } from './types';
 import { addAutomatedOrders, automatedUnits } from './automation';
-import { airOrderPlane, extendsQueue, nextUnitNeedingOrders } from './orders';
+import { airOrderPlane, extendsQueue, nextUnitNeedingOrders, pendingAirOrder } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import type { AskedForges } from './governorAsk';
 import { topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
-import { aircraftNeedingOrders, effectiveRange, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
+import { aircraftNeedingOrders, effectiveRange, holdAfterEdit, isFighter, settleHealing, withAirHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
 import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { crossingsOf, edgeWalks, type EdgeTimes } from './map/edgeOfSight';
@@ -3103,10 +3103,9 @@ export const useGame = create<State>((set, get) => {
           && view.aircraft?.some((aircraft) => aircraft.id === plane) ? [plane] : [];
       });
       const oldHold = held[owner];
-      const airHeld = changedPlanes.length && oldHold ? { ...held, [owner]: { ...oldHold,
-        planes: oldHold.planes.filter((id) => !changedPlanes.includes(id)),
-        asleep: oldHold.asleep?.filter((id) => !changedPlanes.includes(id)),
-        healing: oldHold.healing?.filter((id) => !changedPlanes.includes(id)) } } : held;
+      const upgraded = changedPlanes.filter((id) => pendingAirOrder(next, id)?.type === 'UpgradeAircraft');
+      const undone = curOrders.flatMap((o) => (o.type === 'UpgradeAircraft' && !pendingAirOrder(next, o.plane) ? [o.plane] : []));
+      const airHeld = oldHold && (changedPlanes.length || undone.length) ? { ...held, [owner]: holdAfterEdit(oldHold, view.turn, changedPlanes, upgraded, undone) } : held;
       workloadFor(s)?.edit(
         view,
         changed.map((i) => next[i]!),
@@ -3115,6 +3114,8 @@ export const useGame = create<State>((set, get) => {
       );
       uncheckedEdit = isRemote ? { orders: next, changed } : null;
       set({ orders: o, errors: e, error, ready: r, airHeld, endTurnConfirmation: null, notice: null });
+      // An online host must hear of a Fighter that is back on Heal.
+      if (undone.length) syncAirPosture(view, oldHold);
       if (feedback) {
         if (feedback === 'purchase' && get().client?.kind === 'remote') {
           pendingPurchase = { orders: JSON.stringify(next), changed };
@@ -3167,7 +3168,7 @@ export const useGame = create<State>((set, get) => {
       const currentHold = airHeld[v.me];
       const held = currentHold?.turn === v.turn ? currentHold.planes : [];
       if (held.includes(plane)) return;
-      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      set({ airHeld: { ...airHeld, [v.me]: { turn: v.turn, planes: [...held, plane], before: currentHold?.before, asleep: currentHold?.asleep, healing: currentHold?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
       get().airAnswered(plane);
     },
@@ -3180,7 +3181,7 @@ export const useGame = create<State>((set, get) => {
       if (!v) return;
       const now = airHeld[v.me];
       const asleep = now?.asleep ?? [];
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: (now?.planes ?? []).filter((id) => id !== plane), asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: (now?.planes ?? []).filter((id) => id !== plane), asleep: asleep.includes(plane) ? asleep.filter((id) => id !== plane) : [...asleep, plane], healing: now?.healing?.filter((id) => id !== plane) } }, air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
       get().airAnswered(plane);
     },
@@ -3199,7 +3200,7 @@ export const useGame = create<State>((set, get) => {
         set({ error: 'Already at full health: nothing to heal.' });
         return;
       }
-      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, planes: (now?.planes ?? []).filter((id) => id !== plane),
+      set({ airHeld: { ...airHeld, [v.me]: { turn: now?.turn ?? v.turn, before: now?.before, planes: (now?.planes ?? []).filter((id) => id !== plane),
         asleep: now?.asleep?.filter((id) => id !== plane), healing: stopping ? healing.filter((id) => id !== plane) : [...healing.filter((id) => id !== plane), plane] } },
         air: { plane: null, what: null, hover: null } });
       syncAirPosture(v, airHeld[v.me]);
