@@ -225,14 +225,12 @@
 .ms-side-row.wonder { border-color: var(--ink); }
 .ms-side-row.wonder small { color: var(--accent); font-weight: 700; }
 .ms-side-ready { display: flex; justify-content: space-between; width: 100%; margin-top: 6px; padding: 7px; border: 1px solid var(--rule-2); border-radius: 3px; background: none; color: var(--ink); font: 600 13px/1.2 var(--sans); cursor: pointer; }
-/* A refused order beside two missions under way and a city alert: in a short window the others take one line each. */
-@media (max-height: 700px) {
-  .ms-side:has(> .ms-side-refused) {
-    & > .ms-side-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 2px 7px 4px; }
-    & > .ms-side-row > small { flex: 1 1 0; min-width: 72px; text-align: right; }
-    & > .ms-side-row > .ms-pips { flex: 1 0 100%; margin-top: 2px; }
-    & > .ms-side-refused > .ms-side-row { padding-block: 3px 4px; }
-  }
+/* Beside a refused order the missions under way take one line each, so two of them still fit under a city alert at 1000x600. */
+.ms-side:has(> .ms-side-refused) {
+  & > .ms-side-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 2px 7px 4px; }
+  & > .ms-side-row > small { flex: 1 1 0; min-width: 72px; text-align: right; }
+  & > .ms-side-row > .ms-pips { flex: 1 0 100%; margin-top: 2px; }
+  & > .ms-side-refused > .ms-side-row { padding-block: 3px 4px; }
 }
 .ms-city-line { display: block; width: 100%; }
 
