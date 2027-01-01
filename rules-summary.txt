@@ -1,0 +1,38 @@
+empires 60 runs 720
+C {'took': 293, 'lost': 44, 'own lost': 102, 'razed': 40, 'cities': 1484, 'army': 68615}
+R {'took': 258, 'lost': 25, 'own lost': 105, 'razed': 39, 'cities': 1468, 'army': 66970}
+R? {'took': 266, 'lost': 28, 'own lost': 98, 'razed': 36, 'cities': 1490, 'army': 67541}
+N {'took': 251, 'lost': 61, 'own lost': 159, 'razed': 13, 'cities': 1433, 'army': 57110}
+R lost change -19 better/worse/same by empire 11 5 44
+R own lost change 3 better/worse/same by empire 8 13 39
+R cities change -16 better/worse/same by empire 23 16 21
+R? lost change -16 better/worse/same by empire 9 3 48
+R? own lost change -4 better/worse/same by empire 6 9 45
+R? cities change 6 better/worse/same by empire 20 16 24
+N lost change 17 better/worse/same by empire 11 15 34
+N own lost change 57 better/worse/same by empire 13 23 24
+N cities change -51 better/worse/same by empire 28 22 10
+German war
+('air-germany-surge', 'Germany', 'R', 1) [4, 1, 3, 2, 12, 1057, 46]
+('air-germany-surge', 'Germany', 'C', 1) [7, 1, 3, 2, 15, 844, 0]
+('air-germany-surge', 'Germany', 'N', 0) [4, 2, 2, 0, 14, 289, 0]
+('air-germany-surge', 'Germany', 'R?', 2) [7, 1, 2, 2, 17, 973, 24]
+('air-germany-surge', 'Germany', 'C', 2) [11, 1, 2, 3, 19, 1022, 0]
+('air-germany-surge', 'Germany', 'N', 2) [6, 4, 5, 0, 12, 441, 0]
+('air-germany-surge', 'Germany', 'N', 1) [6, 2, 4, 0, 15, 424, 0]
+('air-germany-surge', 'Germany', 'C', 0) [8, 1, 2, 2, 14, 1215, 0]
+('air-germany-surge', 'Germany', 'R', 0) [6, 1, 2, 2, 14, 766, 52]
+('air-germany-surge', 'Germany', 'R?', 1) [10, 1, 3, 4, 17, 821, 39]
+('air-germany-surge', 'Germany', 'R?', 0) [6, 1, 2, 2, 16, 717, 24]
+('air-germany-surge', 'Germany', 'R', 2) [6, 1, 2, 2, 15, 769, 57]
+by seed (captures, losses, cities)
+C [(106, 15, 509), (91, 14, 481), (96, 15, 494)]
+R [(94, 7, 504), (85, 13, 480), (79, 5, 484)]
+R? [(95, 8, 510), (87, 11, 490), (84, 9, 490)]
+N [(77, 17, 484), (88, 24, 476), (86, 20, 473)]
+R lost -19 95% by position -39 -1
+R cities -16 95% by position -50 17
+R? lost -16 95% by position -33 -1
+R? cities 6 95% by position -17 28
+N lost 17 95% by position -9 46
+N cities -51 95% by position -139 42

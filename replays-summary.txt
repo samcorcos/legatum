@@ -1,0 +1,48 @@
+loss                                         C        F        R        G        M        FRGM     C@take   S@take   D@take   FR       R4       GR       R4^@take R^@take  FRG4^@take F^@take 
+air-germany-surge 37 T249                    0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3     
+athens-stop-the-snowball 18 T156             0/3      0/3      0/3      3/3      0/3      0/3      0/3      -        -        0/3      0/3      0/3      -        -        -        -       
+air-egypt-surge 31 T196                      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3     
+war-swiss-poachers 9 T57                     0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      3/3      3/3      3/3      0/3     
+india-finish-early-tanks 42 T153             0/3      0/3      2/3      0/3      0/3      2/3      0/3      -        -        2/3      2/3      2/3      -        -        -        -       
+war-german-air-early 5 T216                  0/3      0/3      3/3      0/3      0/3      3/3      0/3      0/3      0/3      3/3      3/3      3/3      3/3      3/3      3/3      0/3     
+war-swiss-tepid-t220 27 T237                 2/3      3/3      2/3      2/3      2/3      3/3      0/3      0/3      1/3      3/3      2/3      2/3      0/3      0/3      0/3      1/3     
+war-swiss-tepid-t220 38 T239                 0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3     
+aztecs-hold-three 38 T121                    0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3     
+air-egypt-build 10 T197                      0/3      2/3      3/3      2/3      0/3      1/3      1/3      1/3      1/3      1/3      3/3      3/3      1/3      0/3      1/3      1/3     
+athens-after-the-riflemen 5 T142             0/3      0/3      3/3      0/3      0/3      3/3      0/3      0/3      3/3      3/3      3/3      3/3      3/3      3/3      3/3      0/3     
+mongols-eight-points 34 T174                 2/3      3/3      3/3      1/3      2/3      3/3      3/3      3/3      2/3      3/3      3/3      1/3      3/3      3/3      3/3      3/3     
+mongols-eight-points 7 T176                  0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3      0/3     
+sparta-walled-nicomedia 16 T79               2/3      2/3      3/3      0/3      2/3      3/3      0/3      0/3      0/3      3/3      3/3      3/3      3/3      3/3      3/3      0/3     
+sparta-walled-nicomedia 21 T92               0/3      0/3      0/3      0/3      0/3      0/3      1/3      3/3      0/3      0/3      0/3      0/3      3/3      3/3      3/3      1/3     
+
+C kept 0/12 repeatable; replies 0/36; other cities +0; army +0
+F kept 1/12 repeatable; replies 2/36; other cities -4; army +297
+R kept 4/12 repeatable; replies 11/36; other cities -4; army +141
+G kept 2/12 repeatable; replies 5/36; other cities -1; army -336
+M kept 0/12 repeatable; replies 0/36; other cities +0; army +0
+FRGM kept 3/12 repeatable; replies 9/36; other cities -4; army -674
+C@take kept 0/14 repeatable; replies 2/42; other cities +0; army +0
+S@take kept 1/12 repeatable; replies 4/36; other cities -3; army -54
+D@take kept 1/12 repeatable; replies 5/36; other cities -7; army -106
+FR kept 3/12 repeatable; replies 9/36; other cities -8; army -292
+R4 kept 4/12 repeatable; replies 11/36; other cities -8; army -475
+GR kept 4/12 repeatable; replies 11/36; other cities -2; army -514
+R4^@take kept 5/12 repeatable; replies 16/36; other cities -5; army +112
+R^@take kept 5/12 repeatable; replies 15/36; other cities -8; army -625
+FRG4^@take kept 5/12 repeatable; replies 16/36; other cities -7; army +125
+F^@take kept 0/12 repeatable; replies 3/36; other cities -2; army -32
+REFUSED air-germany-surge 37 249 {"build Walls: Agedincum cannot produce Walls: Agedincum is occupied: keep it in a Peace first": 4, "buy Walls: Walls can't be bought.": 4, "garrison leaves: Mechanised Infantry is garrisoning Agedincum and cannot leave until Peace with the Celts": 6, "garrison leaves: Mechanised Infantry is garrisoning Agedincum and cannot leave until Peace with the Celts, or until Agedincum is destroyed": 18}
+REFUSED athens-stop-the-snowball 18 156 {"build Walls: Delhi cannot produce Walls: Delhi is occupied: keep it in a Peace first": 1, "buy Walls: Walls can't be bought.": 1, "garrison leaves: Rifleman is garrisoning Delhi and cannot leave until Peace with India": 6}
+REFUSED air-egypt-surge 31 196 {"build Walls: Jaunpur cannot produce Walls: Jaunpur is occupied: keep it in a Peace first": 2, "buy Walls: Walls can't be bought.": 2, "garrison leaves: Trench Infantry is garrisoning Jaunpur and cannot leave until Peace with Sparta": 12}
+REFUSED war-swiss-poachers 9 57 {"build Walls: Evensong cannot produce Walls: Evensong is occupied: keep it in a Peace first": 6, "buy Walls: Walls can't be bought.": 6, "garrison leaves: Spearman is garrisoning Evensong and cannot leave until Peace with India": 36}
+REFUSED india-finish-early-tanks 42 153 {"build Walls: Germany Colony 12 cannot produce Walls: Germany Colony 12 is occupied: keep it in a Peace first": 8, "buy Walls: Walls can't be bought.": 8, "garrison leaves: Spearman is garrisoning Germany Colony 12 and cannot leave until Peace with Germany": 48}
+REFUSED war-german-air-early 5 216 {"build Walls: Phaleron cannot produce Walls: Phaleron is occupied: keep it in a Peace first": 2, "buy Walls: Walls can't be bought.": 2, "garrison leaves: Autonomous Armour is garrisoning Phaleron and cannot leave until Peace with Athens": 12}
+REFUSED war-swiss-tepid-t220 27 237 {"build Walls: Athens Colony 7 cannot produce Walls: Athens Colony 7 is occupied: keep it in a Peace first": 7, "buy Walls: Walls can't be bought.": 7, "garrison leaves: Infantry is garrisoning Athens Colony 7 and cannot leave until Peace with Athens": 30, "garrison leaves: Infantry is garrisoning Athens Colony 7 and cannot leave until Peace with Athens, or until Athens Colony 7 is destroyed": 6, "garrison leaves: Trench Infantry is garrisoning Athens Colony 7 and cannot leave until Peace with Athens": 6}
+REFUSED war-swiss-tepid-t220 38 239 {"build Walls: Athens Colony 11 cannot produce Walls: Athens Colony 11 is occupied: keep it in a Peace first": 1, "buy Walls: Walls can't be bought.": 1, "garrison leaves: Trench Infantry is garrisoning Athens Colony 11 and cannot leave until Peace with Athens": 6}
+REFUSED aztecs-hold-three 38 121 {"build Walls: Lahore cannot produce Walls: Lahore is occupied: keep it in a Peace first": 2, "buy Walls: Walls can't be bought.": 2, "garrison leaves: Cuirassier is garrisoning Lahore and cannot leave until Peace with India": 12}
+REFUSED air-egypt-build 10 197 {"build Walls: Piraeus cannot produce Alpine Redoubt: Piraeus is occupied: keep it in a Peace first": 11, "buy Walls: Walls can't be bought.": 11, "garrison leaves: Early Tank is garrisoning Piraeus and cannot leave until Peace with Germany": 66}
+REFUSED athens-after-the-riflemen 5 142 {"build Walls: Tenochtitlan cannot produce Walls: Tenochtitlan is occupied: keep it in a Peace first": 1, "buy Walls: Walls can't be bought.": 1, "garrison leaves: Spearman is garrisoning Tenochtitlan and cannot leave until Peace with the Aztecs": 6}
+REFUSED mongols-eight-points 34 174 {"build Walls: Mongols Colony 8 cannot produce Walls: Mongols Colony 8 is occupied: keep it in a Peace first": 3, "buy Walls: Walls can't be bought.": 3, "garrison leaves: Spearman is garrisoning Mongols Colony 8 and cannot leave until Peace with the Mongols": 18}
+REFUSED mongols-eight-points 7 176 {"build Walls: Ajmer cannot produce Walls: Ajmer is occupied: keep it in a Peace first": 3, "buy Walls: Walls can't be bought.": 3, "garrison leaves: Cavalry is garrisoning Ajmer and cannot leave until Peace with India": 6, "garrison leaves: Trench Infantry is garrisoning Ajmer and cannot leave until Peace with India": 12}
+REFUSED sparta-walled-nicomedia 16 79 {"build Walls: Caesarea cannot produce Walls: Caesarea is occupied: keep it in a Peace first": 9, "buy Walls: Walls can't be bought.": 9, "garrison leaves: Phalangite is garrisoning Caesarea and cannot leave until Peace with Byzantium": 54}
+REFUSED sparta-walled-nicomedia 21 92 {"build Walls: Edessa cannot produce Walls: Edessa is occupied: keep it in a Peace first": 16, "buy Walls: Walls can't be bought.": 16, "garrison leaves: Spartan Hoplite is garrisoning Edessa and cannot leave until Peace with Byzantium": 96}
