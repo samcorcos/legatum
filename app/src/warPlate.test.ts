@@ -134,7 +134,7 @@ describe('War on an empire not met yet (#2805)', () => {
     declarable(v, team);
     const f = fight({ defender_strength: { total: 10, parts: [['Legionary', 10]] } });
     v.diplomacy = { ...v.diplomacy!, met: [] };
-    const card = (view: PlayerView) => { const m = forecastModel(f, false, view, spear, foe.pos, []); return [m.defName, m.ownerName, m.strengths.them.parts]; };
+    const card = (view: PlayerView) => { const m = forecastModel(f, false, view, spear, foe.pos, []); return [m.defName, m.ownerName, m.strengths!.them.parts]; };
     expect(card(v)).toEqual(['Phalangite', 'Unknown empire', [['Phalangite', 10]]]);
     // Queuing the War makes them an enemy in the forecast, and still names nobody (#4553). The War itself does.
     const queued = withQueuedWars(v, [team]);
@@ -153,7 +153,7 @@ describe('War on an empire not met yet (#2805)', () => {
     const f = fight({ win_chance: 0, defender_strength: { total: 22, parts: [['City', 12], ['Alpine Redoubt', 10]] } });
     const labels = (met: number[]) => {
       v.diplomacy = { ...v.diplomacy!, met };
-      return forecastModel(f, false, v, spear, city.pos, []).strengths.them.parts.map(([l]) => l);
+      return forecastModel(f, false, v, spear, city.pos, []).strengths!.them.parts.map(([l]) => l);
     };
     expect(labels([v.players.find((p) => p.id === 2)!.team])).toEqual(['City', 'Alpine Redoubt']);
     expect(labels([])).toEqual(['City', 'Walls']);
