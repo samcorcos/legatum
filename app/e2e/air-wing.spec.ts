@@ -29,7 +29,7 @@ const SHOTS = path.resolve('test-results/air-wing');
 const PLANES = [{ id: 900, kind: 'Bomber' }, { id: 901, kind: 'Fighter' }] as const;
 
 /** Waypost Seven with a Bomber and a Fighter in the hangar and two enemy Spearmen three tiles out (the siege fixture's approach). */
-async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { id: number; kind: string }[]; producing?: 'Fighter' | 'Bomber'; forest?: boolean; noCities?: boolean; rebaseDestination?: boolean; hp?: number } = {}) {
+async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { id: number; kind: string }[]; producing?: 'Fighter' | 'Bomber'; forest?: boolean; noCities?: boolean; rebaseDestination?: boolean; hp?: number; techs?: string[]; gold?: number; rivalPlane?: string } = {}) {
   const { enemies = true, planes = PLANES, producing, forest = false, rebaseDestination = false, hp = 100 } = opts;
   const setup = siegeFixture({ approach: true });
   if (!enemies) setup.fixture.units = setup.fixture.units.filter((u) => u.owner === 0);
@@ -51,6 +51,8 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
     spawnUnit(f, 0, 'Scout', beside ?? fromOffset(10, 9), false);
     refreshVision(f);
   }
+  setup.fixture.players[0].techs.push(...(opts.techs ?? []) as typeof setup.fixture.players[0]['techs']);
+  if (opts.gold !== undefined) setup.fixture.players[0].gold = opts.gold;
   const own = setup.fixture.cities.find((c) => c.id === setup.own)!;
   const destination = rebaseDestination ? (() => {
     const [col, row] = toOffset(own.pos);
@@ -64,7 +66,8 @@ async function start(page: Page, opts: { enemies?: boolean; planes?: readonly { 
     setup.fixture.players[0].techs.push('Flight', 'AirPower');
     setup.fixture.players[0].stock = { Oil: 10 };
   }
-  const aircraft = JSON.stringify([...planes.map((p) => ({ id: p.id, kind: p.kind, city: setup.own, hp })), ...(destination ? [{ id: 902, kind: 'Bomber', city: destination.id, hp: 100 }] : [])]);
+  const aircraft = JSON.stringify([...planes.map((p) => ({ id: p.id, kind: p.kind, city: setup.own, hp })), ...(destination ? [{ id: 902, kind: 'Bomber', city: destination.id, hp: 100 }] : []),
+    ...(opts.rivalPlane ? [{ id: 901, kind: opts.rivalPlane, city: setup.walled, hp: 100 }] : [])]);
   // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
   // Saves are validated: aircraft ids may not exceed the next unit id.
   const save = coreFixture(setup.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":902');
@@ -454,6 +457,26 @@ for (const size of SIZES) {
       await openPlane(page, 901);
       await expect(fighter.getByRole('button', { name: 'Air superiority' })).toHaveAttribute('aria-pressed', 'true');
       await shot(page, size.name, 'fighter-held');
+    });
+
+    for (const { name, opts, strikeShows } of [
+      { name: 'a Bomber with long rows', strikeShows: true,
+        opts: { planes: [{ id: 900, kind: 'Bomber' }], techs: ['Flight', 'AirPower', 'JetEngines'], rivalPlane: 'JetFighter' } },
+      { name: 'a damaged Biplane with two upgrades it cannot pay for', strikeShows: size.height > 600,
+        opts: { planes: [{ id: 900, kind: 'Biplane' }], techs: ['Flight', 'AirPower'], gold: 0, hp: 50 } },
+    ]) test(`opening Strike shows the first target, and the Strike button when both fit: ${name} (#5238)`, async ({ page }) => {
+      await start(page, opts);
+      await openPlane(page, 900);
+      const card = plane(page, 900), strike = card.getByRole('button', { name: /^Strike/ }), rows = card.locator('.air-target');
+      if (await rows.count() === 0) await strike.click();
+      await expect(rows.first()).toBeVisible();
+      await shot(page, size.name, `strike-list-${opts.planes[0]!.kind}`);
+      const [body, first, button] = await Promise.all([card.locator('.unit-panel-body'), rows.first(), strike].map(async (l) => (await l.boundingBox())!));
+      const shown = (b: typeof body) => b!.y >= body!.y - 1 && b!.y + b!.height <= body!.y + body!.height + 1;
+      expect(shown(first!), 'the first target is in view').toBe(true);
+      expect(shown(button!), 'the Strike button is in view').toBe(strikeShows);
+      if (opts.rivalPlane) await expect(rows.first()).toContainText(/Jet Fighter seen at .+ on turn 2 could intercept if still on guard/);
+      else await expect(card.locator('.improve-row, .unit-improve .act-reason').first()).toBeAttached();
     });
 
     test('a Fighter that strikes says it will not intercept this turn', async ({ page }) => {
