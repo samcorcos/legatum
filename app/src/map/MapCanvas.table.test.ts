@@ -44,8 +44,8 @@ let surface: MapSurface;
 let own: { id: number; pos: Hex }, other: { id: number; pos: Hex }, enemy: { id: number; pos: Hex }, town: Hex;
 const drawn = { pending: false, labelRects: [], bannerRects: [], bannerHits: [], liftedHits: [], unitHits: [] as unknown[], idle: false, spriteIdle: false, ring: null, ambient: [], ribbonIds: [] };
 const frame = () => act(() => { const due = [...frames.values()]; frames.clear(); now += 16; due.forEach((f) => f(now)); });
-const press = (type: string, x: number, y: number, more: PointerEventInit = {}) =>
-  act(() => { map.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, ...more })); });
+const press = (type: string, x: number, y: number, more: PointerEventInit = {}, timeStamp = now) =>
+  act(() => { map.dispatchEvent(Object.defineProperty(new PointerEvent(type, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, bubbles: true, cancelable: true, ...more }), 'timeStamp', { value: timeStamp })); });
 const click = (x: number, y: number) => { press('pointerdown', x, y); press('pointerup', x, y); };
 
 beforeEach(async () => {
@@ -406,6 +406,14 @@ describe('a double click on the Empire map', () => {
     twice(p); pause(400);
     expect(chosen()).toEqual(before);
     downAt({ q: 6, r: 10 });
+  });
+
+  it.each(['mouse', 'touch'])('goes by when the clicks were made, however late a busy page handles the second (%s)', (pointerType) => {
+    act(() => useGame.setState({ selection: null }));
+    const p = hook().toScreen(town), made = now + 150;
+    tap(p, { pointerType }); pause(900);
+    for (const type of ['pointerdown', 'pointerup']) press(type, p.x, p.y, { pointerType }, made);
+    downAt(town);
   });
 
   it('two slow clicks, or two places, are two clicks', () => {

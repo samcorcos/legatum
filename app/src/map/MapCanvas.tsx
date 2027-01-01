@@ -374,6 +374,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const lastTap = useRef<Tap | null>(null);
   /** The last click or tap on the Empire map, and its tile: a second one zooms in there. */
   const empireTap = useRef<Tap & { hex: Hex } | null>(null);
+  /** When the browser took in the last release, in ms: a page that is busy with the first click handles the second one late. */
+  const releasedAt = useRef(0);
   /** What a click on empty land of the Empire map lets go of, once no second click can follow. */
   const letGo = useRef<{ timer: ReturnType<typeof setTimeout>; selection: ReturnType<typeof useGame.getState>['selection'] } | null>(null);
   useEffect(() => () => clearTimeout(letGo.current?.timer), []);
@@ -2316,7 +2318,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
    * selected stays selected. Only letting go of a selection waits (`clickHex`). A click that means something else, such as a target, starts none.
    */
   const secondClick = (point: Point, hex: Hex): boolean => {
-    const first = empireTap.current, waiting = letGo.current, tap = { point, time: performance.now() }, s = useGame.getState();
+    const first = empireTap.current, waiting = letGo.current, tap = { point, time: releasedAt.current }, s = useGame.getState();
     empireTap.current = letGo.current = null;
     clearTimeout(waiting?.timer);
     if (first && isDoubleTap(first, tap)) {
@@ -2597,6 +2599,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       holdTimer.current = null;
     }
     if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
+    releasedAt.current = e.timeStamp;
     stepGesture({ type: 'up', id: e.pointerId, point: local(e) });
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };
