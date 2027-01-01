@@ -178,3 +178,17 @@ it('keeps the permission answer when an advisor write overlaps it and ignores ea
   await second;
   await vi.waitFor(() => expect(getAccountSnapshot().liveFeedbackAllowed).toBe(false));
 });
+
+it.each([true, false])('uses the newest answered permission check when Continue overlaps startup (offline %s)', async offline => {
+  localStorage.setItem(key, JSON.stringify(record('a', true)));
+  resetAccountStateForTest();
+  let finish!: (response: Response) => void;
+  request.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  const startup = refreshAccount();
+  if (offline) request.mockRejectedValueOnce(new TypeError('offline'));
+  else request.mockResolvedValueOnce(Response.json({ account: { ...record('a').account, liveFeedbackAllowed: false } }));
+  await refreshAccount();
+  finish(Response.json({ account: { ...record('a').account, liveFeedbackAllowed: true } }));
+  await startup;
+  expect(getAccountSnapshot().liveFeedbackAllowed).toBe(offline);
+});

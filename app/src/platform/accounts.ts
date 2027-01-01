@@ -818,6 +818,8 @@ export function useAccount(): AccountSnapshot {
 // A preference write can supersede the advisor part of a read without discarding its permission check.
 let advisorRequest = 0;
 let accountRequest = 0;
+// Page load and Continue can overlap. A failed request must not discard a successful answer.
+let appliedAccountRequest = 0;
 
 export async function refreshAccount(): Promise<void> {
   const { session, savingAdvisor } = snapshot;
@@ -829,9 +831,10 @@ export async function refreshAccount(): Promise<void> {
     const resp = await fetch(`${base}/v1/account`, { headers: { Authorization: `Bearer ${session.token}` } });
     const data = resp.ok ? await resp.json() as { account?: AccountRecord } : null;
     if (isCurrentSession(gen, session.account.id) && localGet(SESSION_KEY) !== before) followStoredSession();
-    if (request !== accountRequest || !isCurrentSession(gen, session.account.id)) return;
+    if (request < appliedAccountRequest || !isCurrentSession(gen, session.account.id)) return;
     if (resp.status === 401) return setSession(null);
     if (!resp.ok) return;
+    appliedAccountRequest = request;
     const account = data?.account;
     const same = account?.id === session.account.id;
     const patch: Partial<AccountSnapshot> = { liveFeedbackAllowed: same && account.liveFeedbackAllowed === true };

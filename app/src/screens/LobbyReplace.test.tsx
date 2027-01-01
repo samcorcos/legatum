@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
+import { approveFeedback, feedbackAccount, forgetFeedbackAccount, sessionKey } from '../test/feedbackAccount';
 import { LobbyScreen } from './LobbyScreen';
 import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
@@ -103,4 +104,22 @@ it('does not start a game that needs an account once another tab has signed out'
     setAccountsUrlForTest(null);
     resetAccountStateForTest();
   }
+});
+
+it('does not pass the voice choice to a second approved account before Start', async () => {
+  vi.stubGlobal('SpeechRecognition', class {});
+  await approveFeedback();
+  try {
+    await show(<LobbyScreen />);
+    await press(host.querySelectorAll<HTMLButtonElement>('[aria-label="Live game feedback"] button')[1]!);
+    expect(host.querySelector('[data-testid="live-feedback-note"]')).toBeTruthy();
+    const account = feedbackAccount('b');
+    vi.stubGlobal('fetch', async () => Response.json({ account }));
+    localStorage.setItem(sessionKey, JSON.stringify({ token: 'test-b', account }));
+    await act(async () => { window.dispatchEvent(new StorageEvent('storage', { key: sessionKey })); });
+    expect(host.querySelector('[aria-label="Live game feedback"]')).toBeTruthy();
+    expect(host.querySelector('[data-testid="live-feedback-note"]')).toBeNull();
+    await press(startButton());
+    expect(startGame).toHaveBeenCalledWith(expect.anything(), { liveFeedback: false });
+  } finally { act(() => forgetFeedbackAccount()); }
 });
