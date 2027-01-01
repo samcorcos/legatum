@@ -31,7 +31,6 @@ async function show(asks: boolean, change: (view: PlayerView) => void) {
   const a = make(501, 'Lugdunum'), b = make(502, 'Vienna');
   view.cities.push(a, b);
   view.stockpiles = [stockRow('Iron', 100)];
-  view.rule_experiments = { ...view.rule_experiments, provinces: true };
   view.provinces = { hand_run: [base.id], provinces: [{ id: 1, name: 'Gallia Narbonensis', focus: 'Balanced', cities: [501, 502] }], next_name: null, replacements: [], offer: false };
   change(view);
   // No engine behind the store: these cities are not in its game, so it would refuse their orders.

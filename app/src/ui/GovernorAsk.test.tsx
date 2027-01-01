@@ -53,7 +53,6 @@ async function show(forges = 2, change: (view: PlayerView, a: CityView, b: CityV
   const a = make(501, 'Lugdunum'), b = make(502, 'Vienna');
   view.cities.push(a, b);
   view.stockpiles = [stockRow('Iron', 50 * forges)];
-  view.rule_experiments = { ...view.rule_experiments, provinces: true };
   view.provinces = { hand_run: [base.id], provinces: [{ id: 1, name: 'Gallia Narbonensis', focus: 'Balanced', cities: [501, 502] }], next_name: null, replacements: [], offer: false };
   // The player's own city, its units and research want nothing more.
   base.detail!.producing = LIBRARY; view.units = []; view.research = { ...view.research, available: [] };
@@ -113,6 +112,15 @@ it('Iron for one Forge makes one stop once it is spoken for', async () => {
   press(); wait(ASK_PAUSE_MS); press();
   expect(orders()).toHaveLength(1);
   expect(waiting()).toEqual([]);
+});
+
+it('a city you take over this turn has no governor to ask', async () => {
+  await show();
+  press();
+  expect(ask()).not.toBeNull();
+  act(() => useGame.setState({ orders: [[{ type: 'RunByHand', city: 501 }]] }));
+  expect(ask()).toBeNull();
+  expect(waiting()).toMatchObject([{ id: 502, asks: true }]);
 });
 
 it('a Forge goes behind a build the player chose', async () => {

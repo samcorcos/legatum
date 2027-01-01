@@ -1,7 +1,7 @@
 // Visual reconstruction of the Tessitura turn-38 approach, with the selected unit ordered
 // before its companions. The private save stays outside the repository.
 import { tileIndex } from '../hex';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, spawnUnit, blankMap } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { MCity } from './fixtureState';
 
@@ -11,7 +11,7 @@ export function pathDetourFixture() {
   const s = createState(setup);
   s.turn = 38;
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Mountains'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Mountains'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   const rows = [
     ['Mountains', 'Desert', 'Desert', 'Desert', 'Desert'],
     ['Plains', 'Plains', 'Plains', 'Desert', 'Desert'],

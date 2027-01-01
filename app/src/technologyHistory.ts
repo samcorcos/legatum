@@ -350,6 +350,158 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
       { label: 'HistoryNet: finding guns by sound', url: 'https://historynet.com/arms-men-returning-fire/' },
     ],
   },
+  AirPower: {
+    title: 'History of Air Power', place: 'Southern England', period: 'July to October 1940',
+    summary: 'Air power means using aircraft to control the sky. In the summer of 1940 Germany tried to defeat the Royal Air Force so that it could invade Britain. British radar stations along the south and east coasts gave warning of the raids. They could miss aircraft that flew low, so smaller stations and volunteer observers helped. Reports went to one headquarters. Fighters took off only when a raid was close, which spared pilots and aircraft. By one estimate Britain lost about 1,023 aircraft and Germany about 1,887. Germany did not win control of the sky, and the invasion never came.',
+    sources: [
+      { label: 'BBC: the Battle of Britain', url: 'https://www.bbc.co.uk/history/worldwars/wwtwo/battle_of_britain_01.shtml' },
+      { label: 'Imperial War Museums: Battle of Britain factsheet', url: 'https://www.iwm.org.uk/sites/default/files/press-release/Battle_of_Britain_and_Blitz_Factsheet.pdf' },
+      { label: 'RAF Benevolent Fund: radar and the Dowding System', url: 'https://www.rafbf.org/news-and-stories/raf-history/dowding-system-and-role-radar-battle-britain' },
+      { label: 'The Battle of Britain: radar stations in July 1940', url: 'https://battleofbritain1940.com/chain-home/' },
+    ],
+  },
+  ArmouredWarfare: {
+    title: 'History of Armoured Warfare', place: 'The Somme, France', period: '15 September 1916',
+    summary: 'The armies in France were stuck in trenches. Britain secretly built an armoured vehicle on tracks to break through them, and called it the tank. Tanks first fought on 15 September 1916, on the Somme. The army sent 49, but not all of them got into the battle. One drove up the main street of the village of Flers with the infantry behind it. Many of the crews had never been in a battle before. The advance that day was only about 2.3 kilometres. Even so, the British commander asked for as many more tanks as could be made.',
+    sources: [
+      { label: 'The Tank Museum: tanks at Flers', url: 'https://tankmuseum.org/article/tanks-at-flers' },
+      { label: 'National Army Museum: attack of the tanks', url: 'https://www.nam.ac.uk/explore/attack-tanks' },
+      { label: 'History of War: the Battle of Flers-Courcelette', url: 'https://www.historyofwar.org/articles/battles_flers_courcelette.html' },
+    ],
+  },
+  Electronics: {
+    title: 'History of Electronics', place: 'Bletchley Park, England', period: '1944',
+    summary: 'Early calculating machines used switches with moving metal parts. Electronic valves worked much faster, but people thought they failed too often to use in large numbers. Tommy Flowers, an engineer at the British Post Office, had found that valves lasted if nobody switched them off. His team built Colossus, a machine with more than a thousand of them. It helped to break a German cipher from early 1944. It read the messages from a loop of paper tape and found the settings of the German cipher machine. By the end of the war Bletchley Park had ten. Colossus stayed secret for many years afterwards.',
+    sources: [
+      { label: 'IEEE Spectrum: Colossus', url: 'https://spectrum.ieee.org/colossus-computer-ieee-milestone' },
+      { label: 'The National Museum of Computing: Colossus', url: 'https://www.tnmoc.org/colossus' },
+      { label: 'Stanford University: the Lorenz cipher and Colossus', url: 'https://cs.stanford.edu/people/eroberts/courses/soco/projects/colossus/history.html' },
+    ],
+  },
+  MassMobilisation: {
+    title: 'History of Mass Mobilisation', place: 'France, then Britain', period: '1793 to 1916',
+    summary: 'Mass mobilisation puts a whole people to work for a war. In 1793 France was a new republic with enemy armies closing in. On 23 August its government ordered everyone to help. Young men would fight. Married men would make weapons and carry supplies. Women would sew tents and clothes, and work in hospitals. Children would turn old linen into bandages, and old men would make speeches to raise courage. The army grew to more than a million men. Britain relied on volunteers at the start of the First World War. In 1916, after terrible losses, it too began to call men up.',
+    sources: [
+      { label: 'Fordham University: the decree of 1793', url: 'https://sourcebooks.web.fordham.edu/mod/1793levee.asp' },
+      { label: 'HistoryNet: the levée en masse', url: 'https://historynet.com/laws-of-war-levee-en-masse/' },
+      { label: 'The Gazette: conscription in the First World War', url: 'https://www.thegazette.co.uk/all-notices/content/100501' },
+      { label: 'Encyclopedia.com: conscription', url: 'https://www.encyclopedia.com/history/encyclopedias-almanacs-transcripts-and-maps/conscription-1' },
+    ],
+  },
+  Penicillin: {
+    title: 'History of Penicillin', place: 'London, Oxford and Peoria', period: '1928 to 1944',
+    summary: 'In 1928 Alexander Fleming found mould growing by accident on a dish of bacteria in London. Around the mould the bacteria had gone. He named the substance it made penicillin. Years later Howard Florey’s team at Oxford showed that it could treat infections in people. But they could barely make enough for one patient. In 1941 Florey asked for help in the United States, and work began in Peoria, Illinois. The best mould found there came from a melon from a local shop. By the landings in Normandy in June 1944, there were millions of doses for the wounded.',
+    sources: [
+      { label: 'Nobel Prize: Alexander Fleming', url: 'https://www.nobelprize.org/prizes/medicine/1945/fleming/biographical/' },
+      { label: 'Science History Institute: Alexander Fleming', url: 'https://www.sciencehistory.org/education/scientific-biographies/alexander-fleming/' },
+      { label: 'University of Wisconsin–Madison: penicillin and D-Day', url: 'https://news.cals.wisc.edu/2017/06/05/d-day-invasion-was-bolstered-by-uw-madison-penicillin-project' },
+      { label: 'HistoryNet: penicillin comes to Peoria', url: 'https://www.historynet.com/here-is-where-penicillin-comes-to-peoria.htm' },
+    ],
+  },
+  Refrigeration: {
+    title: 'History of Refrigeration', place: 'New Zealand to London', period: '1882',
+    summary: 'Before refrigeration, it was difficult to send fresh meat long distances. On 15 February 1882 the sailing ship Dunedin left New Zealand for London with the country’s first cargo of frozen meat. It carried almost 5,000 sheep and lambs, sewn into cloth bags. A cooling machine on board burned about three tons of coal a day. The machine had already broken down once, while the ship was being loaded. After 98 days at sea, only one of the animals was judged unfit to eat. Later New Zealand sent abroad about two million sheep a year.',
+    sources: [
+      { label: 'Lloyd’s Register Foundation: the Dunedin', url: 'https://hec.lrfoundation.org.uk/whats-on/blogs/first-and-famous-dunedin' },
+      { label: 'RNZ: 140 years since the first shipment', url: 'https://www.rnz.co.nz/news/country/467732/meat-industry-celebrates-140-years-since-first-frozen-shipment-to-the-uk' },
+      { label: 'New Zealand Herald: the first frozen meat shipment', url: 'https://www.nzherald.co.nz/the-country/news/pastures-past-new-zealands-first-frozen-meat-shipment-in-1882/MGWJDDCAFNGTXJHC7S36BDFICQ' },
+    ],
+  },
+  GreenRevolution: {
+    title: 'History of the Green Revolution', place: 'Mexico, India and Pakistan', period: '1944 to 1970',
+    summary: 'In 1944 the American plant expert Norman Borlaug went to Mexico to fight rust, a disease that attacks wheat. His team crossed thousands of kinds of wheat to find one that resisted it. The new wheat gave so much grain that it fell over. So they crossed it again with a short wheat from Japan, which stayed upright. By 1956 Mexico grew all the wheat it needed. In the 1960s the new wheat went to India and Pakistan, where wheat yields doubled. Borlaug won the Nobel Peace Prize in 1970. He warned that hunger could still return.',
+    sources: [
+      { label: 'Nobel Prize: Norman Borlaug', url: 'https://www.nobelprize.org/prizes/peace/1970/borlaug/facts/' },
+      { label: 'Nobel Prize: the presentation speech, 1970', url: 'https://www.nobelprize.org/prizes/peace/1970/ceremony-speech/' },
+      { label: 'Scientific American: Norman Borlaug', url: 'https://www.scientificamerican.com/blog/news-blog/norman-borlaug-wheat-breeder-who-av-2009-09-14/' },
+    ],
+  },
+  GuidedMissiles: {
+    title: 'History of Guided Missiles', place: 'Germany and Britain', period: '1942 to 1944',
+    summary: 'A guided missile is steered in flight. An early one was Germany’s V-2 rocket. Its first successful flight was on 3 October 1942, from Peenemünde on the Baltic coast. It was 14 metres long and used spinning gyroscopes to hold its course. It could carry a one-ton warhead about 320 kilometres. The attacks on Britain began in September 1944. One rocket hit a shop in London and killed 168 people. Prisoners from concentration camps were forced to build the V-2, and thousands of them died. The large rockets that later reached space were descended from it.',
+    sources: [
+      { label: 'National Air and Space Museum: the V-2', url: 'https://airandspace.si.edu/collection-objects/v-2-missile/nasm_A19600342000' },
+      { label: 'Australian War Memorial: the V-2', url: 'https://www.awm.gov.au/articles/blog/v2' },
+      { label: 'Astronomy: the V-2 flies, 1942', url: 'https://www.astronomy.com/today-in-the-history-of-astronomy/oct-3-1942-the-v-2-successfully-launches' },
+    ],
+  },
+  JetEngines: {
+    title: 'History of Jet Engines', place: 'Germany and Britain', period: '1930 to 1941',
+    summary: 'A jet engine drives an aircraft forward with a fast stream of hot gas instead of a propeller. In Britain Frank Whittle, a young air force officer, took out a patent for one in 1930. The Air Ministry had shown no interest. In Germany Hans von Ohain worked out his own design without help from Whittle’s. On 27 August 1939 a Heinkel He 178 with his engine became the first aircraft to fly under jet power alone. An aircraft with Whittle’s engine flew on 15 May 1941. By then the two countries were fighting each other. Both had jet fighters before the war ended. Whittle had known nothing of the German work.',
+    sources: [
+      { label: 'Air & Space Forces Magazine: Whittle and von Ohain', url: 'https://www.airandspaceforces.com/article/0106engines/' },
+      { label: 'BBC: Frank Whittle', url: 'https://www.bbc.co.uk/history/historic_figures/whittle_frank.shtml' },
+      { label: 'History of War: the Heinkel He 178', url: 'https://www.historyofwar.org/articles/weapons_heinkel_he_178.html' },
+      { label: 'Stanford University: jet aircraft in the Second World War', url: 'https://cs.stanford.edu/people/eroberts/courses/ww2/projects/jet-airplanes/planes.html' },
+    ],
+  },
+  MechanisedWarfare: {
+    title: 'History of Mechanised Warfare', place: 'United States and Soviet Union', period: '1940s to 1960s',
+    summary: 'Tanks cross rough ground faster than soldiers can walk. Armies needed a way for the infantry to keep up. In the Second World War the United States used half-tracks, which had wheels in front and tracks behind. Their light armour protected soldiers from shell fragments. Later the Soviet Union went further with the BMP, which entered production in 1966. It carried eight soldiers as well as its crew, and had a gun and an anti-tank missile. The soldiers could shoot from inside, through small openings in the sides. It could also cross water. The United States, Germany and Britain later built vehicles of the same kind.',
+    sources: [
+      { label: 'National WWII Museum: vehicles of the war', url: 'https://www.nationalww2museum.org/node/912' },
+      { label: 'History of War: the BMP-1', url: 'https://www.historyofwar.org/articles/weapons_bmp1.html' },
+      { label: 'HistoryNet: the BMP', url: 'https://www.historynet.com/bmp-infantry-fighting-vehicle-a-cold-war-era-contaminant-proof-conveyance.htm' },
+      { label: 'US Army: the BMP-1', url: 'https://www.army.mil/article/220341/ria_self_guided_tour_bmp_1_armored_personnel_carrier' },
+    ],
+  },
+  Semiconductors: {
+    title: 'History of Semiconductors', place: 'New Jersey, United States', period: 'December 1947',
+    summary: 'A semiconductor carries electricity less well than a metal, but better than glass. Telephone networks once needed glass valves, which were unreliable. At Bell Labs, John Bardeen and Walter Brattain looked for something better. In December 1947 they pressed two tiny metal contacts onto a small piece of germanium, a semiconductor. A weak signal went in and a stronger one came out. The new device was named the transistor. It was smaller and more reliable than a valve, and used less power. Bardeen, Brattain and William Shockley, who led their group, shared the Nobel Prize in Physics in 1956 for this work.',
+    sources: [
+      { label: 'Computer History Museum: the transistor, 1947', url: 'https://www.computerhistory.org/siliconengine/invention-of-the-point-contact-transistor/' },
+      { label: 'PBS: the invention of the first transistor', url: 'https://www.pbs.org/transistor/background1/events/miraclemo.html' },
+      { label: 'Computer History Museum: 75 years of the transistor', url: 'https://computerhistory.org/blog/the-surface-state-job/' },
+      { label: 'Nobel Prize: physics and information technology', url: 'https://www.nobelprize.org/prizes/physics/2000/popular-information/' },
+      { label: 'Nobel Prize: physics, 1956', url: 'https://www.nobelprize.org/prizes/physics/1956/summary/' },
+    ],
+  },
+  AutonomousSystems: {
+    title: 'History of Autonomous Systems', place: 'Deserts of the United States', period: '2004 to 2005',
+    summary: 'An autonomous vehicle drives itself. In 2004 an agency of the United States military held a race for such vehicles in the desert, with a prize of $1 million. Fifteen started. None finished, and the best got only about 12 kilometres. The agency held a second race in 2005. This time no person could steer or help once a vehicle had started. Five vehicles reached the end of the 212-kilometre course. The winner was Stanley, a car changed by a team from Stanford University. It took a little under seven hours and won $2 million. It is now in a museum.',
+    sources: [
+      { label: 'DARPA: the Grand Challenge, ten years later', url: 'https://www.darpa.mil/news/2014/grand-challenge-ten-years-later' },
+      { label: 'IEEE Spectrum: the DARPA Grand Challenge', url: 'https://spectrum.ieee.org/darpa-grand-challenge' },
+    ],
+  },
+  FusionPower: {
+    title: 'History of Fusion Power', place: 'Livermore, California', period: 'December 2022',
+    summary: 'Fusion joins two light atoms into a heavier one and lets out a great deal of energy. It is what makes the Sun shine. On 5 December 2022 a laboratory in California fired 192 lasers at a target the size of a small pellet. The target held two heavy kinds of hydrogen. For a fraction of a second they fused. The lasers brought 2.05 megajoules to the target, and the fusion gave out 3.15. Researchers there had worked towards this for 60 years. Many more advances are still needed before fusion can power homes and businesses.',
+    sources: [
+      { label: 'US Department of Energy: fusion ignition', url: 'https://www.energy.gov/articles/doe-national-laboratory-makes-history-achieving-fusion-ignition' },
+      { label: 'Lawrence Livermore National Laboratory: the shot', url: 'https://www.llnl.gov/article/49301/shot-ages-fusion-ignition-breakthrough-hailed-one-most-impressive-scientific-feats-21st' },
+    ],
+  },
+  RecursiveAi: {
+    title: 'History of Recursive AI', place: 'New York', period: '1997 to 2017',
+    summary: 'Some computer programs improve by playing against themselves. In May 1997 IBM’s computer Deep Blue beat the world chess champion, Garry Kasparov, in New York. Chess experts had advised its builders. Later the company DeepMind built AlphaGo, which learned the board game Go from millions of moves by human experts. In 2017 a new version, AlphaGo Zero, began with only the rules. It played against itself, and each round of games made its next version stronger. After three days and about five million games, it beat the earlier AlphaGo by 100 games to 0.',
+    sources: [
+      { label: 'IBM: Deep Blue', url: 'https://www.ibm.com/history/deep-blue' },
+      { label: 'Computer History Museum: 1997', url: 'https://www.computerhistory.org/timeline/1997/' },
+      { label: 'Google DeepMind: AlphaGo Zero', url: 'https://deepmind.google/blog/alphago-zero-starting-from-scratch/' },
+      { label: 'University of Queensland: AlphaGo Zero', url: 'https://qbi.uq.edu.au/node/6093' },
+    ],
+  },
+  Robotics: {
+    title: 'History of Robotics', place: 'New Jersey, United States', period: '1961',
+    summary: 'A robot is a machine that can do a job by following stored steps. In 1961 General Motors put one called Unimate to work in a factory in New Jersey. George Devol had the idea, and Joseph Engelberger helped him to build a business from it. Unimate’s arm weighed about 1,800 kilograms. It picked up hot pieces of metal, such as door and window handles, and dropped them into cooling liquid. The steps were stored on a magnetic drum. Teaching it a job took about an hour. That robot now belongs to The Henry Ford museum in Michigan.',
+    sources: [
+      { label: 'The Henry Ford: the first Unimate on an assembly line', url: 'https://artsandculture.google.com/asset/robot-first-unimate-robot-ever-installed-on-an-assembly-line-1961/GQHHgKp0XejHeg' },
+      { label: 'Assembly Magazine: 50 years of the industrial robot', url: 'https://www.assemblymag.com/blogs/14-assembly-blog/post/89323-happy-big-5-0-robot' },
+      { label: 'Assembly Magazine: a robot history mystery', url: 'https://www.assemblymag.com/blogs/14-assembly-blog/post/93487-robot-history-mystery' },
+      { label: 'Guinness World Records: the first industrial production robot', url: 'https://www.guinnessworldrecords.com/world-records/411563-first-industrial-production-robot' },
+    ],
+  },
+  StealthTechnology: {
+    title: 'History of Stealth Technology', place: 'United States', period: '1977 to 1991',
+    summary: 'Radar finds an aircraft by the radio waves that bounce back from it. The Russian physicist Pyotr Ufimtsev worked out how to calculate this for flat surfaces. His own country ignored the idea. An American engineer used it in a computer program, and a test aircraft flew in 1977. Lockheed’s stealth fighter followed in 1981. Its flat panels sent radar waves off in other directions, and a coating soaked some of them up. For years the United States kept it secret. In the Gulf War of 1991, 42 of these aircraft flew almost 1,300 missions.',
+    sources: [
+      { label: 'Air & Space Forces Magazine: the history of stealth', url: 'https://www.airandspaceforces.com/article/history-of-stealth-from-out-of-the-shadows/' },
+      { label: 'Air & Space Forces Magazine: a strike by stealth, 1991', url: 'https://www.airandspaceforces.com/article/0392stealth/' },
+      { label: 'Lockheed Martin: the F-117', url: 'https://www.lockheedmartin.com/en-us/news/features/history/f-117.html' },
+      { label: 'PBS Frontline: the F-117A in the Gulf War', url: 'https://www.pbs.org/wgbh/pages/frontline/gulf/weapons/stealth.html' },
+    ],
+  },
 };
 
 /** What a technology gives, for its article: what it unlocks for this people (the game's own list, `unlocks`),

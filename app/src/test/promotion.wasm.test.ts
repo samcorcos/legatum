@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
 import { explorationFixture, keepAliveInCorners } from '../test/explorationFixture';
@@ -32,7 +32,7 @@ describe('promotion rules (mirror of core rules::promotion)', () => {
 
 function fixture(attackerXp: number) {
   const s = explorationFixture();
-  s.terrain.fill('Plains'); s.ruin.fill(0);
+  blankMap(s, 'Plains'); s.ruin.fill(0);
   for (const p of s.players) p.explored.fill(1);
   s.players[1].isHuman = true; s.setup.players[1].is_human = true;
   s.units[0].pos = fromOffset(1, 1); keepAliveInCorners(s);

@@ -8,7 +8,7 @@ import { unitsNeedingOrders } from '../orders';
 import { contextFromViews, formatEvents } from '../format';
 import type { GameClient } from '../client';
 import { explorationFixture, keepAliveInCorners } from '../test/explorationFixture';
-import { spawnUnit } from './fixtureEngine';
+import { spawnUnit, blankMap } from './fixtureEngine';
 import { fromOffset } from '../hex';
 import type { Event, Order } from '../types';
 
@@ -90,7 +90,7 @@ for (const engine of ['wasm'] as const) {
 
   function threatFixture(kind: 'Settler' | 'Spearman' | 'Scout', enemyKind: 'Spearman' | 'Settler' = 'Spearman', enemyColumn = 10) {
     const fixture = explorationFixture();
-    fixture.terrain.fill('Plains'); fixture.ruin.fill(0);
+    blankMap(fixture, 'Plains'); fixture.ruin.fill(0);
     fixture.players[1].isHuman = true; fixture.setup.players[1].is_human = true;
     fixture.units[0].kind = kind; fixture.units[0].pos = fromOffset(6, 4);
     keepAliveInCorners(fixture);

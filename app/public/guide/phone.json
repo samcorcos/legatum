@@ -396,14 +396,6 @@
     },
     {
      "k": "p",
-     "t": "Automate chooses economic buildings and tile improvements, favoring Gold, then Science and Production. It also considers growth when more population will help the city develop. It never trains units or spends Gold. World Wonder placement stays your choice."
-    },
-    {
-     "k": "p",
-     "t": "Your manual queue goes first, and so does a mission’s work. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
-    },
-    {
-     "k": "p",
      "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any progress kept for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its kept progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 kept). The city panel lists all kept progress, and choosing a different build tells you what is kept or carries over. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all its kept progress."
     },
     {
@@ -684,7 +676,7 @@
     },
     {
      "k": "p",
-     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
+     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
     },
     {
      "k": "p",
@@ -1484,7 +1476,7 @@
     },
     {
      "k": "p",
-     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Automate chooses nothing there while the mission has work for the city. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
+     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
     },
     {
      "k": "p",
@@ -1822,7 +1814,7 @@
     },
     {
      "k": "p",
-     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Costs 50 Iron."
+     "t": "Ruhr Foundry replaces Forge. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 50 Iron."
     },
     {
      "k": "p",
@@ -2260,7 +2252,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first."
+     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first."
     },
     {
      "k": "h",
@@ -2629,6 +2621,254 @@
     {
      "k": "p",
      "t": "**In the game.** Unlocks Stock Exchange. +1 Science for each University and Research Lab."
+    },
+    {
+     "k": "h",
+     "t": "History of Mass Mobilisation"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Haber–Bosch Plant, Infantry and Artillery. Trench Infantry can upgrade to Infantry. Howitzers can upgrade to Artillery. Aircraft heal 10 more in their hangar."
+    },
+    {
+     "k": "h",
+     "t": "History of Armoured Warfare"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Tank. Early Tanks can upgrade to Tanks."
+    },
+    {
+     "k": "h",
+     "t": "History of Air Power"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Fighter and Bomber. Each Biplane can upgrade to either one, your choice."
+    },
+    {
+     "k": "h",
+     "t": "History of Electronics"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Research Lab and Bletchley Park."
+    },
+    {
+     "k": "h",
+     "t": "History of Penicillin"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Resting land units heal 10 more in your territory. Resting land units heal 5 more outside your territory."
+    },
+    {
+     "k": "h",
+     "t": "History of Refrigeration"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Shared Food bonus rises to +30%."
+    },
+    {
+     "k": "h",
+     "t": "History of Mechanised Warfare"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Mechanised Infantry and Main Battle Tank. Infantry can upgrade to Mechanised Infantry: 3 moves. Tanks can upgrade to Main Battle Tanks."
+    },
+    {
+     "k": "h",
+     "t": "History of Guided Missiles"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Air Defence, Kennedy Space Center and Rocket Artillery. Artillery can upgrade to Rocket Artillery: range 3."
+    },
+    {
+     "k": "h",
+     "t": "History of Jet Engines"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Jet Fighter and Jet Bomber. Fighters can upgrade to Jet Fighters. Bombers can upgrade to Jet Bombers."
+    },
+    {
+     "k": "h",
+     "t": "History of the Green Revolution"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Supermarket. Can build Aquaculture on Coast (+1 Food). Fishing Boats upgrade: Aquaculture (+1 Food)."
+    },
+    {
+     "k": "h",
+     "t": "History of Semiconductors"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Chip Fab. Reveals Silicon on the map."
+    },
+    {
+     "k": "h",
+     "t": "History of Autonomous Systems"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Autonomous Armour and Combat Drone. Rocket Artillery can upgrade to Combat Drones. Main Battle Tanks can upgrade to Autonomous Armour."
+    },
+    {
+     "k": "h",
+     "t": "History of Robotics"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Fab 18 and Hunter-Killer. Mechanised Infantry can upgrade to Hunter-Killers."
+    },
+    {
+     "k": "h",
+     "t": "History of Fusion Power"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +5 Production in every city."
+    },
+    {
+     "k": "h",
+     "t": "History of Stealth Technology"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Unlocks Stealth Fighter and Stealth Bomber. Jet Fighters can upgrade to Stealth Fighters: strike up to 7 tiles away; guard 7 tiles around their city. Jet Bombers can upgrade to Stealth Bombers: strike and scout anywhere on the map; only Stealth Fighters intercept them. Hangars hold 3 aircraft."
+    },
+    {
+     "k": "h",
+     "t": "History of Recursive AI"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Reveal the whole map to your team; units still need sight. +10% Production in every city. After the last technology, research it again: 10% more each time for 30 Microchips."
+    },
+    {
+     "k": "h",
+     "t": "History of the Granary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +2 Food. Upgrades to the Mill with Feudalism."
+    },
+    {
+     "k": "h",
+     "t": "History of the Workshop"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Bronze Working. +2 Production. Upgrades to the Forge with Iron Working."
+    },
+    {
+     "k": "h",
+     "t": "History of the Market"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. +3 Gold. Upgrades to the Bank with Banking."
+    },
+    {
+     "k": "h",
+     "t": "History of the Library"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Writing. +3 Science. Upgrades to the University with Education."
+    },
+    {
+     "k": "h",
+     "t": "History of Walls"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Masonry. +10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles."
+    },
+    {
+     "k": "h",
+     "t": "History of the Imperial Diwan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. India only: build after every owned city has a Revenue Office. It can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Forge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Iron Working. Makes 1 Steel each turn. Machinery unlocks Crossbowmen. Each costs 10 Steel. +3 Production. Upgrades your Workshop. Needs 3 population."
+    },
+    {
+     "k": "h",
+     "t": "History of Roadworks"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. +1 Gold. Roads link cities within 8 tiles (12 with Railways) for trade, cheaper technologies and shared Food, starting at +10%."
+    },
+    {
+     "k": "h",
+     "t": "History of the Walls of Constantinople"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. Byzantium, first capital only: bigger Walls, growing each era, mending after 5 turns unattacked. Can count toward a mission; lost with the city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Yam Relay Station"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Mill"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Feudalism. +3 Food. Upgrades your Granary."
+    },
+    {
+     "k": "h",
+     "t": "History of the Agoge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Chivalry. Spartan military units trained here start one level higher. Veterans retire here to Honour the Veterans."
+    },
+    {
+     "k": "h",
+     "t": "History of the University"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Education. +4 Science. Upgrades your Library. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Bank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Banking. +4 Gold. Upgrades your Market. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Munitions Works"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Gunpowder. Makes 2 Munitions each turn. Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions. For gunpowder infantry, artillery and bombers."
     }
    ]
   },
@@ -2723,14 +2963,6 @@
     {
      "k": "dd",
      "t": "Toggle Auto-explore for a Scout or any land military unit. The A badge marks an exploring unit; manual orders take control."
-    },
-    {
-     "k": "dt",
-     "t": "I"
-    },
-    {
-     "k": "dd",
-     "t": "Toggle Automate for the selected city. It chooses economic buildings and tile improvements, favoring Gold, then Science and Production. Growth comes first when it helps the city develop. Your queue goes first, and automation never spends Gold. Select several cities in Cities to automate them together."
     },
     {
      "k": "dt",

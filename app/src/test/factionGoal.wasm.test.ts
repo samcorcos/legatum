@@ -6,7 +6,7 @@ import type { BuildingKind, Faction } from '../types';
 import { fromOffset, neighbors, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { beginGreatDeed, idxOf, refreshVision } from './fixtureEngine';
+import { beginGreatDeed, idxOf, refreshVision, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, newBarbarians } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -19,7 +19,7 @@ function fixture(first: Faction) {
   setup.players = setup.players.slice(0, 2).map((p, team) => ({ ...p, team, is_human: true }));
   const s = createState(setup);
   s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   return s;
 }
 

@@ -119,7 +119,7 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
 });
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
-  test(`a resource's card and a technology's card open their history articles (${width}×${height})`, async ({ page }) => {
+  test(`the cards of a resource, a technology and a building open their history articles (${width}×${height})`, async ({ page }) => {
     const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
     await page.setViewportSize({ width, height });
     await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
@@ -152,5 +152,19 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(article('Masonry').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
     await expect(article('Masonry')).toContainText('Unlocks');
     await shot('history-masonry');
+    await page.keyboard.press('Escape');
+    await expect(guide(page)).toBeHidden();
+    await page.keyboard.press('Escape');
+    // So do the details of a building's row in a city.
+    await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: object, jump: boolean): void } } }).legatum.getState().select({ kind: 'city', id: 0 }, true));
+    await page.getByRole('button', { name: 'Details of Library', exact: true }).click();
+    const buildingLink = page.getByRole('button', { name: 'History of the Library', exact: true });
+    // This card can end a fraction of a pixel past the window's edge, so a whole-pixel check would fail.
+    await expect(buildingLink).toBeInViewport({ ratio: 0.95 });
+    await shot('history-building-card');
+    await buildingLink.click();
+    await expect(article('the Library').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
+    await expect(article('the Library')).toContainText('Needs Writing.');
+    await shot('history-library');
   });
 }

@@ -7,6 +7,7 @@ import { playerQueue } from '../provinces';
 import { bannerMeters } from '../map/render';
 import { CityPanel } from './CityPanel';
 import { CityList } from './CityList';
+import { useGuide } from './guideState';
 import { signed, TileFocusNote } from './bits';
 import { TileCard } from './TileCard';
 import { fromOffset } from '../hex';
@@ -58,6 +59,18 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   act(() => root.render(<CityPanel city={c} view={view} />));
   return { client, city: c, view };
 }
+
+it("a building's details open its history article, whether the city can build it yet or not", async () => {
+  const { city, view } = await renderCity();
+  city.detail!.unavailable!.push({ item: { kind: 'Building', building: 'University' }, cost: 220, reason: 'Needs 5 population', production_banked: 0 });
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  for (const name of ['Granary', 'University']) {
+    openDetails(name);
+    const link = [...document.querySelectorAll<HTMLButtonElement>('.tip-bubble button')].find((b) => b.textContent === `History of the ${name}`)!;
+    act(() => link.click());
+    expect(useGuide.getState()).toMatchObject({ section: 'history', heading: `History of the ${name}` });
+  }
+});
 
 it('names the watched empire on mission and goal lines without offering mission buttons', async () => {
   const { city, view } = await renderCity('Egypt');
@@ -2067,7 +2080,7 @@ describe('a province city', () => {
     const pick = { kind: 'Building', building: 'Granary' } as const;
     const detail = { ...made.city.detail!, producing: pick, production_queue: [], province: 4, governed: true, governor_next: { kind: 'Building', building: 'Library' } as const };
     const city = { ...made.city, detail };
-    const view = { ...made.view, cities: made.view.cities.map((c) => (c.id === city.id ? city : c)), rule_experiments: { provinces: true },
+    const view = { ...made.view, cities: made.view.cities.map((c) => (c.id === city.id ? city : c)),
       provinces: { hand_run: [], provinces: [{ id: 4, name: 'Raetia', focus: 'Balanced' as const, cities: [city.id] }], next_name: null, replacements: [], offer: false } };
     useGame.setState({ views: [view], orders: [[]] });
     act(() => root.render(<CityPanel city={city} view={view} />));
@@ -2095,8 +2108,14 @@ describe('a province city', () => {
     show({ free_choice: true });
     press('Run this city yourself');
     expect(useGame.getState().orders[0]).toEqual([{ type: 'RunByHand', city: city.id }]);
+    // The city is yours at once: only the choice and its Undo are left of the province.
+    expect(container.querySelector('[data-testid="city-province"]')).toBeNull();
+    // Another city taken after it changes nothing here.
+    act(() => useGame.setState({ orders: [[{ type: 'RunByHand', city: city.id }, { type: 'RunByHand', city: 99 }]] }));
+    expect(container.querySelector('[data-testid="city-province"]')).toBeNull();
     press('Undo');
-    expect(useGame.getState().orders[0]).toEqual([]);
+    expect(useGame.getState().orders[0]).toEqual([{ type: 'RunByHand', city: 99 }]);
+    expect(container.querySelector('[data-testid="city-province"]')).not.toBeNull();
     show({ free_choice: true, provinces: [], hand_run: [city.id] });
     press('Join a province');
     expect(useGame.getState().orders[0]).toEqual([{ type: 'JoinProvince', city: city.id }]);
@@ -2118,6 +2137,35 @@ describe('a province city', () => {
     expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceFocus', province: 4, focus: 'Industry' }]);
     pick('Balanced');
     expect(useGame.getState().orders[0]).toEqual([]);
+  });
+
+  it.each([['Inca', 'Gold'], ['Egypt', 'Industry']] as const)('leaves out what the governors of %s can do nothing with: %s', async (faction, missing) => {
+    const { city, view } = await governed();
+    const players = view.players.map((p) => (p.id === city.owner ? { ...p, faction } : p));
+    act(() => root.render(<CityPanel city={city} view={{ ...view, players }} />));
+    const offered = [...container.querySelectorAll('[data-testid="province-focus"] button')].map((b) => b.textContent);
+    expect(offered).toHaveLength(4);
+    expect(offered).not.toContain(missing);
+  });
+
+  it('shows normal speed once the player runs the city or a mission takes the build', async () => {
+    const { city, view, pick } = await governed();
+    const y = city.detail.yields, plain = { ...y, total: { ...y.total, production: 1 } };
+    const detail = { ...city.detail, turns_to_complete: 3, normal_speed: { yields: plain, turns: 9 } }, slow = { ...city, detail };
+    const mission = { player: view.me, chapter: 1, route: 1, status: 'available' as const, cities: [{ city: city.id, next: pick }] };
+    const v = { ...view, cities: view.cities.map((c) => (c.id === city.id ? slow : c)), missions: [mission] } as unknown as typeof view;
+    const shows = (order: Order | null) => {
+      useGame.setState({ views: [v], orders: [order ? [order] : []] });
+      act(() => root.render(<CityPanel city={slow} view={v} />));
+      return [!!container.querySelector('[data-testid="now-governed"]'), container.querySelector('.cp-now-left')?.textContent];
+    };
+    expect(shows(null)).toEqual([true, '3 turns']);
+    expect(shows({ type: 'PursueMission', chapter: 1, route: 1, city: city.id })).toEqual([false, '9 turns']);
+    expect(shows({ type: 'RunByHand', city: city.id })).toEqual([false, '9 turns']);
+    // It has left its province, so nothing speaks of a governor.
+    expect(container.querySelector('[data-testid="city-province"], [data-testid="own-pick-note"]')).toBeNull();
+    expect(container.textContent).not.toMatch(/governor/i);
+    expect(shows(null)).toEqual([true, '3 turns']);
   });
 
   it('never sends the governor’s build back as the player’s order once something goes ahead of it', async () => {

@@ -883,9 +883,6 @@ fn drop_wonders(
         reason: format!("{} skipped queued {list}: the mission is done", c.name),
     });
     c.production_queue.retain(|item| !gone(item));
-    if c.auto_queued.as_ref().is_some_and(gone) {
-        c.auto_queued = None;
-    }
     if c.producing.as_ref().is_some_and(gone) {
         c.forfeit_purchase();
         c.producing = None;

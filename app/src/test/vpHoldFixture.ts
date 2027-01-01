@@ -2,7 +2,7 @@
 // target for `data::VP_HOLD_TURNS` consecutive turn ends. At the fixture's four-per-seat target, teams of three
 // have 11 VP from finished missions; one more mission supplies the last point.
 import { fromOffset, within } from '../hex';
-import { idxOf } from './fixtureEngine';
+import { idxOf, blankMap } from './fixtureEngine';
 import { createState, keepAliveCity, makeStandardSetup, scoreMissions, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -30,7 +30,7 @@ export function holdFixture(spec: HoldSpec): MState {
   const s = createState(setup);
   s.units = [];
   s.nextUnitId = 0;
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.ruin.fill(0);
   s.owner.fill(-1);
   s.tileCity.fill(-1);

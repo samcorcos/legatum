@@ -3,6 +3,7 @@
 // tombForecast.test.ts holds each number to the engine's own, with the work switched on and off.
 import { cityAfterMission } from './missions/model';
 import { sameItem } from './data';
+import { cityAfterTakeover } from './provinces';
 import { tombOnAfterOrders, tombWorking } from './goalCities';
 import type { CityView, CityYields, Order, PlayerView, TechUnlock } from './types';
 
@@ -28,9 +29,9 @@ export function yieldsAfterTombOrder(view: PlayerView, city: CityView, orders: r
   return city.owner === view.me ? withWork(y, 2 * city.population, tombOnAfterOrders(view, orders)) : y;
 }
 
-/** Apply mission choices before adjusting their production forecasts for a Tomb order. */
+/** Apply a governor's lost build and mission choices before adjusting their production forecasts for a Tomb order. */
 export function cityAfterOrders(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
-  return cityAfterTombOrder(view, cityAfterMission(view, city, orders), orders);
+  return cityAfterTombOrder(view, cityAfterMission(view, cityAfterTakeover(view, city, orders), orders), orders);
 }
 
 export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {

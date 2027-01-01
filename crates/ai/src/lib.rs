@@ -31,7 +31,6 @@ mod composition;
 mod cover_fallen;
 mod decisive_buy;
 mod defend_op;
-mod economic_automation;
 mod exploration;
 mod funding;
 mod goal_actions;
@@ -77,7 +76,6 @@ pub mod payment;
 pub mod plan;
 mod production;
 mod provinces;
-pub use economic_automation::choose as city_automation_choice;
 mod proxy_playbook;
 mod purchase_defense;
 mod random;
@@ -151,6 +149,8 @@ mod hollow_tests;
 mod intel_tests;
 #[cfg(test)]
 mod market_tests;
+#[cfg(test)]
+mod near_win_tests;
 #[cfg(test)]
 mod normal_defense_tests;
 #[cfg(test)]

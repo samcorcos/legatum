@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fileURLToPath } from 'node:url';
 import { alphaOf } from '../test/pngAlpha';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, CITY_WORLD, WALLED_TOWN_SCALE, WALL_RING_DEPTH, baseCityStem, cityArtArrivals, cityArtEpoch, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, placeCity, resolveWallRing, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallImage, wallRingDepth, wallStem, wallTierOf } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, CITY_WORLD, WALLED_TOWN_SCALE, WALL_RING_DEPTH, baseCityStem, cityBannerRise, cityDrawDrop, cityDrawScale, cityImage, cityPlacement, cityRing, cityStem, cityTier, cityUrl, markStem, missingCityArt, placeCity, resolveWallRing, ringEraOf, spriteSize, wallDrawScale, wallImage, wallRingDepth, wallStem, wallTierOf } from './cityArt';
 import cityScaleData from './cityScale.json';
 import { HEX_SIZE, HEX_W } from './grid';
 
@@ -334,31 +334,6 @@ describe('city art', () => {
 
   it('picks the 512 master only when the sprite is drawn large', () => {
     expect([40, 80, 81, 200, 201, 400].map(spriteSize)).toEqual([64, 64, 128, 128, 512, 512]);
-  });
-
-  it('traces the sprites a drawing found still decoding, and reports their arrival, so only the chunks that waited for one repaint; a sprite with no file is not a wait', () => {
-    class Decoding {
-      static all: Decoding[] = [];
-      complete = false; naturalWidth = 0; onload: (() => void) | null = null; src = '';
-      constructor() { Decoding.all.push(this); }
-    }
-    vi.stubGlobal('Image', Decoding);
-    try {
-      const before = cityArtEpoch();
-      const waiting = traceCityArt(() => {
-        expect(cityImage('ancient-hamlet', 128)).toBeNull(); // starts the load
-        expect(cityImage('ancient-hamlet', 128)).toBeNull(); // still decoding
-        expect(cityImage('no-such-town', 128)).toBeNull();
-      });
-      expect([...waiting]).toEqual(['ancient-hamlet-128']);
-      expect([...traceCityArt(() => { cityImage('ancient-town', 128); })]).toEqual(['ancient-town-128']);
-      expect(cityArtArrivals(before)).toEqual([]);
-      Decoding.all[0].onload?.();
-      expect(cityArtEpoch()).toBe(before + 1);
-      expect(cityArtArrivals(before)).toEqual(['ancient-hamlet-128']);
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 });
 

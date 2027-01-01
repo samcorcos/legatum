@@ -97,7 +97,7 @@ export class TablePage {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('No canvas for the marks on the land');
     const cam = { x: (box.left + box.right) / 2, y: (box.top + box.bottom) / 2, zoom };
-    drawTablePage(ctx, { ...input, cam, width: (box.right - box.left) * zoom, height: (box.bottom - box.top) * zoom, dpr }, input.dpr);
+    drawTablePage(ctx, { ...input, cam, width: (box.right - box.left) * zoom, height: (box.bottom - box.top) * zoom, dpr });
     host.install_page(this.canvas, box.left, box.top, box.right - box.left, box.bottom - box.top);
     this.painted++;
     return this.page = page;
@@ -167,7 +167,7 @@ export class TablePage {
     const ctx = this.part.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('No canvas for the marks on the land');
     const px = 1 / (dpr * zoom), cam = { x: box.left + (x + wide / 2) * px, y: box.top + (y + high / 2) * px, zoom };
-    drawTablePage(ctx, { ...input, cam, width: wide / dpr, height: high / dpr, dpr }, input.dpr);
+    drawTablePage(ctx, { ...input, cam, width: wide / dpr, height: high / dpr, dpr });
     host.page_part(this.part, x, y);
     if (++job.next < across * Math.ceil(h / PART)) return;
     this.job = null;

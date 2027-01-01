@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, expect, it } from 'vitest';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit } from './fixtureEngine';
+import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit, blankMap } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 import { fromOffset, neighbors } from '../hex';
 import { unitsNeedingOrders } from '../orders';
@@ -31,7 +31,7 @@ function captureFixture(): MState {
   const s = createState(setup);
   for (const relation of s.diplomacy!.relations) relation.state = 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   for (const p of s.players) { p.gold = 10000; p.explored.fill(0); spawnUnit(s, p.id, 'Settler', fromOffset(2 + 6 * p.id, 10), false); }
   const city: MCity = { id: 1, owner: 1, founder: 1, name: 'Redoubt', pos: middle, population: 3, food: 0, prod: 0, producing: null, bought: null,

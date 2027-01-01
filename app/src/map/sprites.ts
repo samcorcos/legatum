@@ -449,33 +449,6 @@ export function drawBadge(ctx: CanvasRenderingContext2D, look: LookId, x: number
   ctx.textBaseline = 'alphabetic';
 }
 
-/**
- * A small word tag under a token, centred on `x` with its
- * top at `y`. `bad` uses the warning red, `good` the ally green; neutral is plain ink. The word
- * always carries the meaning, never the colour alone.
- */
-export function drawTag(ctx: CanvasRenderingContext2D, look: LookId, x: number, y: number, text: string, tone: 'good' | 'bad' | 'neutral', alpha = 1) {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  const fs = 10;
-  ctx.font = `700 ${fs}px ${FONTS[look].sans}`;
-  const tw = ctx.measureText(text).width + 8, th = fs + 5;
-  const bx = x - tw / 2;
-  const fill = tone === 'bad' ? INK.atlas.red : tone === 'good' ? INK.atlas.good : INK.atlas.vellum;
-  ctx.beginPath();
-  ctx.rect(bx, y, tw, th);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.strokeStyle = INK.atlas.ink;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = tone === 'neutral' ? INK.atlas.ink : INK.atlas.light;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x, y + th / 2 + 0.5);
-  ctx.restore();
-}
-
 
 /** An ownership roundel, separate from population and order badges: the faction glyph used on race portraits, ringed in its seat colour. */
 export function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: number, x: number, y: number, dpr: number, faction?: Faction) {
@@ -735,8 +708,6 @@ export interface BannerMeter {
   /** Production only: the icon for the item being built. Omitted (and `icon: null`) when idle,
    * which draws a "?" marker instead so an idle city stands out on the map. */
   icon?: string | null;
-  /** Production only: the city builds automatically. "Auto" and the focus icon follow the turns, inside the strip, so the mark never overlaps the name. */
-  auto?: { label: string; icon: string };
   /** The icon is a label, not an item in progress: ink, not the meter's colour. */
   inkIcon?: boolean;
   /** An exact icon colour (a yield's ink for a Gold, Science or Food focus), over `paused` and `inkIcon`. */
@@ -761,15 +732,14 @@ export function bannerMetersSize(look: LookId, meters: BannerMeter[], dpr: numbe
 }
 
 function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite {
-  const key = meters.map((m) => `${m.kind}:${m.fraction}:${m.text}:${m.bad ? 1 : 0}:${m.paused ? 1 : 0}:${m.icon ?? ''}:${m.inkIcon ? 1 : 0}:${m.iconColor ?? ''}:${m.auto ? `${m.auto.label}/${m.auto.icon}` : ''}`).join(',');
+  const key = meters.map((m) => `${m.kind}:${m.fraction}:${m.text}:${m.bad ? 1 : 0}:${m.paused ? 1 : 0}:${m.icon ?? ''}:${m.inkIcon ? 1 : 0}:${m.iconColor ?? ''}`).join(',');
   return cached(`meters|${look}|${key}|${dpr}`, () => {
     const font = `700 11px ${FONTS[look].sans}`;
     const m = ruler();
     m.font = font;
     const icon = 11, pad = 5, gap = 9, h = 16;
-    const autoW = (mt: BannerMeter) => mt.auto ? 6 + icon + 1 + Math.ceil(m.measureText(mt.auto.label).width) : 0;
     const lead = (mt: BannerMeter) => icon + 2 + (mt.fraction === null ? 0 : METER_BAR + 3);
-    const widths = meters.map((mt) => lead(mt) + Math.ceil(m.measureText(mt.text).width) + autoW(mt));
+    const widths = meters.map((mt) => lead(mt) + Math.ceil(m.measureText(mt.text).width));
     const W = pad * 2 + widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, meters.length - 1);
     const [c, g] = canvas(W, h, dpr);
     g.fillStyle = INK.atlas.vellum;
@@ -820,13 +790,6 @@ function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite 
       g.font = font;
       g.textBaseline = 'middle';
       g.fillText(mt.text, cx, mid + 0.5);
-      if (mt.auto) {
-        const ax = cx + Math.ceil(m.measureText(mt.text).width) + 6;
-        const ai = tintedIcon(mt.auto.icon, INK.atlas.ink, icon * dpr);
-        if (ai) g.drawImage(ai, ax, mid - icon / 2, icon, icon);
-        g.fillStyle = INK.atlas.ink;
-        g.fillText(mt.auto.label, ax + icon + 1, mid + 0.5);
-      }
       cx += widths[i] - lead(mt) + gap;
     });
     return { c, ax: W / 2, ay: 0, w: W, h };

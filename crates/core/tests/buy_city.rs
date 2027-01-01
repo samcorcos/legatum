@@ -33,9 +33,6 @@ fn city(s: &mut GameState, owner: PlayerId, at: Hex, pop: i32) -> CityId {
             producing: None,
             bought: None,
             production_queue: Vec::new(),
-            build_automation: None,
-            last_auto_pick: None,
-            auto_queued: None,
             production_banked: Vec::new(),
             production_queue_notified: Default::default(),
             last_purchase_turn: None,
@@ -1783,7 +1780,7 @@ fn provinces_and_campaigns_follow_the_fall() {
     let mut s = empires(&[(Faction::Byzantium, 0), (Faction::Switzerland, 1)]);
     let swiss = SELLER;
     let rules = &mut s.setup.rule_experiments;
-    (rules.provinces, rules.campaigns) = (true, true);
+    rules.campaigns = true;
     let [ours, theirs] = [BYZ, swiss].map(|p| s.capital_of(p).unwrap().id);
     let held = city(&mut s, BYZ, h(12, 10), 3);
     let lost = city(&mut s, BYZ, h(8, 6), 3);

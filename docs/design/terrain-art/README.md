@@ -1,5 +1,7 @@
 # Terrain feature art directions
 
+**History.** The 2D map has been plain since 2026-12-31 (#4843), and the code that painted it was deleted on 2027-01-01. The painted ground and trees are still used by the 3D map.
+
 ## Round 4: organic S2 is the default (2026-10-11)
 
 The user saw the round 3 sheet and decided: "yes adopt the look" (organic S2 becomes the default for everyone); "yes you should still be able to see [the grid]" (it stays visible inside big woods and ranges, so tiles can be counted at a glance, not the near-invisible Civ style); and "the miniatures for units are now pretty hard to see, which is not ideal."

@@ -46,30 +46,7 @@ it.each(['solo', 'host'] as const)('has no team preset control for %s: teams are
   expect(host.textContent).not.toContain('Co-op');
 });
 
-it('offers Provinces in Advanced settings', () => {
-  let lobby = newLobby('solo', '42');
-  const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
-  render();
-  expect(host.querySelector('[data-testid=beta-tag-provinces]')?.textContent).toBe('Beta');
-  const provInput = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
-  expect(provInput.checked).toBe(false);
-  expect(buildSetup(lobby).rule_experiments).toBeUndefined();
-
-  expect(lobby.provinces).toBeFalsy();
-  expect(buildSetup(lobby).industry).toBe(true);
-
-  // Toggle Provinces independently.
-  act(() => { provInput.click(); });
-  expect(lobby.provinces).toBe(true);
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ provinces: true });
-
-  // Turning Provinces off keeps Industry.
-  act(() => { provInput.click(); });
-  expect(buildSetup(lobby).industry).toBe(true);
-  expect(buildSetup(lobby).rule_experiments).toBeUndefined();
-});
-
-it('keeps Campaigns opt-in and independent of Provinces', () => {
+it('keeps Campaigns opt-in and independent of Colonies', () => {
   let lobby = newLobby('solo', '42');
   const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
   render();
@@ -77,11 +54,11 @@ it('keeps Campaigns opt-in and independent of Provinces', () => {
   expect(input.checked).toBe(false);
   expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
   act(() => { input.click(); });
-  const provinces = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-provinces] input')!;
-  act(() => { provinces.click(); });
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ campaigns: true, provinces: true });
-  expect(configFromLobby(lobby)).toMatchObject({ campaigns: true, provinces: true });
+  const colonies = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-colonies] input')!;
+  act(() => { colonies.click(); });
+  expect(buildSetup(lobby).rule_experiments).toMatchObject({ campaigns: true, colonies: true });
+  expect(configFromLobby(lobby)).toMatchObject({ campaigns: true, colonies: true });
   act(() => { input.click(); });
   expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
-  expect(buildSetup(lobby).rule_experiments?.provinces).toBe(true);
+  expect(buildSetup(lobby).rule_experiments?.colonies).toBe(true);
 });

@@ -64,7 +64,6 @@ fn encode(order: &Order) -> Vec<i32> {
         | Order::SetCampaign { .. }
         | Order::CampaignReport { .. }
         | Order::SetAutoFire { .. }
-        | Order::SetCityAutomation { .. }
         | Order::SleepUnit { .. } => {
             unreachable!("empire AI does not issue client automation orders")
         }

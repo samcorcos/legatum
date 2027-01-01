@@ -10,7 +10,7 @@ import { fromOffset, neighbors, within } from '../hex';
 import { PEACE_BLOCK_PREFIX } from '../format';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, spawnUnit, blankMap } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MState } from './fixtureState';
 
@@ -24,7 +24,7 @@ function fixture(peace = false) {
   const s = createState(setup);
   for (const relation of s.diplomacy!.relations) relation.state = peace ? 'Peace' : 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   for (const p of s.players) { p.gold = 10000; p.explored.fill(0); keepAliveCity(s, p.id, fromOffset(2 + 12 * p.id, 10)); }
   return s;

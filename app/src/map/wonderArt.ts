@@ -102,7 +102,7 @@ export function drawWonderArt(ctx: CanvasRenderingContext2D, view: PlayerView, c
   g.restore();
 }
 
-/** Draws the towns on the tiles `near` accepts, opaque, onto a screen canvas with the CSS px transform set (`TerrainCache.stampTowns`). */
+/** Draws the towns on the tiles `near` accepts, opaque, onto a screen canvas with the CSS px transform set (`TableLand.stampTowns`). */
 export type TownStamp = (g: CanvasRenderingContext2D, near: (tile: number) => boolean) => void;
 
 /**

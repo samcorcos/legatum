@@ -27,11 +27,11 @@ import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
 import { onMapFeatureLoad } from './mapFeatures';
 import { onCityArtLoad } from './cityArt';
-import { onReliefLoad } from './reliefJobs';
 import { onImprovementArtLoad } from './improvementArt';
 import { onLandmarkArtLoad } from './landmarks';
 import { onWonderArtLoad } from './wonderArt';
-import { onWaterArtLoad } from './groundTerrain';
+import { onGroundArtLoad } from './groundTerrain';
+import { terrainSpritesReady } from './terrainVariant';
 import { enemyAt, moveSelected, rangedSelected, selectedOwnUnit, addWaypointSelected, routeStops } from '../commands';
 import { pointerIntent } from './intent';
 import { MapLensBar, useSettleCard } from './MapLensBar';
@@ -56,7 +56,7 @@ import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
 import { pendingTomb } from '../goalCities';
 import { missionsLaid } from '../missions/model';
-import { airOrderLines, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
+import { airOrderLines, cityBuildsFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { CompassRose } from './CompassRose';
 import { MapStopped } from './MapStopped';
 import { COMPASS_R, compassCovered, placeCompass as compassPlace, type Rect } from './compass';
@@ -541,7 +541,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     };
     // The painted map stays up and playable meanwhile, so a slow computer gets plenty of time. Errors don't wait for this.
     const startWaiting = () => visibleTimeout(() => lost('No picture after 60 seconds'), 60_000);
-    let stopWaiting = startWaiting();
+    let stopWaiting = () => {};
     // The first pictures may lack pieces that are still loading. The sign stays until one has them all.
     let looking: number | undefined;
     useMapDisplay.setState({ starting: true });
@@ -549,7 +549,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     canvas.dataset.mapStatus = 'loading';
     layer.width = canvas.width;
     layer.height = canvas.height;
-    void import('./mapSurface').then(async ({ createMapSurface }) => {
+    // A game begun on the flat map has not loaded the painted ground and stand-ins yet. That wait ends by itself
+    // (`untilStalled`), so the minute for a first picture starts after it.
+    const art = terrainSpritesReady().then(() => { if (!disposed) stopWaiting = startWaiting(); });
+    void Promise.all([import('./mapSurface'), art]).then(async ([{ createMapSurface }]) => {
       if (disposed) return;
       renderer = await createMapSurface(layer, lost, activation.signal, {
         quality: useMapDisplay.getState().quality,
@@ -870,7 +873,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     prevExploreView.current = view;
   }, [view, reducedMotion, combatFx.enabled]);
   const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
-  const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
   const cityPlans = useMemo(() => cityPlansFor(view, orders), [view, orders]);
   const tombOrder = pendingTomb(orders ?? []);
@@ -940,7 +942,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     wingMarks,
     doomedUnits,
     stops: [] as Hex[],
-    cityFocuses,
     cityBuilds, cityPlans, tombOrder,
     rangedTiles,
     reachFrom: null as { pos: Hex; moves: number } | null,
@@ -969,7 +970,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1300,11 +1301,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     onIconLoad(() => (dirty.current = true));
     onMapFeatureLoad(() => (dirty.current = true));
     const offCityArt = onCityArtLoad(() => (dirty.current = true));
-    const offRelief = onReliefLoad(() => (dirty.current = true));
     const offImprovementArt = onImprovementArtLoad(() => (dirty.current = true));
     const offLandmarkArt = onLandmarkArtLoad(() => (dirty.current = true));
     const offWonderArt = onWonderArtLoad(() => (dirty.current = true));
-    const offWaterArt = onWaterArtLoad(() => (dirty.current = true));
+    const offGroundArt = onGroundArtLoad(() => (dirty.current = true));
     void document.fonts?.ready.then(() => (dirty.current = true));
     // Where a tile is in the viewport, for DOM overlays that point at the map (the advisor's ring).
     setMapProjector((h: Hex) => {
@@ -1332,7 +1332,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       get playedFrom() { return playedFrom.current; },
       /** Frame timing: { frames, drawMs, maxMs, workMs } since the last reset(). */
       perf,
-      /** Terrain chunk bookkeeping after the last draw: cached, renders so far, visible chunks missing or stale. */
+      /** How often the flat map has repainted its land, and how long the last time took. */
       get terrain() { return terrainStats(); },
       /** The report arrow as last drawn (attacker → target, with its fade), or null. */
       get reportArrow() { return drawnArrow.current; },
@@ -1430,11 +1430,10 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       setMapProjector(null);
       unregister();
       offCityArt();
-      offRelief();
       offImprovementArt();
       offLandmarkArt();
       offWonderArt();
-      offWaterArt();
+      offGroundArt();
       ro.disconnect();
       cancelAnimationFrame(resizeFrame);
     };
@@ -1763,7 +1762,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         wingMarks: f.wingMarks,
         doomedUnits: f.doomedUnits,
         routeStops: f.stops,
-        cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
         tombOrder: f.tombOrder,
