@@ -387,7 +387,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(research).not.toContainText('No benefit');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '93-research-egypt-turn1');
-    await research.getByRole('button', { name: 'Later eras' }).click();
+    await research.locator('[data-era-jump="1"]').click();
     await shot(page, size, '93b-research-egypt-later-eras');
     // Compare: India on turn 1 with nothing known.
     {
