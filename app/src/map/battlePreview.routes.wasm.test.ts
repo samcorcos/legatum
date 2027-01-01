@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { forecastModel } from '../forecastModel';
+import { plannedRoute } from '../movePreview';
 import { clearUnitOrder } from '../orders';
 import { assaultFixture } from '../test/assaultFixture';
 import { coreFixture } from '../test/coreFixture';
@@ -10,7 +11,7 @@ import type { Hex, Order } from '../types';
 import { Game } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
 import { advisorWhy } from '../ui/advisorModel';
-import { assaultAlongside, useBattlePreview, type BattlePreview } from './battlePreview';
+import { assaultAlongside, fieldRouteRisk, useBattlePreview, type BattlePreview } from './battlePreview';
 
 function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean; fallen?: boolean; third?: Hex; bent?: boolean; savedStrict?: boolean }) {
   const { fixture, open, garrison } = assaultFixture();
@@ -237,13 +238,17 @@ for (const strict of [false, true]) {
   });
 
   it(`follows the selected field detour, letting the rear attack through the vacated tile (strict: ${strict})`, () => {
-    const { saved, open, target, follow, garrison, card, play } = attack('field', {});
+    const { saved, open, target, follow, garrison, view, preview, card, play } = attack('field', {});
     const orders: Order[] = [
       { ...follow, stop_on_block: strict },
       { type: 'MoveUnitPath', unit: saved.id, to: target, path: [{ q: target.q + 1, r: target.r - 1 }, target], stop_on_block: true },
     ];
     const front = card(saved.id, orders);
     expect(front).toMatchObject({ hpAfter: 83, defAfter: 46 });
+    const { risk } = plannedRoute(view, saved, target, orders, []);
+    expect(risk?.unit.id).toBe(open.first);
+    expect(fieldRouteRisk(risk, saved.id, null)).toBe(risk);
+    expect(fieldRouteRisk(risk, saved.id, preview(saved.id, orders).combined)).toBeNull();
     const { hp } = play(orders);
     expect(hp(saved.id)).toBe(front.hpAfter);
     expect(hp(open.first)).toBe(83);

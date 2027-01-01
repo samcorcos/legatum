@@ -29,7 +29,7 @@ import { possessiveName } from '../plural';
 import { empireTitle, nameIfMet, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { plannedRoute, routeClears } from '../movePreview';
-import { useBattlePreview } from './battlePreview';
+import { fieldRouteRisk, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
 import { allyCityRefusal, queuedWarTeams, relationWith, warQueuedLater, withQueuedWars } from '../diplomacy';
 import { sameOrderContext, type TapOrder } from './tapOrders';
@@ -117,6 +117,9 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   // and every line about what the unit would do afterwards (arrival, detours, captures).
   const fireView = useMemo(() => view && cityFireView(view, orders, queuedWars), [view, orders, queuedWars]);
   const previewDoomed = !!fireView && !!ownSel && aim !== 'ranged' && cityFireIsLethal(fireView, ownSel);
+  // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
+  const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
+  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
   // The route follows a War declared this turn too (#2099): its target's units are enemies to path to, not Peace blockers.
   const pathInfo = useMemo(() => {
     if (!warView || !fireView || !ownSel || !previewTarget || hexEq(previewTarget, ownSel.pos)) return null;
@@ -131,10 +134,11 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
         if (p.length) exact = p;
       }
     }
-    const { steps, risk, danger } = plannedRoute(warView, ownSel, previewTarget, orders, queuedWars, exact);
+    const { steps, risk: routeRisk, danger } = plannedRoute(warView, ownSel, previewTarget, orders, queuedWars, exact);
+    const risk = hexEq(previewTarget, forecastTarget) ? fieldRouteRisk(routeRisk, ownSel.id, combined) : routeRisk;
     if (!steps) return { steps: null as PathStep[] | null, unreachable: previewTarget, risk: null as RouteRisk | null, warning: null as string | null };
     return { steps, unreachable: null, risk, warning: [routeCityFireText(fireView, ownSel, steps, (steps.at(-1)?.turn ?? 1) <= 1 ? previewTarget : null), civilianCaptureRace(warView, ownSel, previewTarget, steps.length), risk && routeRiskText(warView, risk), danger && routeDangerText(danger)].filter(Boolean).join(' ') || null };
-  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed]);
+  }, [warView, fireView, queuedWars, ownSel, previewTarget, orders, waypointBase, previewDoomed, forecastTarget, combined]);
   /** The turn the previewed route reaches `h` (1 = this turn): a melee attack that lands later shows no fight this turn (#1551). */
   const reachTurnsAt = (h: Hex | null | undefined) => (h && previewTarget && hexEq(h, previewTarget) ? pathInfo?.steps?.at(-1)?.turn : undefined);
   /** Route turns to each hovered own city, for the reinforcement note: hovering your own city with a unit selected
@@ -179,9 +183,6 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
       : rangedPeaceAt(warView, activePreview.target)
     : null;
 
-  // Battle forecast when hovering/inspecting an enemy (with a military unit selected, or showing combined queued attacks).
-  const forecastTarget = pingMode ? undefined : activePreview?.target ?? touchInfo?.hex ?? hover?.hex;
-  const { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView } = useBattlePreview(client, view, ownSel, forecastTarget, aim, orders, forecastTick, orderErrors);
   // A tile the shot can't reach, or an ally's guard that can't change places with this unit: the card says why, and Confirm is off.
   const swapBlocked = useMemo(() => (warView && ownSel && activePreview && aim !== 'ranged' ? swapRefusal(warView, ownSel, activePreview.target) : null), [warView, ownSel, activePreview, aim, orders]);
   const refusal = blockedShot ?? (swapBlocked && `${swapBlocked.replace(/\.$/, '')}.`);

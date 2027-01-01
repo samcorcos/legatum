@@ -20,7 +20,7 @@ import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
-import { blockedAttackCrossing, planTurns, previewPath } from '../path';
+import { blockedAttackCrossing, planTurns, previewPath, type RouteRisk } from '../path';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { setUnitOrder, UNIT_ACTIONS } from '../orders';
 import { turnMaxMoves } from '../movePreview';
@@ -185,6 +185,13 @@ export function departingFriendlyUnits(view: PlayerView, orders: readonly Order[
     out.push(u.id);
   }
   return out;
+}
+
+/** The route preview can flag a friend as stationary even when both units step aside and hit. */
+export function fieldRouteRisk(risk: RouteRisk | null, unit: number, combined: CombinedUnitForecast | null) {
+  if (!risk?.stays || risk.detour || !combined) return risk;
+  const hits = (id: number) => combined.attacks.some((a) => a.unit === id && a.attack_kind === 'Melee' && a.damage_to_defender > 0);
+  return hits(unit) && hits(risk.unit.id) ? null : risk;
 }
 
 export function useBattlePreview(
