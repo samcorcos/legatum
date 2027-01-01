@@ -34,5 +34,10 @@ describe('public diplomacy relations', () => {
     expect(model.cells[1][2]).toMatchObject({ state: 'Peace', title: `${empireTitle(v, 1)} and ${empireTitle(v, 2)}: at Peace since turn 2.` });
     expect(model.cells[1][3]).toMatchObject({ state: 'Unknown', title: 'Unknown relation' });
     expect(model.cells[2][3].state).toBe('Unknown');
+    // For someone who only watches it is no empire of theirs.
+    expect(publicRelationsModel(v, true).empires[0]!.name).toBe(empireTitle(v, 0));
+    // Nor is it kept in the table once it is out of the game.
+    for (const p of v.players) if (p.team === 0) p.alive = false;
+    expect([publicRelationsModel(v, true), publicRelationsModel(v)].map((m) => m.empires.some((e) => e.team === 0))).toEqual([false, true]);
   });
 });

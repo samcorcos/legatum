@@ -9,6 +9,7 @@ import { VpSeal } from './vpParts';
 import { captureHoldLine } from '../holdSources';
 import { playerInk } from '../theme';
 import { useGame } from '../store';
+import { acceptedOrders } from '../orders';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
 import { knownFighterWarning } from '../knownFighters';
@@ -23,6 +24,12 @@ import { assaultText, capturedNow, combinedSummary, forecastModel, garrisonHealt
 // The forecast's words and numbers live in the shared pure module (forecastModel.ts); these names stay importable from here.
 export { assaultText, combinedSummary, forecastHeadline, forecastModel, forecastTargetName, laterAttackText, laterAttackTitle, tradeMark, winAction } from '../forecastModel';
 export type { ForecastHeadline } from '../forecastModel';
+
+function useForecastOrders() {
+  const orders = useGame((s) => s.orders[s.seat]);
+  const errors = useGame((s) => s.errors[s.seat]);
+  return acceptedOrders(orders ?? [], errors);
+}
 
 /** "If it destroys the Archer, your Horseman moves into its tile": the tile it advances into, with the risk word (p881 horseman). */
 export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
@@ -182,7 +189,7 @@ export function ForecastCard({
   /** Walled-city fire destroys the unit before anyone moves (cityFire.ts): a later attack is never promised. */
   doomed?: boolean;
 }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const orders = useForecastOrders();
   const placed = usePlacedCard<HTMLDivElement>(anchor, NARROW);
   // The hover card can't be clicked (`pointer-events: none`), so it leaves out the lines you open.
   const opens = !anchor;
@@ -330,7 +337,7 @@ export function ForecastCard({
  * results (city fire included) and the odds, in a few lines above Confirm. The full card follows.
  */
 export function ForecastSummary({ compact, forecast: f, ranged, view, unit, target, assault, combined, partners, reachTurns, canShoot, doomed }: { compact?: boolean; forecast: BattleForecast; ranged: boolean; view: PlayerView; unit: UnitView; target: Hex; assault?: CityAssaultForecast | null; combined?: CombinedUnitForecast | null; partners?: number | null; reachTurns?: number; canShoot?: boolean; doomed?: boolean }) {
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const orders = useForecastOrders();
   const bombard = bombardText(f, view.cities.find((c) => hexEq(c.pos, target))?.name ?? null, unitClass(unit.kind as UnitKind) === 'Air');
   if (bombard && assault?.sack_gold == null) {
     return (

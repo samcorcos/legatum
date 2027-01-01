@@ -1,6 +1,6 @@
 # Daily analysis of players' games
 
-Every night, each new game a person played on the website gets a thorough review by its own agent. The lead compares the reviews, confirms what they found, and turns it into fixes and tickets ([decision](../../design/decisions/2027-01/01-daily-game-analysis.md)).
+Every night, each new game a person played on the website gets its own thorough review by an agent. The lead compares the reviews, confirms what they found, and turns it into fixes and tickets ([decision](../../design/decisions/2027-01/01-daily-game-analysis.md)).
 
 This is the uploaded-games half of Loop 1. The other half is [desktop play](playtest.md#running-the-human-gameplay-loop), which has its own schedule.
 
@@ -49,7 +49,7 @@ It picks the games that are new since the last run: six seats, every AI at Norma
 
 ### 2. Give each game its own reviewer
 
-Start one agent per game with `delegate_task`, all with the "Reviewer's brief" below. Run up to six at once, the longest games first, and start the next as each one finishes.
+Start one agent per game with `delegate_task`, all with the "Reviewer's brief" below. The one exception: two or three `short` games that share a start, or a people and a build, can go to one reviewer, who writes a full review of each at its own path and then compares them. Run up to six at once, the longest games first, and start the next as each one finishes.
 
 - **Account:** run `agent-limits` before each start and use the account with the highest `pace` among all families. Never use one marked `avoid`. If all are, stop, report how many games are left, and leave them for the next run.
 - **Model:** the strongest one that account offers for everyday use: Opus for Claude, Astra for Codex, and the default for Gemini. Never Haiku, Sonnet, Luna or another small model, and never Fable. Use high effort for games of 100 turns or more, and medium effort below that.
@@ -70,6 +70,8 @@ Compare tonight's reviews with each other and with `patterns.md`, which holds on
 - the same mistake or the same confusing screen in several games;
 - the AI failing in the same way, or an opening, faction or strategy that beats it every time;
 - whether a problem we fixed has stopped appearing in games played on builds that hold the fix.
+
+Before you file a pattern, count it in all of tonight's games with a short script: some patterns turn out much larger or smaller than they look. Before you propose a warning or a hint, also count how often it would have been wrong.
 
 Update `patterns.md`. Close a line when its fix is confirmed in later games.
 
@@ -101,7 +103,7 @@ If seven nights in a row confirm nothing new, suggest changing what the reviewer
 
 ## Reviewer's brief
 
-You review one game that a person played against the AI. Read the "Safety" section above first. You change no code, post nothing, and start no other agents. Write your review to the path you were given. It may quote numbers and the game's own names, never a person.
+You review one game that a person played against the AI. If you were given two or three, write a full review of each at its own path, then compare them in the last one. Read the "Safety" section above first. You change no code, post nothing, and start no other agents. Write your review to the path you were given. It may quote numbers and the game's own names, never a person.
 
 **What you have** in the game's folder. The large files have one JSON object per line, so query them with short scripts and don't print them whole.
 
@@ -138,6 +140,8 @@ Before you judge, load the `legatum-rules` and `legatum-coach` skills, and read 
 7. **Anything that looks like a bug?**
 
 **Write the review** with the answer to question 1 first, then up to eight findings, most useful first. Each has: what happened, the turn and the numbers that show it, how sure you are, whether it is still so on `origin/master`, and what you would change. Keep what you saw apart from what you guess. End with what you checked and found fine, and what you could not tell. If the game teaches nothing, say so and why. Don't pad it.
+
+**Your last message is the only one the lead sees.** End with a short report: what happened and why, and the findings. If a hook then asks whether something needs recording, answer in one line and repeat the report.
 
 ## Track record
 

@@ -208,10 +208,13 @@ export async function visibleTextBlocks(page: Page): Promise<string[]> {
   return page.evaluate(() => {
     const BLOCK = 'p, div, li, ul, ol, dl, dt, dd, h1, h2, h3, h4, h5, h6, tr, td, th, table, section, article, header, footer, button, summary, details, dialog, nav, aside, figure, figcaption, select, option, label, form, blockquote';
     const blocks = new Map<Element, string>();
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const text = node.textContent ?? '';
-      const parent = node.parentElement;
+      // A number field inside a sentence reads as its number: "for up to 9 each".
+      const field = node instanceof HTMLInputElement && (node.type === 'text' || node.type === 'number') ? node : null;
+      if (node instanceof Element && !field) continue;
+      const text = field ? field.value : node.textContent ?? '';
+      const parent = field ?? node.parentElement;
       if (!text.trim() || !parent || parent.closest('script, style, noscript, [aria-hidden="true"], [inert]')) continue;
       if (!parent.checkVisibility({ visibilityProperty: true })) continue;
       const block = parent.closest(BLOCK) ?? document.body;

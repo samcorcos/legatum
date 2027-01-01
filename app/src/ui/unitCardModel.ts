@@ -70,7 +70,8 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const onWater = isWaterTerrain(unitTile?.terrain);
   const ground = unitTile?.terrain;
   const canFortify = canUnitFortify(view, unit);
-  const warView = cityFireView(view, acceptedOrders(orders, errors));
+  const accepted = acceptedOrders(orders, errors);
+  const warView = cityFireView(view, accepted);
   const closed = mine && !canEnter(warView, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
   // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have
@@ -152,7 +153,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
     : lastShot && (!upgradeSavesIt || pending?.type === 'RangedAttack' || !upgrade || !!upgrade.blocker) ? `${cityFire} This unit's shot still lands.`
     : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
     : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
-    : `${cityFire} ${cityFireAdvice(view, unit, orders)}`;
+    : `${cityFire} ${cityFireAdvice(view, unit, accepted)}`;
   const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.stock);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'

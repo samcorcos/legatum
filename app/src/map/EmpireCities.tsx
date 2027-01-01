@@ -32,7 +32,7 @@ export function EmpireCities({ view }: { view: PlayerView }) {
   const openCity = useGame((s) => (s.selection?.kind === 'city' ? s.selection.id : null));
   // A refused order changes no row.
   const orders = useMemo(() => acceptedOrders(all, errors), [all, errors]);
-  const decisions = useDecisions(view), alarms = useCityAlarms(), wide = useEmpirePanel((s) => s.wide), fits = useWideFits(openCity !== null);
+  const decisions = useDecisions(view), alarms = useCityAlarms(), wide = useEmpirePanel((s) => s.wide), fits = useWideFits();
   const [sort, setSort] = useState(loadSort);
   const noGold = isNoGoldPlayer(view), by = noGold && sort.key === 'gold' ? DEFAULT_CITY_SORT : sort, tomb = tombOnAfterOrders(view, orders), work = missionsLaid(view, orders).actions?.tomb;
   const groups = useMemo(() => sectionGroups(view, orders, decisions, alarms, by, watching), [view, orders, decisions, alarms, by, watching]);
