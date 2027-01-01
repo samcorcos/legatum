@@ -46,6 +46,8 @@ export const openMarketChip = (): string | null => [...document.querySelectorAll
 
 /** The Victory race: its own panel, or the top of the Empire view's. */
 const RACE = '.game :is(.panel.vp, .ep-race)', PANEL_LEDGER = '.ep-race [data-testid="leader-ribbon-ledger"]';
+/** With another section of that panel open, the way to the race and the missions. */
+const TO_OVERVIEW = '.ep-nav button[data-section="Overview"]:not([aria-current])';
 
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
@@ -62,11 +64,11 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'turn': return target.value === 'end'
       ? first('.seatbar .cta', '[data-advisor-target="turn-end"]')
       : first('.seatbar .cta', '[data-advisor-target="turn-next"]', '[data-advisor-target="turn-end"]');
-    case 'race': return first(`${RACE} .leader-ribbon`, `${RACE} .rivals`, '[data-advisor-target="race"]');
+    case 'race': return first(`${RACE} .leader-ribbon`, `${RACE} .rivals`, '[data-advisor-target="race"]', TO_OVERVIEW);
     // In the Empire view's panel the faces open Diplomacy: the empire it is about, or the first one met.
     case 'diplomacy': return first(`${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`,
-      ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), '.ep-race button[data-rival-team]', '[data-advisor-target="race"]');
-    case 'coalition': return first(`${RACE} [data-testid="pledge-coalition"]`, `${RACE} [data-testid="join-coalition"]`, `${RACE} [data-testid="coalition-strip"]`, '[data-advisor-target="race"]');
+      ...(target.value ? [`.ep-race button[data-rival-team="${target.value}"]`] : []), '.ep-race button[data-rival-team]', '[data-advisor-target="race"]', TO_OVERVIEW);
+    case 'coalition': return first(`${RACE} [data-testid="pledge-coalition"]`, `${RACE} [data-testid="join-coalition"]`, `${RACE} [data-testid="coalition-strip"]`, '[data-advisor-target="race"]', TO_OVERVIEW);
     case 'rivalRow': {
       const visibleInTrack = (e: HTMLElement) => {
         if (!e.getClientRects().length) return false;
@@ -81,7 +83,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         ? [...document.querySelectorAll<HTMLElement>(`${RACE} .rivals button.rv-row, ${RACE} .leader-ribbon button[data-rival-team]`)]
           .find((e) => e.dataset.rivalTeam === target.value && visibleInTrack(e)) ?? null
         : null;
-      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, '.ep-race button[data-rival-team]', '[data-advisor-target="race"]');
+      return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, '.ep-race button[data-rival-team]', '[data-advisor-target="race"]', TO_OVERVIEW);
     }
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
@@ -109,12 +111,12 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'joinProvince': return first('.city-panel [data-advisor="joinProvince"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
     // The sidebar's line for a mission that can begin.
-    case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', PANEL_LEDGER);
+    case 'missions': return first('[data-testid="mission-ready"]', '[data-testid="sidebar-missions"]', PANEL_LEDGER, TO_OVERVIEW);
     // The first lesson names See all, so it rings that, not the line for a mission that can begin.
     // A short window's Empire panel has no See all: Ledger opens the same page there.
-    case 'missionTree': return first('[data-testid="open-missions"]', '[data-testid="sidebar-missions"]:not(:has([data-testid="open-missions"]))', PANEL_LEDGER, '[data-testid="sidebar-missions"]');
+    case 'missionTree': return first('[data-testid="open-missions"]', '[data-testid="sidebar-missions"]:not(:has([data-testid="open-missions"]))', PANEL_LEDGER, '[data-testid="sidebar-missions"]', TO_OVERVIEW);
     // One mission under way: its line beside the map.
-    case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, PANEL_LEDGER, '[data-testid="sidebar-missions"]');
+    case 'mission': return first(`[data-testid="side-mission-${target.value}"]`, PANEL_LEDGER, '[data-testid="sidebar-missions"]', TO_OVERVIEW);
     // The world wonders a city can build, for the player to choose among (MissionCard.tsx::chooseWonder shows the same place).
     case 'wonders': return first(...WONDER_LIST);
     // The great deed's landmark, and its action beside the map (MissionCard.tsx::chooseLandmark, GoalActions.tsx).
@@ -156,7 +158,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
   }
 }
 
-export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'default';
+export type TargetAnchorKind = 'production-row' | 'portrait' | 'drawer-row' | 'rivals-toggle' | 'rivals-diplomacy' | 'strip-faces' | 'materials-button' | 'panel-face' | 'panel-ledger' | 'panel-overview' | 'default';
 
 /** Classify the live DOM anchor resolved by targetElement so the ring and card instruction stay in lockstep. */
 export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
@@ -168,6 +170,7 @@ export function targetAnchorKind(el: HTMLElement | null): TargetAnchorKind {
   if (el.dataset.testid === 'leader-ribbon-toggle') return 'rivals-toggle';
   if (el.closest('.ep-race') && el.matches('[data-testid="leader-ribbon-ledger"]')) return 'panel-ledger';
   if (el.closest('.ep-race') && el.matches('.leader-ribbon [data-rival-team]')) return 'panel-face';
+  if (el.closest('.ep-nav')) return 'panel-overview';
   if (el.closest('.rivals')) return 'drawer-row';
   if (el.closest('.leader-ribbon')) return 'portrait';
   if (el.closest('.rivals-foot')) return 'rivals-diplomacy';
@@ -182,6 +185,7 @@ export function stepInstruction(
   const kind: TargetAnchorKind = typeof resolved === 'string' ? resolved : targetAnchorKind(resolved);
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
+  if (kind === 'panel-overview') return 'Open Overview in the panel to see this.';
   if (kind === 'materials-button') return step.instruction.replace(/^(Click|Tap) /, '$1 Materials, then ');
   // The Empire view's panel has faces along its top, and Ledger beside them, where the close map has Rivals and See all.
   if (kind === 'panel-ledger') {
@@ -491,7 +495,8 @@ function usePractice(gameKey: string | null) {
   const techOpen = useGame((s) => s.techOpen);
   const practise = useAdvisor((s) => s.practise);
   const markSeen = useAdvisor((s) => s.markSeen);
-  const citiesOpen = useGame((s) => s.citiesOpen);
+  // The window, or the section that stands for it in the Empire view.
+  const inSection = useEmpirePanel((s) => s.shown && s.section === 'Cities'), citiesOpen = useGame((s) => s.citiesOpen) || inSection;
   const diplomacyOpen = useGame((s) => s.diplomacyOpen);
   const diplomacyTakeover = useGame((s) => s.diplomacyTakeover);
   const pings = useGame((s) => s.pings);

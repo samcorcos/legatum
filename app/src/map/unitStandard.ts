@@ -1,7 +1,7 @@
 // The marker over a unit on the 3D map: one small standard, like the ones armies carried. The pole is its health, the cloth is its
-// empire's with one symbol and its rank stitched under it, and an order hangs beside it on a smaller cloth.
+// empire's with one symbol, its rank is in gold on a dark hem under it, and an order hangs beside it on a smaller cloth.
 import { tintedIcon } from '../icons';
-import type { RankLevel } from '../rankInsignia';
+import { rankStrokes, RANK_LAMBDA, type RankLevel } from '../rankInsignia';
 import { healthColor } from '../theme';
 import { cached, canvas } from './sprites';
 import { ATLAS } from './style';
@@ -10,8 +10,8 @@ import type { Point } from './view';
 const T = ATLAS.tone;
 /** How thick the pole is: the health bar, so it reads at a glance after a battle. */
 const POLE = 4.5;
-/** The room for one stitched mark of rank, in px. */
-const STITCH = 2.7;
+/** Where a ranked soldier's hem begins under the pole, times the badge's radius. */
+const HEM = 1.34;
 
 export interface UnitStandard {
   symbol: string;
@@ -30,9 +30,9 @@ export interface UnitStandard {
   left?: string | null;
 }
 
-/** Where the cloth hangs round the middle of a badge of radius `r`. A high rank makes it longer, and it then hangs from higher up, so that it never covers a head. */
+/** Where the cloth hangs round the middle of a badge of radius `r`. A rank adds a hem and a high one makes it longer, and it then hangs from higher up, so that it never covers a head. */
 export function standardBox(r: number, rank: number | null): { half: number; top: number; bottom: number; side: number } {
-  const tall = POLE + r * 1.6 + (rank ? 1 + rank * STITCH : 0);
+  const tall = POLE + r * (rank ? HEM + 0.44 : 1.6) + (rank ? insigniaHigh(rank as RankLevel, r) : 0);
   return { half: Math.round(r * 1.8) / 2, top: Math.min(-r - 1, r + 4 - tall), bottom: Math.min(-r - 1, r + 4 - tall) + tall, side: Math.round(r * 1.1) };
 }
 
@@ -82,19 +82,33 @@ function hung(key: string, w: number, h: number, cut: number, dpr: number, fill:
   });
 }
 
-/** Rank as the unit's page draws it: up to three chevrons, then a bar under them for each level more. */
-function stitches(g: CanvasRenderingContext2D, rank: number, w: number, y: number) {
-  const path = () => {
-    g.beginPath();
-    for (let i = 0; i < rank; i++) {
-      const at = y + i * STITCH;
-      if (i < 3) { g.moveTo(-w / 2, at + w * 0.26); g.lineTo(0, at); g.lineTo(w / 2, at + w * 0.26); }
-      else { g.moveTo(-w / 2, at + w * 0.26 + 0.6); g.lineTo(w / 2, at + w * 0.26 + 0.6); }
-    }
+const paths = new Map<string, Path2D>();
+const pathOf = (d: string) => { let p = paths.get(d); if (!p) paths.set(d, p = new Path2D(d)); return p; };
+/** The insignia's size per unit of its drawing, times the badge's radius: a little flatter than on the unit's page, so that a high rank's cloth stays short. */
+const WIDE = 1.12 / 18, FLAT = 0.84;
+/** Each rank's lines, and the heights between which they lie. */
+const RANK_LINES = ([1, 2, 3, 4, 5, 6] as const).map((rank) => {
+  const { chevrons, rockers } = rankStrokes(rank), lines = [...chevrons, ...rockers];
+  const ys = lines.flatMap((d) => d.match(/[\d.]+/g)!.map(Number).filter((_, i) => i % 2));
+  return { lines, from: Math.min(...ys) - 2, to: Math.max(...ys) + (rockers.length ? 0 : 2) };
+});
+const rankLines = (rank: RankLevel) => RANK_LINES[rank - 1]!;
+const insigniaHigh = (rank: RankLevel, r: number) => { const { from, to } = rankLines(rank); return (to - from) * r * WIDE * FLAT; };
+
+/** Rank in gold on the cloth's dark hem, as the unit's page draws it: chevrons over curved rockers, and Sparta's Λ among them. */
+function insignia(g: CanvasRenderingContext2D, rank: RankLevel, r: number, top: number) {
+  const { lines, from, to } = rankLines(rank), k = r * WIDE;
+  g.save();
+  g.translate(-12 * k, top - from * k * FLAT); g.scale(k, k * FLAT);
+  // Lit from above, like thread that stands out from the cloth.
+  const gold = g.createLinearGradient(0, from, 0, to);
+  gold.addColorStop(0, mix(T.chevron, T.light, 0.5)); gold.addColorStop(0.5, T.chevron); gold.addColorStop(1, mix(T.chevron, T.gold, 0.35));
+  const draw = (line: string, seam: number, thread: number) => {
+    for (const [ink, width] of [[T.ink, seam], [gold, thread]] as const) { g.strokeStyle = ink; g.lineWidth = width; g.stroke(pathOf(line)); }
   };
-  // Gold thread on a dark seam, so that it shows on any empire's color.
-  path(); g.strokeStyle = T.ink; g.lineWidth = 2.5; g.stroke();
-  path(); g.strokeStyle = T.chevron; g.lineWidth = 1.3; g.stroke();
+  for (const line of lines) draw(line, 4.8, 2.8);
+  if (rank === 6) draw(RANK_LAMBDA, 5, 2.6);
+  g.restore();
 }
 
 export function drawUnitStandard(ctx: CanvasRenderingContext2D, s: UnitStandard, spot: Point, r: number, dpr: number): void {
@@ -129,7 +143,14 @@ export function drawUnitStandard(ctx: CanvasRenderingContext2D, s: UnitStandard,
       g.restore();
     }
     symbol(g, s.symbol, ink, w, r * 1.22, 1 + r * 0.66);
-    if (s.rank) stitches(g, s.rank, w * 0.5, 1 + r * 1.34);
+    if (!s.rank) return;
+    if (!s.barbarian) {
+      const hem = snap(r * HEM);
+      g.save(); cloth(g, w, h, cut, 1); g.clip();
+      g.fillStyle = T.ink; g.fillRect(-w / 2, hem, w, h); g.fillStyle = T.chevronEdge; g.fillRect(-w / 2, hem, w, 1);
+      g.restore();
+    }
+    insignia(g, s.rank, r, r * (HEM + 0.12));
   });
   ctx.drawImage(main.c, snap(at.x - main.ax), under - main.ay, main.w, main.h);
   // The pole reaches a little past the cloth, and runs on over a small one.

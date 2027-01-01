@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { itemKey } from '../data';
 import { useMissionsUi } from '../missions/state';
+import { useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
@@ -419,6 +420,13 @@ it('finds the race, Diplomacy and the missions in the Empire view’s panel, and
   expect(says('missionTree', 'Missions and rival capitals score VP. “See all” opens your mission tree.')).toBe('Missions and rival capitals score VP. “Ledger” opens the score ledger, with your missions on the tab beside it.');
   expect(says('mission', 'Click the mission beside the map.', '1-0')).toBe('Click Ledger, then Missions.');
   shown.unmount();
+  // Another section covers them: first the way back.
+  const cities = render(<div className="game"><nav className="ep-nav"><button data-section="Overview">Overview</button><button data-section="Cities" aria-current="page">Cities</button></nav></div>);
+  for (const name of ['race', 'coalition', 'rivalRow', 'diplomacy', 'missions', 'missionTree', 'mission']) {
+    expect(pick(name, '1')?.textContent).toBe('Overview');
+    expect(says(name, 'Click Diplomacy.', '1')).toBe('Open Overview in the panel to see this.');
+  }
+  cities.unmount();
 });
 
 it('while a tile is being placed, shows only the tip that asked for it', () => {
@@ -427,6 +435,14 @@ it('while a tile is being placed, shows only the tip that asked for it', () => {
   act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }], place: { city: city.id, building: null, intent: 'tile', pick: null } }));
   render(<Advisor />);
   expect(screen.queryByTestId('advisor')).toBeNull();
+});
+
+it('counts the Cities section of the Empire view as using Cities', () => {
+  act(() => useAdvisor.setState({ enabled: false, seen: [], discoveryTurn: -1 }));
+  render(<Advisor />);
+  act(() => useEmpirePanel.setState({ shown: true, section: 'Cities' }));
+  expect(readAdvisorPreferences().seen).toContain('cities');
+  act(() => useEmpirePanel.setState({ shown: false, section: 'Overview' }));
 });
 
 it('remembers Cities and Yields use after closing them, even with advice disabled', () => {

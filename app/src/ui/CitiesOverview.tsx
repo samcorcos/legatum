@@ -6,7 +6,7 @@ import { CityMeter } from './CityMeter';
 import { CityStrengthTip } from './CityStrengthTip';
 import { endTurn } from '../gameOutcome';
 import { useMemo, useRef, useState } from 'react';
-import { useGame } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { Star } from '../brand/ornaments';
 import { YieldIcon, Icon, signed } from './bits';
 import { thousands } from '../score';
@@ -19,27 +19,29 @@ import { GOVERNOR_BOOST_PERCENT } from '../provinces';
 import { FocusPicker, ReplacementChoice } from './ProvinceControls';
 import { cityGroups, cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
-import { tombCityNote, tombOnAfterOrders, tombShort } from '../goalCities';
+import { tombCities, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { missionsLaid } from '../missions/model';
 import './citiesOverview.css';
+import { useEmpire } from '../map/empire';
+import { toggleCities, useEmpirePanel } from '../map/empirePanelShown';
 import { ArmyOverview } from './ArmyOverview';
 import { useCoarsePointer } from './useCoarsePointer';
 
 const SORT_KEY = 'legatum.cities-sort.v1';
 const KEYS: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
 
-function loadSort(): CitySort {
+export function loadSort(): CitySort {
   try {
     const raw = JSON.parse(localStorage.getItem(SORT_KEY) ?? 'null') as CitySort | null;
     if (raw && KEYS.includes(raw.key) && (raw.dir === 'asc' || raw.dir === 'desc')) return raw;
   } catch { /* storage blocked: the default stands */ }
   return DEFAULT_CITY_SORT;
 }
-function saveSort(sort: CitySort) {
+export function saveSort(sort: CitySort) {
   try { localStorage.setItem(SORT_KEY, JSON.stringify(sort)); } catch { /* storage blocked */ }
 }
 
-const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' | 'gold' | 'science'; hint: string }[] = [
+export const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' | 'gold' | 'science'; hint: string }[] = [
   { key: 'name', label: 'City', hint: 'Sort by name' },
   { key: 'population', label: 'Population', hint: 'Sort by population, with the turns to the next growth' },
   { key: 'food', label: 'Food', yield: 'food', hint: 'Sort by Food' },
@@ -50,7 +52,7 @@ const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' 
   { key: 'build', label: 'Building', hint: 'Sort by what needs you most: idle cities first, then the nearest to finishing' },
 ];
 
-function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
+export function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
   // Egypt's Royal Tomb work stops every city: the row says so rather than "Idle".
   if (tomb) {
     const finishes = row.build?.turns === 1;
@@ -104,6 +106,7 @@ export function CitiesOverview() {
   const tab = useGame((s) => s.citiesTab);
   const errors = useGame((s) => s.errors[s.seat]);
   const humans = useGame((s) => s.humans);
+  const watching = useGame(isReadOnlyObserver);
   const [sort, setSort] = useState<CitySort>(loadSort);
   const closeButton = useRef<HTMLButtonElement>(null);
   const act = useCoarsePointer() ? 'Tap' : 'Click';
@@ -136,10 +139,10 @@ export function CitiesOverview() {
     <dialog {...dialogProps} className="co-sheet paper-grain" aria-labelledby="co-title" data-dismissible="cities" data-testid="cities-overview">
       <header className="co-head">
         <div className="co-brand">
-          <span className="co-kick"><Star size={8} /> Your empire · turn {endTurn(view)}</span>
+          <span className="co-kick"><Star size={8} /> {watching ? 'Empire' : 'Your empire'} · turn {endTurn(view)}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
-        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds{rows.some((r) => r.growth?.state === 'growing') ? '' : ' or grows'}</span></>}</p>
+        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
         <nav className="co-tabs" aria-label="Empire overview">
           <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => set({ citiesTab: 'cities' })}>Cities</button>
           <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => set({ citiesTab: 'army' })}>Army</button>
@@ -174,7 +177,7 @@ export function CitiesOverview() {
             </thead>
             {groups.map((g) => <tbody key={g.key} data-testid={g.title ? 'city-group' : undefined}>
               {g.title && <tr className="co-group"><th scope="rowgroup" colSpan={visibleColumns.length + 1}><div>
-                <b>{g.title}</b><span className="co-sub">{g.rows.length} {g.rows.length === 1 ? 'city' : 'cities'}</span>
+                <b>{g.key === 'hand' && watching ? 'Run by hand' : g.title}</b><span className="co-sub">{g.rows.length} {g.rows.length === 1 ? 'city' : 'cities'}</span>
                 {g.province && <FocusPicker province={g.province} faction={faction} orders={orders ?? []} disabled={readOnly} />}
               </div></th></tr>}
               {g.rows.map((row) => (
@@ -204,13 +207,13 @@ export function CitiesOverview() {
   );
 }
 
-/** The top bar's entry: opens the overview. The shortcut is C. */
+/** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C, for someone who plays. */
 export function CitiesButton() {
-  const open = useGame((s) => s.citiesOpen);
-  const set = useGame((s) => s.set);
+  const empire = useEmpire((s) => s.empire), section = useEmpirePanel((s) => s.section === 'Cities');
+  const windowOpen = useGame((s) => s.citiesOpen), open = empire ? section : windowOpen, watching = useGame(isReadOnlyObserver);
   return (
-    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="C" aria-label="Cities"
-      title="Every city of yours, plus your army and upgrades (C)" onClick={() => set({ citiesOpen: !open })}>
+    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={empire ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts={watching ? undefined : 'C'} aria-label="Cities"
+      title={watching ? `Every city of this empire${empire ? '' : ', plus its army and upgrades'}` : empire ? 'Every city of yours (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );

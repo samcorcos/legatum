@@ -316,7 +316,7 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
       // Combat is exact (rules 103): the forecast's chance is 0 or 100. For a city with health it is the chance to drop
       // that health to 0, not to capture the city (a shot never captures, and a capture needs the pooled assault
       // forecast), so the line says only that.
-      const hasOtherQueuedAttack = !enemyCity && !!enemy && (queuedOrders ?? []).some((o) =>
+      const hasOtherQueuedAttack = (!enemyCity || enemyCity.hp <= 0) && !!enemy && (queuedOrders ?? []).some((o) =>
         (o.type === 'RangedAttack' && o.unit !== unit.id && hexEq(o.target, at))
         || ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit !== unit.id && hexEq(o.to, at) && reachesThisTurn(view, o.unit, at, plan))
         || (o.type === 'AirStrike' && hexEq(o.target, at)));
