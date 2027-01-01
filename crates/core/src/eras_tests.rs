@@ -933,19 +933,19 @@ fn era_state_round_trips_through_a_save() {
 // ---------- diffusion ----------
 
 #[test]
-fn diffusion_is_ten_percent_per_other_empire_up_to_half() {
-    assert_eq!(data::TECH_DIFFUSION_PER_EMPIRE, 10);
+fn diffusion_is_twenty_percent_per_other_empire_up_to_half() {
+    assert_eq!(data::TECH_DIFFUSION_PER_EMPIRE, 20);
     assert_eq!(data::TECH_DIFFUSION_MAX, 50);
     let mut s = game(&[0, 1, 2, 3, 4, 5, 6, 7]);
     join_by_road(&mut s);
     let tech = TechId::Writing;
     let base = data::tech_stats(s.setup.rule_experiments, tech).cost;
-    // Knowing it oneself discounts nothing; each other empire takes 10% off.
+    // Knowing it oneself discounts nothing; each other empire takes 20% off.
     s.player_mut(P0).techs.insert(tech);
     assert_eq!(economy::tech_cost(&s, P0, tech).total, base);
     for n in 1..=7u8 {
         s.player_mut(PlayerId(n)).techs.insert(tech);
-        let percent = (10 * i32::from(n)).min(50);
+        let percent = (20 * i32::from(n)).min(50);
         let quote = economy::tech_cost(&s, P0, tech);
         assert_eq!(quote.total, base * (100 - percent) / 100, "{n} others");
         assert_eq!(quote.parts[0], ("Listed cost".into(), base));
@@ -966,9 +966,9 @@ fn diffusion_ignores_eliminated_empires() {
     let base = data::tech_stats(s.setup.rule_experiments, tech).cost;
     s.player_mut(P1).techs.insert(tech);
     s.player_mut(P2).techs.insert(tech);
-    assert_eq!(economy::tech_cost(&s, P0, tech).total, base * 80 / 100);
+    assert_eq!(economy::tech_cost(&s, P0, tech).total, base * 60 / 100);
     s.player_mut(P2).alive = false;
-    assert_eq!(economy::tech_cost(&s, P0, tech).total, base * 90 / 100);
+    assert_eq!(economy::tech_cost(&s, P0, tech).total, base * 80 / 100);
 }
 
 #[test]

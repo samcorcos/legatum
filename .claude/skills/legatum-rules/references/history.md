@@ -10,6 +10,8 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 
 **Deposits run out (2026-12-31, #4768).** Strategic deposits hold a finite amount by size and empty as they are mined; Nuclear Fission leaves the tree and a Chip Fab always makes 2 Microchips. `Tile` gains `deposit_size`, `dug` and `emptied`, omitted at their defaults. See `economy-and-purchases.md`.
 
+**Technologies 20% cheaper by trade road (2027-01-01, #5021).** Each empire joined to you by an open trade road makes a technology it knows 20% cheaper, not 10%. The limit stays at 50%, plus Education's 5%. The save format is unchanged.
+
 **Technologies by trade road (2026-12-31, #4756).** Only an empire joined to you by an open trade road makes a technology it knows cheaper for you. The save format is unchanged. See `research-and-eras.md`.
 
 **Pursuit (2026-12-31, #4693).** A target killed out of sight by another empire no longer sets the pursuer’s saved `needs_orders` flag or sends friends behind it on a detour. The save format is unchanged. See `combat.md`.

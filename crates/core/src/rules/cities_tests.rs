@@ -3976,9 +3976,9 @@ fn experimental_city_research_tracks_ownership_diffusion_and_resolution() {
         .collect();
     s.player_mut(P1).techs.insert(TechId::BronzeWorking);
     crate::rules::test_support::join_by_road(&mut s);
-    // One other empire knows it: -10%. Each city beyond two adds 5% of that, rounded up.
+    // One other empire knows it: -20%. Each city beyond two adds 5% of that, rounded up.
     let diffused =
-        crate::data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost * 90 / 100;
+        crate::data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost * 80 / 100;
     let with_extra = |extra: i32| diffused + (diffused * extra * 5 + 99) / 100;
     assert_eq!(
         economy::tech_cost(&s, P0, TechId::BronzeWorking).total,

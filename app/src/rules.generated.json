@@ -27388,7 +27388,7 @@
     }
   },
   "techDiffusionMax": 50,
-  "techDiffusionPerEmpire": 10,
+  "techDiffusionPerEmpire": 20,
   "techOrder": [
     "Irrigation",
     "BronzeWorking",

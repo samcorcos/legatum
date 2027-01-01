@@ -238,7 +238,7 @@ It also shows a scholar with a donkey cart on the road from each empire that mak
 
 A commercial path uses linked road tiles. Unowned land and territory at peace with both parties allow goods through without Open Borders. Every tile owned by an enemy of either party closes, even if empty. Hostile military units also block the road tile they occupy. An alternate open path keeps the connection. This grants no unit passage and does not change Industry’s Production corridors (`roads.rs::CommercialSight::components`, `connected_unblocked`).
 
-Technologies use the same test: an empire that knows one makes it 10% cheaper for you only while such a road joins you (#4756, `roads.rs::TradeRoads`, `research-and-eras.md`).
+Technologies use the same test: an empire that knows one makes it 20% cheaper for you only while such a road joins you (#4756, #5021, `roads.rs::TradeRoads`, `research-and-eras.md`).
 
 Standalone Trade and economic terms on treaties require a route, except that Peace can carry lump Gold without one. Treaty offers without economic terms and direct `GiveGold` gifts do not require roads (`diplomacy.rs::requires_route`). Offers and acceptance use known routes, and resolution rechecks the actual map.
 
