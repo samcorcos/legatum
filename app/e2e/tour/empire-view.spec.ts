@@ -7,12 +7,13 @@ import { test, expect } from '../fixtures';
 import { openSaveFile } from '../autosave';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
+import { hasLinuxHardwareGpu, LINUX_HARDWARE_GPU_ARGS, mergeChromiumArgs } from '../chromiumGpu';
 import { shot, SIZES, type GameWindow } from './helpers';
 
 const engine = process.env.LEGATUM_E2E_BROWSER ?? 'chromium';
 test.skip(engine === 'firefox' || engine === 'webkit', 'the 3D run needs Chromium');
 test.skip(!existsSync(fileURLToPath(new URL('../../dist/map-gpu', import.meta.url))), 'the site was built without the 3D map');
-test.use({ channel: 'chromium', launchOptions: { args: ['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'] } });
+test.use({ channel: 'chromium', launchOptions: { args: mergeChromiumArgs(['--enable-unsafe-webgpu', '--ignore-gpu-blocklist'], hasLinuxHardwareGpu() ? LINUX_HARDWARE_GPU_ARGS : []) } });
 
 type MapWindow = GameWindow & { legatumMap: { camera: { zoom: number; table?: { empire?: number } } } };
 const share = (page: Page) => page.evaluate(() => (window as unknown as MapWindow).legatumMap.camera.table?.empire ?? 0);
