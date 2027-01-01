@@ -60,7 +60,8 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Rifleman | In use until the late 1830s | Pitt Rivers Museum (1838); American Rifleman (about 1839) |
 | Field Cannon | 20 September 1792; the ridge and the windmill; two Prussian advances | EBSCO; War History |
 | Field Cannon | Mostly cannon fire | War History |
-| Field Cannon | Volunteers and trained gunners; about 500 casualties; the republic the next day; Goethe | New World Encyclopedia; EBSCO (484 dead) |
+| Field Cannon | Volunteers and trained gunners; about 500 casualties; Goethe | War History (164 Prussian and about 300 French); New World Encyclopedia; EBSCO (484 dead) |
+| Field Cannon | The republic proclaimed the next day | EBSCO; New World Encyclopedia |
 | Cavalry | 25 October 1854; the unclear order; guns on three sides | National Army Museum; Historic UK |
 | Cavalry | About 670 men; about 260 killed or wounded | National Army Museum (673); Historic UK (about 670, forty per cent) |
 | Cavalry | More than a mile; Tennyson's poem | Historic UK |

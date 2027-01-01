@@ -20,9 +20,12 @@ it.each(Object.keys(UNIT_HISTORY) as UnitKind[])('has a sourced %s article of 80
 });
 
 it('takes what each one does from the live rules, in the viewer’s own names', () => {
-  expect(unitInGame('Knight', undefined, true)).toMatch(/^Needs Chivalry\. 45 strength, 3 moves\. Riders of the Medieval era/);
+  expect(unitInGame('Knight', undefined, true)).toMatch(/^Needs Chivalry\. 38 strength, 4 moves\. Riders of the Medieval era/);
   expect(unitInGame('Settler', 'Athens', true)).toMatch(/^2 moves\. Founds a new city\./);
   for (const [unit, faction] of [['Settler', 'Rome'], ['Knight', 'Aztecs']] as const) expect(unitInGame(unit, faction, true)).toBe('Your people can’t train it.');
+  const elephant = unitInGame('Knight', 'India', true);
+  expect(elephant).toMatch(/no penalty charging a city\. Needs Chivalry\. 45 strength, 3 moves/);
+  expect(elephant).not.toMatch(/−\d+% charging a city/);
   // A people's own unit is named, with what sets it apart, and the technology is said once.
   expect(unitInGame('Phalangite', 'Rome', true)).toMatch(/^Your people train the Legionary instead\. A city it founds starts at population 2\. Needs Mathematics\. 24 strength/);
   expect(unitInGame('Spearman', 'Sparta', true)).toMatch(/^Your people train the Spartan Hoplite instead\. \+\d+ strength beside another Hoplite\. 80 Production, 20 strength/);

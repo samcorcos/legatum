@@ -62,7 +62,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   CompositeArcher: {
     title: 'History of the Composite Archer', place: 'Hadrian’s Wall, England', period: 'AD 130s to 160s',
-    summary: 'The Roman army took many of its archers from the east, where shooting a bow was a lifelong skill. The First Cohort of Hamian Archers was raised at Hama, in Syria. In the AD 130s it was at Carvoran, a fort on Hadrian’s Wall in the north of England. Its men used composite bows, made from several materials instead of wood alone. These shot arrows faster and harder than other bows. Wet weather was bad for the glue, so in Britain the bows had leather cases. The archers kept their own gods. One of their altars, from the AD 160s, is to the Syrian Goddess.',
+    summary: 'The Roman army took many of its archers from the east, where shooting a bow was a lifelong skill. The Hamian archers came from around Hama, in Syria. In the AD 130s their First Cohort was at Carvoran, a fort on Hadrian’s Wall in the north of England. Its men used composite bows, made from several materials instead of wood alone. These shot arrows faster and harder than other bows. Wet weather was bad for the glue, so in Britain the bows had leather cases. The archers kept their own gods. One of their altars, from the AD 160s, is to the Syrian Goddess.',
     sources: [
       { label: 'Roman Army Museum: the Syrian archers on Hadrian’s Wall', url: 'https://romanarmymuseum.com/about/the-syrian-archers-on-hadrians-wall/' },
       { label: 'Roman Inscriptions of Britain: altar to Fortune', url: 'https://romaninscriptionsofbritain.org/inscriptions/1778' },
@@ -102,7 +102,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   Knight: {
     title: 'History of the Knight', place: 'Courtrai, now in Belgium', period: '11 July 1302',
-    summary: 'On 11 July 1302 French knights attacked an army of townsmen at Courtrai, in Flanders. The townsmen were weavers and other workers, and they fought on foot. Ditches and soft ground spoiled the knights’ charge. The Flemings held their line with pikes and with a heavy spiked staff called the goedendag, which means “good day”. The French commander, Robert of Artois, fell from his horse and was killed. The winners took hundreds of pairs of golden spurs from the dead, so this is called the Battle of the Golden Spurs. It was an early sign that men on foot could stop knights.',
+    summary: 'On 11 July 1302 French knights attacked an army of townsmen at Courtrai, in Flanders. The townsmen were weavers and other workers, and they fought on foot. Ditches and soft ground spoiled the knights’ charge. The Flemings held their line with pikes and with a heavy spiked staff called the goedendag, which means “good day”. The Flemings pulled the French commander, Robert of Artois, from his horse and killed him. The winners took hundreds of pairs of golden spurs from the dead, so this is called the Battle of the Golden Spurs. It was an early sign that men on foot could stop knights.',
     sources: [
       { label: 'EBSCO: the Battle of Courtrai', url: 'https://www.ebsco.com/research-starters/military-history-and-science/battle-courtrai' },
       { label: 'EBSCO: the Battle of the Golden Spurs', url: 'https://www.ebsco.com/research-starters/military-history-and-science/battle-golden-spurs' },
@@ -111,7 +111,7 @@ export const UNIT_HISTORY: Partial<Record<UnitKind, HistoryReading>> = {
   },
   Musketman: {
     title: 'History of the Musketman', place: 'The Netherlands', period: '1594',
-    summary: 'A musket was slow to load. In the 1590s the Dutch, who were fighting Spain, found a way round this. On 8 December 1594 Count William Louis of Nassau wrote to his cousin Maurice with an idea. A Roman army manual told how ranks of men threw their javelins in turn. Musketeers could do the same. The first rank would fire together and march to the back to reload while the next rank fired. He drew the men as rows of little dots. People might laugh, he warned, so it was best tried among friends. He also asked Maurice to keep it secret.',
+    summary: 'A musket was slow to load. In the 1590s the Dutch, who were fighting Spain, found a way round this. On 8 December 1594 Count William Louis of Nassau wrote to his cousin Maurice with an idea. A Roman army manual told how ranks of men threw their javelins in turn. Musketeers could do the same. The first rank would fire together and march to the back to reload while the next rank fired. He drew the men as rows of little dots. If Maurice found the idea funny, he asked him to laugh about it only in private, among friends.',
     sources: [
       { label: 'Militaire Spectator: Geoffrey Parker on the letter of 1594', url: 'https://militairespectator.nl/sites/default/files/teksten/bestanden/2003-0177-01-0052.PDF' },
       { label: 'The Collector: changes in early modern warfare', url: 'https://www.thecollector.com/developments-revolutionized-early-modern-european-warfare/' },
