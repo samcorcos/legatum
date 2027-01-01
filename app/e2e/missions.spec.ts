@@ -221,6 +221,38 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1000, height: 700 }, 
   });
 });
 
+// An Age whose own pair is locked shows the pair before (#5237). The save stands in the sixth Age, so that pair is the fourth.
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`Age card ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, reducedMotion: 'reduce' });
+  for (const [name, missions, opens] of [['both', {}, 'mission-4-1'], ['one', { [key(4, 1)]: active(35, 'Basel', 2, []) }, 'mission-4-2']] as const) test(`the pair before, ${name} to begin, fits the window`, async ({ page }) => {
+    test.setTimeout(90_000);
+    initSync({ module: readFileSync(fileURLToPath(new URL('../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    // The people with the most words on the card.
+    const pair = (t: MissionTreeText) => t.missions.filter((m) => m.chapter === 4), words = (t: MissionTreeText) => pair(t).reduce((n, m) => n + m.name.length, 0);
+    const tree = (JSON.parse(mission_trees()) as MissionTreeText[]).reduce((a, b) => (words(b) > words(a) ? b : a));
+    await openMissionGame(page, { faction: tree.faction, missions });
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[]; select(x: null): void; set(x: object): void } } }).legatum.getState();
+      const began = { type: 'AgeBegan', era: 6, first: 1 } as Event;
+      s.select(null);
+      s.set({ report: { turn: s.views[s.seat]!.turn - 1, hash: '', events: s.views.map((_v, i) => (i === s.seat ? [began] : [])), lines: s.views.map(() => []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
+    });
+    const card = page.getByTestId('chapter-takeover'), go = card.locator('[data-primary-action]');
+    await expect(card.locator('h2')).toHaveText(name === 'both' ? 'These two missions can begin' : 'One of these missions can begin');
+    for (const m of pair(tree)) await expect(card.locator('li', { hasText: m.name })).toBeVisible();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(go).toBeInViewport({ ratio: 1 });
+    await expect(card.locator('h2')).toBeInViewport({ ratio: 1 });
+    if (process.env.SHOTS) {
+      await expect.poll(() => card.locator('img').evaluateAll((all) => all.every((i) => (i as HTMLImageElement).complete))).toBe(true);
+      await page.screenshot({ path: `${process.env.SHOTS}/age-${name}-${size.width}.png` });
+    }
+    await page.keyboard.press('Enter');
+    await expect(card).toHaveCount(0);
+    await expect(page.getByTestId(opens)).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) test.describe(`notice ${size.width}x${size.height}`, () => {
   test.use({ viewport: size });
   test('the Undo notice covers no leader’s portrait, whatever it says', async ({ page }) => {
