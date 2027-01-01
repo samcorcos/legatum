@@ -372,7 +372,7 @@ mod tests {
                     &pack.corners[level.corners.start as usize..level.corners.end as usize];
                 let indices =
                     &pack.indices[level.indices.start as usize..level.indices.end as usize];
-                for triangle in indices.chunks_exact(3) {
+                for triangle in indices.as_chunks::<3>().0 {
                     let along = |i: u16| {
                         let [x, y, _] = points[usize::from(i)].position;
                         y.atan2(x) * 20.5
