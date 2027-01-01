@@ -1290,6 +1290,7 @@ impl Layout {
             village: (!walled).then_some(Village { gardens, dark }),
             walls,
             worn: Default::default(),
+            planting: Vec::new(),
         }
     }
 }

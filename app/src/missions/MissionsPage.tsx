@@ -18,10 +18,10 @@ import { MissionTree, reveal, TreeTodo } from './MissionTree';
 import { beforeMissions, isYourMove, missionRows, missionsOpen, treeOwners, wonderToChoose, type MissionNode, type Slot } from './model';
 import { useMissionsUi } from './state';
 
-/** The mission a page opens on: one waiting for its world wonder, else one you can begin, else one under way, else one that scores, else the first. */
+/** The mission a page opens on: one whose order the game refused, else one waiting for its world wonder, else one you can begin, else one under way, else one that scores, else the first. */
 function firstSlot(view: PlayerView, rows: MissionNode[][], orders: Order[], live: Order[]): Slot {
   const all = rows.flat();
-  const n = all.find((x) => wonderToChoose(view, x, orders, live) === 'now') ?? all.find((x) => x.order) ?? all.find((x) => x.state !== 'active' && isYourMove(view, x, orders)) ?? all.find((x) => x.state === 'active') ?? all.find((x) => x.state === 'scored') ?? all[0]!;
+  const n = all.find((x) => x.refused) ?? all.find((x) => wonderToChoose(view, x, orders, live) === 'now') ?? all.find((x) => x.order) ?? all.find((x) => x.state !== 'active' && isYourMove(view, x, orders)) ?? all.find((x) => x.state === 'active') ?? all.find((x) => x.state === 'scored') ?? all[0]!;
   return { chapter: n.chapter, route: n.route };
 }
 

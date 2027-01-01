@@ -542,9 +542,8 @@ fn burnt(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec3f {
 // edge of its own: it gives out in tongues, and grass grows through it wherever nobody walks. `near_` is 1 for its look from close
 // by, where the houses have yards and awnings between them (close.rs): it is trodden bare there, and shows more of its stones.
 // The last value is how far it covers the ground.
-fn beaten(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32, near_: f32) -> vec4f {
+fn beaten(ground: vec3f, p: vec2f, own: vec4f, hex: vec4u, scale: f32, near_: f32) -> vec4f {
     let town = hex.w;
-    let own = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(town>>8u)-1u,0.);
     // The kept paint is seen a little blurred, and this never is: its finest strokes need more pixels before they show.
     let calm = scale*mix(1.,.45,near_);
     let loose = 2.6*grain(p,.11,scale)+1.7*grain(p,.4,scale)+.8*grain(p,1.3,calm);
@@ -564,6 +563,13 @@ fn beaten(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32, near_: f32
     let stone = stones(p,scale);
     earth *= 1.+.17*grain(p,.3,scale)+.15*grain(p,1.6,calm)+.07*grass.shade*grass.cover;
     earth = mix(earth,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),mix(.6,.85,near_)*(1.-.6*path)*stone.x);
+    // A Classical yard reserves the second channel's zero for the forum plan.
+    if own.y < .001 && own.w > .01 {
+        let slab = slabs(p*.23,scale*2.);
+        let rim = 1.-smoothstep(.42,.64,own.w+.11*loose);
+        let marble = vec3(.91,.855,.75)*(.80+.19*slab.x+.09*slab.y-.18*rim);
+        earth = mix(earth,marble,smoothstep(.12,.52,own.w+.1*rough));
+    }
     if near_ > 0. {
         // The open ways are paved (`Plan::paved`), worn bare in places. It shows once a stone is a few pixels wide.
         let worn_ = smoothstep(-.35,.25,grain(p,.19,scale)+.5*grain(p,.7,scale)+.1);
@@ -653,11 +659,12 @@ fn gardened(ground: vec3f, p: vec2f, at: vec2f, town: u32, scale: f32) -> vec3f 
 }
 // The last value keeps the dirt road off the paving, including beyond a hex side.
 fn settled(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
-    if (hex.x&COBBLES) == 0u {
-        let own = beaten(ground,p,at,hex,scale,0.);
-        return vec4(gardened(mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.9*own.a),p,at,hex.w,scale),0.);
-    }
     let yard = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(hex.w>>8u)-1u,0.);
+    if (hex.x&COBBLES) == 0u {
+        let own = beaten(ground,p,yard,hex,scale,0.);
+        let forum = select(0.,smoothstep(.05,.7,yard.w),yard.y < .001);
+        return vec4(gardened(mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.9*own.a),p,at,hex.w,scale),forum);
+    }
     let own = cobbled(ground,p,yard,hex,scale,0.);
     let earth = mix(ground*(1.-.16*own.a*(1.-own.a)*4.),own.rgb,.96*own.a);
     return vec4(earth,street_cover(yard,hex,p,scale));
@@ -683,7 +690,10 @@ fn lived_in(paint: vec4f, p: vec2f, at: vec2f, hex: vec4u, road: Course, edge: f
     if share <= 0. { return paint.rgb; }
     var own: vec4f;
     if (hex.x&COBBLES) != 0u { own = cobbled(paint.rgb*paint.rgb,p,yard,hex,scale,1.); }
-    else { own = beaten(paint.rgb*paint.rgb,p,at,hex,scale,1.); }
+    else {
+        yard = textureSampleLevel(yards,clamped,at/ROUND+.5,YARDS+(hex.w>>8u)-1u,0.);
+        own = beaten(paint.rgb*paint.rgb,p,yard,hex,scale,1.);
+    }
     // It goes out of sight with the land round it.
     let earth = remembered(own.rgb,p,in_sight(p),0.,scale);
     // A garden keeps its own look.
@@ -1178,8 +1188,9 @@ fn painted(p: vec2f, scale: f32) -> Painted {
         gates = min(gates,from_walls(p-middle(beside),town));
     }
     let sight = in_sight(p);
-    let road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates,1.-sight.x);
+    var road = roaded(base,p,p-middle(hex),n.hex,wonder,scale,gates,1.-sight.x);
     base = mix(road.rgb,base,paving);
+    if town_here && (n.hex.x&COBBLES) == 0u { road.a *= 1.-trodden.a; }
     var river = River(base,vec3(0.),1e3,0.);
     if here.half_width > 0. {
         // It ends where it meets the sea.

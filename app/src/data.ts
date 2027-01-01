@@ -43,7 +43,7 @@ const standardBuildingStats = RULES.standardBuildingStats as Record<Faction, Rec
 export const interceptRule = (kind: UnitKind = 'Fighter'): string =>
   `intercepts enemy air strikes within ${RULES.unitStats[kind].range} tiles of its city, ${kind === 'StealthFighter' ? 'a Stealth Bomber\u2019s included' : 'except a Stealth Bomber\u2019s'}. Fighters duel first. Each remaining Fighter stops one Bomber without taking damage`;
 const CALENDAR_LABELS = RULES.calendarLabels as readonly string[];
-/** The display year of a turn, "1040 AD" (core `calendar::calendar_label`, exported with the rules; display only, never a rule). */
+/** The display year of a turn, "1130 AD" (core `calendar::calendar_label`, exported with the rules; display only, never a rule). */
 export const calendarLabel = (turn: number): string => CALENDAR_LABELS[Math.min(Math.max(0, Math.floor(turn)), CALENDAR_LABELS.length - 1)];
 /** The one plain line that explains the year wherever it is shown. */
 export const CALENDAR_NOTE = 'The year follows the turn number and changes nothing in the game.';

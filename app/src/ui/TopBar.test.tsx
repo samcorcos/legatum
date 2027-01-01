@@ -49,7 +49,7 @@ it('shows Gold and Science totals', () => {
   expect(document.querySelector('[data-testid="desert-note"]')?.textContent).toContain('a unit deserts');
 });
 
-it.each([[1, '4000 BC'], [50, '1 BC'], [100, '1500 AD'], [250, '2026 AD'], [300, '2076 AD']])('shows the calendar year as the primary focus beside turn %i', (turn, year) => {
+it.each([[1, '4000 BC'], [50, '1 BC'], [100, '1516 AD'], [250, '2026 AD'], [300, '2076 AD']])('shows the calendar year as the primary focus beside turn %i', (turn, year) => {
   const view = structuredClone(useGame.getState().views![0]);
   view.turn = turn;
   useGame.setState({ views: [view] });
@@ -195,16 +195,16 @@ it('fits new content immediately without repeating layout on an already loaded f
     });
     const rerender = () => act(async () => root.render(<TopBar />));
     await rerender();
-    expect(bar.dataset.compact).toBe('counts cities tomb warning tight');
+    expect(bar.dataset.compact).toBe('counts tomb warning tight');
     expect(observes).toBe(1);
     expect(reads.filter((s) => s === '')).toHaveLength(1);
-    expect(reads).not.toContain('counts cities tomb');
+    expect(reads).not.toContain('counts tomb');
     tight = false;
     await rerender();
     expect(bar.dataset.compact).toBe('');
     tight = true;
     tracked.get(bar)!();
-    expect(bar.dataset.compact).toBe('counts cities tomb warning tight');
+    expect(bar.dataset.compact).toBe('counts tomb warning tight');
     tight = false;
     events.dispatchEvent(new Event('loadingdone'));
     expect(bar.dataset.compact).toBe('');
