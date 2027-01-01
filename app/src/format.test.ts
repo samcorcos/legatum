@@ -151,7 +151,7 @@ it.each([
   ['Athens', { kind: 'Building', building: 'Library' }, 'Lyceum'],
   ['Germany', { kind: 'Building', building: 'Forge' }, 'Ruhr Foundry'],
   ['India', { kind: 'Building', building: 'Market' }, 'Revenue Office'],
-  ['Mongols', { kind: 'Unit', unit: 'Cataphract' }, 'Keshig'],
+  ['Mongols', { kind: 'Unit', unit: 'Knight' }, 'Keshig'],
   ['Mongols', { kind: 'Unit', unit: 'Horseman' }, 'Horseman'],
   ['Sparta', { kind: 'Unit', unit: 'Spearman' }, 'Spartan Hoplite'],
   ['Byzantium', { kind: 'Unit', unit: 'Pikeman' }, 'Tagmatic Soldier'],

@@ -222,7 +222,7 @@ test.describe('Mongols', () => {
     await expect(sheet).not.toContainText('capture a city with a Workshop');
     await expect(sheet).toContainText('Horse-mounted units cost 33% less Production and Gold.');
     await expect(sheet).toContainText('You never build or upgrade Walls');
-    await expect(sheet.locator('.pc').first()).toContainText('109');
+    await expect(sheet.locator('.pc').first()).toContainText('149');
   });
 
   for (const size of DESKTOP_SIZES) {

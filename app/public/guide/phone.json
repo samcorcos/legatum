@@ -958,7 +958,7 @@
     },
     {
      "k": "p",
-     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. To charge, right-click an enemy: it rides onto it, and a charge can take a city. To shoot, press R and click a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+     "t": "The Mongols can upgrade Horsemen to Cataphracts with Horsemanship. In the Medieval era, Chivalry lets them upgrade Cataphracts to Keshigs. The Keshig replaces the Knight. Each turn it either charges or shoots, never both. To charge, right-click an enemy: it rides onto it, and a charge can take a city. To shoot, press R and click a target within 2 tiles: 20 ranged from where it stands, with no return fire. A shot never moves it or takes a city. When it could do either, the forecast is the charge, with the shot on one line under its head. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Cuirassier, which loses the bow."
     },
     {
      "k": "h",
@@ -990,7 +990,7 @@
     },
     {
      "k": "li",
-     "t": "**Keshig** (Mongols) replaces the Cataphract: 17 ranged · range 2: shoots or charges each turn."
+     "t": "**Keshig** (Mongols) replaces the Knight: 20 ranged · range 2: shoots or charges each turn."
     },
     {
      "k": "li",
@@ -1902,11 +1902,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Horsemanship unlocks it. A Cataphract that can shoot, 17 ranged strength, 2 tiles."
+     "t": "**Strength:** Chivalry unlocks the Keshig. It replaces the Knight and can shoot up to 2 tiles with 20 ranged strength."
     },
     {
      "k": "p",
-     "t": "**Price:** A Keshig costs 109 Production."
+     "t": "**Price:** A Keshig costs 149 Production."
     },
     {
      "k": "p",
@@ -1914,11 +1914,11 @@
     },
     {
      "k": "p",
-     "t": "Keshig replaces Cataphract: 109 Production, 31 strength, 17 ranged · range 2, 5 moves."
+     "t": "Keshig replaces Knight: 149 Production, 38 strength, 20 ranged · range 2, 5 moves."
     },
     {
      "k": "p",
-     "t": "Keshig compared with the Cataphract: +17 ranged, costs 41 less Production, shoots or charges each turn, never both."
+     "t": "Keshig compared with the Knight: +20 ranged, costs 55 less Production, shoots or charges each turn, never both."
     },
     {
      "k": "p",
@@ -3408,7 +3408,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Mongols. Keshig replaces the Cataphract. 17 ranged · range 2: shoots or charges each turn."
+     "t": "**In the game.** Mongols. Keshig replaces the Knight. 20 ranged · range 2: shoots or charges each turn."
     },
     {
      "k": "h",

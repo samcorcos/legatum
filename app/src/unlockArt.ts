@@ -95,7 +95,7 @@ const UNIT_BY_PLURAL: [RegExp, UnitKind][] = [
   ...(Object.entries(UNIT_NAME) as [UnitKind, string][])
     .sort(([, a], [, b]) => b.length - a.length)
     .map(([kind, name]): [RegExp, UnitKind] => [new RegExp(`\\b(${pluralUnit(name)}|${name})\\b`), kind]),
-  // The Mongols' upgrade line names their piece ("Horsemen can upgrade to Keshigs", `factionEffectLabel`).
+  // The Mongols' upgrade line names their piece ("Cataphracts can upgrade to Keshigs", `factionEffectLabel`).
   [/\bKeshigs?\b/, KESHIG_KIND],
 ];
 

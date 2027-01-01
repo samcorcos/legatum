@@ -1271,7 +1271,7 @@ mod tests {
     fn saved_auto_fire_uses_the_ai_target_and_holds_without_orders() {
         use legatum_core::{Faction, UnitKind};
         check_saved_auto_fire(Faction::Athens, UnitKind::Archer);
-        check_saved_auto_fire(Faction::Mongols, UnitKind::Cataphract);
+        check_saved_auto_fire(Faction::Mongols, legatum_core::data::KESHIG_KIND);
     }
 
     fn check_saved_auto_fire(faction: legatum_core::Faction, kind: legatum_core::UnitKind) {

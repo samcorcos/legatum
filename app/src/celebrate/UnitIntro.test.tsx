@@ -22,7 +22,7 @@ beforeEach(async () => {
   const report = useGame.getState().report!;
   const base = report.moments![0][0];
   useGame.setState({ report: { ...report, moments: [[
-    { ...base, id: 'first-unit', unitIntro: { id: 'keshig', kind: 'Cataphract', faction: 'Mongols' } },
+    { ...base, id: 'first-unit', unitIntro: { id: 'keshig', kind: 'Knight', faction: 'Mongols' } },
     { ...base, id: 'second-unit', unitIntro: { id: 'musketman', kind: 'Musketman', faction: 'Mongols' } },
   ]] } });
   useCombatFx.getState().update({ enabled: true });

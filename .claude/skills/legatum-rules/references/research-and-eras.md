@@ -31,13 +31,13 @@ Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the or
 | Classical | Mathematics | 48 | Phalangite (Spearmen upgrade to it); units can buy **Siege** (siege tier 1: full damage to Walls level I; Machinery reaches II, Metallurgy III; Industrial and later units have it built in through their own era tier) |
 | Classical | Engineering | 48 | Roadworks (every faction, enables trade and sharing surplus Food with a +10% bonus); Composite Archer (Archers upgrade to it) |
 | Classical | Iron Working | 56 | Reveals Iron; Forge; Mine upgrade (Deep Mine) |
-| Classical | Horsemanship (needs Bronze Working and Iron Working) | 58 | Cataphract (Horsemen upgrade to it; the Mongol Keshig); **Pastures and Ranches +1 Production** (rules 120, `improvements::production_bonus_tech`), which is why the Aztecs research it since rules 120 |
+| Classical | Horsemanship (needs Bronze Working and Iron Working) | 58 | Cataphract (Horsemen upgrade to it); **Pastures and Ranches +1 Production** (rules 120, `improvements::production_bonus_tech`), which is why the Aztecs research it since rules 120 |
 | Classical | Code of Laws (`CodeOfLaws`) | 62 | **Every existing city claims its best available ring-2 tile on research; later cities do so on founding** |
 | Classical | Philosophy | 68 | Library of Alexandria (`GreatLibrary`, world wonder); +1 Science in every city |
 | Medieval | Feudalism | 120 | Pikeman (`Pikeman`; Phalangites upgrade to it); Mill |
 | Medieval | Machinery | 126 | Crossbowman (`Crossbowman`; Composite Archers upgrade to it); Siege reaches Walls level II; Lumber Mills on Forest |
 | Medieval | Guilds (needs Currency and Feudalism) | 130 | Grand Canal (world wonder); +1 Production per Workshop family |
-| Medieval | Chivalry | 132 | Knight (Cataphracts upgrade to it); Agoge (Sparta) |
+| Medieval | Chivalry | 132 | Knight (Cataphracts upgrade to it, or to the Keshig for the Mongols and the War Elephant for India); Agoge (Sparta) |
 | Medieval | Education | 136 | University; **a technology known by at least one empire joined to you by an open trade road costs a further 5% of its listed cost less** (rules 120, #4756, `data::EDUCATION_DIFFUSION_PERCENT`, its own line in `economy::tech_cost`) |
 | Medieval | Crop Rotation | 140 | Farm/Pasture upgrade (Irrigated Farm, Ranch); +1 Food per Granary family |
 | Renaissance | Gunpowder | 216 | Musketman (`Musketman`; Pikemen upgrade to it); Arquebusier (Crossbowmen upgrade to it); Niter visible |

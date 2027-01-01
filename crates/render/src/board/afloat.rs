@@ -20,10 +20,17 @@ const WIND: [f32; 2] = [0.966, -0.259];
 const LONG: f32 = 150.;
 /// How deep the hull lies in the water, in units of its pack. Its keel was made level with the ground.
 pub const DRAFT: f32 = 1.3;
-/// The hull where the water meets it, for the tests: half its length, half its width, and where its middle lies along the
-/// pack's y, in map units. As in afloat.wgsl.
-#[cfg(test)]
-const HULL: [f32; 3] = [21.2, 4.7, -1.9];
+/// Half length, half width, centre along the keel (map units), and whether
+/// the waterline is rectangular. The foam lies just inside the hull.
+const CUTTER: [f32; 4] = [21.2, 4.7, -1.9, 0.];
+pub fn hull(piece: &str) -> Option<[f32; 4]> {
+    match piece {
+        "ship" => Some(CUTTER),
+        "hoy" => Some([21.1, 4.9, 1., 0.]),
+        "landing-craft" => Some([23.2, 12.2, -0.5, 1.]),
+        _ => None,
+    }
+}
 /// How steeply the swell tips a boat, and how far it lifts one.
 const TIP: f32 = 0.034;
 const LIFT: f32 = 0.35;
@@ -92,6 +99,8 @@ pub struct Lap {
     pub shown: f32,
     /// How the boat tips.
     pub tip: [i16; 2],
+    /// Waterline from [`hull`].
+    pub hull: [f32; 4],
 }
 
 pub struct Afloat {
@@ -121,7 +130,7 @@ impl Afloat {
         let rows = VertexBufferLayout {
             array_stride: size_of::<Lap>() as u64,
             step_mode: VertexStepMode::Instance,
-            attributes: &vertex_attr_array![0 => Float32x4, 1 => Snorm16x2],
+            attributes: &vertex_attr_array![0 => Float32x4, 1 => Snorm16x2, 2 => Float32x4],
         };
         let draw = Draw {
             module: &module,
@@ -178,8 +187,8 @@ mod tests {
         assert!(water.contains("let wind = vec2(.966,-.259);"));
         assert_eq!((OFTEN, WIND), (0.105, [0.966, -0.259]));
         let foam = include_str!("afloat.wgsl");
-        assert!(foam.contains("const HULL = vec3(21.2,4.7,-1.9);") && foam.contains("(HULL.x+4.)"));
-        assert_eq!((HULL, FOAM), ([21.2, 4.7, -1.9], 4.));
+        assert!(foam.contains("hull.yx+vec2(4.)"));
+        assert_eq!((CUTTER, FOAM), ([21.2, 4.7, -1.9, 0.], 4.));
     }
 
     #[test]
@@ -192,9 +201,9 @@ mod tests {
             let tip = now[1].hypot(now[2]);
             most = most.max(tip);
             // Neither end of the keel comes clear of the water, and the gunwale, over 3 higher, never goes under.
-            assert!(now[0] + HULL[0] * tip < scale * DRAFT + 0.2, "{now:?}");
+            assert!(now[0] + CUTTER[0] * tip < scale * DRAFT + 0.2, "{now:?}");
             assert!(
-                scale * DRAFT - now[0] + HULL[0] * tip < 3. * scale,
+                scale * DRAFT - now[0] + CUTTER[0] * tip < 3. * scale,
                 "{now:?}"
             );
             for k in 0..3 {
@@ -209,31 +218,51 @@ mod tests {
 
     #[test]
     fn the_foam_fits_the_hull_at_the_water() {
-        let pack = pack::Pack::read(&pack::files("unit-ship")).unwrap();
-        let holds = &pack.bend.as_ref().unwrap().holds;
-        let level = &pack.models["ship"].levels[0];
-        let own = level.corners.start as usize..level.corners.end as usize;
-        let scale = crate::board::models::unit_scale("unit-ship");
-        // The hull is the boat's second bone. What lies under the water of it, and a little over.
-        let water = crate::board::rings::STONE + DRAFT;
-        let wet: Vec<_> = pack.corners[own.clone()]
-            .iter()
-            .zip(&holds[own])
-            .filter(|(c, h)| h.bones[0] == 1 && c.position[2] < water + 0.3)
-            .map(|(c, _)| c.position.map(|v| v * scale))
-            .collect();
-        let [long, wide, aft] = HULL;
-        let most = |of: &dyn Fn(&[f32; 3]) -> f32| wet.iter().map(of).fold(f32::MIN, f32::max);
-        let measured = [
-            most(&|p| (p[1] - aft).abs()),
-            most(&|p| p[0].abs()),
-            -most(&|p| -p[2]),
-        ];
-        for (is, made) in measured
-            .into_iter()
-            .zip([long, wide, scale * crate::board::rings::STONE])
-        {
-            assert!((is - made).abs() < 0.1 * made, "{measured:?}");
+        use crate::board::{cast, models::unit_scale, rings::STONE};
+        use glam::Vec3;
+        let water = STONE + DRAFT;
+        for piece in cast::PIECES {
+            let Some([long, wide, middle, _]) = hull(piece) else {
+                continue;
+            };
+            let name = format!("unit-{piece}");
+            let scale = unit_scale(&name);
+            // tableMarks.ts and gunKind.ts share one scale for all boats.
+            assert_eq!(scale, unit_scale("unit-ship"), "{piece}");
+            let pack = pack::Pack::read(&pack::files(&name)).unwrap();
+            let level = &pack.models[piece].levels[0];
+            let own = level.corners.start as usize..level.corners.end as usize;
+            let points = &pack.corners[own.clone()];
+            let holds = &pack.bend.as_ref().unwrap().holds[own];
+            let keel = points
+                .iter()
+                .zip(holds)
+                .filter(|(_, h)| h.bones[0] == 1)
+                .map(|(c, _)| c.position[2])
+                .fold(f32::INFINITY, f32::min);
+            assert!((keel - STONE).abs() < 0.1 * STONE, "{piece}: {keel}");
+            // Slice the triangles. A slab side may have no corner near the water.
+            let mut min = Vec3::splat(f32::INFINITY);
+            let mut max = Vec3::splat(f32::NEG_INFINITY);
+            let order = level.indices.start as usize..level.indices.end as usize;
+            for triangle in pack.indices[order].as_chunks::<3>().0 {
+                let [a, b, c] = triangle.map(|i| Vec3::from(points[usize::from(i)].position));
+                for (p, q) in [(a, b), (b, c), (c, a)] {
+                    if (p.z < water) != (q.z < water) {
+                        let at = p.lerp(q, (water - p.z) / (q.z - p.z)) * scale;
+                        min = min.min(at);
+                        max = max.max(at);
+                    }
+                }
+            }
+            let half = (max - min) * 0.5;
+            let center = (max.y + min.y) * 0.5;
+            assert!(
+                (half.y - long).abs() < 0.7
+                    && (half.x - wide).abs() < 0.3
+                    && (center - middle).abs() < 0.1,
+                "{piece}: {min:?} to {max:?}"
+            );
         }
     }
 

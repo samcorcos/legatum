@@ -26,13 +26,13 @@ describe('what a faction piece does differently from the item it replaces', () =
     expect(compare('Germany').diffs.map((d) => d.id)).not.toContain('cost');
   });
 
-  it('the Mongols: the Keshig is a Cataphract with a bow for less Production under the horse discount; its extra Mongol move is not its own', () => {
+  it('the Mongols: the Keshig is a Knight with a bow for less Production under the horse discount; its extra Mongol move is not its own', () => {
     const k = { ...RULES.keshig, cost: effectiveUnitCost('Mongols', KESHIG_KIND), ranged: unitStatsFor('Mongols', KESHIG_KIND).ranged };
-    expect(lines('Mongols')).toEqual([`${k.cost} Production (Cataphract: ${RULES.unitStats.Cataphract.cost})`, `${k.ranged} ranged (Cataphract: 0)`]);
+    expect(lines('Mongols')).toEqual([`${k.cost} Production (Knight: ${RULES.unitStats.Knight.cost})`, `${k.ranged} ranged (Knight: 0)`]);
     expect(compare('Mongols').diffs.find((d) => d.id === 'cost')?.tone).toBe('good');
     expect(compare('Mongols').diffs.map((d) => d.id)).not.toContain('moves');
     expect(compare('Mongols').diffs.map((d) => d.id)).not.toContain('range');
-    expect(summaryText(compare('Mongols'))).toBe(`vs Cataphract: +${k.ranged} ranged, costs ${RULES.unitStats.Cataphract.cost - k.cost} less Production, shoots or charges each turn, never both`);
+    expect(summaryText(compare('Mongols'))).toBe(`vs Knight: +${k.ranged} ranged, costs ${RULES.unitStats.Knight.cost - k.cost} less Production, shoots or charges each turn, never both`);
   });
 
   it('the cost gap comes from the two quoted prices, not the static tables (a quoted price can differ from the listed one)', () => {

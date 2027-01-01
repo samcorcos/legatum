@@ -2,6 +2,7 @@
 // for the normal map zoom and the unit panel, and a class roundel (silhouette plus owner rim) for
 // the far zoom. Everything falls back to the engraved glyph token while an image loads.
 import type { Faction, UnitKind } from './types';
+import { KESHIG_KIND } from './data';
 import { iconLoaded } from './icons';
 
 const miniatureUrls = import.meta.glob<string>('./assets/units/*-256.png', { eager: true, query: '?url', import: 'default' });
@@ -38,7 +39,7 @@ const UNIT_ART: Record<UnitKind, string> = {
 /** Faction pieces with their own painted figure: every faction's special unit (a piece without a painting yet shows the plain unit's). */
 const FACTION_ART: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> = {
   Sparta: { Spearman: 'spartan-hoplite' },
-  Mongols: { Cataphract: 'keshig' },
+  Mongols: { [KESHIG_KIND]: 'keshig' },
   Byzantium: { Pikeman: 'tagmatic-soldier' },
   Rome: { Phalangite: 'legionary' },
   Aztecs: { Spearman: 'eagle-warrior' },
