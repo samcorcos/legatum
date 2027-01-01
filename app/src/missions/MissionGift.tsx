@@ -3,7 +3,7 @@ import { isNoGoldPlayer } from '../data';
 import { canGiftTo, dealsOn, giftRecipient, queuedGift } from '../deals';
 import { queuedWarTeams } from '../diplomacy';
 import { empireOfPlayer } from '../empires';
-import { acceptedOrders } from '../orders';
+import { acceptedOrders, heldOrder } from '../orders';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerId, PlayerView } from '../types';
 import { GiftControl } from '../ui/GiveGold';
@@ -25,7 +25,7 @@ export function MissionGift({ view, node, orders }: { view: PlayerView; node: Mi
     const to = giftRecipient(view, team);
     if (to === null || !canGiftTo(view, team) || wars.has(team) || (subsidy && !subsidyCounts(view, team, wars))) return [];
     // A refused gift keeps its place and its Cancel, but gives nothing.
-    return [{ to, queued: orders.some((o) => o.type === 'GiveGold' && o.to === to), ...queuedGift(view, to, acceptedOrders(orders, errors)) }];
+    return [{ to, queued: !!heldOrder(orders, errors, (o) => o.type === 'GiveGold' && o.to === to), ...queuedGift(view, to, acceptedOrders(orders, errors)) }];
   });
   const reason = isNoGoldPlayer(view) ? 'Your empire doesn’t use Gold.'
     : !dealsOn(view) ? 'Gifts to other teams are off in this game.'

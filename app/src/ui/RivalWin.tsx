@@ -150,7 +150,7 @@ export function CoalitionStrip({ view, rival, onDetails }: { view: PlayerView; r
       <QueuedDiplomacyLine name={`War on ${withThe(nameIfMet(view, rival.team))}`} testId="coalition-queued-war" focus={justJoined} onCancel={() => drop(rival.team, 'DeclareWar')}>
         {warStarts}
       </QueuedDiplomacyLine>
-      {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance ${failed(t) ? 'offer' : 'offered'} to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" lapses={failed(t)} onCancel={() => drop(t, 'ProposeTreaty')}>
+      {rival.offers.map((o) => o.team).filter(offered).map((t) => <QueuedDiplomacyLine key={t} name={`Alliance ${failed(t) ? 'offer' : 'offered'} to ${headNameIfMet(view, t)}`} testId="coalition-queued-alliance" refused={failed(t)} onCancel={() => drop(t, 'ProposeTreaty')}>
         {failed(t) ? 'can’t be sent.' : 'they answer next turn'}
       </QueuedDiplomacyLine>)}
     </>}

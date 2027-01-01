@@ -70,7 +70,7 @@ export function GiftControl({ view, to, orders, defaultAmount = 50 }: { view: Pl
   const give = () => { if (valid) useGame.getState().editOrders((os) => [...os, { type: 'GiveGold', to, amount }]); };
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)));
   return queued
-    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued} lapses={!!refused}>{refused ? <>not possible. <Amounts text={upperFirst(refusalLine(refused))} /></> : <>you give <Amount n={gift.arrives} unit="Gold" /> to {inSentence} when you end the turn.{gift.arrives < gift.promised && <> <Amounts text={giftShort(gift)} /></>}</>}</QueuedDiplomacyLine>
+    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued} refused={!!refused}>{refused ? <>not possible. <Amounts text={upperFirst(refusalLine(refused))} /></> : <>you give <Amount n={gift.arrives} unit="Gold" /> to {inSentence} when you end the turn.{gift.arrives < gift.promised && <> <Amounts text={giftShort(gift)} /></>}</>}</QueuedDiplomacyLine>
     : <div className="gift-control">
         <GoldStepper value={text} onChange={setText} max={Math.max(1, free)} label={`Gold to give ${inSentence}`} />
         <button className="btn" disabled={!valid} onClick={give} data-testid="give-gold">Give Gold</button>

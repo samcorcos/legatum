@@ -737,6 +737,7 @@ it('keeps an offer waiting, and its answer to cancel, when accepting it is refus
   const line = at('diplomacy-queued')!;
   expect(text(line)).toMatch(/Accept .*not possible\. Cancel$/);
   expect(line.querySelector('.diplomacy-queued-check')).toBeNull();
+  expect(line.classList.contains('bad')).toBe(true);
   click(button(/^Cancel$/, line));
   expect(orders()).toEqual([]);
   expect(at('diplomacy-queued')).toBeNull();

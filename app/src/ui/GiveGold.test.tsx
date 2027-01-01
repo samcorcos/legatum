@@ -62,6 +62,7 @@ it('says why a gift is refused, and still takes it back', () => {
   act(() => useGame.setState({ orders: [[{ type: 'GiveGold', to: 1, amount: 50 }]], errors: [[{ index: 0, message: 'you have 20 Gold to give' }]] }));
   const line = container.querySelector('[data-testid=gift-queued]')!;
   expect(line.textContent!.replace(/\u00a0/g, ' ').trim()).toBe('Gift: not possible. You have 20 Gold to give. Cancel');
+  expect(line.classList.contains('bad')).toBe(true);
   act(() => line.querySelector('button')!.click());
   expect(useGame.getState().orders[0]).toEqual([]);
 });

@@ -39,7 +39,7 @@ export function AnswerRow({ id, view, forecastView, orders, current }: {
     <EmpireMark view={view} team={call ? team : p!.from} size={30} />
     <div className="answer-row-text">
       <h4 id={`offer-${id}`}>{call ? <Icon name="unit-spearman" size={18} /> : <TreatyEmblem kind={p!.kind ?? 'Peace'} size={18} />}{call ? callHeadline(call, view) : offerHeadline(p!, view)}</h4>
-      {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses || refused} onCancel={cancel}>
+      {queued ? <QueuedDiplomacyLine name={name} testId="diplomacy-queued" focus={just} lapses={lapses} refused={refused} onCancel={cancel}>
         {lapses ? 'won’t happen.' : refused ? (counter && !reply ? 'can’t be sent.' : 'not possible.') : counter && !reply ? `${queuedOffer(view, counter, true).when.replace(/\.$/, '')}. Their offer then ends.` : 'when you end the turn.'}
       </QueuedDiplomacyLine>
         : <p role={ended ? 'status' : undefined}>{ended ?? `${outlook?.line ? `${outlook.line} ` : ''}Answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}

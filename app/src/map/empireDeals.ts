@@ -117,8 +117,8 @@ export const turnsLeft = (n: number) => `${counted(n, 'turn')} left`;
 export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamId, pending: readonly number[], rows: ReadonlyMap<TreatyKind, TradeRow[]>, onCard = false, errors: readonly OrderError[] = []): { text: string; due?: boolean } | null {
   const due = incomingOffers(view).find((p) => p.from === team && pending.includes(p.id)) ?? view.diplomacy.calls?.find((c) => c.ally === team && pending.includes(c.id));
   if (due) return onCard ? null : { text: `Needs your answer by turn ${due.respond_by}`, due: true };
-  const order = orders.find((o) => otherTeam(view, o) === team);
-  if (order) return onCard ? null : { text: `${!refusalOf(orders, errors, order) ? 'This turn' : isOffer(order) ? 'Can’t be sent' : 'Not possible'}: ${orderTitle(order, view)}` };
+  const held = heldOrder(orders, errors, (o) => otherTeam(view, o) === team);
+  if (held) return onCard ? null : { text: `${!held.refused ? 'This turn' : isOffer(held.order) ? 'Can’t be sent' : 'Not possible'}: ${orderTitle(held.order, view)}` };
   const waiting = pendingOfferReason(view, team);
   if (waiting) return onCard ? null : { text: waiting };
   const row = (k: TreatyKind) => rows.get(k)?.find((r) => r.team === team), willing = [...rows.keys()].filter((k) => row(k)?.status === 'willing');
