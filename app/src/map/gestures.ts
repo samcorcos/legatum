@@ -127,7 +127,9 @@ export function gestureStep(state: Gesture, event: GestureEvent, camera: Camera,
   return { state: next.contacts.length ? next : emptyGesture(), camera, intent };
 }
 
+/** Two clicks or taps this close in time, in ms, are one double click. */
+const DOUBLE_MS = 300;
 export type Tap = { point: Point; time: number };
 export function isDoubleTap(previous: Tap | null, next: Tap): boolean {
-  return !!previous && next.time >= previous.time && next.time - previous.time <= 300 && gap(previous.point, next.point) <= 24;
+  return !!previous && next.time >= previous.time && next.time - previous.time <= DOUBLE_MS && gap(previous.point, next.point) <= 24;
 }

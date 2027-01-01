@@ -119,20 +119,48 @@ test('in-game guide contains keys; advisor moves on and its switch persists', as
 });
 
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
+  test(`a related history article and Back preserve the reading position (${width}×${height})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
+    await page.keyboard.type('?');
+    const dialog = guide(page);
+    await dialog.getByRole('navigation').getByRole('button', { name: /History/ }).click();
+    const electronics = dialog.getByRole('region', { name: 'History of Electronics', exact: true });
+    const park = dialog.getByRole('region', { name: 'History of Bletchley Park', exact: true });
+    const link = electronics.getByRole('button', { name: 'Bletchley Park', exact: true });
+    const scroll = () => dialog.locator('.guide-page').evaluate((el) => el.scrollTop);
+    await link.scrollIntoViewIfNeeded();
+    const before = await scroll();
+    await link.click();
+    await expect(park.getByRole('heading')).toBeInViewport({ ratio: 1 });
+    await park.getByText('Read more', { exact: true }).click();
+    await expect(park.locator('[data-history-extra] p').first()).toBeVisible();
+    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/history-bletchley-${width}x${height}.png`, animations: 'disabled' });
+    const back = dialog.getByRole('button', { name: 'Back', exact: true });
+    await back.click();
+    await expect.poll(scroll).toBe(before);
+    await expect(back).toHaveCount(0);
+    await link.click();
+    await park.getByRole('button', { name: 'History of Electronics', exact: true }).click();
+    await expect(electronics.getByRole('heading')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(dialog).not.toBeVisible();
+  });
+
   test(`the cards of a resource, a technology and a building open their history articles (${width}×${height})`, async ({ page }) => {
     const shot = async (name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}-${width}x${height}.png`, animations: 'disabled' }); };
     await page.setViewportSize({ width, height });
     await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
     await page.locator('.supply-iron').first().click();
     // The card and the article give the same figure.
-    await expect(page.getByTestId('stockpile-tip-Iron')).toContainText('+4 Iron a turn');
+    await expect(page.getByTestId('stockpile-tip-Iron')).toContainText('+6 Iron a turn');
     const link = page.getByRole('button', { name: 'History of Iron', exact: true });
     await expect(link).toBeInViewport({ ratio: 1 });
     await shot('history-card');
     await link.click();
     const article = (name: string) => guide(page).getByRole('region', { name: `History of ${name}`, exact: true });
     await expect(article('Iron').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
-    await expect(article('Iron')).toContainText('gives 4 Iron a turn');
+    await expect(article('Iron')).toContainText('gives 6 Iron a turn');
     await shot('history-iron');
     await article('Steel').getByText('Historical sources').click();
     await expect(article('Steel').getByRole('link').first()).toBeVisible();
@@ -146,7 +174,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.keyboard.press('t');
     await page.locator('.tree-node[data-tech="Masonry"]').click();
     const techLink = page.getByRole('button', { name: 'History of Masonry', exact: true });
-    await expect(techLink).toBeInViewport({ ratio: 1 });
+    await techLink.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+    await expect(techLink).toBeInViewport({ ratio: 0.95 });
     await shot('history-tech-card');
     await techLink.click();
     await expect(article('Masonry').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });

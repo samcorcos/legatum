@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { RESOURCE_HISTORY, resourceInGame } from './resourceHistory';
-import { buildingIndustryCosts, STEEL_PER_FORGE } from './industry';
+import { buildingIndustryCosts, recipeMakes, recipeUses } from './industry';
 import { MATERIALS } from './resources';
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
@@ -28,5 +28,5 @@ it('takes what each one does from the live rules', () => {
   expect(resourceInGame('Iron', 'Germany', true, ['SteamPower'])).toContain('gives 4 Iron a turn');
   const [iron] = buildingIndustryCosts('Forge');
   expect(resourceInGame('Steel', undefined, true)).toContain(`${iron!.amount} ${iron!.kind}`);
-  expect(resourceInGame('Steel', undefined, true)).toContain(`${STEEL_PER_FORGE} Steel each turn`);
+  expect(resourceInGame('Steel', undefined, true)).toContain(`Each turn it turns ${recipeUses('Steel')} into ${recipeMakes('Steel')}.`);
 });

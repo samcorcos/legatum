@@ -22,8 +22,6 @@
 //!   `&GameState` (zero `PlayerView` or economy-yield allocations per rollout step), keeping
 //!   median turn latency well under WASM responsiveness limits.
 
-pub mod objective;
-
 use super::determinize;
 use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
@@ -111,7 +109,6 @@ fn decode_air_policy_slot(order: &Order) -> Option<usize> {
 /// pair-swap coordination polish.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct TacticsProfile {
-    roster_only: bool,
     deep: bool,
     v2: bool,
     air: bool,
@@ -139,7 +136,6 @@ impl TacticsProfile {
     fn from_depth_and_air(depth: u8, joint_tactics_air: bool) -> Self {
         match depth {
             0 => Self {
-                roster_only: false,
                 deep: false,
                 v2: false,
                 air: false,
@@ -154,7 +150,6 @@ impl TacticsProfile {
                 foe_modes: 2,
             },
             1 => Self {
-                roster_only: false,
                 deep: true,
                 v2: false,
                 air: joint_tactics_air,
@@ -169,7 +164,6 @@ impl TacticsProfile {
                 foe_modes: 3,
             },
             2 => Self {
-                roster_only: false,
                 deep: true,
                 v2: false,
                 air: joint_tactics_air,
@@ -184,7 +178,6 @@ impl TacticsProfile {
                 foe_modes: 3,
             },
             _ => Self {
-                roster_only: false,
                 deep: true,
                 v2: true,
                 air: joint_tactics_air,
@@ -1176,16 +1169,6 @@ fn fast_tactical_orders_state_deep(
     fast_tactical_orders_inner(state, me, target_city, true, focus_threats)
 }
 
-fn fast_tactical_orders_inner(
-    state: &GameState,
-    me: PlayerId,
-    target_city: Option<CityId>,
-    deep: bool,
-    focus_threats: bool,
-) -> Vec<Order> {
-    tactical_orders_for_roster(state, me, target_city, deep, focus_threats, None)
-}
-
 /// Reserve one free step toward the goal, skipping tiles the caller excludes.
 fn advance_order(
     state: &GameState,
@@ -1215,15 +1198,13 @@ fn advance_order(
     })
 }
 
-fn tactical_orders_for_roster(
+fn fast_tactical_orders_inner(
     state: &GameState,
     me: PlayerId,
     target_city: Option<CityId>,
     deep: bool,
     focus_threats: bool,
-    roster: Option<&[UnitId]>,
 ) -> Vec<Order> {
-    let assigned = |id| roster.is_none_or(|ids| ids.contains(&id));
     let faction = state.player(me).faction;
     let foes: Vec<(UnitId, Hex, i32, i32, i32)> = state
         .units
@@ -1301,7 +1282,7 @@ fn tactical_orders_for_roster(
     for u in state
         .units
         .values()
-        .filter(|u| u.owner == me && assigned(u.id) && is_combat_unit(u.kind))
+        .filter(|u| u.owner == me && is_combat_unit(u.kind))
     {
         let stats = data::unit_stats_for(faction, u.kind);
         if stats.ranged <= 0
@@ -1400,7 +1381,7 @@ fn tactical_orders_for_roster(
         for u in state
             .units
             .values()
-            .filter(|u| u.owner == me && assigned(u.id) && is_combat_unit(u.kind) && u.hp >= 40)
+            .filter(|u| u.owner == me && is_combat_unit(u.kind) && u.hp >= 40)
         {
             let stats = data::unit_stats_for(faction, u.kind);
             if stats.ranged > 0 && !crate::composition::charges(u.kind) {
@@ -1453,7 +1434,7 @@ fn tactical_orders_for_roster(
                 || est_city_dmg > 0
                 || (est_total_city_dmg > 0 && chp + walls_hp <= est_total_city_dmg * 3)
                 || state.units.values().any(|u| {
-                    if u.owner != me || !assigned(u.id) || !is_combat_unit(u.kind) {
+                    if u.owner != me || !is_combat_unit(u.kind) {
                         return false;
                     }
                     let st = data::unit_stats_for(faction, u.kind);
@@ -1467,7 +1448,7 @@ fn tactical_orders_for_roster(
     for u in state
         .units
         .values()
-        .filter(|u| u.owner == me && assigned(u.id) && is_combat_unit(u.kind))
+        .filter(|u| u.owner == me && is_combat_unit(u.kind))
     {
         let stats = data::unit_stats_for(faction, u.kind);
         if stats.ranged > 0 && !crate::composition::charges(u.kind) {
@@ -2251,7 +2232,6 @@ fn score_arena(
     profile: TacticsProfile,
     peace_teams: &BTreeSet<legatum_core::TeamId>,
 ) -> i64 {
-    let counted = |id| !profile.roster_only || theater.units.contains(&id);
     let mut total = 0i64;
     let early_turns = i64::from(
         profile.horizon + 1
@@ -2356,7 +2336,6 @@ fn score_arena(
                                 .values()
                                 .filter(|u| {
                                     u.owner == me
-                                        && counted(u.id)
                                         && is_combat_unit(u.kind)
                                         && u.hp >= 40
                                         && u.pos.distance(c.pos) == 1
@@ -2388,7 +2367,7 @@ fn score_arena(
                     if end
                         .units
                         .values()
-                        .any(|u| u.owner == me && counted(u.id) && u.pos == c.pos && u.hp >= min_hp)
+                        .any(|u| u.owner == me && u.pos == c.pos && u.hp >= min_hp)
                     {
                         total += gar_bonus;
                     }
@@ -2403,7 +2382,7 @@ fn score_arena(
         .units
         .values()
         .filter(|u| is_combat_unit(u.kind))
-        .filter(|u| (u.owner == me && counted(u.id)) || start.at_war(me, u.owner))
+        .filter(|u| u.owner == me || start.at_war(me, u.owner))
     {
         let u_faction = start.player(u.owner).faction;
         let stats = data::unit_stats_for(u_faction, u.kind);
@@ -2935,7 +2914,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             arriving,
             sell_above,
             cities_bought,
-            campaigns: _,
             wild_called_turn,
             mission_cities,
         } = sp;
@@ -3165,16 +3143,6 @@ impl Rollouts<'_> {
     /// Returns `(score, suffix_used_dice)` where `suffix_used_dice` propagates whether a cached
     /// continuation suffix drew dice so `score()` never misclassifies seed-dependent results.
     fn play(&mut self, unit_orders: &[Order], foe_mode: u8, dice_seed: u64) -> (i64, bool) {
-        self.play_inner(unit_orders, foe_mode, dice_seed, None)
-    }
-
-    fn play_inner(
-        &mut self,
-        unit_orders: &[Order],
-        foe_mode: u8,
-        dice_seed: u64,
-        mut objective: Option<&mut Option<u32>>,
-    ) -> (i64, bool) {
         let (me, theater) = (self.me, self.theater);
         let foe_t1 = match foe_mode {
             1 => &self.foes.sortie,
@@ -3250,14 +3218,7 @@ impl Rollouts<'_> {
                     orders.insert(p.id, fc);
                 }
             } else if self.profile.deep {
-                let mut my_cont = tactical_orders_for_roster(
-                    s,
-                    me,
-                    my_target,
-                    true,
-                    false,
-                    self.profile.roster_only.then_some(theater.units.as_slice()),
-                );
+                let mut my_cont = fast_tactical_orders_state_deep(s, me, my_target, false);
                 if self.profile.air && !s.aircraft.is_empty() {
                     my_cont.extend(fast_air_orders_state(s, me, my_target, false));
                 }
@@ -3293,34 +3254,6 @@ impl Rollouts<'_> {
                 };
                 if done {
                     decided = Some(t);
-                    // A capture that immediately loses the occupier is not secure.
-                    if self.profile.roster_only
-                        && theater.kind == TheaterKind::Attack
-                        && !liberated
-                        && owner == Some(me)
-                    {
-                        let mut reply: BTreeMap<_, _> = s
-                            .players
-                            .iter()
-                            .filter(|p| p.alive && p.id != me && s.at_war(me, p.id))
-                            .map(|p| {
-                                (
-                                    p.id,
-                                    fast_tactical_orders_state_deep(s, p.id, Some(cid), false),
-                                )
-                            })
-                            .collect();
-                        let support = tactical_orders_for_roster(
-                            s,
-                            me,
-                            None,
-                            true,
-                            false,
-                            Some(&theater.units),
-                        );
-                        reply.insert(me, support);
-                        play_tactical_turn(s, &reply);
-                    }
                     break;
                 }
             }
@@ -3352,9 +3285,6 @@ impl Rollouts<'_> {
                     pending.push((fp, t, snap, legatum_core::dice_reads()));
                 }
             }
-        }
-        if let Some(turn) = objective.as_mut() {
-            **turn = decided;
         }
         let score = score_arena(
             self.arena,
@@ -7337,7 +7267,7 @@ mod tests {
     fn deep_joint_tactics_jtd2_runs_four_turn_horizon_deterministically() {
         let city = off(10, 8);
         let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::Mongols)
+            .faction(Faction::Germany)
             .city(9, ENEMY, city, 5)
             .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
             .unit(2, ME, UnitKind::Knight, off(9, 8))
@@ -7351,7 +7281,7 @@ mod tests {
         v.cities[0].walls_hp = 100;
         v.cities[0].walls_max_hp = 100;
 
-        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Normal);
+        let brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, ME, AiDifficulty::Normal);
         let cfg = SearchConfig::parse("k=0,jt,jtd=2").unwrap();
         let timid = vec![
             Order::RangedAttack {
@@ -7450,7 +7380,7 @@ mod tests {
         // + walls-aware continuation), the squad coordinates a simultaneous city storm.
         let city = off(10, 8);
         let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::Mongols)
+            .faction(Faction::Germany)
             .city(9, ENEMY, city, 5)
             .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
             .unit(2, ME, UnitKind::Knight, off(9, 8))
@@ -7464,7 +7394,7 @@ mod tests {
         v.cities[0].walls_hp = 100;
         v.cities[0].walls_max_hp = 100;
 
-        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Normal);
+        let brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, ME, AiDifficulty::Normal);
         let mut cfg = SearchConfig::experimental_tactics();
         cfg.joint_tactics_depth = 1;
 
@@ -7834,7 +7764,7 @@ mod tests {
         // multi-turn wall breach & capture over passive ranged pings and replays deterministically.
         let city = off(10, 8);
         let mut v = ViewBuilder::new(24, 16)
-            .faction(Faction::Mongols)
+            .faction(Faction::Germany)
             .city(9, ENEMY, city, 5)
             .unit(1, ME, UnitKind::Crossbowman, off(8, 8))
             .unit(2, ME, UnitKind::Knight, off(9, 8))
@@ -7848,7 +7778,7 @@ mod tests {
         v.cities[0].walls_hp = 100;
         v.cities[0].walls_max_hp = 100;
 
-        let brain = ScriptedBrain::with_difficulty(Faction::Mongols, 42, ME, AiDifficulty::Normal);
+        let brain = ScriptedBrain::with_difficulty(Faction::Germany, 42, ME, AiDifficulty::Normal);
         let cfg = SearchConfig::parse("k=0,jt,jtd=3,vf,wp").unwrap();
         let timid = vec![
             Order::RangedAttack {

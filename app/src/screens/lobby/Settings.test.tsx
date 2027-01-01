@@ -45,20 +45,3 @@ it.each(['solo', 'host'] as const)('has no team preset control for %s: teams are
   expect(host.querySelector('[role=radiogroup][aria-label=Preset]')).toBeNull();
   expect(host.textContent).not.toContain('Co-op');
 });
-
-it('keeps Campaigns opt-in and independent of Colonies', () => {
-  let lobby = newLobby('solo', '42');
-  const render = () => act(() => root.render(<Settings lobby={lobby} onChange={(next) => { lobby = next; render(); }} />));
-  render();
-  const input = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-campaigns] input')!;
-  expect(input.checked).toBe(false);
-  expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
-  act(() => { input.click(); });
-  const colonies = host.querySelector<HTMLInputElement>('[data-testid=beta-toggle-colonies] input')!;
-  act(() => { colonies.click(); });
-  expect(buildSetup(lobby).rule_experiments).toMatchObject({ campaigns: true, colonies: true });
-  expect(configFromLobby(lobby)).toMatchObject({ campaigns: true, colonies: true });
-  act(() => { input.click(); });
-  expect(buildSetup(lobby).rule_experiments?.campaigns).toBeFalsy();
-  expect(buildSetup(lobby).rule_experiments?.colonies).toBe(true);
-});

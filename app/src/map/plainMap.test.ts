@@ -113,13 +113,12 @@ it('a counter of an empire not met yet has a dashed edge', () => {
   expect([dashed(false), dashed(true)]).toEqual([false, true]);
 });
 
-it('a city shows its population while it is in sight, and has walls only when it was built with them', async () => {
-  const view = await arenaView('Rome'), city = addCity(view, 0, 'Rome', at, false), said = () => drawn(view).filter((l) => l.op === 'fillText').map((l) => l.args[0]);
+it('a city shows its symbol and leaves the number to its sign, and has walls only when it was built with them', async () => {
+  const view = await arenaView('Rome'), city = addCity(view, 0, 'Rome', at, false), said = () => drawn(view).filter((l) => l.op === 'fillText').length;
   const walls = () => drawn(view).filter((l) => l.stroke === MAP_LOOK.city.walls && l.op === 'stroke').length;
-  city.population = 7;
-  expect([walls(), badges(), said()]).toEqual([0, [], ['7']]);
+  expect([walls(), badges(), said()]).toEqual([0, ['city'], 0]);
   city.visible = false;
-  expect([said(), badges()]).toEqual([[], ['city']]);
+  expect([said(), badges()]).toEqual([0, ['city']]);
   city.walls = true;
   expect(walls()).toBe(1);
 });

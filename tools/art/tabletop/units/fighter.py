@@ -4,7 +4,7 @@
     python3 tools/art/tabletop/units/fighter.py              write the pack
     python3 tools/art/tabletop/units/fighter.py --out DIR    write it somewhere else
 
-Modelled on the North American P-51D Mustang of 1944, in the painting's colours: olive above, bare metal below. `fighter-parts.json`
+Modelled on the North American P-51D Mustang of 1944, in bare metal with silver wings. `fighter-parts.json`
 holds the real aircraft's measurements and their sources, and the build stops if the model strays from them. Needs what propellers.py needs."""
 import numpy as np
 
@@ -18,15 +18,17 @@ WING = lambda side: -23.3 + np.tan(np.radians(5)) * np.asarray(side)
 STUBS = 44.5 + 6.9 * np.arange(6)
 GUNS = (81, 88, 95)
 U = IN.unit
+SILVER = np.array([207, 211, 214.0])
 
 
 def body_paint(place):
-    """Olive down to a line that dips along the nose, metal below it."""
+    """The olive anti-glare panel ends at the windscreen."""
     line = lambda y: IN.z(np.interp(IN.middle - y / U, [27, 60, 110, 190, 260, 330, 387], [9, 11.5, 13, 12.5, 11, 10.5, 9]))
 
     def extra(rgb, p, s, t):
         aft, side, up = IN.inches(p)
         side = np.abs(side)
+        rgb = over(rgb, OLIVE, step(127, 125, aft) * step(0, 0.04, p[..., 2] - line(p[..., 1])))
         # The engine's panels, each with its row of fasteners.
         nose = step(98, 97, aft)
         rgb = np.where((nose > 0)[..., None], rivets(seam(rgb, (up - np.interp(aft, [27, 98], [-4, -8])) * U, 0.05, 0.4, 0.2), aft * U, np.abs(up - np.interp(aft, [27, 98], [-6.5, -10.5])) * U, 0.36, 0.28), rgb)
@@ -46,9 +48,8 @@ def body_paint(place):
         # Under the glass the deck is black, so that no pale seam runs along the sill.
         sill = step(130, 134, aft) * step(229, 222, aft) * step(21.5, 22.5, up)
         rgb = over(rgb, OLIVE * 0.5, 0.8 * sill)
-        rgb = over(rgb, OLIVE * 1.05, step(30.4, 29.8, aft))
         return rgb * (1 - 0.4 * np.exp(-np.maximum(aft - 27, 0) / 1.2))[..., None]
-    return fuselage_paint(place, line, 111, list(IN.y([31, 52, 98, 128, 238, 263, 290, 318, 345])), sides=METAL, extra=extra)
+    return fuselage_paint(place, line, 111, list(IN.y([31, 52, 98, 128, 238, 263, 290, 318, 345])), base=SILVER, sides=METAL, extra=extra, pale=METAL_PALE)
 
 
 def canopy_paint(glass):
@@ -92,9 +93,9 @@ def fighter(m):
 
     # ---- spinner and a four-bladed screw with cuffs and yellow tips
     def nose(s, t):
-        rgb = tone(OLIVE * 1.1, 2.4 * s, 6 * t, 121, 0.1)
+        rgb = tone(METAL, 2.4 * s, 6 * t, 121, 0.1)
         rgb = rivets(seam(rgb, (s - 0.2) * 2.2, 0.05, 0.4), 6 * t, np.abs(s - 0.12) * 2.2, 0.3, 0.3)
-        return over(rgb, OLIVE_PALE * 1.15, 0.4 * step(0.7, 1, s))
+        return over(rgb, METAL_PALE, 0.4 * step(0.7, 1, s))
     m.sheet.ask("nose", (56, 100), nose)
     ahead = lambda aft: (19.7 - aft) * U
     cone = [(27.4, 14.4), (26.6, 14.6), (21, 14.0), (14, 11.8), (7, 8.2), (2.4, 4.4), (0.5, 1.8), (0, 0)]
@@ -124,7 +125,9 @@ def fighter(m):
         # Flap, aileron with its tab, the gun bays and the walkway's worn edge.
         flap = np.interp(side, [24, 133, 214], [190, 176, 160])
         rgb = np.where(((side > 24) & (side < 214))[..., None], seam(rgb, (aft - flap) * U, 0.075, 0.62, 0.25), rgb)
+        # Bare flaps and ailerons against silver-painted wings.
         cut = np.where(aft > flap, 1.0, 0.0)
+        rgb *= (1 - 0.14 * cut)[..., None]
         for x in (24, 133, 214):
             rgb = np.where((cut > 0)[..., None], seam(rgb, (side - x) * U, 0.07, 0.6, 0.2), rgb)
         tab = np.maximum(np.abs(side - 172) - 17, np.abs(aft - (np.interp(side, [34, 214], [206, 172.3]) - 3.4)) - 3)
@@ -149,7 +152,7 @@ def fighter(m):
     joints = [v * U for v in (45, 104, 160, 191)]
     m.wing("wing", lambda a, y, h: np.stack([a, y, IN.z(WING(a / U)) + h], -1), 222 * U, edges, lambda a: np.interp(a / U, [0, 24, 214, 222], [1.12, 1.04, 0.42, 0.3]),
            [v * U for v in ([12, 17, 22, 28, 40, 90, 150, 205, 212, 217, 220.4, 221.95] if near else [12, 24, 52, 205, 217, 221.8])],
-           (plates(OLIVE, OLIVE_PALE, 131, joints, (0.16,), top, 0.1), plates(METAL, METAL_PALE, 135, joints, (0.16, 0.75), under, 0.1)), 23, gloss=70, root=12 * U,
+           (plates(SILVER, METAL_PALE, 131, joints, (0.16,), top, 0.1), plates(METAL, METAL_PALE, 135, joints, (0.16, 0.75), under, 0.1)), 23, gloss=70, root=12 * U,
            chord=[1, 0.82, 0.56, 0.32, 0.14, 0.04, 0] if near else [1, 0.5, 0.12, 0])
 
     # ---- tailplane and fin
@@ -162,7 +165,7 @@ def fighter(m):
         tab = np.maximum(np.abs(side - 32) - 16, np.abs(aft - np.interp(side, [8, 72], [359.5, 354])) - 2.4)
         return np.where((np.abs(tab) < 2)[..., None], seam(rgb, tab * U, 0.05, 0.4, 0.1), rgb)
     m.wing("tail", lambda a, y, h: np.stack([a, y, IN.z(13.4) + h], -1), 79 * U, IN.edges(tail_front, tail_back), lambda a: np.interp(a / U, [0, 79], [0.46, 0.22]),
-           [v * U for v in ([0, 8, 40, 67, 74, 77.5, 78.95] if near else [0, 67, 75.5, 78.9])], (plates(OLIVE, OLIVE_PALE, 141, [v * U for v in (22, 44, 66)], (0.3,), tail_paint, 0.1), None), 23, gloss=70,
+           [v * U for v in ([0, 8, 40, 67, 74, 77.5, 78.95] if near else [0, 67, 75.5, 78.9])], (plates(SILVER, METAL_PALE, 141, [v * U for v in (22, 44, 66)], (0.3,), tail_paint, 0.1), None), 23, gloss=70,
            chord=[1, 0.6, 0.25, 0.06, 0] if near else [1, 0.4, 0])
     low = -4.4
     fin_front = {-4.4: 368, 2: 361, 15: 340, 20: 318, 20.8: 294, 23.4: 304, 26: 320, 28: 329.5, 31: 333, 62.5: 343.6, 66.3: 347, 68.4: 353}
@@ -171,8 +174,8 @@ def fighter(m):
 
     def fin_paint(a, y, c, edge):
         aft, up = IN.middle - y / U, a / U + low
-        rgb = tone(OLIVE, y, a, 151, 0.1)
-        # The rudder is bare metal, with its balance horn and its tab.
+        rgb = tone(SILVER, y, a, 151, 0.1)
+        # The rudder has a balance horn and a trim tab.
         hinge = np.where(up > 58, 356, 361.6)
         rudder = step(-0.3, 0.3, aft - hinge)
         rgb = rgb * (1 - rudder[..., None]) + tone(METAL, y, a, 153, 0.1) * rudder[..., None]
@@ -180,7 +183,7 @@ def fighter(m):
         rgb = seam(rgb, near_to(up, (24, 41, 58)) * U, 0.05, 0.32, 0.15)
         tab = np.maximum(np.abs(aft - np.interp(up, [17, 55], [383, 375.2])) - 2.6, np.abs(up - 34) - 13)
         rgb = np.where((np.abs(tab) < 2)[..., None], seam(rgb, tab * U, 0.05, 0.45, 0.1), rgb)
-        return worn(rgb, edge, OLIVE_PALE, 155, y, a, 0.14, 0.6)
+        return worn(rgb, edge, METAL_PALE, 155, y, a, 0.14, 0.6)
     m.wing("fin", lambda a, y, h: np.stack([h, y, IN.z(low) + a], -1), 72.8 * U, IN.edges(lift(fin_front), lift(fin_back)), lambda a: np.interp(a / U, [0, 3, 30, 72.8], [0.02, 0.3, 0.36, 0.18]),
            [v * U for v in ([0, 3, 10.2, 21, 25.2, 27.8, 30.4, 32.4, 35.4, 59.4, 66.9, 70.7, 72.6] if near else [0, 6, 21, 25.2, 32.4, 66.9, 72.6])], (fin_paint, None), 23, mirror=False, gloss=70,
            chord=[1, 0.6, 0.25, 0.06, 0] if near else [1, 0.4, 0])

@@ -24,9 +24,10 @@ export function forecastTargetName(view: PlayerView, target: Hex): string | null
 /** The later-turn card's heading: with a shot still possible this turn, only the melee attack waits. */
 export const laterAttackTitle = (canShoot: boolean) => canShoot ? 'No melee attack this turn' : 'No attack this turn';
 
-/** A melee attack whose route reaches the target only on a later turn (#1551): this turn the unit only moves, so the card claims no fight. */
-export function laterAttackText(unitLabel: string, target: string, turns: number): string {
-  return `Your ${unitLabel} reaches ${target} ${turns === 2 ? 'next turn' : `in ${turns} turns`} and attacks then. This turn it only moves.`;
+/** City orders continue until arrival. A pursuit ends this turn even if the unit falls short. */
+export function laterAttackText(unitLabel: string, target: { city: string; turns: number } | { unit: string }): string {
+  if ('unit' in target) return `Your ${unitLabel} can't reach ${target.unit} this turn. It moves closer, then needs a new order.`;
+  return `Your ${unitLabel} reaches ${target.city} ${target.turns === 2 ? 'next turn' : `in ${target.turns} turns`} and attacks then. This turn it only moves.`;
 }
 
 export type ForecastHeadline = {
@@ -374,7 +375,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   // A sacked city burns: no garrison stays, so no lock.
   const exposed = (assault ?? f).garrison_at_risk;
   const lockWarning = exposed ? 'Visible ranged units can kill your new garrison next turn. Send relief or lose the city.'
-    : !rebelWarning && !sacked && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city) : null;
+    : !rebelWarning && !sacked && city && assault?.can_capture && assault.capture_chance > 0 ? occupationLockWarning(view, unit, city, false, assault.shares) : null;
   const elsewhereName = elsewhere ? itemName({ kind: 'Unit', unit: elsewhere.kind }, view.players.find((p) => p.id === elsewhere.owner)?.faction) : null;
   const combinedReplyingCount = combinedMe
     ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.damage_to_attacker > 0).length

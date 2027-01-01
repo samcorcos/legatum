@@ -79,6 +79,7 @@ const TECH_REAL_YEARS: &[(TechId, i32)] = &[
     (TechId::Irrigation, -6000),
     (TechId::Writing, -3200),
     (TechId::BronzeWorking, -3300),
+    (TechId::Mining, -4000),
     (TechId::Masonry, -3000),
     (TechId::Sailing, -3100),
     (TechId::IronWorking, -1200),

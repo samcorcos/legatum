@@ -1,6 +1,6 @@
 # 2026-12-31: Deposits run out, and nothing is endless
 
-Follows [resources cost once](31-resources-cost-once.md). The first part, deposits that run out, ships with this file. The rest is agreed and not built yet (#4768).
+Follows [resources cost once](31-resources-cost-once.md). The first part, deposits that run out, shipped with this file. The second, works that use materials, followed: see the last section. The trading screen and the technology dates are agreed and not built yet (#4768).
 
 **Decided by the maintainer:**
 
@@ -41,3 +41,12 @@ Follows [resources cost once](31-resources-cost-once.md). The first part, deposi
 - Teaching it is "really important": people must learn how to use it.
 - News names who traded, as a public market would: "You can have like a news tab on who's trading what".
 - Take the simple core mechanics of the best games, "without overcomplicating them, and bring those together in a way that makes the game really fun". [What makes Offworld fun, and what we take from it](../../research/offworld-trading-2026-12-31.md).
+
+**How the works use materials (the agent's choices, the second part):**
+
+- Each works uses two of its first material and one of its second for three goods: Forge 2 Iron and 1 Coal, Munitions Works 2 Niter and 1 Iron, Factory 2 Steel and 1 Coal, Chip Fab 2 Silicon and 1 Machines. One pattern is easy to remember. A Haber–Bosch Plant turns 2 Coal and 1 Iron into 3 Niter: the process ran on an iron catalyst.
+- Every chain now needs Iron: without it, own or bought, an empire can build nothing newer than Classical land units. Every start has an Iron deposit, and the world market and deals sell the rest.
+- A works that is short waits. It never takes what a build has set aside or what the next build in a queue costs, so there is no "how much to leave" setting, which he had rejected.
+- Mining costs 28 Science in the Ancient era and does one thing: it reveals Iron. Iron Working needs it, and reveals Coal.
+- Sending Production by road no longer needs 10 spare Steel for each road. Factories now use Steel every turn, so the rule would have switched road support on and off without the player doing anything.
+- Deposits hold more than in the first part: Small 50, Medium 100, Large 200, Vast 400. With the first sizes and works that use materials, the typical AI empire had no Iron left by turn 250 and built fewer than half as many Munitions.

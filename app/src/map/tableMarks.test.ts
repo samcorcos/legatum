@@ -132,7 +132,7 @@ describe('a unit\'s badge', () => {
   });
 
   it('lets a Keshig shoot over his horse\'s head, and from the deck afloat like everyone else', () => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0], usual = { reach: 14, side: 0, high: pieceHeight(v, at, 'Rome') * 0.6, tail: false };
     expect(shotStart(v, at, 'Mongols')).toEqual({ reach: 15, side: -3, high: 38.5, tail: true });
     expect(shotStart(v, at, 'Rome')).toEqual(usual);
     expect(shotStart(v, { ...at, kind: 'CompositeArcher' }, 'Mongols')).toEqual(usual);
@@ -141,7 +141,7 @@ describe('a unit\'s badge', () => {
   });
 
   it('keeps every shot at the shooter, even when a Keshig looks like a lancer', () => {
-    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Cataphract' }]), at = v.units[0];
+    const v = view([{ pos: { q: 1, r: 1 }, kind: 'Knight' }]), at = v.units[0];
     const from = { x: 0, y: 0 }, to = { x: 200, y: 0 };
     expect(clashStart(v, at, undefined).strike).toBe('thrust');
     expect(weaponSpot(from, { from, to }, shotStart(v, at, undefined))).toEqual({ x: 14, y: 0 });
@@ -223,7 +223,7 @@ describe('a unit\'s badge', () => {
     ['gun', 'FieldCannon', 'Rome', true], ['howitzer', 'Howitzer', 'Rome', true], ['artillery', 'Artillery', 'Rome', true],
     ['landship', 'EarlyTank', 'Rome', false], ['carrier', 'MechanisedInfantry', 'Rome', 3],
     ['tank', 'Tank', 'Rome', 3], ['panzer', 'Tank', 'Germany', 3], ['main-battle-tank', 'MainBattleTank', 'Rome', 3], ['autonomous-armour', 'AutonomousArmour', 'Rome', 3],
-    ['rockets', 'RocketArtillery', 'Rome', false], ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Cataphract', 'Mongols', false], ['walker', 'HunterKiller', 'Rome', 3],
+    ['rockets', 'RocketArtillery', 'Rome', false], ['chariot', 'Archer', 'Egypt', false], ['keshig', 'Knight', 'Mongols', false], ['walker', 'HunterKiller', 'Rome', 3],
   ] as const)('lets a shot go from where the weapon is on the model: %s', (pack, kind, faction, barrel) => {
     const at = `../assets/tabletop/unit-${pack}/`, { bones, clips: { strike }, models, base } = JSON.parse(readFileSync(`${at}manifest.json`, 'utf8'));
     const mesh = readFileSync(`${at}mesh.v`), skin = readFileSync(`${at}skin.v`), poses = readFileSync(`${at}poses.f32`);

@@ -1,6 +1,6 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
-import { gainSentence } from '../buildingGain';
-import { isIndustryMode, MICROCHIPS_PER_FAB, MUNITIONS_PER_WORKS } from '../industry';
+import { buildingText } from '../buildingGain';
+import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
 import { missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
@@ -21,7 +21,7 @@ import { pendingDecisions } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
-import { techCardUnlocks } from './techCardUnlocks';
+import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { effectiveTipLog, missionWonderTip, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
@@ -30,6 +30,7 @@ import { heldProgress, siteOption } from './productionChoices';
 import type { Show } from './ask/questions';
 import { perkName } from '../promotion';
 import { possessiveName } from '../plural';
+import { laterAttackText } from '../forecastModel';
 import { reachesThisTurn } from '../map/battlePreview';
 import type { BattleForecast, BuildingKind, CityView, Event, Faction, Hex, Order, OrderError, PlayerView, ProductionItem, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
@@ -102,6 +103,7 @@ export interface AdvisorContext {
   eraUp?: { era: number; hash: string };
 }
 const RESEARCH_FALLBACK = 'Research gives your empire new choices.';
+const UNIT_ORDER_FALLBACK = 'Each unit needs an order this turn.';
 const ownCities = (v: PlayerView) => v.cities.filter((c) => c.owner === v.me);
 const ownUnits = (v: PlayerView) => v.units.filter((u) => u.owner === v.me);
 /**
@@ -140,7 +142,10 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   if (tech === view.research.ocean_tech) return `With Sailing and ${label}, cross the Ocean to the east. Found a city there and it manages its own Production.`;
   if (tech === EMBARK_TECH) return `${label} lets your land units cross Coast tiles.`;
   // Explain technologies that have no buildings or units to unlock.
-  if (tech === 'ScientificMethod') return `${label} adds 10% Science in cities with a University.`;
+  if (tech === 'ScientificMethod') {
+    const today = todayText(view.research, tech);
+    return `${label} adds 10% Science in cities with a University${today ? `: ${today.replace('No', 'no')}` : ''}.`;
+  }
   if (tech === 'Penicillin') return `${label} helps your resting land units heal faster.`;
   const unlock = unlocks.find((u) => u.kind !== 'Effect');
   if (!unlock) return RESEARCH_FALLBACK;
@@ -209,25 +214,25 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     // No Walls work finishes while the city is under attack (core `walls_work_blocked`).
     // The faction's own Walls name, as on the build button ("Alpine Redoubt", "Castrum"; #2174), worded with no verb to agree.
     const walls = itemName({ kind: 'Building', building: 'Walls' }, factionOf(view));
+    // What it gives this city: the number on its build row (#4755, #4777).
+    const here = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.gain;
     if (isWallsWork(item) && city.detail?.walls_blocked) return `No ${item.kind === 'Building' && item.building === 'WallsOfConstantinople' ? itemName(item, factionOf(view)) : walls} work can finish while ${city.name} is under attack. The build waits.`;
-    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds +10% health to ${city.name}'s ${walls}.`;
+    if (item.kind === 'Building' && item.building === 'UpgradeWalls') return (city.walls_hp ?? 0) < (city.walls_max_hp ?? 0) ? `This build repairs ${city.name}'s damaged ${walls} right away.` : `Upgrade ${walls} adds ${here?.walls?.added ?? '+10%'} health to ${city.name}'s ${walls}.`;
     if (item.kind === 'Building') {
       const faction = factionOf(view);
       // In Industry (Beta) (#3333), Egypt's Workshop/Forge/Factory grant 0 Production and exist
       // strictly for the strategic Steel/Machines industrial chain.
       if (faction === 'Egypt' && view.rule_experiments?.industry) {
         if (item.building === 'Workshop') return `Workshop adds no Production for Egypt, but unlocks Forge and Factory in ${city.name} for Steel and Machines.`;
-        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but makes 1 Steel a turn in ${city.name}.`;
+        if (item.building === 'Forge') return `Forge adds no Production for Egypt, but turns ${recipeUses('Steel')} into ${recipeMakes('Steel')} each turn in ${city.name}.`;
         if (item.building === 'Factory') return `Factory adds no Production for Egypt, but makes Machines for armour and aircraft.`;
       }
-      if (item.building === 'ChipFab') return `It makes ${MICROCHIPS_PER_FAB} Microchips every turn and uses nothing up.`;
-      if (item.building === 'MunitionsWorks') return `It makes ${MUNITIONS_PER_WORKS} Munitions every turn and uses nothing up.`;
+      if (item.building === 'ChipFab') return `Each turn it turns ${recipeUses('Microchips')} into ${recipeMakes('Microchips')}.`;
+      if (item.building === 'MunitionsWorks') return `Each turn it turns ${recipeUses('Munitions')} into ${recipeMakes('Munitions')}.`;
       const yields = buildingStatsFor(faction, item.building).yields;
       const gain = (['food', 'production', 'gold', 'science'] as YieldKey[]).find((key) => (yields[key] ?? 0) > 0);
-      // Where corruption takes a share, what it gives this city: the number on its build row (#4755).
-      const corruption = city.detail?.corruption, here = city.detail?.options.find((o) => itemKey(o.item) === itemKey(item))?.gain;
-      const sentence = corruption && here && gainSentence(item.building, city.name, here, corruption);
-      if (sentence) return sentence;
+      const text = buildingText(item.building, faction, here, { corrupt: !!city.detail?.corruption });
+      if (text) return text.sentence(city.name);
       if (gain) return `${itemName(item, faction)} adds ${yields[gain]} ${YIELD_LABEL[gain]} in ${city.name}.`;
       return cardReason(item, faction);
     }
@@ -285,11 +290,11 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
         }
         return `This shot kills 1 population in ${enemyCity.name}. A melee unit ${takes} it by walking in.`;
       }
-      // A melee route that reaches the target only on a later turn moves this turn and fights later (#1551): the forecast
-      // card shows no fight numbers then, so the advisor names no result and points at no combined forecast.
+      // Only a city order carries over. Neither target has a fight to forecast this turn (#1551, #4994).
       const plan = [...(queuedOrders ?? []).filter((o) => !((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && o.unit === unit.id)), order];
       if (order.type !== 'RangedAttack' && !reachesThisTurn(view, unit.id, at, plan)) {
-        return `Your ${unitName(view, unit)} moves toward ${enemyCity?.name ?? `the enemy ${unitName(view, enemy!)}`} this turn and attacks when it arrives.`;
+        return enemyCity ? `Your ${unitName(view, unit)} moves toward ${enemyCity.name} this turn and attacks when it arrives.`
+          : laterAttackText(unitName(view, unit), { unit: `the enemy ${unitName(view, enemy!)}` });
       }
       let odds: number | undefined;
       try { odds = forecast?.(unit.id, at, order.type === 'RangedAttack' ? 'Ranged' : 'Melee')?.win_chance; } catch { /* No forecast is safer than guessed odds. */ }
@@ -332,8 +337,8 @@ export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit
     if (order.type !== 'RangedAttack' && unit.military && emptyCampAt(view, at)) return 'Walking in clears the barbarian camp.';
     const home = nearestCity(view, at);
     if (home && distance(home.pos, at) <= 2 && view.units.some((u) => u.military && isThreat(view, u.owner) && distance(u.pos, home.pos) <= 6)) return `Guard ${home.name}: enemy units are near.`;
-    if (home) return `Move closer to ${home.name}.`;
-    return 'Move to explore or protect your empire.';
+    if (home && distance(home.pos, at) < distance(home.pos, unit.pos)) return `Move closer to ${home.name}.`;
+    return UNIT_ORDER_FALLBACK;
   }
   return 'This is your best move right now.';
 }
@@ -385,11 +390,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
     current: placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
-function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }>): Suggestion {
-  const planned = order?.type === 'SetResearch' ? [order.tech] : order?.techs ?? [];
-  const available = new Set(ctx.view.research.available.map((option) => option.tech));
-  const techs = planned.filter((tech) => available.has(tech)).slice(0, 3);
-  const queue = effectiveResearchQueue(validOrders(ctx), ctx.view.research);
+function researchSuggestion(ctx: AdvisorContext, techs: TechId[], queue: TechId[]): Suggestion {
   const matched = techs.findIndex((tech, i) => queue[i] !== tech);
   const done = matched < 0 ? techs.length : matched;
   const industry = isIndustryMode(ctx.view);
@@ -402,7 +403,7 @@ function researchSuggestion(ctx: AdvisorContext, order?: Extract<Order, { type: 
   ];
   // The one its step points at, once those before it are queued.
   const firstTech = techs[matched] ?? techs[0];
-  return { id: 'research', title, why: order && firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
+  return { id: 'research', title, why: firstTech ? researchWhy({ type: 'SetResearch', tech: firstTech }, ctx.view) : RESEARCH_FALLBACK,
     about: firstTech ? { tech: firstTech } : undefined, current: ctx.techOpen ? 1 + done : 0, steps };
 }
 function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Suggestion | null {
@@ -411,7 +412,7 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
   const name = advisorUnitLabel(ctx.view, unit), first: AdvisorStep = { instruction: `${ctx.touch ? 'Tap' : 'Click'} your ${name}.`, target: tile(unit.pos) };
   const current = selected(ctx, 'unit', unit.id) ? 1 : 0;
   const site = order?.type === 'FoundCity' ? unit.pos : unit.kind === 'Settler' && (order?.type === 'MoveUnit' || order?.type === 'MoveUnitPath') ? order.to : null;
-  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, validOrders(ctx)) : 'Each unit needs an order this turn.' };
+  const base = { id: `unit:${unit.id}`, current, steps: [first], about: site ? { site: { unit: unit.id, pos: site } } : undefined, why: order ? advisorWhy(order, ctx.view, undefined, unit, ctx.forecast, validOrders(ctx)) : UNIT_ORDER_FALLBACK };
   const canFortify = canUnitFortify(ctx.view, unit);
   const idleAction = canFortify ? 'Fortify' : 'Sleep';
   if (!order && unit.kind === 'Settler') return { ...base, title: `Move your ${name} to a city site`, why: 'A Settler founds a new city, and more cities grow your empire.',
@@ -543,7 +544,10 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   if (era && !seen.includes(era.id) && !ctx.techOpen && !ctx.selection && !urgentDecision) return era;
   const choice = plan?.find((o): o is Extract<Order, { type: 'SetResearch' | 'SetResearchQueue' }> => o.type === 'SetResearch' || o.type === 'SetResearchQueue');
   const queue = effectiveResearchQueue(orders, v.research);
-  const nextTech = v.research.available.find((option) => !queue.includes(option.tech))?.tech;
+  const planned = choice?.type === 'SetResearch' ? [choice.tech] : choice?.techs ?? [];
+  const recommended = planned.filter((tech) => v.research.available.some((option) => option.tech === tech)).slice(0, 3);
+  const nextPick = queue.every((tech, i) => recommended[i] === tech) ? recommended[queue.length] : undefined;
+  const nextTech = nextPick ?? v.research.available.find((option) => !queue.includes(option.tech))?.tech;
   if (!seen.includes('researchQueue') && !skipped.includes('researchQueue') &&
       nextTech &&
       ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && !researchChosen(orders, v.research)))) {
@@ -556,14 +560,13 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
           : `${ctx.touch ? 'Tap' : 'Click'} ${nextLabel} to research it next.`, target: control('queueTech', nextTech) }] };
   }
   const pendingQueue = pendingResearchQueue(orders);
-  if (pendingQueue?.length && choice?.type === 'SetResearchQueue' && !skipped.includes('research')) {
-    const recommended = choice.techs.filter((tech) => v.research.available.some((option) => option.tech === tech)).slice(0, 3);
-    if (pendingQueue.length < recommended.length && pendingQueue.every((tech, i) => recommended[i] === tech)) return researchSuggestion(ctx, choice);
+  if (pendingQueue?.length && nextPick && !skipped.includes('research')) {
+    return researchSuggestion(ctx, recommended, queue);
   }
   // Research is chosen but its panel is still open: closing it is the next step, since the rest of the turn is behind it.
   // Only after a choice made this turn, so opening Research later to browse isn't nagged; "Not now" dismisses it.
   // A goal answers an empty queue too, so choosing one (or clearing the queue under one) also leaves only the closing.
-  const firstChosen = pendingResearchQueue(orders)?.[0];
+  const firstChosen = pendingQueue?.[0];
   const heading = !queue.length && orders.some((o) => o.type === 'SetResearchGoal' || o.type === 'SetResearchQueue') ? researchGoal(orders, v.research) : null;
   if (ctx.techOpen && (firstChosen || heading) && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
     const industry = isIndustryMode(v);
@@ -679,7 +682,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     }
     if (d.kind === 'research') {
       if (skipped.includes('research') || researchChosen(orders, v.research)) continue;
-      return withTouchPanHint(researchSuggestion(ctx, choice));
+      return withTouchPanHint(researchSuggestion(ctx, recommended, queue));
     }
     if (d.kind === 'promotion') {
       if (skipped.includes(`promotion:${d.id}`)) continue;
@@ -717,7 +720,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     return { id: 'commandBar', title: 'Ask a question', why: 'I can answer questions about your game. The command bar finds a city or screen by name.',
       steps: [{ instruction: 'Click Ask to ask me. For the command bar, press ⌘K on Mac or Ctrl+K.', target: control('ask') }], current: 0, acknowledge: true };
   }
-  if (decisions.length || learned(practice, 'endTurn')) return null;
+  if (decisions.length || learned(practice, 'endTurn') || skipped.includes('endTurn')) return null;
   const solo = ctx.humans <= 1 && !ctx.remote; // Matches the turn button's label (SeatBar).
   return { id: 'endTurn', title: solo ? 'End the turn' : 'Ready for the turn', why: ctx.paused ? 'Your orders are set. The game is paused, so the turn can’t end until someone chooses Resume.' : ctx.remote ? 'Your orders are set. The turn ends when everyone is ready or the timer runs out.' : 'Your orders are set. Every empire’s orders happen together.',
     steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${solo ? 'End turn' : 'Ready'}.`, key: ctx.touch ? undefined : 'Return', target: control('turn', 'end') }], current: 0 };

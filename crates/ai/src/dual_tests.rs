@@ -134,15 +134,23 @@ fn an_own_keshig_rides_into_a_fallen_city_rather_than_shoot() {
 #[test]
 fn a_keshig_gives_up_its_bow_only_for_a_better_unit() {
     let k = data::unit_stats_for(Faction::Mongols, data::KESHIG_KIND);
-    let c = data::unit_stats_for(Faction::Mongols, UnitKind::Knight);
+    let c = data::unit_stats_for(Faction::Mongols, UnitKind::Cuirassier);
     let keshig = crate::composition::worth(data::KESHIG_KIND, k.strength, k.ranged);
-    let knight = crate::composition::worth(UnitKind::Knight, c.strength, c.ranged);
+    let cuirassier = crate::composition::worth(UnitKind::Cuirassier, c.strength, c.ranged);
     // Worth is the stronger attack plus half the other: the bow counts, but as an option.
     assert_eq!(
         keshig,
         k.strength.max(k.ranged) + k.strength.min(k.ranged) / 2
     );
-    assert_eq!(knight, c.strength);
+    assert_eq!(cuirassier, c.strength);
+    assert!(keshig > cuirassier);
+    let mut view = mongol(|b| b.known_techs(&[legatum_core::TechId::Metallurgy]));
+    let gains = |v: &PlayerView| crate::fixture::planner(v, 7).upgrade_gains(&v.units[0]);
+    assert!(!gains(&view));
+    view.research
+        .known
+        .push(legatum_core::TechId::MilitaryScience);
+    assert!(gains(&view));
 }
 
 /// A Swiss rival facing a Mongol Keshig.

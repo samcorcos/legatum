@@ -12,7 +12,7 @@ const core = (query: Record<string, unknown>): unknown => JSON.parse(Game.combat
 
 it('reads faction and baseline piece stats, terrain yields, and spacing from core projections', () => {
   for (const faction of ['India', 'Germany', 'Mongols', 'Celts', 'Athens', 'Switzerland'] as Faction[]) {
-    for (const kind of ['Settler', 'Spearman', 'Cataphract', 'Archer'] as UnitKind[]) {
+    for (const kind of ['Settler', 'Spearman', 'Cataphract', 'Knight', 'Archer'] as UnitKind[]) {
       expect(unitStatsFor(faction, kind)).toMatchObject(core({ op: 'unitStats', faction, kind }) as object);
       expect(standardUnitStatsFor(faction, kind)).toMatchObject(core({ op: 'standardUnitStats', faction, kind }) as object);
     }
@@ -41,7 +41,7 @@ it('gives a mounted unit no bonus under fire, and keeps it charging and meeting'
 });
 
 it('uses core combat projections for class, shot, wound, city, and exact-roll what-ifs', () => {
-  for (const [own, other] of [['Spearman', 'Cataphract'], ['Cataphract', 'Archer'], ['Tank', 'Archer'], ['Cataphract', 'Spearman']] as [UnitKind, UnitKind][]) {
+  for (const [own, other] of [['Spearman', 'Cataphract'], ['Cataphract', 'Archer'], ['Knight', 'Archer'], ['Tank', 'Archer'], ['Cataphract', 'Spearman'], ['Knight', 'Spearman']] as [UnitKind, UnitKind][]) {
     expect(classBonus(own, other)).toEqual(core({ op: 'classBonus', own, other }));
     expect(classBonus(own, other, 'Mongols')).toEqual(core({ op: 'classBonus', own, other, faction: 'Mongols' }));
     for (const attacker_side of [false, true]) for (const shot of [false, true]) {
@@ -55,7 +55,7 @@ it('uses core combat projections for class, shot, wound, city, and exact-roll wh
       .toBe(core({ op: 'outriderBlocks', attacker: own, defender: other, distance }));
   }
   for (const base of [20, 33, 79]) expect(classBonusStrength(base)).toBe(core({ op: 'classBonusStrength', base }));
-  for (const kind of ['Horseman', 'Cataphract', 'Tank'] as UnitKind[]) for (const shot of [false, true])
+  for (const kind of ['Horseman', 'Cataphract', 'Knight', 'Tank'] as UnitKind[]) for (const shot of [false, true])
     expect(mountedCityPenalty('Mongols', kind, shot)).toBe(core({ op: 'mountedCityPenalty', faction: 'Mongols', kind, shot }));
   for (const [own, other] of [[20, 26], [60, 20], [14, 80]]) {
     expect(damage(own, other, 87)).toBe(core({ op: 'damage', own, other, roll: 87 }));

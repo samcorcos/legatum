@@ -120,6 +120,23 @@ How near a town counts as is `close::nearness`: never more than the zoom in the 
 shows nothing of it. The ground between the houses goes by the same number (`lived_in` in `ground.wgsl`). That look is laid on in every
 frame and never kept in the ground's pages: a page is painted once for a whole range of zooms, so the change would come at one blow.
 
+An Ancient town without Walls is a village (`plan/village.rs`, #4781): a few paths worn into the grass, houses along them, gardens, and one
+path that leads out of the hex. The path stays when a road comes. Its houses are 1.5 times as large as those of the other ages
+(`towns::houses`), and there are fewer of them (`HOMES`, by the town's people). `Layout` holds every place there is on a hex, in one fixed
+order, worked out once from the land alone. People, roads, sides that are shut and Walls only choose from it (`Layout::show`), so a town
+that grows only adds to what stands, and the board keeps the layout (`Board::layouts`) until the shore by it changes. The temple, the hall
+and the palace keep up to three places, for different roads. In a few towns none of them is free, and the building is left out. When Walls
+go up, the houses they leave out are gone, and so are those in the way of a great building that has to move in. Others fill the gaps, and no
+grass is left between them. Of 768 layouts tested, 70 then have fewer houses than before, by 7 at most, and 69 of those have two or more
+roads. `walls_go_up_round_the_houses_that_stand` checks that each ordinary house that goes stood outside the Walls or on a great building's
+ground. The hall and the temple may move for the same reasons, and the temple also to leave room for the garrison. In 18 layouts, on two
+hexes, the palace is left out, because a road runs through every place it has inside the Walls. A first layout takes longer than the rest, so
+`Board::get_ready` lays out at most one early town a step. The page takes as many steps as fit in its time for a turn, and can then give
+control back to the browser. It draws the map again once all of them are done.
+No house moves for the ground that people have worn bare (`plan/worn.rs`): it is laid last, as the shortest way through no house from the
+temple to a path of the town, and from the gate when no road comes in by it. Pens, plots and trees then stand on what is still empty inside
+the Walls. `EARLY` tells ground.wgsl to paint such paths as warm, dry earth with a firm edge, which no town of another age has. To look at plans without a graphics chip, draw the places that `village::plan` returns.
+
 A unit can have a finer copy (`close_units.rs`, #4543): a pack `unit-<name>-close` with a mesh, a skin and paint, and no poses, because it
 bends by those of `unit-<name>`. It grows out of the lighter copy with the zoom, and never cuts over (`growing` in `models.wgsl`): each corner
 also has a start on the coarser copy, which `grow.py` works out as the pack is written. **To add one,** write
@@ -131,7 +148,7 @@ is already drawn comes near something that has it. All together may take 128 MB 
 (`warm_close`), and until then the lighter copies stay. Both grow by the same shaders: `growing_still` for a town, `growing` for a unit. On Low
 (`Board::shows_close`) no finer pack is fetched or drawn, and those that are here go.
 
-Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends in the last column of
+Every town flies one or two pennants in its owner's colour (`flags.rs`, #3646), which the page sends with each town in
 `update_cities`. They stream with the wind that sways the woods (`wind.wgsl`). `ROOFS` names the places a pole can stand on
 each kind of town: picked by eye in the older ones, because the highest thing on a lot is often a tree or the cross of a church. **A new town pack, or
 new houses in an old one, needs its row there**; a test fails for an open town without a clear roof. They are larger
@@ -182,7 +199,8 @@ A new land improvement, a founded or grown town, a wonder and each stage of its 
 slides, grows or is ever half out of the ground (decision `2026-12/31-3d-buildings-come-in-a-puff-of-dust.md`). The dust hides the
 place after 0.14 seconds and is gone after 1.2. Until it hides the place, what stood there before still shows: a wonder's last
 stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
-since its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. The dust
+since in the later ages its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. Only an
+Ancient town has dust then, because houses move up inside them. The dust
 also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
 on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
 Fishing boats and other works at sea raise none. An upgraded improvement
@@ -193,7 +211,9 @@ hold a tomb back until the turn's production. Several things in one frame set of
 The renderer decides what is new: the row has changed, and the hex was in sight on the last frame and still is. So there is no
 dust in a game that opens, on land that comes back into sight, for another player, or as the view moves. What goes out of
 sight in its dust has none when it comes back. A new wonder or town may need a pack that is still loading: it has its dust if
-the pack comes within 2 seconds, and otherwise simply stands there when it comes. Dust ends with what it was for: once that
+the pack comes within 2 seconds, and otherwise simply stands there when it comes. A town already standing keeps its old buildings
+while the next era loads, even in fog. Its dust starts when the pack arrives, however late, if the town is in sight
+on that frame and was in sight on the last one. Dust ends with what it was for: once that
 is gone, is something else, or lies hidden under a tomb or a wonder's site, there is none for it. A new age counts only
 where it changes the look of a town (`towns::look`): one that brings no new house starts no dust and ends none. The page keeps
 the turn's order by sending each change at its own moment (`playedBoard.ts`). It calls `look_away` when it goes back to an
@@ -248,10 +268,20 @@ One pack holds the four models (`assets/tabletop/caravans`): the packhorse to th
 the lorry through the World War era and the semi after it. `tools/art/caravans/tabletop.py` builds it with Blender. The two horses walk with
 the legs of the Horseman's march, at the stride their speed asks for.
 
+A scholar with a donkey cart comes along the same roads from each empire that makes the seat's current research cheaper (#4757,
+`caravans::scholars`, `PlayerView::scholars`): by a road chosen only from what the seat knows, from the capital or else the
+nearest known city on an open road, and shown only on land in sight. `caravanPacket` sends him in the same rows,
+with his empire's colour in `scholar`, while that empire's goods still go by horse (until the Machine Age). He goes at 3 units a second to the horses' 3.5, and an
+empire never has two out. One on his way moves to the new route where that still has the hex he is on, or is gone. His pack is `assets/tabletop/scholars` (`tools/art/caravans/scholar.py`), wanted only while there is one. Four strides of
+the donkey turn the wheels exactly twice, so they don't slip. The cloth on the cart takes the owner's colour as a unit's paint does. The words
+on the tile card come from `app/src/scholars.ts`.
+
 Nobody goes to or from a place that is fought over or besieged (#4465). The page works out which hexes those are from the seat's own view
 and events (`app/src/map/shutRoads.ts`) and sends them with the routes. Nobody sets off on a road through one. Whoever is on the way
 there ends its trip in the nearest open town on its road. If that is behind, it turns round in a loop where there is room
 (`Caravans::turn_back`) and drives back on a road of its own (`Way::back`). Those on a road that goods no longer take finish their trip. Decision: `docs/design/decisions/2026-12/31-3d-caravans-keep-away-from-fights.md`.
+
+A scholar turns back from a town under attack by the same code. He is gone at once only when his empire's road closes.
 
 ## Fish
 

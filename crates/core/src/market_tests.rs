@@ -231,6 +231,7 @@ fn a_purchase_is_paid_at_once_and_arrives_at_the_end_of_the_turn() {
     };
     let orders = [buy(Iron, 50), forge.clone()];
     assert_eq!(refusals(&s, &orders).first().map(|e| e.0), Some(1));
+    stock(&mut s, P0, &[(Coal, 20)]);
     let (next, _) = play(&s, &[(P0, vec![buy(Iron, 50)])]);
     assert_eq!(refusals(&next, &[forge]), []);
 }
@@ -361,17 +362,17 @@ fn a_sale_leaves_what_builds_and_open_offers_need() {
             .iter()
             .any(|e| matches!(e, Event::OrderFailed { player: P0, .. }))
     );
-    // A Forge in progress sets 50 Iron aside.
+    // A Forge in progress sets 40 Iron aside.
     stock(&mut s, P0, &[(Iron, 70)]);
     let p = s.cities_of(P0).next().unwrap().id;
     s.diplomacy.as_mut().unwrap().proposals.clear();
     s.cities.get_mut(&p).unwrap().producing = Some(ProductionItem::Building {
         building: BuildingKind::Forge,
     });
-    assert_eq!(market::can_sell(&s, P0, Iron), 20);
+    assert_eq!(market::can_sell(&s, P0, Iron), 30);
 }
 
-/// A Forge that is next in the queue would set 50 Iron aside the moment the Granary is done. What
+/// A Forge that is next in the queue would set 40 Iron aside the moment the Granary is done. What
 /// was sold is gone by then, by hand or by the rule: the sale brings what was shown, and the Forge
 /// waits when too little is left.
 #[test]
@@ -387,7 +388,7 @@ fn a_sale_comes_before_a_build_that_starts_later_in_the_turn() {
         (100, above(Iron, 50), true),
     ] {
         let mut s = two();
-        stock(&mut s, P0, &[(Iron, iron)]);
+        stock(&mut s, P0, &[(Iron, iron), (Coal, 20)]);
         let id = s.cities_of(P0).next().unwrap().id;
         let c = s.cities.get_mut(&id).unwrap();
         crate::economy::install_building(c, BuildingKind::Workshop);

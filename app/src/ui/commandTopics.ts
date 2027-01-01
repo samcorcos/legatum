@@ -7,7 +7,7 @@ import { perkName, perkSummary } from '../promotion';
 import { amountOf } from '../stockpile';
 import { MACHINES_RULE, MICROCHIPS_RULE, MUNITIONS_RULE, RESOURCES, STEEL_RULE, RESOURCE_INFO, improvementUseless, isStrategic, nileYields, resourceBenefitLines, revealHint, unitCosts, unitSupplyLine } from '../resources';
 import { missionTree } from '../missions/catalog';
-import { missionsOpen } from '../missions/model';
+import { cityOf, keepWords, missionNode, missionsOpen } from '../missions/model';
 import { openMissions } from '../missions/state';
 import { andList } from '../rivalWin';
 import type { State } from '../store';
@@ -105,10 +105,12 @@ export function topics(s: State): Destination[] {
   for (const project of ['Gold', 'Science', 'Food', 'Grow'] as const) item({ kind: 'Project', project }, 'City project', '', null, guide('cities', 'Growth and production'));
 
   // The tree is hidden until its first Age.
-  if (missionsOpen(view)) missionTree(faction)?.missions.forEach((m) => rows.push(
-    topic(m.name, 'Mission · ' + ageName(m.age_name), 'deed', [`${m.vp} VP. Its city: ${m.site.join('; ') || 'any city of yours'}`, ...m.deeds,
-      ...(m.held ? ['Scores only while you hold the city'] : [])],
-      () => openMissions({ slot: { chapter: m.chapter, route: m.route } }))));
+  if (missionsOpen(view)) missionTree(faction)?.missions.forEach((m) => {
+    const node = missionNode(view, view.me, m, s.orders[s.seat] ?? []), city = node.view?.city != null ? cityOf(view, node.view) : null;
+    rows.push(topic(m.name, 'Mission · ' + ageName(m.age_name), 'deed', [`${m.vp} VP. Its city: ${city ?? (m.site.join('; ') || 'any city of yours')}`, ...node.words.mine,
+      ...(m.held ? [keepWords(m, city, true)] : [])],
+      () => openMissions({ slot: { chapter: m.chapter, route: m.route } })));
+  });
 
   for (const terrain of Object.keys(TERRAIN_NAME) as Terrain[]) {
     const worked = nileYields(faction, terrainYieldsFor(faction, terrain));

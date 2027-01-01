@@ -146,15 +146,11 @@ def make(near):
 
 
 # ---- paint ----
-TAN, GREEN, DARK, BLACK = rgb(181, 151, 110), rgb(98, 102, 66), rgb(64, 68, 50), rgb(52, 51, 50)
+SILVER, WHITE = rgb(226, 230, 233), rgb(239, 239, 233)
 
 
-def camo(x, s, seed=152):
-    """Three broad coats, the same over body, wings and tail, each with a soft sprayed edge."""
-    wob = 1.6 * (noise(x, s, 3.2, seed + 5) - 0.5) + 0.7 * (noise(x, s, 1.3, seed + 6) - 0.5)
-    one, two = (noise(x * 0.8 + wob, s * 1.15 - wob, 13, seed + k) for k in (0, 1))
-    c = mix(DARK, GREEN, smooth((one - 0.5) / 0.022))
-    return mix(c, TAN, smooth((two - 0.56) / 0.022))
+def alloy(grid):
+    return np.broadcast_to(SILVER, (*grid.shape, 3))
 
 
 def pane(c, a, b, pts, lit, frame=0.13):
@@ -169,16 +165,15 @@ def skin(k, patch):
     f, g = curve(a)
     top, foot, w = (np.interp(s, HULL[:, 0], HULL[:, i]) for i in (1, 2, 3))
     x, z = w * f, (top + foot) / 2 + (top - foot) / 2 * g
-    c = camo(x + np.sign(x) * (17.4 - z) * 0.9, s)
     round_ = np.abs(a) * 5.4  # Roughly feet round the hull from its back.
-    c = worn(c, s, round_ + 60 * (a > 0), 11, 0.1)
-    # Black below a long wave along its sides.
-    wave = 9.3 + 0.9 * np.sin(s / 9) + 0.6 * np.sin(s / 4.3 + 1) + 1.2 * smooth((s - 112) / 25)
-    c = mix(c, worn(np.broadcast_to(BLACK, c.shape), s, round_, 13, 0.14), smooth((wave - z) / 0.25))
+    c = worn(alloy(s), s, round_ + 60 * (a > 0), 11, 0.1)
+    # White lower fuselage, with a straight paint boundary.
+    c = mix(c, worn(np.broadcast_to(WHITE, c.shape), s, round_, 13, 0.045), smooth((9.3 - z) / 0.25))
     hoops = [[(y, -1), (y, 20)] for y in (20.5, 30.5, 47.5, 62, 76.5, 88, 99, 112, 124, 138, 150)]
     runs = [[(16, h), (152, h)] for h in (2.9, 8.3)] + [[(30, 5.4), (118, 5.4)]]
     if k == "body":
         c = seam(c, s, round_, hoops + runs, 0.62, 0.075)
+        c *= np.where(((s > 47.5) & (s < 62)) | ((s > 88) & (s < 99)), 0.9, 1)[..., None]
         # The wing's box shows through the back, with a walkway line each side.
         c = seam(c, s, np.abs(x), [[(34, 0), (34, 3.4), (64, 3.4), (64, 0)]], 0.6, 0.075)
         for y in (26, 82, 94, 105):
@@ -214,45 +209,47 @@ def paint(sheet):
             continue
         elif k == "wing":
             x = np.abs(a)
-            c = worn(camo(a, b), a, b, 17, 0.1)
+            c = worn(alloy(b), a, b, 17, 0.1)
             at = lambda x, f: (x, lead(x) + (trail(x) - lead(x)) * f)
             line = lambda f, x0=5, x1=91: [at(x0, f), at(x1, f)]
             flaps = [[at(7, 1), at(7, 0.8), at(33.5, 0.74), at(33.5, 1)], [at(40, 1), at(40, 0.72), at(61, 0.62), at(61, 1)], [at(34.2, 1), at(34.2, 0.7), at(39.4, 0.69), at(39.4, 1)]]
             spoil = [[at(43, 0.6), at(43, 0.71), at(64, 0.6), at(64, 0.47), at(43, 0.6)]] + [[at(y, 0.6 - (y - 43) * 0.0062), at(y, 0.71 - (y - 43) * 0.0052)] for y in (46.5, 50, 53.5, 57, 60.5)]
             c = seam(c, x, b, [line(0.14), line(0.42), line(0.6, 5, 42), line(0.68, 62, 91)] + [[at(y, 0.02), at(y, 0.98 if y > 62 else 0.7)] for y in (9, 17, 25.5, 41, 48, 55, 67, 76, 84.5, 90)], 0.66, 0.085)
             c = seam(c, x, b, flaps + spoil, 0.42, 0.1)
+            chord = (b - lead(x)) / (trail(x) - lead(x))
+            c *= np.where((chord < 0.14) | (chord > 0.7), 0.78, 1)[..., None]
             # Bare metal shows along the worn front edge, and soot lies behind the engines.
-            c = mix(c, rgb(196, 190, 170), 0.55 * smooth(1.4 - far(x, b, line(0, 5, 92)) / 0.42) * (0.5 + 0.7 * noise(a, b, 2, 5)))
+            c = mix(c, rgb(229, 231, 231), 0.55 * smooth(1.4 - far(x, b, line(0, 5, 92)) / 0.42) * (0.5 + 0.7 * noise(a, b, 2, 5)))
             for out, _ in PODS.values():
                 c = c * (1 - 0.2 * np.exp(-(((x - out) / 2.4) ** 2)) * smooth((b - lead(out) - 2) / 8))[..., None]
         elif k == "stab":
             x = np.abs(a)
-            c = worn(camo(a + 30, b), a, b, 19, 0.1)
+            c = worn(alloy(b), a, b, 19, 0.1)
             s0, s1 = lambda x: 119.6 + 0.9 * x, lambda x: 147.3 + 0.1 * x
             c = seam(c, x, b, [[(4, 143.2), (25, 146.6)], [(4, 131), (25, 145.4)], [(12, s0(12)), (12, 150)], [(19, s0(19)), (19, 150)], [(24.8, 140), (24.8, 151)], [(5, 124), (5, 143)]], 0.55, 0.085)
-            c = mix(c, rgb(196, 190, 170), 0.45 * smooth(1.4 - far(x, b, [(2, s0(2)), (26, s0(26))]) / 0.35))
+            c = mix(c, rgb(229, 231, 231), 0.45 * smooth(1.4 - far(x, b, [(2, s0(2)), (26, s0(26))]) / 0.35))
         elif k == "fin":
-            c = worn(camo(b * 1.2 + 11, a, 47), a, b, 23, 0.1)
+            c = worn(alloy(a), a, b, 23, 0.1)
             back, front = lambda z: 145.15 + 0.2043 * (z - 17.8), lambda z: 120 + 0.8656 * (z - 17.8)
             c = seam(c, a, b, [[(142, 17), (back(46.2) - 1.1, 46.2), (back(46.2) + 1, 46.2)], [(back(20.5) - 1.3, 20.5), (back(29.5) - 1.2, 29.5)], [(back(20.5) - 1.3, 20.5), (148, 20.5)], [(back(29.5) - 1.2, 29.5), (150, 29.5)]]
                      + [[(front(z), z), (back(z) - 2.4, z)] for z in (22.5, 28, 34, 40)] + [[(front(18) + 5, 18), (front(45) + 1.7, 45)], [(front(18) + 14, 18), (front(43) + 4, 43)]], 0.56, 0.08)
-            c = mix(c, rgb(196, 190, 170), 0.5 * smooth(1.4 - far(a, b, [(front(18), 18), (front(48), 48)]) / 0.35))
-            c = mix(c, rgb(70, 72, 60), smooth((b - 46.4) / 0.1))
+            c = mix(c, rgb(229, 231, 231), 0.5 * smooth(1.4 - far(a, b, [(front(18), 18), (front(48), 48)]) / 0.35))
+            c = mix(c, rgb(79, 81, 84), smooth((b - 46.4) / 0.1))
         elif k == "pod":
-            c = worn(np.broadcast_to(rgb(98, 100, 76), (*a.shape, 3)), a, b * 2, 7, 0.12)
-            c = mix(c, worn(np.broadcast_to(BLACK, c.shape), a, b * 2, 8, 0.12), smooth((b - 1.95 - 0.12 * np.sin(a)) / 0.1))
+            c = worn(alloy(a), a, b * 2, 7, 0.12)
+            c = mix(c, worn(np.broadcast_to(WHITE, c.shape), a, b * 2, 8, 0.12), smooth((b - 1.95 - 0.12 * np.sin(a)) / 0.1))
             c = mix(c, rgb(188, 188, 184), smooth((0.62 - a) / 0.05))
             c = mix(c, rgb(112, 106, 100), smooth((a - 12.6) / 0.08))
             c = mix(c, rgb(66, 62, 60), smooth((a - 14.2) / 0.08))
             c = seam(c, a, b * 1.9, [[(y, -1), (y, 7)] for y in (0.62, 3.6, 8.4, 12.6)] + [[(3.6, 2.6), (12.6, 2.6)]], 0.45, 0.06)
         elif k == "pylon":
-            c = worn(np.broadcast_to(rgb(96, 98, 70), (*a.shape, 3)), a, b, 9, 0.12)
+            c = worn(alloy(a), a, b, 9, 0.12)
             c = seam(c, a, b, [[(9, 3), (17, 7)], [(12, 2.4), (22, 4.5)]], 0.55, 0.06)
         elif k == "under":
-            c = worn(np.broadcast_to(BLACK * 1.12, (*a.shape, 3)), a, b, 27, 0.16)
+            c = worn(np.broadcast_to(WHITE, (*a.shape, 3)), a, b, 27, 0.05)
             c = seam(c, a, b, [[(5, lead(5) + 5), (91, lead(91) + 2)], [(5, trail(5) - 6), (91, trail(91) - 3)]], 0.6, 0.2)
         elif k == "door":
-            c = seam(worn(np.broadcast_to(BLACK * 1.1, (*a.shape, 3)), a, b, 31, 0.16), a, b, [[(y, -1), (y, 4)] for y in (55, 62, 69)], 0.5, 0.08)
+            c = seam(worn(np.broadcast_to(WHITE, (*a.shape, 3)), a, b, 31, 0.05), a, b, [[(y, -1), (y, 4)] for y in (55, 62, 69)], 0.5, 0.08)
         elif k == "bomb":
             c = worn(np.broadcast_to(rgb(88, 94, 62), (*a.shape, 3)), a * 8, b * 6, 33, 0.14)
             c = mix(c, rgb(206, 168, 58), smooth((0.022 - np.abs(a - 0.17)) / 0.01))
@@ -277,4 +274,4 @@ def movement(frame):
 if __name__ == "__main__":
     frame = make(True)
     out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else jets.PACKS
-    kit.build("jet-bomber", make, TABLE, paint, rgb(110, 104, 72), SIZE, movement(frame), out=out)
+    kit.build("jet-bomber", make, TABLE, paint, SILVER, SIZE, movement(frame), out=out)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the 3D map's transport boat, which every land unit becomes on the water: `assets/tabletop/unit-ship/`.
+"""Build the 3D map's transport boat, for Ancient through Medieval land units: `assets/tabletop/unit-ship/`.
 
     python3 tools/art/tabletop/units/boat.py           write the pack
     python3 tools/art/tabletop/units/boat.py --check   build it aside twice and compare it with the one checked in

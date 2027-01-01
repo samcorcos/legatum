@@ -9,13 +9,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Window } from 'happy-dom';
 import { describe, expect, it } from 'vitest';
 import { guideBlocks, type GuideBlock } from './guideExport';
+import { WORLD_WONDER_HISTORY } from '../wonderHistory';
 import { GUIDE_SECTIONS, GuideContent } from './GuideContent';
 
 const FILE = new URL('../../public/guide/phone.json', import.meta.url);
 
 /** The history articles: the worker answers questions about the rules, every question carries the whole file, and the
  * worker caps it (infra/ask/test/ask.test.ts). An article's "In the game" line is a rule, so it stays. */
-const HISTORY_ONLY = '.guide-wonder-history, .wonder-history-place, .wonder-history-place + p, [data-wonder-history]';
+const HISTORY_ONLY = '[data-history-extra], .wonder-history-place, .wonder-history-place + p, [data-wonder-history]';
 
 /** The Guide as a computer shows it: mouse and keyboard wording. */
 function chapters() {
@@ -64,7 +65,8 @@ describe('the Guide export', () => {
     expect(articles.length).toBeGreaterThan(0);
     articles.forEach((b, i) => {
       expect(b.k).toBe(i % 2 ? 'p' : 'h');
-      expect(b.t).toMatch(i % 2 ? /^\*\*In the game\.\*\* ./ : /^History of /);
+      if (i % 2) expect(b.t).toMatch(/^\*\*In the game\.\*\* ./);
+      else if (!b.t.startsWith('History of ')) expect(Object.values(WORLD_WONDER_HISTORY).map(w => w.title)).toContain(b.t);
     });
   });
 

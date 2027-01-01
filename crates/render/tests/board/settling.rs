@@ -207,7 +207,8 @@ fn what_comes_with_a_pack_that_is_still_loading_has_its_dust_once_it_is_here() {
         }
     };
     for k in ["wonder", "town"] {
-        for (comes, rises) in [(6.1, true), (9., false)] {
+        // The wonder's dust times out. A standing town only starts to change when the new pack comes.
+        for (comes, rises) in [(6.1, true), (9., k == "town")] {
             let mut board = land(&gpu, true);
             change(&mut board, k, false);
             let wanted = board.packs_wanted();
@@ -228,6 +229,41 @@ fn what_comes_with_a_pack_that_is_still_loading_has_its_dust_once_it_is_here() {
             assert!(!frame(&mut board, comes + 1.6), "{k} at {comes}");
         }
     }
+}
+
+/// A rewind can leave the same city packet in place. Its pack may arrive several frames later.
+#[test]
+fn a_town_waiting_at_a_rewind_stays_solid_and_changes_without_dust() {
+    let Some(gpu) = gpu() else {
+        return eprintln!("skipped: no graphics here");
+    };
+    let mut board = land(&gpu, true);
+    let town = |board: &mut Board, tier| {
+        let rows = serde_json::json!([0, [[TOWN, 7, tier, 3, "Sparta", 0, 0]]]);
+        board.update_cities(&rows.to_string()).unwrap();
+    };
+    town(&mut board, 1);
+    gpu.packs(&mut board);
+    look(&gpu, &mut board, 1.25, 5.);
+    town(&mut board, 2);
+    board.look_away();
+    for now in [6., 7.] {
+        look(&gpu, &mut board, 1.25, now);
+        assert_eq!(board.towns(), [TOWN as u32]);
+        assert!(!board.rising());
+    }
+    let wanted = board.packs_wanted();
+    assert!(!wanted.is_empty());
+    gpu.install(&mut board, &wanted);
+    let after = look(&gpu, &mut board, 1.25, 8.);
+    assert!(!board.rising());
+    assert_eq!(board.towns(), [TOWN as u32]);
+    assert!(board.packs_wanted().is_empty());
+    // Sending the new town again must leave the same buildings on screen.
+    town(&mut board, 2);
+    let again = look(&gpu, &mut board, 1.25, 8.);
+    assert_eq!(differ(&after, &again), 0);
+    assert!(!board.rising());
 }
 
 /// Dust belongs to what it was for. What stands there instead before its pack comes does not take it over.
@@ -388,21 +424,24 @@ fn an_age_that_changes_no_house_starts_no_dust_and_ends_none() {
     assert!(differ(&way.0, &last.0) > 100, "its dust is gone too soon");
 }
 
-/// Two boards that differ in their owner's colour alone tell where the pennant is.
+/// Two boards that differ in their owner's colour alone tell where the pennant is. The wind lifts and drops its cloth by some pixels from
+/// one second to the next, so it is measured against that of the same town where it has stood all along, at the same second.
 #[test]
 fn a_pennant_comes_with_its_roof() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    let mut boards = [[200, 40, 40], [40, 80, 200]].map(|color| {
-        let mut board = land(&gpu, true);
-        let town = serde_json::json!([0, [[TOWN, 7, 0, 1, "Sparta", 0, 0, 0, color]]]);
-        board.update_cities(&town.to_string()).unwrap();
-        let wanted = board.packs_wanted();
-        gpu.install(&mut board, &wanted);
-        board.update_cities("[0, []]").unwrap();
-        (board, town)
-    });
+    let pair = || {
+        [[200, 40, 40], [40, 80, 200]].map(|color| {
+            let mut board = land(&gpu, true);
+            let town = serde_json::json!([0, [[TOWN, 7, 0, 1, "Sparta", 0, 0, 0, color]]]);
+            board.update_cities(&town.to_string()).unwrap();
+            let wanted = board.packs_wanted();
+            gpu.install(&mut board, &wanted);
+            (board, town)
+        })
+    };
+    let (mut boards, mut old) = (pair(), pair());
     let look = |boards: &mut [(Board, serde_json::Value); 2], zoom, seconds| {
         boards.each_mut().map(|(board, _)| {
             let view = [360., 240.];
@@ -430,13 +469,15 @@ fn a_pennant_comes_with_its_roof() {
         };
         towns(&mut boards, false);
         look(&mut boards, zoom, start);
+        assert!(row(look(&mut old, zoom, start)).0 > 20);
         towns(&mut boards, true);
-        let [first, then, rest] =
-            [1., 2., 2.6].map(|later| row(look(&mut boards, zoom, start + later)));
-        println!("{zoom}: {first:?} {then:?} {rest:?}");
-        // None of it stands on the bare ground, and it is in its place as the dust thins.
-        assert_eq!(first.0, 0);
-        assert!(then.0 > 20 && (then.1 - rest.1).abs() < 3.);
+        // None of it stands on the bare ground, unlike where the town was there before, and it is in its place as the dust thins.
+        assert_eq!(row(look(&mut boards, zoom, start + 1.)).0, 0);
+        for later in [2., 2.6] {
+            let [new, old] = [&mut boards, &mut old].map(|b| row(look(b, zoom, start + later)));
+            println!("{zoom} {later}: {new:?} {old:?}");
+            assert!(new.0 > 20 && (new.1 - old.1).abs() < 3.);
+        }
     }
 }
 

@@ -25,6 +25,18 @@ pub struct Caravan {
     pub era: u8,
 }
 
+/// One stretch in sight of the road that a scholar takes to the viewer from an empire whose knowledge makes the viewer's
+/// current research cheaper.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Scholar {
+    pub from: PlayerId,
+    pub path: Vec<u32>,
+    /// The sender's era, 0-based. Public.
+    pub era: u8,
+    /// What everyone who teaches the technology takes off its price together, in percent.
+    pub percent: i32,
+}
+
 /// The parties are needed to count a shipment once. They never enter a player view.
 #[derive(Debug)]
 pub(crate) struct Shipment {
@@ -170,6 +182,70 @@ fn path(seen: &[Option<(usize, u32)>], to: usize) -> Vec<u32> {
     }
     path.reverse();
     path
+}
+
+/// A city as the viewer knows it.
+pub(crate) struct KnownCity {
+    pub owner: PlayerId,
+    pub tile: usize,
+    pub is_capital: bool,
+}
+
+/// What the viewer knows of the ways of the scholars.
+pub(crate) struct Known {
+    pub cities: Vec<KnownCity>,
+    /// Land that stays closed to them: whether goods may cross it depends on what the viewer isn't told.
+    pub unsure: BTreeSet<usize>,
+}
+
+/// The way of a scholar from each of the `teachers` (`economy::tech_teachers`), chosen only from what the viewer knows, or the
+/// road that lights up would tell where an unseen capital or blocker is. He goes by the roads in `sight` from a capital to a
+/// capital, or where one is unknown or not on them, from or to the nearest known city that is. Nobody comes where no such
+/// road is known. Only what `sees` covers is told.
+pub(crate) fn scholars(
+    state: &GameState,
+    viewer: PlayerId,
+    sight: &CommercialSight,
+    known: &Known,
+    teachers: &[PlayerId],
+    percent: i32,
+    sees: impl Fn(usize) -> bool,
+) -> Vec<Scholar> {
+    let mut out = Vec::new();
+    for &from in teachers {
+        let mut open = sight.components(state, viewer, from).to_vec();
+        known.unsure.iter().for_each(|&i| open[i] = None);
+        let ends = |p: PlayerId| {
+            (known.cities.iter())
+                .filter(move |c| c.owner == p)
+                .map(|c| (!c.is_capital, c.tile))
+                .filter(|c| open[c.1].is_some())
+                .collect::<Vec<_>>()
+        };
+        let theirs = ends(from);
+        // A capital first, theirs before the viewer's, then the shortest way.
+        let best = (ends(viewer).into_iter())
+            .filter_map(|(minor, to)| {
+                let seen = reach(state, &open, to);
+                (theirs.iter())
+                    .filter_map(|&(theirs, i)| Some((theirs, minor, seen[i]?.1, i, to)))
+                    .min()
+                    .map(|best| (best, path(&seen, best.3)))
+            })
+            .min();
+        let Some((_, mut road)) = best else {
+            continue;
+        };
+        road.reverse();
+        let runs = road.split(|&i| !sees(i as usize)).filter(|r| r.len() > 1);
+        out.extend(runs.map(|run| Scholar {
+            from,
+            path: run.to_vec(),
+            era: crate::eras::era_of(state, from),
+            percent,
+        }));
+    }
+    out
 }
 
 /// `flows` are the viewer's own cities on the roads, and `known` every city it knows.

@@ -1,4 +1,4 @@
-//! Market quotes and finished games for the web client.
+//! Market quotes, stockpile forecasts and finished games for the web client.
 
 use serde::Deserialize;
 
@@ -13,12 +13,17 @@ enum Request {
     },
     /// What an order at the world market costs or pays if nobody else trades (`legatum_client::market`). Needs no view.
     Market(legatum_client::market::MarketAsk),
+    /// The forecast of every stockpile for a plan the app has changed by this turn's orders. Needs no view.
+    Stock {
+        plan: legatum_core::stockpile::StockPlan,
+    },
 }
 
 /// Answer one request as JSON. `view_json` is read only by requests that need it.
 pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String> {
     let request: Request = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
     let answer = match request {
+        Request::Stock { plan } => serde_json::to_string(&plan.forecast()),
         Request::Market(ask) => serde_json::to_string(&legatum_client::market::answer(ask)),
         Request::GameReport { neutral } => {
             let input: legatum_client::postgame::PostGameInput =

@@ -18,5 +18,7 @@
   "unit-bomber": 1.5,
   "unit-jet-bomber": 1.5,
   "unit-stealth-bomber": 1.4741,
+  "unit-hoy": 1.25,
+  "unit-landing-craft": 1.25,
   "unit-ship": 1.25
 }

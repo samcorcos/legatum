@@ -437,12 +437,24 @@ fn refine_research(
     if (faction == Faction::Mongols
         && matches!(
             normal_top,
-            Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Horsemanship)
+            Some(
+                TechId::BronzeWorking
+                    | TechId::Mining
+                    | TechId::IronWorking
+                    | TechId::Horsemanship
+                    | TechId::Feudalism
+                    | TechId::Chivalry
+            )
         ))
         || (faction == Faction::Rome
             && matches!(
                 normal_top,
-                Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Mathematics)
+                Some(
+                    TechId::BronzeWorking
+                        | TechId::Mining
+                        | TechId::IronWorking
+                        | TechId::Mathematics
+                )
             ))
         || matches!(
             normal_top,
@@ -1128,7 +1140,8 @@ fn refine_gold_spending(
             }
             let old_s = data::unit_stats_for(faction, u.kind);
             let new_s = data::unit_stats_for(faction, new_kind);
-            let gain = new_s.strength.max(new_s.ranged) - old_s.strength.max(old_s.ranged);
+            let gain = crate::composition::worth(new_kind, new_s.strength, new_s.ranged)
+                - crate::composition::worth(u.kind, old_s.strength, old_s.ranged);
             if gain < 3 {
                 continue;
             }
@@ -1902,23 +1915,36 @@ mod tests {
         use legatum_core::diplomacy::{PeaceProposal, ProposalId, Relation, RelationState};
         use legatum_core::{Faction, PlayerId};
 
-        let mut rv = ViewBuilder::new(24, 16)
-            .faction(Faction::Mongols)
-            .known_techs(&[TechId::BronzeWorking, TechId::IronWorking])
-            .city(1, ME, Hex::new(4, 6), 4)
-            .build();
-        rv.turn = 20;
-        let kept = refine_turn(
-            &mut WinPlanMemory::default(),
-            &rv,
-            vec![Order::SetResearchQueue {
-                techs: vec![TechId::Horsemanship, TechId::Writing],
-            }],
-            &OperationAllocation::default(),
-        );
-        assert!(
-            matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&TechId::Horsemanship))
-        );
+        for target in [TechId::Horsemanship, TechId::Feudalism, TechId::Chivalry] {
+            let mut known =
+                legatum_core::eras::research_path(Default::default(), &Default::default(), target);
+            assert_eq!(known.pop(), Some(target));
+            let mut rv = ViewBuilder::new(24, 16)
+                .faction(Faction::Mongols)
+                .known_techs(&known)
+                .city(1, ME, Hex::new(4, 6), 4)
+                .build();
+            rv.turn = 60;
+            let other = rv
+                .research
+                .available
+                .iter()
+                .find(|o| o.tech != target)
+                .unwrap()
+                .tech;
+            let kept = refine_turn(
+                &mut WinPlanMemory::default(),
+                &rv,
+                vec![Order::SetResearchQueue {
+                    techs: vec![target, other],
+                }],
+                &OperationAllocation::default(),
+            );
+            assert!(
+                matches!(kept.first(), Some(Order::SetResearchQueue { techs }) if techs.first() == Some(&target)),
+                "{target:?}: {kept:?}"
+            );
+        }
 
         let e2 = PlayerId(3);
         let mut dv = ViewBuilder::new(24, 16)

@@ -1,10 +1,10 @@
 //! Kill attacks out of a capital that the adaptive opponent can still reach (#482, lead 3 of
 //! `docs/learnings/2026-12/02-nonlethal-defensive-sortie.md`).
 //!
-//! Healthy Byzantine Spearmen stand beside their capital with a Mongol Keshig screen next to
+//! Healthy Byzantine Phalangites stand beside their capital with a Mongol Keshig screen next to
 //! them; one Keshig (the target) is wounded far enough that Normal's `focus_fire` pass may order a
 //! joint kill. Three Byzantine arms: `Normal` is the shipped brain, `Hold` is the same brain with
-//! the Spearmen's first-turn orders replaced by Skip, and `Unreached` keeps Normal's first-turn
+//! the Phalangites' first-turn orders replaced by Skip, and `Unreached` keeps Normal's first-turn
 //! attacks only when no other visible enemy unit could reach the attacker's end tile next turn
 //! (its moves plus its range, from Byzantium's own view); otherwise that unit holds too. After
 //! the first turn every arm replans with default Normal from its own view for five turns, each turn
@@ -34,10 +34,10 @@ const AI_SEED: u64 = 7;
 #[derive(Clone, Copy)]
 struct Layout {
     name: &'static str,
-    /// The capital, beside which the Spearmen stand.
+    /// The capital, beside which the Phalangites stand.
     city: (i32, i32),
     city_hp: i32,
-    /// The Spearmen (all at full HP), each beside the target and within two tiles of the capital.
+    /// The Phalangites (all at full HP), each beside the target and within two tiles of the capital.
     spears: &'static [(i32, i32)],
     /// The Keshig screen and its HP; the first is the wounded target.
     screen: &'static [((i32, i32), i32)],
@@ -83,13 +83,13 @@ fn layouts() -> Vec<Layout> {
             ..BASE
         },
         Layout {
-            name: "west T35, one Spearman",
+            name: "west T35, one Phalangite",
             spears: &[(5, 5)],
             screen: &[((4, 5), 35), ((3, 5), 100), ((4, 6), 100)],
             ..BASE
         },
         Layout {
-            name: "west T50, three Spearmen",
+            name: "west T50, three Phalangites",
             spears: &[(5, 4), (5, 5), (4, 4)],
             ..BASE
         },
@@ -163,11 +163,16 @@ fn scenario(layout: &Layout, salt: u64) -> Start {
         }
         explore_all(&mut state, p);
     }
+    // The defenders stay one era behind the Keshig, as in the original sortie.
+    state
+        .player_mut(MON)
+        .techs
+        .extend([TechId::Feudalism, TechId::Chivalry]);
     state.turn = 60;
     let spears = layout
         .spears
         .iter()
-        .map(|&(c, r)| spawn_unit(&mut state, BYZ, UnitKind::Spearman, at(c, r)))
+        .map(|&(c, r)| spawn_unit(&mut state, BYZ, UnitKind::Phalangite, at(c, r)))
         .collect::<Vec<_>>();
     let screen = layout
         .screen

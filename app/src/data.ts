@@ -16,9 +16,9 @@ import type {
   UnitKind,
   Yields,
 } from './types';
-import { buildingIndustryCosts, costRange, industryBuildingRecipe, unitIndustryCosts } from './industry';
+import { buildingIndustryCosts, industryBuildingRecipe } from './industry';
 // The attribute lets Node's ESM loader (Playwright specs import data.ts) load it, as Vite does.
-import { SMALL_COST, amountOf } from './stockpile';
+import { SMALL_COST, costText } from './stockpile';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
@@ -162,7 +162,7 @@ export const unitClass = (kind: UnitKind): UnitClass | null => UNIT_DATA[kind].c
 /** Whether an aircraft can strike visible enemies and scout anywhere on the map (core `data::has_unlimited_air_range`). Its `range` figure means nothing to a player. */
 export const hasUnlimitedAirRange = (kind: UnitKind): boolean => (RULES.unlimitedAirRange as readonly string[]).includes(kind);
 /** Core `data::attacks_in_melee`: the melee line, mounted units (the Keshig too, though it can also shoot) and Scouts close in and can take a city; a shooter's charge is a desperate one. */
-/** Core `data::KESHIG_KIND`: the unit the Mongol Keshig is (the Classical mounted slot, the Cataphract's). */
+/** Core `data::KESHIG_KIND`: the unit the Mongol Keshig is (the Medieval mounted slot, the Knight's). */
 export const KESHIG_KIND = RULES.keshig.kind as UnitKind;
 export const attacksInMelee = (kind: UnitKind): boolean => UNIT_STATS[kind].ranged === 0 || unitClass(kind) === 'Mounted';
 /** The era a unit arrives in (rules `eraTier`, 0 = Ancient). */
@@ -291,7 +291,7 @@ export const BUILDING_STATS: Record<
   Library: { cost: 80, yields: { science: 3 }, cityStrength: 0, requires: 'Writing', summary: '+3 Science', blurb: '+3 Science' },
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
-  HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
+  HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: industryBuildingRecipe('HaberBoschPlant')!, blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
   ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'For jets, stealth aircraft, rocket artillery and drones.' },
   MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
@@ -505,7 +505,7 @@ const factionInfo = (id: string, name: string, motto: string, ability: string, u
  * about this piece only, `other` whole sentences about a sibling piece.
  */
 interface UniquePiece { name: string; replaces: string | null; lead?: string; cost: number; effect: string; requires?: string; rules: string[]; other?: string[] }
-/** What sets the Keshig apart from a Cataphract besides its numbers (core: one order a turn, `data::attacks_in_melee`): the comparison prints the choice; the build card and hovercard state the limit of a shot. */
+/** What sets the Keshig apart from a Knight besides its numbers (core: one order a turn, `data::attacks_in_melee`): the comparison prints the choice; the build card and hovercard state the limit of a shot. */
 export const KESHIG_CHOICE = 'Shoots or charges each turn, never both.';
 export const KESHIG_SHOT_LIMIT = 'A shot never moves it and cannot take a city.';
 const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & { Aztecs: null; Celts: null } = {
@@ -516,12 +516,12 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   get Byzantium(): UniquePiece {
     return { name: 'Tagmatic Soldier', replaces: 'Pikeman', cost: 162, effect: `${unitStatsFor('Byzantium', 'Pikeman').strength} strength, 2 moves`, requires: 'Feudalism', rules: ['Phalangite upgrade costs 84 Gold.'] };
   },
-  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 50 Iron.'] },
+  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 180, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 3 or more. Costs 40 Iron and 20 Coal.'] },
   Celts: null,
-  // The Keshig's numbers are the Cataphract's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
+  // The Keshig's numbers are the Knight's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
   get Mongols(): UniquePiece {
     const s = unitStatsFor('Mongols', KESHIG_KIND);
-    return { name: 'Keshig', replaces: 'Cataphract', cost: effectiveUnitCost('Mongols', KESHIG_KIND), effect: `${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves`, rules: [] };
+    return { name: 'Keshig', replaces: UNIT_NAME[KESHIG_KIND], cost: effectiveUnitCost('Mongols', KESHIG_KIND), effect: `${s.strength} strength, ${s.ranged} ranged · range ${s.range}, ${s.moves} moves`, rules: [] };
   },
   Sparta: { name: 'Spartan Hoplite', replaces: 'Spearman', cost: 80, effect: '20 strength, 2 moves', rules: [], other: ['Military units trained at the Agoge start one level higher.'] },
   Athens: { name: 'Lyceum', replaces: 'Library', cost: 70, effect: '+5 Science', requires: 'Writing', rules: [] },
@@ -543,7 +543,7 @@ const uniquePieceText = (p: UniquePiece, faction?: Faction): string =>
   [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${faction ? piecePrice(faction, p) : `${p.cost} Production`}, ${p.effect}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ');
 /** Germany's piece with Industry, where a Forge costs less and needs fewer people than the piece's own line says. The build card shows the price. */
 const foundryInIndustry = (effect = ''): string =>
-  `${UNIQUE_PIECE.Germany.name} replaces ${UNIQUE_PIECE.Germany.replaces}${effect}. ${requiresSentence(UNIQUE_PIECE.Germany)[0]} Upgrades a Workshop in a city of ${buildingMinPopulation('Forge', true)} or more. Costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')} Iron.`;
+  `${UNIQUE_PIECE.Germany.name} replaces ${UNIQUE_PIECE.Germany.replaces}${effect}. ${requiresSentence(UNIQUE_PIECE.Germany)[0]} Upgrades a Workshop in a city of ${buildingMinPopulation('Forge', true)} or more. Costs ${costText(buildingIndustryCosts('Forge'))!.replace(' · ', ' and ')}.`;
 /** The unique piece's line without its numbers: what it replaces, its price (in Food for Egypt), the technology it needs and its rules. For a surface whose faction lines already say the numbers. */
 export const uniquePieceBare = (faction: Faction, industry = false): string => {
   if (industry && faction === 'Germany') return foundryInIndustry();
@@ -597,7 +597,7 @@ const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
  * the production list (the tooltip keeps the full text). */
 const CARD_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Mongols: {
-    'u:Cataphract': `Also shoots, at range ${RULES.keshig.range} with no return fire; a shot cannot take a city. Replaces Cataphract.`,
+    [`u:${KESHIG_KIND}`]: `Shoots at range ${RULES.keshig.range} without return fire. A shot cannot take a city.`,
   },
   Sparta: {
     'u:Spearman': '20 strength, 2 moves. Replaces Spearman.',
@@ -611,7 +611,7 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Byzantium: { 'u:Pikeman': 'Stronger Pikeman; holds ground and takes cities' },
   Celts: { 'u:Phalangite': `+${RULES.specialUnitNumbers.gaesataeAttack} strength attacking, −${-RULES.specialUnitNumbers.gaesataeDefense} defending; takes cities` },
   Germany: { 'b:Forge': '+6 Production', 'b:Factory': '+5 Production; upgrades your Ruhr Foundry' },
-  Mongols: { 'u:Cataphract': 'Rides or shoots at range 2; a shot cannot take a city' },
+  Mongols: { [`u:${KESHIG_KIND}`]: `Charges or shoots at range ${RULES.keshig.range}. A shot cannot take a city` },
   Athens: { 'b:Library': '+5 Science', 'b:Market': '+1 Gold' },
   Egypt: { 'b:Granary': '+3 Food', 'u:Archer': `${RULES.specialUnitNumbers.chariotArcherMoves} moves, +${RULES.specialUnitNumbers.chariotArcherVolleyPercent}% shooting melee units; Forest or Hills take its whole turn` },
   Russia: { 'b:Mill': '+4 Food, +1 Production; upgrades your Granary', 'u:Cavalry': `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory` },
@@ -762,7 +762,7 @@ export function factionExcludedBuilding(faction: Faction, building: BuildingKind
 /** Mirrors core `data::available_to_faction`: the faction can build it and it does something
  * for the faction under its own rules. Replacements are the same item kinds. */
 /** Core `data::is_workshop_line_building`: the Workshop and its upgrades. */
-function isWorkshopLine(building: BuildingKind): boolean {
+export function isWorkshopLine(building: BuildingKind): boolean {
   for (let b: BuildingKind | undefined = building; b; b = BUILDING_STATS[b].predecessor) if (b === 'Workshop') return true;
   return false;
 }
@@ -814,13 +814,13 @@ const FAMILY_NAMES: Record<string, string> = {
 };
 export const familyNames = (faction: Faction | undefined, family: string): string =>
   family === 'Workshop' ? `Workshop, ${itemName({ kind: 'Building', building: 'Forge' }, faction)} and Factory` : FAMILY_NAMES[family];
-/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols' Cataphract is the Keshig: Horsemen upgrade into it, and its own upgrade drops the bow. */
+/** Player-facing wording of core's effect lines: "+1 Food for each Granary and Mill" (not "family"), the viewer's own building names. Core names the standard units; the Mongols upgrade Cataphracts to Keshigs, which lose their bows on the next upgrade. */
 const factionEffectLabel = (faction: Faction, label: string): string => {
   const text = label
     .replace(/^\+1 (\w+) per (Granary|Workshop|Library|Market|Bank|University) family$/, (_, y: string, b: string) => `+1 ${y} for each ${familyNames(faction, b)}`)
     .replace(/^Every city claims its best available ring-2 tile$/, 'Each city claims its best tile 2 tiles out');
   return faction === 'Mongols'
-    ? text.replace(/^Horsemen can upgrade to Cataphracts$/, 'Horsemen can upgrade to Keshigs').replace(/^Cataphracts can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
+    ? text.replace(/^Cataphracts can upgrade to Knights$/, 'Cataphracts can upgrade to Keshigs').replace(/^Knights can upgrade to (.+)$/, 'Keshigs can upgrade to $1 and lose the bow')
     : text;
 };
 /** Immediate research effects of a tech (generated from core), in the faction's own words. */
@@ -838,7 +838,7 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
   Byzantium: { item: { kind: 'Unit', unit: 'Pikeman' }, name: 'Tagmatic Soldier' },
   Germany: { item: { kind: 'Building', building: 'Forge' }, name: 'Ruhr Foundry' },
   Celts: null,
-  Mongols: { item: { kind: 'Unit', unit: 'Cataphract' }, name: 'Keshig' },
+  Mongols: { item: { kind: 'Unit', unit: KESHIG_KIND }, name: 'Keshig' },
   Sparta: { item: { kind: 'Unit', unit: 'Spearman' }, name: 'Spartan Hoplite' },
   Athens: { item: { kind: 'Building', building: 'Library' }, name: 'Lyceum' },
   Egypt: { item: { kind: 'Building', building: 'Granary' }, name: 'Royal Granary' },
@@ -895,19 +895,16 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
   return swapped ? text.replace(/\bGold\b/g, 'Food') : text;
 }
 
-/** Show the payoff before the player can build any of the units. */
+/** What a good is for, in one line: what each thing costs is in the Guide. */
 function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
-  if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${costRange(good)}.`;
-  const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
-  const tech = unitRequires(first[good], true);
-  if (tech && !known.includes(tech)) {
-    const units = good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[first[good]]);
-    return `${techName(tech, true)} unlocks ${units}. Each costs ${amountOf(unitIndustryCosts(first[good]), good)} ${good}.`;
-  }
+  const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank', Microchips: null } as const;
+  const unit = first[good], tech = unit && unitRequires(unit, true);
+  if (tech && !known.includes(tech)) return `${techName(tech, true)} unlocks ${good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[unit])}.`;
   switch (good) {
-    case 'Steel': return `Crossbowmen, Knights, Cuirassiers and Cavalry each cost ${costRange(good)}. A Factory costs ${amountOf(buildingIndustryCosts('Factory'), good)}.`;
-    case 'Munitions': return `Musketmen through Infantry and Arquebusiers through Rocket Artillery each cost ${costRange(good)}. So does every bomber.`;
-    case 'Machines': return `Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each cost ${costRange(good)}. A Chip Fab costs ${amountOf(buildingIndustryCosts('ChipFab'), good)}.`;
+    case 'Steel': return 'Arms Crossbowmen and cavalry, and builds Factories.';
+    case 'Munitions': return 'Arms infantry, artillery and bombers.';
+    case 'Machines': return 'Builds tanks, aircraft and Chip Fabs.';
+    case 'Microchips': return 'Builds jets, drones and rocket artillery.';
   }
 }
 
@@ -921,10 +918,10 @@ export function industryProduct(building: BuildingKind): ManufacturedGood | null
   }
 }
 
-export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
-  const recipe = industryBuildingRecipe(building, faction);
+export function industryBuildingLine(building: BuildingKind, known: readonly TechId[]): string | null {
+  const recipe = industryBuildingRecipe(building);
   const good = industryProduct(building);
-  return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
+  return good ? `${recipe}. ${industryUse(good, known)}` : recipe;
 }
 
 /** One short description for every production kind; detail, blockers and forecasts are separate. */
@@ -932,7 +929,7 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   const deed = missionBuilding(item, faction);
   if (deed) return deed.summary;
   if (industry && item.kind === 'Building') {
-    const recipe = industryBuildingLine(item.building, faction, known);
+    const recipe = industryBuildingLine(item.building, known);
     if (recipe) {
       if (faction === 'Egypt' && isWorkshopLine(item.building)) {
         return `0 Production · ${recipe}`;
@@ -1009,6 +1006,36 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   return buildingBlurb(faction, item.building);
 }
 
+/**
+ * What a building is besides its yields and its price, as short lines: for the details of a build row that already says what it
+ * adds to its city. Comparisons with other peoples stay in listed values. `sharing`: the row's details say what its
+ * roads bring.
+ */
+export function buildingUse(building: BuildingKind, faction: Faction, { industry = false, sharing = false } = {}): string[] {
+  const name = (b: BuildingKind) => itemName({ kind: 'Building', building: b }, faction);
+  const stats = BUILDING_STATS[building];
+  const piece = FACTION_PIECES[faction], unique = piece && sameItem(piece.item, { kind: 'Building', building }) ? UNIQUE_PIECE[faction] : null;
+  const upgrades = stats.predecessor && `pgrades your ${name(stats.predecessor)}`;
+  const needs = buildingMinPopulation(building, industry), people = needs ? ` Needs ${needs} population.` : '';
+  const next = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === building);
+  if (building === 'Roadworks') {
+    // The Tambos' comparison gives its range and what else it does.
+    const links = `Roads link cities${faction === 'Inca' ? '' : ' within 8 tiles (12 with Railways)'}`;
+    return sharing && faction === 'Inca' ? [] : [`${links}${sharing ? '.' : ' for trade, cheaper technologies and shared Food.'}`];
+  }
+  if (building === 'Walls') return [`Hits land on the Walls first; the city fires at enemies within 2 tiles.`, unique ? `${unique.name} replaces Walls.` : ''].filter(Boolean);
+  if (building === 'FertilizerWorks') return ['Every worked, unpillaged Farm counts, including Wheat Farms.'];
+  if (unique) return [`${unique.name} replaces ${unique.replaces}${upgrades ? ` and u${upgrades}` : ''}.${people}`, ...unique.rules];
+  // One that makes neither yields nor a good is all rule. A good's uses follow its recipe.
+  if (!Object.keys(stats.yields).length && !industryProduct(building)) return [itemDescription({ kind: 'Building', building }, faction, industry)];
+  const gold = (b: BuildingKind, f?: Faction) => (f ? buildingStatsFor(f, b) : BUILDING_STATS[b]).yields.gold ?? 0;
+  return [
+    faction === 'Athens' && building === 'Market' ? `Athens Markets make ${gold('Market') - gold('Market', 'Athens')} Gold less than a standard Market.` : '',
+    upgrades ? `U${upgrades}.${people}` : next ? `Upgrades to the ${name(next)}${BUILDING_STATS[next].requires ? ` with ${TECH_NAME[BUILDING_STATS[next].requires!]}` : ''}.` : '',
+    faction === 'Germany' && building === 'Factory' ? GERMANY_FACTORY_NOTE : '',
+  ].filter(Boolean);
+}
+
 export function buildingBlurb(faction: Faction | undefined, building: BuildingKind): string {
   if (nileWonder(faction, building)) {
     return `The Nile gives Egypt no Production. Build it for a mission.`;
@@ -1034,6 +1061,9 @@ export function itemName(item: ProductionItem, faction?: Faction): string {
   return (item.kind === 'Unit' ? UNIT_NAME[item.unit] : BUILDING_NAME[item.building]) ?? String(item.kind === 'Unit' ? item.unit : item.building);
 }
 
+/** "Mongol Scout", but a faction's own piece already carries its name ("Spartan Hoplite"). */
+export const ownedName = (adjective: string, unit: string) => unit.startsWith(`${adjective} `) ? unit : `${adjective} ${unit}`;
+
 /** The viewer's own name for the Forge-slot building, plural ("Forges", "Ruhr Foundries"). */
 export function forgesName(faction?: Faction): string {
   const name = itemName({ kind: 'Building', building: 'Forge' }, faction);
@@ -1052,7 +1082,7 @@ export function itemKey(item: ProductionItem): string {
 const FACTION_UNIT_ICON: Partial<Record<Faction, Partial<Record<UnitKind, string>>>> = {
   Byzantium: { Pikeman: 'unit-tagmatic' },
   Rome: { Phalangite: 'unit-legionary' },
-  Mongols: { Cataphract: 'unit-keshig' }, Sparta: { Spearman: 'unit-spartanhoplite' },
+  Mongols: { [KESHIG_KIND]: 'unit-keshig' }, Sparta: { Spearman: 'unit-spartanhoplite' },
   Aztecs: { Spearman: 'unit-eaglewarrior' }, Egypt: { Archer: 'unit-chariot-archer' }, Celts: { Phalangite: 'unit-gaesatae' }, Athens: { CompositeArcher: 'unit-peltast' },
   India: { Knight: 'unit-warelephant' }, Switzerland: { Pikeman: 'unit-reislaufer' }, Germany: { Tank: 'unit-panzer' },
   Inca: { Archer: 'unit-archer' },

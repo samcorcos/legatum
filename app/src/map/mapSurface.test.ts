@@ -16,7 +16,9 @@ function pending() {
 
 // The page has its own tests (tablePage.test.ts), and no painted ground is loaded unless a test hands one over.
 const pageGone = vi.hoisted(() => vi.fn());
-vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() { pageGone(); } } }));
+const pagesForgot = vi.hoisted(() => vi.fn());
+const pageFails = vi.hoisted(() => ({ with: (_: unknown) => {} }));
+vi.mock('./tablePage', () => ({ TablePage: class { constructor(_map: unknown, _redraw: unknown, failed: (why: unknown) => void) { pageFails.with = failed; } update() {} forget() { pagesForgot(); } dispose() { pageGone(); pageFails.with = () => {}; } } }));
 const paintings = vi.hoisted(() => new Set<string>());
 vi.mock('./groundTerrain', async (load) => {
   const ready = (kind: string) => paintings.has(kind) ? { kind } : undefined;
@@ -168,7 +170,7 @@ it('sends only what this seat knows of the land, once a view, and never reads wh
   expect(surface.draw(frame(surface, view))).toBe(true);
   for (const call of ['update', 'update_cities', 'update_improvements', 'update_roads'] as const) expect(boot.map[call], call).toHaveBeenCalledOnce();
   expect(boot.map.draw_view).toHaveBeenCalledTimes(2);
-  expect(sent(boot.map.update)).toEqual({ format: 6, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
+  expect(sent(boot.map.update)).toEqual({ format: 7, seat: 0, size: [3, 1], tiles: [['Grassland', true, 17], ['Forest', false, 0], null] });
   expect([...boot.map.update_roads.mock.lastCall![0]]).toEqual([0, 1, 0]);
   surface.draw(frame(surface, land([tiles[0], { ...tiles[1], visible: true }, tiles[2]])));
   expect(sent(boot.map.update).tiles[1]).toEqual(['Forest', true, 0]);
@@ -204,7 +206,7 @@ it('sends the towns in sight and the remembered ones, names the solid ones, and 
   const input = frame(surface, view);
   surface.draw(input);
   const color = ownerColor(view, 0);
-  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0, color], [1, 11, 1, 1, 'Rome', 2, 0, 0, color], [3, 13, 2, 1, 'Rome', 0, 0, 0, color]]]);
+  expect(sent(boot.map.update_cities)).toEqual([0, [[0, 10, 0, 1, 'Rome', 0, 0, 0, color, 1], [1, 11, 1, 1, 'Rome', 2, 0, 0, color, 5], [3, 13, 2, 1, 'Rome', 0, 0, 0, color, 8]]]);
   expect([...input.modeledCities!]).toEqual([3]);
   surface.dispose();
 });
@@ -758,6 +760,23 @@ it('starts over after a rejected upload, and draws nothing of the view it could 
   surface.dispose();
 });
 
+it('lets go of the pages of marks for another seat, and gives up 3D when one painted between frames fails', async () => {
+  const { start, lost } = activation(), surface = await start();
+  surface.draw(frame(surface, land()));
+  pagesForgot.mockClear();
+  surface.draw(frame(surface, land()));
+  expect(pagesForgot).not.toHaveBeenCalled();
+  surface.draw(frame(surface, land(undefined, { me: 1, players: [{ id: 1, team: 1, faction: 'Rome', era: 1 }] })));
+  expect(pagesForgot).toHaveBeenCalledTimes(1);
+  pageFails.with(new Error('No page'));
+  expect(lost).toHaveBeenCalledWith('Error: No page');
+  lost.mockClear();
+  const late = pageFails.with;
+  surface.dispose();
+  late(new Error('No page'));
+  expect(lost).not.toHaveBeenCalled();
+});
+
 it('only renews ambient frames for the last presented view and skips hidden time', async () => {
   const boot = activation(), surface = await boot.start(), view = land();
   boot.map.ambient.mockReturnValue(8);
@@ -964,4 +983,15 @@ it('keeps the same hexes closed to caravans while a turn plays back', async () =
   expect(shut()).toHaveLength(1);
   surface.draw(frame(surface, hit, { settled: hit }));
   expect(shut()).toHaveLength(1);
+});
+
+it('sends traders, a scholar and a town under attack in the form the board reads', async () => {
+  const { start, map } = activation(), surface = await start();
+  const base = land(), road = [0, 1];
+  const view = { ...base, tiles: base.tiles.map((t, i) => ({ ...t, explored: true, terrain: 'Plains', road: [1, 1 << 3, 0][i] })),
+    players: [0, 1].map((id) => ({ id, team: id, name: '', alive: true, faction: id ? 'Rome' : 'Athens', era: 0 })),
+    caravans: [{ path: road, load: 4, era: 0 }], scholars: [{ path: road, from: 1, era: 0, percent: 10 }] } as unknown as typeof base;
+  surface.draw(frame(surface, view, { events: [{ type: 'Battle', at: { q: 1, r: 0 }, attacker_at: null }] }));
+  // The Rust test `the_board_reads_the_traders_and_the_scholar_that_the_page_sends` reads this file.
+  await expect(JSON.stringify([sent(map.update), sent(map.update_caravans)]) + '\n').toMatchFileSnapshot('../../../crates/render/tests/fixtures/caravans-web.json');
 });
