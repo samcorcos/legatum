@@ -20,7 +20,7 @@ vi.mock('./tablePage', () => ({ TablePage: class { update() {} dispose() { pageG
 const paintings = vi.hoisted(() => new Set<string>());
 vi.mock('./groundTerrain', async (load) => {
   const ready = (kind: string) => paintings.has(kind) ? { kind } : undefined;
-  return { ...await load<object>(), openGround: ready, improvementGroundTexture: ready };
+  return { ...await load<object>(), openGround: ready };
 });
 
 type Pack = NonNullable<NonNullable<Parameters<typeof createMapSurface>[3]>['pack']>;

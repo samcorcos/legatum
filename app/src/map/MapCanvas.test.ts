@@ -8,14 +8,14 @@ import { MapCanvas } from './MapCanvas';
 import { tableStandIn } from './tableStandIn';
 import { Board } from './view';
 import { tileOnScreen } from './screenPos';
-import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
+import { repaintLand, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, pixelToHex, tileIndex } from '../hex';
 import { useGame } from '../store';
 import { getPerfSummary } from '../perfTelemetry';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { DisplaySettings } from '../ui/DisplaySettings';
 import * as cityFire from '../cityFire';
-import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
+import { FixtureClient, spawnUnit, blankMap } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { celebrationFixture } from '../test/celebrationFixture';
 import { cancelFeedback, useCombatFx } from '../feel';
@@ -26,7 +26,7 @@ import { buildCombatPlan, captureTime } from './combatFx';
 import { playedBoard } from './playedBoard';
 import { buildMomentPlan } from './momentFx';
 import { MAP_STYLES } from './style';
-import { TerrainCache } from './terrain';
+import { TableLand } from './terrain';
 import { Game } from '../wasm-pkg/legatum.js';
 import type { Event, Hex, PlayerView } from '../types';
 
@@ -38,7 +38,8 @@ vi.hoisted(() => {
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 // Measuring a banner draws text, which this DOM cannot: a fixed reach stands in for it.
 const BANNER = { left: 106, top: 90, right: 106, bottom: 20 };
-vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
+vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: async () => {} }));
+vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), repaintLand: vi.fn(), draw: vi.fn(() => ({ labelRects: [], bannerRects: [], ambient: [] })) }));
 
 const gpuBoard = () => { const { width, height } = useGame.getState().views![0]; return new Board(tableStandIn(width, height, 0)); };
 
@@ -322,12 +323,12 @@ it('never stands a new turn\'s marks over the last turn\'s board', async () => {
   expect(vi.mocked(draw).mock.lastCall![1]).toBe(gpu.draw.mock.lastCall![0]);
 });
 
-it('evicts painted chunks before recording a fogged seat with the same player id', () => {
+it('repaints the land before recording a fogged seat with the same player id', () => {
   const state = useGame.getState();
   expect(state.views![0].me).toBe(0);
   act(() => useGame.setState({ observer: { ...state.observer, active: true, perspective: 'god' } }));
   frame(performance.now());
-  const clear = vi.mocked(clearPerspectiveTerrain);
+  const clear = vi.mocked(repaintLand);
   clear.mockClear();
   vi.mocked(draw).mockClear();
   map.toggleAttribute('data-map-recording', true);
@@ -423,7 +424,7 @@ it.each(['normal', 'ranged', 'move'] as const)('forecasts the Archer attack that
   const archer = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
   state.units = [archer, defender];
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   Object.assign(archer, { kind: 'Archer', hp: 20, pos: { q: 5, r: 5 } });
   defender.pos = { q: 6, r: 5 };
   const forecast = vi.spyOn(client, 'forecast');
@@ -591,7 +592,7 @@ it('keeps hover clear throughout a mouse pan and restores it on the next free mo
 function settlerAtLegalSite() {
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   state.players.forEach((player) => player.explored.fill(1));
   const start = client.view(0);
   const site = start.tiles.map((_, i) => hexAt(i, start.width)).find((hex) => knownLegalSite(start, hex))!;
@@ -604,7 +605,7 @@ function settlerAtLegalSite() {
 function selectSpearmanByCity() {
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   client.endTurn({});
   const founded = client.debugState();
   const city = founded.cities.find((c) => c.owner === 0)!;
@@ -708,7 +709,7 @@ it('touch previews the path without orders, then tap-tap or Confirm uses the des
   vi.useFakeTimers(); capture();
   // Open ground, so the generated start's terrain cannot block the second target.
   const client = useGame.getState().client as FixtureClient;
-  client.debugState().terrain.fill('Grassland');
+  blankMap(client.debugState(), 'Grassland');
   act(() => useGame.setState({ views: [client.view(0)] }));
   const unit = useGame.getState().views![0].units[0];
   const target = emptyBeside(unit);
@@ -948,7 +949,7 @@ it.each(['normal', 'ranged', 'move'] as const)('touch previews the same combat f
   for (const r of state.diplomacy?.relations ?? []) r.state = 'War';
   const archer = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
-  state.units = [archer, defender]; state.terrain.fill('Grassland');
+  state.units = [archer, defender]; blankMap(state, 'Grassland');
   Object.assign(archer, { kind: 'Archer', pos: { q: 5, r: 5 } }); defender.pos = { q: 7, r: 5 };
   const forecast = vi.spyOn(client, 'forecast');
   act(() => useGame.setState({ views: [client.view(0)], mode, selection: { kind: 'unit', id: archer.id } }));
@@ -967,7 +968,7 @@ it.each([[1, 'Confirm attack'], [4, 'Confirm order']] as const)('a melee attack 
   for (const r of state.diplomacy?.relations ?? []) r.state = 'War';
   const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
-  state.units = [spear, defender]; state.terrain.fill('Grassland');
+  state.units = [spear, defender]; blankMap(state, 'Grassland');
   spear.pos = { q: 5, r: 5 }; defender.pos = { q: 5 + gap, r: 5 };
   act(() => useGame.setState({ views: [client.view(0)], mode: 'normal', selection: { kind: 'unit', id: spear.id } }));
   tap(defender.pos);
@@ -981,7 +982,7 @@ function warSetup(relation: 'Peace' | 'Alliance') {
   const state = client.debugState();
   const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
-  state.units = [spear, defender]; state.terrain.fill('Grassland');
+  state.units = [spear, defender]; blankMap(state, 'Grassland');
   spawnUnit(state, 0, 'Archer', { q: 6, r: 5 }, false);
   spear.pos = { q: 5, r: 5 }; defender.pos = { q: 7, r: 5 };
   const team = state.players[defender.owner].team;
@@ -1026,7 +1027,7 @@ it('drops Confirm order on a doomed unit preview while keeping Close and Tile de
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
   const spear = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   spear.pos = { q: 5, r: 5 };
   spear.hp = 5;
   state.units = [spear];
@@ -1203,7 +1204,7 @@ it('keeps a mouse drag route when an escort targets a friendly Settler tile', ()
   capture();
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   const settler = state.units.find((u) => u.owner === 0 && u.kind === 'Settler')!;
   const spearman = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   spearman.pos = neighbors(settler.pos).find((h) => tileIndex(h, state.width, state.height) >= 0)!;
@@ -1309,7 +1310,7 @@ it('a ranged click on an enemy fires even when the Settle lens marks that tile a
   capture();
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   const settler = state.units.find((u) => u.owner === 0 && u.kind === 'Settler')!;
   const archer = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
@@ -1333,7 +1334,7 @@ it('a ranged click on a unit of a team at Peace asks to declare War instead of q
   capture();
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   const archer = state.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const defender = state.units.find((u) => u.owner === 2 && u.kind === 'Spearman')!;
   state.units = [archer, defender];
@@ -1412,27 +1413,10 @@ it('keeps an empty settled viewport asleep instead of scheduling periodic sprite
   expect(drawMock).not.toHaveBeenCalled();
 });
 
-it('wakes periodic unclipped sprite idle ticks when an idle-capable sprite is visible', () => {
-  const ctx = map.getContext('2d')!;
-  const clipSpy = vi.spyOn(ctx, 'clip');
-  const drawMock = vi.mocked(draw);
-  drawMock.mockReturnValue({ pending: false, labelRects: [], bannerRects: [], ambient: [], idle: false, spriteIdle: true } as never);
-  const start = performance.now() + 3000;
-  act(() => useGame.setState({ selection: null }));
-  frame(start);
-
-  clipSpy.mockClear();
-  drawMock.mockClear();
-  // Past one idle interval: wakes an unclipped redraw so visible idle sprites advance.
-  frame(start + 250);
-  expect(drawMock).toHaveBeenCalledTimes(1);
-  expect(clipSpy).not.toHaveBeenCalled();
-});
-
 it('city title banners are full pass-through: overhanging banners never capture clicks, right-clicks, or hover, while the city hex still selects the city', () => {
   const client = useGame.getState().client as FixtureClient;
   const state = client.debugState();
-  state.terrain.fill('Grassland');
+  blankMap(state, 'Grassland');
   state.players.forEach((player) => player.explored.fill(1));
   const cityPos = { q: 8, r: 8 };
   const behindPos = { q: 8, r: 7 };
@@ -1733,7 +1717,7 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
   it('invalidates a displaced mouse path drag on arrow-key takeover so releasing issues no stale order', () => {
     capture();
     const client = useGame.getState().client as FixtureClient;
-    client.debugState().terrain.fill('Grassland');
+    blankMap(client.debugState(), 'Grassland');
     const view = client.view(0);
     const unit = view.units.find((u) => u.owner === view.me)!;
     const dest = neighbors(unit.pos).find((h) => tileIndex(h, view.width, view.height) >= 0)!;
@@ -1962,7 +1946,7 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
   it('suppresses a late contextmenu after camera takeover without breaking fresh right-clicks', () => {
     capture();
     const client = useGame.getState().client as FixtureClient;
-    client.debugState().terrain.fill('Grassland');
+    blankMap(client.debugState(), 'Grassland');
     const view = client.view(0);
     const unit = view.units.find((u) => u.owner === view.me)!;
     const legalNeighbors = neighbors(unit.pos).filter((h) => tileIndex(h, view.width, view.height) >= 0);
@@ -2027,7 +2011,7 @@ describe('MapCanvas camera driver & gesture hardening (#3254)', () => {
   it('ignores stale touch pointerup and pointercancel so a newer long press, touch preview, and drag target survive', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); capture();
     const client = useGame.getState().client as FixtureClient;
-    client.debugState().terrain.fill('Grassland');
+    blankMap(client.debugState(), 'Grassland');
     const view = client.view(0);
     const unit = view.units.find((u) => u.owner === view.me)!;
     const tileA = emptyBeside(unit);
@@ -2139,7 +2123,7 @@ describe('two cities lost far apart in one turn (#4453)', () => {
     act(() => useGame.setState({ views: [after], anim: { start, duration: 0, rate: 1, paths: new Map(), plan, moments, board } }));
     const input = (t: number) => { frame(start + t); return vi.mocked(draw).mock.lastCall![1]; };
     /** Who the real terrain says holds each lost hex, given what the map hands the renderer. */
-    const terrain = new TerrainCache(after, MAP_STYLES.atlas, 1, undefined, true);
+    const terrain = new TableLand(after, MAP_STYLES.atlas);
     const painted = (t: number) => {
       const { view, moments: m } = input(t);
       terrain.update(view);

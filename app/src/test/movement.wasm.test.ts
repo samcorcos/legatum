@@ -8,7 +8,7 @@ import { contextFromViews, formatEvents } from '../format';
 import { previewRoute } from '../path';
 import { unitsNeedingOrders } from '../orders';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, keepAliveCity, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import { buildView } from './fixtureEngine';
@@ -25,7 +25,7 @@ function fixture(teams = [0, 1, 2], seed = '7', faction: Faction = 'Switzerland'
   // Combat scenarios assume War explicitly; Peace scenarios below override this.
   for (const relation of s.diplomacy!.relations) relation.state = 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   for (const p of s.players) { p.gold = 10000; p.explored.fill(0); keepAliveCity(s, p.id, fromOffset(2 + 6 * p.id, 10)); }
   return s;
@@ -269,7 +269,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
   it.each([false, true])('sequences own traffic, including a single-hex choke (%s)', (choke) => {
     const s = fixture(undefined, undefined, 'Athens'); const starts = [neighbors(middle)[0], neighbors(middle)[5]], goals = [neighbors(middle)[2], neighbors(middle)[3]];
     const a = mover(s, 0, 'Archer', starts[0], goals[0]), b = mover(s, 0, 'Archer', starts[1], goals[1]);
-    if (choke) { s.terrain.fill('Mountains'); for (const h of [...starts, ...goals, middle, ...s.cities.map((c) => c.pos)]) s.terrain[idxOf(s, h)] = 'Grassland'; }
+    if (choke) { blankMap(s, 'Mountains'); for (const h of [...starts, ...goals, middle, ...s.cities.map((c) => c.pos)]) s.terrain[idxOf(s, h)] = 'Grassland'; }
     const { core } = play(s);
     expect([a, b].map((u) => core.view(0).units.find((v) => v.id === u.id)!.pos)).toEqual(goals);
   });

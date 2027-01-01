@@ -1,6 +1,6 @@
 import { fromOffset, within } from '../hex';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, spawnUnit, blankMap } from './fixtureEngine';
 import { idxOf, meetAll, refreshVision } from './fixtureEngine';
 
 /**
@@ -21,7 +21,7 @@ function warDeclaredState({ teammate = false } = {}) {
     ai('Athens', 'AI 3', 2),
   ];
   const s = createState(setup);
-  s.terrain.fill('Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
+  blankMap(s, 'Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
   s.units = []; s.nextUnitId = 0;
   const oath = humans, far = humans + 1;
   const sites: [number, number, number, string][] = [

@@ -6,7 +6,7 @@ import { openRivals } from './rivalsDrawer';
 import { fromOffset, within } from '../src/hex';
 import { RESOURCE_INFO } from '../src/resources';
 import { coreFixture } from '../src/test/coreFixture';
-import { createState, idxOf, makeStandardSetup, meetAll, connectForTrade, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { createState, idxOf, makeStandardSetup, meetAll, connectForTrade, refreshVision, spawnUnit, blankMap } from '../src/test/fixtureEngine';
 
 function strategicTradeSave() {
   const setup = makeStandardSetup('700040', 'Byzantium', 'Switzerland', 'Ada', 'Swiss envoy');
@@ -21,7 +21,7 @@ function strategicTradeSave() {
     ...(id === 2 ? { faction: 'Sparta' as const, name: 'Leonidas' } : {}),
   }));
   const s = createState(setup);
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.owner.fill(-1);
   s.tileCity.fill(-1);
   s.ruin.fill(0);
@@ -207,7 +207,7 @@ function oilTradeSave() {
     ...(id === 2 ? { faction: 'Sparta' as const, name: 'Leonidas' } : {}),
   }));
   const s = createState(setup);
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.owner.fill(-1);
   s.tileCity.fill(-1);
   s.ruin.fill(0);

@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { fromOffset, within } from '../src/hex';
 import type { useGame } from '../src/store';
 import { coreFixture } from '../src/test/coreFixture';
-import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit } from '../src/test/fixtureEngine';
+import { createState, idxOf, makeStandardSetup, refreshVision, spawnUnit, blankMap } from '../src/test/fixtureEngine';
 import { seedGame } from './autosave';
 import { expect, test } from './fixtures';
 
@@ -24,7 +24,7 @@ function unmetCitySave() {
   setup.height = 16;
   setup.players = setup.players.slice(0, 2).map((p, id) => ({ ...p, team: id, is_human: id === 0 }));
   const s = createState(setup);
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.owner.fill(-1);
   s.tileCity.fill(-1);
   s.ruin.fill(0);
@@ -112,12 +112,6 @@ for (const { width, height } of [{ width: 1000, height: 600 }, { width: 1440, he
     await expect(panel).toContainText('War queued');
     await expect(panel).toContainText('War declared on an unknown empire this turn; it starts this turn.');
     await expect(panel).not.toContainText(/Switzerland|Swiss|Alpine Redoubt|Diplomacy/);
-
-    // Wait until every invalidated terrain chunk around Bern has finished repainting.
-    await expect.poll(() => page.evaluate(() => {
-      const t = (window as unknown as GameWindow).legatumMap?.terrain;
-      return !!t && t.stale === 0 && t.missing === 0;
-    })).toBe(true);
 
     if (SHOTS) {
       await page.waitForTimeout(250);

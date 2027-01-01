@@ -5,8 +5,7 @@ import type { CapitalStar } from '../capitalMark';
 import type { LookId } from '../brand/look';
 import { iconEpoch, tintedIcon } from '../icons';
 import { MAX_WALL_UPGRADES, unitIconName } from '../data';
-import { barbarianMiniatureImage, miniatureImage, roundelImage } from '../unitArt';
-import type { FigureClass, UnitAnimFrame } from '../unitAnim';
+import { barbarianMiniatureImage, miniatureImage } from '../unitArt';
 import { healthColor, playerInk, rgba } from '../theme';
 import { ATLAS, mapPlayerColor, mapPlayerTint } from './style';
 import type { Rect } from './compass';
@@ -107,21 +106,10 @@ export function drawToken(
   owner: number | null,
   alpha = 1,
   faction?: Faction,
-  animFrame?: UnitAnimFrame | null,
   seated = false,
 ) {
   // A unit that fades is drawn within the fade of all its marks.
   const q = Math.round(w * 2) / 2, under = ctx.globalAlpha;
-  if (animFrame) {
-    const base = cached(`animbase|${look}|${color}|${q}|${dpr}`, () =>
-      animatedTokenBase(color, q, dpr),
-    );
-    drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
-    ctx.globalAlpha = under * alpha;
-    if (owner !== null) drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
-    ctx.globalAlpha = under;
-    return;
-  }
   const icon = unitIconName(kind, faction);
   // Normal zoom: the painted miniature on a base washed in the owner's colour; the engraved glyph counter until its image loads.
   const art = miniatureImage(kind, faction);
@@ -235,84 +223,6 @@ function miniatureToken(art: HTMLImageElement, color: string, w: number, dpr: nu
   }
   g.drawImage(p, cx - S / 2, top, S, S * (1 + base.down));
   // Anchor at the token's centre: the figure's body is centred on the hex, the base just below it.
-  return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
-}
-
-/**
- * Body height of each figure class as a fraction of the token side (#1475). Foot is the usual standing soldier's body
- * (most foot units drew there already); a long spear or pike may rise above it. Riders stand about 15% taller, kneeling
- * and prone figures lower, and guns and vehicles stay grounded (wide hulls are capped by the token's width first).
- */
-export const FIGURE_BODY_HEIGHT: Record<FigureClass, number> = { foot: 0.8, kneel: 0.6, prone: 0.3, mounted: 0.92, gun: 0.6, armour: 0.68 };
-
-/** Screen-space destination rectangle for an animated unit sprite's atlas cell at anchor `(x, y)` and token half-width `w`. */
-export function animatedFigureRect(meta: UnitAnimFrame['meta'], x: number, y: number, w: number): { x: number; y: number; w: number; h: number } {
-  const q = Math.round(w * 2) / 2;
-  const S = miniSide(q);
-  const [cw, ch] = meta.cell;
-  const [px, py] = meta.pivot;
-  const footY = y + S * 0.4;
-  // Size the body (weapons excluded) by figure class, so units compare by body rather than by how far a spear sticks up;
-  // sheets without a body measure fall back to matching the bbox to the static miniature. Wide bodies stay inside its width.
-  const heightScale = meta.bodyHeightFrac
-    ? Math.min(2.1, FIGURE_BODY_HEIGHT[meta.figureClass ?? 'foot'] / meta.bodyHeightFrac)
-    : meta.figureHeightFrac
-      ? Math.max(0.85, Math.min(2.1, 0.88 / meta.figureHeightFrac))
-      : 1;
-  const widthFrac = meta.bodyWidthFrac ?? meta.figureWidthFrac;
-  const widthScale = widthFrac ? 1 / widthFrac : Infinity;
-  const drawW = S * Math.min(heightScale, widthScale);
-  const drawH = drawW * (ch / Math.max(1, cw));
-  return {
-    x: x - (px / Math.max(1, cw)) * drawW,
-    y: footY - (py / Math.max(1, ch)) * drawH,
-    w: drawW,
-    h: drawH,
-  };
-}
-
-/** Draw an animated unit sprite over its cached ground base (#1042). */
-function drawAnimatedFigure(ctx: CanvasRenderingContext2D, base: Sprite, animFrame: UnitAnimFrame, x: number, y: number, q: number, alpha: number) {
-  const r = animatedFigureRect(animFrame.meta, x, y, q);
-  ctx.save();
-  ctx.globalAlpha *= alpha;
-  ctx.drawImage(base.c, x - base.ax, y - base.ay, base.w, base.h);
-  ctx.drawImage(animFrame.image, animFrame.sx, animFrame.sy, animFrame.sw, animFrame.sh, r.x, r.y, r.w, r.h);
-  ctx.restore();
-}
-
-/** Cached vellum pool + ground contact ellipse / owner ring beneath an opt-in animated unit sprite (#1042). */
-function animatedTokenBase(color: string, w: number, dpr: number, notch?: string): Sprite {
-  const S = miniSide(w);
-  const pad = Math.max(4, Math.ceil(S * (MINI.haloR - 0.5)) + 3);
-  const size = S + 2 * pad;
-  const [c, g] = canvas(size, size, dpr);
-  const cx = pad + S / 2, top = pad;
-  {
-    const hr = S * MINI.haloR;
-    g.save();
-    g.translate(cx, top + S * 0.56);
-    g.scale(1, 0.92);
-    const grad = g.createRadialGradient(0, 0, 0, 0, 0, hr);
-    grad.addColorStop(0, rgba(ATLAS.seat.plate, MINI.halo));
-    grad.addColorStop(0.6, rgba(ATLAS.seat.plate, MINI.halo * 0.62));
-    grad.addColorStop(1, rgba(ATLAS.seat.plate, 0));
-    g.fillStyle = grad;
-    g.beginPath(); g.arc(0, 0, hr, 0, Math.PI * 2); g.fill();
-    g.restore();
-  }
-  const baseY = top + S * 0.9, baseRx = S * 0.27, baseRy = S * 0.09;
-  const ring = MINI.ring;
-  // Base-free animated unit: subtle drawn umber contact ellipse + owner colour ground ring so ownership stays unmistakable.
-  g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 1.5, baseRy + 1.2, 0, 0, Math.PI * 2);
-  g.fillStyle = rgba(INK.atlas.ink, 0.22); g.fill();
-  g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, 0, Math.PI * 2);
-  g.strokeStyle = INK.atlas.ink; g.lineWidth = ring + 1.2; g.stroke();
-  g.strokeStyle = color; g.lineWidth = ring; g.stroke();
-  if (notch) {
-    g.beginPath(); g.ellipse(cx, baseY + 0.5, baseRx + 2.2 + ring * 0.5, baseRy + 1.6 + ring * 0.25, 0, Math.PI * 0.8, Math.PI * 1.12);
-    g.strokeStyle = notch; g.lineWidth = ring + 0.6; g.stroke();
-  }
   return { c, ax: cx, ay: top + S * 0.5, w: size, h: size };
 }
 
@@ -460,10 +370,13 @@ export function drawVeteranName(ctx: CanvasRenderingContext2D, layout: RibbonLay
 }
 
 /** The enlisted badge straddles the token's lower-left edge, below its owner roundel. */
+/** How wide the rank badge is beside a counter of half-width `w`. */
+export const rankWidth = (w: number) => Math.max(16, Math.min(20, w * 0.82));
+
 export function drawPromotion(ctx: CanvasRenderingContext2D, _look: LookId, level: number, x: number, y: number, w: number, faction?: Faction) {
   const rank = rankLevel(level, faction);
   if (!rank) return;
-  const width = Math.max(16, Math.min(20, w * 0.82));
+  const width = rankWidth(w);
   const height = width * 34 / 24;
   const bottom = y + w * 0.98 + 2;
   drawRankInsignia(ctx, rank, x - w - width / 2, bottom - height, width);
@@ -532,33 +445,6 @@ export function drawBadge(ctx: CanvasRenderingContext2D, look: LookId, x: number
   ctx.textBaseline = 'alphabetic';
 }
 
-/**
- * A small word tag under a token, centred on `x` with its
- * top at `y`. `bad` uses the warning red, `good` the ally green; neutral is plain ink. The word
- * always carries the meaning, never the colour alone.
- */
-export function drawTag(ctx: CanvasRenderingContext2D, look: LookId, x: number, y: number, text: string, tone: 'good' | 'bad' | 'neutral', alpha = 1) {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  const fs = 10;
-  ctx.font = `700 ${fs}px ${FONTS[look].sans}`;
-  const tw = ctx.measureText(text).width + 8, th = fs + 5;
-  const bx = x - tw / 2;
-  const fill = tone === 'bad' ? INK.atlas.red : tone === 'good' ? INK.atlas.good : INK.atlas.vellum;
-  ctx.beginPath();
-  ctx.rect(bx, y, tw, th);
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.strokeStyle = INK.atlas.ink;
-  ctx.lineWidth = 1;
-  ctx.stroke();
-  ctx.fillStyle = tone === 'neutral' ? INK.atlas.ink : INK.atlas.light;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(text, x, y + th / 2 + 0.5);
-  ctx.restore();
-}
-
 
 /** An ownership roundel, separate from population and order badges: the faction glyph used on race portraits, ringed in its seat colour. */
 export function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: number, x: number, y: number, dpr: number, faction?: Faction) {
@@ -601,24 +487,14 @@ const barb = () => ATLAS.barb;
  * A barbarian unit at normal zoom: its painted raider (`barbarian-*` in `assets/units`) on a charred ink stone base in an ink ring
  * with a blood-red notch (a red ring read as the crimson seat), never a seat colour and with no owner roundel. The torn engraved counter stands in only while the painting loads.
  */
-export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number, animFrame?: UnitAnimFrame | null, seated = false) {
+export function drawBarbarianToken(ctx: CanvasRenderingContext2D, look: LookId, kind: UnitKind, military: boolean, x: number, y: number, w: number, dpr: number, seated = false) {
   const q = Math.round(w * 2) / 2;
-  if (animFrame) {
-    const base = cached(`barbanimbase|${look}|${q}|${dpr}`, () =>
-      animatedTokenBase(barb().ink, q, dpr, barb().blood),
-    );
-    drawAnimatedFigure(ctx, base, animFrame, x, y, q, 1);
-    return;
-  }
   const art = barbarianMiniatureImage(kind);
   const sp = art
     ? cached(`barbmini|${kind}|${q}|${dpr}|${seated}`, () => miniatureToken(art, barb().ink, q, dpr, barb().ink, barb().blood, seated))
     : cached(`barb|${look}|${kind}|${military}|${q}|${dpr}`, () => barbarianToken(look, kind, military, q, dpr));
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
 }
-
-/** Whether a barbarian draws as a painted miniature right now (its health bar and tag sit lower under the bigger base). */
-export const barbarianMiniature = (kind: UnitKind) => !!barbarianMiniatureImage(kind);
 
 function barbarianToken(_look: LookId, kind: UnitKind, military: boolean, w: number, dpr: number): Sprite {
   const { pen } = ATLAS;
@@ -680,85 +556,6 @@ function barbarianToken(_look: LookId, kind: UnitKind, military: boolean, w: num
 }
 
 // ---- the zoomed-out tier: unit pips, city seals and names ----
-
-/**
- * A unit when zoomed out: its class roundel, the owner's colour as disc wash and rim. Barbarians wear the same class roundel washed
- * blood red under a heavy ink ring, with the torn red corner of their counters, never a seat colour. The parchment pip (square
- * military, round civilian) stands in while a roundel loads.
- */
-export function drawPip(ctx: CanvasRenderingContext2D, look: LookId, owner: number, military: boolean, x: number, y: number, half: number, dpr: number, kind?: UnitKind, faction?: Faction) {
-  // A seat's unit is a class roundel (the painted set's far-zoom mark): the class silhouette in ink, the owner's colour as disc wash and rim.
-  const barbarian = owner === 255;
-  const round = kind ? roundelImage(kind, barbarian ? undefined : faction, barbarian ? barb().blood : mapPlayerColor(owner)) : null;
-  if (round && barbarian) {
-    const sp = cached(`bpip|${kind}|${half}|${dpr}`, () => {
-      const B = barb();
-      const pad = 3, r = half + 1, size = 2 * r + 2 * pad;
-      const [c, g] = canvas(size, size, dpr);
-      const o = pad + r;
-      g.beginPath(); g.arc(o + 1, o + 1.4, r, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
-      g.drawImage(round, o - r, o - r, 2 * r, 2 * r);
-      g.beginPath(); g.arc(o, o, r - 1.4, 0, Math.PI * 2); g.strokeStyle = B.ink; g.lineWidth = 2.8; g.stroke();
-      // The torn corner: a blood-red notch out of the ring's upper left, as on the barbarian counter and camp pennant.
-      g.beginPath(); g.arc(o, o, r - 1.4, Math.PI * 1.08, Math.PI * 1.42); g.strokeStyle = B.blood; g.lineWidth = 2.8; g.stroke();
-      g.beginPath(); g.arc(o, o, r, 0, Math.PI * 2); g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
-      return { c, ax: o, ay: o, w: size, h: size };
-    });
-    ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
-    return;
-  }
-  if (round) {
-    const sp = cached(`rpip|${kind}|${faction ?? ''}|${playerInk(owner)}|${half}|${dpr}`, () => {
-      const pad = 3, r = half + 1, size = 2 * r + 2 * pad;
-      const [c, g] = canvas(size, size, dpr);
-      const o = pad + r;
-      g.beginPath(); g.arc(o + 1, o + 1.4, r, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
-      g.drawImage(round, o - r, o - r, 2 * r, 2 * r);
-      // A firm owner ring over the roundel's thin rim, so seats stay apart at 16 px.
-      g.beginPath(); g.arc(o, o, r - 1.4, 0, Math.PI * 2); g.strokeStyle = playerInk(owner); g.lineWidth = 2.6; g.stroke();
-      g.beginPath(); g.arc(o, o, r, 0, Math.PI * 2); g.strokeStyle = INK.atlas.ink; g.lineWidth = ATLAS.pen.thin; g.stroke();
-      // The centre stays identifiable by emblem shape even when the unit art is only a few pixels wide.
-      const mark = faction ? tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), Math.max(8, Math.round(half * 1.35 * dpr))) : null;
-      if (mark) g.drawImage(mark, o - Math.max(4, half * 0.68), o - Math.max(4, half * 0.68), Math.max(8, half * 1.35), Math.max(8, half * 1.35));
-      return { c, ax: o, ay: o, w: size, h: size };
-    });
-    ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
-    return;
-  }
-  const sp = cached(`pip|${look}|${owner === 255 ? 'b' : playerInk(owner)}|${faction ?? ''}|${military}|${half}|${dpr}`, () => {
-    const { pen, seat } = ATLAS;
-    const B = barb();
-    const pad = 3, size = 2 * half + 2 * pad;
-    const [c, g] = canvas(size, size, dpr);
-    const o = pad + half;
-    const shape = (inset: number) => {
-      g.beginPath();
-      if (military || owner === 255) g.rect(o - half + inset, o - half + inset, 2 * (half - inset), 2 * (half - inset));
-      else g.arc(o, o, half - inset, 0, Math.PI * 2);
-    };
-    g.save(); g.translate(1, 1.4); shape(0); g.fillStyle = ATLAS.tone.shadow; g.fill(); g.restore();
-    shape(0);
-    g.fillStyle = owner === 255 ? B.plate : seat.plate;
-    g.fill();
-    const rim = owner === 255 ? 2.2 : 2.4;
-    shape(rim / 2);
-    g.strokeStyle = owner === 255 ? B.ink : playerInk(owner);
-    g.lineWidth = rim;
-    g.stroke();
-    shape(0);
-    g.strokeStyle = INK.atlas.ink;
-    g.lineWidth = pen.thin;
-    g.stroke();
-    if (owner === 255) { g.fillStyle = B.blood; g.fillRect(o - half, o - half, 2.4, 2.4); }
-    else if (faction) {
-      const mark = tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), Math.max(8, Math.round(half * 1.35 * dpr)));
-      const markSize = Math.max(8, half * 1.35);
-      if (mark) g.drawImage(mark, o - markSize / 2, o - markSize / 2, markSize, markSize);
-    }
-    return { c, ax: o, ay: o, w: size, h: size };
-  });
-  ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
-}
 
 /** A city's seal when zoomed out: a parchment disc ringed in the seat colour, the faction glyph (or population) in ink, the founder's star for an original capital. */
 export function sealSprite(look: LookId, b: BannerSpec, r: number, dpr: number): Sprite {
@@ -907,8 +704,6 @@ export interface BannerMeter {
   /** Production only: the icon for the item being built. Omitted (and `icon: null`) when idle,
    * which draws a "?" marker instead so an idle city stands out on the map. */
   icon?: string | null;
-  /** Production only: the city builds automatically. "Auto" and the focus icon follow the turns, inside the strip, so the mark never overlaps the name. */
-  auto?: { label: string; icon: string };
   /** The icon is a label, not an item in progress: ink, not the meter's colour. */
   inkIcon?: boolean;
   /** An exact icon colour (a yield's ink for a Gold, Science or Food focus), over `paused` and `inkIcon`. */
@@ -933,15 +728,14 @@ export function bannerMetersSize(look: LookId, meters: BannerMeter[], dpr: numbe
 }
 
 function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite {
-  const key = meters.map((m) => `${m.kind}:${m.fraction}:${m.text}:${m.bad ? 1 : 0}:${m.paused ? 1 : 0}:${m.icon ?? ''}:${m.inkIcon ? 1 : 0}:${m.iconColor ?? ''}:${m.auto ? `${m.auto.label}/${m.auto.icon}` : ''}`).join(',');
+  const key = meters.map((m) => `${m.kind}:${m.fraction}:${m.text}:${m.bad ? 1 : 0}:${m.paused ? 1 : 0}:${m.icon ?? ''}:${m.inkIcon ? 1 : 0}:${m.iconColor ?? ''}`).join(',');
   return cached(`meters|${look}|${key}|${dpr}`, () => {
     const font = `700 11px ${FONTS[look].sans}`;
     const [, m] = canvas(1, 1, 1);
     m.font = font;
     const icon = 11, pad = 5, gap = 9, h = 16;
-    const autoW = (mt: BannerMeter) => mt.auto ? 6 + icon + 1 + Math.ceil(m.measureText(mt.auto.label).width) : 0;
     const lead = (mt: BannerMeter) => icon + 2 + (mt.fraction === null ? 0 : METER_BAR + 3);
-    const widths = meters.map((mt) => lead(mt) + Math.ceil(m.measureText(mt.text).width) + autoW(mt));
+    const widths = meters.map((mt) => lead(mt) + Math.ceil(m.measureText(mt.text).width));
     const W = pad * 2 + widths.reduce((a, b) => a + b, 0) + gap * Math.max(0, meters.length - 1);
     const [c, g] = canvas(W, h, dpr);
     g.fillStyle = INK.atlas.vellum;
@@ -992,13 +786,6 @@ function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite 
       g.font = font;
       g.textBaseline = 'middle';
       g.fillText(mt.text, cx, mid + 0.5);
-      if (mt.auto) {
-        const ax = cx + Math.ceil(m.measureText(mt.text).width) + 6;
-        const ai = tintedIcon(mt.auto.icon, INK.atlas.ink, icon * dpr);
-        if (ai) g.drawImage(ai, ax, mid - icon / 2, icon, icon);
-        g.fillStyle = INK.atlas.ink;
-        g.fillText(mt.auto.label, ax + icon + 1, mid + 0.5);
-      }
       cx += widths[i] - lead(mt) + gap;
     });
     return { c, ax: W / 2, ay: 0, w: W, h };

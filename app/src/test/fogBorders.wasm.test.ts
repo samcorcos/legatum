@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { fromOffset, tileIndex } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { idxOf } from './fixtureEngine';
+import { idxOf, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -17,7 +17,7 @@ function world(): { state: MState; city: MCity; site: ReturnType<typeof fromOffs
   setup.players = setup.players.slice(0, 3).map((p, team) => ({ ...p, team }));
   const state = createState(setup);
   state.units = []; state.cities = []; state.nextCityId = 1;
-  state.terrain.fill('Grassland'); state.ruin.fill(0);
+  blankMap(state, 'Grassland'); state.ruin.fill(0);
   state.owner.fill(-1); state.tileCity.fill(-1);
   for (const p of state.players) p.explored.fill(0);
   state.knownOwner = {}; state.knownCities = {}; state.knownRuins = {};

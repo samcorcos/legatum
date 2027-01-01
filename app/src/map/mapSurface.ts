@@ -574,7 +574,7 @@ export async function createMapSurface(
     map.free();
     owner.throwIfAborted();
   }
-  // The 2D map has nearly always loaded these by now. One that comes later joins on the redraw it asks for.
+  // The map waits for these before it opens (`terrainSpritesReady`). One that comes later joins on the redraw it asks for.
   // Tundra waits until this seat knows some.
   const grounds = new Map<GroundTextureKind, boolean>(); // true once laid
   const needGround = (kind: GroundTextureKind) => { if (!grounds.has(kind)) grounds.set(kind, false); };

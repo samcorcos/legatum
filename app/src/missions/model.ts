@@ -244,14 +244,12 @@ export function missionWork(view: PlayerView, city: CityId, orders: readonly Ord
   const node = missionAt(view, city, orders);
   return node?.view && node.view.player === view.me && node.view.next ? { name: node.text.name, next: node.view.next } : null;
 }
-/** A project the player picked by hand: it never finishes, so the city's mission waits until they change it. One Automate chose gives way when the turn ends. */
+/** A project the player picked by hand: it never finishes, so the city's mission waits until they change it. One a governor chose gives way when the turn ends. */
 export function projectHolds(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): boolean {
   if (now?.kind !== 'Project') return false;
   const d = view.cities.find((c) => c.id === city)?.detail;
   const ordered = orders.some((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city);
-  const set = orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city);
-  const automated = set?.type === 'SetCityAutomation' ? set.focus : d?.build_automation;
-  return ordered || !automated || !d?.last_auto_pick || !sameItem(d.last_auto_pick, now);
+  return ordered || !d?.governed;
 }
 /** What a city's work has to do with its mission: "For “Nine Ways”", or, after a build picked by hand, "Then back to “Nine Ways”". */
 export function missionTag(view: PlayerView, city: CityId, orders: readonly Order[], now: ProductionItem | null): string | null {

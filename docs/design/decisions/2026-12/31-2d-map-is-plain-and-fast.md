@@ -12,6 +12,6 @@
 - **One set of symbols, colours and sizes** for units, cities, borders and land, used by both the 2D map and the Empire view.
 - **Only the look gets simpler.** Everything a player can see or do on the 2D map today stays possible: yields, resources, improvements, damage, roads, borders, routes, forecasts, lenses and fog.
 - **It must be measurably faster** and download less. Compare drawing time and download size before and after.
-- **The desktop app needs 3D first.** It shows only the 2D map today, so it would lose its only detailed view.
+- **The desktop app needs 3D first,** or it would lose its only detailed view. It [has it since 2026-12-31](31-desktop-app-3d-map.md).
 
 **Replaces** the lines in the [December 27 decision](27-2d-map-stays-as-the-strategy-view.md) that keep the 2D picture as it was, including "Anything the 2D map draws or loads stays". The 2D map is still permanent, for slower computers and for players who prefer it.

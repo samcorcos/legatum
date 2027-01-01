@@ -2,11 +2,13 @@ import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars'
 import { isWonderRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
-import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
+import { automatedUnits } from '../automation';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { nextStep, pendingDecisions } from '../turnFlow';
 import { unitCardLeads } from './turnLead';
+import { leadingAsk } from '../governorAnswer';
+import { FORGE } from '../provinces';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { decisionRowLabel } from '../decisionLabel';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
@@ -108,6 +110,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const touch = useCoarsePointer();
   const net = useGame((s) => s.net);
   const siegeSeen = useGame((s) => s.siegeSeen);
+  const forgeAsked = useGame((s) => s.forgeAsked);
   const airHeld = useGame((s) => s.airHeld);
   const alarms = useCityAlarms();
   // Pillar 9: one Return on screen. A moment card or an interstitial on screen owns Return, so the
@@ -157,14 +160,13 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const automated = eliminated ? [] : automatedUnits(view, seatOrders).filter((u) => !seatOrders.some((o) => orderUnit(o) === u.id));
   const orderCount = shownOrders(seatOrders) + automated.length - seatOrders.filter((o, i) =>
     isWonderRelease(seatOrders, view, o) && !seatErrors.some((e) => e.index === i)).length;
-  const decisions = eliminated ? [] : pendingDecisions(view, seatOrders, seatErrors, { humans, orders, errors, siegeSeen, airHeld, seat, report, selection });
+  const decisions = eliminated ? [] : pendingDecisions(view, seatOrders, seatErrors, { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat, report, selection });
   const needing = decisions.filter((d) => d.kind === 'unit' || d.kind === 'air');
   // Name all outstanding work, including the selection. Keep the CTA's navigation
   // within that priority; Return still cycles through the whole decision list.
   const { next, wrap: wrapPriority } = nextStep(decisions, selection, view);
   const goToPending = () => nextDecision(wrapPriority);
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
-  const automationNeedsChoice = next?.kind === 'city' && next.label.includes(AUTOMATION_NO_CHOICE);
   const bankruptcy = eliminated ? null : bankruptcyWarning(view);
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const myErrors = seatErrors.filter((e) => e.index >= 0);
@@ -221,11 +223,12 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
     cta = { label: next.kind === 'unit' && next.issue ? 'Fix order' : needing.length === 1 ? '1 unit needs orders' : `${needing.length} units need orders`,
       // The label already says to fix it; the sub says what is wrong, in one sentence.
       sub: (next.kind === 'unit' ? next.fix ?? (next.healed ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: healed to full, needs orders` : next.released ? `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === next.id)?.kind ?? 'Spearman' }, view.players.find((p) => p.id === view.me)?.faction)}: ${next.released} is secure, needs orders` : undefined) : next.label) ?? 'Next decision', onClick: goToPending, kind: 'todo' };
+  } else if (nextCity && next?.kind === 'city' && next.asks) {
+    cta = { label: 'Answer governor', sub: `${nextCity.name} · ${itemName(FORGE, view.players.find((p) => p.id === view.me)?.faction)}`, onClick: goToPending, kind: 'todo' };
   } else if (nextCity) {
     cta = {
       label: 'Choose production',
-      sub: automationNeedsChoice ? `${nextCity.name} · ${AUTOMATION_NO_CHOICE}`
-        : next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`
+      sub: next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`
         : `${nextCity.name}${idleProductionWarning(nextCity.detail) ? ` · ${nextCity.detail!.idle_production_waste} Production wasted next turn` : ''}`,
       onClick: goToPending,
       kind: 'todo',
@@ -326,7 +329,9 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const selectedCity = selection?.kind === 'city' ? view.cities.find((c) => c.id === selection.id) : undefined;
   const selectedOwnUnit = (selection?.kind === 'unit' && view.units.some((u) => u.id === selection.id && u.owner === view.me))
     || (selection?.kind === 'air' && !!view.aircraft?.some((a) => a.id === selection.id && a.owner === view.me));
-  const stepped = returnOwned || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
+  // The governor's question on the open city's build list takes Return (governorAnswer.ts).
+  const askLeads = !!leadingAsk(useGame.getState());
+  const stepped = returnOwned || askLeads || (!!selectedCity && (!!foreignCityChoice(view, selectedCity, attacker, seatOrders, errors[seat] ?? [])?.canAttack || buyIsPrimary(view, selectedCity, seatOrders)) && !next?.issue)
     // A selected unit's card holds the primary while the turn's call to action is routine (turnLead.ts).
     || (selectedOwnUnit && cta.kind === 'todo' && unitCardLeads(decisions, selection, view));
   return (
@@ -337,12 +342,12 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
-          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
+          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ' cta-production' : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             {cta.sub && <span className="cta-sub">
-              <span><Amounts text={keepTurns(cta.sub)} />{cta.forecast && <span className="cta-forecast"> · {keepTurns(cta.forecast)}</span>}</span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}
+              <span><Amounts text={keepTurns(cta.sub)} />{cta.forecast && <span className="cta-forecast"> · {keepTurns(cta.forecast)}</span>}</span> {!cta.act && !touch && !returnOwned && !askLeads && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}
             </span>}
-            {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
+            {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !askLeads && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>
           {observerCanAdvance && (
             <button className="btn" onClick={resolvingToEnd ? stopResolving : resolveToEnd} disabled={!resolvingToEnd && (!!busy || disconnected)}>

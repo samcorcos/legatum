@@ -1,5 +1,4 @@
-// Atlas map palette for the painterly terrain pipeline (terrain.ts). Lengths are in mockup pixels
-// (hex radius 27) and are scaled to world units by K at draw time.
+// The Atlas map palette: seat colours, borders, inks and marks shared by both maps, the minimap and the replay.
 import type { Faction, SiteBand, Terrain } from '../types';
 import type { LookId } from '../brand/look';
 import { factionColor, seatColorFaction } from '../theme';
@@ -23,55 +22,16 @@ export interface BorderSpec {
 export interface MapStyle {
   id: LookId;
   pal: Record<Terrain, string>;
-  deep: string;
-  shallow: string;
-  seaMottle: number;
-  mottleBlend: GlobalCompositeOperation;
-  light: string;
-  shadow: string;
-  relief: number;
-  grain: number;
-  mottle: number;
-  /** Land color blend blur (mockup px). */
-  blend: number;
-  tree: { dark: string; light: string; shadow: string };
-  peak: { light: string; dark: string; snow: string; line: string; base: string };
-  hill: { fill: string; line: string };
-  dune: string;
-  snow: string;
-  tuft: { grass: string; plains: string };
-  wave: string;
-  town: { ground: string; roof: string; roofLight: string; shadow: string };
   grid: string;
-  /** The grid line over forest, hill and mountain art (organic terrain): a pale casing under an ink core, widths in CSS px. */
-  gridArt: { light: string; dark: string; casing: number; core: number };
-  /** The same line on the 3D table, where it lies over the crowns of a wood: it must not cage them, nor drown a move range. */
+  /** The grid line over woods, hills and ranges on the 3D table (a pale casing under an ink core, widths in CSS px), where it lies over the crowns of a wood: it must not cage them, nor drown a move range. */
   tableGridArt: { light: string; dark: string; casing: number; core: number };
   gridWater: string;
-  coast: string;
-  coastWidth: number;
-  waveLine: string;
-  waveAlpha: number;
   unexplored: string;
-  unexploredEdge: string;
-  unexploredBlur: number;
-  unexploredPattern: 'hatch' | 'scales';
-  unexploredInk: string;
-  fog: {
-    desat: number;
-    tint: string;
-    alpha: number;
-    blend: GlobalCompositeOperation;
-    hatch: string;
-    hatchAlpha: number;
-    edge: string;
-    glyph: number;
-  };
-  border: { width: number; band: number; bandAlpha: number; tint: number; blur: number };
+  /** Remembered land on the 3D table: its wash, and how strongly the painted pieces on it show. */
+  fog: { tint: string; alpha: number; glyph: number };
+  border: { width: number; band: number; bandAlpha: number; tint: number };
   /** The bolder border looks (see `borderVariant.ts`): every width is a world px, with a floor in CSS px so the line never thins out zoomed out. */
   borders: Record<'a' | 'b' | 'c', BorderSpec>;
-  vignette: number;
-  vignetteColor: string;
   /** Empire colours on the map are tints: the faction's UI colour mixed with umber so the hue stays and the chroma settles into the atlas palette. */
   seat: { umber: string; mix: number; paper: string; plate: string; plateMilitary: string; border: Record<Faction, string> };
   /** The pen-and-parchment inks every sprite and overlay shares (counters, banners, tags, halos, cues). */
@@ -121,49 +81,12 @@ export const ATLAS: MapStyle = {
     Tundra: '#d9dcd2',
     Mountains: '#c2b194',
   },
-  deep: '#8fb1ba',
-  shallow: '#bcd6d6',
-  seaMottle: 0.22,
-  mottleBlend: 'soft-light',
-  light: '#fffbea',
-  shadow: '#4a3920',
-  relief: 0.32,
-  grain: 0.1,
-  mottle: 0.35,
-  blend: 5,
-  tree: { dark: '#5b7649', light: '#8aa56b', shadow: 'rgba(70,55,30,.22)' },
-  peak: { light: '#f1e8d4', dark: '#a8967a', snow: '#fcf9f1', line: '#4a3e2e', base: 'rgba(80,60,30,.16)' },
-  hill: { fill: 'rgba(120,90,50,.1)', line: '#7c6547' },
-  dune: '#b09459',
-  snow: 'rgba(255,255,255,.7)',
-  tuft: { grass: '#7c8f55', plains: '#a89a5e' },
-  wave: 'rgba(60,100,110,.4)',
-  town: { ground: '#eadcc0', roof: '#9d4b32', roofLight: '#cf7d5e', shadow: 'rgba(60,40,20,.35)' },
   grid: 'rgba(70,52,28,.14)',
-  gridArt: { light: 'rgba(246,238,218,.42)', dark: 'rgba(44,32,16,.46)', casing: 2.6, core: 1 },
   tableGridArt: { light: 'rgba(246,238,218,.16)', dark: 'rgba(44,32,16,.3)', casing: 2.6, core: 1 },
   gridWater: 'rgba(40,80,90,.1)',
-  coast: '#3c4745',
-  coastWidth: 1.1,
-  waveLine: '#557f89',
-  waveAlpha: 0.7,
   unexplored: '#ebe2cb',
-  unexploredEdge: 'rgba(60,45,25,.55)',
-  unexploredBlur: 1.5,
-  unexploredPattern: 'hatch',
-  unexploredInk: 'rgba(110,85,50,.14)',
-  // Remembered terrain reads as faded ink: a little color drained, a paper wash, a light hatch.
-  fog: {
-    desat: 0.2,
-    tint: '#f5eedb',
-    alpha: 0.34,
-    blend: 'source-over',
-    hatch: 'rgba(120,96,60,.3)',
-    hatchAlpha: 0.45,
-    edge: 'rgba(60,45,25,.25)',
-    glyph: 0.75,
-  },
-  border: { width: 1.3, band: 8, bandAlpha: 0.32, tint: 0.07, blur: 3.5 },
+  fog: { tint: '#f5eedb', alpha: 0.34, glyph: 0.75 },
+  border: { width: 1.3, band: 8, bandAlpha: 0.32, tint: 0.07 },
   borders: {
     // A: a bold seat-colour line with a thin ink edge and a narrow inner band, about a third of a hex deep.
     a: { tint: 0.08, band: 12, bandMin: 5, bandAlpha: 0.55, line: 3.4, lineMin: 2.6, ink: 1.1, inkMin: 1, inkAlpha: 0.85, outer: 0, outerMin: 0, outerMix: 0, shared: 1 },
@@ -172,8 +95,6 @@ export const ATLAS: MapStyle = {
     // C: A with a clear tint over the whole territory and a heavier ink rule where two empires meet.
     c: { tint: 0.18, band: 14, bandMin: 6, bandAlpha: 0.5, line: 3.4, lineMin: 2.6, ink: 1.1, inkMin: 1, inkAlpha: 0.9, outer: 0, outerMin: 0, outerMix: 0, shared: 1.9 },
   },
-  vignette: 0.28,
-  vignetteColor: '#5a4526',
   seat: {
     umber: '#3b2a1a', mix: 0.3, paper: '#f2ead8', plate: '#f7f1e3', plateMilitary: '#e9dfc6',
     // Border lines and washes: each faction's hue family (theme.ts FACTION_PALETTE), with the lightness staggered so that no

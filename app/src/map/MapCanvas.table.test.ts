@@ -7,7 +7,7 @@ import { useCombatFx } from '../feel';
 import { hexEq, hexToPixel, tileIndex } from '../hex';
 import { useMapDisplay } from '../platform/mapDisplay';
 import { useGame } from '../store';
-import { FixtureClient, keepAliveCity, refreshVision } from '../test/fixtureEngine';
+import { FixtureClient, keepAliveCity, refreshVision, blankMap } from '../test/fixtureEngine';
 import type { Event, Hex, PlayerView } from '../types';
 import { centerOnWorld, toggleWholeMap } from './camera';
 import { CITY_SHIMMER_MS } from './cityShimmer';
@@ -23,12 +23,14 @@ import { draw, perf } from './render';
 import { dragged, NORMAL, setStance, useStance } from './stance';
 import { MapControls, TableControls } from './TableControls';
 import { tableStandIn } from './tableStandIn';
+import { terrainSpritesReady } from './terrainVariant';
 import { Board, type Camera } from './view';
 import { exploredBounds } from './knownBounds';
 import { forgetWholeMap, useWholeMap } from './wholeMap';
 
 vi.hoisted(() => { vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'); Object.defineProperty(navigator, 'gpu', { value: {} }); });
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
+vi.mock('./terrainVariant', async (original) => ({ ...await original<typeof import('./terrainVariant')>(), terrainSpritesReady: vi.fn(async () => {}) }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), draw: vi.fn() }));
 
 const W = 1200, H = 800;
@@ -65,7 +67,7 @@ beforeEach(async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'India', 'Byzantium', 'Ada', 'Bo'));
   const s = client.debugState();
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   const mine = s.units.filter((u) => u.owner === 0).slice(0, 2), theirs = s.units.find((u) => u.owner !== 0 && u.owner !== 255 && u.kind !== 'Settler')!;
   town = { q: 8, r: 11 };
   s.units = [...mine, theirs];
@@ -117,6 +119,20 @@ it('opens in the normal view and clicks land on the hex they appear to land on, 
     expect(useGame.getState().selection).toEqual({ kind: 'unit', id: other.id });
   }
   expect(checked).toBeGreaterThan(200);
+});
+
+it('waits for the painted ground and stand-ins when a game begun on the flat map turns to 3D', async () => {
+  const mode = (detail: '2d' | '3d') => act(() => { window.dispatchEvent(new CustomEvent('legatum-map-mode', { detail })); });
+  mode('2d');
+  await vi.waitFor(() => { frame(); expect(map.dataset.mapMode).toBe('2d'); });
+  let arrive!: () => void;
+  vi.mocked(terrainSpritesReady).mockImplementationOnce(() => new Promise<void>((done) => { arrive = done; }));
+  vi.mocked(createMapSurface).mockClear();
+  mode('3d');
+  await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+  expect(createMapSurface).not.toHaveBeenCalled();
+  arrive();
+  await vi.waitFor(() => { frame(); expect(map.dataset.mapMode).toBe('3d'); });
 });
 
 it('asks for the ground once, not at every step of the search, when it brings a selected unit clear of the panels', async () => {

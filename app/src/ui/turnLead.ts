@@ -33,11 +33,12 @@ export function useUnitCardLeads(): boolean {
   const seat = useGame((s) => s.seat);
   const humans = useGame((s) => s.humans);
   const siegeSeen = useGame((s) => s.siegeSeen);
+  const forgeAsked = useGame((s) => s.forgeAsked);
   const airHeld = useGame((s) => s.airHeld);
   const report = useGame((s) => s.report);
   const ready = useGame((s) => s.ready[s.seat]);
   const over = useConnectionOver();
   if (over) return false;
   if (!view || ready) return true;
-  return unitCardLeads(pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report }), selection, view);
+  return unitCardLeads(pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, forgeAsked, airHeld, seat, report }), selection, view);
 }

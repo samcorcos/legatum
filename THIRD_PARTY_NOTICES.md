@@ -7,18 +7,19 @@ against `Cargo.lock` (212 external Rust crates), `app/package-lock.json` (186 np
 `app/public/audio/manifest.json` (125 audio files: 122 third-party works, 1 original Legatum CC0 drone sound, and 2 original Legatum rocket-launch clips). No shipped code dependency or audio file is GPL, LGPL-only or AGPL,
 none is unlicensed, and none comes from git or from a path outside this repository. (Note: `sharp`'s
 dev-only image-processing helper packages `@img/sharp-libvips-*` are LGPL-3.0-or-later and are build-time
-devDependencies only, never shipped in the web build. Fifty-three third-party audio files under
+devDependencies only, never shipped in the web build or the desktop app. Fifty-three third-party audio files under
 `app/public/audio/` are CC BY-SA 3.0 and remain under their original licence.)
 
 Where a component offers a choice of licences, Legatum uses it under MIT or, where MIT is not offered, Apache-2.0.
 
-The distributed build (the web build) carries the full licence texts in `THIRD_PARTY_LICENSES.txt`, written by
-`tools/release/third-party-licenses.mjs` from the locked dependencies and shown in the game under How to Play, Credits.
+Every distributed build (the website, and the desktop app that wraps the same files) carries the full licence texts in `THIRD_PARTY_LICENSES.txt`, written by
+`tools/release/third-party-licenses.mjs` from the locked dependencies and shown in the game under How to Play, Credits. The desktop app also contains Electron (MIT) and
+Chromium, whose notices electron-builder keeps in the app (`LICENSE.electron.txt`, `LICENSES.chromium.html`).
 
 ## Rust crates
 
 One lock file: the engine workspace (`Cargo.lock`, 207 third-party crates: core, AI, simulation runner, WASM
-bindings and the map renderer). The game ships as a static web app, so only the crates compiled into its WebAssembly packages reach
+bindings and the map renderer). The game ships as a static web app and as a desktop app that wraps the same files, so only the crates compiled into its WebAssembly packages reach
 players through the engine and, in builds that include it, the 3D map. The map renderer (`crates/render`) links the wgpu graphics stack. Regenerate the per-crate list with `cargo deny list` or `cargo metadata --format-version 1` in the root.
 
 | Licence | Crates | What it asks of a binary distribution |
@@ -28,7 +29,7 @@ players through the engine and, in builds that include it, the 3D map. The map r
 | Apache-2.0 | `codespan-reporting`, `gl_generator`, `glutin_wgl_sys`, `khronos_api` and `spirv` | Keep the copyright notice and licence text. State any changes. |
 | `Unlicense OR MIT` | `memchr` | Used under MIT. |
 | `(MIT OR Apache-2.0) AND Unicode-3.0` | `unicode-ident` | Keep the Unicode copyright and permission notice. |
-| Zlib | `zlib-rs` (not linked on the targets we build) | None for binaries; do not misrepresent the origin. |
+| Zlib | `foldhash` and `slotmap` (in the 3D map); `zlib-rs` (not linked on the targets we build) | None for binaries; do not misrepresent the origin. |
 | `Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT` | `linux-raw-sys`, `rustix`, `wasip2`, `wit-bindgen` (native targets only) | Used under MIT or Apache-2.0. |
 | `MIT OR Apache-2.0 OR LGPL-2.1-or-later` | `r-efi` (UEFI targets only, never built here) | Used under MIT or Apache-2.0; the LGPL option does not apply. |
 
@@ -143,7 +144,7 @@ in `tools/art/cow/source.npz` and `herd.npz` stay under CC BY 4.0. Neither autho
 ## Notices in distributed builds
 
 MIT, Apache-2.0, BSD, ISC, Unicode-3.0 and the OFL all require their notices to accompany a binary. The distributed
-build of Legatum (the web build) must therefore include this file
+build of Legatum (the web build and the desktop app) must therefore include this file
 and the full licence texts of the linked crates and bundled packages, for example a `THIRD_PARTY_LICENSES` file
 generated with `cargo about` and `license-checker --production` and linked from the in-game Credits (`tools/release/third-party-licenses.mjs` writes it).
 

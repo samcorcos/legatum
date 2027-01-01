@@ -25,7 +25,7 @@ The models are in `assets/tabletop/`, one folder a pack. `scripts/build-map-web.
 - The table (`board`, `view`) and the rest of the renderer's 3D code sit behind the `landscape` feature of `crates/render`. Only `crates/map-web` turns it on. Test it with `cargo test -p legatum-render --features landscape`; the ordinary lint and test commands skip it.
 - The live site holds it: `LEGATUM_WEB_MAP: 1` in `.github/workflows/deploy-web.yml`. With 0 there, the next deploy's newest version has 2D alone; open tabs and the earlier builds the site still serves keep 3D. The page asks for nothing of 3D while the player has 2D chosen.
 - `scripts/build-web.sh` leaves 3D out unless `LEGATUM_WEB_MAP=1`, and stops if a site built without it holds any 3D file. In such a build the setting, the saved choice and `?map3d=1` do nothing.
-- `tools/release/app-dist.sh` always builds the desktop app without it.
+- `tools/release/app-dist.sh` always builds the desktop app with it, so the app carries the renderer and every model and starts in 3D with no connection.
 - `scripts/build-map-web.sh` records digests of the engine and the 3D map together, and the web build refuses a missing or mixed pair. Vite names both renderer files by content, so an open tab keeps the pair it was built with.
 
 The renderer draws the land and everything solid on it. Flat marks (borders, routes, ranges, sea names) are drawn on one page that lies on the land (`tablePage.ts`); badges, plates and other upright marks stay on the map canvas above. The view is sent once a turn, and the units' places every frame. `view.ts` is the only module that turns world places into screen places and back.

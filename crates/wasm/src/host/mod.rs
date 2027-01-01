@@ -2342,16 +2342,7 @@ mod tests {
             let config = serde_json::from_value(payload.clone()).unwrap();
             let setup = Room::new("legacy".into(), config).setup();
             assert!(setup.industry);
-            assert!(!setup.rule_experiments.provinces);
         }
-        let mut on = room_config();
-        on.provinces = true;
-        let room = Room::new("ind-on".into(), on);
-        let setup = room.setup();
-        assert!(setup.industry);
-        assert!(setup.rule_experiments.provinces);
-        let state = room.state(false);
-        assert!(state.config.provinces);
     }
 
     #[test]

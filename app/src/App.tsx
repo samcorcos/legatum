@@ -8,17 +8,18 @@ import { installPressFeedback } from './feel/pressFeedback';
 import { ClientErrorScreen } from './screens/ClientErrorScreen';
 import { markTitleReady } from './perfTelemetry';
 import { terrainSpritesReady } from './map/terrainVariant';
+import { useMapDisplay } from './platform/mapDisplay';
 import { SmallScreenNotice } from './ui/SmallScreenNotice';
 import './feel/pressFeedback.css';
 
-// Non-initial screens and the opt-in performance overlay stay out of the Title screen entry bundle. Every one of
-// them but Staging paints terrain (a map or a world backdrop), so each of those also waits for the terrain art, which loads behind the title.
+// Non-initial screens and the opt-in performance overlay stay out of the Title screen entry bundle. A game on the 3D map
+// also waits for its painted stand-ins (towns' woods and works), which load behind the title. The flat map uses none of them.
 const withTerrain = <T,>(load: Promise<T>): Promise<T> => Promise.all([load, terrainSpritesReady()]).then(([m]) => m);
-const LobbyScreen = lazy(() => withTerrain(import('./screens/LobbyScreen')).then((m) => ({ default: m.LobbyScreen })));
-const JoinScreen = lazy(() => withTerrain(import('./screens/JoinScreen')).then((m) => ({ default: m.JoinScreen })));
-const OnlineLobbyScreen = lazy(() => withTerrain(import('./screens/OnlineLobbyScreen')).then((m) => ({ default: m.OnlineLobbyScreen })));
+const LobbyScreen = lazy(() => import('./screens/LobbyScreen').then((m) => ({ default: m.LobbyScreen })));
+const JoinScreen = lazy(() => import('./screens/JoinScreen').then((m) => ({ default: m.JoinScreen })));
+const OnlineLobbyScreen = lazy(() => import('./screens/OnlineLobbyScreen').then((m) => ({ default: m.OnlineLobbyScreen })));
 const StagingScreen = lazy(() => import('./screens/StagingScreen').then((m) => ({ default: m.StagingScreen })));
-const GameScreen = lazy(() => withTerrain(import('./screens/GameScreen')).then((m) => ({ default: m.GameScreen })));
+const GameScreen = lazy(() => (useMapDisplay.getState().enabled ? withTerrain(import('./screens/GameScreen')) : import('./screens/GameScreen')).then((m) => ({ default: m.GameScreen })));
 const PerfOverlay = lazy(() => import('./ui/PerfOverlay').then((m) => ({ default: m.PerfOverlay })));
 
 /** Store `busy` tasks that load the engine, generate a world or open a save: they get the full loading screen. */
@@ -38,14 +39,16 @@ export function App() {
   useEffect(() => {
     if (!booted || screen !== 'title') return;
     markTitleReady();
-    // Behind the title: the map art first (every next screen waits for it), then the setup screen's code and portraits.
+    // Behind the title: the 3D map's art first (its games wait for it), then the setup screen's code and portraits.
     // Both are optional: a failed download here must never reach the crash screen; the route's own import retries when it is needed.
     const ignore = () => undefined;
-    void terrainSpritesReady().then(() => {
+    void (useMapDisplay.getState().enabled ? terrainSpritesReady() : Promise.resolve()).then(() => {
       import('./screens/LobbyScreen').catch(ignore);
       import('./artWarm').then((m) => m.warmSetupArt()).catch(ignore);
     });
   }, [booted, screen]);
+  const in3d = useMapDisplay((s) => s.enabled);
+  useEffect(() => { if (in3d) void terrainSpritesReady(); }, [in3d]);
   const loading = !!busy && LOADING_TASKS.has(busy);
   const plate = useLoadingPlate(loading, busy);
   if (!booted) return <LoadingScreen task="Loading…" />;

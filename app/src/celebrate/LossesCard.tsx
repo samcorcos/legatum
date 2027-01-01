@@ -36,7 +36,6 @@ function usePlaybackLeft(still: boolean): boolean {
   const anim = useGame((s) => s.anim);
   const left = () => {
     if (still || !anim?.plan) return 0;
-    if (anim.hold) return Infinity;
     // A replay is over with its fight, when the story card comes back (`useReplayPlaying`): the two return together.
     const end = anim.plan.queue?.replay ? anim.plan.queue.end : Math.max(anim.duration, anim.plan.total);
     return (end - observerAnimElapsedMs(anim, performance.now())) / Math.max(0.25, anim.rate ?? 1);
@@ -49,7 +48,7 @@ function usePlaybackLeft(still: boolean): boolean {
   }
   useEffect(() => {
     const wait = left();
-    if (wait === Infinity || wait <= 0) return;
+    if (wait <= 0) return;
     const timer = setTimeout(() => setSeen((s) => s.anim === anim && s.still === still ? { ...s, playing: false } : s), wait);
     return () => clearTimeout(timer);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- left reads only `anim` and `still`

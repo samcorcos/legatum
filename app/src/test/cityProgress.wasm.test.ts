@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, expect, it } from 'vitest';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { WasmClient } from '../wasmClient';
 import { turnFlowFixture } from '../test/turnFlowFixture';
 import { coreFixture } from '../test/coreFixture';
@@ -19,7 +19,7 @@ beforeAll(async () => {
 /** A population-3 city on desert, starving from `stored` Food. */
 function starving(stored: number) {
   const fixture = turnFlowFixture();
-  fixture.terrain.fill('Desert');
+  blankMap(fixture, 'Desert');
   fixture.resource?.fill(null);
   const city = fixture.cities.find((c) => c.owner === 0)!;
   Object.assign(city, { population: 3, food: stored });

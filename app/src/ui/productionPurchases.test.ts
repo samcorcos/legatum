@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { itemKey, sameItem, TECHS, treeTechs } from '../data';
 import { fromOffset, neighbors } from '../hex';
-import { FixtureClient, beginWonder } from '../test/fixtureEngine';
+import { FixtureClient, beginWonder, blankMap } from '../test/fixtureEngine';
 import { idxOf } from '../test/fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from '../test/fixtureEngine';
 import type { MCity } from '../test/fixtureState';
@@ -38,7 +38,7 @@ function fixture() {
   const initial = createState(setup);
   initial.units = [];
   initial.nextUnitId = 0;
-  initial.terrain.fill('Grassland');
+  blankMap(initial, 'Grassland');
   initial.ruin.fill(0);
   initial.owner.fill(-1);
   initial.tileCity.fill(-1);
@@ -383,7 +383,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const s = createState(setup);
     s.units = [];
     s.nextUnitId = 0;
-    s.terrain.fill('Grassland');
+    blankMap(s, 'Grassland');
     s.resource!.fill(null);
     s.improved!.fill(0);
     s.ruin.fill(0);
@@ -467,20 +467,6 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const orders: Order[] = [{ type: 'SetProductionQueue', city: 1, queue: [building('Workshop'), pikeman] }, { type: 'BuyItem', city: 1, item: building('Workshop') }];
     agree(core, orders, pikeman, 'Iron', 10, null);
     agree(core, [{ type: 'DisbandUnit', unit: ids.at(-1)! }, ...orders], pikeman, 'Iron', 10, null);
-  });
-
-  it('turning off a city’s automation drops the build it queued, and only that one', () => {
-    const save = coreFixture(world({ Iron: 10 }, { producing: [building('Granary'), null], queues: [[pikeman], []] }).s).replace(
-      '"production_queue":[{"kind":"Unit","unit":"Pikeman"}]',
-      '"build_automation":"Economy","auto_queued":{"kind":"Unit","unit":"Pikeman"},"production_queue":[{"kind":"Unit","unit":"Pikeman"}]',
-    );
-    const core = makeCore();
-    core.load(save);
-    const buy: Order = { type: 'BuyItem', city: 1, item: building('Granary') }, off: Order = { type: 'SetCityAutomation', city: 1, focus: null };
-    agree(core, [off, buy], pikeman, 'Iron', 10, null);
-    agree(core, [buy], pikeman, 'Iron', 0, pikeman);
-    agree(core, [{ type: 'SetCityAutomation', city: 1, focus: 'Economy' }, buy], pikeman, 'Iron', 0, pikeman);
-    agree(core, [{ type: 'SetProductionQueue', city: 1, queue: [building('Granary'), pikeman] }, off, buy], pikeman, 'Iron', 0, pikeman);
   });
 
   it('a Factory bought this turn lets the Tank queued behind it start', () => {

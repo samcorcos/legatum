@@ -382,9 +382,6 @@ pub struct RuleExperiments {
     /// contestable road production corridors.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub industry: bool,
-    /// Provinces (Beta, #4107): five cities run by hand, governors for the rest (`provinces`).
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub provinces: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub campaigns: bool,
     /// Overseas expansion playtest (#4035).
@@ -556,7 +553,6 @@ impl RuleExperiments {
             "wall-masonry" => self.wall_masonry = true,
             "start-met" => self.start_met = true,
             "industry" => self.industry = true,
-            "provinces" => self.provinces = true,
             _ => {
                 let (name, value) = flag
                     .split_once('=')

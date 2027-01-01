@@ -4249,7 +4249,6 @@ mod rebase {
             );
             s.setup.industry = true;
             legatum_core::industry::rules(&mut s.setup.rule_experiments);
-            s.setup.rule_experiments.provinces = true;
             for t in legatum_core::eras::TECHS.iter().filter(|t| t.era <= 6) {
                 s.player_mut(p0).techs.insert(t.id);
             }

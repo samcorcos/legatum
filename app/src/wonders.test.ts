@@ -71,15 +71,14 @@ describe('wonder art on the map', () => {
 });
 
 describe('layering', () => {
-  it('the painting is drawn before every overlay it could overhang, and the badge after the lens tint and yield icons', async () => {
+  it('the land is drawn before every overlay and unit, and a wonder\'s badge after the lens tint and yield icons', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(new URL('./map/render.ts', import.meta.url), 'utf8');
     const at = (needle: string) => { const i = src.indexOf(needle); expect(i, needle).toBeGreaterThan(0); return i; };
-    const art = at('drawWonderArt(ctx');
-    for (const later of ['drawImprovements(ctx', 'drawLens(ctx, inp.lensTiles', 'drawYieldIcons(ctx', 'drawResourceIcons(ctx', 'drawRoads(ctx', 'drawUnit(']) expect(art, later).toBeLessThan(at(later));
-    const badge = at('drawWonderBadges(ctx');
+    const land = at('plainGround.draw(ctx'), badge = at('drawWonderBadges(ctx');
+    for (const later of ['drawYieldIcons(ctx', 'drawResourceIcons(ctx', 'drawWonderBadges(ctx', 'drawUnit(ctx']) expect(land, later).toBeLessThan(at(later));
     expect(badge).toBeGreaterThan(at('drawYieldIcons(ctx'));
-    expect(badge).toBeGreaterThan(at('drawLens(ctx, inp.lensTiles'));
-    expect(badge).toBeLessThan(at('drawUnit('));
+    expect(badge).toBeGreaterThan(at('drawLens(g, inp.lensTiles'));
+    expect(badge).toBeLessThan(at('drawUnit(ctx'));
   });
 });

@@ -4,12 +4,10 @@ import { closeDismissibleOverlay, gameplayKeyAllowed, topOpenOverlay } from '../
 import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
 import { useAdvisor } from '../ui/advisorModel';
+import { leadingAsk, returnAnswers } from '../governorAnswer';
 import { toggleWholeMap } from '../map/camera';
 import { toggleOverlay } from '../map/overlays';
 import { airState, isFighter, rebaseOptions, reconBlocker } from '../airWing';
-import { cityAutomationFocus, setCityAutomation } from '../automation';
-import { isOccupied } from '../limitedWars';
-import { provincesOn } from '../provinces';
 import { pendingAirOrder } from '../orders';
 import {
   toggleAutoExploreSelected,
@@ -205,6 +203,9 @@ export function handleGameKey(e: KeyboardEvent) {
       if (s.client?.kind === 'remote' && s.net && connectionOver(s.net)) break;
       if (e.shiftKey) readyAndPass();
       else if (!s.ready[s.seat]) {
+        // The open city's governor asks to build a Forge: Return says yes, but never a quick or repeated press.
+        const asking = leadingAsk(s);
+        if (asking) { returnAnswers(asking); break; }
         const view = s.views?.[s.seat];
         if (view && pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).length) s.nextDecision();
         else if (view) readyAndPass();
@@ -219,18 +220,6 @@ export function handleGameKey(e: KeyboardEvent) {
     case 'E':
       toggleAutoExploreSelected();
       break;
-    case 'i':
-    case 'I': {
-      const view = s.views?.[s.seat];
-      const curOrders = s.orders[s.seat] ?? [];
-      const city = s.selection?.kind === 'city' ? view?.cities.find((c) => c.id === s.selection?.id && c.owner === view.me) : undefined;
-      if (view && city && !provincesOn(view) && !isOccupied(city) && !city.detail?.colony && city.occupation_lock == null) {
-        e.preventDefault();
-        const focus = cityAutomationFocus(city.id, view, curOrders);
-        s.editOrders((orders) => setCityAutomation(orders, city.id, focus ? null : 'Economy'));
-      }
-      break;
-    }
     case 'f':
     case 'F':
       sleepSelected();

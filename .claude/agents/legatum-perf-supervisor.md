@@ -111,9 +111,7 @@ should be looking out for proactively?" Yes: this class is the first thing to hu
   number is small. In the browser, `?perf=1` marks each End Turn step (`measureTurn` in `app/src/store.ts`).
 - **Where to look next** (known suspects, cross off with a measurement): map draw at device pixel ratio 2 on a
   real screen (the headless leftover was hover redrawing the whole map, fixed 2026-11-22, plus software
-  rendering, which says nothing about a GPU: judge it from players' `frame_times` at high `canvas_mp10`); new
-  terrain chunks while panning or zooming at DPR 2 (four times the chunks per screen; the per-turn field rebuild
-  and part of the coast pass went 2026-11-22, a wheel zoom since 2026-11-26 goes straight toward the level it lands on, paints no ring zooming in and, on a machine without a graphics card, no chunks until it rests, see `docs/learnings/2026-11/26-wheel-zoom-paints-where-it-lands.md`, where the remaining cost is the whole-map redraw per notch; chunks are painted a stage per frame since 2026-11-26, so on a machine without a graphics card judge the fill with `tools/perf/terrain-fill.cjs`, see `docs/learnings/2026-11/26-terrain-chunks-in-stages.md`); End Turn
+  rendering, which says nothing about a GPU: judge it from players' `frame_times` at high `canvas_mp10`); End Turn
   as one main-thread task (the AI plans ahead while the player plans and the autosave runs after the new turn's first frame since 2026-11-26, `docs/learnings/2026-11/26-end-turn-plans-ai-ahead.md`; the first End Turn after a load is still 148 to 156 ms, and check any new work added to End Turn); the top bar measuring its width after every render; the engine save going through a JSON value tree; the save text being escaped again inside the autosave
   envelope; the 1.2 MB view parsed per seat per turn; report, notice and history lists that only grow;
   anything in `app/src` that maps over `view.units`, `view.cities` or `view.tiles` inside a render or a
@@ -195,8 +193,7 @@ CI about 15 minutes on 4 cores (after PR #14).
   saves per turn (47 ms each natively at 1.7 MB). Neither showed in any benchmark, because every benchmark
   measured a turn, not what happens around it. Fixed by resuming the replay and reusing the save.
 - 2026-11-22: headless Chromium has no GPU, so at DPR 2 most of a frame is the browser copying the whole canvas
-  (`Commit`, `SoftwareRenderer`), whatever we draw. In the cloud, count work (full against clipped map draws,
-  chunk renders) and compare runs on the same DPR; never call a retina screen slow or smooth from it.
+  (`Commit`, `SoftwareRenderer`), whatever we draw. In the cloud, count work (full against clipped map draws) and compare runs on the same DPR; never call a retina screen slow or smooth from it.
   Measured on the Mac's GPU the same day (lead's ask; headless with `--use-angle=metal --ignore-gpu-blocklist`),
   the dense turn-131 hover sweep at DPR 2 ran at 60 fps with no slow frames, before and after the hover fix.
 - 2026-11-22: a player's "a little jumpy at turn 131" showed in `frame_times` as long tasks per turn rising with

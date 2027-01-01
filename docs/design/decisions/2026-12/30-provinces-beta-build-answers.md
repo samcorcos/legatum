@@ -1,5 +1,7 @@
 # Provinces (Beta): what ships first (2026-12-30)
 
+*Changed on 2026-12-31: provinces are [the rule in every game](31-provinces-standard.md), no longer an optional rule.*
+
 **Decision:** The maintainer asked for provinces to be built now as "Provinces (Beta)" in the optional rules, and for the old Provinces & Outposts beta to be deleted. Answers to the open points:
 
 - **Annex, Occupy and Raze as a choice goes away.** A captured city that is yours joins a province. "Occupied" only describes a city held during a war (Limited wars).

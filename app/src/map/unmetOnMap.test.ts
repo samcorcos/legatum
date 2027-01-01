@@ -7,7 +7,7 @@ import { cityRing } from './cityArt';
 import { cityRow } from './cityOrigin';
 import { bannerSpec, factionsOnMap, ownerGlyph } from './render';
 import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
-import { TerrainCache } from './terrain';
+import { TableLand } from './terrain';
 import { unitPiece } from './unitModel';
 import { sitesOf } from './constructionSites';
 import { landmarkPacket } from './improvementPacket';
@@ -58,7 +58,7 @@ describe('an empire not met yet on the map', () => {
   });
 
   it('shows its Alpine Redoubt only once met', () => {
-    const marks = new TerrainCache(view([]), MAP_STYLES.atlas, 1, undefined, true) as unknown as { wallAt: Map<number, { bastion: boolean }>; update(v: PlayerView): void };
+    const marks = new TableLand(view([]), MAP_STYLES.atlas) as unknown as { wallAt: Map<number, { bastion: boolean }>; update(v: PlayerView): void };
     const bastion = () => [...marks.wallAt.values()].map((w) => w.bastion);
     expect(bastion()).toEqual([false]);
     marks.update(view([1]));
@@ -123,7 +123,7 @@ describe('an empire not met yet on the map', () => {
   });
 
   it('has a dashed border and ordinary Walls on the 3D map too', () => {
-    const marks = new TerrainCache(view([]), MAP_STYLES.atlas, 1, undefined, true) as unknown as { unmet: ReadonlySet<number>; update(v: PlayerView): void };
+    const marks = new TableLand(view([]), MAP_STYLES.atlas) as unknown as { unmet: ReadonlySet<number>; update(v: PlayerView): void };
     expect([...marks.unmet]).toEqual([1]);
     marks.update(view([1]));
     expect([...marks.unmet]).toEqual([]);
@@ -151,25 +151,6 @@ describe('an empire not met yet on the map', () => {
     const pennant = (met: number[]) => { const v = view(met); return cityRow(v, v.cities[0]!, 27)![8]; };
     expect(pennant([])).toEqual([136, 136, 136]);
     expect(pennant([1])).toEqual(piece([1]).color.slice(0, 3));
-  });
-
-  it('repaints its land when met, though no tile changed', () => {
-    const marks = new TerrainCache(view([]), MAP_STYLES.atlas, 1, undefined, true) as unknown as {
-      marksOnly: boolean; sig: Int32Array; regions: null; organic: boolean; impGround: Uint8Array; staleNear: (rects: number[][]) => void; update(v: PlayerView): void;
-    };
-    // Diff the tiles without painting any: only the rects marked stale matter here.
-    const stale: number[][][] = [];
-    marks.staleNear = (rects) => { stale.push(rects); };
-    marks.marksOnly = false;
-    marks.organic = false;
-    const rebuild = marks as unknown as { rebuildRelief(): void; rebuildFields(): void; cancelJob(): void };
-    rebuild.rebuildRelief = rebuild.rebuildFields = rebuild.cancelJob = () => {};
-    marks.update(view([]));
-    stale.length = 0;
-    marks.update(view([]));
-    expect(stale).toEqual([]);
-    marks.update(view([1]));
-    expect(stale).toHaveLength(1);
   });
 
   it('stays grey while War on it is only queued, apart from the landmarks (#4553)', () => {

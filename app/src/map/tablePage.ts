@@ -65,7 +65,7 @@ export class TablePage {
     const ctx = this.canvas.getContext('2d');
     if (!ctx) throw new Error('No canvas for the marks on the land');
     const cam = { x: (land.left + land.right) / 2, y: (land.top + land.bottom) / 2, zoom };
-    drawTablePage(ctx, { ...input, cam, width: w, height: h, dpr }, input.dpr);
+    drawTablePage(ctx, { ...input, cam, width: w, height: h, dpr });
     host.install_page(this.canvas, land.left, land.top, width, height);
     this.marks = marks;
     this.box = land;
