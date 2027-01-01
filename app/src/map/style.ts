@@ -1,7 +1,7 @@
 // The Atlas map palette: seat colours, borders, inks and marks shared by both maps, the minimap and the replay.
 import type { Faction, SiteBand, Terrain } from '../types';
 import type { LookId } from '../brand/look';
-import { factionColor, seatColorFaction } from '../theme';
+import { contrast, factionColor, seatColorFaction } from '../theme';
 
 /**
  * One bold border look. From the boundary inward the layers are: an ink edge (`ink`), a lighter
@@ -158,15 +158,7 @@ export function mapBorderColor(owner: number | null | undefined): string {
   return faction ? ATLAS.seat.border[faction] : '#888888';
 }
 
-/** Light on dark, 1 to 21 (WCAG contrast ratio) between two hex colours. */
-export function contrast(a: string, b: string): number {
-  const lum = (hex: string) => {
-    const [r, g, bl] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
-  };
-  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
+export { contrast };
 
 /** The edge that sets a mark in `color` off from any ground: pale round a dark colour, ink round a light one. */
 export function markEdge(color: string): string {

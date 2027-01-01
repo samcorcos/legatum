@@ -21,7 +21,7 @@ import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, order
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
-import { healthColor, onPlayer, playerInk, YIELD_COLORS } from '../theme';
+import { healthColor, inkOn, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { CityStrengthTip } from './CityStrengthTip';
 import { cityStrengthParts } from '../combat';
@@ -304,7 +304,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         const showWallsMeta = hasWallsBar || breachedConstantinople;
         return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
           <span className="cp-population" title={`${city.population} population`}>
-            <span className="cp-pop" style={{ color: onPlayer(city.owner) }}>{city.population}</span> population
+            <span className="cp-pop" style={{ color: inkOn(col) }}>{city.population}</span> population
           </span>
           <Tip content={<CityStrengthTip parts={cityStrengthParts(view, city)} />}>
             <span className="lbl">Strength</span>

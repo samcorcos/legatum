@@ -73,10 +73,13 @@ export const playerColor = (id: number | null | undefined) => {
   return id === 255 ? BARBARIAN_COLOR : f ? factionColor(f) : '#888';
 };
 
-/** The ink for a number or glyph on an empire's own colour: dark, but pale on the darkest ones. */
-export const onPlayer = (id: number | null | undefined): string => {
-  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(playerColor(id).slice(i, i + 2), 16) / 255) ** 2.2);
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! <= 0.18 ? 'var(--panel)' : 'var(--on-player)';
+/** The two inks for a number or glyph on a coloured ground, with what brand/tokens.css makes them. */
+export const GROUND_INKS = { 'var(--on-player)': '#08101f', 'var(--panel)': '#f2ead8' } as const;
+/** The ink for a number or glyph on this colour: the better of the two, or plain black or white where neither reaches 4.5:1. */
+export const inkOn = (ground: string): string => {
+  const best = (inks: [string, string][]) => inks.map(([ink, hex]) => [ink, contrast(ground, hex)] as const).sort((a, b) => b[1] - a[1])[0]!;
+  const [ink, ratio] = best(Object.entries(GROUND_INKS));
+  return ratio >= 4.5 ? ink : best([['#000000', '#000000'], ['#ffffff', '#ffffff']])[0];
 };
 
 /** The parchment-safe shade of a faction's colour (see FACTION_PALETTE). */
@@ -105,6 +108,16 @@ export function healthColor(fraction: number): string {
   return '#d6362b';
 }
 
+
+/** Light on dark, 1 to 21 (WCAG contrast ratio) between two hex colours. */
+export function contrast(a: string, b: string): number {
+  const lum = (hex: string) => {
+    const [r, g, bl] = hexToRgb(hex.length === 4 ? hex.replace(/[0-9a-f]/gi, '$&$&') : hex).map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * bl!;
+  };
+  const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x);
+  return (hi! + 0.05) / (lo! + 0.05);
+}
 
 /** Tiny territory edges cannot fit numbers: keep a distinct pattern for each player. */
 export const PLAYER_BORDER_DASH = [[], [6, 3], [2, 3], [8, 3, 2, 3], [10, 4], [4, 3, 4, 7], [8, 3, 2, 3, 2, 3], [2, 3, 2, 7]];

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { FACTION_PALETTE, onPlayer, playerColor, setSeatFactions } from '../theme';
+import { readFileSync } from 'node:fs';
+import { FACTION_PALETTE, GROUND_INKS, inkOn, playerColor, playerInk, setSeatFactions } from '../theme';
 import type { Faction } from '../types';
 import { ATLAS, contrast, mapBorderColor, mapPlayerColor, mapPlayerTint } from './style';
 import { symbolInk } from './unitStandard';
@@ -110,6 +111,7 @@ function closest(colors: string[]): { normal: [number, string]; cvd: [number, st
 }
 
 // In a game of 2027-01-01 a player twice took Egypt's units for Switzerland's, and so did a second player: that pair was 14.5 apart, and 2.6 for tritan sight.
+// The floors are for the plain colours. A flag's folds and washes bring them closer (12.3 in the darkest fold).
 describe('unit colours: the cloth over a unit, the ring it stands in and its city\'s sign', () => {
   const units = FACTIONS.map((_, i) => mapPlayerColor(i)), of = (f: Faction) => units[FACTIONS.indexOf(f)]!;
   it('keeps every pair of peoples apart', () => {
@@ -125,9 +127,17 @@ describe('unit colours: the cloth over a unit, the ring it stands in and its cit
   });
 });
 
-it('a number on an empire’s own colour is readable, in the city panel and on its badge', () => {
-  const ink = { 'var(--on-player)': '#08101f', 'var(--panel)': '#f2ead8' } as Record<string, string>;
-  FACTIONS.forEach((f, i) => expect(contrast(playerColor(i), ink[onPlayer(i)]!), f).toBeGreaterThanOrEqual(4));
+describe('a number or glyph on an empire’s own colour', () => {
+  it.each([['its badge and its units’ badges', playerColor], ['the population in its city panel', playerInk]] as const)('is readable on %s', (_where, ground) => {
+    for (const [i, name] of [...FACTIONS.entries(), [255, 'Barbarians'], [99, 'not met']] as const) {
+      const ink = inkOn(ground(i));
+      expect(contrast(ground(i), (GROUND_INKS as Record<string, string>)[ink] ?? ink), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+  it('reckons with the inks the page has', () => {
+    const tokens = readFileSync('src/brand/tokens.css', 'utf8');
+    for (const [ink, hex] of Object.entries(GROUND_INKS)) expect(tokens).toMatch(new RegExp(`${ink.slice(4, -1)}: ${hex};`));
+  });
 });
 
 describe('border colours (the bold looks)', () => {
