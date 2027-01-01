@@ -371,19 +371,24 @@ it('takes no second press that begins in time and is held, either', () => {
   } finally { vi.runAllTimers(); vi.useRealTimers(); }
 });
 
-/** A mouse's click at one spot. happy-dom submits no form for an untrusted one, so the browser's own step is done here, within the click. */
+/** A mouse's click at one spot. A browser submits the form once every handler of the click has run; happy-dom does it sooner, so that is held back until then. */
 const mouse = (el: Element, detail = 1, x = 40) => act(() => {
-  const press = new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: 40 });
-  const seen = el.dispatchEvent(press), form = (el as HTMLButtonElement).type === 'submit' ? el.closest('form') : null;
-  if (seen && form && !(el as HTMLButtonElement).disabled && orders().length === 0) form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  let form: EventTarget | null = null;
+  const hold = (e: Event) => { form = e.target; e.preventDefault(); e.stopImmediatePropagation(); };
+  window.addEventListener('submit', hold, true);
+  el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail, clientX: x, clientY: 40 }));
+  window.removeEventListener('submit', hold, true);
+  (form as EventTarget | null)?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
 });
 
 it('keeps a purchase when the second click of a double click lands on the Cancel that took its place', () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
   try {
     open(EmpireTrade);
-    act(() => useGame.setState({ marketDraft: { kind: 'Iron', side: 'buy' } }));
-    const bought = [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }], cancel = () => button(/^Cancel order/);
+    act(() => useGame.setState({ marketDraft: { kind: 'Coal', side: 'buy' } }));
+    const bought = [{ type: 'MarketBuy', kind: 'Coal', amount: 10 }], cancel = () => button(/^Cancel order/);
+    // No empire asks less, so this is the form's own button.
+    expect((at('market-order') as HTMLButtonElement).type).toBe('submit');
     mouse(at('market-order')!);
     expect(orders()).toEqual(bought);
     mouse(cancel(), 2);
@@ -691,14 +696,25 @@ it('says once, beside the agreement, why an offer can’t be sent', () => {
 });
 
 it('says it may leave too little Gold once on a page', () => {
-  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 900, resources: [{ resource: 'Iron', amount: -5 }] }], { change: (s) => { s.players[0]!.gold = 1_000; } });
+  sent([{ type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 900, resources: [{ resource: 'Iron', amount: -5 }] }], { change: (s) => { s.players[0]!.gold = 1_000; s.players[2]!.stock = { Machines: 300 }; } });
+  // 100 Gold is left, so Sparta's price and the market's are both too much.
+  change((v) => { v.economy.gold = 1_000; for (const p of v.players) if (p.id !== 0) p.is_human = false; });
+  priced({ 1: 150, 2: 150 });
   act(() => useGame.setState({ marketDraft: { kind: 'Machines', side: 'buy' } }));
-  const warnings = () => text().split('This may leave too little Gold').length - 1;
+  const warnings = () => (text().match(/may leave too little Gold|may not have enough Gold for all/g) ?? []).length;
   expect(marketPrice(view(), 'Machines', 10)!.buy!).toBeGreaterThan(100);
+  expect(text(at('best-offer'))).toMatch(/Sparta asks 150 Gold/);
   expect(warnings()).toBe(1);
   // A purchase the engine refuses takes no Gold.
   act(() => useGame.setState({ orders: [[{ type: 'MarketBuy', kind: 'Machines', amount: 10 }]], errors: [[{ index: 0, message: 'Not now.' }]] }));
-  expect(text(at('market-order') ?? at('market-ordered'))).not.toContain('This may leave too little Gold');
+  act(() => useGame.setState({ marketDraft: null }));
+  act(() => useGame.setState({ marketDraft: { kind: 'Machines' } }));
+  expect(text(at('market-ordered'))).toContain('Can’t buy 10 Machines');
+  priced({ 1: 2_000, 2: 2_000 });
+  // Only Sparta's price still does, in its row.
+  expect(at('best-offer')).toBeNull();
+  expect(text()).not.toContain('This may leave too little Gold');
+  expect(warnings()).toBe(1);
 });
 
 it('lets a Peace carry the Food the engine takes, beside Food for another empire', () => {

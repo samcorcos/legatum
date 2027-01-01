@@ -34,7 +34,7 @@
 .market-field .gold-stepper { grid-template-columns: 34px 8ch 34px auto; }
 .market-field .gold-stepper .amt-icon, .market-field .gold-stepper > .icon { margin: 0 7px; }
 .market-move { color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
-.market-refused, .market-ordered.short > p:first-child { color: var(--bad); }
+.market-refused, .market-ordered.short > p { color: var(--bad); }
 .market-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
 .market-replaces { font-size: 14px; font-weight: 600; }
 .market-arrives { font: 600 14px/1.3 var(--sans); }

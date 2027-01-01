@@ -52,7 +52,7 @@
 .ed-offer-top { display: flex; align-items: center; gap: 8px; }
 .ed-offer-top > .link { margin-left: auto; }
 .ed-list small.good { color: var(--good); }
-.ed-list small.bad, .ed-list .refused small { color: var(--bad); }
+.ed-list small.bad, .ed-list .refused :is(small, b, .ui-mark) { color: var(--bad); }
 .ed-list .empire-mark { vertical-align: middle; margin-right: 6px; }
 .ed-list > li:has(> .ed-row) { padding: 0; }
 .ed-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; padding: 5px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
