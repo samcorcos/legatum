@@ -1788,7 +1788,7 @@ mod tests {
         };
         let edge = |t: u32, [x, _]: [f32; 2]| {
             t.is_multiple_of(5)
-                .then(|| (20. - (x - on(t)[0]).abs()).max(0.))
+                .then(|| [(20. - (x - on(t)[0]).abs()).max(0.), 1.])
         };
         for era in EVERY {
             let mut c = Caravans::default();
