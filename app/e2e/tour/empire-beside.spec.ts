@@ -201,6 +201,16 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await latest.scrollIntoViewIfNeeded();
     await stands(page);
     await shot(page, size, 'beside-trade-latest');
+    // War declared, on the rival's own page: a note that stands alone has no mark before it.
+    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState(), v = s.views![s.seat]!;
+      const war = v.diplomacy.actions.find((a) => a.order.type === 'DeclareWar' && !a.blocked_reason)!.order as { against: number };
+      g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [war] : o)) as never, errors: s.errors.map(() => []), diplomacyTeam: war.against }); });
+    await tab(page, 'Diplomacy');
+    const note = page.locator('.ed .for-you-line.note').filter({ hasText: 'War starts now.' });
+    await expect(note).toBeVisible();
+    await expect(note.locator('.for-you-mark')).toBeHidden();
+    await note.scrollIntoViewIfNeeded();
+    await shot(page, size, 'beside-war-declared');
   });
 
   test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {
