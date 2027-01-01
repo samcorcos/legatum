@@ -11,9 +11,9 @@ const panel = (page: Page) => page.locator('.empire-panel'), tabs = (page: Page)
 const open = (page: Page) => page.locator('.ep-nav > [aria-current]');
 const nothingSelected = (page: Page) => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
 /** From the top bar: the material's chip, then Buy. */
-async function iron(page: Page) {
-  await page.getByTestId('supply-Iron').click();
-  await page.getByTestId('stockpile-buy-Iron').click();
+async function steel(page: Page) {
+  await page.getByTestId('supply-Steel').click();
+  await page.getByTestId('stockpile-buy-Steel').click();
 }
 async function mapView(page: Page, mode: '2D' | '3D') {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
@@ -43,7 +43,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await page.keyboard.press('Escape');
     await expect(panel(page)).toBeHidden();
     await expect(page.locator('.minimap')).toBeVisible();
-    await iron(page);
+    await steel(page);
     await expect(tabs(page)).toHaveText([/^Diplomacy/, /^Trade/]);
     await parkMouse(page);
     await shot(page, size, 'beside-material-3d');
@@ -51,7 +51,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
 
     // From the Medieval Age the same button goes to the Empire view, and Tactical back to where the player was.
     await beginMedievalAge(page);
-    await iron(page);
+    await steel(page);
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
     await expect(tabs(page)).toHaveCount(5);
     await expect(open(page)).toHaveText('Trade');
@@ -62,19 +62,41 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     // The 2D map keeps what is open, beside it. Back on the 3D map it stays there.
     await mapView(page, '2D');
     await expect(open(page)).toHaveText('Trade');
-    await expect(panel(page)).toContainText('Iron');
+    await expect(panel(page)).toContainText('Steel');
     await expect(panel(page)).toHaveAttribute('data-beside', 'true');
     await parkMouse(page);
     await shot(page, size, 'beside-after-2d');
     await mapView(page, '3D');
     await expect(open(page)).toHaveText('Trade');
-    await expect(panel(page)).toContainText('Iron');
+    await expect(panel(page)).toContainText('Steel');
     await page.getByRole('button', { name: 'Empire', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
     await expect(panel(page)).not.toHaveAttribute('data-beside');
-    await expect(panel(page)).toContainText('Iron');
+    await expect(panel(page)).toContainText('Steel');
     await page.getByRole('button', { name: 'Tactical', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect(panel(page)).toBeHidden();
+  });
+
+  test.describe('on a touch screen', () => {
+    test.use({ hasTouch: true });
+    test('the advisor introduces the Empire view clear of the card of a tapped tile', async ({ page }) => {
+      await openMap(page, 'p892-alliance-loop-t20', 20);
+      await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+      await nothingSelected(page);
+      const card = page.locator('.map-touch-card'), talk = page.getByTestId('advisor-talk');
+      await page.touchscreen.tap(size.width * 0.4, size.height * 0.4);
+      await expect(card).toBeVisible();
+      await beginMedievalAge(page);
+      await expect(talk).toBeVisible();
+      await page.waitForTimeout(700);
+      await shot(page, size, 'introduced-after-a-tap');
+      await page.touchscreen.tap(size.width * 0.4, size.height * 0.3);
+      await page.waitForTimeout(700);
+      await shot(page, size, 'introduced-then-a-tap');
+      const close = talk.getByRole('option', { name: 'Go to the Empire view' });
+      const at = (await close.boundingBox())!;
+      expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('[data-testid="advisor-talk"]'), [at.x + at.width / 2, at.y + at.height / 2])).toBe(true);
+    });
   });
 });
