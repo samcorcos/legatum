@@ -8,6 +8,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { otherTeam, sameDiplomaticAction } from './diplomacy';
 import EmpireDiplomacy from './map/EmpireDiplomacy';
 import EmpireTrade from './map/EmpireTrade';
+import { useEmpirePanel } from './map/empirePanelShown';
 import { describeOrder, orderTitle } from './orders';
 import { coalitionTarget } from './rivalWin';
 import { useGame } from './store';
@@ -20,6 +21,7 @@ import { GiftControl } from './ui/GiveGold';
 import { QuickTradeView } from './ui/QuickTradeView';
 import { CoalitionStrip, RivalWin } from './ui/RivalWin';
 import { TurnMore } from './ui/SeatBar';
+import { VpTrack } from './ui/VpTrack';
 import { WorldMarket } from './ui/WorldMarket';
 
 let host: HTMLDivElement, root: Root, client: FixtureClient;
@@ -184,4 +186,14 @@ it('calls an order by its whole name, without its terms', () => {
       "Sell all Iron above 50 every turn",
     ]
   `);
+});
+
+// Only the sidebar hides the full line where it shows the short one (sidebar.css), so the Empire view's Overview has the full line alone.
+it('says a refused War once in the Empire view’s Victory race, and keeps the sidebar’s short line for a short window', () => {
+  const view = start(), card = (inPanel: boolean) => { act(() => useEmpirePanel.setState({ shown: inPanel })); const { said } = read(() => <VpTrack inPanel={inPanel} />, {}, view, [declareWar()], WHY); return said.join(' '); };
+  const panel = card(true);
+  expect(panel.split(WHY)).toHaveLength(2);
+  expect(panel).not.toMatch(/1 order not possible|See or cancel/);
+  expect(host.querySelector('.lr-coalition-card .diplomacy-queued button')?.textContent).toBe('Cancel');
+  expect(card(false)).toMatch(/1 order not possible ?\. See or cancel/);
 });

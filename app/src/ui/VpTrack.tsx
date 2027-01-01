@@ -223,7 +223,8 @@ export function VpTrack({ showGoal = false, inPanel = false }: { showGoal?: bool
       )}
       {!rivalsOpen && rival && (
         <div className="hud-card lr-coalition-card">
-          <CoalitionStrip view={view} rival={rival} onDetails={showCoalitionDetails} />
+          {/* Only the sidebar folds orders away beside a city alert. The Empire view's panel shows every one in full. */}
+          <CoalitionStrip view={view} rival={rival} onDetails={inPanel ? undefined : showCoalitionDetails} />
         </div>
       )}
       {!rivalsOpen && showGoal && <SidebarMissions view={view} />}
