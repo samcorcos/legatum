@@ -986,7 +986,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const rowEffect = rowSummary(u.item, effect);
     const hasBuy = !noGold && !(u.item.kind === 'Wonder' && isGreatWork(u.item.building));
     const hasSecondary = touch || hasBuy;
-    const details = <RowDetails lines={[why.full, ...(text?.tip ?? listedLines(u.item, listed) ?? [isUpgradeWalls(u.item) || (u.item.kind === 'Unit' && rowEffect === effect) ? null : effect, descriptionOf(u.item, faction)])]}>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</RowDetails>;
+    const details = <RowDetails lines={[why.full, ...(text?.tip ?? listedLines(u.item, listed))?.map((l) => (why.growth ? l.replace(/ Needs \d+ population\./, '') : l)) ?? [isUpgradeWalls(u.item) || (u.item.kind === 'Unit' && rowEffect === effect) ? null : effect, descriptionOf(u.item, faction)]]}>{u.item.kind === 'Unit' && classSentence(u.item.unit) && <p className="class-sentence"><Amounts text={classSentence(u.item.unit)!} /></p>}</RowDetails>;
     const choice = <div className={`production-choice unavailable${hasSecondary ? '' : ' no-secondary'}`} key={key} data-item={key} data-unavailable="true">
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(u.item) || undefined} content={<>{details}<HistoryLink article={historyOf(u.item)} /></>}>
         <button className="prod" aria-label={`Build ${name}`} aria-disabled="true" aria-description={why.line} disabled={view.finished} onClick={() => refuse(u)}>

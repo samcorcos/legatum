@@ -23,7 +23,7 @@ let panel: HTMLDivElement, root: Root;
 const STANDING: BuildingKind[][] = [[], ['Walls', 'Granary', 'Workshop', 'Market', 'Library'], ['Walls', 'Forge', 'Mill', 'Bank', 'University'],
   ['Walls', 'Factory', 'Supermarket', 'StockExchange', 'ResearchLab', 'FertilizerWorks', 'MunitionsWorks', 'Roadworks']];
 
-function view(faction: Faction, industry: boolean, buildings: BuildingKind[], road: boolean, researched = true, science_conversion = 'Gold'): { view: PlayerView; id: number } {
+function view(faction: Faction, industry: boolean, buildings: BuildingKind[], road: boolean, researched = true, science_conversion = 'Gold', population = 8): { view: PlayerView; id: number } {
   const { fixture: f, noOffice: id } = structuredClone(eight ??= eightCities());
   f.players[0].faction = f.setup.players[0].faction = faction;
   if (faction === 'Byzantium') f.players[1].faction = f.setup.players[1].faction = 'India';
@@ -32,7 +32,7 @@ function view(faction: Faction, industry: boolean, buildings: BuildingKind[], ro
   f.players[0].techs = !researched ? [] : treeTechs(industry).filter((t: TechId) => !leftOut.includes(t));
   Object.assign(f.players[0], { science_conversion });
   const city = f.cities.find((c) => c.id === id)!;
-  Object.assign(city, { population: 8, buildings: [...buildings] });
+  Object.assign(city, { population, buildings: [...buildings] });
   if (road) { f.road = f.terrain.map((t) => (t === 'Ocean' ? 0 : 127)); f.roaded = true; }
   core.load(coreFixture(f));
   return { view: core.view(0), id };
@@ -92,12 +92,13 @@ describe.skipIf(!available)('a build row says what the engine says', () => {
   });
   afterEach(() => { act(() => root.unmount()); panel.remove(); vi.unstubAllGlobals(); });
 
-  // Before any technology, then with all of them at each step of the building lines: open, locked and Walls rows alike.
+  // Before any technology, then with all of them at each step of the building lines, last in a city too small for the next one:
+  // open, locked and Walls rows alike.
   it.each(FACTIONS)('%s', (faction) => {
     const wrong: string[] = [], seen = new Set<string>(), checked = new Set<BuildingKind>();
-    for (const [i, buildings] of [['Walls'] as BuildingKind[], ...STANDING].entries()) {
+    for (const [i, buildings] of [['Walls'] as BuildingKind[], ...STANDING, STANDING[1]].entries()) {
       // Roads share Food: two of the cities are on them.
-      const road = i === 2 || i === 3, { view: v, id } = view(faction, true, i === 4 && faction === 'Mongols' ? [...buildings, 'YamRelayStation'] : buildings, road, i > 0), rows = read(v, id);
+      const road = i === 2 || i === 3, { view: v, id } = view(faction, true, i === 4 && faction === 'Mongols' ? [...buildings, 'YamRelayStation'] : buildings, road, i > 0, 'Gold', i === 5 ? 2 : 8), rows = read(v, id);
       for (const [b, row] of rows) {
         seen.add(b);
         wrong.push(...badWords(b, row));
