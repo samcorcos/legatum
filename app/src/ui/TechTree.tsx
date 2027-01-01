@@ -303,7 +303,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
         if (next) { select(next); scroller.current?.querySelector<HTMLButtonElement>(`[data-tech="${next}"]`)?.focus(); }
       }}>
         {n >= 0 && <span className="tn-badge" data-testid="tree-order-badge" aria-label={`Research order ${n + 1}`}>{n + 1}</span>}
-        {showPreview && <span className={`tn-badge preview${showAdd && hovered === t ? ' offset-add' : ''}`} data-testid="tree-preview-badge" aria-hidden="true">{would}</span>}
+        {showPreview && <span className="tn-badge preview" data-testid="tree-preview-badge" aria-hidden="true">{would}</span>}
         <span className="tn-benefits">{size === 'known' ? cardBenefits[0] && <span className="tn-benefit"><BenefitArt entry={cardBenefits[0]} faction={faction} /></span>
           : cardBenefits.length ? cardBenefits.map((b, i) => <CardBenefit key={i} entry={b} faction={faction} />) : <span className="tn-none">No new unlocks</span>}</span>
         <span className="tn-head"><b>{tName(t)}</b>{meta && <span className="tn-meta" data-late={n >= 0 && (schedule[n]?.arrivalTurn ?? 0) > lastTurn || undefined}>{meta}</span>}</span>
@@ -341,8 +341,8 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
     const gate = branching ? era - 2 : era > r.era ? era - 1 : -1;
     const open = gate < 0 || catalog.every((t) => t.era > gate || r.known.includes(t.tech));
     return <div className="tree-era-head">
-      <span className="tree-era-name"><b>{eraName(era)}</b><Tip hoverOnly placement="right" className="tree-era-pips" content={count}><Pips on={known} total={col.length} label={count} /></Tip></span>
-      {!open && <Tip hoverOnly className="tree-era-gate" content={`Needs every ${eraName(gate)} technology`}><Icon name="mark-lock" size={13} label={`Needs every ${eraName(gate)} technology`} /><span aria-hidden="true">All {eraName(gate)}</span></Tip>}
+      <span className="tree-era-name"><b>{eraName(era)}</b><Tip hoverOnly placement="right" className="tree-era-pips" content={count}><Pips on={known} total={col.length} label={count} /></Tip>
+        {!open && <Tip hoverOnly className="tree-era-gate" content={`Needs every ${eraName(gate)} technology`}><Icon name="mark-lock" size={13} label={`Needs every ${eraName(gate)} technology`} /><span aria-hidden="true">All {eraName(gate)}</span></Tip>}</span>
     </div>;
   };
   const remove = (t: TechId) => <button type="button" className="tree-queue-remove" title={queueRemovalHint(r, queue, t)} aria-label={`Remove ${tName(t)} from the queue`} onClick={() => onRemove(t)}>×</button>;

@@ -229,7 +229,7 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .tree-era-head .tip-trigger { pointer-events: auto; } /* the era band ignores the pointer; its tips must not */
 .tree-era-pips .vh-pips { --pip: 7px; --pip-gap: 3px; }
 .tree-era.current .tree-era-pips .vh-pips i.on { background: var(--gilt); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
-.tree-era-head .tree-era-gate { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--ink-2); font: 11.5px/1 var(--sans); }
+.tree-era-head .tree-era-gate { display: inline-flex; align-items: center; gap: 4px; margin-left: 5px; color: var(--ink-2); font: 11.5px/1 var(--sans); }
 
 .tree-links { position: absolute; inset: 0; pointer-events: none; }
 .tree-links path { fill: none; stroke: #c3b598; stroke-width: calc(1px + 1.5px * var(--k)); stroke-linejoin: round; }
@@ -294,12 +294,17 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 /* Marks that hold in every state: the card the details describe, and the way a click would take. */
 .tree-node.selected { outline: 2px solid var(--ink); outline-offset: 2px; }
 .tree-node.previewed { outline: 2.5px dashed #3c697b; outline-offset: 2px; }
-.tree-node[data-size='known'].selected { outline: none; } /* its name is wider than its box, so the disc wears the ring */
-.tree-node[data-size='known'].selected .tn-benefits { border-color: var(--ink); outline: 2px solid var(--ink); outline-offset: 2px; }
+/* Away from a card the name is wider than its box, so the pictures wear the mark and no line crosses the name. */
+.tree-node.tree-node:not([data-size='full']):is(.selected, .previewed, :focus-visible) { outline: none !important; }
+.tree-node:not([data-size='full']) .tn-benefits { border-radius: 6px; }
+.tree-node[data-size='known'] .tn-benefits { border-radius: 50%; }
+.tree-node:not([data-size='full']).selected .tn-benefits { outline: 2px solid var(--ink); }
+.tree-node:not([data-size='full']).previewed .tn-benefits { outline: 2.5px dashed #3c697b; }
+.tree-node:not([data-size='full']):focus-visible .tn-benefits { outline: 3px solid var(--ink); }
+.tree-node[data-size='known'] .tn-benefits { outline-offset: 2px; }
 .tn-badge, .tn-order { display: grid; place-items: center; border-radius: 50%; background: #3c697b; color: #fff; font: 700 13px/1 var(--sans); font-variant-numeric: lining-nums; }
 .tn-badge { position: absolute; z-index: 2; top: -11px; right: -11px; width: 25px; height: 25px; box-sizing: border-box; border: 2px solid var(--panel); box-shadow: 0 0 0 1px #3c697b; }
-.tn-badge.preview { border: 2px dashed #3c697b; background: var(--panel); color: #2b5262; box-shadow: none; }
-.tn-badge.preview.offset-add { top: auto; bottom: -11px; }
+.tn-badge.preview { right: auto; left: -11px; border: 2px dashed #3c697b; background: var(--panel); color: #2b5262; box-shadow: none; }
 .tn-add-queue { position: absolute; z-index: 3; top: -12px; right: -12px; display: inline-flex; align-items: center; justify-content: center; height: 24px; min-width: 24px; padding: 0 5px; border: 1.5px solid #3c697b; border-radius: 999px; background: var(--field); color: #2b5262; font: 600 11px/1 var(--sans); white-space: nowrap; cursor: pointer; opacity: 0; pointer-events: none; transition: opacity .14s ease, background-color .14s ease, color .14s ease; }
 .tree-node-wrap.can-add:is(:hover, :focus-within) .tn-add-queue, .tree-node-wrap.can-add .tn-add-queue[data-advisor-target] { opacity: 1; pointer-events: auto; }
 .tn-add-plus { font: 700 15px/1 var(--sans); }
