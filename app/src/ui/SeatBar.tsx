@@ -1,6 +1,6 @@
 import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars';
 import { cancelWar } from '../cancelWar';
-import { missionOrders, missionsLaid } from '../missions/model';
+import { missionsLaid } from '../missions/model';
 import { isMissionRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
@@ -67,7 +67,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
   busy: string | null; eliminated: boolean; editOrders: ReturnType<typeof useGame.getState>['editOrders'];
 }) {
   // An order is named as this turn's missions leave it. What can be taken back is worked out from the turn's own view.
-  const laid = missionsLaid(view, missionOrders(orders, errors));
+  const laid = missionsLaid(view, orders);
   return <>
     {orders.length === 0 && automated.length === 0 && <div className="muted">No orders yet. Units with a destination keep moving on their own.</div>}
     {automated.map((u) => <div key={`auto-${u.id}`} className="order-item">

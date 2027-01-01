@@ -32,7 +32,7 @@ import type {
   TurnResult,
 } from './types';
 import { addAutomatedOrders, automatedUnits } from './automation';
-import { airOrderPlane, extendsQueue, nextUnitNeedingOrders, pendingAirOrder } from './orders';
+import { airOrderPlane, extendsQueue, markRefusedMissions, nextUnitNeedingOrders, pendingAirOrder } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import type { AskedForges } from './governorAsk';
 import { topDecision, needsCloseMap, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
@@ -1022,7 +1022,22 @@ export function introEnabled(): boolean {
   }
 }
 
-export const useGame = create<State>((set, get) => {
+/** The store's one place for refused missions: whoever sets orders or errors, each mission order says itself whether it was refused. */
+function withRefusedMissions(s: State, next: Partial<State>): Partial<State> {
+  if (!next.orders && !next.errors) return next;
+  const orders = next.orders ?? s.orders, errors = next.errors ?? s.errors;
+  const marked = orders.map((list, seat) => list && markRefusedMissions(list, errors[seat]));
+  if (marked.every((list, seat) => list === orders[seat])) return next;
+  // The notice's Undo knows its orders by their list.
+  const notice = next.notice === undefined ? s.notice : next.notice, seat = notice ? orders.indexOf(notice.after) : -1;
+  return { ...next, orders: marked, ...(notice && seat >= 0 ? { notice: { ...notice, after: marked[seat]! } } : {}) };
+}
+
+export const useGame = create<State>((put, get, api) => {
+  const set: typeof put = (change: State | Partial<State> | ((s: State) => State | Partial<State>), replace?: boolean) =>
+    put((s) => withRefusedMissions(s, typeof change === 'function' ? change(s) : change) as State, replace as true);
+  api.setState = set;
+
   /** Online the engine checks an edit a moment later: the edit the turn's counts still wait to hear about. */
   let uncheckedEdit: { orders: Order[]; changed: number[] } | null = null;
   let pendingPurchase: { orders: string; changed: number[] } | null = null;
@@ -3132,7 +3147,8 @@ export const useGame = create<State>((set, get) => {
       if (isReadOnlyObserver(s) || !view || view.finished) return;
       const curOrders = orders[seat] ?? [];
       const stops = [...(s.missionStops[seat] ?? [])];
-      const next = fn(curOrders, view, stops);
+      // An edit works on what was ordered, refused or not: stopping one mission can make room for another refused before.
+      const next = fn(markRefusedMissions(curOrders), view, stops);
       // Match the remote client's deduplication: no changed payload means the server stays Ready.
       if (JSON.stringify(next) === JSON.stringify(curOrders)) return;
       pendingPurchase = null;

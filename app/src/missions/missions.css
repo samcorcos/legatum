@@ -220,6 +220,7 @@
 .ms-side-refused { display: flex; align-items: center; gap: 4px; margin-top: 5px; border: 1px solid var(--bad); border-left-width: 3px; border-radius: 3px; background: var(--tip-bg); }
 .ms-side-refused > .ms-side-row { flex: 1; min-width: 0; width: auto; margin: 0; border: 0; }
 .ms-side-refused small { color: var(--bad); }
+.city-panel .ms-side-refused { margin: 6px 14px; }
 .ms-side-refused > .btn { flex: none; min-height: 28px; margin-right: 4px; padding: 3px 6px; }
 .ms-side-row.wonder { border-color: var(--ink); }
 .ms-side-row.wonder small { color: var(--accent); font-weight: 700; }

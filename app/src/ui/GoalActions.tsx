@@ -3,7 +3,7 @@
 // veteran itself), a confirm dialog says what the action does and costs before it is ordered (and the map marks it), and
 // the order stays pending, undoable, until the turn ends. Rules live in the core (`rules::actions`); every number here
 // comes from the view, and the wording of the deed from `GREAT_DEED`.
-import { forMission, greatDeedOpen, missionOrders, missionsLaid } from '../missions/model';
+import { forMission, greatDeedOpen, missionsLaid } from '../missions/model';
 import { useEffect, useId, useRef } from 'react';
 import { FACTION_INFO, GREAT_DEED, RULES, greatDeed, itemName } from '../data';
 import { empireOfPlayer, unmetPlayer } from '../empires';
@@ -31,9 +31,8 @@ import './goalActions.css';
 /** The great deed's action: what it is, the mission it is for, and the one button to take it. */
 export function GoalActionRow() {
   const standingView = useGame((s) => (s.views ? s.views[s.seat] : null));
-  const given = useGame((s) => s.orders[s.seat] ?? []), errors = useGame((s) => s.errors[s.seat]);
-  // A mission the game refused to begin opens no deed.
-  const orders = missionOrders(given, errors), view = standingView && missionsLaid(standingView, orders);
+  const orders = useGame((s) => s.orders[s.seat] ?? []);
+  const view = standingView && missionsLaid(standingView, orders);
   const set = useGame((s) => s.set);
   const editOrders = useGame((s) => s.editOrders);
   const touch = useCoarsePointer();
@@ -168,7 +167,7 @@ export function useGoalActionKey() {
       if (e.key.toLowerCase() !== 'g' || e.repeat || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
       const t = e.target as HTMLElement | null;
       if (t?.closest?.('input, textarea, select, dialog[open], [contenteditable="true"], [data-game-overlay]')) return;
-      const s = useGame.getState(), orders = missionOrders(s.orders[s.seat] ?? [], s.errors[s.seat]), view = s.views?.[s.seat] && missionsLaid(s.views[s.seat]!, orders);
+      const s = useGame.getState(), orders = s.orders[s.seat] ?? [], view = s.views?.[s.seat] && missionsLaid(s.views[s.seat]!, orders);
       if (s.observer.active || (view && !greatDeedOpen(view))) return;
       const st = view && goalActionState(view, orders);
       if (!st && view?.actions?.retire) {
@@ -192,7 +191,7 @@ export function useGoalActionKey() {
 export function GoalActionDialog() {
   const kind = useGame((s) => s.goalDialog);
   const unitId = useGame((s) => s.goalDialogUnit);
-  const given = useGame((s) => s.orders[s.seat]), errors = useGame((s) => s.errors[s.seat]), pending = given && missionOrders(given, errors);
+  const pending = useGame((s) => s.orders[s.seat]);
   const standingView = useGame((s) => (s.views ? s.views[s.seat] : null));
   // A mission begun this turn already opens its deed.
   const view = standingView && missionsLaid(standingView, pending ?? []);

@@ -4,6 +4,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { contextFromViews, formatEvents } from '../format';
+import { missionRefusal } from '../orders';
 import { resetSessionUi, useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pendingDecisions, WONDER_CHOICE } from '../turnFlow';
@@ -13,7 +14,7 @@ import { TurnMore } from '../ui/SeatBar';
 import { CHAPTERS, missionTrees, ROUTES, type MissionText } from './catalog';
 import { MissionPicker } from './MissionPicker';
 import { MissionsPage } from './MissionsPage';
-import { missionOrders, missionsLaid } from './model';
+import { missionsLaid } from './model';
 import { beginIn } from './plan';
 import { SidebarMissions } from './SidebarMissions';
 import { openMissions, pickCity } from './state';
@@ -95,7 +96,7 @@ describe('a refused start', () => {
     expect(said(`mission-city-${home}`)).toContain(WHY);
     expect(said(`mission-city-${home}`)).not.toContain('Working on it now');
     fireEvent.click(at(`mission-city-${OTHER}`));
-    expect(useGame.getState().orders[0]!.filter((o) => o.type === 'PursueMission')).toEqual([{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: OTHER }]);
+    expect(useGame.getState().orders[0]!.filter((o) => o.type === 'PursueMission')).toMatchObject([{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: OTHER }]);
   });
 
   it('leaves Cancel as the only step when no other city can take it', () => {
@@ -146,13 +147,24 @@ it('a refused move leaves the mission under way where it was, and says so', () =
   expect(said('mission-stop')).toBe('Stop mission');
 });
 
-it('the orders a mission stands by keep every refused order but a mission’s', () => {
-  const start: Order = { type: 'PursueMission', chapter: 1, route: 1, city: home }, buy: Order = { type: 'BuyItem', city: home, item: { kind: 'Building', building: 'Granary' } }, orders = [start, buy];
-  expect(missionOrders(orders, [])).toBe(orders);
-  expect(missionOrders(orders, [{ index: 1, message: WHY }])).toBe(orders);
-  expect(missionOrders(orders, [{ index: 0, message: WHY }, { index: 1, message: WHY }])).toEqual([buy]);
+it('the store marks a refused mission order, and clears the mark with the refusal', () => {
   const [f, m] = plain(), v = stand(f, m, 'available');
-  expect(missionsLaid(v, missionOrders([{ ...start, chapter: m.chapter, route: m.route }], [{ index: 0, message: WHY }]))).toBe(v);
+  const begin: Order = { type: 'PursueMission', chapter: m.chapter, route: m.route, city: home }, buy: Order = { type: 'BuyItem', city: home, item: { kind: 'Building', building: 'Granary' } };
+  const orders = [begin, buy], now = () => useGame.getState().orders[0]!;
+  useGame.setState({ views: [v], humans: [0], seat: 0, orders: [orders], errors: [[{ index: 1, message: WHY }]] });
+  expect(now()).toBe(orders);
+  useGame.setState({ errors: [[{ index: 0, message: WHY }]] });
+  // A new list, so that whatever was worked out from the old one is worked out again. Nothing is sent or saved with the mark.
+  expect(now()).not.toBe(orders);
+  expect(now().map(missionRefusal)).toEqual([WHY, undefined]);
+  expect(JSON.stringify(now())).toBe(JSON.stringify(orders));
+  expect(missionsLaid(v, now())).toBe(v);
+  expect(missionsLaid(v, orders)).not.toBe(v);
+  const marked = now();
+  useGame.setState({ errors: [[{ index: 0, message: WHY }]] });
+  expect(now()).toBe(marked);
+  useGame.setState({ errors: [[]] });
+  expect(now()).toEqual(orders);
 });
 
 it('the engine’s own refusal reaches the list, and the turn report never says the mission began', () => {

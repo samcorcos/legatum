@@ -243,6 +243,17 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect((await page.getByTestId('mission-todo').boundingBox())!.height).toBeLessThan(60);
     expect(await cut(page)).toEqual([]);
     if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-card-${size.width}.png` });
+    // The city it was ordered in says so too, and is not shown as its host (#5240).
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => {
+      const s = (window as unknown as { legatum: { getState(): { orders: Order[][]; seat: number; select(x: object): void } } }).legatum.getState();
+      s.select({ kind: 'city', id: (s.orders[s.seat]!.find((o) => o.type === 'PursueMission') as { city: number }).city });
+    });
+    const inCity = page.locator('.city-panel').getByTestId('side-mission-refused-3-2');
+    await expect(inCity).toContainText('Can’t begin in');
+    await expect(inCity.getByRole('button', { name: /^Cancel/ })).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('.city-panel').getByTestId('city-mission')).toHaveCount(0);
+    if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/refused-city-${size.width}.png` });
     await page.keyboard.press('Escape');
     await cancel.click();
     expect(await orders(page)).toEqual([]);
