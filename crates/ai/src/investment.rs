@@ -201,6 +201,7 @@ pub(crate) fn commissioned_plan(
                         .any(|b| i == ProductionItem::Building { building: *b })
             }) {
                 if difficulty != AiDifficulty::Normal
+                    || ctx.me.0.is_multiple_of(2)
                     || !crate::missions::interruptible_project(view, city)
                 {
                     delay = d.turns_to_complete.unwrap_or(60);
