@@ -1,12 +1,12 @@
 // The unit card's orders and status, worked out apart from its drawing (ui/UnitPanel.tsx).
 import { coarsePointer } from './useCoarsePointer';
 import { isBarbarian } from '../barbarians';
-import { barbariansSpareMe, canEnter, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import { barbariansSpareMe, canEnter } from '../diplomacy';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Order, PlayerView, UnitView } from '../types';
 import { hexEq, tileIndex } from '../hex';
 import { comingTurnMoves, moveBonusSource } from '../path';
-import { cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
+import { cityFireAdvice, cityFireView, cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
 import { isWaterTerrain, canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
 import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
@@ -69,7 +69,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const onWater = isWaterTerrain(unitTile?.terrain);
   const ground = unitTile?.terrain;
   const canFortify = canUnitFortify(view, unit);
-  const warView = withQueuedWars(view, queuedWarTeams(view, orders));
+  const warView = cityFireView(view, orders);
   const closed = mine && !canEnter(warView, unit.kind, unitTile?.owner ?? null);
   const owner = view.players.find((p) => p.id === unit.owner);
   // A teammate or an ally can show you a unit whose empire you have not met: the card says nothing that only its people have
@@ -106,10 +106,8 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const veteran = mine && greatDeedOpen(view) ? retireEntry(view, unit.id) : undefined;
   const retiring = !!pendingRetire(orders, unit.id);
   const locked = mine && unit.occupation_lock != null;
-  // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do. A lethal total
-  // means no order can save it: the card leads with that red line alone and offers no orders (#1632).
-  const cityFire = mine ? unitCityFireText(view, unit) : null;
-  const doomed = !!cityFire && cityFireIsLethal(view, unit);
+  const cityFire = mine ? unitCityFireText(warView, unit) : null;
+  const doomed = !!cityFire && cityFireIsLethal(warView, unit);
   // Except a last shot: ranged attacks land together with the city's fire, so a doomed unit with a target still gets it off.
   // A War declared this turn opens before the shots land (#2099): its targets count, so the Ranged Attack order is offered.
   const canShoot = hasRangedShot(warView, unit);
@@ -129,10 +127,11 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   const liveUpgradeTarget = upgrade && (!upgrade.blocker || upgradeAt >= 0) && upgrade.cost !== null ? upgrade.to : null;
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
-  const upgradeSavesIt = doomed && upgradeSaves(view, unit, liveUpgradeTarget);
+  const upgradeSavesIt = doomed && upgradeSaves(warView, unit, liveUpgradeTarget);
   const pendingText = pending ? describeOrder(pending, view, orders).replace(`${fromLabel}: `, '') : '';
   // Once an online connection is over no order can be sent, so the status asks for none.
-  const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
+  const status = doomed && (pending?.type === 'MoveUnit' || pending?.type === 'MoveUnitPath') ? ''
+    : mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)
     : closed ? unit.exit_path?.length ? 'Walks out automatically' : 'Waiting for a way out'
@@ -151,7 +150,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
     : lastShot && (!upgradeSavesIt || pending?.type === 'RangedAttack' || !upgrade || !!upgrade.blocker) ? `${cityFire} This unit's shot still lands.`
     : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
     : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
-    : `${cityFire} No order can save it.`;
+    : `${cityFire} ${cityFireAdvice(view, unit, orders)}`;
   const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.stock);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'

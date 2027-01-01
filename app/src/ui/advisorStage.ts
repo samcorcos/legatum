@@ -25,6 +25,13 @@ const ABOVE = '.game .leader-ribbon, .game .lr-popover, .game .sidebar-scroll > 
 /** What takes up room: a line only for screen readers is one pixel. */
 const boxes = (selector: string) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect()).filter((r) => r.width > 1 && r.height > 1);
 
+export const pinnedCards = () => boxes('.game .map-touch-card');
+
+/** Whether the card covers any of `rects`. */
+export function cardCovers(rects: DOMRect[], card: Box): boolean {
+  return rects.some((r) => card.left < r.right && card.left + card.width > r.left && card.top < r.bottom && card.top + card.height > r.top);
+}
+
 export function readScreen(): Screen | null {
   const parts = boxes('.game .hud-bottom-right, .game .d-turnbox');
   if (!parts.length) return null;
@@ -68,21 +75,27 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
 
 const same = (a: StageLayout | null, b: StageLayout | null) => JSON.stringify(a) === JSON.stringify(b);
 /** Follows the panels: they open, close and grow without telling anyone. */
-export function useStage(stage: Stage, speaking = false): StageLayout | null {
+export function useStage(stage: Stage): StageLayout | null {
   const [layout, setLayout] = useState<StageLayout | null>(null);
   useEffect(() => {
     const place = () => {
       const screen = readScreen();
-      // Only the waiting figure yields to a pinned card. The card already moves to avoid a speech bubble.
-      if (screen && stage === 'rest' && !speaking) screen.above.push(...boxes('.game .map-touch-card'));
       const next = screen && stageLayout(stage, screen);
+      // A pinned card follows the bubble. Only the figure can yield to it, or the two panels could chase each other.
+      if (screen && next?.figure && (stage === 'speak' || stage === 'rest')) {
+        const cards = pinnedCards();
+        if (cards.length && (stage === 'rest' || cardCovers(cards, next.figure))) {
+          screen.above.push(...cards);
+          next.figure = stageLayout('rest', screen).figure;
+        }
+      }
       setLayout((was) => same(was, next) ? was : next);
     };
     place();
     const timer = window.setInterval(place, 150);
     addEventListener('resize', place);
     return () => { clearInterval(timer); removeEventListener('resize', place); };
-  }, [stage, speaking]);
+  }, [stage]);
   return layout;
 }
 

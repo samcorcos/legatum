@@ -12,7 +12,8 @@ import { coreFixture } from './coreFixture';
 import { idxOf, refreshVision, spawnUnit } from './fixtureEngine';
 import type { MState } from './fixtureState';
 import { swissWarFixture } from './swissWarFixture';
-import { cityFireIsLethal, cityFireOnUnit, routeCityFireText, unitCityFireText, upgradeSaves } from '../cityFire';
+import { cityFireIsLethal, cityFireOnUnit, declarationFire, routeCityFireText, unitCityFireText, upgradeSaves } from '../cityFire';
+import { warDeclaration } from '../diplomacy';
 import { hasRangedShot } from '../rangedTargets';
 import type { PathStep } from '../path';
 import { siegeSelected, upgradeSelected } from '../commands';
@@ -195,6 +196,12 @@ describe.skipIf(!available)('move preview city fire', () => {
     // Control: the same unit with no upgrade order is destroyed by the shot.
     const plain = at_(hp!).core.endTurn({}).events;
     expect(plain.some((e) => e.type === 'UnitDestroyed' && e.unit === u.id)).toBe(true);
+    // An attack that declares War replaces the saving upgrade.
+    s.diplomacy.relations[0].state = 'Peace';
+    const peace = at_(hp!);
+    const war = warDeclaration(peace.view, 0);
+    if (!('action' in war)) throw new Error(war.blocked);
+    expect(declarationFire(peace.view, peace.me, war.action, [{ type: 'UpgradeUnit', unit: u.id }])?.city).toBe('Agra');
   });
 
   // A ranged unit beside the city can both shoot it and be saved by an upgrade: the panel offers both (one order a turn).

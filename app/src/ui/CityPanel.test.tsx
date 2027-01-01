@@ -889,7 +889,7 @@ it.each([false, true])('disables production and Buy after the game ends, includi
   expect(edit).not.toHaveBeenCalled();
 });
 
-it('explains a building once: the tile-focus context appears a single time, only changed yields get sources (A14)', async () => {
+it('a building’s details show only the yields and sources it changes (A14, #5015)', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
   client.endTurn({});
@@ -903,9 +903,12 @@ it('explains a building once: the tile-focus context appears a single time, only
   expect(info, 'a building with a forecast offers its breakdown from an ⓘ').not.toBeNull();
   act(() => info!.click());
   const pinned = document.querySelector<HTMLElement>('[aria-label="Breakdown"]')!;
-  expect(pinned.textContent!.match(/When the city grows, it claims one of the nearest unowned tiles/g)).toHaveLength(1);
   expect(pinned.textContent).toContain('After completion');
-  expect(pinned.querySelectorAll('.bd-title').length).toBeLessThanOrEqual(3);
+  expect(pinned.textContent).not.toMatch(/When the city grows|Build time|Citizens|City center/);
+  const rows = [...pinned.querySelectorAll('.yields-after .bd-row')].map((r) => r.textContent!.trim());
+  expect(rows).toHaveLength(2);
+  expect(rows[0]).toMatch(/^Production\d+ → \d+$/);
+  expect(rows[1]).toBe('Workshop+2');
 });
 
 it('the focus note says an Egyptian city claims for Food, whatever it builds', () => {
@@ -1224,6 +1227,83 @@ it('does not fund a waiting newer unit with active progress when its own product
   Object.assign(d, { producing: spear.item, production_stored: 100, production_queue: [pike.item] });
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('.queue-turns')!.textContent).toBe('no output');
+});
+
+describe('production stored before choosing a build', () => {
+  async function idle(stored: number, faction: Faction = 'Mongols') {
+    const { city, view } = await renderCity(faction);
+    const d = city.detail!;
+    Object.assign(d, { producing: null, production_stored: stored, production_queue: [], production_banked: [] });
+    const spear = d.options.find((o) => sameItem(o.item, { kind: 'Unit', unit: 'Spearman' }))!;
+    const archer = d.options.find((o) => sameItem(o.item, { kind: 'Unit', unit: 'Archer' }))!;
+    const library = { ...spear, item: { kind: 'Building', building: 'Library' } as const };
+    d.options = [spear, archer, library];
+    for (const o of d.options) {
+      const cost = o === archer ? 132 : 80;
+      Object.assign(o, { cost, production_banked: 0, production_stored: stored, turns: Math.ceil((cost - stored) / 7),
+        yields: { ...o.yields, total: { ...o.yields.total, production: 7 } } });
+    }
+    const show = (...queue: ProductionItem[]) => act(() => {
+      const orders: Order[] = queue.length ? [{ type: 'SetProductionQueue', city: city.id, queue }] : [];
+      useGame.setState({ orders: [orders] });
+      root.render(<CityPanel city={{ ...city }} view={view} />);
+    });
+    return { d, show, spear, archer, library };
+  }
+  const times = () => [...container.querySelectorAll('.queue-turns')].map((row) => row.textContent);
+  const card = (name: string) => container.querySelector(`[aria-label="Build ${name}"]`)!;
+
+  it('gives the store to the first build after reordering and keeps later estimates after resolution', async () => {
+    const { d, show, spear, library } = await idle(7);
+    show(library.item, spear.item, spear.item);
+    expect(container.querySelector('.cp-now-left')!.textContent).toBe('11 turns');
+    expect(times()).toEqual(['12 turns', '12 turns']);
+    show(spear.item, library.item, spear.item);
+    expect(times()).toEqual(['12 turns', '12 turns']);
+    Object.assign(d, { producing: library.item, production_stored: 14, production_queue: [spear.item, spear.item] });
+    Object.assign(spear, { production_stored: 0, turns: 12 });
+    show();
+    expect(times()).toEqual(['12 turns', '12 turns']);
+  });
+
+  it('shows start-now estimates for Build and Chosen, and only the queue time for a waiting item', async () => {
+    const { show, spear, archer } = await idle(14);
+    show(archer.item, spear.item);
+    expect(times()).toEqual(['12 turns']);
+    expect(card('Archer').textContent).toContain('Chosen');
+    expect(card('Archer').textContent).toContain('17 turns');
+    expect(card('Spearman').textContent).toContain('Queued');
+    expect(card('Spearman').querySelector('.prod-turns')).toBeNull();
+    show(archer.item);
+    expect(card('Spearman').textContent).toContain('10 turns');
+  });
+
+  it('counts the waiting item’s bank, and leaves the store available after Grow', async () => {
+    const { d, show, spear, archer } = await idle(14);
+    d.production_banked = [{ item: spear.item, progress: 7 }];
+    Object.assign(spear, { production_banked: 7, production_stored: 21, turns: 9 });
+    show(archer.item, spear.item);
+    expect(times()).toEqual(['11 turns']);
+    expect(container.querySelector('.queue-note')!.textContent).toBe('7/80 kept');
+    show({ kind: 'Project', project: 'Grow' }, spear.item);
+    expect(times()).toEqual(['9 turns']);
+  });
+
+  it('keeps the Food estimate for an Egyptian building', async () => {
+    const { show, spear, library } = await idle(14, 'Egypt');
+    Object.assign(library, { production_stored: 0, turns: 5 });
+    show(spear.item, library.item);
+    expect(times()).toEqual(['5 turns']);
+  });
+
+  it.each([0, 2])('keeps no output with %i turns of resistance', async (resistance) => {
+    const { d, show, spear, archer } = await idle(14);
+    d.resistance = resistance;
+    spear.turns = -1;
+    if (!resistance) spear.yields.total.production = 0;
+    show(archer.item, spear.item);
+    expect(times()).toEqual(['no output']);
+  });
 });
 
 describe('repeated units in the production queue', () => {

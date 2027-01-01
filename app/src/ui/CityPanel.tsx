@@ -886,7 +886,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const materialCost = materials && <span className="prod-supply-need" title={materialsTip}>{costs.map((c, i) => <Fragment key={c.kind}>{i > 0 && ' '}<span className="prod-material"><Amounts text={`${c.amount} ${c.kind}`} /></span></Fragment>)}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
     const stopped = resourceBlocked || (!active && !!d.walls_blocked && isWallsWork(o.item)) || (tombStopped && o.turns <= 0);
-    const turnLine = !stopped && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
+    // The card quotes a start now. A queued copy has its own estimate in the queue.
+    const queuedOnly = chosen && !active && !terrainAuto;
+    const turnLine = !stopped && !queuedOnly && <span className="prod-turns">{o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'}` : 'No output'}</span>;
     const blockerChipTarget = resourceBlocked ? shortKind(o.resource_blocker!) : null;
     const card = <>
         <button className={`prod ${active ? 'active' : ''} ${chosen ? 'pending' : ''}`} aria-label={`${repair ? 'Repair' : 'Build'} ${name}`} aria-pressed={active}
@@ -910,7 +912,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     </>;
     // Everything the row leaves out, on hover, on keyboard focus, and behind its ⓘ for a click or a tap.
     const details = <RowDetails lines={[...(text?.tip ?? listedLines(o.item, listed) ?? (isUpgradeWalls(o.item) || (o.item.kind === 'Unit' && rowLine === cardLine) ? [] : [cardLine])), detail, text && farmGrowth,
-      imp || site ? null : 'Build time if started now, at current yields; queued items may change it.',
       o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') ? 'Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.' : null,
       materialsTip, upkeepLine ?? (!noGold && (imp || o.item.kind === 'Unit') ? 'No upkeep.' : null)]}>
       {o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}
@@ -920,16 +921,17 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const whole = o.gain?.after ?? afterYields, converted = o.gain && whole?.sources.find((s) => s.conversion);
     const built = whole && converted ? { ...whole, total: { ...whole.total }, sources: whole.sources.filter((s) => s !== converted) } : whole;
     if (built && converted) for (const k of YIELD_KEYS) built.total[k] -= converted.yields[k];
-    // Both sides have nothing being built and come before Food is shared, so their difference is the building's alone.
+    // Both sides have nothing being built and come before Food is shared (the first line says so), so their difference is the building's alone.
     const now = built && o.gain ? { food: 0, production: 0, gold: 0, science: 0 } : d.yields.total;
     if (built && o.gain) for (const k of YIELD_KEYS) now[k] = built.total[k] - o.gain.total[k];
-    const unshared = `${converted ? ', before Science is converted' : ''}${o.gain?.shares_food ? `${converted ? ' and' : ', before'} Food is shared` : ''}`;
+    // The sources behind `now`: nothing being built, before Science is converted and before roads move Food.
+    const before = o.gain ? (d.idle_yields ?? d.yields).sources.filter((s) => !s.conversion && !/^(Sent|Received) by road$/.test(s.label)) : d.yields.sources;
     const hasBuy = !noGold && (!site || !isGreatWork(site.building));
     const hasSecondary = asked || touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(o.item, faction) || undefined}
-        content={<>{details}{o.item.kind === 'Building' && built && <><YieldsAfter now={now} after={built} basis={o.gain ? `, with nothing being built${unshared}` : ''} /><p>Food left over after feeding the population{unshared}: {built.total.food - 2 * city.population}.</p></>}<HistoryLink article={historyOf(o.item, faction)} /></>}>{card}</Tip>
+        content={<>{details}{o.item.kind === 'Building' && built && YIELD_KEYS.some((k) => built.total[k] !== now[k]) && <YieldsAfter now={now} before={before} after={built} leftOver={built.total.food - 2 * city.population} basis={o.gain ? `, with nothing being built${converted ? ', before Science is converted' : ''}` : ''} />}<HistoryLink article={historyOf(o.item, faction)} /></>}>{card}</Tip>
       {hasSecondary && <div className="production-secondary">
         {touch && !asked && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once you have enough' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
@@ -1426,7 +1428,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const queued = listOptions.find((o) => sameItem(o.item, item));
                 // Build now can resume or carry progress. In the queue only the first copy
                 // can use its bank, and earlier builds finish before this one starts.
-                const repeatUnit = item.kind === 'Unit' && queue.slice(0, i).some((q) => sameItem(q, item));
+                const earlier = queue.slice(0, i);
+                const repeatUnit = item.kind === 'Unit' && earlier.some((q) => sameItem(q, item));
+                // Projects leave idle Production for the first build. A displaced active build keeps its own work.
+                const storeUsed = queued && !sameItem(d.producing, item) && queued.production_stored > queued.production_banked
+                  && earlier.some((q) => q.kind !== 'Project');
                 const remaining = queued ? queued.cost - (repeatUnit ? 0 : queued.production_banked) : 0;
                 // Each queued Upgrade Walls costs 80 more than the one before, and an unwalled city
                 // has no option to price it: time the row from its own stack's cost.
@@ -1434,7 +1440,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const wallsLeft = nthWalls ? upgradeWallsCost((city.walls_upgrades ?? 0) + nthWalls - 1) - (nthWalls === 1 ? bankOf(item) : 0) : 0;
                 const turns = nthWalls
                   ? wallsLeft <= 0 ? 1 : wallsRate > 0 ? Math.ceil(wallsLeft / wallsRate) : -1
-                  : queued && (repeatUnit || carryTo(queued) > 0) && queued.turns > 0
+                  : queued && (repeatUnit || storeUsed || carryTo(queued) > 0) && queued.turns > 0
                   ? remaining <= 0 ? 1 : queued.yields.total.production > 0 ? Math.ceil(remaining / queued.yields.total.production) : -1
                   : queued?.turns;
                 const blocker = queued?.resource_blocker;
