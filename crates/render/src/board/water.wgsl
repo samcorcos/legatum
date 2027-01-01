@@ -18,7 +18,7 @@ fn coast_at(p: vec2f, inland: f32) -> Coast {
     return Coast(way*select(-1.,1.,dot(way,vec2(.966,-.259)) >= 0.),smoothstep(-.16,.16,bend));
 }
 // The beach: dry sand out of the grass, wide in one bay and narrow in the next, then wet sand down to the water. Hills and
-// mountains meet the sea in dark shingle and boulders.
+// mountains meet the sea in dark shingle and low cliffs.
 fn beached(ground: vec3f, p: vec2f, here: Shore, clear: f32, scale: f32) -> vec3f {
     if here.inland >= 15.75 || clear <= 0. { return ground; }
     let land = grounds_at(p,scale);
