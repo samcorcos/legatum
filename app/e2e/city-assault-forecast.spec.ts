@@ -540,8 +540,7 @@ test.describe('touch', () => {
     const c = fx.walled;
     await page.setViewportSize({ width: 1024, height });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
-    await page.waitForTimeout(800); // The map moves once more, about 0.4 s after the panel settles.
-    const at = await cityPoint(page, c);
+    const at = await steadyCityPoint(page, c);
     await page.touchscreen.tap(at.x, at.y);
     const card = page.locator('.map-touch-card'), foot = card.locator('.touch-card-foot');
     await expect(foot.getByRole('button', { name: 'Confirm attack' })).toBeVisible();
