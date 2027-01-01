@@ -159,7 +159,7 @@ export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
 
 /** The tree opens on the first possible route. Only an accepted start answers the choice.
  * A refused route may have no legal city until next turn, so don't insist on it. */
-export function missionDecision(view: PlayerView, orders: readonly Order[], valid: readonly Order[]): PendingDecision | null {
+export function missionDecision(view: PlayerView, orders: readonly Order[], valid: readonly Order[]): Extract<PendingDecision, { kind: 'mission' }> | null {
   const chapter = view.mission_choice;
   if (!chapter || view.finished || view.continued_after_victory || view.observer) return null;
   if (valid.some((o) => o.type === 'PursueMission' && o.chapter === chapter && o.city !== null)) return null;

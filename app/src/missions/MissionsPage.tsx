@@ -80,7 +80,12 @@ export function MissionsPage({ view, close, closeRef, ledger }: { view: PlayerVi
   const go = (s: Slot) => { select(s); reveal(s); };
   // The tree opens where you are in it.
   const shown = !!node && ui.tab === 'missions' && missionsOpen(view);
-  useEffect(() => { if (shown) reveal(slot!, false); }, [shown, p.player]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!shown || !slot) return;
+    const button = reveal(slot, false);
+    // Return opens the required pair ready for the arrow keys.
+    if (choice && ui.slot?.chapter === choice.slot.chapter) button?.focus({ preventScroll: true });
+  }, [shown, p.player]); // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = <div className="ms-tabs" role="tablist" aria-label="Victory">
     {([['missions', 'Missions'], ['ledger', 'Score ledger']] as const).map(([id, label]) => <button key={id} type="button" role="tab" aria-selected={ui.tab === id} className={ui.tab === id ? 'on' : ''} data-testid={`missions-tab-${id}`} onClick={() => { ui.set({ tab: id }); feel.select(); }}>{label}</button>)}
   </div>;

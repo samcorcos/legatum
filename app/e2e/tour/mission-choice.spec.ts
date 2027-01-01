@@ -27,6 +27,7 @@ for (const size of SIZES) test.describe(`mission choice ${size.name}`, () => {
     const tree = page.getByTestId('missions-page');
     await expect(tree).toBeVisible();
     await expect(page.getByTestId('mission-1-1')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByTestId('mission-1-1')).toBeFocused();
     await shot(page, size, 'tree');
     await page.keyboard.press('Escape');
     await map.focus();
@@ -36,7 +37,9 @@ for (const size of SIZES) test.describe(`mission choice ${size.name}`, () => {
     await expect(dialog.getByRole('button', { name: 'Choose a mission' })).toBeFocused();
     await shot(page, size, 'review');
     await page.keyboard.press('Enter');
-    await page.getByTestId('mission-1-2').click();
+    await expect(page.getByTestId('mission-1-1')).toBeFocused();
+    await page.keyboard.press('ArrowRight');
+    await expect(page.getByTestId('mission-1-2')).toHaveAttribute('aria-pressed', 'true');
     await page.getByTestId('mission-choose').click();
     await page.locator('.ms-cities button[aria-disabled="false"]').first().click();
     await expect(page.getByTestId('mission-picker')).toHaveCount(0);
