@@ -46,7 +46,10 @@ export function activateUnlock(card: UnlockCard): void {
  */
 export function momentPrimary(card: Moment): { label: string; act(): void } {
   const s = useGame.getState();
-  if (card.chapter) return { label: 'See your missions', act: () => openMissions({ slot: { chapter: card.chapter!.missions[0]!.chapter, route: 1 } }) };
+  if (card.chapter) {
+    const { missions, earlier } = card.chapter;
+    return { label: earlier ? 'See these missions' : 'See your missions', act: () => openMissions({ slot: earlier?.first ?? { chapter: missions[0]!.chapter, route: 1 } }) };
+  }
   if (card.wonder) return { label: 'Continue', act: () => { if (card.at) s.jumpTo(card.at, true); } };
   if (card.at) { const at = card.at; return { label: 'Show on map', act: () => s.jumpTo(at, true) }; }
   return { label: 'Continue', act: () => {} };
