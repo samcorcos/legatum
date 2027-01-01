@@ -989,7 +989,7 @@ mod tests {
         };
         let [w, h] = GRASS;
         let mut stood = 0;
-        for (town, hill, walls) in (0..12).map(|k| (105 + 3 * k, 152 + 3 * k, [0, 2][k % 2])) {
+        for (town, hill, walls) in (0..24).map(|k| (105 + k, 152 + k, [0, 2][k % 2])) {
             let mut board = grass(d, q, Some(hill), &[(town, walls)]);
             // Every way out of the town goes to the middle of the next hex, and the one over the hill straight on or round a bend.
             let mut roads = vec![0u8; w * h];

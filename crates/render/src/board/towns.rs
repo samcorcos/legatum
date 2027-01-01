@@ -43,7 +43,7 @@ pub fn look(age: usize, population: u32) -> &'static str {
 }
 
 /// How large the houses of a look stand, against [`super::plan`]'s ordinary house. An Ancient town shows a few houses that tell its
-/// age, not a map of all it had (`docs/design/decisions/2026-12/31-3d-ancient-houses-are-larger.md`). One number for villages and
+/// age, not a map of all it had (`docs/design/decisions/2026-12/31-3d-fewer-larger-houses.md`). One number for villages and
 /// cities, so that no house shrinks as its town grows.
 pub fn houses(look: &str) -> f32 {
     if look.trim_start_matches("town-") == "ancient" {

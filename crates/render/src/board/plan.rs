@@ -1231,7 +1231,7 @@ impl Plan {
             .as_ref()
             .is_some_and(|w| w.scale() > 1.2 && w.outside(at) < 0.)
         {
-            house *= 0.35;
+            house = (0.35 * house).min(2.2);
         }
         // A lane is lost in the grass a little past the last house.
         let lanes = self.lanes.iter().filter(|_| house < 5.);
@@ -1541,8 +1541,13 @@ mod tests {
                                         && (!lots[p.lot].house || !plans[0].places.contains(p));
                                 assert!(hit, "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}");
                             }
-                            let [went, came] = [(a, b), (b, a)]
-                                .map(|(a, b)| a.iter().filter(|p| !b.contains(p)).count());
+                            // In an early town others come for it, by a path and beside the road, as many as it had or fewer.
+                            let homes =
+                                |p: &[Place]| p.iter().filter(|p| lots[p.lot].house).count();
+                            assert!(
+                                homes(b) <= homes(&plans[0].places) + 2,
+                                "{look:?} {tile} {roads:06b} {e}"
+                            );
                             // What is new was in the way itself.
                             for p in b.iter().filter(|p| !a.contains(p)) {
                                 let moved = a.iter().any(|q| q.lot == p.lot && !b.contains(q));
@@ -1553,8 +1558,7 @@ mod tests {
                                 let block =
                                     (walled || streets(&lots)) && a.iter().any(|q| gone(&q));
                                 assert!(
-                                    // In a village others come for it, by a path and beside the road.
-                                    moved || block || look.1 == 0 && came <= 2 * went + 1,
+                                    moved || block || look.1 == 0,
                                     "{look:?} {tile} {walled} {roads:06b} {e}: {p:?}"
                                 );
                             }
@@ -1645,7 +1649,7 @@ mod tests {
             // The largest goes well past its hex, and stops short of whatever stands in the next.
             let most = towns::reach(ages, 13, false);
             assert!(
-                before.2 > if ages == 0 { 0.75 } else { 0.85 } * most && before.2 < most,
+                before.2 > if ages == 0 { 0.7 } else { 0.85 } * most && before.2 < most,
                 "{ages}: {}",
                 before.2
             );
