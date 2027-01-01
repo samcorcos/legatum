@@ -3,6 +3,7 @@ import { useLayoutEffect } from 'react';
 import { connectionOver } from './connectionWords';
 import { itemName } from './data';
 import { openForgeAsk } from './governorAsk';
+import { nextInCities } from './map/empirePanelShown';
 import { answerDecision } from './notice';
 import { beforeRunByHand, FORGE, withForge } from './provinces';
 import { isReadOnlyObserver, useGame, type State } from './store';
@@ -92,6 +93,8 @@ export function answerForge(city: CityView, build: boolean): void {
   closeTips();
   document.querySelector<HTMLElement>('[data-game-map]')?.focus({ preventScroll: true });
   const s = useGame.getState();
-  if (pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s).length) s.nextDecision();
+  const pending = pendingDecisions(view, s.orders[s.seat] ?? [], s.errors[s.seat] ?? [], s);
+  if (nextInCities(pending)) return;
+  if (pending.length) s.nextDecision();
   else s.select(null);
 }

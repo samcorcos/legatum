@@ -19,9 +19,10 @@ import { GOVERNOR_BOOST_PERCENT } from '../provinces';
 import { FocusPicker, ReplacementChoice } from './ProvinceControls';
 import { cityGroups, cityRows, DEFAULT_CITY_SORT, nextSort, replacementRows, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
-import { tombCityNote, tombOnAfterOrders, tombShort } from '../goalCities';
+import { tombCities, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import './citiesOverview.css';
-import { toggleCities } from '../map/empirePanelShown';
+import { useEmpire } from '../map/empire';
+import { toggleCities, useEmpirePanel } from '../map/empirePanelShown';
 import { ArmyOverview } from './ArmyOverview';
 import { useCoarsePointer } from './useCoarsePointer';
 
@@ -139,7 +140,7 @@ export function CitiesOverview() {
           <span className="co-kick"><Star size={8} /> Your empire · turn {endTurn(view)}</span>
           <h2 id="co-title">{tab === 'cities' ? 'Cities' : 'Army'}</h2>
         </div>
-        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombShort({ working: true, turns: tombNow.turns, target: tombNow.target, left: tombNow.target - tombNow.turns })}: no city builds{rows.some((r) => r.growth?.state === 'growing') ? '' : ' or grows'}</span></>}</p>
+        <p hidden={tab !== 'cities'} className="co-count" data-testid="cities-count"><b>{rows.length}</b> {rows.length === 1 ? 'city' : 'cities'}{idle > 0 && <> · <b className="co-idle-count">{idle} idle</b></>}{tomb && tombNow && <> · <span className="co-tomb-count" data-testid="cities-tomb">{tombCities(tombNow, rows.some((r) => r.growth?.state === 'growing'))}</span></>}</p>
         <nav className="co-tabs" aria-label="Empire overview">
           <button type="button" className={`btn${tab === 'cities' ? ' active' : ''}`} aria-pressed={tab === 'cities'} onClick={() => set({ citiesTab: 'cities' })}>Cities</button>
           <button type="button" className={`btn${tab === 'army' ? ' active' : ''}`} aria-pressed={tab === 'army'} onClick={() => set({ citiesTab: 'army' })}>Army</button>
@@ -204,12 +205,13 @@ export function CitiesOverview() {
   );
 }
 
-/** The top bar's entry: opens the overview. The shortcut is C. */
+/** The top bar's entry: opens the overview, or the Cities section in the Empire view. The shortcut is C. */
 export function CitiesButton() {
-  const open = useGame((s) => s.citiesOpen);
+  const empire = useEmpire((s) => s.empire), section = useEmpirePanel((s) => s.section === 'Cities');
+  const windowOpen = useGame((s) => s.citiesOpen), open = empire ? section : windowOpen;
   return (
-    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup="dialog" aria-expanded={open} aria-keyshortcuts="C" aria-label="Cities"
-      title="Every city of yours, plus your army and upgrades (C)" onClick={toggleCities}>
+    <button className="tb-nav tb-nav-cities" data-testid="cities-button" aria-haspopup={empire ? undefined : 'dialog'} aria-expanded={open} aria-keyshortcuts="C" aria-label="Cities"
+      title={empire ? 'Every city of yours (C)' : 'Every city of yours, plus your army and upgrades (C)'} onClick={toggleCities}>
       <Icon name="city" size={15} /><span className="tb-label">Cities</span>
     </button>
   );

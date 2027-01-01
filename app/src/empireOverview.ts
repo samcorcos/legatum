@@ -82,10 +82,11 @@ export function goldNextTurn(view: PlayerView, orders: readonly Order[], errors:
   return { total: parts.reduce((n, [, v]) => n + v, 0), parts: parts.filter(([label, n]) => n !== 0 || label === 'Treasury') };
 }
 
-/** What a Peace brings at its signing: all of it at once, or the first turn's part. Gold each turn starts a turn later, so Gold counts only what is paid at once. */
+/** What a Peace brings at its signing, or takes: all of it at once, or the first turn's part. Gold each turn starts a turn later, so Gold counts only
+ *  what is paid at once. What you pay at once is already among what your orders promise (`promisedResources`). */
 const peaceBrings = (view: PlayerView, p: { settlement?: Settlement | null }, kind: SupplyKind): number => {
-  const c = p.settlement?.concession;
-  return c?.recipient === view.me && c.resource?.resource === kind ? c.resource.amount : 0;
+  const c = p.settlement?.concession, amount = c?.resource?.resource === kind ? c.resource.amount : 0;
+  return c?.recipient === view.me ? amount : c?.payer === view.me && !c.at_once ? -amount : 0;
 };
 
 /** One material: what you can spend before this turn's trades, what comes in, what trades add or take, and what you can spend next turn. */

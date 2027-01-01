@@ -6,6 +6,7 @@ import { goldNextTurn, goldParts, materialRow, needRows, offersWaiting } from '.
 import { needyCities } from '../empireCities';
 import { lastCitiesOccupied } from '../limitedWars';
 import { goldLedger } from '../market';
+import { acceptedOrders } from '../orders';
 import { lostSeatToOpen } from '../onlineSeats';
 import { thousands } from '../score';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
@@ -33,16 +34,20 @@ const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
 export function EmpirePanel({ view }: { view: PlayerView }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
-  const { name: open, Body } = SECTIONS.find((x) => x.name === section) ?? SECTIONS[0]!;
-  useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
-  const needy = useMemo(() => needyCities(view, orders, decisions, alarms), [view, orders, decisions, alarms]);
+  const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS, god = useGame(isGodView);
+  const observing = useGame((s) => s.observer.active), watching = useGame(isReadOnlyObserver);
+  // Nobody's cities are open to someone who sees the whole map, as in the top bar.
+  const sections = god ? SECTIONS.filter((x) => x.name !== 'Cities') : SECTIONS, { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0]!;
+  useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
+  const needy = useMemo(() => needyCities(view, acceptedOrders(orders, errors), decisions, alarms, watching), [view, orders, errors, decisions, alarms, watching]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
-      {SECTIONS.map(({ name }) => <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{name === 'Cities' && needy > 0 && <b className="ep-count" aria-label={`${needy} ${needy === 1 ? 'needs' : 'need'} you`}>{needy}</b>}</button>)}
+      {sections.map(({ name }) => <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{name === 'Cities' && needy > 0 && <b className="ep-count" aria-label={`${needy} ${needy === 1 ? 'needs' : 'need'} you`}>{needy}</b>}</button>)}
     </nav>
     <div ref={body} className="ep-body"><Body view={view} /></div>
-    <LastTurnButton className="ep-report" />
+    {/* Someone who only watches has it in the turn button's place (`ui/SeatBar.tsx`). */}
+    {!observing && <LastTurnButton className="ep-report" />}
   </>;
 }
 

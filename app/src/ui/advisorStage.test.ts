@@ -68,6 +68,8 @@ it('stays off the Empire view’s side panel, and above the two map buttons besi
     // Put away, it takes no room.
     panel.setAttribute('aria-hidden', 'true');
     expect(stageLayout('rest', readScreen()!).figure).not.toBeNull();
+    // On the close map his words stay off the two buttons.
+    for (const stage of ['talk', 'audience'] as const) expect(stageLayout(stage, readScreen()!).panel.bottom).toBeLessThanOrEqual(height - 54);
   }
   game.remove();
   vi.unstubAllGlobals();

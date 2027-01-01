@@ -101,7 +101,7 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
     expect(await share(page)).toBe(0);
   });
 
-  test('the advisor stands beside the panel and points at the race in it', async ({ page }) => {
+  test('the advisor stands beside the panel and points at what he talks about in it', async ({ page }) => {
     await open(page, 'p892-alliance-loop-t20', 20, { hints: true, seenHints: ['welcome', 'report'] });
     const box = (s: string) => page.locator(s).first().boundingBox().then((b) => b!);
     const onPanel = async (s: string) => { const at = await box(s); return at.x + at.width > (await box('.empire-panel')).x + 1; };
@@ -118,8 +118,9 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
     await page.waitForTimeout(1500);
     await shot(page, size, 'advisor');
     expect([await onPanel('[data-testid="advisor-figure"]'), await onPanel('[data-testid="advisor"]')]).toEqual([false, false]);
-    const ring = await box('.advisor-ring'), race = await box('.ep-race .leader-ribbon');
-    expect(Math.abs(ring.y + ring.height / 2 - race.y - race.height / 2)).toBeLessThan(12);
+    // The missions, where the window is tall enough to show them before one needs you, and the race otherwise.
+    const ring = await box('.advisor-ring'), about = await box(await page.locator('.ep-body .ms-side').isVisible() ? '.ep-body .ms-side' : '.ep-race .leader-ribbon');
+    expect(Math.abs(ring.y + ring.height / 2 - about.y - about.height / 2)).toBeLessThan(12);
   });
 
   test('a late turn with a city under attack', async ({ page }) => {
