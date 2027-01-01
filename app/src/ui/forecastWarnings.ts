@@ -51,7 +51,7 @@ const isMeleeShare = (x: AssaultShare) => !x.ranged && !x.air;
 export function occupationLockWarning(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined, entering = false, shares?: AssaultShare[]): string | null {
   if (!mover?.military || !city || city.occupation_lock == null || hexEq(mover.pos, city.pos)) return null;
   const melee = shares?.filter(isMeleeShare);
-  if (melee && (melee.length !== 1 || melee[0].unit !== mover.id)) return `One unit stays as ${city.name}'s garrison until Peace.`;
+  if (melee && (melee.length !== 1 || melee[0]?.unit !== mover.id)) return `One unit stays as ${city.name}'s garrison until Peace.`;
   const name = itemName({ kind: 'Unit', unit: mover.kind }, view.players.find((p) => p.id === mover.owner)?.faction);
   return `${entering ? 'Ending here: your' : 'Your'} ${name} stays as ${city.name}'s garrison until Peace.`;
 }
