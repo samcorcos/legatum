@@ -114,3 +114,25 @@ describe('an Egyptian Settler hears about Food alone', () => {
     }
   });
 });
+
+describe('what founding here gains and loses', () => {
+  const none = { food: 0, production: 0, gold: 0, science: 0 };
+  const texts = (founding: SettlementSite['founding']) => qualityLines({ potential_yields: none, resources: [], wonders: [], foreign_tiles: 0, unknown_tiles: 0, founding } as unknown as SettlementSite).slice(1).map((l) => l.text);
+  it('words the engine’s amounts, and adds nothing without them', () => {
+    expect(texts(undefined)).toEqual([]);
+    expect(texts({ network: { count: 1, percent: 5, yields: { ...none, food: 1 } }, corruption: { count: 12, percent: 80, yields: { food: 2, production: 1, gold: 1, science: 0 } } })).toEqual([
+      '1 city within 5 tiles: +1 Food at first',
+      'Corruption 12 tiles from the capital: −2 Food, −1 Production, −1 Gold at first',
+    ]);
+  });
+  it('says a known zero, and keeps the percentage when the amount is not known', () => {
+    expect(texts({ network: { count: 2, percent: 10, yields: none }, corruption: { count: 5, percent: 10, yields: none } })).toEqual([
+      '2 cities within 5 tiles: no extra Food or Production at first',
+      'Corruption 5 tiles from the capital: takes nothing at first',
+    ]);
+    expect(texts({ network: { count: 2, percent: 10 }, corruption: { count: 5, percent: 10 } })).toEqual([
+      '2 existing cities within 5 tiles: +10% Food and Production',
+      'Corruption 5 tiles from the capital: −10% of all yields',
+    ]);
+  });
+});

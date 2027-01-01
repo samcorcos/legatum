@@ -335,7 +335,8 @@ struct CityBase<'a> {
     production: Vec<((CityFocus, bool), i32)>,
 }
 
-/// Actual city-by-city change from an immediate yield breakthrough, after faction penalties.
+/// City-by-city change from an immediate yield breakthrough, after faction penalties, with nothing being
+/// built. So Egypt's Recursive AI, which speeds up what its Food builds, has none.
 pub fn income_change(
     state: &GameState,
     player: PlayerId,
@@ -356,10 +357,8 @@ pub fn income_change(
         .cities_of(player)
         .filter_map(|city| {
             let squatted = economy::denied_near(state, city);
-            let before =
-                economy::city_totals_squatted(state, city, city.producing, None, &squatted);
-            let after =
-                economy::city_totals_squatted(state, city, city.producing, Some(tech), &squatted);
+            let before = economy::city_totals_squatted(state, city, None, None, &squatted);
+            let after = economy::city_totals_squatted(state, city, None, Some(tech), &squatted);
             (before != after).then(|| economy::YieldSource {
                 label: city.name.clone(),
                 yields: after - before,

@@ -66,6 +66,21 @@ export function wonderOfLabel(label: string): Wonder | null {
 /** A breakdown row's label, "Grand Canyon +25%". */
 export const wonderLineLabel = (wonder: Wonder): string => `${WONDER_INFO[wonder].name} +${WONDER_PERCENT}%`;
 
+/** A people whose cities never make this wonder's yield gets nothing from it: Egypt has no Production, the Inca no Gold. */
+export function wonderUseless(wonder: Wonder, faction: string | undefined): string | null {
+  const word = wonderYieldWord(wonder);
+  return (faction === 'Egypt' && word === 'Production') || (faction === 'Inca' && word === 'Gold') ? `Your cities make no ${word}, so it adds nothing` : null;
+}
+
+/** "+4 Food", or "no extra Food". */
+export function wonderGainText(wonder: Wonder, gain: Yields): string {
+  const word = wonderYieldWord(wonder), n = gain[WONDER_INFO[wonder].yield];
+  return n ? `+${n} ${word}` : `no extra ${word}`;
+}
+
+/** Egypt: extra Food first feeds the city, and only what is left builds. The same words as the build list's. */
+export const wonderGainNote = (gain: Yields, faction: string | undefined): string => (faction === 'Egypt' && gain.food ? '. Surplus Food builds.' : '');
+
 export interface OwnedWonder { wonder: Wonder; hex: Hex; /** What the city gains per turn, from its own breakdown; null when its detail is not visible. */ amount: number | null }
 
 /** The wonders inside a city's territory, with what each adds to it per turn (from the city's own breakdown). */
@@ -85,6 +100,15 @@ export function cityWonders(view: Pick<PlayerView, 'tiles' | 'width' | 'height'>
 /** The city whose territory holds a wonder tile, among the cities the viewer can see into (their own). */
 export function holdingCity(view: Pick<PlayerView, 'cities'>, hex: Hex): CityView | null {
   return view.cities.find((c) => c.detail?.territory.some((h) => hexEq(h, hex))) ?? null;
+}
+
+/** The viewer's city that can take this unowned wonder tile now and would gain most from it, with the engine's amount. */
+export function wonderOffer(view: Pick<PlayerView, 'cities'>, hex: Hex): { city: CityView; gain: Yields } | null {
+  const sum = (y: Yields) => y.food + y.production + y.gold + y.science;
+  return view.cities.flatMap((city) => {
+    const gain = city.detail?.buyable_tiles?.find((b) => hexEq(b.tile, hex))?.wonder_gain;
+    return gain ? [{ city, gain }] : [];
+  }).sort((a, b) => sum(b.gain) - sum(a.gain))[0] ?? null;
 }
 
 /** The wonder art's alpha: strong in the default view, quieter under every lens (the lens reads first), and a little quieter with the Yields overlay on so its icons read over the painting. */
