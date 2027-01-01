@@ -1,5 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
-import { newestGameState, openGame, seedGame } from './autosave';
+import { newestAutosave, newestGameState, openGame, seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 // Playtest-6.2 "The Last Bridge" plus related pathing, auto-explore, found-city, and capture order cleanup.
 import type { Page } from '@playwright/test';
@@ -154,6 +154,8 @@ test.describe('path detour, auto-explore, and unit order cleanup', () => {
           await endPlanning(page);
           await expect(page.getByTestId('turn-number')).toHaveText(String(turn));
           if (await page.locator('.moment-card, [data-celebrate-delta]').count()) await page.keyboard.press('Escape');
+          // The save is written in the task after the new turn is drawn: wait for this turn's.
+          await expect.poll(async () => (await newestAutosave(page))?.turn).toBe(turn);
           const state = await newestGameState<any>(page);
           positions.add(JSON.stringify(state.units['0'].pos));
           explored.push(state.players[0].tile_memory.filter(Boolean).length);

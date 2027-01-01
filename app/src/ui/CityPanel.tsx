@@ -231,20 +231,23 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // Queueing grows the queue list above the build cards. Whatever the pointer was on keeps its place: the panel
   // scrolls by exactly how far that card moved (or, if the card left the list, the card after it), so a second
   // click in a row lands where the first one did.
-  const anchor = useRef<{ el: HTMLElement; next: HTMLElement | null; top: number; nextTop: number; at: number } | null>(null);
+  const anchor = useRef<{ el: HTMLElement; next: HTMLElement | null; top: number; nextTop: number } | null>(null);
   const keepInPlace = (from: Element | null | undefined) => {
     const el = from?.closest<HTMLElement>('.production-choice, .wtb-row');
     if (!el || !panel.current) { anchor.current = null; return; }
     const cards = [...panel.current.querySelectorAll<HTMLElement>('.production-choice, .wtb-row')];
     const next = cards[cards.indexOf(el) + 1] ?? null;
-    anchor.current = { el, next, top: el.getBoundingClientRect().top, nextTop: next?.getBoundingClientRect().top ?? 0, at: Date.now() };
+    const held = anchor.current = { el, next, top: el.getBoundingClientRect().top, nextTop: next?.getBoundingClientRect().top ?? 0 };
+    // A click that changes nothing must not move a later render. The timer can't run before this click's own work is
+    // drawn, however long that takes on a slow computer (#5119).
+    setTimeout(() => { if (anchor.current === held) anchor.current = null; }, 250);
   };
   useLayoutEffect(() => {
     const a = anchor.current;
     if (!a) return;
     anchor.current = null;
     const scroller = panel.current;
-    if (!scroller || Date.now() - a.at > 250) return;
+    if (!scroller) return;
     const moved = a.el.isConnected ? a.el.getBoundingClientRect().top - a.top : a.next?.isConnected ? a.next.getBoundingClientRect().top - a.nextTop : 0;
     if (Math.abs(moved) >= 1) scroller.scrollTop += moved;
   });
