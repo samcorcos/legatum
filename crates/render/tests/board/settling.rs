@@ -355,6 +355,10 @@ fn a_work_that_something_else_hides_has_no_dust_once_it_is_bare() {
         assert!(!show(&mut board, true, Some(over), 7.5));
         assert!(!show(&mut board, true, None, 7.6), "{over}: every pack");
         assert!(board.works().contains(&(MINE as u32)));
+        let sides = board.work_sides();
+        let [_, x, y, far] = *sides.iter().find(|s| s[0] == MINE as f32).expect("it");
+        // On one side of its hex, and off the middle.
+        assert!((15. ..28.).contains(&x.hypot(y)) && (8. ..20.).contains(&far));
 
         // The mine waits for its pack, and what hides it comes and goes meanwhile. A tomb may take the mine's own row too.
         for stays in [true, over == "wonder"] {

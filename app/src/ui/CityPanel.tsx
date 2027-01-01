@@ -21,7 +21,7 @@ import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, order
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
 import { improvementName, improvementShortTitle, improvementTitle, improvementWhere, isDormant } from '../improvements';
-import { healthColor, playerInk, YIELD_COLORS } from '../theme';
+import { healthColor, inkOn, playerInk, YIELD_COLORS } from '../theme';
 import { ItemArt } from './ItemArt';
 import { CityStrengthTip } from './CityStrengthTip';
 import { cityStrengthParts } from '../combat';
@@ -304,7 +304,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         const showWallsMeta = hasWallsBar || breachedConstantinople;
         return <div className={showWallsMeta ? 'cp-meta cp-meta-walls' : 'cp-meta'}>
           <span className="cp-population" title={`${city.population} population`}>
-            <span className="cp-pop">{city.population}</span> population
+            <span className="cp-pop" style={{ color: inkOn(col) }}>{city.population}</span> population
           </span>
           <Tip content={<CityStrengthTip parts={cityStrengthParts(view, city)} />}>
             <span className="lbl">Strength</span>
@@ -1396,7 +1396,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       {!d.colony && !held && !idleChoice && buyTile('territory')}
 
       {province && <section className="cp-block pv-card" data-testid="city-province" aria-label={province.name}>
-        <div className="pv-card-head"><b>{province.name}</b><small>Its governor puts first:</small></div>
+        <div className="pv-card-head"><b>{province.name}</b><small>Province. Its governor puts first:</small></div>
         <FocusPicker province={province} faction={faction} orders={orders} disabled={observerActive || view.finished} />
         {!observerActive && <CityRunner view={view} city={city} orders={orders} disabled={view.finished} />}
       </section>}

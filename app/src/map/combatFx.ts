@@ -680,6 +680,8 @@ export interface FxBeat {
   at: Hex;
   center: Pt;
   hexes: string[];
+  /** Everyone who takes part. */
+  units: readonly number[];
   /** The viewer's team lost a unit or city in it. */
   loss: boolean;
   /** What is hitting you, for the playback strip (the store fills it: `celebrate/losses.ts::fightLabel`). */
@@ -739,10 +741,12 @@ const LOOSED_MS = 180;
  * ends later it sets off sooner: while others still shoot, and then up to `spare` ms before the camera is there (`lead` is what
  * remains of that). A fight for which this is not enough keeps the shorter rounds, where the blow lands during the march.
  */
-function fightPlan(all: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, spare: number): { plan: CombatPlan; lead: number; short: CombatPlan } {
+function fightPlan(all: Event[], before: PlayerView | null, after: PlayerView, pace: Pace, spare: number, divided: ReadonlySet<number> = new Set()): { plan: CombatPlan; lead: number; short: CombatPlan } {
   const townOf = (id: number) => (after.cities.find((c) => c.id === id) ?? before?.cities.find((c) => c.id === id))?.pos;
   const taken = all.flatMap((e) => e.type === 'CityCaptured' ? townOf(e.city) ?? [] : e.type === 'CityLiberated' || e.type === 'CityRazed' ? e.at : []);
-  const events = sortOut(all, crossingsOf(all, before, after), taken);
+  // One whose way is divided between two parts of the turn is not at the edge of sight where the first part ends.
+  const crossings = new Map([...crossingsOf(all, before, after)].filter(([id]) => !divided.has(id)));
+  const events = sortOut(all, crossings, taken);
   // A fight in the queue has its lead for a fade. Without one, the rounds wait for it.
   const plans = (by: Pace, ordered = false, rush = 0) => {
     const plan = planFor(events, before, after, by, ordered, rush), wait = spare ? 0 : fadesBefore(plan);
@@ -847,27 +851,87 @@ function engagements(events: Event[], before: PlayerView | null, after: PlayerVi
   return [...groups.values()];
 }
 
-/** The events of one part of the turn: its fights and its units' moves, with everything only looked up. */
-const partOf = (events: Event[], members: Set<number>, units: Set<number>) =>
-  events.filter((e, i) => (e.type === 'UnitMoved' ? units.has(e.unit) : FOUGHT.has(e.type) ? members.has(i) : true));
+/** The events of one part of the turn: its fights and the moves that play with them, with everything only looked up. */
+const partOf = (events: Event[], members: Set<number>, plays: (unit: number, event: number) => boolean) =>
+  events.filter((e, i) => (e.type === 'UnitMoved' ? plays(e.unit, i) : FOUGHT.has(e.type) ? members.has(i) : true));
+
+/**
+ * Nobody walks onto a tile before the one who stood there has left it or fallen there. The turn settled it in that order, but a
+ * fight in the queue plays after the other moves, and its units wait for it. So whoever had a tile that another then entered
+ * leaves it with the other moves, if he had not fought yet. Otherwise the one who comes after him waits before the tile for that
+ * fight, and walks in with it. The result holds the last event of each such unit that plays with the other moves. Changes `all`.
+ */
+function handOver(events: Event[], before: PlayerView | null, after: PlayerView, all: Engagement[]): Map<number, number> {
+  const early = new Map<number, number>(), fought = new Map<number, number>(), part = new Map<number, Engagement>();
+  const crossings = crossingsOf(events, before, after);
+  for (const g of all) for (const id of g.units) part.set(id, g);
+  const entered: { unit: number; i: number; round: number; to: Hex }[] = [], left = new Map<string, { unit: number; i: number; round: number; fell: boolean }[]>();
+  const leave = (at: Hex, unit: number, i: number, round: number, fell: boolean) => { const k = key(at); left.set(k, [...left.get(k) ?? [], { unit, i, round, fell }]); };
+  let round = 0, moved = new Set<number>();
+  events.forEach((e, i) => {
+    const fights = (id: number | null) => { if (id != null && !fought.has(id)) fought.set(id, i); };
+    if (e.type === 'UnitMoved') {
+      // The steps of one round are made together, in no order.
+      if (moved.has(e.unit)) { round++; moved = new Set(); }
+      moved.add(e.unit);
+      if (e.from) leave(e.from, e.unit, i, round, false);
+      if (e.to) entered.push({ unit: e.unit, i, round, to: e.to });
+    } else if (e.type === 'Battle') { fights(attackerUnit(e.attacker)); if (e.defender.kind === 'Unit') fights(e.defender.unit); }
+    else if (e.type === 'UnitDestroyed') leave(e.at, e.unit, i, round, true);
+  });
+  /** The queued fight an event of this unit plays in, if any. */
+  const queued = (unit: number, i: number) => { const g = part.get(unit); return g?.mine && !(i <= (early.get(unit) ?? -1)) ? g : undefined; };
+  const late = new Set<number>();
+  const join = (g: Engagement, unit: number) => {
+    const other = part.get(unit);
+    if (other === g) return;
+    if (!other) { g.units.add(unit); part.set(unit, g); return; }
+    for (const id of other.units) { g.units.add(id); part.set(id, g); }
+    for (const m of other.members) g.members.add(m);
+    for (const h of other.hexes) g.hexes.add(h);
+    if (other.mine && (other.loss && !g.loss || other.loss === g.loss && other.first < g.first)) g.at = other.at;
+    g.loss ||= other.loss;
+    g.first = Math.min(g.first, other.first);
+    all.splice(all.indexOf(other), 1);
+  };
+  for (let again = true; again;) {
+    again = false;
+    for (const { unit, i, round: at, to } of entered) for (const was of left.get(key(to)) ?? []) {
+      if (was.unit === unit || (was.fell ? was.i > i : was.round > at)) continue;
+      const first = queued(was.unit, was.i), then = queued(unit, i);
+      if (!first || first === then || then && playsBefore(first, then)) continue;
+      again = true;
+      if (!then && !was.fell && !late.has(was.unit) && !crossings.has(was.unit) && (fought.get(was.unit) ?? Infinity) > was.i) early.set(was.unit, was.i);
+      else {
+        late.add(unit);
+        // His steps up to that tile need not wait, unless they belong to a fight or to the edge of sight.
+        if (!then) { if (crossings.has(unit) || (fought.get(unit) ?? Infinity) < i) early.delete(unit); else early.set(unit, i - 1); }
+        join(first, unit);
+      }
+    }
+  }
+  return early;
+}
+const playsBefore = (a: Engagement, b: Engagement) => (a.loss === b.loss ? a.first < b.first : a.loss);
 
 /** The turn with the viewer's team's engagements queued after the rest; null when the team fought nothing. */
 function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerView, pace: Pace): CombatPlan | null {
   const all = engagements(events, before, after);
-  const mine = all.filter((g) => g.mine).sort((a, b) => Number(b.loss) - Number(a.loss) || a.first - b.first);
-  if (!mine.length) return null;
+  if (!all.some((g) => g.mine)) return null;
+  const early = handOver(events, before, after, all), divided = new Set(early.keys()), sooner = (unit: number, i: number) => i <= (early.get(unit) ?? -1);
+  const mine = all.filter((g) => g.mine).sort((a, b) => (playsBefore(a, b) ? -1 : 1));
   const queuedFights = new Set(mine.flatMap((g) => [...g.members]));
   const queuedUnits = new Set(mine.flatMap((g) => [...g.units]));
   const rest = new Set(events.flatMap((e, i) => (FOUGHT.has(e.type) && !queuedFights.has(i) ? [i] : [])));
-  const background = fightPlan(partOf(events, rest, new Set(events.flatMap((e) => (e.type === 'UnitMoved' && !queuedUnits.has(e.unit) ? [e.unit] : [])))), before, after, pace, 0).plan;
-  const plans = mine.map((g) => { const part = partOf(events, g.members, g.units); return { g, part, ...fightPlan(part, before, after, pace, BEAT_LEAD_MS) }; });
+  const background = fightPlan(partOf(events, rest, (unit, i) => !queuedUnits.has(unit) || sooner(unit, i)), before, after, pace, 0, divided).plan;
+  const plans = mine.map((g) => { const part = partOf(events, g.members, (unit, i) => g.units.has(unit) && !sooner(unit, i)); return { g, part, ...fightPlan(part, before, after, pace, BEAT_LEAD_MS) }; });
   // Each fight keeps the slot its shorter rounds would have: time saved in one must not lengthen another.
   const gaps = beatGaps(plans.map((p) => decisiveMs(p.short)), plans.map((p) => figuresMs(p.short)));
   // The first fight's lead may be too short for one who has to fade out and in before it.
   const start = Math.max(movesEnd(background), fadesBefore(plans[0]!.plan) - plans[0]!.lead);
   let t = start;
   const beats: FxBeat[] = plans.map(({ g, part, plan, lead }, k) => {
-    const beat: FxBeat = { start: t, lead, early: BEAT_LEAD_MS - lead, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], loss: g.loss, events: part, plan };
+    const beat: FxBeat = { start: t, lead, early: BEAT_LEAD_MS - lead, gap: gaps[k], at: g.at, center: world(g.at), hexes: [...g.hexes], units: [...g.units], loss: g.loss, events: part, plan };
     t += gaps[k];
     return beat;
   });
@@ -933,12 +997,18 @@ export function cueLeave(plan: CombatPlan, hex: Hex): number | undefined {
   return next != null && q.skipped && next >= q.end ? undefined : next;
 }
 
-/** Skipped at `t`: every beat whose fight has not begun starts it now, all together, with no more camera moves. */
+/** Skipped at `t`: every beat whose fight has not begun starts it now, or once its units are there, all together, with no more camera moves. */
 export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
   const q = plan.queue;
   if (!q || q.skipped || q.replay) return plan;
   // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone (`cueLeave`).
-  const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: Math.min(b.start, t), lead: Math.max(0, t - b.start) } : b));
+  const beats = q.beats.map((b) => {
+    if (b.start + b.lead <= t) return b;
+    // Who marched with the others first finishes that march, and his whole fight waits for him.
+    const from = Math.max(t, ...b.units.flatMap((id) => q.background.moves.get(id)?.map((s) => overAt(s) - Math.min(0, b.plan.moves.get(id)?.[0]?.enters?.from ?? 0)) ?? []));
+    const start = Math.min(b.start, t);
+    return { ...b, start, lead: from - start };
+  });
   return { ...withQueue(q.background, beats, { start: q.start, end: t, skipped: true, jump: Math.max(0, q.end - t) }), crossings: plan.crossings };
 }
 

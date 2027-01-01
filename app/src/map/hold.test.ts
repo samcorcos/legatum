@@ -118,7 +118,7 @@ it('a resource stays on its own tile as the tile goes up the 3D map and grows sm
       const cam: Camera = { x: at.x, y: at.y + down * h / 2 / zoom, zoom, table: { board, lean: 50, turn: 0 } };
       board.look(cam, w, h);
       images.length = 0;
-      drawResourceIcons(ctx, view, cam, w, h, 1, 'atlas', covers, [], new Set([14]), pieces, holding(places, 'resource', down > 0));
+      drawResourceIcons(ctx, view, cam, w, h, 1, 'atlas', covers, [], new Map([[14, { x: 0, y: -21, reach: 17 }]]), pieces, holding(places, 'resource', down > 0));
       const [x, y, side] = images.at(-1)!, r = side! / 2, on = (dx: number, dy: number) => { const p = screenToWorld(cam, w, h, x! + r + dx, y! + r + dy); return tileIndex(pixelToHex(p.x, p.y, HEX_SIZE), 6, 6); };
       const label = `${zoom} ${covers.length} ${pieces.length} ${down}`;
       expect(on(0, 0), label).toBe(14);
