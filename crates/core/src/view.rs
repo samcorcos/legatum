@@ -6825,7 +6825,6 @@ pub(crate) mod tests {
                 TechId::Irrigation,
                 TechId::BronzeWorking,
                 TechId::Masonry,
-                TechId::Sailing,
                 TechId::Currency,
                 TechId::Writing
             ]
@@ -6859,7 +6858,7 @@ pub(crate) mod tests {
             .iter()
             .find(|t| t.tech == TechId::Writing)
             .unwrap();
-        assert!(writing.researchable, "no prerequisites inside an era");
+        assert!(writing.researchable, "Writing has no prerequisites");
         assert_eq!(
             v.research
                 .known
