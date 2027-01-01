@@ -627,6 +627,8 @@ fn ui_rules_match_core() {
         "supply": {
             "cost": legatum_core::industry::SMALL_COST,
             "marketMost": legatum_core::market::MOST_A_TURN,
+            "marketNewsTurns": legatum_core::market::NEWS_TURNS,
+            "marketReserveTurns": legatum_core::market::RESERVE_TURNS,
             "perMine": resources::SUPPLY_PER_MINE,
             "deposits": DepositSize::ALL.map(|s| json!({ "size": s, "holds": s.holds() })),
             "lowDepositTurns": resources::LOW_DEPOSIT_TURNS,

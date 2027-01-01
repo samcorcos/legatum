@@ -86,6 +86,22 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
         return Err(damaged("a market price is out of range"));
     }
     let player = |id: PlayerId| (id.0 as usize) < state.players.len();
+    // One trade for each empire and material a turn, oldest turn first, none from a turn not yet
+    // played. `settle` keeps the last `NEWS_TURNS`.
+    let trades = &state.market_trades;
+    let mut traded = std::collections::BTreeSet::new();
+    if !trades.is_sorted_by_key(|t| t.turn)
+        || trades.iter().any(|t| {
+            !player(t.player)
+                || t.turn >= state.turn
+                || t.turn + crate::market::NEWS_TURNS < state.turn
+                || t.amount == 0
+                || t.amount.unsigned_abs() > crate::market::MOST_A_TURN as u32
+                || !traded.insert((t.turn, t.player, t.kind))
+        })
+    {
+        return Err(damaged("the market's trades are out of range"));
+    }
     for p in &state.players {
         if crate::missions::demand::missing_demand(p) {
             return Err(damaged("an active payment mission has no demand"));
@@ -125,7 +141,9 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
                 p.id.0
             ));
         }
-        if p.sell_above.values().any(|n| !(0..=MAX_STORED).contains(n)) {
+        if p.sell_above.values().any(|n| !(0..=MAX_STORED).contains(n))
+            || p.buy_rules.values().any(|rule| rule.check().is_err())
+        {
             return Err(format!("Player {} market rules are out of range", p.id.0));
         }
         if p.stock.values().any(|n| !(1..=MAX_STORED).contains(n)) {

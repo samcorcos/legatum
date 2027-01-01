@@ -492,7 +492,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   useLayoutEffect(() => { dirty.current = true; }, [quality]);
   const requested3d = useMapDisplay(s => s.enabled) && !filmUp;
   const failed = useMapDisplay(s => s.failed);
-  const starting = useMapDisplay(s => s.starting);
+  // The Empire map is whole without the 3D land, so nothing there is waiting for it.
+  const atEmpire = useEmpire(s => s.empire), starting = useMapDisplay(s => s.starting) && !atEmpire;
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {

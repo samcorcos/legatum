@@ -39,6 +39,17 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
     await page.getByTestId('trade-good-Steel').click();
     await page.getByTestId('market-order').click();
     await page.getByRole('button', { name: 'All materials' }).click();
+    // A rule that keeps a stock, set on the material's page and named in its row.
+    await page.getByTestId('trade-good-Coal').click();
+    await page.getByRole('checkbox', { name: 'Keep a stock' }).check();
+    await page.getByRole('spinbutton', { name: 'Keep at least this much Coal' }).fill('100');
+    await expect(page.getByTestId('market-keep-forecast')).toContainText('This turn:');
+    await page.getByTestId('market-keep').scrollIntoViewIfNeeded();
+    await fits(page);
+    await shot(page, size, 'empire-trade-keep-stock');
+    await page.getByRole('button', { name: 'All materials' }).click();
+    await expect(page.getByTestId('trade-good-Coal')).toContainText('Keeps at least 100');
+    await shot(page, size, 'empire-trade-rule-in-list');
     await expect(page.getByTestId('sure-trades')).toContainText('Steel');
     await expect(page.getByTestId('waiting-trades')).toContainText('Rome');
     await page.getByTestId('running-deals').scrollIntoViewIfNeeded();

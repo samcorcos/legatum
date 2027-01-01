@@ -23,6 +23,7 @@ import { LastTurnButton, UrgentNews } from '../ui/TurnReport';
 import { useCityAlarms } from '../ui/useCityAlarms';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { VpTrack } from '../ui/VpTrack';
+import { ImposeAlerts, QueuedWars } from '../ui/WarPeaceAlerts';
 import { SidebarMissions } from '../missions/SidebarMissions';
 import { WearyAlerts } from '../ui/WearyAlerts';
 import { EmpireArmy } from './EmpireArmy';
@@ -81,7 +82,9 @@ function Overview({ view }: { view: PlayerView }) {
     {!watching && <>
       <UrgentNews />
       <SiegeAlerts />
+      <ImposeAlerts view={view} />
       <WearyAlerts />
+      <QueuedWars view={view} />
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
       <Needs view={view} />

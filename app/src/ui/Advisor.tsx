@@ -686,7 +686,7 @@ export function Advisor() {
   const activeStep = suggestion?.steps[suggestion.current];
   // Its way to the market stood in the chip's tip. In the Empire view that opens the material in Trade, and the lesson has done its work.
   const ticket = useGame((s) => s.marketDraft?.kind ?? null), ticketShown = useEmpirePanel((s) => s.shown && s.section === 'Trade');
-  const learned = suggestion && ticket && ticketShown && (suggestion.id === 'market' || suggestion.id === 'stockpiles')
+  const learned = suggestion && ticket && ticketShown && ['market', 'stockpiles', 'works', 'keepStock'].includes(suggestion.id)
     && suggestion.steps.some((step) => step.target?.kind === 'control' && step.target.value === ticket) ? suggestion.id : null;
   useEffect(() => { if (learned && view) markSeen(learned, view.turn); }, [learned]); // eslint-disable-line react-hooks/exhaustive-deps
   const stepTargetKey = activeStep?.target?.kind === 'control' ? `${activeStep.target.name}:${activeStep.target.value ?? ''}` : activeStep?.target?.kind === 'tile' ? `${activeStep.target.hex.q},${activeStep.target.hex.r}` : '';

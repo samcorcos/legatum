@@ -247,9 +247,14 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     return await orders() - before;
   };
   const cancelsInDetails = async (page: Page, given: number) => {
+    // A War that starts is taken back from the card itself, however many orders are folded (#5029). A refused one starts nothing: See or cancel leads to its Cancel War.
+    const war = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), i = s.orders[s.seat].findIndex((o) => o.type === 'DeclareWar'); return i < 0 ? null : s.errors[s.seat]?.some((e) => e.index === i) ? 'refused' : 'starts'; });
+    const onCard = page.locator('.lr-coalition-card').getByRole('button', { name: 'Cancel War', exact: true });
+    if (war === 'starts') await onCard.click({ trial: true }); else await expect(onCard).toHaveCount(0);
     await page.locator('.lr-coalition-card').getByTestId('coalition-details').click();
-    const cancels = page.getByTestId('leader-ribbon-popover').getByTestId('coalition-strip').getByRole('button', { name: 'Cancel', exact: true });
+    const cancels = page.getByTestId('leader-ribbon-popover').getByTestId('coalition-strip').getByRole('button', { name: /^Cancel( War)?$/ });
     await expect(cancels).toHaveCount(given);
+    await expect(cancels.filter({ hasText: 'Cancel War' })).toHaveCount(war ? 1 : 0);
     for (const cancel of await cancels.all()) await cancel.click({ trial: true });
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('leader-ribbon-popover')).toHaveCount(0);

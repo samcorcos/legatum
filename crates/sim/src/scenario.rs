@@ -761,6 +761,16 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
                 |above| format!("sell {} above {above} every turn", kind.name()),
             ),
         ),
+        Order::SetStandingBuy { kind, rule } => (
+            "Market".into(),
+            rule.map_or_else(
+                || format!("stop buying {} every turn", kind.name()),
+                |r| {
+                    let (keep, price) = (r.keep, r.price);
+                    format!("keep {keep} {} for up to {price} Gold each", kind.name())
+                },
+            ),
+        ),
         Order::SetResearchGoal { tech } => (
             "Research".into(),
             tech.map_or_else(|| "no goal".into(), |t| format!("goal {t:?}")),

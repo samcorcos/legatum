@@ -1,0 +1,15 @@
+# 2026-12-31: The trading screen: few numbers, one buying rule, public news
+
+Follows [deposits run out](31-deposits-run-out.md), which has his words on trading, and [what makes Offworld fun](../../research/offworld-trading-2026-12-31.md). Issue #4768.
+
+**Decided by the maintainer:** trading should be nearly as much fun as in Offworld Trading Company, and stay "simple to use". It is taught. A news tab says "who's trading what". A standing order keeps a stock while the price is below a limit. Nothing moves prices but trades.
+
+**The agent's choices:**
+
+- **Three figures a material:** what is free, what each turn brings, and the price. A small arrow marks a price that moved last turn. Selling prices, totals and forecasts appear in the ticket of the material you open. Before, the list showed the cost of 10 and the pay for 10.
+- **Prices closer together:** buying costs 115% of the middle price and selling pays 85%, from 150% and 75%. With a gap of two to one, no change in price was ever worth acting on. A price must now rise by about a third before buying to sell again pays, which takes about 160 units.
+- **Allies can't make Gold by trading in a circle, up to four of them.** All orders of a turn start from one price, so empires that buy together pay less than the move is worth. Four buyers of 50 move the price for each other by at most 1.33 times, and the gap is 1.35. Five or more people who agree to buy on one turn and sell on the next could gain a little: five who each trade 50 Iron gain 100 Gold together, and four lose 16. We accept that: an online game with five cooperating empires is already decided.
+- **One buying rule:** "Keep a stock: at least 100 Coal, for up to 8 Gold each", beside "Sell extra: all above 50". Offworld's players asked for exactly this limit. Their numbers appear only once a rule is on. It works like a purchase by hand made for you after your other orders: it spends only Gold you already have. It leaves what gifts and offers promise, and a reserve of two turns of upkeep and payments, with room for two new units from each city. We first let it spend everything the next turn did not need. That needed an exact forecast of income, and three reviews each found another order or build that the forecast missed. A reserve that ignores income cannot be wrong in that way, and one sentence explains it. The rule pauses for Switzerland while an offer makes it pay Gold each turn, because a purchase can lower the interest that the deal may depend on. Trading the material by hand pauses it for that turn.
+- **The two rules never work against each other.** The selling rule leaves what the buying rule keeps.
+- **News keeps 20 turns.** It names an empire only if you have met it. It leaves out totals, to keep the list short; players can work them out from the prices.
+- **The advisor teaches two things when they matter:** the rule, when a works is short again of something you bought before; and why prices move, the first time another empire moves one by 8% or more.

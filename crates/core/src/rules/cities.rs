@@ -120,6 +120,7 @@ fn is_city_order(order: &Order) -> bool {
             | Order::SetScienceConversion { .. }
             | Order::MarketBuy { .. }
             | Order::SetSellAbove { .. }
+            | Order::SetStandingBuy { .. }
             | Order::PursueMission { .. }
     ) || crate::provinces::is_province_order(order)
 }
@@ -361,7 +362,7 @@ fn check_order(
         Order::MarketBuy { kind, amount } => {
             crate::market::check_purchase(state, player, kind, amount)?;
         }
-        Order::SetSellAbove { .. } => {
+        Order::SetSellAbove { .. } | Order::SetStandingBuy { .. } => {
             crate::market::check_rule(state, player, order)?;
         }
         Order::SetResearchGoal { tech: Some(tech) } if p.techs.contains(&tech) => {
@@ -575,6 +576,13 @@ fn apply_order(
             let rules = &mut state.player_mut(player).sell_above;
             match above {
                 Some(above) => rules.insert(kind, above),
+                None => rules.remove(&kind),
+            };
+        }
+        Order::SetStandingBuy { kind, rule } => {
+            let rules = &mut state.player_mut(player).buy_rules;
+            match rule {
+                Some(rule) => rules.insert(kind, rule),
                 None => rules.remove(&kind),
             };
         }

@@ -1014,7 +1014,7 @@ describe('the screens', () => {
     const begun = beginIn([buy, prior], fresh, m, home);
     expect(wonderToChoose(fresh, missionNode(fresh, 0, m, begun), begun)).toBe('now');
     const picked = setProductionQueue(begun, home, [wonder, buy.item]);
-    expect(picked.map((o) => o.type)).toEqual(['PursueMission', 'PursueMission', 'SetProductionQueue', 'BuyItem']);
+    expect(picked).toEqual([{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: home }, { type: 'SetProductionQueue', city: home, queue: [wonder, buy.item] }, buy, prior]);
     const undone = withoutMission(JSON.parse(JSON.stringify(picked)), fresh, m);
     expect(productionQueue(undone, home, null)).toEqual([buy.item]);
     expect(cityAfterMission(v, cityHere, stopped).detail!.options).not.toContain(option);
