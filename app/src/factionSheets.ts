@@ -62,6 +62,12 @@ export interface FactionSheet {
   counteredBy?: string;
 }
 
+/** What Mass Conscription costs Russia's soldiers in strength. */
+const russiaFights = (percent: number) => ({
+  price: `Your land military units fight at −${percent}% combat strength.`,
+  priceDetail: `All your land military units fight at −${percent}% combat strength, except Scouts and Aircraft.`,
+});
+
 /** A special unit or building shown as a painted card on the sheet. */
 export interface SheetCard {
   item: ProductionItem;
@@ -100,12 +106,17 @@ const TEST_PAIRS: Partial<Record<Faction, (pairs: FactionPair[]) => FactionPair[
   // Its first row is its special power, then what that costs, as on every sheet.
   Byzantium: ([buy, ...rest]) => [buy!, {
     strength: 'Your capital receives half the Production and half the surplus Food of every other city.',
-    strengthDetail: 'Each turn, every other Byzantine city sends half its Production and half the Food left after its people eat to the capital, rounded down. No road is needed. If roads join a city to the capital, the Food it sends gets the usual road bonus. A city that is occupied, resisting or being razed sends nothing. If you have no capital that can receive it, each city keeps what it makes.',
+    strengthDetail: 'Each turn, every other Byzantine city sends half its Production and half the Food left after its people eat to the capital. No road is needed. If roads join a city to the capital, the Food it sends gets the usual road bonus. A city that is occupied, resisting or being razed sends nothing. If you have no capital that can receive it, each city keeps what it makes.',
     strengthIcon: 'yield-production',
-    price: 'Your other cities keep only half.',
+    price: 'Your other cities keep only half of their Production and surplus Food.',
     priceDetail: 'You can’t turn this off, and Byzantine cities don’t share Food with each other by road.',
     priceIcon: 'ui-trend-down',
   }, ...rest],
+  Russia: ([cost, fight, ...rest]) => [{
+    ...cost!,
+    strength: `Your land military units cost ${100 - RULES.russiaTestCostPercent}% less.`,
+    strengthDetail: `Mass Conscription takes ${100 - RULES.russiaTestCostPercent}% off the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).`,
+  }, { ...fight!, ...russiaFights(RULES.russiaTestPenaltyPercent) }, ...rest],
 };
 
 /** A people's rows under the rules of this game or lobby. */
@@ -300,8 +311,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         priceIcon: 'milestone-twenty-population',
       },
       {
-        price: `Your land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
-        priceDetail: `All your land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength, except Scouts and Aircraft.`,
+        ...russiaFights(RULES.russiaConscriptPenaltyPercent),
         priceIcon: 'title-strongest-army',
       },
       {

@@ -20,20 +20,19 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.screenshot({ path: info.outputPath('setup.png') });
 
     await page.locator('.faction-current').first().click();
-    for (const people of ['Byzantium']) {
-      await page.locator(`[data-faction="${people}"]`).first().click();
-      await expect(page.getByTestId('faction-sheet')).toHaveAttribute('data-faction', people);
+    for (const people of ['Byzantium', 'Russia']) {
+      await page.locator(`dialog[open] button[data-faction="${people}"]`).click();
+      await expect(page.locator('dialog[open]').getByTestId('faction-sheet')).toHaveAttribute('data-faction', people);
       await page.screenshot({ path: info.outputPath(`sheet-${people}.png`) });
     }
-    await page.locator('[data-faction="Byzantium"]').first().click();
+    await page.locator('dialog[open] button[data-faction="Byzantium"]').click();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^Start game/ }).click();
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().views?.[0]?.rule_experiments?.peoples_test)).toBe(true);
-    await page.screenshot({ path: info.outputPath('intro.png') });
     await dismissInterstitials(page);
 
     // A second and a third city beside the capital, founded by the engine.
-    const { save, towns, capital } = await page.evaluate(() => {
+    const { save, turn, towns, capital } = await page.evaluate(() => {
       const client = (window as unknown as GameWindow).legatum.getState().client!;
       const raw = client.save().replace(/([:,[]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"__n$2"');
       const state = JSON.parse(raw);
@@ -60,10 +59,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       client.endTurn({ 0: settlers.map((unit) => ({ type: 'FoundCity', unit })) });
       for (let i = 0; i < 12; i++) client.endTurn({ 0: [] });
       const mine = client.view(0).cities.filter((c) => c.owner === 0);
-      return { save: client.save(), capital: home.id, towns: mine.filter((c) => c.id !== home.id).map((c) => c.id) };
+      return { save: client.save(), turn: client.view(0).turn, capital: home.id, towns: mine.filter((c) => c.id !== home.id).map((c) => c.id) };
     });
     expect(towns.length).toBeGreaterThan(0);
-    await openGame(page, save, { waitTurn: false });
+    await openGame(page, save, { turn, waitTurn: false });
     await dismissInterstitials(page);
     const open = (id: number) => page.evaluate((id) => {
       const game = (window as unknown as GameWindow).legatum.getState();

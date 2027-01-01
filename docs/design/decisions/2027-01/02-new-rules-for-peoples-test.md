@@ -8,4 +8,8 @@
 
 **Why.** Byzantium now plays a whole game much like any other people until it buys a city. With this rule Constantinople is the centre of the empire from the second city on, and losing it is worse. The drawback is part of the same rule: the other cities develop slowly.
 
+**Russia.** Two numbers change. Land soldiers cost 75% less Production and Gold, not 50% less, and fight at −20%, not −10%. They still cost 1 population. An earlier idea, free soldiers that never heal, was dropped.
+
+**Why.** Russia should feel different in every war: many more soldiers, each clearly weaker. At half price and −10% a whole game can pass without the player noticing.
+
 **How.** One switch for all of them, so that a playtest needs one choice. With it off, every game, save and recorded game is unchanged.

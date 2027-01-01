@@ -44,6 +44,8 @@ enum CombatProjection {
         kind: legatum_core::UnitKind,
         hp: i32,
         level: u8,
+        #[serde(default)]
+        peoples_test: bool,
     },
     UnitDefense {
         faction: Faction,
@@ -52,12 +54,16 @@ enum CombatProjection {
         level: u8,
         terrain: legatum_core::Terrain,
         fortify: i32,
+        #[serde(default)]
+        peoples_test: bool,
     },
     UnitRanged {
         faction: Faction,
         kind: legatum_core::UnitKind,
         hp: i32,
         level: u8,
+        #[serde(default)]
+        peoples_test: bool,
     },
     CityCanFire {
         walls: bool,
@@ -162,6 +168,15 @@ enum CombatProjection {
     },
 }
 
+/// Every faction rule on, with the new rules for peoples or without.
+fn rules_of(peoples_test: bool) -> legatum_core::experiments::FactionRuleSet {
+    legatum_core::experiments::RuleExperiments {
+        peoples_test,
+        ..Default::default()
+    }
+    .fighting_rules()
+}
+
 fn check_i32_range(name: &str, value: i32, lo: i32, hi: i32) -> Result<(), String> {
     if (lo..=hi).contains(&value) {
         Ok(())
@@ -188,9 +203,17 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             kind,
             hp,
             level,
+            peoples_test,
         } => {
             check_i32_range("hp", hp, -10_000, 10_000)?;
-            serde_json::json!(combat::unit_attack_strength_for(faction, kind, hp, level))
+            serde_json::json!(combat::unit_attack_strength_for_rules(
+                rules_of(peoples_test),
+                faction,
+                faction,
+                kind,
+                hp,
+                level
+            ))
         }
         CombatProjection::UnitDefense {
             faction,
@@ -199,11 +222,19 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             level,
             terrain,
             fortify,
+            peoples_test,
         } => {
             check_i32_range("hp", hp, -10_000, 10_000)?;
             check_i32_range("fortify", fortify, -10_000, 10_000)?;
-            serde_json::json!(combat::unit_defense_strength_for(
-                faction, kind, hp, terrain, fortify, level
+            serde_json::json!(combat::unit_defense_strength_for_rules(
+                rules_of(peoples_test),
+                faction,
+                faction,
+                kind,
+                hp,
+                terrain,
+                fortify,
+                level
             ))
         }
         CombatProjection::UnitRanged {
@@ -211,9 +242,17 @@ fn combat_projection_json(query_json: &str) -> Result<String, String> {
             kind,
             hp,
             level,
+            peoples_test,
         } => {
             check_i32_range("hp", hp, -10_000, 10_000)?;
-            serde_json::json!(combat::unit_ranged_strength_for(faction, kind, hp, level))
+            serde_json::json!(combat::unit_ranged_strength_for_rules(
+                rules_of(peoples_test),
+                faction,
+                faction,
+                kind,
+                hp,
+                level
+            ))
         }
         CombatProjection::CityCanFire { walls, hp } => {
             serde_json::json!(combat::city_can_fire(walls, hp))

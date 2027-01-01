@@ -1312,8 +1312,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
         if (!edged?.get(u.id)?.gone && !veilOf(u.id)) unitHits.push({ id: u.id, hex: u.pos, rect: badgeRect(badge, r, u, faction, !!order, !!left) });
         if (target) {
           tableStrengthMarks.push({
-            theirs: matchupStrength(u, faction, strengthCue!.sel, false),
-            yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true),
+            theirs: matchupStrength(u, faction, strengthCue!.sel, false, view.rule_experiments),
+            yours: matchupStrength(strengthCue!.sel, strengthCue!.selFaction, u, true, view.rule_experiments),
             // Beside the cloth, never over its symbol.
             x: badge.x + box.half + (far ? 9 : 18),
             y: top,
@@ -1377,7 +1377,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
       // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge,
       // deferred until after all unit roundels so a unit directly to the right never covers it.
       if (strengthCue?.targets.has(u.id)) {
-        const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
+        const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false, view.rule_experiments), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true, view.rule_experiments);
         strengthMarks.push({ theirs, yours, x: x + tw + 6, y: y - tw, scale: 0.8, markOnly: true, neutral: strengthCue.neutralBarbarians && isBarbarian(u.owner) });
       }
       return;
@@ -1392,8 +1392,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     drawUnit(ctx, look, u, x, y, tw, dpr, u.owner === view.me, inp.pendingMarks.get(u.id), faction, !!siegePropFor(view, u), u.owner === view.me && isColoniaFounder(view, u.id), embarked, nameRoom ? { hexPx, out: ribbons } : null, doomed, isUnmet(u.owner));
     if (strengthCue?.targets.has(u.id)) {
       strengthMarks.push({
-        theirs: matchupStrength(u, faction, strengthCue.sel, false),
-        yours: matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true),
+        theirs: matchupStrength(u, faction, strengthCue.sel, false, view.rule_experiments),
+        yours: matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true, view.rule_experiments),
         x: x + tw * 0.95 + 5,
         y: y - tw * 0.85 - 5,
         scale: 1,

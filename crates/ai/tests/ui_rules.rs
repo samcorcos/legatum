@@ -595,6 +595,8 @@ fn ui_rules_match_core() {
         "romeBarbarianBonusPercent": data::ROME_BARBARIAN_BONUS_PERCENT,
         "russiaConscriptionCostPercent": data::RUSSIA_CONSCRIPTION_COST_PERCENT,
         "russiaConscriptPenaltyPercent": data::RUSSIA_CONSCRIPT_PENALTY_PERCENT,
+        "russiaTestCostPercent": data::RUSSIA_TEST_COST_PERCENT,
+        "russiaTestPenaltyPercent": data::RUSSIA_TEST_PENALTY_PERCENT,
         "aiHandicap": BTreeMap::from([AiDifficulty::VeryEasy, AiDifficulty::Easy].map(|level| {
             let h = legatum_core::handicap::Handicap::of(level);
             // Keyed by the stored name, which is what the app receives.

@@ -771,7 +771,7 @@ fn scout_goto(
 /// Strength of empire unit `d` defending where it stands (its promotions, terrain and rest count).
 fn defence_of(state: &GameState, d: &crate::state::Unit) -> i32 {
     let terrain = state.map.get(d.pos).map_or(Terrain::Plains, |t| t.terrain);
-    let off = state.setup.rule_experiments.faction_rules_off;
+    let off = state.setup.rule_experiments.fighting_rules();
     let faction = state.player(d.owner).faction;
     let made_by = state.made_by(d);
     combat::unit_defense_total_rules(

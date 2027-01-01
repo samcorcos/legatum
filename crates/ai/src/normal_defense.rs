@@ -230,9 +230,14 @@ impl Planner<'_> {
         let worst = attackers
             .iter()
             .map(|e| {
-                let attack =
-                    crate::strength::attack_total(self.view().faction_of(e.owner), e, e.hp);
-                let defense = crate::strength::defense_total(self.faction, u, u.hp, terrain, 0);
+                let attack = crate::strength::attack_total(
+                    self.view(),
+                    self.view().faction_of(e.owner),
+                    e,
+                    e.hp,
+                );
+                let defense =
+                    crate::strength::defense_total(self.view(), self.faction, u, u.hp, terrain, 0);
                 let (bonus, against) = crate::tactics::fight_bonuses(e.kind, u.kind, false);
                 legatum_core::combat::damage(attack + bonus, defense + against, 100)
             })
@@ -642,6 +647,7 @@ impl Planner<'_> {
                             .filter(|e| e.owner == *owner)
                             .map(|e| {
                                 crate::strength::attack_total(
+                                    self.view(),
                                     self.view().faction_of(e.owner),
                                     e,
                                     e.hp,

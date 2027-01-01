@@ -2652,7 +2652,7 @@ pub fn production_cost_for(
     } else if mongols_horse_discount_for(rules, faction, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
     } else if russia_conscription_applies_for(rules, faction, item) {
-        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
+        faction_cost * rules.russia_cost_percent() / 100
     } else {
         faction_cost
     };
@@ -2717,7 +2717,7 @@ fn undiscounted_production_cost(
     } else if mongols_horse_discount(state, owner, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
     } else if russia_conscription_applies(state, owner, item) {
-        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
+        faction_cost * state.setup.rule_experiments.russia_cost_percent() / 100
     } else {
         faction_cost
     };
@@ -2774,6 +2774,7 @@ pub fn russia_conscription_applies_for(
 }
 
 /// Russia's Mass Conscription (#1217): halves Production (and Gold) cost of land military units
+/// (a quarter of it under `RuleExperiments::peoples_test`)
 /// (Melee, Ranged, Mounted; not Scouts, Settlers, or Aircraft), requires city population >= 2,
 /// and consumes 1 population on completion or purchase.
 pub fn russia_conscription_applies(
@@ -3162,9 +3163,10 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
         );
     }
     if russia_conscription_applies(state, city.owner, item) {
+        let rules = &state.setup.rule_experiments;
         production.add(
-            "Russia: Mass Conscription −50%",
-            production.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - production.total,
+            rules.russia_cost_label(),
+            production.total * rules.russia_cost_percent() / 100 - production.total,
         );
     }
     if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))

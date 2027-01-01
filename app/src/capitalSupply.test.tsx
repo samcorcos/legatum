@@ -29,6 +29,10 @@ it('puts the test rules on the faction sheet only when they are on', () => {
   const sheet = (on: boolean) => renderToStaticMarkup(<FactionSheetView faction="Byzantium" sheetId="s" peoplesTest={on} />);
   expect(sheet(false)).not.toContain('half the Production');
   expect(sheet(true)).toContain('half the Production');
+  const russia = (on: boolean) => sheetPairs('Russia', { peoples_test: on }).flatMap((p) => [p.strength, p.price]).join(' ');
+  expect(russia(false)).toMatch(/cost half as much.*−10% combat/);
+  expect(russia(true)).toMatch(/cost 75% less.*−20% combat/);
+  expect(russia(true)).not.toMatch(/half as much|−10%/);
   expect(sheetPairs('Egypt', { peoples_test: true })).toEqual(sheetPairs('Egypt'));
 });
 

@@ -633,9 +633,9 @@ impl<'a> Ctx<'a> {
                 ..(*u).clone()
             };
             let attack = if u.ranged > 0 {
-                crate::strength::ranged_total(faction, &rookie, u.hp)
+                crate::strength::ranged_total(view, faction, &rookie, u.hp)
             } else {
-                crate::strength::attack_total(faction, &rookie, u.hp)
+                crate::strength::attack_total(view, faction, &rookie, u.hp)
             };
             blows += combat::damage(attack, defense, 100);
             power += threat_power(view, u);
@@ -885,9 +885,9 @@ pub(crate) fn defends_city(view: &PlayerView, u: &UnitView, city: &CityView) -> 
 
 /// How dangerous an enemy unit is to things near it (its best attack, scaled by HP).
 pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
-    let melee = crate::strength::attack_total(view.faction_of(u.owner), u, u.hp);
+    let melee = crate::strength::attack_total(view, view.faction_of(u.owner), u, u.hp);
     let ranged = if u.ranged > 0 {
-        crate::strength::ranged_total(view.faction_of(u.owner), u, u.hp)
+        crate::strength::ranged_total(view, view.faction_of(u.owner), u, u.hp)
     } else {
         0
     };
@@ -897,7 +897,7 @@ pub fn threat_power(view: &PlayerView, u: &UnitView) -> i32 {
 /// A unit's melee attack weight.
 pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
     scaled(
-        crate::strength::attack_total(view.faction_of(u.owner), u, u.hp),
+        crate::strength::attack_total(view, view.faction_of(u.owner), u, u.hp),
         u.hp,
         data::UNIT_HP,
     )
@@ -908,7 +908,7 @@ pub fn attack_power(view: &PlayerView, u: &UnitView) -> i32 {
 pub fn offense_power(view: &PlayerView, u: &UnitView) -> i32 {
     if u.ranged > 0 {
         let ranged = scaled(
-            crate::strength::ranged_total(view.faction_of(u.owner), u, u.hp),
+            crate::strength::ranged_total(view, view.faction_of(u.owner), u, u.hp),
             u.hp,
             data::UNIT_HP,
         );
@@ -929,7 +929,7 @@ pub fn defense_power(view: &PlayerView, u: &UnitView) -> i32 {
         .and_then(|t| t.terrain)
         .unwrap_or(legatum_core::Terrain::Grassland);
     scaled(
-        crate::strength::defense_total(view.faction_of(u.owner), u, u.hp, terrain, u.fortify),
+        crate::strength::defense_total(view, view.faction_of(u.owner), u, u.hp, terrain, u.fortify),
         u.hp,
         data::UNIT_HP,
     )
@@ -975,6 +975,7 @@ pub fn damage_tile_defender(view: &mut PlayerView, target: Hex, damage: i32) {
                         .and_then(|t| t.terrain)
                         .unwrap_or(Terrain::Plains);
                     let defense = crate::strength::defense_total(
+                        view,
                         view.faction_of(u.owner),
                         u,
                         u.hp,
