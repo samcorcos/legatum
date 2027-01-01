@@ -43,8 +43,9 @@ export function EmpirePanel({ view }: { view: PlayerView }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
   const { name: open, Body } = SECTIONS.find((x) => x.name === section) ?? SECTIONS[0]!;
   useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
-  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
-  const counts = useMemo(() => SECTIONS.map((x) => x.count?.({ view, orders, decisions, alarms }) ?? 0), [view, orders, decisions, alarms]);
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms(), watching = useGame(isReadOnlyObserver);
+  // Nothing needs someone who only watches.
+  const counts = useMemo(() => SECTIONS.map((x) => (watching ? 0 : x.count?.({ view, orders, decisions, alarms }) ?? 0)), [watching, view, orders, decisions, alarms]);
   return <>
     <nav className="ep-nav" aria-label="Sections">
       {SECTIONS.map(({ name }, i) => <button key={name} type="button" aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{counts[i]! > 0 && <b className="ep-count" aria-label={`${counts[i]} ${counts[i] === 1 ? 'needs' : 'need'} you`}>{counts[i]}</b>}</button>)}

@@ -36,7 +36,7 @@ beforeEach(async () => {
   view = structuredClone(client.view(0));
   like = { ...structuredClone(view.units.find((u) => u.owner === view.me)!), military: true, pos: view.cities.find((c) => c.owner === view.me)!.pos };
   view.units = view.units.filter((u) => u.owner !== view.me);
-  view.research.known = [...new Set([...view.research.known, 'Ballistics', 'Rifling', 'ReplaceableParts'])] as PlayerView['research']['known'];
+  view.research.known = [...new Set([...view.research.known, 'Rifling', 'ReplaceableParts'])] as PlayerView['research']['known'];
   nextId = 5000;
   view.economy.gold = 1000;
   stock(1000);
@@ -124,6 +124,11 @@ it('gives no orders while watching', () => {
   press(types()[0]!.querySelector('button')!);
   expect([...host.querySelectorAll('button')].some((b) => /^(Upgrade|Undo)/.test(b.textContent!))).toBe(false);
   expect(host.textContent).not.toMatch(/\byou/i);
+  Object.assign(view.units.at(-1)!, { standing_order: null, needs_orders: true });
+  useGame.setState({ views: [{ ...view }] });
+  useEmpirePanel.setState({ section: 'Army' });
+  act(() => root.render(<EmpirePanel view={{ ...view }} />));
+  expect(host.querySelector('.ep-nav .ep-count')).toBeNull();
 });
 
 it('takes a unit’s row to the close map', () => {

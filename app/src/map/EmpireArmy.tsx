@@ -87,13 +87,14 @@ const seatErrors = (): OrderError[] => { const s = useGame.getState(); return s.
 
 function UpgradeLine({ u, chips, noGold, locked, open, onUpgrade }: { open: boolean; u: TypeUpgrade; chips: Chips; noGold: boolean; locked: boolean; onUpgrade: () => void }) {
   const n = u.offers.length, priceOf = (o: ArmyOffer) => priceText(o.cost ?? 0, o.needs, noGold);
-  return <div>
-    <div>To {u.to}{n > 0 && <> <Price gold={u.gold} needs={u.needs} noGold={noGold} /></>}
-      {u.gaps.map((g) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return <small key={g.text}>{g.kind ? <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}</> : <Amounts text={g.text} />}</small>; })}
-      {open && n > 1 && u.offers.every((o) => priceOf(o) === priceOf(u.offers[0]!)) && <small>Each <Amounts text={priceOf(u.offers[0]!)} /></small>}
-      {n > 0 && n < u.of && <small>The highest level goes first.</small>}</div>
-    {n > 0 && !locked && <button type="button" className="btn" onClick={once(onUpgrade)}>{u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`}</button>}
-  </div>;
+  const notes = <>{u.gaps.map((g) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return <small key={g.text}>{g.kind ? <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}</> : <Amounts text={g.text} />}</small>; })}
+    {n > 0 && n < u.of && <small>Highest level first</small>}
+    {open && n > 1 && u.offers.every((o) => priceOf(o) === priceOf(u.offers[0]!)) && <small>Each <Amounts text={priceOf(u.offers[0]!)} /></small>}</>;
+  return <>
+    <div><div>To {u.to}{n > 0 ? <> <Price gold={u.gold} needs={u.needs} noGold={noGold} /></> : notes}</div>
+      {n > 0 && !locked && <button type="button" className="btn" onClick={once(onUpgrade)}>{u.of === 1 ? 'Upgrade' : n < u.of ? `Upgrade ${n} of ${u.of}` : `Upgrade all ${n}`}</button>}</div>
+    {n > 0 && <section className="ea-notes">{notes}</section>}
+  </>;
 }
 
 const priceText = (gold: number, needs: readonly Cost[], noGold: boolean) => [...(noGold || (!gold && needs.length) ? [] : [`${thousands(gold)} Gold`]), ...needs.map((c) => `${c.amount} ${c.kind}`)].join(' · ') || 'No cost';
@@ -133,5 +134,5 @@ function Rivals({ view }: { view: PlayerView }) {
   return <div className="ea-rivals"><Tip rich placement="left" summary="Army points of the empires you have met" content={<div className="ea-armies">
     <b>Army points</b><p>The fighting strength of all units. Red: one and a half times yours or more.</p>
     <ul>{c.rivals.map((r) => <li key={r.name}>{line(r)}</li>)}</ul>{c.unmet > 0 && <p>{counted(c.unmet, 'empire')} not met yet.</p>}</div>}>Army points</Tip>
-    <span>{watching ? '' : c.team ? 'Your team ' : 'You '}<b>{thousands(c.mine)}</b></span>{[first, other].map((r) => r && <span key={r.name}>{line(r)}</span>)}</div>;
+    <span>{watching ? c.name : c.team ? 'Your team' : 'You'} <b>{thousands(c.mine)}</b></span>{[first, other].map((r) => r && <span key={r.name}>{line(r)}</span>)}</div>;
 }

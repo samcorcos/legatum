@@ -2,7 +2,7 @@
 // and every column. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
 import { test, expect } from '../fixtures';
 import { changeView, MAP_ARGS, needsTheMap, openEmpire, share } from './empireMap';
-import { shot, SIZES } from './helpers';
+import { shot, SIZES, type GameWindow } from './helpers';
 
 needsTheMap();
 test.use({ channel: 'chromium', launchOptions: { args: MAP_ARGS } });
@@ -32,7 +32,14 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
           standing_order: 'Sleep', needs_orders: false, promotion_choices: null, upgrade_to: k ? null : 'Rifleman', upgrade_steps: k ? [] : ['Rifleman'], upgrade_cost: k ? null : 85,
           upgrade_breakdown: k ? null : { total: 85, parts: [['Base upgrade Gold', 85]] }, upgrade_supply_needs: k ? [] : [{ kind: 'Munitions', amount: 10 }], upgrade_supply_blocker: null, upgrade_held_back: null });
       });
-      v.stockpiles!.find((p) => p.kind === 'Munitions')!.held = 25;
+      v.research.known.push('Rifling', 'ReplaceableParts');
+      const stock = v.stockpiles!;
+      stock.splice(0, stock.length, ...stock.filter((p) => p.kind !== 'Munitions'), { ...stock[0]!, kind: 'Munitions', revealed: true, held: 25, set_aside: 0, set_aside_by: [], income: { total: 0, parts: [] }, coming: [0], deposits: [] });
+    });
+    // The engine has never heard of these units, and would refuse their orders.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ client: Object.assign(Object.create(s.client!), { validate: () => [] }) } as never);
     });
     await expect(types).toHaveCount(12);
     expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);

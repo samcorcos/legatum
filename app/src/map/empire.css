@@ -110,7 +110,7 @@
 .ea-table thead :is(.ea-name, .ea-class, .ea-era) button { justify-content: flex-start; }
 .ea-table thead .ea-name button { padding-left: 6px; }
 .ea-table thead .ea-count { width: 44px; }
-.ea-table thead .ea-waiting { width: 58px; }
+.ea-table thead .ea-waiting { width: 52px; }
 .ea-table thead .ea-worst { width: 60px; }
 .ea-table tbody > tr > * { vertical-align: middle; }
 .ea-table .ec-name button { vertical-align: middle; }
@@ -121,12 +121,13 @@
 .ea-table :is(.ea-waiting, .ea-status) b { color: var(--accent); }
 .ea-table td .icon { margin-right: 3px; vertical-align: -1px; }
 .ea-table tbody .ea-up, .ea-table tbody .ea-up:hover > * { cursor: default; background: none; }
-.ea-table .ea-up > td { padding: 2px 0 4px 26px; text-align: left; white-space: normal; font-size: 12px; }
+.ea-table .ea-up > td { padding: 2px 0 4px 20px; text-align: left; white-space: normal; font-size: 12px; }
 .ea-up > td > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ea-up p { margin: 0; }
-.ea-up small { display: block; color: var(--ink-2); font-size: 12px; font-weight: 400; }
-.ea-up small:first-child, .ea-table.all .ea-up small { display: inline; margin-left: 8px; }
-.ea-up .btn { flex: none; min-height: 24px; padding: 2px 8px; font-size: 12px; }
+.ea-up small { display: inline-block; margin-right: 10px; color: var(--ink-2); font-size: 12px; font-weight: 400; }
+.ea-up > td > div small:first-child { margin-left: 8px; }
+.ea-notes:empty { display: none; }
+.ea-up .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
 .ea-up .ui-mark { color: var(--good); }
 .ea-price { white-space: normal; }
 .ea-material { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }

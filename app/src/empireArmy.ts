@@ -119,12 +119,12 @@ export const undoUpgrades = (orders: Order[], units: readonly Pick<ArmyUnitRow, 
 
 /** Your army beside those of the empires you have met, from the same public numbers as the Rivals table. Those at War with you come first, then the strongest. */
 export interface ArmyRival { name: string; army: number; war: boolean; strong: boolean }
-export function compareArmies(view: PlayerView, model: VpModel): { mine: number; team: boolean; rivals: ArmyRival[]; unmet: number } {
+export function compareArmies(view: PlayerView, model: VpModel): { name: string; mine: number; team: boolean; rivals: ArmyRival[]; unmet: number } {
   const own = model.rows.find((r) => r.team === view.team), mine = own ? teamStats(view, own).army : 0;
   const others = model.rows.filter((r) => r !== own);
   const rivals = others.filter((r) => !r.unmet).map((r) => {
     const army = teamStats(view, r).army;
     return { name: r.label, army, war: relationWith(view, r.team)?.state === 'War', strong: army > 0 && army >= mine * STRONG_ARMY_RATIO };
   }).sort((a, b) => Number(b.war) - Number(a.war) || b.army - a.army);
-  return { mine, team: (own?.members.length ?? 1) > 1, rivals, unmet: others.filter((r) => r.unmet).reduce((n, r) => n + r.members.length, 0) };
+  return { name: own?.label ?? '', mine, team: (own?.members.length ?? 1) > 1, rivals, unmet: others.filter((r) => r.unmet).reduce((n, r) => n + r.members.length, 0) };
 }
