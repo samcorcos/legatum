@@ -152,6 +152,8 @@
 .ea-table.all thead .ea-worst { width: 60px; }
 .ea-table tbody > tr > * { vertical-align: middle; }
 .ea-table .ec-name button { vertical-align: middle; }
+/* A long name takes a second line: nothing else on the screen says the rest of it. */
+.ea-name > button > span { white-space: normal; }
 .ea-table thead :is(.ea-class, .ea-era) { width: 96px; }
 .ea-table tbody :is(.ea-class, .ea-era, .ea-why) { padding-left: 14px; text-align: left; }
 .ea-table thead :is(.ea-class, .ea-era) button { padding-left: 14px; }
