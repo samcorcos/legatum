@@ -118,7 +118,7 @@ The 60 frames a second is the maintainer's. The lead chose the 14 ms and the Int
 - **Track 5C (map quality):** every fixed view, at each of its three zooms separately, scores at least **8/10** from each of two non-builder model families in **two consecutive blind rounds**, and both families prefer it to the campaign's first pictures. Never average zooms, views or judges.
 - **Guardrails (all tracks):** Follow all the [Principles of Design](../../design/principles-of-design.md), preserve painted historical style, leak zero fog-of-war information, and stay inside the [speed limits](#speed-limits).
 
-### Hourly check and auto-pause rules
+### Hourly check and pause rules
 
 Write five lines in the ledger every hour during active work:
 
@@ -128,6 +128,6 @@ Write five lines in the ledger every hour during active work:
 4. What would we change starting today? Every third check give another model family the ledger and pictures. Record its strongest objection and answer it.
 5. Given usage, CI queues, and machine load, should work accelerate, hold, or slow down?
 
-**Auto-pause on plateau (per track independently):** pause a track automatically after **5 consecutive non-winning candidates** or **7 days without a confirmed gain**, waking when new unit art/terrain lands, Loop 1 flags a readability defect, or the maintainer requests a pass.
+**When progress stops (per track independently):** after **5 consecutive non-winning candidates** or **7 days without a confirmed gain** on a track, [try five new directions](README.md#shared-measurement-and-anti-waste-rules) (shared rule 5 in `docs/ops/loops/README.md`). Pause the track only when shared rule 5 calls for a pause, and wake it when new unit art/terrain lands, Loop 1 flags a readability defect, or the maintainer requests a pass.
 
-A healthy run has a recent check, traceable films/quiz results and measurements, unique owners, and a next action or explicit blocker. Send only worthwhile updates, at most once per three hours, with the best before/after pairs, quiz/rubric scores against target, frame times, and next step. When one track plateaus or finishes, pause that track only: record the outcome, release its claims, and clean up after it. Stop the timer when every track has stopped, or when the maintainer says stop. Preserve the ledger and evidence for the next run.
+A healthy run has a recent check, traceable films/quiz results and measurements, unique owners, and a next action or explicit blocker. Send only worthwhile updates, at most once per three hours, with the best before/after pairs, quiz/rubric scores against target, frame times, and next step. When one track finishes or shared rule 5 calls for a pause, pause that track only: record the outcome, release its claims, and clean up after it. Stop the timer when every track has stopped, or when the maintainer says stop. Preserve the ledger and evidence for the next run.

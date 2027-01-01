@@ -3,7 +3,7 @@
 // price paid, and every order is filled. News lists who traded what.
 import { useEffect, useState, type ReactNode } from 'react';
 import { empireOfPlayer } from '../empires';
-import { buyRule, freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
+import { buyRule, freeNow, goldFor, handOrder, isHandOrder, MAX_KEPT, MOST_A_TURN, refusedRules, rulePurchases, ruleSale, sellAbove, sellable, sellsAbove, setBuyRule, setHandOrder, setSellAbove, standingQuote, tradeQuote, withoutHandOrder, type HandOrder } from '../market';
 import { acceptedOrders, heldOrder } from '../orders';
 import { upperFirst } from '../plural';
 import { withThe } from '../resources';
@@ -219,13 +219,12 @@ export interface Mark { text: string; bad?: boolean }
 /** What its row says of a material in either list: the order by hand, and each standing rule. What was refused is in red, and a rule refused this turn leaves the one before it in force. */
 export const rowMarks = (row: MarketView, orders: readonly Order[], errors: readonly OrderError[]): Mark[] => {
   const live = acceptedOrders(orders, errors), hand = heldOrder(orders, errors, isHandOrder(row.kind)), keep = buyRule(row, live), above = sellsAbove(row, live);
-  const refused = (type: 'SetStandingBuy' | 'SetSellAbove') => { const held = heldOrder(orders, errors, (o) => o.type === type && o.kind === row.kind); return held?.refused ? held.order : null; };
-  const buy = refused('SetStandingBuy'), sell = refused('SetSellAbove');
+  const refused = (type: Order['type']) => refusedRules(orders, errors, row.kind).filter((r) => r.order.type === type).map(({ text }) => ({ text, bad: true }));
   return [
     ...(hand ? [{ text: handText(hand.order, hand.refused), bad: !!hand.refused }] : []),
-    ...(buy?.type === 'SetStandingBuy' ? [{ text: buy.rule ? `Can’t keep at least ${thousands(buy.rule.keep)}` : 'Can’t stop keeping a stock', bad: true }] : []),
+    ...refused('SetStandingBuy'),
     ...(keep ? [{ text: `Keeps at least ${thousands(keep.keep)}` }] : []),
-    ...(sell?.type === 'SetSellAbove' ? [{ text: sell.above !== null ? `Can’t sell above ${thousands(sell.above)}` : 'Can’t stop selling extra', bad: true }] : []),
+    ...refused('SetSellAbove'),
     ...(above !== null ? [{ text: `Sells above ${thousands(above)}` }] : []),
   ];
 };

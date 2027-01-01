@@ -89,6 +89,17 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByTestId('trade-good-Machines').click();
     await stands(page);
     await shot(page, size, 'beside-material-late');
+    // Gold each turn, with its total to compare, and every empire's relation in its row: nothing is cut off.
+    await page.getByRole('button', { name: /^Gold a turn/ }).click();
+    const prices = page.getByTestId('trade-empires');
+    if (await prices.locator('summary').count()) await prices.locator('summary').click();
+    await expect(prices.getByText(/Gold over 30 turns/).first()).toBeVisible();
+    const cut = await page.getByTestId('empire-price').evaluateAll((all) => all.filter((li) => !li.querySelector('.empire-relation')
+      || [...li.querySelectorAll('*')].some((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right + 1)).map((li) => li.textContent));
+    expect(cut).toEqual([]);
+    await prices.scrollIntoViewIfNeeded();
+    await parkMouse(page);
+    await shot(page, size, 'beside-material-each-turn');
     await tab(page, 'Cities');
     await page.getByTestId('empire-city').first().locator('button').first().click();
     await expect(page.locator('.city-panel')).toBeVisible();

@@ -3,7 +3,7 @@
 // pays or asks for the same amount, the standing sale and the known deposits. Orders are the World market's and Quick deals' own.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { isNoGoldPlayer } from '../data';
-import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, ROAD_REQUIRED, withDealTerms } from '../deals';
+import { FOOD_DEAL_TURNS, freeGpt, GPT_DEAL_TURNS, gptTotal, MAX_DEAL_FOOD, MAX_DEAL_RESOURCE, ROAD_REQUIRED, withDealTerms } from '../deals';
 import { incomingOffers, queueDiplomacy, sameDiplomaticAction, withoutOrdersTo } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { goldNextTurn, materialRow, uncounted } from '../empireOverview';
@@ -28,6 +28,7 @@ import { EmpireMark } from '../ui/EmpireIdentity';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { GoldStepper } from '../ui/GoldStepper';
 import { shortFor, SupplyIcon } from '../ui/SupplyChips';
+import { RelationBadge } from '../ui/ringMedallion';
 import { guardOrderClick } from '../ui/swallowSecondClick';
 import { Tip } from '../ui/Tip';
 import { TradeIcon } from '../ui/TradeIcon';
@@ -335,6 +336,9 @@ function Acts({ deal, row: r, lead = false }: { deal: Deal; row: ResourceTradeRo
 const takeKeys = (b: HTMLButtonElement | null) => { if (b && document.activeElement === document.body) b.focus(); };
 const sentLine = (r: ResourceTradeRow, view: PlayerView) => `${r.queuedOrder ? orderTitle(r.queuedOrder, view) : 'Your offer'}: sent when you end the turn.`;
 
+/** War, Peace or Alliance, right after the empire's name. */
+const Relation = ({ row }: { row: ResourceTradeRow }) => <RelationBadge kind={row.relation?.state ?? 'War'} size={13} />;
+
 /** How much more you could buy from them, or how much Food the road carries. */
 const spareLine = (r: ResourceTradeRow, { side, good, amount }: Deal, name: string) => (good === 'Food'
   ? side === 'sell' && r.ourSpare >= amount && <small>You can send up to {thousands(r.ourSpare)} Food a turn</small>
@@ -345,7 +349,7 @@ function Best({ row: r, gain, risk, ...deal }: Deal & { row: ResourceTradeRow; g
   const { view, side, good, amount } = deal, name = empireTitle(view, r.team);
   return <div className="ed-best" data-testid="best-offer" data-team={r.team}>
     <span><EmpireMark view={view} team={r.team} size={22} />
-      <b><Amounts text={`${name} ${side === 'sell' ? verbFor(name, 'pay') : verbFor(name, 'ask')} ${thousands(Math.abs(r.gold ?? 0))} Gold`} /></b> for {thousands(amount)} {good}
+      <b>{name}</b> <Relation row={r} /> <b><Amounts text={`${side === 'sell' ? verbFor(name, 'pay') : verbFor(name, 'ask')} ${thousands(Math.abs(r.gold ?? 0))} Gold`} /></b> for {thousands(amount)} {good}
           <small className="good">{gain === null ? 'The market can’t trade this many now' : `${thousands(gain)} Gold ${side === 'sell' ? 'more' : 'less'} than the market`}</small>
           {spareLine(r, deal, name)}
           {r.replaces && <small>{r.replaces}.</small>}
@@ -371,7 +375,7 @@ function Empires({ shown, lump, warned, ...deal }: Deal & { lump: ResourceTradeR
     const more = gainOf(r, deal);
     const road = r.reason === ROAD_REQUIRED ? nearestTeamCityHex(view, r.team) : null;
     return <li key={r.team} data-testid="empire-price" data-team={r.team} data-status={r.status}>
-      <span><EmpireMark view={view} team={r.team} size={18} /> <b>{name}</b>
+      <span><EmpireMark view={view} team={r.team} size={18} /> <b>{name}</b> <Relation row={r} />
         {/* Refused, this very offer has its reason and its Cancel, and nothing that says it goes. */}
         {!(refused && r.status === 'queued') && <>
           <small className={said.strong ? 'strong' : undefined}><Amounts text={said.text} /></small>
@@ -408,7 +412,7 @@ function answerOf(r: ResourceTradeRow, side: Side): { text: string; strong?: boo
   if (r.status === 'unaffordable' && r.gold) return { text: `Asks ${thousands(r.gold)} Gold. ${r.reason}` };
   if (r.noGold) return { text: `${r.noGold === 'you' ? 'You' : 'They'} use no Gold. Change the terms to trade goods instead.` };
   if (r.reason) return { text: r.reason === ASKING_FOR_PRICE || /[.!?]$/.test(r.reason) ? r.reason : `${r.reason}.` };
-  const n = Math.abs((r.paymentMode === 'gpt' ? r.gpt : r.gold) ?? 0), unit = r.paymentMode === 'gpt' ? ' a turn' : '';
+  const n = Math.abs((r.paymentMode === 'gpt' ? r.gpt : r.gold) ?? 0), unit = r.paymentMode === 'gpt' ? ` a turn, ${gptTotal(r.gpt ?? 0)}` : '';
   return { text: n ? `${side === 'sell' ? 'Pays' : 'Asks'} ${thousands(n)} Gold${unit}` : 'Free', strong: true };
 }
 
