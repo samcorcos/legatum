@@ -1,5 +1,6 @@
 import { hasBuilding, RULES } from '../data';
 import { hexAt, tileIndex } from '../hex';
+import type { Resource } from '../types';
 import type { MCity, MKnownCity, MState } from './fixtureState';
 
 // Translate fixture data only, including what each team has already observed.
@@ -10,6 +11,9 @@ import type { MCity, MKnownCity, MState } from './fixtureState';
 type Land = NonNullable<MState['land']>[number];
 /** Only an improved tile has a kind of improvement, and only that can be pillaged. */
 const landOf = (rest: Land | null | undefined, improved: boolean): Land => improved ? { ...rest } : { ...rest, terrain_improvement: undefined, pillaged: undefined };
+/** Only a strategic resource has an amount in the ground, and only a tile without a resource can be one that ran out. */
+const groundOf = (rest: Land, resource: Resource | null | undefined): Land => ({ ...rest,
+  ...(!resource || !RULES.supply.strategic.some((r) => r === resource) ? { deposit_size: undefined, dug: undefined, low_warned: undefined } : {}), ...(resource ? { emptied: undefined } : {}) });
 /** A remembered city's fields the fixture doesn't name. A test may also put a whole city in memory. */
 const seenRest = (c: MKnownCity | MCity) => 'foundedTurn' in c ? {} : (({ buildings: _b, wallsLevel: _w, isCapital: _c, pos: _p, ...rest }) => rest)(c);
 /** A city without the fixture's own names for its fields. */
@@ -34,7 +38,7 @@ export function coreFixture(s: MState): string {
       ...(s.resource?.[i] ? { resource: s.resource[i] } : {}),
       ...(s.improved?.[i] ? { improved: true } : {}),
       ...(s.road?.[i] ? { road: s.road[i] } : {}),
-      ...landOf(s.land?.[i], !!s.improved?.[i]),
+      ...groundOf(landOf(s.land?.[i], !!s.improved?.[i]), s.resource?.[i]),
     })), ...(s.roadHub ? { road_hub: s.roadHub } : {}), ...(s.roaded ? { roaded: true } : {}), ...s.mapRest },
     players: s.players.map((p) => {
       const words = Array<bigint>(Math.ceil(s.terrain.length / 64)).fill(0n);
