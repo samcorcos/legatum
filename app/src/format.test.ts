@@ -612,10 +612,36 @@ describe('event formatting', () => {
     const theirs = formatEvent({ ...shot, attacker_owner: 2, defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Spearman' } } as Event, ctx);
     expect(theirs.text).toBe("Hollow Crown's city Tithe Station fired on your Spearman: −14 health (66 left)");
     expect(theirs.tone).toBe('bad');
-    expect(formatEvent({ ...shot, defender_hp_after: 0 } as Event, ctx).text).toBe("Tithe Station fired on Hollow Crown's Scout: −14 health, destroyed");
     // The arrow starts at the city.
     expect(mine).toMatchObject({ at: battle.type === 'Battle' ? battle.at : null, from: { q: 2, r: 2 }, hp: [{ text: '−14 health', tone: 'good' }] });
     expect(theirs.hp).toEqual([{ text: '−14 health', tone: 'bad' }]);
+  });
+
+  it('distinguishes health lost to city fire from the full damage of the shot', () => {
+    const shot = { ...battle, attacker: { city: 1 }, attacker_owner: 2, ranged: true, damage_to_attacker: 0,
+      defender: { kind: 'Unit', unit: 7, owner: 0, unit_kind: 'Spearman' }, damage_to_defender: 57, defender_hp_after: 0 } as Event;
+    const hit = formatEvent(shot, { ...ctx, unitHpBefore: (id) => id === 7 ? 3 : null });
+    expect(hit.text).toBe("Hollow Crown's city Tithe Station fired on your Spearman: −3 health, destroyed");
+    expect(hit.hp).toEqual([{ text: '−3 health', tone: 'bad' }]);
+    expect(hit.details).toContain("Dealt 57 damage. The target couldn't hit back.");
+    const survived = formatEvent({ ...shot, damage_to_defender: 40, defender_hp_after: 60 } as Event, ctx);
+    expect(survived.text).toContain('−40 health (60 left)');
+  });
+
+  it('omits an unknown loss on a kill, including when two cities hit the same unit', () => {
+    const shot = { ...battle, attacker: { city: 1 }, attacker_owner: 0, ranged: true, damage_to_attacker: 0,
+      damage_to_defender: 14, defender_hp_after: 0 } as Event;
+    const known = { ...ctx, unitHpBefore: (id: number) => id === 9 ? 14 : null };
+    expect(formatEvent(shot, known).text).toBe("Tithe Station fired on Hollow Crown's Scout: −14 health, destroyed");
+    const unknown = formatEvent(shot, ctx);
+    expect(unknown.text).toBe("Tithe Station fired on Hollow Crown's Scout: destroyed");
+    expect(unknown.hp ?? []).toEqual([]);
+    const events = [shot, { ...shot, attacker: { city: 2 } } as Event];
+    for (const event of events) {
+      const hit = formatEvent(event, { ...known, events });
+      expect(hit.text).toMatch(/Scout: destroyed$/);
+      expect(hit.hp ?? []).toEqual([]);
+    }
   });
 
   it('G18: an attack whose defender survives says what happened and that the attacker needs orders', () => {
