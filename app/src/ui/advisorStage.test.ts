@@ -111,6 +111,16 @@ it('stays off the Empire view’s side panel, and above the two map buttons besi
       expect(words.left).toBeGreaterThanOrEqual(0);
       expect(words.left + words.width).toBeLessThanOrEqual(width - 554);
     }
+    // A pinned map card makes him smaller, or sends him away; what he says stays where it is.
+    const now = (stage: Stage) => { const { result, unmount } = renderHook(() => useStage(stage)); unmount(); return result.current!; };
+    const speaking = now('speak'), at = speaking.figure!, low = height - 54;
+    expect(at.height).toBeGreaterThan(now('rest').figure!.height);
+    const card = put('map-touch-card', new DOMRect(at.left - 100, 72, 320, low - 150 - 72));
+    expect(now('speak')).toEqual({ ...speaking, figure: now('rest').figure });
+    expect(now('rest').figure!.left + now('rest').figure!.width).toBeLessThanOrEqual(width - 352);
+    card.getBoundingClientRect = () => new DOMRect(at.left - 100, low - 200, 320, 200);
+    expect(now('speak')).toEqual({ ...speaking, figure: null });
+    card.remove();
     // Put away, it takes no room.
     panel.setAttribute('aria-hidden', 'true');
     expect(stageLayout('rest', readScreen()!).figure).not.toBeNull();
