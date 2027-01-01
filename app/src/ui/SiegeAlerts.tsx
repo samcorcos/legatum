@@ -45,11 +45,11 @@ function compactForecast(a: CityAlarm): string {
   // Before any hit lands, the countdown is what could happen, not what is happening (#1665).
   const hit = a.attackedLastTurn, { turns, joinTurns, short, level, text } = a.forecast;
   if (joinTurns !== undefined) {
-    if (turns !== null) return hit ? `Falls in ${joinTurns}–${turns} turns` : `Could fall in ${joinTurns}–${turns} turns`;
-    return joinTurns <= 1 ? 'May fall next turn' : `May fall in about ${joinTurns} turns`;
+    if (turns !== null) return hit ? `Falls in ${joinTurns}–${turns}\u00a0turns` : `Could fall in ${joinTurns}–${turns}\u00a0turns`;
+    return joinTurns <= 1 ? 'May fall next turn' : `May fall in about ${joinTurns}\u00a0turns`;
   }
   if (turns === 1) return hit ? 'Falls next turn' : 'Could fall next turn';
-  if (turns !== null) return hit ? `Falls in about ${turns} turns` : `Could fall in about ${turns} turns`;
+  if (turns !== null) return hit ? `Falls in about ${turns}\u00a0turns` : `Could fall in about ${turns}\u00a0turns`;
   if (level === 'quiet') return text;
   return short === 'holding for now' ? 'Holds for now' : short.charAt(0).toUpperCase() + short.slice(1);
 }

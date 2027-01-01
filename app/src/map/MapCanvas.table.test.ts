@@ -339,6 +339,23 @@ it('a notch of the wheel takes the map all the way to the Empire map, and back, 
   vi.mocked(empireZoomOn).mockReturnValue(false);
 });
 
+it('two jumps out of the Empire map, the second on the way in, end at the zoom the player plays at', () => {
+  vi.mocked(empireZoomOn).mockReturnValue(true);
+  const at = { x: 600, y: 400 }, jump = (q: number, r: number) => act(() => useGame.getState().jumpTo({ q, r }));
+  const out = () => { for (let i = 0; i < 40 && hook().camera.table!.empire !== 1; i++) { wheel(at, 100); for (let j = 0; j < 20; j++) rest(); } };
+  jump(5, 5); rest(); out();
+  expect(hook().camera.table!.empire).toBe(1);
+  jump(6, 6); for (let i = 0; i < 20; i++) rest();
+  const play = hook().camera.zoom;
+  expect(hook().camera.table!.empire ?? 0).toBe(0);
+  out(); jump(6, 6);
+  for (let i = 0; i < 200 && (hook().camera.table!.empire ?? 0) > 0; i++) frame();
+  expect(hook().camera.zoom).toBeLessThan(play * 0.99);
+  jump(8, 7); for (let i = 0; i < 20; i++) rest();
+  expect(hook().camera.zoom).toBeCloseTo(play, 2);
+  vi.mocked(empireZoomOn).mockReturnValue(false);
+});
+
 it('a turn just outside the change does not begin it', () => {
   vi.mocked(empireZoomOn).mockReturnValue(true);
   // A strip of known land, which fits closer in one way round than the other.

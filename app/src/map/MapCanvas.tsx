@@ -278,9 +278,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return at;
   };
   const crossNow = useRef<(empire: boolean, at?: Point) => void>(() => {});
+  /** Where a zoom under way is going. */
+  const zoomGoal = () => zooming.current && cameraDriver.is(zooming.current.token) ? zooming.current.way.goal : undefined;
   /** The zoom the player comes back to from the Empire map: where they played, or where they are on the way to, and never so far out that the change has begun. */
   const closeZoom = () => {
-    const near = nearZoom(empireFar()) * 1.05, goal = zooming.current?.way.goal ?? 0;
+    const near = nearZoom(empireFar()) * 1.05, goal = zoomGoal() ?? 0;
     return Math.max(near, useWholeMap.getState().zoom ?? (goal >= near ? goal : 1));
   };
   /** `change` turns the map or gives it another window. An Empire map at rest still shows all the land after it. */
@@ -1037,11 +1039,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     if (!focus || (cam.current.table && focused.current === focus)) return;
     focused.current = focus;
     manuallyFramed.current = false;
-    const start = startCamera();
+    // A second jump while the map still zooms in from the Empire view ends as close as the first would have.
+    const goal = empireZoomOn() ? zoomGoal() : undefined, start = startCamera();
     // Out of the Empire view it goes the way the Tactical button does, to this place.
     const risenFrom = start.table?.empire ? { ...start, table: tableAt(closeZoom(), start.table.board) } : null;
     // From the whole map, back to the zoom the player was playing at.
-    const zoom = risenFrom ? closeZoom() : useWholeMap.getState().zoom ?? start.zoom;
+    const zoom = risenFrom ? closeZoom() : useWholeMap.getState().zoom ?? goal ?? start.zoom;
     if (!risenFrom) leaveWholeMap();
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');

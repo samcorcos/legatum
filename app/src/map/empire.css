@@ -30,7 +30,7 @@
 .ep-gold .ep-next b { font-size: 15px; }
 .ep-parts { display: flex; flex-wrap: wrap; gap: 1px 12px; margin: 2px 0 0; font-size: 12px; color: var(--ink-2); }
 .ep-parts b { color: var(--ink); font-weight: 600; white-space: nowrap; }
-.empire-panel .neg, .ep-materials .short b { color: var(--bad); }
+.empire-panel .neg, .ep-materials .short th b { color: var(--bad); }
 .ep-materials table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums lining-nums; }
 .ep-materials :is(td, thead th) { padding: 0 0 0 8px; text-align: right; white-space: nowrap; }
 .ep-materials thead th { font: 500 11px var(--sans); color: var(--ink-2); vertical-align: bottom; padding-bottom: 2px; }
@@ -39,13 +39,44 @@
 .ep-materials tbody th > * { display: flex; align-items: center; gap: 6px; width: fit-content; line-height: 1; }
 .empire-panel .sidebar-turn-more { margin-top: 12px; }
 .empire-panel .sidebar-turn-more > summary { cursor: pointer; font-size: 12px; }
+/* The race stays at the top while the rest scrolls. */
+.ep-race { display: contents; }
+.ep-race .leader-ribbon { position: sticky; top: -8px; z-index: 2; display: flex; justify-content: space-between; max-width: none; margin: -8px -16px 8px; padding: 4px 16px; border: 0; border-bottom: 1px solid var(--rule); box-shadow: none; }
+.ep-race .lr-track { flex: 1; gap: 3px; overflow: visible; }
+.ep-race :is(.lr-medallion, .lr-unmet) { min-width: 0; padding: 2px 1px 1px; flex: 0 1 38px; }
+.ep-race .lr-ring { min-width: 0; height: 26px; }
+.ep-race .lr-ring:not(.multi) { width: 26px; }
+.ep-race .lr-vp b { padding: 0 5px; border-radius: 7px; font: 700 12px/14px var(--sans); }
+.ep-race .lr-vp .lr-lead { background: var(--ink); color: var(--tip-bg); }
+.ep-race .lr-unmet-ring { width: 22px; height: 22px; }
+.ep-race .lr-unmet-sub { display: none; }
+.ep-race .lr-race { flex: none; white-space: nowrap; font-size: 12px; }
+.ep-race > .sidebar-scroll:empty { display: none; }
+.ep-race > .sidebar-scroll { display: grid; gap: 6px; margin-bottom: 8px; }
+.ep-race .lr-popover { width: auto; max-height: none; margin: 0; border: 0; box-shadow: none; background: none; }
+.ep-body .ms-side { padding: 0; }
+.ep-body .ms-side h3 { font-size: 16px; }
+.ep-materials tbody tr { position: relative; }
+.ep-materials tbody tr:hover { background: var(--panel-2); }
+.ep-materials tbody th > *::after { content: ''; position: absolute; inset: 0; cursor: pointer; }
+.ep-materials .ep-go { padding-left: 6px; font: 700 14px/1 var(--display); }
 @media (max-height: 700px) {
   .game .empire-panel { padding-bottom: calc(var(--ep-dock, 78px) + 18px); }
-  .ep-body > section + section { margin-top: 8px; }
+  .ep-body > section + section { margin-top: 6px; }
+  .ep-body > .ep-needs + .ms-side { margin-top: 0; }
   .ep-materials tbody :is(td, th) { height: 22px; }
   /* One line for each thing that needs you, and lower rows once there are goods too: Gold and every material show without scrolling. */
   .ep-body { padding-top: 5px; }
   .ep-needs li button { min-height: 27px; padding: 2px 0; }
-  .ep-needs li span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .ep-needs li span { display: flex; align-items: baseline; gap: 0 8px; min-width: 0; }
+  .ep-needs li b { flex: none; max-width: 100%; }
+  .ep-needs .diplomacy span { flex-wrap: wrap; }
+  .ep-needs li:not(.diplomacy) small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 19px; }
+  .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts { display: none; }
+  .ep-race .leader-ribbon { top: -5px; margin-top: -5px; margin-bottom: 5px; padding-block: 2px; }
+  /* Only what a mission needs from you; the ledger has the rest. */
+  .ep-body .ms-side:not(:has(.ms-side-row.wonder, .ms-side-ready, .goal-chip)) { display: none; }
+  .ep-body .ms-side > :is(header, .ms-side-row:not(.wonder)) { display: none; }
+  .ep-body .ms-side > :is(.ms-side-ready, .ms-side-row) { margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
 }

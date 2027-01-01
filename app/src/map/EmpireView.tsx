@@ -22,7 +22,7 @@ export function EmpireView() {
     node.style.visibility = k ? 'visible' : 'hidden';
     if (useEmpirePanel.getState().shown !== k > 0) useEmpirePanel.setState({ shown: k > 0 });
     // What only the 3D map needs makes room: the small map, the race under which the panel comes in, and This Turn, which is part of the panel.
-    const less = 1 - stage(e, 0.55, 0.85);
+    const less = 1 - stage(e, 0.5, STAGES.panel[0]);
     for (const part of game.querySelectorAll<HTMLElement>('.minimap, .right-sidebar .vp, .right-sidebar .turn-details')) {
       part.style.opacity = e ? String(less) : '';
       part.style.visibility = less ? '' : 'hidden';

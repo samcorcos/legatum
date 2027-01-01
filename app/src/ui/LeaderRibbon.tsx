@@ -33,6 +33,7 @@ export function LeaderRibbon({
   onToggleRivals,
   onOpenScoreLedger,
   incomingDiplomacy,
+  compact = false,
 }: {
   view: PlayerView;
   model: VpModel;
@@ -43,6 +44,8 @@ export function LeaderRibbon({
   onToggleRivals: (trigger?: HTMLElement | null) => void;
   onOpenScoreLedger: () => void;
   incomingDiplomacy: number;
+  /** One narrow row for every empire, each VP as a number (the Empire view's panel). */
+  compact?: boolean;
 }) {
   const observing = observerPerspective !== undefined;
   const mine = model.rows.find((r) => r.isMine);
@@ -65,6 +68,8 @@ export function LeaderRibbon({
     }
   }
 
+  // The team out in front, when one is.
+  const [first, second] = model.rows.map((r) => r.vp).sort((a, b) => b - a), lead = first && first !== second ? first : null;
   const unmetTarget = unmetZeroRows[0]?.target ?? model.rows[0]?.target ?? 10;
 
   return (
@@ -154,11 +159,11 @@ export function LeaderRibbon({
                     <span className="lr-unknown" aria-hidden="true">?</span>
                   ) : multi ? (
                     <span className="lr-multi-crests">
-                      {shownMembers.map((m) => <PortraitRoundel key={m.id} faction={m.faction} size={22} color={m.ink} />)}
+                      {shownMembers.map((m) => <PortraitRoundel key={m.id} faction={m.faction} size={compact ? 18 : 22} color={m.ink} />)}
                       {row.members.length > MAX_CRESTS && <span className="lr-multi-more">+{row.members.length - MAX_CRESTS + 1}</span>}
                     </span>
                   ) : row.members[0] ? (
-                    <PortraitRoundel faction={row.members[0].faction} size={30} color={row.members[0].ink} />
+                    <PortraitRoundel faction={row.members[0].faction} size={compact ? 24 : 30} color={row.members[0].ink} />
                   ) : null}
                   {rel && (!unmet || queuedWar) && (rel.kind === 'war' || rel.kind === 'alliance') && (
                     <span className={`lr-stance-badge ${rel.kind}`} aria-hidden="true">
@@ -173,7 +178,7 @@ export function LeaderRibbon({
                   className="lr-vp"
                   data-celebration-counter={row.isMine && !observing ? 'vp' : undefined}
                 >
-                  <VpPips vp={row.vp} target={row.target} perRow={row.target > 10 ? 10 : 5} mine={row.isMine && !observing} />
+                  {compact ? <b className={row.vp === lead ? 'lr-lead' : undefined}>{row.vp}</b> : <VpPips vp={row.vp} target={row.target} perRow={row.target > 10 ? 10 : 5} mine={row.isMine && !observing} />}
                   {row.isMine && !observing && <CounterDelta counter="vp" />}
                 </span>
               </button>
@@ -209,7 +214,8 @@ export function LeaderRibbon({
         )}
       </div>
 
-      <div className="lr-controls">
+      {compact ? <Tip hoverOnly placement="bottom" content="Every empire’s VP, and your missions"><button type="button" className="link lr-race" data-testid="leader-ribbon-ledger" aria-haspopup="dialog" onClick={onOpenScoreLedger}>Race <span className="kbd">G</span></button></Tip>
+      : <div className="lr-controls">
         <Tip hoverOnly placement="bottom" content={rivalsOpen ? 'Hide Rivals table' : 'Expand full Rivals table (Gold, Army, Cities, Science)'}>
           <button
             type="button"
@@ -236,7 +242,7 @@ export function LeaderRibbon({
             Ledger
           </button>
         </Tip>
-      </div>
+      </div>}
     </div>
   );
 }

@@ -72,10 +72,14 @@ for (const size of SIZES) test.describe(`the Empire view ${size.name}`, () => {
     }
   });
 
-  test('a late turn, nine materials, an open city and two players', async ({ page }) => {
+  test('a late turn with a city under attack', async ({ page }) => {
     await open(page, 'p892-race-panel-t203', 203);
     await fits(page);
     await shot(page, size, 'late');
+  });
+
+  test('nine materials on an ordinary turn, an open city and two players', async ({ page }) => {
+    await open(page, 'sidebar-mid-t117', 117);
     await change(page, (v) => {
       const like = v.stockpiles![0]!;
       v.stockpiles = (['Iron', 'Niter', 'Coal', 'Oil', 'Silicon', 'Steel', 'Munitions', 'Machines', 'Microchips'] as const)

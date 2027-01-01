@@ -13,11 +13,13 @@ import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { PaymentAlerts } from '../ui/PeacePayments';
 import { TurnMore } from '../ui/SeatBar';
 import { SiegeAlerts } from '../ui/SiegeAlerts';
-import { stockpileChips, SupplyIcon } from '../ui/SupplyChips';
+import { chipDetails, shortBy, stockpileChips, SupplyIcon } from '../ui/SupplyChips';
 import { Tip } from '../ui/Tip';
 import { TradeAlerts } from '../ui/TradeAlerts';
 import { LastTurnButton, UrgentNews } from '../ui/TurnReport';
 import { useCityAlarms } from '../ui/useCityAlarms';
+import { VpTrack } from '../ui/VpTrack';
+import { SidebarMissions } from '../missions/SidebarMissions';
 import { WearyAlerts } from '../ui/WearyAlerts';
 
 const SECTIONS = [{ name: 'Overview', Body: Overview }] as const;
@@ -42,6 +44,7 @@ function Overview({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const [showOrders, setShowOrders] = useState(false);
   return <>
+    <VpTrack inPanel />
     {!watching && <>
       <UrgentNews />
       <SiegeAlerts />
@@ -49,6 +52,7 @@ function Overview({ view }: { view: PlayerView }) {
       <TradeAlerts view={view} />
       <PaymentAlerts view={view} />
       <Needs view={view} orders={orders} errors={errors} />
+      <SidebarMissions view={view} />
     </>}
     {!god && view.cities.some((c) => c.owner === view.me) && <>
       {!isNoGoldPlayer(view) && <Gold view={view} orders={orders} errors={errors} />}
@@ -73,7 +77,7 @@ function Needs({ view, orders, errors }: Turn) {
   if (view.finished || (!rows.length && list.length)) return null;
   return <section className="ep-needs" aria-label="Needs you this turn">
     <h3>{rows.length ? 'Needs you this turn' : <><Icon name="ui-check" size={15} className="ui-mark" /> {alarms ? 'Nothing else needs you this turn' : 'Nothing needs you this turn'}</>}</h3>
-    {rows.length > 0 && <ul>{rows.map((r) => <li key={r.key}>
+    {rows.length > 0 && <ul>{rows.map((r) => <li key={r.key} className={r.decision.kind}>
       <button type="button" disabled={held} onClick={() => useGame.getState().openDecision(r.decision)}>
         <span><b>{r.title}</b>{r.detail && <small>{r.detail}</small>}</span><i aria-hidden="true">›</i>
       </button>
@@ -100,12 +104,12 @@ function Materials({ view, orders, errors }: Turn) {
   const tip = (n: number) => (n ? signed(n) : '–');
   return <section className="ep-materials" aria-label="Materials">
     <table>
-      <thead><tr><th scope="col"><h3>Materials</h3></th><th scope="col">Now</th><th scope="col">A turn</th><th scope="col">Trades</th><th scope="col">Next turn</th></tr></thead>
+      <thead><tr><th scope="col"><h3>Materials</h3></th><th scope="col">Now</th><th scope="col">A turn</th><th scope="col">Trades</th><th scope="col">Next turn</th><th aria-hidden="true" /></tr></thead>
       <tbody>{chips.map((c) => {
-        const m = materialRow(view, orders, errors, c.kind);
+        const m = materialRow(view, orders, errors, c.kind), short = c.blocked ? shortBy(view, errors, c.kind) : 0;
         return <tr key={c.kind} className={c.blocked ? 'short' : undefined} data-material={c.kind}>
-          <th scope="row"><Tip rich content={c.tip} summary={c.summary}><SupplyIcon resource={c.kind} size={18} />{c.kind}{c.blocked && <Icon name="ui-alert" size={13} className="ui-mark" label={`Not enough ${c.kind}`} />}</Tip></th>
-          <td>{thousands(m.now)}</td><td>{tip(m.income)}</td><td>{tip(m.trades)}</td><td><b>{thousands(m.next)}</b></td>
+          <th scope="row"><Tip rich placement="left" content={chipDetails(c)} summary={c.summary}><SupplyIcon resource={c.kind} size={16} />{c.kind}{c.blocked && (short ? <b>{short} short</b> : <Icon name="ui-alert" size={13} className="ui-mark" label={`Not enough ${c.kind}`} />)}</Tip></th>
+          <td>{thousands(m.now)}</td><td>{tip(m.income)}</td><td>{tip(m.trades)}</td><td><b>{thousands(m.next)}</b></td><td className="ep-go" aria-hidden="true">›</td>
         </tr>;
       })}</tbody>
     </table>

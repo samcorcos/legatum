@@ -46,6 +46,11 @@ export function materialShortage(stock: readonly StockpileView[], costs: readonl
   return null;
 }
 
+/** How much is missing in the same sentence: 8 in "Needs 20 Iron: you have 12". */
+export const shortAmount = (reason: string): number => {
+  const m = /\bneeds (\d+) \w+: you have (\d+)/i.exec(reason);
+  return m ? Math.max(0, Number(m[1]) - Number(m[2])) : 0;
+};
 /** The material a refusal is short of: "Needs 50 Steel: you have 4…" gives Steel. Null for any other refusal. */
 export const shortKind = (reason: string): SupplyKind | null =>
   (/\bneeds \d+ (\w+): you have/i.exec(reason)?.[1] as SupplyKind | undefined) ?? null;
