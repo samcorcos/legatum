@@ -957,6 +957,8 @@ fn improvement_promises_match_the_finished_tiles() {
             }
         }
         let baseline = resolve_turn(&state, &BTreeMap::new()).0;
+        let next = player_view(&baseline, owner);
+        let plain = cities(&next);
         let mut checked = 0;
         for index in 0..choices.values().map(Vec::len).max().unwrap() {
             let mut built = state.clone();
@@ -966,18 +968,24 @@ fn improvement_promises_match_the_finished_tiles() {
                     continue;
                 };
                 legatum_core::improvements::complete_kind(&mut built, tile, kind);
-                let total =
-                    |s: &GameState| economy::city_yield_totals(s, &s.cities[&id], None, None);
-                assert_eq!(total(&built) - before, gain, "{faction:?} {id:?} {kind:?}");
-                // Growth or a change of territory can change what the same tile gives next turn.
-                if total(&baseline) == before {
-                    promised.push((id, kind, before + gain));
-                }
+                let now = economy::city_yield_totals(&built, &built.cities[&id], None, None);
+                assert_eq!(now - before, gain, "{faction:?} {id:?} {kind:?}");
+                // When a turn changes other yields too, use the row for that turn, as for buildings.
+                let d = plain[&id];
+                let item = ProductionItem::Improvement {
+                    tile,
+                    improvement: kind,
+                };
+                let Some(row) = d.options.iter().find(|o| o.item == item) else {
+                    continue;
+                };
+                promised.push((id, kind, idle(d) + row.gain.as_ref().unwrap().total));
             }
             let after = resolve_turn(&built, &BTreeMap::new()).0;
+            let with = player_view(&after, owner);
+            let finished = cities(&with);
             for (id, kind, expected) in promised {
-                let actual = economy::city_yield_totals(&after, &after.cities[&id], None, None);
-                assert_eq!(actual, expected, "{faction:?} {id:?} {kind:?}");
+                assert_eq!(idle(finished[&id]), expected, "{faction:?} {id:?} {kind:?}");
                 checked += 1;
             }
         }
