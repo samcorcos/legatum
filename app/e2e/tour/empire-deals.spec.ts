@@ -61,14 +61,17 @@ for (const size of SIZES) test.describe(`the Empire view's Trade and Diplomacy $
       for (const p of v.players.slice(1, 3)) p.faction = 'Switzerland';
       const offer = { kind: 'Trade', gold_per_turn: 0, respond_by: 122 };
       v.diplomacy.proposals = [
-        { ...offer, id: 901, from: 1, to: 0, members: [0, 1], needs: [0], gold: 40, resources: [{ resource: 'Coal', amount: -10 }] },
-        { ...offer, id: 902, from: 0, to: 2, members: [0, 2], needs: [2], gold: -60, resources: [{ resource: 'Iron', amount: 20 }] },
+        { ...offer, id: 901, from: 1, to: 0, proposer: 1, members: [0, 1], needs: [0], gold: 40, resources: [{ resource: 'Coal', amount: -10 }] },
+        { ...offer, id: 902, from: 0, to: 2, proposer: 0, members: [0, 2], needs: [2], gold: -60, resources: [{ resource: 'Iron', amount: 20 }] },
       ] as never;
       for (const accept of [true, false]) v.diplomacy.actions.push({ order: { type: 'RespondToProposal', proposal: 901, accept }, effective_turn: 121, cost: 0, blocked_reason: null } as never);
       v.diplomacy.actions.push({ order: { type: 'WithdrawProposal', proposal: 902 }, effective_turn: 121, cost: 0, blocked_reason: null } as never);
     });
     await section(page, 'Trade');
     await expect(page.getByTestId('waiting-trades')).toContainText('Switzerland');
+    // The offer keeps 20 of the 160 Iron: the list and the top bar say the same.
+    await expect(page.getByTestId('trade-good-Iron').locator('td').first()).toHaveText('140');
+    await expect(page.getByTestId('supply-Iron')).toHaveText('140');
     await fits(page);
     await shot(page, size, 'empire-trade-offers');
     await section(page, 'Diplomacy');
