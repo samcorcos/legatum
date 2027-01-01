@@ -3075,7 +3075,7 @@ fn the_loose_pens_are_drawn_on_the_mirrored_side() {
     let tile = (2 * SIZE[0]..8 * SIZE[0])
         .find(|&t| {
             let name = works::pens(t as u32, SIZE[0] as u32);
-            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32, 0)
+            (2..12).contains(&(t % SIZE[0])) && works::mirrored(name, t as u32, 0, 0.)
         })
         .unwrap();
     let mut board = sea(&gpu, [-1, -1], -400.);

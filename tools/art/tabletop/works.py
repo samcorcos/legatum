@@ -398,7 +398,8 @@ WORKS = {
     'fish-jetty': (jetty, False), 'fish-floats': (loose_nets, False),
     'camp': (camp, False), 'ruin': (ruins.ruin, False),
     **tomb.TOMBS,
-    'well-farm': (well_farm, False),
+    'well-farm': (well_farm, False), 'pasture-fence': (stock.fence, False), 'ranch-shed': (stock.shed, False),
+    **{f'cow-{kind}': (stock.cow, kind) for kind in stock.COWS},
 }
 
 # All of a land work or a fishing place is this much smaller than it is written above, so that its sheds are of a size with a
@@ -408,15 +409,15 @@ SITES = ('camp', 'ruin', *tomb.TOMBS)
 # How far north the middle of a close layout lies: as far from the road on either side as from the sides of the hex.
 CLOSE = 24.9
 STEP = 2.
-# These need no close layout: a farm's few buildings fit anywhere, and no road runs over water.
-ALONE = ('farm', 'well-farm', 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
+# These need no close layout: a farm's few buildings and a byre fit anywhere, and no road runs over water.
+ALONE = ('farm', 'well-farm', 'pasture', 'ranch', 'pasture-fence', 'ranch-shed', *(f'cow-{kind}' for kind in stock.COWS), 'fishing-boats', 'aquaculture', 'fish-jetty', 'fish-floats')
 
 
 def build(name):
     make, more = WORKS[name.removesuffix('-close')]
     w = Work(sum(map(ord, make.__name__)), name.endswith('-close'))
     make(w, more)
-    if name in SITES:
+    if name in SITES or w.laid:
         return w
     on = np.concatenate([on[:, :2] for on, *_ in w.faces])
     low, high = SIZE * on.min(0), SIZE * on.max(0)
@@ -464,4 +465,6 @@ if __name__ == '__main__':
     # Five texels a unit: the closest view shows 4.8 pixels of one.
     sheet = sheet.resize([v * 5 // 8 for v in sheet.size], Image.LANCZOS)
     pack(sys.argv[1], models, sheet, lossy=92, share_corners=True, poses=poses(works), round_=ROUND,
-         feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()}})
+         feet={'step': STEP, 'covers': {n: feet(n, w) for n, w in works.items()},
+               'floors': {n: {k: [[round(float(v), 2) for v in p] for p in on] for k, on in (('outline', w.floor), ('trodden', w.trodden))}
+                          for n, w in works.items() if len(w.floor)}})

@@ -24,7 +24,7 @@ const WALLED = 128u;
 // How much ground a town's map covers (`works::TOWN`).
 const ROUND = 130.;
 // The layers of `yards` that are land works' (`works::YARDS`). Then one for each town.
-const YARDS = 31u;
+const YARDS = 29u;
 // Natural wonders, in the order of their pack. Then every one an empire built (`GROUND` in landmarks.rs).
 const BUILT = 15u;
 const ULURU = 1u;
@@ -351,22 +351,94 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, wonder: u32, scale: f3
     let own_ = mix(pow(c,vec3(2.2)),ground,mix(mix(.08,.18,cold),mix(.03,.05,cold),past));
     return vec4(mix(beside,mix(own_,ground,.4*crown),road),road);
 }
+// The grass of a pasture, over what lies there: cropped short, so it is paler and more even than the grass outside. On dry land and
+// snow it stays the colour of the land. `off` is how far outside its edge a place lies.
+fn grazed(ground: vec3f, p: vec2f, off: f32, scale: f32) -> vec3f {
+    let green = smoothstep(0.,.06,ground.g-ground.r);
+    var sward = mix(sqrt(ground)*vec3(1.06,1.04,.98),vec3(178.,186.,110.)/255.,.72*green)*(1.+.14*grain(p,.14,scale)+.1*grain(p,.5,scale)+.1*grain(p,1.6,scale));
+    // Here and there the herd has left a tuft, or worn the grass thin.
+    let tuft = smoothstep(.1,.24,grain(p,.36,scale)+.35*grain(p,1.1,scale));
+    let thin = smoothstep(.12,.3,grain(p+40.,.1,scale)+.3*grain(p,.4,scale));
+    sward = mix(sward,sward*vec3(.74,.84,.68),.7*tuft);
+    sward = mix(sward,sward*vec3(1.06,.94,.84),.8*thin);
+    let cover = .9*(1.-smoothstep(-2.2,1.,off+3.*grain(p,.16,scale)+1.6*grain(p,.6,scale)));
+    return mix(ground,sward*sward,cover);
+}
+// The bare ground of a quarry, or of a mine where `spoil`. `off` is how far outside its outline a place lies, `near_` how far from what
+// stands on it, `inside` how far from the sides of its hex, and `track` how much of a cart's way out of it is here. Its edge is ragged
+// and lies elsewhere on every tile. The last value is how much it covers.
+fn dug(ground: vec3f, p: vec2f, off: f32, near_: f32, inside: f32, track: f32, spoil: bool, scale: f32) -> vec4f {
+    let coarse = 12.*grain(p,.052,scale)+7.*grain(p+23.,.13,scale);
+    let fine_ = 2.6*grain(p,.42,scale)+1.3*grain(p,1.3,scale);
+    let edge = max(min(off+1.5+coarse,near_-1.)+fine_,2.-inside+2.*grain(p,.3,scale));
+    let speck = grain(p,1.6,scale);
+    var bed: vec3f;
+    if spoil {
+        // Broken rock and dirt, tipped in streaks.
+        let streak = grain(vec2(.9*p.x-.43*p.y,.35*(.43*p.x+.9*p.y)),.55,scale);
+        bed = mix(vec3(124.,111.,97.),vec3(96.,85.,76.),smoothstep(-.15,.2,streak))/255.*(1.+.2*speck+.2*grain(p,.3,scale));
+    } else {
+        // Broken bedrock: the nearest two of the middles of some large slabs, no two of a size, and the crack between them.
+        let q = p/11.+.5*vec2(grain(p,.13,scale),grain(p+57.,.13,scale));
+        var first = vec2(9.); var second = 9.;
+        for (var k = 0; k < 9; k++) {
+            let cell = vec2i(floor(q))+vec2(k%3-1,k/3-1);
+            let r = toss(cell,91u);
+            let far = length(q-vec2f(cell)-.5-.95*(r.xy-.5))-.25*r.w;
+            if far < first.x { second = first.x; first = vec2(far,r.z); } else { second = min(second,far); }
+        }
+        // It closes up in places.
+        let crack = (second-first.x)*5.5+.6*grain(p,.9,scale)+2.6*max(grain(p+33.,.09,scale)+.12,0.);
+        let dust = smoothstep(-.06,.2,grain(p+19.,.11,scale)+.35*grain(p,.45,scale));
+        let damp = smoothstep(.1,.24,grain(p+71.,.1,scale)+.25*grain(p,.5,scale));
+        bed = vec3(182.,177.,166.)/255.*(.87+.26*first.y)*(1.+.14*speck+.2*grain(p,.3,scale));
+        bed = mix(bed,vec3(204.,198.,184.)/255.*(1.+.12*speck),.7*dust);
+        bed *= 1.-.3*damp;
+        bed *= 1.-(.5-.35*dust)*(1.-smoothstep(.1,.45+.5/scale,crack));
+    }
+    let lumps = stones(p,scale);
+    bed = mix(bed,mix(vec3(96.,90.,84.),vec3(176.,168.,154.),lumps.z)/255.*(1.+.25*lumps.y),.8*lumps.x);
+    // Round it the ground is trampled, and rubble lies on that, the less the further out.
+    let earth = mix(vec3(158.,140.,112.),vec3(124.,110.,92.),f32(spoil))/255.*(1.+.2*speck+.16*grain(p,.46,scale));
+    let trampled = max(.62*(1.-smoothstep(-.5,5.5,edge+4.*grain(p,.3,scale))),.75*track)*smoothstep(0.,2.5,inside);
+    let heap = smoothstep(.17,.25,grain(p+5.,.8,scale)+.35*grain(p,2.1,scale)-.03*max(edge,0.))*(1.-smoothstep(4.,7.,edge))*smoothstep(1.,3.,inside);
+    let cover = 1.-smoothstep(-.9,.7,edge);
+    var c = mix(ground,earth*earth,trampled);
+    c = mix(c,bed*bed,cover);
+    let rubble = mix(vec3(168.,162.,150.),vec3(104.,95.,86.),f32(spoil))/255.*(1.+.5*speck);
+    c = mix(c,rubble*rubble,.85*heap*(1.-.6*cover));
+    return vec4(c,max(cover,trampled));
+}
 // Trodden earth under and round a land work, and a cart track from it to the road in the middle of the hex. Where no road
 // waits there, the track is lost in the grass.
 // The last value is how much of the ground it covers.
-fn worn(ground: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
+fn worn(land: vec3f, p: vec2f, at: vec2f, hex: vec4u, scale: f32) -> vec4f {
     let ways = hex.w;
     let yard = ways>>8u;
-    if yard == 0u { return vec4(ground,0.); }
-    if (ways&TOWN) != 0u { return vec4(settled(ground,p,at,hex,scale),1.); }
+    if yard == 0u { return vec4(land,0.); }
+    if (ways&TOWN) != 0u { return vec4(settled(land,p,at,hex,scale),1.); }
     let turn = (f32(yard&7u)-1.)*1.0471976;
     let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
     // Its margins are as much smaller than they are written here as the works are (`SIZE` in works.py).
-    let own = textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).xy;
-    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
-    let rough = 1.7*grain(p,.15,scale)+1.1*grain(p,.5,scale)+.8*grass.shade*grass.cover;
+    var own = textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.);
+    let kind = u32(own.w*4.25+.5);
+    let off = own.z*18.214-8.;
     // It wears out before the hex ends, so no yard is cut off straight at the edge.
     let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
+    if kind > 1u {
+        // Carts leave by a track that is soon lost in the grass, where no road takes them on.
+        let aside = abs(q.x-5.*sin(q.y*.09+f32(yard)));
+        let way = (1.-smoothstep(.25,.7,abs(aside-.95)+.5*grain(p,.5,scale)))*(1.-smoothstep(8.,24.,q.y+6.*grain(p,.2,scale)))*step(0.,q.y);
+        return dug(land,p,off,own.x*18.214-2.,inside,select(way,0.,(ways&63u) != 0u),kind == 3u,scale);
+    }
+    var ground = land;
+    if kind == 1u {
+        // In a pasture the earth is bare from the byre to the gate and nowhere else.
+        ground = grazed(land,p,off,scale);
+        own = vec4(own.y,.47,0.,0.);
+    }
+    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
+    let rough = 1.7*grain(p,.15,scale)+1.1*grain(p,.5,scale)+.8*grass.shade*grass.cover;
     let trodden = (1.-smoothstep(.6,4.6,own.x*29.377-3.226+2.*rough))*smoothstep(.3,3.6,inside-.9*rough);
     let side = abs(q.x-2.2*sin(q.y*.21+f32(yard)));
     let lost = select(smoothstep(-15.,-1.,q.y+3.*rough),0.,(ways&63u) != 0u);

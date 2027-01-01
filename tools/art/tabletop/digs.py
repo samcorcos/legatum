@@ -175,25 +175,72 @@ def stack(w, at, turn, rows):
                         w.luck.uniform(.88, 1.06))
 
 
+def fresh(w):
+    """The tint of newly cut stone, paler and greyer than what has lain in the weather."""
+    return w.luck.uniform(.9, 1.1) * np.array([1.24, w.luck.uniform(1.27, 1.34), w.luck.uniform(1.42, 1.6)])
+
+
+def oval(at, wide, deep):
+    """An uneven outline round a place. The same to the left and to the right, for a mirrored work has the same ground."""
+    far = lambda t: 1 + .05 * np.cos(3 * t) - .05 * np.cos(5 * t) + .04 * np.cos(7 * t)
+    return [(at[0] + wide * far(t) * np.sin(t), at[1] - deep * far(t) * np.cos(t)) for t in np.arange(28) * np.pi / 14]
+
+
 def quarry(w, deep):
-    # The foot of the lowest face, as a broken line. Every bench above follows it, further out.
+    """A broad cut across the back of the hex, in steps, with its floor round the unit and large blocks at the edge of that. What
+    tells it from a mine lies to the left and the right, for a unit hides the middle."""
     if w.close:
-        # One narrow bite, as high as the others.
-        foot = ((-14, 18.4), (1, 17.2), (14, 18.6))
-        benches, up = (((0, 3.9), (3.4, 7.8), (6.6, 11.4)), 11.8) if deep else (((0, 4.3), (4.2, 8.7)), 9.2)
-        rise = Rise(w, -21, 21, up, (-14, 14), 25.6, 29, falls=8)
-    elif deep:
-        foot = ((-56, 18.6), (-36, 16.2), (-17, 18.4), (9, 16.3), (30, 18.2), (54, 17.2))
-        benches, up = ((0, 3.9), (3.4, 7.8), (6.6, 11.4)), 11.8
-        rise = Rise(w, -80, 78, up, (-56, 54), 26.6, falls=62)
-    else:
-        foot = ((-41, 18.8), (-20, 16.9), (6, 19), (24, 17.2), (38, 18.6))
-        benches, up = ((0, 4.3), (4.2, 8.7)), 9.2
-        rise = Rise(w, -68, 65, up, (-41, 38), 26, falls=54)
+        return small_quarry(w, deep)
+    w.laid, w.floor = True, oval((0, -6.5), 25.5, 18.5)
+    # Turns and distances from a place south of the hex, so that the cut faces the view and bends only a little.
+    spot = lambda t, far, z=0.: ring(t, far, z) + [0, 11, 0]
+    steps = ((28.6, 2.9), (31, 5.8), (33.4, 8.6)) if deep else ((29.4, 3.5), (32.6, 6.9))
+    span, crest = 47, 35.4
+    low_at = lambda t: .4 + .6 * ease(-span, -span + 20, -abs(t))
+    for k, (far, high) in enumerate(steps):
+        low = steps[k - 1][1] * .4 - 1 if k else -1.
+        behind = steps[k + 1][0] if k + 1 < len(steps) else crest
+        t = -span + k * 1.5
+        while t < span - k * 1.5 - 1:
+            wide = min(np.degrees(w.luck.uniform(4.4, 7.6) / far), span - k * 1.5 - t)
+            # Where a block was taken out the face stands back, or lies lower.
+            taken = w.luck.random()
+            front = far + (1.5 if taken < .2 else w.luck.uniform(-.5, .3))
+            top = high * low_at(t + wide / 2) * w.luck.uniform(.93, 1.04) - (1.3 if taken > .86 else 0)
+            # A dark joint stays open between one and the next.
+            four = spot(t + .35, front), spot(t + wide - .35, front), spot(t + wide, behind + 1), spot(t, behind + 1)
+            block(w, four, low, max(top, low + 1), w.luck.uniform(-.16, .16), fresh(w))
+            t += wide
+    # The land comes up to the cut from behind.
+    top = steps[-1][1]
+    for t in np.arange(-44, 44, 8):
+        four = [spot(a, far, z * low_at(a)) for a, far, z in ((t, crest, top - .5), (t + 8, crest, top - .5), (t + 8, 36.7, -.6), (t, 36.7, -.6))]
+        w.face(four, 'lime', [0, 0, -60], .9, [.5, .5, 1, 1])
+    ladder(w, spot(22, steps[0][0] - 1.6, .1), spot(22, steps[0][0] + .3, steps[0][1] * .95 + 1))
+    # Large blocks wait at the edge of the floor.
+    for x, y, z, size, turn in ((-17.4, -9.4, 0, (4.6, 3.4, 3.1), .2), (-12.6, -12.6, 0, (3.6, 3., 2.6), -.35), (-21.8, -9.6, 0, (3.2, 3.2, 2.4), -.1), (-17.2, -9.6, 3.1, (3.2, 2.6, 2.2), .5)):
+        w.stone((x, y, z), size, 'bench', turn, fresh(w))
+    for k in range(6):
+        t, r = w.luck.uniform(-40, 40), w.luck.uniform(.6, 1.1)
+        w.rock(spot(t, steps[0][0] - w.luck.uniform(1.2, 3.4), .1), (r, r, .8 * r), 'bench', fresh(w) * .9, 7, fine=r < .8)
+    with w.placed((18.4, -10.2), .93):
+        hoist(w, (0, 0), .2)
+    if deep:
+        with w.placed((12.4, -12.6), .93):
+            stack(w, (0, 0), -.3, ((2, 1), (1, 1)))
+    weathered(w)
+
+
+def small_quarry(w, deep):
+    """One narrow bite, as high as the whole one, between two roads."""
+    # The foot of the lowest face, as a broken line. Every bench above follows it, further out.
+    foot = ((-14, 18.4), (1, 17.2), (14, 18.6))
+    benches, up = (((0, 3.9), (3.4, 7.8), (6.6, 11.4)), 11.8) if deep else (((0, 4.3), (4.2, 8.7)), 9.2)
+    rise = Rise(w, -21, 21, up, (-14, 14), 25.6, 29, falls=8)
     rise.turf(w, 'lime', .8)
     rise.ends(w, 'cut', .9)
     cut = foot[0][0], foot[-1][0]
-    warm = lambda: w.luck.uniform(.82, 1.1) * np.array([1, w.luck.uniform(.96, 1.01), w.luck.uniform(.88, 1.02)])
+    warm = lambda: fresh(w)
     lines = [[(t, f + out * w.luck.uniform(.82, 1.12)) for t, f in foot] for out, _ in benches]
     for k, (_, high) in enumerate(benches):
         low = benches[k - 1][1] - 1.6 if k else -1.
@@ -232,20 +279,11 @@ def quarry(w, deep):
         w.rock(ring(t, max(15.4, foot_ - abs(w.luck.normal()) * 1.5 - .3), .2), (r, r * .85, .8 * r), 'bench', warm() * .9, 8, fine=r < .6)
     face = lambda t, k: np.linalg.norm(between(lines[k], t))
     ladder(w, ring(-9, face(-9, 0) - 3.2, .2), ring(-9, face(-9, 0) + .3, benches[0][1] + 1.9))
-    if w.close:
-        with w.larger(ring(-20, 13.6)):
-            stack(w, ring(-20, 13.6), -.1, ((2, 1), (1, 1)))
-        with w.larger(ring(18, 14.6), 1.25):
-            hoist(w, ring(18, 14.6), .15)
-        return weathered(w)
-    with w.larger(ring(47, 20.6)):
-        hoist(w, ring(47, 20.6), .6)
-    with w.larger(ring(-50, 19.6)):
-        stack(w, ring(-50, 19.6), -.75, ((3, 1), (2, 1), (1, 1)))
-    if deep:
-        ladder(w, ring(20, face(20, 1) - 2, benches[0][1] - .3), ring(20, face(20, 1) + .6, benches[1][1] + 1.9))
-        with w.larger(ring(74, 22.4)):
-            stack(w, ring(74, 22.4), 1.2, ((2, 1), (1, 1)))
+    with w.larger(ring(-20, 13.6)):
+        stack(w, ring(-20, 13.6), -.1, ((2, 1), (1, 1)))
+    with w.larger(ring(18, 14.6), 1.25):
+        hoist(w, ring(18, 14.6), .15)
+    w.floor = oval((0, -17), 20, 17)
     weathered(w)
 
 
@@ -263,10 +301,64 @@ def crag(w, at, size, lean, paint='rock', tint=1., n=9):
 
 
 def mine(w, deep):
+    """A ridge of broken rock with the way in at one side of it, and rails from there round the unit to the tip at the other. The
+    mouth looks a little inward: pushed aside by a road, the mine or its mirror image still shows it to the view."""
+    if w.close:
+        return small_mine(w, deep)
+    w.laid, w.floor = True, oval((0, -7), 25.5, 17.5)
+    pale = lambda: w.luck.uniform(.8, 1.12) * np.array([.72, .68, .63])
+    for x, y, size, lean in ((-18.4, -16.9, (6.6, 2.6, 8.7), 4.4), (-24, -11.6, (2.6, 3.6, 5.6), 5.), (-10.6, -18.6, (4.4, 3.8, 7.6), 4.9),
+                             (-3.2, -20.8, (5.2, 3.2, 6.2), 4.4), (5.2, -21.4, (5., 3., 5.), 4.8), (12.4, -20, (4., 2.8, 3.4), 4.5)):
+        crag(w, (x, y, 0), size, lean, 'cut', pale())
+    with w.placed((-17, -14.6), .68, -.38):
+        mouth(w, 0, 6.2, 9.4)
+    # The cart comes out of the dark, goes all the way round to the tip, sheds its load and goes back in for more.
+    rails(w, [(-17.9, -16.9), (-16.9, -14.4), (-15.4, -11.8), (-12.6, -10.9), (-8.8, -12.6), (-4, -14), (1, -14.3), (6, -13.2), (9.4, -12)])
+    w.heap((14.4, -11.3, 0), 4.1, 4.4, 'spoil', .7)
+    with w.placed((12.2, -18.4) if deep else (20.8, -14.2), .93, .1 if deep else .5):
+        w.house((0, 0, 0), (6., 4.6, 3.2, 2.5), 'rubble', 'shingle', 0, chimney=True)
+    if deep:
+        with w.placed((20.6, -12.4), .84):
+            winding(w, (0, 0), 5)
+    weathered(w)
+
+
+def rails(w, line, by=.93):
+    """Two rails and their sleepers through these places, and the cart on them."""
+    line = np.array(line, float) / by
+    # Smooth through every place.
+    ends = np.r_[[2 * line[0] - line[1]], line, [2 * line[-1] - line[-2]]]
+    way = np.array([.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u ** 3)
+                    for a, b, c, d in zip(ends, ends[1:], ends[2:], ends[3:]) for u in np.arange(6) / 6] + [line[-1]])
+    far = np.r_[0, np.cumsum(np.linalg.norm(np.diff(way, axis=0), axis=1))]
+    at = lambda s: np.array([np.interp(s * far[-1], far, way[:, k]) for k in (0, 1)] + [0.])
+    ahead = lambda s: np.subtract(at(min(s + .02, 1)), at(max(s - .02, 0)))
+    turn = lambda s: np.arctan2(*ahead(s)[1::-1])
+    with w.placed((0, 0), by):
+        shares = np.linspace(.04, .97, 15)
+        for side in (-.75, .75):
+            edge = [[at(s) + unit([-ahead(s)[1], ahead(s)[0], 0]) * (side + k) + [0, 0, .42] for k in (-.3, .3)] for s in shares]
+            for (a, b), (c, d) in zip(edge, edge[1:]):
+                w.face([a, b, d, c], 'iron', [0, 0, -40], 4.5)
+        for s in np.linspace(.06, .95, 15):
+            x, y, _ = at(s)
+            w.box((x, y, .05), (.75, 2.9, .2), 'board', turn(s), .8, fine=False)
+        goes = keyed((4, .95), (8, .95), (15, 0.), (20, 0.))
+        load = keyed((5, 0), (7, -1.), (16, -1.), (18, 0))
+
+        def out(t):
+            a, b = at(goes(0)), at(goes(t))
+            m = spin(a, [0, 0, 1], turn(goes(t)) - turn(goes(0)))
+            return np.c_[m[:, :3], m[:, 3] + b - a]
+        cart(w, at(goes(0)) + [0, 0, .3], turn(goes(0)), out, lambda t: lifted(out(t), load(t)))
+
+
+def small_mine(w, deep):
+    """The mouth and its rails alone, between two roads."""
     # The hillside the level is driven into: grass behind, sharp broken rock over and round the mouth. The rock is pale, so
     # that from far off the mouth is a dark hole in it.
     up = 10.5
-    rise = Rise(w, -23, 21, up, (-18, 16), 24.6, 28, falls=7) if w.close else Rise(w, -60, 52, up, (-26, 22), 24.6)
+    rise = Rise(w, -23, 21, up, (-18, 16), 24.6, 28, falls=7)
     rise.turf(w, 'rock', .8, .2)
     rise.ends(w, 'cut', .62)
     rust = lambda: w.luck.uniform(.8, 1.15) * np.array([w.luck.uniform(1, 1.12), 1, w.luck.uniform(.86, 1.02)])
@@ -275,29 +367,18 @@ def mine(w, deep):
                                (21, 22.8, (4.2, 3.2, 6.4), 4.5)):
         with w.loose() if abs(t) > 15 else nullcontext():
             crag(w, ring(t, far), size, lean, 'cut', pale())
-    sides = () if w.close else ((-21.5, 20.6, (2.6, 2.2, 6.4)), (21, 20.6, (2.5, 2.2, 6.8)))
-    for t, far, size in (*sides, (-1, 22.8, (6.4, 2., 11.8))):
-        with w.loose() if abs(t) > 15 else nullcontext():
-            crag(w, ring(t, far), size, w.luck.uniform(4, 5.4), 'cut', pale())
+    crag(w, ring(-1, 22.8), (6.4, 2., 11.8), w.luck.uniform(4, 5.4), 'cut', pale())
     # The mouth: a black hole, and timber round it that stands well out from the rock. It is what tells a mine from a quarry.
     y = -18.8
-    mouth(w, y, 4.9 if w.close else 6.2, 9.4)
+    mouth(w, y, 4.9, 9.4)
     with w.larger((0, y)):
         level(w, y)
-    if w.close:
-        if deep:
-            with w.larger((-6.2, -16), 1.3):
-                winding(w, (-6.2, -16), 1)
-        else:
-            w.heap((6.6, -13.2, 0), 2.4, 2.6, 'spoil', .7)
-        return weathered(w)
-    # Beside the headframe, not before it.
-    w.heap(*(((21.4, -9.6, 0), 4.5, 4.6) if deep else ((16.4, -12.6, 0), 6.4, 6.4)), 'spoil', .7)
-    with w.larger((-16, -13.6)):
-        w.house((-16, -13.6, 0), (6., 4.6, 3.2, 2.5), 'rubble', 'shingle', -.7, chimney=True)
     if deep:
-        with w.larger((15, -21), 1.3):
-            winding(w, (15, -21))
+        with w.larger((-6.2, -16), 1.3):
+            winding(w, (-6.2, -16), 1)
+    else:
+        w.heap((6.6, -13.2, 0), 2.4, 2.6, 'spoil', .7)
+    w.floor = oval((0, -17), 20, 17)
     weathered(w)
 
 

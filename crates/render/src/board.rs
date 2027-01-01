@@ -1161,7 +1161,7 @@ impl Board {
                 model: placed.0,
                 turn: placed.1,
                 over: placed.2,
-                mirrored: works::mirrored(placed.0, tile, colour),
+                mirrored: works::mirrored(placed.0, tile, colour, placed.1),
                 pillaged,
             };
             self.works.insert(tile, work);
@@ -2773,7 +2773,9 @@ impl Board {
             strays: &|i| self.strays(i),
             border: &|i| self.borders[i],
             works: &|i, at| {
-                let from = from_work(i, at).min(from_deposit(i, at));
+                let work = self.works.get(&(i as u32)).zip(self.feet.as_ref());
+                let floor = work.map_or(f32::MAX, |(w, feet)| feet.from_floor(w.placed(), at));
+                let from = from_work(i, at).min(floor).min(from_deposit(i, at));
                 // No tree stands in a field, inside a stockade or before a tomb. A ruin's wood comes close up to it, or its
                 // hex would look like open grass.
                 let site = |s: &Site| s.tile as usize == i && s.kind != packets::SiteKind::Ruin;
@@ -2832,6 +2834,24 @@ impl Board {
                 }
                 let bushes = bushes.into_iter();
                 own.bushes.extend(bushes.map(|b| (foot(b.at), i as u32, b)));
+            }
+            if let Some((work, feet)) = self.works.get(&(i as u32)).zip(self.feet.as_ref()) {
+                let strays = self.strays(i);
+                let open = |own: [f32; 2], room: f32| {
+                    let [x, y] = [mx + own[0], my + own[1]];
+                    from_work(i, own) > room
+                        && scatter::from_road(own, self.roads[i], strays) > scatter::ROAD + room
+                        && scatter::from_border(own, self.borders[i]) > 0.5
+                        && self.land.river_from(x, y) > 2. + room
+                        && self.land.inland(x, y) > 2. + room
+                };
+                let fence = feet.fence(work.placed(), i as u32, |at| open(at, 0.8));
+                let herd = feet.herd(work.placed(), i as u32, open);
+                own.loose
+                    .extend(fence.into_iter().chain(herd).map(|(model, [a, b], turn)| {
+                        let at = [mx + a, my + b];
+                        (foot(at), i as u32, (model, at, turn))
+                    }));
             }
             let bare = tilled || burnt || wonder(i);
             let road = |at| match towns.contains(&i) {
@@ -3964,6 +3984,34 @@ impl Board {
             }
             growth.push((g, start..near_rooms.len()));
         }
+        if let Some((pack, loaded)) = models.find("works") {
+            for (k, (z, tile, (name, [x, y], turn))) in
+                growth.iter().flat_map(|g| g.0.loose.iter().enumerate())
+            {
+                // It comes with the rest of its pasture.
+                let Some(model) = loaded.pack.models.get(*name) else {
+                    continue;
+                };
+                if settling.hidden(Kind::Work, *tile, now) {
+                    continue;
+                }
+                let at = [*x, *y, *z];
+                let seen = live(*tile);
+                let pillaged = self.works.get(tile).is_some_and(|w| w.pillaged);
+                let busy = seen && !pillaged && near(at) > works::SHOWS && works::busy(name);
+                // No two of a herd look up together.
+                let round = loaded.pack.round.filter(|_| busy);
+                let blend = round.map(|r| works::moved(r, tile * 64 + k as u32, self.drawn));
+                let body = Stand {
+                    rows: [works::fires(name, pillaged), 0],
+                    blend: blend.unwrap_or([0; 4]),
+                    ..Stand::new(at, *turn, seen)
+                };
+                if stand(pack, model, body, [60., 0.], 1.) && body.blend != [0; 4] {
+                    self.ambient = self.ambient.max(works::RATE);
+                }
+            }
+        }
         if let Some((pack, loaded)) = models.find(deposits::PACK_NAME) {
             for &(g, ref range) in &growth {
                 if g.deposits.is_empty() {
@@ -4303,6 +4351,8 @@ struct Growth {
     tufts: Vec<(f32, growth::Tuft)>,
     wild: Vec<(f32, growth::Wild)>,
     deposits: Vec<(f32, deposits::Outcrop)>,
+    /// The fence and the herd of a pasture: how high each piece stands, its tile, and what it is and where.
+    loose: Vec<(f32, u32, works::Loose)>,
     /// A ball round the feet of all of it: its middle, and how far off the farthest stands.
     feet: ([f32; 3], f32),
 }
@@ -4314,7 +4364,9 @@ impl Growth {
         let tufts = self.tufts.iter().map(|(z, t)| (t.at, *z));
         let wild = self.wild.iter().map(|(z, t)| (t.at, *z));
         let deposits = self.deposits.iter().map(|(z, o)| (o.at, *z));
-        let feet: Vec<_> = (trees.chain(bushes).chain(tufts).chain(wild).chain(deposits))
+        let loose = self.loose.iter().map(|(z, _, l)| (l.1, *z));
+        let plants = trees.chain(bushes).chain(tufts).chain(wild);
+        let feet: Vec<_> = (plants.chain(deposits).chain(loose))
             .map(|([x, y], z)| glam::Vec3::new(x, y, z))
             .collect();
         if let Some(low) = feet.iter().copied().reduce(glam::Vec3::min) {
