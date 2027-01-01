@@ -565,8 +565,18 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       const first = await sample();
       expect(first.covered).toEqual([]);
       if (width === 960 && first.beside || roomBelow && !first.strip) {
-        // The selected city itself stays in view too: it was placed here.
-        expect(await card.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left <= innerWidth - 210 && r.right >= innerWidth - 210 && r.top <= 320 && r.bottom >= 320; }), 'the card leaves the city in view').toBe(false);
+        // Whole, inside the window, and clear of the selected tile.
+        expect(await page.evaluate(() => {
+          const w = window as unknown as GameWindow & { legatumMap: { toScreen(h: unknown): { x: number; y: number } } };
+          const s = w.legatum.getState(), v = s.views![s.seat]!, { kind, id } = s.selection as { kind: string; id: number };
+          const pos = (kind === 'unit' ? v.units : v.cities).find((e) => e.id === id)!.pos, at = w.legatumMap.toScreen(pos);
+          // The tile's radius: neighbours' centres are √3 radii apart.
+          const next = w.legatumMap.toScreen({ q: pos.q + 1, r: pos.r }), radius = Math.hypot(next.x - at.x, next.y - at.y) / Math.sqrt(3);
+          const map = document.querySelector('[data-game-map]')!.getBoundingClientRect(), x = map.left + at.x, y = map.top + at.y;
+          const r = document.querySelector('[data-testid="advisor"]')!.getBoundingClientRect();
+          return { inWindow: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, radius: radius > 10,
+            coversTile: r.left < x + radius && r.right > x - radius && r.top < y + radius && r.bottom > y - radius };
+        })).toEqual({ inWindow: true, radius: true, coversTile: false });
         await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
         continue;
       }
