@@ -103,7 +103,7 @@
   .advisor-figure:not(.still) .advisor-body img { transition: opacity 0.35s; }
   .advisor-label { transition: opacity 0.3s; }
   .advisor-figure:not(.still) ~ .advisor-tail { animation: advisor-arrive 0.38s; }
-  .advisor-figure:not(.still) ~ .advisor-card.beside { transform-origin: 95% 50%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
+  .advisor-card.beside:not(.still) { transform-origin: 95% 50%; animation: advisor-says 0.38s cubic-bezier(0.2, 1.2, 0.35, 1); }
 }
 @keyframes advisor-breath { 50% { transform: scale(1.004, 1.009); } }
 @keyframes advisor-arrive { from { opacity: 0; } }

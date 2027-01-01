@@ -20,7 +20,7 @@ it('stands on This Turn, under the panels above it: small at rest, large to spea
 it('gives way when a panel reaches down to This Turn', () => {
   expect(stageLayout('rest', { ...laptop, above: [new DOMRect(672, 60, 312, 372)] }).figure).toBeNull();
 });
-it('only the waiting figure gives way to a pinned map card, including when a small figure can speak', () => {
+it('waiting and speaking figures yield to a pinned map card without moving the bubble or conversation', () => {
   const game = document.body.appendChild(document.createElement('div'));
   game.className = 'game';
   const dock = game.appendChild(document.createElement('div')), card = document.createElement('div');
@@ -28,26 +28,38 @@ it('only the waiting figure gives way to a pinned map card, including when a sma
   card.className = 'map-touch-card';
   dock.getBoundingClientRect = () => new DOMRect(704, 470, 280, 130);
   card.getBoundingClientRect = () => new DOMRect(640, 218, 319, 239);
-  const layout = (stage: Stage, speaking = false) => {
-    const { result, unmount } = renderHook(() => useStage(stage, speaking));
+  const layout = (stage: Stage) => {
+    const { result, unmount } = renderHook(() => useStage(stage));
     unmount();
     return result.current;
   };
   try {
     vi.stubGlobal('innerWidth', 1000);
     vi.stubGlobal('innerHeight', 600);
-    const speaking = () => [layout('rest', true), layout('speak'), layout('talk'), layout('audience')];
-    const before = speaking();
+    const conversation = () => [layout('talk'), layout('audience')];
+    const before = conversation();
     game.appendChild(card);
     expect(layout('rest')?.figure).toBeNull();
-    expect(speaking()).toEqual(before);
+    expect(layout('speak')?.figure).toBeNull();
+    expect(conversation()).toEqual(before);
     card.getBoundingClientRect = () => new DOMRect(640, 218, 319, 100);
     expect(layout('rest')?.figure?.height).toBe(116);
     vi.stubGlobal('innerWidth', 1440);
     vi.stubGlobal('innerHeight', 900);
-    dock.getBoundingClientRect = () => desktop.dock;
+    dock.getBoundingClientRect = () => new DOMRect(1144, 761, 280, 139);
+    card.remove();
+    const large = layout('speak')!;
+    expect(large.figure?.width).toBe(300);
+    game.appendChild(card);
+    for (const rect of [new DOMRect(859, 262, 320, 324), new DOMRect(859, 232, 320, 477)]) {
+      card.getBoundingClientRect = () => rect;
+      expect(layout('speak')).toEqual({ ...large, figure: { left: 1284, top: 621, width: 140, height: 140 } });
+    }
+    card.getBoundingClientRect = () => new DOMRect(1000, 232, 320, 477);
+    expect(layout('speak')).toEqual({ ...large, figure: null });
     card.getBoundingClientRect = () => new DOMRect(639, 64, 320, 820);
     expect(layout('rest')?.figure?.height).toBe(140);
+    expect(layout('speak')).toEqual(large);
   } finally {
     game.remove();
     vi.unstubAllGlobals();
@@ -99,6 +111,16 @@ it('stays off the Empire view’s side panel, and above the two map buttons besi
       expect(words.left).toBeGreaterThanOrEqual(0);
       expect(words.left + words.width).toBeLessThanOrEqual(width - 554);
     }
+    // A pinned map card makes him smaller, or sends him away; what he says stays where it is.
+    const now = (stage: Stage) => { const { result, unmount } = renderHook(() => useStage(stage)); unmount(); return result.current!; };
+    const speaking = now('speak'), at = speaking.figure!, low = height - 54;
+    expect(at.height).toBeGreaterThan(now('rest').figure!.height);
+    const card = put('map-touch-card', new DOMRect(at.left - 100, 72, 320, low - 150 - 72));
+    expect(now('speak')).toEqual({ ...speaking, figure: now('rest').figure });
+    expect(now('rest').figure!.left + now('rest').figure!.width).toBeLessThanOrEqual(width - 352);
+    card.getBoundingClientRect = () => new DOMRect(at.left - 100, low - 200, 320, 200);
+    expect(now('speak')).toEqual({ ...speaking, figure: null });
+    card.remove();
     // Put away, it takes no room.
     panel.setAttribute('aria-hidden', 'true');
     expect(stageLayout('rest', readScreen()!).figure).not.toBeNull();

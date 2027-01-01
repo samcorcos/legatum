@@ -1,3 +1,5 @@
+import { declarationFire } from '../cityFire';
+import { warDeclaration, withQueuedWars } from '../diplomacy';
 import { newDiplomacy, NOT_MET, blankMap } from './fixtureEngine';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -77,6 +79,28 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     }
     const reports = [p.fixtureClient, p.core].map((client) => client.endTurn({ 0: orders }));
     for (const report of reports) expect(report.events.some((e) => e.type === 'Battle' && e.attacker === archer && e.defender.kind === 'City')).toBe(true);
+  });
+  it('forecasts the defending ally’s city firing before an attack on the declared enemy', () => {
+    const p = fixture(true, (s) => {
+      const city = s.cities.find((c) => c.owner === 2)!;
+      moveCity(s, city, fromOffset(12, 6));
+      city.name = 'Berea';
+      city.buildings.push('Walls');
+      spawnUnit(s, 0, 'Spearman', fromOffset(14, 6), false).hp = 3;
+      Object.assign(s.diplomacy.relations.find((r) => r.a === 1 && r.b === 2)!, {
+        state: 'Alliance', security: { id: 1, started_turn: 0, protected_until: 0 },
+      });
+      refreshVision(s);
+    });
+    const v = p.core.view(0), unit = v.units.find((u) => u.owner === 0 && u.hp === 3)!;
+    const declaration = warDeclaration(v, 1);
+    if (!('action' in declaration)) throw new Error(declaration.blocked);
+    expect(declarationFire(v, unit, declaration.action, [])?.city).toBe('Berea');
+    expect(withQueuedWars(v, [1, 2])).toBe(withQueuedWars(v, [2, 1]));
+    const orders: Order[] = [war(1), { type: 'MoveUnit', unit: unit.id, to: fromOffset(16, 6) }];
+    expect(p.core.endTurn({ 0: orders }).events).toContainEqual(expect.objectContaining({
+      type: 'Battle', attacker_owner: 2, at: unit.pos, defender_hp_after: 0,
+    }));
   });
   it('validates and resolves movement and ranged attacks against a direct defensive ally of a surprise-war target', () => {
     let horse = 0;

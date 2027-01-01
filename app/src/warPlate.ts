@@ -1,6 +1,7 @@
 // What the Declare War plate says (Civ 6's war moment): the facts between you, what happens if you declare, each
 // side's army points, the Alliances offered with it and the coalition it launches or joins. Drawn by
 // negotiation/WarTables.tsx::WarPlate, through ui/DeclareWarPrompt.tsx. Pure: no JSX.
+import { declarationFire } from './cityFire';
 import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
@@ -133,20 +134,24 @@ export function warPromptTerms(prompt: WarPrompt, orders: Order[] = []): { attac
     : '';
   const war = warDeclaration(view, prompt.team);
   const now = 'action' in war && war.action.effective_turn === view.turn;
+  const fire = prompt.target && unit && !plane && 'action' in war ? declarationFire(view, unit, war.action, orders) : null;
   let attackText: string | undefined;
   if (prompt.target && (unit || plane) && 'action' in war) {
-    const turns = unit && !prompt.ranged && !plane ? declarationArrival(view, unit, prompt.target, war.action, orders) : 1;
+    const turns = unit && !prompt.ranged && !plane && !fire ? declarationArrival(view, unit, prompt.target, war.action, orders) : 1;
     if (!now) {
       attackText = prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
         : turns === 1 ? `War starts next turn; your ${unitName} attacks then.${pursuit}`
         : `War starts next turn. Your ${unitName} waits until then.`;
+    } else if (fire && !prompt.ranged) {
+      attackText = `War starts now. ${fire.city} destroys your ${unitName} before anyone moves.${fire.caveat}`;
     } else if (turns === 1) {
-      attackText = `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} ${targetUnit || !city ? 'their ' : ''}${targetName} this turn.${pursuit}`;
+      const ending = fire ? `, but ${fire.city} destroys it.${fire.caveat}` : `.${pursuit}`;
+      attackText = `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} ${targetUnit || !city ? 'their ' : ''}${targetName} this turn${ending}`;
     } else if (turns !== null) {
       attackText = `War starts now. ${laterAttackText(unitName, city ? { city: city.name, turns } : { unit: `their ${targetName}` })}`;
     }
   }
-  const plain = prompt.target && (unit || plane) && (!prompt.ranged || now)
+  const plain = (!fire || prompt.ranged) && prompt.target && (unit || plane) && (!prompt.ranged || now)
     ? plane ? 'Declare War and strike' : 'Declare War and attack' : 'Declare War';
   const allies = prompt.allies ?? [];
   return { attackText, confirmLabel: allies.length ? allyWarLabel(allies.length) : plain, allies };

@@ -18,7 +18,7 @@ import { exploredBounds, knownBounds } from './knownBounds';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { hexEq, hexToPixel, tileIndex, within } from '../hex';
-import { cityFireIsLethal, upgradeSaves } from '../cityFire';
+import { cityFireView, cityFireIsLethal, upgradeSaves } from '../cityFire';
 import { ZOOM_REST_MS } from './plainMap';
 import { bannerReach, draw, HEX_SIZE, perf, releaseSurfaceMarks, repaintLand, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type SurfaceFrameReason, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
@@ -818,17 +818,18 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const doomedUnits = useMemo(() => {
     const ids = new Set<number>();
     if (!view) return ids;
+    const fire = cityFireView(view, orders);
     const failed = new Set(orderErrors?.map((e) => e.index));
     let spend: ReturnType<typeof pendingSpend> | null = null;
     for (const u of view.units) {
       if (u.owner !== view.me || !u.military) continue;
-      if (!cityFireIsLethal(view, u)) continue;
+      if (!cityFireIsLethal(fire, u)) continue;
       const upgradeIdx = orders.findIndex((o, i) => o.type === 'UpgradeUnit' && o.unit === u.id && !failed.has(i));
       if (upgradeIdx >= 0) {
         spend ??= pendingSpend(view, orders, orderErrors ?? []);
         const bal = spend.available({ type: 'UpgradeUnit', unit: u.id }, upgradeIdx);
         const liveTarget = eligibleUpgradeTarget(u, view, bal.gold, bal.stock);
-        if (upgradeSaves(view, u, liveTarget)) continue;
+        if (upgradeSaves(fire, u, liveTarget)) continue;
       }
       ids.add(u.id);
     }
@@ -845,20 +846,25 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // An order that will fail never looks accepted: no line, and the unit's mark says it needs fixing.
       if (orderErrors?.some((e) => e.index === i)) continue;
       const u = view.units.find((x) => x.id === o.unit);
-      if (!u || u.id === ownSel?.id) continue;
+      if (!u || u.id === ownSel?.id || (o.type !== 'RangedAttack' && doomedUnits.has(u.id))) continue;
       seen.add(u.id);
       const to = o.type === 'RangedAttack' ? o.target : o.to;
       lines.push({ from: u.pos, to, attack: o.type === 'RangedAttack' || !!enemyAt(view, to) });
     }
     for (const u of view.units) {
-      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id) continue;
+      if (u.owner !== view.me || !u.goto || seen.has(u.id) || u.id === ownSel?.id || doomedUnits.has(u.id)) continue;
       if (orders.some((o) => UNIT_ACTIONS.has(o.type) && orderUnit(o) === u.id)) continue;
       lines.push({ from: u.pos, to: u.goto, attack: u.attack_target !== undefined });
     }
     return lines;
-  }, [view, orders, orderErrors, ownSel]);
+  }, [view, orders, orderErrors, ownSel, doomedUnits]);
 
-  const pendingMarks = useMemo(() => pendingMarksFor(view, orders, orderErrors), [orders, orderErrors, view]);
+  const pendingMarks = useMemo(() => {
+    const marks = pendingMarksFor(view, orders, orderErrors);
+    // A movement badge would cover the alert for a unit that never gets to move.
+    for (const id of doomedUnits) if (marks.get(id) === 'move') marks.delete(id);
+    return marks;
+  }, [orders, orderErrors, view, doomedUnits]);
   const wingMarks = useMemo(() => wingMarksFor(view, orders, orderErrors, view ? airHeld[view.me] : undefined), [orders, orderErrors, view, airHeld]);
   // A mission begun or stopped, or a rename queued this turn shows on the map at once, as on its cards. So do the unique landmarks of an
   // empire you queue War on, though who it is stays hidden (#2805, #4553).
