@@ -1,0 +1,2575 @@
+rustc 1.99.0 (b940084d7 2026-09-28)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded base64 v0.23.1
+  Downloaded adler2 v2.0.1
+  Downloaded bumpalo v3.20.3
+  Downloaded powerfmt v0.2.0
+  Downloaded block-buffer v0.12.1
+  Downloaded cfg-if v1.0.5
+  Downloaded wasm-bindgen v0.2.130
+  Downloaded getrandom v0.4.4
+  Downloaded itoa v1.0.18
+  Downloaded either v1.18.0
+  Downloaded num-conv v0.2.2
+  Downloaded deranged v0.5.8
+  Downloaded time-macros v0.2.32
+  Downloaded digest v0.11.3
+  Downloaded crc32fast v1.5.2
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded serde_core v1.0.230
+  Downloaded serde_derive v1.0.230
+  Downloaded unicode-ident v1.0.26
+  Downloaded time-core v0.1.9
+  Downloaded wasm-bindgen-shared v0.2.130
+  Downloaded rustversion v1.0.23
+  Downloaded wasm-bindgen-macro v0.2.130
+  Downloaded const-oid v0.10.3
+  Downloaded typenum v1.20.1
+  Downloaded zmij v1.0.23
+  Downloaded crypto-common v0.2.2
+  Downloaded rayon-core v1.13.0
+  Downloaded sha2 v0.11.3
+  Downloaded cpufeatures v0.3.1
+  Downloaded miniz_oxide v0.9.1
+  Downloaded quote v1.0.47
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded hybrid-array v0.4.15
+  Downloaded proc-macro2 v1.0.107
+  Downloaded serde v1.0.230
+  Downloaded flate2 v1.1.11
+  Downloaded memchr v2.8.3
+  Downloaded simd-adler32 v0.3.10
+  Downloaded wasm-bindgen-macro-support v0.2.130
+  Downloaded zlib-rs v0.6.8
+  Downloaded rayon v1.12.0
+  Downloaded serde_json v1.0.157
+  Downloaded time v0.3.55
+  Downloaded syn v3.0.10
+  Downloaded libc v0.2.191
+   Compiling unicode-ident v1.0.26
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.230
+   Compiling zmij v1.0.23
+   Compiling crossbeam-utils v0.8.23
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde v1.0.230
+   Compiling cfg-if v1.0.5
+   Compiling serde_json v1.0.157
+   Compiling syn v3.0.10
+   Compiling hybrid-array v0.4.15
+   Compiling rustversion v1.0.23
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+   Compiling memchr v2.8.3
+   Compiling crc32fast v1.5.2
+   Compiling crossbeam-deque v0.8.8
+   Compiling itoa v1.0.18
+   Compiling const-oid v0.10.3
+   Compiling digest v0.11.3
+   Compiling bumpalo v3.20.3
+   Compiling cpufeatures v0.3.1
+   Compiling libc v0.2.191
+   Compiling simd-adler32 v0.3.10
+   Compiling rayon-core v1.13.0
+   Compiling adler2 v2.0.1
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling miniz_oxide v0.9.1
+   Compiling serde_derive v1.0.230
+   Compiling sha2 v0.11.3
+   Compiling wasm-bindgen v0.2.130
+   Compiling getrandom v0.4.4
+   Compiling flate2 v1.1.11
+   Compiling num-conv v0.2.2
+   Compiling base64 v0.23.1
+   Compiling either v1.18.0
+   Compiling time-core v0.1.9
+   Compiling powerfmt v0.2.0
+   Compiling deranged v0.5.8
+   Compiling rayon v1.12.0
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling time v0.3.55
+    Finished `release` profile [optimized] target(s) in 2m 20s
+     Running tests/zz_test_a.rs (target/release/deps/zz_test_a-49c9d9fb8e4702e5)
+running 1 test
+HOLDOUT {"air-inca-surge", "athens-take-german-city", "byzantium-break-the-fire", "celts-strike-the-leader", "germany-two-cities-one-turn", "india-strike-the-leader", "mongols-wide-india", "sparta-walled-nicomedia", "swiss-strike-the-busy-horde", "war-break-the-hold-t168", "war-german-air-t219", "war-hollow-swiss-t76", "war-india-sparta-t142", "war-mongols-chur-t137", "war-swiss-hold-biel", "war-swiss-tepid-t220"}
+RUNSTART air-germany-surge rival 0
+  T242 GONE ["221RocketArtillery"] army=18
+  T244 GONE ["216MechanisedInfantry", "235RocketArtillery"] army=20
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["246Spearman"] army=19
+  T246 GONE ["200MainBattleTank"] army=18
+  T247 CAPTURE named Vesontio
+  T248 GONE ["167RocketArtillery"] army=17
+  T249 GONE ["181MainBattleTank"] army=16
+  T251 LOSTCITY Dresden destroyed
+  T251 GONE ["139RocketArtillery"] army=15
+  T252 CAPTURE retaken Stuttgart
+  T252 GONE ["210MainBattleTank"] army=14
+  T253 GONE ["197MainBattleTank"] army=13
+  T256 LOSTCITY Vesontio to Celts guard=["Infantry hp4"] near=0 foes=["AutonomousArmour@2"] hp0->20
+  T256 GONE ["153Infantry"] army=12
+  T257 GONE ["212RocketArtillery"] army=11
+  T258 GONE ["242MainBattleTank"] army=10
+  T259 CAPTURE named Texcoco
+  T259 GONE ["135RocketArtillery", "244RocketArtillery"] army=9
+  T260 GONE ["2MechanisedInfantry", "130MainBattleTank", "166MainBattleTank"] army=8
+  T261 GONE ["279RocketArtillery"] army=5
+  T265 LOSTCITY Hamburg destroyed
+  T265 LOSTCITY Ampheia destroyed
+  T265 GONE ["287Spearman"] army=5
+RESULT air-germany-surge arm=rival seed=0 named=2 held=1 other=0 lost=5 units=20 dec=17 asks=0 met=0 bad=0 [] heldnames=["Texcoco"]
+RUNEND 2.0s
+RUNSTART air-germany-surge goal34244 0
+  T242 SET ["Vesontio"] after None
+  T242 GONE ["221RocketArtillery"] army=18
+  T243 LOSTCITY Frankfurt destroyed
+  T243 GONE ["181MainBattleTank", "210MainBattleTank", "238MechanisedInfantry"] army=20
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["167RocketArtillery", "197MainBattleTank", "200MainBattleTank", "247Spearman"] army=18
+  T246 SET ["Vesontio"] after Some(Losses)
+  T246 GONE ["235RocketArtillery"] army=14
+  T247 GONE ["153Infantry"] army=13
+  T249 CAPTURE named Vesontio
+  T250 SET ["Vesontio", "Tolosa"] after Some(Finished)
+  T252 GONE ["139RocketArtillery"] army=12
+  T254 GONE ["212RocketArtillery"] army=11
+  T255 SET ["Vesontio", "Tolosa"] after Some(Stalled)
+  T255 GONE ["244RocketArtillery"] army=10
+  T258 GONE ["135RocketArtillery"] army=9
+  T259 GONE ["216MechanisedInfantry", "227MechanisedInfantry"] army=8
+  T260 SET ["Vesontio", "Tolosa"] after Some(Stalled)
+  T260 LOSTCITY Vesontio to Celts guard=["MainBattleTank hp56"] near=0 foes=[] hp0->20
+  T260 GONE ["166MainBattleTank"] army=6
+  T263 GONE ["281MechanisedInfantry", "284RocketArtillery"] army=8
+  T264 SET ["Vesontio", "Tolosa"] after Some(Losses)
+RESULT air-germany-surge arm=goal34244 seed=0 named=1 held=0 other=0 lost=3 units=19 dec=6 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 2.2s
+RUNSTART air-byz-surge rival 0
+  T160 CAPTURE named Hamburg
+  T167 CAPTURE named Tlacopan
+  T171 GONE ["209Rifleman"] army=11
+  T178 GONE ["316Musketman"] army=10
+RESULT air-byz-surge arm=rival seed=0 named=2 held=2 other=0 lost=0 units=2 dec=10 asks=0 met=0 bad=0 [] heldnames=["Tlacopan", "Hamburg"]
+RUNEND 2.4s
+RUNSTART air-byz-surge goal34244 0
+  T158 SET ["Hamburg"] after None
+  T162 CAPTURE named Hamburg
+  T163 SET ["Tlacopan"] after Some(Finished)
+  T168 SET ["Tlacopan"] after Some(Stalled)
+  T169 CAPTURE named Tlacopan
+  T170 SET ["Tlacopan", "Texcoco"] after Some(Finished)
+  T175 SET ["Tlacopan", "Texcoco"] after Some(Stalled)
+  T180 SET ["Tlacopan", "Texcoco"] after Some(Stalled)
+RESULT air-byz-surge arm=goal34244 seed=0 named=2 held=2 other=0 lost=0 units=0 dec=6 asks=3 met=0 bad=0 [] heldnames=["Tlacopan", "Hamburg"]
+RUNEND 2.3s
+RUNSTART air-inca-surge rival 0
+  T187 CAPTURE named Tomebamba
+  T193 CAPTURE named Eleusis
+  T195 CAPTURE named Sounion
+  T196 LOSTCITY Sounion destroyed
+  T199 GONE ["191Tank"] army=4
+  T201 GONE ["261TrenchInfantry"] army=3
+  T202 LOSTCITY Eleusis to Athens guard=["Tank hp86"] near=0 foes=["RocketArtillery@2"] hp0->20
+  T202 GONE ["204Tank"] army=2
+  T205 GONE ["69Howitzer"] army=1
+  T206 LOSTCITY Huanuco Pampa to Egypt guard=[] near=0 foes=["Spearman@1"] hp0->20
+  T209 LOSTCITY Tomebamba to Egypt guard=[] near=0 foes=["RocketArtillery@3", "Spearman@1"] hp200->0
+RESULT air-inca-surge arm=rival seed=0 named=3 held=0 other=0 lost=4 units=4 dec=18 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART air-inca-surge goal34244 0
+  T186 SET ["Tomebamba"] after None
+  T188 CAPTURE named Tomebamba
+  T189 SET ["Tomebamba", "Sounion"] after Some(Finished)
+  T191 CAPTURE named Sounion
+  T192 SET ["Tomebamba", "Sounion", "Pi-Ramesses"] after Some(Finished)
+  T192 LOSTCITY Sounion destroyed
+  T197 SET ["Tomebamba", "Pi-Ramesses"] after Some(Stalled)
+  T198 CAPTURE named Pi-Ramesses
+  T199 SET ["Eleusis"] after Some(Finished)
+  T199 LOSTCITY Pi-Ramesses destroyed
+  T201 CAPTURE named Eleusis
+  T202 SET ["Eleusis", "Athens"] after Some(Finished)
+  T204 CAPTURE named Athens
+  T205 SET ["Eleusis", "Athens", "Sounion"] after Some(Finished)
+  T205 LOSTCITY Eleusis to Athens guard=["Tank hp21"] near=0 foes=["TrenchInfantry@2"] hp20->0
+  T205 GONE ["191Tank"] army=4
+  T206 LOSTCITY Huanuco Pampa to Egypt guard=[] near=0 foes=["Settler@3", "RocketArtillery@1", "Spearman@1"] hp0->20
+  T206 GONE ["69Howitzer"] army=4
+  T207 SET ["Eleusis", "Athens", "Sounion"] after Some(Losses)
+  T208 CAPTURE named Eleusis
+  T209 LOSTCITY Eleusis to Athens guard=["Tank hp96"] near=0 foes=[] hp0->0
+  T209 GONE ["277Tank"] army=3
+RESULT air-inca-surge arm=goal34244 seed=0 named=5 held=2 other=0 lost=5 units=3 dec=8 asks=2 met=0 bad=0 [] heldnames=["Athens", "Tomebamba"]
+RUNEND 1.2s
+RUNSTART war-athens-two-pikemen-t112 rival 0
+RESULT war-athens-two-pikemen-t112 arm=rival seed=0 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-athens-two-pikemen-t112 goal34244 0
+  T112 SET ["Athens Colony 8"] after None
+RESULT war-athens-two-pikemen-t112 arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART war-break-the-hold-t168 rival 0
+  T169 GONE ["152Arquebusier"] army=13
+  T170 GONE ["137Spearman", "161Arquebusier"] army=12
+  T171 GONE ["132Spearman", "156Spearman"] army=10
+  T172 GONE ["148Horseman"] army=9
+  T173 GONE ["155Horseman"] army=8
+  T174 GONE ["165Horseman", "168Spearman"] army=7
+  T176 GONE ["175Spearman"] army=5
+RESULT war-break-the-hold-t168 arm=rival seed=0 named=0 held=0 other=0 lost=0 units=10 dec=12 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-break-the-hold-t168 goal34244 0
+  T168 SET ["Sparta Colony 8"] after None
+  T169 GONE ["137Spearman", "140Spearman", "152Arquebusier"] army=13
+  T170 GONE ["131Spearman", "161Arquebusier"] army=10
+  T171 SET ["Sparta Colony 8"] after Some(Losses)
+  T171 GONE ["148Horseman", "155Horseman"] army=8
+  T172 GONE ["175Spearman"] army=7
+  T173 SET ["Sparta Colony 8"] after Some(Losses)
+  T174 LOSTCITY Thessalonica to Athens guard=[] near=0 foes=["Infantry@2"] hp20->0
+  T175 GONE ["132Spearman"] army=6
+  T177 GONE ["165Horseman"] army=6
+RESULT war-break-the-hold-t168 arm=goal34244 seed=0 named=0 held=0 other=0 lost=1 units=10 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-early rival 0
+  T211 GONE ["215Artillery"] army=8
+  T212 GONE ["179Spearman"] army=7
+  T213 GONE ["212Infantry", "219TrenchInfantry"] army=7
+  T214 GONE ["82Spearman", "143Archer", "167Spearman"] army=6
+  T215 GONE ["223Spearman"] army=3
+  T217 GONE ["181Artillery", "225Spearman"] army=3
+  T218 GONE ["203Spearman"] army=1
+  T220 GONE ["227Spearman", "229TrenchInfantry"] army=2
+RESULT war-german-air-early arm=rival seed=0 named=0 held=0 other=0 lost=0 units=13 dec=10 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-early goal34244 0
+  T210 SET ["Kamakura"] after None
+  T211 GONE ["181Artillery"] army=8
+  T212 GONE ["179Spearman", "215Artillery"] army=7
+  T213 SET ["Kamakura"] after Some(Losses)
+  T214 GONE ["82TrenchInfantry", "167Spearman", "222Spearman"] army=6
+  T215 SET ["Kamakura"] after Some(Losses)
+  T215 GONE ["143Howitzer", "203Spearman", "212Infantry"] army=3
+  T216 SET ["Kamakura"] after Some(Losses)
+  T218 GONE ["225Spearman"] army=1
+  T219 SET ["Kamakura"] after Some(Losses)
+  T219 GONE ["226TrenchInfantry"] army=1
+  T220 SET ["Kamakura"] after Some(Losses)
+RESULT war-german-air-early arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=11 dec=6 asks=5 met=1 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART war-german-air-t219 rival 0
+RESULT war-german-air-t219 arm=rival seed=0 named=0 held=0 other=0 lost=0 units=0 dec=0 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-german-air-t219 goal34244 0
+  T219 SET ["Munich"] after None
+RESULT war-german-air-t219 arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-golden-horde-thin rival 0
+  T139 GONE ["79Crossbowman", "121CompositeArcher"] army=17
+  T140 GONE ["124Phalangite"] army=15
+  T141 GONE ["71Cataphract"] army=14
+  T143 LOSTCITY Khanbaliq destroyed
+  T143 GONE ["93Phalangite"] army=13
+  T145 LOSTCITY Bukhara to Byzantium guard=[] near=1 foes=["Spearman@3", "Arquebusier@1", "Musketman@2"] hp200->200
+  T147 GONE ["133Phalangite"] army=13
+  T149 GONE ["47Crossbowman"] army=12
+RESULT war-golden-horde-thin arm=rival seed=0 named=0 held=0 other=0 lost=2 units=7 dec=3 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART war-golden-horde-thin goal34244 0
+  T136 SET ["Aarau"] after None
+  T140 GONE ["149Phalangite"] army=17
+  T141 SET ["Aarau"] after Some(Stalled)
+  T141 GONE ["47Crossbowman"] army=16
+  T142 GONE ["207Arquebusier"] army=15
+  T145 GONE ["93Phalangite"] army=14
+  T146 SET ["Aarau"] after Some(Stalled)
+  T147 CAPTURE named Aarau
+  T148 SET ["Aarau", "Biel"] after Some(Finished)
+RESULT war-golden-horde-thin arm=goal34244 seed=0 named=1 held=1 other=0 lost=0 units=4 dec=4 asks=2 met=1 bad=0 [] heldnames=["Aarau"]
+RUNEND 1.1s
+RUNSTART war-hollow-swiss-t76 rival 0
+  T81 GONE ["67Archer"] army=5
+  T86 LOSTCITY Chur to Mongols guard=["Phalangite hp34"] near=0 foes=["Spearman@2", "Cataphract@1", "Horseman@1", "Horseman@1", "Cataphract@1", "Horseman@1"] hp0->20
+  T86 GONE ["15Phalangite", "75Archer"] army=5
+  T91 LOSTCITY Sion to Mongols guard=[] near=0 foes=["Horseman@1", "Horseman@1", "Cataphract@1"] hp74->0
+  T94 GONE ["62Cataphract"] army=6
+RESULT war-hollow-swiss-t76 arm=rival seed=0 named=0 held=0 other=0 lost=2 units=4 dec=13 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART war-hollow-swiss-t76 goal34244 0
+  T76 SET ["Almaliq"] after None
+  T81 SET ["Almaliq"] after Some(Stalled)
+  T82 LOSTCITY Zug to Mongols guard=["Archer hp100"] near=0 foes=["Scout@3", "Spearman@1", "Cataphract@1", "Cataphract@1"] hp59->0
+  T82 GONE ["75Archer"] army=5
+  T86 SET ["Almaliq"] after Some(Stalled)
+  T86 GONE ["62Cataphract"] army=5
+  T90 LOSTCITY Chur to Mongols guard=["Phalangite hp59"] near=1 foes=["Cataphract@1", "Cataphract@1", "Horseman@1", "Cataphract@1", "Cataphract@1"] hp0->20
+  T90 GONE ["15Phalangite"] army=5
+  T91 SET ["Almaliq"] after Some(Stalled)
+  T91 GONE ["100Pikeman"] army=5
+  T94 LOSTCITY Sion to Mongols guard=["Archer hp100"] near=1 foes=["Cataphract@1", "Cataphract@1", "Cataphract@1"] hp87->0
+  T94 GONE ["67Archer"] army=4
+  T95 SET ["Almaliq"] after Some(Losses)
+RESULT war-hollow-swiss-t76 arm=goal34244 seed=0 named=0 held=0 other=0 lost=3 units=5 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART war-india-chur-ring rival 0
+  T143 LOSTCITY Hiroshima to Byzantium guard=["Phalangite hp100"] near=0 foes=[] hp200->200
+  T144 GONE ["105Spearman", "131Archer"] army=23
+  T145 GONE ["34Archer", "146Spearman", "148Archer"] army=22
+  T146 GONE ["18Phalangite"] army=19
+  T147 GONE ["110Spearman"] army=18
+  T148 GONE ["144Spearman"] army=17
+  T149 GONE ["134Spearman", "168Arquebusier"] army=16
+  T150 GONE ["111Spearman"] army=14
+  T152 GONE ["19Pikeman"] army=13
+  T153 GONE ["115Pikeman"] army=12
+  T154 GONE ["99Pikeman"] army=12
+  T156 GONE ["128Spearman"] army=11
+  T158 LOSTCITY Nagasaki to Switzerland guard=["Archer hp100"] near=1 foes=["FieldCannon@3", "Cavalry@2", "Cavalry@3", "Cavalry@1", "FieldCannon@1"] hp141->0
+  T158 GONE ["68Archer"] army=12
+  T160 GONE ["106Scout", "193Cavalry"] army=13
+RESULT war-india-chur-ring arm=rival seed=0 named=0 held=0 other=0 lost=2 units=18 dec=23 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.8s
+RUNSTART war-india-chur-ring goal34244 0
+  T143 SET ["Chur"] after None
+  T143 LOSTCITY Hiroshima to Byzantium guard=["Phalangite hp100"] near=0 foes=[] hp200->200
+  T144 GONE ["34Archer", "131Archer"] army=23
+  T145 GONE ["144Spearman", "148Archer", "168Arquebusier"] army=22
+  T146 GONE ["134Spearman", "146Spearman"] army=19
+  T147 SET ["Chur"] after Some(Losses)
+  T147 GONE ["105Spearman"] army=17
+  T151 GONE ["110Spearman"] army=16
+  T152 SET ["Chur"] after Some(Stalled)
+  T152 GONE ["99Pikeman"] army=15
+  T153 GONE ["111Spearman"] army=14
+  T154 GONE ["68Archer"] army=13
+  T155 LOSTCITY Nagasaki to Switzerland guard=["Phalangite hp100"] near=2 foes=["FieldCannon@2", "FieldCannon@2", "Cavalry@1", "Cavalry@1", "FieldCannon@2", "Cavalry@1"] hp0->20
+  T155 GONE ["18Phalangite", "100Phalangite"] army=13
+  T156 SET ["Chur"] after Some(Losses)
+  T161 SET ["Chur"] after Some(Stalled)
+RESULT war-india-chur-ring arm=goal34244 seed=0 named=0 held=0 other=0 lost=2 units=14 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.7s
+RUNSTART war-india-sparta-t142 rival 0
+  T142 GONE ["94Musketman"] army=13
+  T143 LOSTCITY Kyoto to Sparta guard=[] near=4 foes=["Arquebusier@2", "Cuirassier@3"] hp0->0
+  T144 GONE ["109Phalangite"] army=16
+  T146 GONE ["107Musketman"] army=16
+  T148 GONE ["102Musketman", "108Musketman"] army=16
+  T149 CAPTURE retaken Kyoto
+  T149 GONE ["90Arquebusier", "97Musketman", "106Spearman"] army=14
+  T150 LOSTCITY Kyoto to Sparta guard=["Knight hp83"] near=3 foes=["Musketman@2", "Musketman@2", "Arquebusier@2", "Cuirassier@2", "Arquebusier@1", "Cuirassier@1"] hp0->0
+  T150 GONE ["77Musketman", "120Knight"] army=11
+  T152 GONE ["75Pikeman"] army=11
+  T153 LOSTCITY Edo to Sparta guard=["Musketman hp84"] near=1 foes=["Musketman@1", "Musketman@2", "Musketman@1", "Cuirassier@3", "Cuirassier@2"] hp0->20
+  T153 GONE ["82Musketman", "114Spearman"] army=10
+  T159 GONE ["118Musketman"] army=13
+  T161 GONE ["115Musketman"] army=13
+  T162 GONE ["124Cuirassier"] army=13
+  T163 GONE ["130Pikeman"] army=13
+RESULT war-india-sparta-t142 arm=rival seed=0 named=0 held=0 other=0 lost=3 units=17 dec=34 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-india-sparta-t142 goal34244 0
+  T142 SET ["Gytheio"] after None
+  T142 GONE ["94Musketman"] army=13
+  T147 SET ["Gytheio"] after Some(Stalled)
+  T147 GONE ["82Musketman"] army=18
+  T148 GONE ["109Musketman"] army=18
+  T152 SET ["Gytheio"] after Some(Stalled)
+  T152 GONE ["118Pikeman"] army=20
+  T154 GONE ["93Archer"] army=19
+  T156 GONE ["121Arquebusier"] army=19
+  T157 SET ["Gytheio"] after Some(Stalled)
+  T158 GONE ["116Musketman"] army=18
+  T160 GONE ["107Musketman"] army=17
+  T161 GONE ["123Musketman"] army=17
+  T162 SET ["Gytheio"] after Some(Stalled)
+  T162 LOSTCITY Kyoto to Sparta guard=["Musketman hp100"] near=0 foes=["Musketman@1", "Arquebusier@2", "Cuirassier@3", "Musketman@3", "Cuirassier@2", "Pikeman@2", "Cuirassier@1"] hp0->20
+  T162 GONE ["77Musketman"] army=17
+  T165 LOSTCITY Edo to Sparta guard=["Pikeman hp79"] near=2 foes=["Musketman@1", "Arquebusier@2", "Musketman@3", "Cuirassier@3", "Pikeman@1", "Pikeman@3"] hp0->20
+  T165 GONE ["75Pikeman"] army=16
+RESULT war-india-sparta-t142 arm=goal34244 seed=0 named=0 held=0 other=0 lost=2 units=11 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.8s
+RUNSTART war-mongol-bombers-t150 rival 0
+  T150 GONE ["123Musketman"] army=9
+  T152 GONE ["80Pikeman"] army=10
+  T153 GONE ["154Rifleman"] army=9
+  T154 GONE ["100Pikeman"] army=9
+  T156 LOSTCITY Karakorum to Athens guard=[] near=0 foes=["Rifleman@1"] hp0->20
+  T156 GONE ["15Musketman", "134Horseman"] army=8
+  T157 GONE ["130Spearman"] army=6
+  T158 GONE ["53Archer"] army=6
+  T159 GONE ["166Musketman"] army=5
+  T160 GONE ["77Pikeman"] army=4
+  T162 CAPTURE named Thessalonica
+  T164 GONE ["171Cuirassier"] army=5
+  T166 LOSTCITY Samarkand to Athens guard=[] near=0 foes=["Spearman@2", "Pikeman@2", "Rifleman@2"] hp200->0
+  T167 LOSTCITY Almaliq to Athens guard=[] near=0 foes=["EarlyTank@2"] hp20->0
+RESULT war-mongol-bombers-t150 arm=rival seed=0 named=1 held=1 other=0 lost=3 units=11 dec=13 asks=0 met=1 bad=0 [] heldnames=["Thessalonica"]
+RUNEND 1.3s
+RUNSTART war-mongol-bombers-t150 goal34244 0
+  T150 SET ["Bibracte"] after None
+  T150 GONE ["123Musketman"] army=9
+  T151 GONE ["154Rifleman"] army=10
+  T153 GONE ["80Pikeman"] army=9
+  T154 SET ["Bibracte"] after Some(Losses)
+  T154 GONE ["134Horseman"] army=8
+  T155 GONE ["100Pikeman"] army=8
+  T158 GONE ["130Spearman"] army=8
+  T159 SET ["Bibracte"] after Some(Stalled)
+  T159 GONE ["155Rifleman"] army=7
+  T160 GONE ["170Cuirassier"] army=8
+  T161 GONE ["135Arquebusier"] army=7
+  T162 SET ["Bibracte"] after Some(Losses)
+  T162 GONE ["77Pikeman"] army=6
+  T163 GONE ["169Musketman", "174Cavalry"] army=6
+  T164 SET ["Bibracte"] after Some(Losses)
+  T164 LOSTCITY Karakorum to Athens guard=["Musketman hp100"] near=0 foes=["Rifleman@1", "Rifleman@1", "Pikeman@3", "Rifleman@1"] hp0->0
+  T164 GONE ["163Musketman"] army=4
+  T167 LOSTCITY Almaliq to Athens guard=["Musketman hp100"] near=0 foes=["Rifleman@1", "Rifleman@1"] hp53->0
+  T167 GONE ["176Musketman"] army=6
+RESULT war-mongol-bombers-t150 arm=goal34244 seed=0 named=0 held=0 other=0 lost=2 units=14 dec=5 asks=4 met=1 bad=0 [] heldnames=[]
+RUNEND 1.5s
+RUNSTART war-mongols-chur-t137 rival 0
+  T137 GONE ["89Horseman", "115Spearman"] army=12
+  T139 GONE ["80Spearman"] army=10
+  T143 GONE ["98Spearman"] army=11
+  T144 GONE ["16Arquebusier"] army=10
+  T145 GONE ["129Pikeman"] army=10
+  T147 GONE ["97Pikeman"] army=10
+  T149 GONE ["77Archer"] army=10
+  T152 GONE ["137Musketman"] army=11
+  T153 GONE ["83Arquebusier", "132Cuirassier"] army=10
+  T156 GONE ["119Arquebusier"] army=8
+RESULT war-mongols-chur-t137 arm=rival seed=0 named=0 held=0 other=0 lost=0 units=12 dec=20 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.5s
+RUNSTART war-mongols-chur-t137 goal34244 0
+  T137 SET ["Sakai"] after None
+  T137 GONE ["89Horseman", "115Spearman"] army=12
+  T142 SET ["Sakai"] after Some(Stalled)
+  T142 GONE ["80Spearman", "119Arquebusier"] army=11
+  T145 GONE ["98Pikeman"] army=11
+  T147 SET ["Sakai"] after Some(Stalled)
+  T152 SET ["Sakai"] after Some(Stalled)
+RESULT war-mongols-chur-t137 arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=5 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART war-sparta-next-door-t101 rival 0
+  T112 GONE ["90Crossbowman"] army=11
+  T113 GONE ["63Archer"] army=11
+  T116 GONE ["21Phalangite"] army=10
+  T118 GONE ["9Pikeman"] army=9
+  T120 GONE ["31Spearman"] army=8
+RESULT war-sparta-next-door-t101 arm=rival seed=0 named=0 held=0 other=0 lost=0 units=5 dec=14 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART war-sparta-next-door-t101 goal34244 0
+  T101 SET ["Bibracte"] after None
+  T106 SET ["Bibracte"] after Some(Stalled)
+  T111 SET ["Bibracte"] after Some(Stalled)
+  T116 SET ["Bibracte"] after Some(Stalled)
+  T116 GONE ["104Crossbowman"] army=12
+  T119 GONE ["50Spearman"] army=11
+RESULT war-sparta-next-door-t101 arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=2 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-swiss-hold-biel rival 0
+  T134 GONE ["21FieldCannon"] army=13
+  T135 GONE ["168FieldCannon", "180FieldCannon"] army=14
+  T138 GONE ["185Rifleman"] army=13
+RESULT war-swiss-hold-biel arm=rival seed=0 named=0 held=0 other=0 lost=0 units=4 dec=14 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART war-swiss-hold-biel goal34244 0
+  T132 SET ["Gytheio"] after None
+  T134 GONE ["21FieldCannon"] army=13
+  T137 SET ["Gytheio"] after Some(Stalled)
+  T139 GONE ["174Cavalry"] army=13
+RESULT war-swiss-hold-biel arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=2 dec=2 asks=1 met=1 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART war-swiss-tepid-t180 rival 0
+  T181 GONE ["123Spearman", "234Spearman"] army=17
+  T182 GONE ["103Spearman", "250Spearman"] army=15
+  T184 GONE ["192Musketman"] army=13
+  T185 GONE ["134Spearman"] army=12
+  T189 GONE ["126Musketman", "221Archer"] army=11
+  T190 GONE ["49Spearman", "90Pikeman", "230Spearman"] army=9
+  T191 GONE ["242Archer"] army=6
+  T193 GONE ["62Arquebusier"] army=5
+RESULT war-swiss-tepid-t180 arm=rival seed=0 named=0 held=0 other=0 lost=0 units=13 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.5s
+RUNSTART war-swiss-tepid-t180 goal34244 0
+  T180 SET ["Athens"] after None
+  T181 GONE ["103Spearman", "234Spearman"] army=17
+  T182 GONE ["227Spearman", "230Spearman", "250Spearman"] army=15
+  T183 GONE ["126Musketman"] army=12
+  T184 SET ["Athens"] after Some(Losses)
+  T185 GONE ["192Musketman"] army=11
+  T187 GONE ["221Archer"] army=11
+  T189 SET ["Athens"] after Some(Stalled)
+  T189 GONE ["90Spearman"] army=11
+  T191 GONE ["49Pikeman", "242Archer"] army=10
+RESULT war-swiss-tepid-t180 arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=11 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-swiss-tepid-t220 rival 0
+  T221 CAPTURE named Athens
+RESULT war-swiss-tepid-t220 arm=rival seed=0 named=1 held=1 other=0 lost=0 units=0 dec=3 asks=0 met=1 bad=0 [] heldnames=["Athens"]
+RUNEND 0.3s
+RUNSTART war-swiss-tepid-t220 goal34244 0
+  T220 SET ["Athens"] after None
+  T221 CAPTURE named Athens
+  T222 SET ["Athens", "Phaleron"] after Some(Finished)
+  T222 GONE ["250Spearman"] army=10
+  T223 GONE ["103Pikeman"] army=9
+RESULT war-swiss-tepid-t220 arm=goal34244 seed=0 named=1 held=1 other=0 lost=0 units=2 dec=2 asks=0 met=1 bad=0 [] heldnames=["Athens"]
+RUNEND 0.4s
+RUNSTART athens-after-the-riflemen rival 0
+  T134 GONE ["71Cavalry"] army=9
+  T136 GONE ["9Musketman"] army=8
+  T137 CAPTURE named Tenochtitlan
+  T138 GONE ["98Arquebusier"] army=7
+  T142 GONE ["126Spearman"] army=7
+  T144 GONE ["37Rifleman"] army=7
+  T146 GONE ["90Arquebusier"] army=7
+  T148 LOSTCITY Tenochtitlan to Aztecs guard=["Horseman hp58"] near=1 foes=["Rifleman@2", "Rifleman@1", "Rifleman@3", "Spearman@1", "Arquebusier@2", "Rifleman@2", "Phalangite@1"] hp0->20
+  T148 GONE ["116Horseman", "128Archer"] army=7
+  T154 GONE ["160Rifleman"] army=9
+RESULT athens-after-the-riflemen arm=rival seed=0 named=1 held=0 other=0 lost=1 units=9 dec=19 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 1.5s
+RUNSTART athens-after-the-riflemen goal34244 0
+  T133 SET ["Tenochtitlan"] after None
+  T134 GONE ["71Cavalry"] army=9
+  T135 GONE ["116Horseman"] army=8
+  T138 SET ["Tenochtitlan"] after Some(Stalled)
+  T138 GONE ["98Arquebusier"] army=7
+  T140 CAPTURE named Tenochtitlan
+  T141 SET ["Tenochtitlan", "Tlatelolco"] after Some(Finished)
+  T144 GONE ["9Musketman"] army=8
+  T146 SET ["Tenochtitlan", "Tlatelolco"] after Some(Stalled)
+  T147 GONE ["128Archer"] army=10
+  T148 GONE ["37Rifleman", "90Arquebusier"] army=9
+  T149 SET ["Tenochtitlan", "Tlatelolco"] after Some(Losses)
+  T149 GONE ["160Rifleman"] army=7
+  T151 GONE ["175Rifleman"] army=6
+  T152 SET ["Tenochtitlan", "Tlatelolco"] after Some(Losses)
+RESULT athens-after-the-riflemen arm=goal34244 seed=0 named=1 held=1 other=0 lost=0 units=9 dec=6 asks=4 met=1 bad=0 [] heldnames=["Tenochtitlan"]
+RUNEND 1.6s
+RUNSTART athens-take-german-city rival 0
+  T160 LOSTCITY Alesia to Celts guard=["TrenchInfantry hp16"] near=5 foes=["EarlyTank@1", "TrenchInfantry@1", "Howitzer@2", "Rifleman@1"] hp0->20
+  T160 GONE ["98TrenchInfantry"] army=9
+  T168 GONE ["120Howitzer"] army=9
+RESULT athens-take-german-city arm=rival seed=0 named=0 held=0 other=0 lost=1 units=2 dec=10 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART athens-take-german-city goal34244 0
+  T160 SET ["Gergovia"] after None
+  T160 LOSTCITY Alesia to Celts guard=["TrenchInfantry hp16"] near=5 foes=["EarlyTank@1", "TrenchInfantry@1", "Howitzer@2", "Rifleman@1"] hp0->0
+  T160 GONE ["98TrenchInfantry", "104Howitzer"] army=9
+  T161 SET ["Bikaner"] after None
+  T162 GONE ["203Musketman"] army=7
+  T166 SET ["Bikaner"] after Some(Stalled)
+RESULT athens-take-german-city arm=goal34244 seed=0 named=0 held=0 other=0 lost=1 units=3 dec=3 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART aztecs-take-cologne rival 0
+  T114 GONE ["73Musketman"] army=12
+  T118 GONE ["50Musketman"] army=12
+  T119 GONE ["145Spearman"] army=12
+  T123 GONE ["126Spearman", "137Phalangite"] army=13
+  T125 GONE ["140Musketman"] army=11
+RESULT aztecs-take-cologne arm=rival seed=0 named=0 held=0 other=0 lost=0 units=6 dec=12 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART aztecs-take-cologne goal34244 0
+  T111 SET ["Chittor"] after None
+  T113 GONE ["73Musketman"] army=11
+  T115 GONE ["50Musketman"] army=11
+  T116 SET ["Chittor"] after Some(Stalled)
+  T116 GONE ["49Musketman"] army=11
+  T121 SET ["Chittor"] after Some(Stalled)
+  T123 GONE ["136Musketman"] army=13
+  T124 GONE ["137Phalangite"] army=12
+  T125 GONE ["126Spearman"] army=11
+RESULT aztecs-take-cologne arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=6 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART byzantium-break-the-fire rival 0
+  T109 GONE ["119Archer"] army=6
+  T112 CAPTURE named Aztecs Colony 7
+RESULT byzantium-break-the-fire arm=rival seed=0 named=1 held=1 other=0 lost=0 units=1 dec=2 asks=0 met=0 bad=0 [] heldnames=["Aztecs Colony 7"]
+RUNEND 0.6s
+RUNSTART byzantium-break-the-fire goal34244 0
+  T108 SET ["Aztecs Colony 7"] after None
+  T109 GONE ["119Archer"] army=6
+  T112 CAPTURE named Aztecs Colony 7
+  T113 SET ["Aztecs Colony 7", "Schaffhausen"] after Some(Finished)
+RESULT byzantium-break-the-fire arm=goal34244 seed=0 named=1 held=1 other=0 lost=0 units=1 dec=2 asks=0 met=0 bad=0 [] heldnames=["Aztecs Colony 7"]
+RUNEND 0.8s
+RUNSTART celts-break-the-reserve rival 0
+  T140 GONE ["57Cavalry"] army=6
+  T143 GONE ["122FieldCannon"] army=5
+RESULT celts-break-the-reserve arm=rival seed=0 named=0 held=0 other=0 lost=0 units=2 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART celts-break-the-reserve goal34244 0
+  T134 SET ["Marathon"] after None
+  T139 SET ["Marathon"] after Some(Stalled)
+  T141 CAPTURE named Marathon
+  T142 SET ["Marathon", "Piraeus"] after Some(Finished)
+RESULT celts-break-the-reserve arm=goal34244 seed=0 named=1 held=1 other=0 lost=0 units=0 dec=3 asks=1 met=0 bad=0 [] heldnames=["Marathon"]
+RUNEND 1.0s
+RUNSTART celts-strike-the-leader rival 0
+  T92 GONE ["74Spearman"] army=6
+  T94 GONE ["85Crossbowman"] army=5
+  T97 GONE ["15Pikeman", "75Spearman"] army=5
+RESULT celts-strike-the-leader arm=rival seed=0 named=0 held=0 other=0 lost=0 units=4 dec=6 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART celts-strike-the-leader goal34244 0
+  T85 SET ["Tlatelolco"] after None
+  T90 SET ["Tlatelolco"] after Some(Stalled)
+  T95 SET ["Tlatelolco"] after Some(Stalled)
+  T95 GONE ["74Spearman", "75Spearman"] army=7
+  T96 GONE ["85Crossbowman"] army=5
+  T97 SET ["Tlatelolco"] after Some(Losses)
+  T98 GONE ["63Spearman"] army=4
+RESULT celts-strike-the-leader arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=4 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 0.7s
+RUNSTART germany-take-gergovia rival 0
+  T103 GONE ["61Cataphract"] army=8
+  T106 GONE ["96Pikeman"] army=7
+  T107 GONE ["97Pikeman"] army=6
+  T112 GONE ["18Spearman", "85Spearman"] army=7
+  T113 GONE ["142Horseman"] army=6
+  T114 GONE ["155Knight"] army=7
+RESULT germany-take-gergovia arm=rival seed=0 named=0 held=0 other=0 lost=0 units=7 dec=2 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART germany-take-gergovia goal34244 0
+  T100 SET ["Gergovia"] after None
+  T105 SET ["Gergovia"] after Some(Stalled)
+  T110 SET ["Gergovia"] after Some(Stalled)
+  T110 GONE ["142Horseman"] army=9
+  T111 GONE ["129Scout"] army=8
+RESULT germany-take-gergovia arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=2 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.7s
+RUNSTART germany-two-cities-one-turn rival 0
+  T145 GONE ["202Cavalry"] army=5
+RESULT germany-two-cities-one-turn arm=rival seed=0 named=0 held=0 other=0 lost=0 units=1 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART germany-two-cities-one-turn goal34244 0
+  T142 SET ["Chalco"] after None
+  T147 SET ["Chalco"] after Some(Stalled)
+RESULT germany-two-cities-one-turn arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=0 dec=2 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART india-no-niter rival 0
+  T118 GONE ["130Spearman"] army=17
+  T120 GONE ["110Archer"] army=16
+  T122 GONE ["9Pikeman", "118Archer"] army=15
+  T123 GONE ["127Archer", "135Spearman"] army=13
+  T124 GONE ["137Archer"] army=11
+  T127 GONE ["64Knight", "138Spearman"] army=10
+  T129 GONE ["129Spearman"] army=10
+  T132 GONE ["132Archer"] army=11
+  T134 GONE ["165Spearman"] army=10
+RESULT india-no-niter arm=rival seed=0 named=0 held=0 other=0 lost=0 units=12 dec=17 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART india-no-niter goal34244 0
+  T115 SET ["Bibracte"] after None
+  T120 SET ["Bibracte"] after Some(Stalled)
+  T120 GONE ["110Archer"] army=17
+  T122 GONE ["127Archer"] army=16
+  T123 GONE ["137Archer"] army=15
+  T124 GONE ["69Spearman", "109Knight"] army=14
+  T125 SET ["Bibracte"] after Some(Stalled)
+  T126 GONE ["130Spearman"] army=13
+  T127 GONE ["117Spearman"] army=13
+  T128 GONE ["120Spearman"] army=14
+  T129 GONE ["118Archer"] army=13
+  T130 SET ["Bibracte"] after Some(Stalled)
+  T132 GONE ["114Spearman"] army=13
+  T133 GONE ["135Spearman"] army=12
+  T135 SET ["Bibracte"] after Some(Stalled)
+  T138 GONE ["138Spearman"] army=13
+RESULT india-no-niter arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=12 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.6s
+RUNSTART india-strike-the-leader rival 0
+  T148 LOSTCITY Ranthambore to Byzantium guard=["FieldCannon hp100"] near=0 foes=[] hp189->200
+  T158 GONE ["64EarlyTank"] army=7
+  T159 GONE ["197TrenchInfantry"] army=6
+RESULT india-strike-the-leader arm=rival seed=0 named=0 held=0 other=0 lost=1 units=2 dec=10 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART india-strike-the-leader goal34244 0
+  T148 SET ["Sparta"] after None
+  T148 LOSTCITY Ranthambore to Byzantium guard=["FieldCannon hp100"] near=0 foes=[] hp189->200
+  T153 SET ["Sparta"] after Some(Stalled)
+  T158 SET ["Sparta"] after Some(Stalled)
+RESULT india-strike-the-leader arm=goal34244 seed=0 named=0 held=0 other=0 lost=1 units=0 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART mongols-turn-on-the-banker rival 0
+  T135 LOSTCITY Cherson to Byzantium guard=["Cavalry hp100"] near=2 foes=["Rifleman@3", "Spearman@3"] hp160->180
+  T135 LOSTCITY Philadelphia to Byzantium guard=["Cavalry hp100"] near=1 foes=[] hp60->80
+  T135 LOSTCITY Pergamon to Byzantium guard=["Rifleman hp100"] near=0 foes=[] hp200->200
+  T137 GONE ["107Cavalry"] army=11
+  T139 GONE ["130Cavalry"] army=11
+  T140 CAPTURE named Tlacopan
+  T142 GONE ["155FieldCannon"] army=13
+  T146 GONE ["29Rifleman"] army=12
+  T149 GONE ["189FieldCannon"] army=13
+RESULT mongols-turn-on-the-banker arm=rival seed=0 named=1 held=1 other=0 lost=3 units=5 dec=14 asks=0 met=0 bad=0 [] heldnames=["Tlacopan"]
+RUNEND 1.2s
+RUNSTART mongols-turn-on-the-banker goal34244 0
+  T135 SET ["Constantinople"] after None
+  T135 LOSTCITY Cherson to Byzantium guard=["Cavalry hp100"] near=2 foes=["Rifleman@3", "Spearman@3"] hp160->180
+  T135 LOSTCITY Philadelphia to Byzantium guard=["Cavalry hp100"] near=1 foes=[] hp60->80
+  T135 LOSTCITY Pergamon to Byzantium guard=["Rifleman hp100"] near=0 foes=[] hp200->200
+  T136 SET ["Tlacopan"] after None
+  T136 GONE ["107Cavalry"] army=11
+  T141 SET ["Tlacopan"] after Some(Stalled)
+  T141 CAPTURE named Tlacopan
+  T142 SET ["Tlacopan", "Texcoco"] after Some(Finished)
+  T146 CAPTURE named Texcoco
+  T147 SET ["Tlacopan", "Texcoco", "Xochimilco"] after Some(Finished)
+RESULT mongols-turn-on-the-banker arm=goal34244 seed=0 named=2 held=2 other=0 lost=3 units=1 dec=5 asks=1 met=0 bad=0 [] heldnames=["Texcoco", "Tlacopan"]
+RUNEND 1.1s
+RUNSTART mongols-wide-india rival 0
+  T122 GONE ["6Musketman", "110Horseman", "138Cavalry"] army=9
+  T123 GONE ["114Horseman"] army=6
+  T129 GONE ["147Arquebusier"] army=8
+  T131 GONE ["126Musketman"] army=8
+  T137 GONE ["164Cavalry"] army=8
+  T138 GONE ["103Horseman"] army=9
+  T139 GONE ["109Horseman"] army=8
+  T141 LOSTCITY Mongols Colony 8 to India guard=[] near=0 foes=["TrenchInfantry@1"] hp92->0
+  T141 GONE ["154Cavalry"] army=7
+RESULT mongols-wide-india arm=rival seed=0 named=0 held=0 other=0 lost=1 units=10 dec=15 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART mongols-wide-india goal34244 0
+  T120 SET ["Ajmer"] after None
+  T123 GONE ["59Musketman"] army=9
+  T124 GONE ["147Arquebusier"] army=9
+  T125 SET ["Ajmer"] after Some(Stalled)
+  T130 SET ["Ajmer"] after Some(Stalled)
+  T133 GONE ["153Musketman"] army=12
+  T135 SET ["Ajmer"] after Some(Stalled)
+  T136 GONE ["110Horseman"] army=13
+  T139 GONE ["109Horseman"] army=13
+  T140 SET ["Ajmer"] after Some(Stalled)
+RESULT mongols-wide-india arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=5 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.7s
+RUNSTART sparta-next-door rival 0
+  T151 GONE ["94Arquebusier"] army=13
+  T152 GONE ["90Arquebusier"] army=12
+  T153 GONE ["9Musketman"] army=11
+  T157 GONE ["17Spearman"] army=11
+  T158 GONE ["63Arquebusier"] army=11
+  T160 GONE ["31Spearman"] army=10
+  T165 GONE ["47Spearman"] army=9
+  T168 GONE ["122CompositeArcher"] army=8
+  T172 CAPTURE named Nicaea
+RESULT sparta-next-door arm=rival seed=0 named=1 held=1 other=0 lost=0 units=8 dec=18 asks=0 met=0 bad=0 [] heldnames=["Nicaea"]
+RUNEND 2.0s
+RUNSTART sparta-next-door goal34244 0
+  T150 SET ["Pergamon"] after None
+  T151 GONE ["17Spearman", "94Arquebusier"] army=13
+  T152 GONE ["47Spearman"] army=11
+  T155 SET ["Pergamon"] after Some(Stalled)
+  T158 GONE ["31Spearman", "90Arquebusier"] army=12
+  T160 SET ["Pergamon"] after Some(Stalled)
+  T160 GONE ["161Musketman"] army=10
+  T162 GONE ["50Rifleman"] army=9
+  T164 LOSTCITY Sellasia to Athens guard=[] near=0 foes=["TrenchInfantry@1", "FieldCannon@2"] hp200->0
+  T165 SET ["Athens"] after Some(Finished)
+  T170 SET ["Athens"] after Some(Stalled)
+  T170 GONE ["126Spearman"] army=8
+RESULT sparta-next-door arm=goal34244 seed=0 named=0 held=0 other=0 lost=1 units=8 dec=5 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 2.5s
+RUNSTART sparta-walled-nicomedia rival 0
+  T71 GONE ["19Phalangite"] army=7
+RESULT sparta-walled-nicomedia arm=rival seed=0 named=0 held=0 other=0 lost=0 units=1 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.3s
+RUNSTART sparta-walled-nicomedia goal34244 0
+  T64 SET ["Nicomedia"] after None
+  T69 SET ["Nicomedia"] after Some(Stalled)
+  T69 GONE ["25Phalangite"] army=7
+  T74 SET ["Nicomedia"] after Some(Stalled)
+RESULT sparta-walled-nicomedia arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=1 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART supported-defence-take rival 0
+  T3 GONE ["8Rifleman"] army=3
+  T6 GONE ["7Rifleman"] army=2
+  T9 GONE ["9Rifleman"] army=1
+RESULT supported-defence-take arm=rival seed=0 named=0 held=0 other=0 lost=0 units=3 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART supported-defence-take goal34244 0
+  T1 SET ["Munich"] after None
+  T6 SET ["Munich"] after Some(Stalled)
+RESULT supported-defence-take arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=0 dec=2 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.6s
+RUNSTART swiss-strike-the-busy-horde rival 0
+RESULT swiss-strike-the-busy-horde arm=rival seed=0 named=0 held=0 other=0 lost=0 units=0 dec=5 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART swiss-strike-the-busy-horde goal34244 0
+  T40 SET ["Tara"] after None
+  T45 SET ["Tara"] after Some(Stalled)
+  T50 SET ["Tara"] after Some(Stalled)
+  T52 GONE ["68Cataphract"] army=6
+  T55 SET ["Tara"] after Some(Stalled)
+  T55 LOSTCITY Bern to Mongols guard=["Spearman hp85"] near=0 foes=["Spearman@1", "Spearman@2", "Spearman@1", "Horseman@1", "Horseman@1"] hp0->20
+  T55 GONE ["22Spearman"] army=5
+  T56 SET ["Tara"] after Some(Losses)
+RESULT swiss-strike-the-busy-horde arm=goal34244 seed=0 named=0 held=0 other=0 lost=1 units=2 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART swiss-walls-athens rival 0
+  T193 GONE ["189Spearman", "246Phalangite"] army=8
+  T196 GONE ["240CompositeArcher"] army=6
+  T197 GONE ["220Rifleman"] army=5
+  T203 GONE ["229Pikeman"] army=5
+  T208 GONE ["282Cavalry"] army=6
+RESULT swiss-walls-athens arm=rival seed=0 named=0 held=0 other=0 lost=0 units=6 dec=9 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART swiss-walls-athens goal34244 0
+  T190 SET ["Athens Colony 7"] after None
+  T193 GONE ["240CompositeArcher"] army=8
+  T194 GONE ["220Rifleman"] army=7
+  T195 SET ["Athens Colony 7"] after Some(Stalled)
+  T198 GONE ["246Pikeman"] army=6
+  T200 SET ["Athens Colony 7"] after Some(Stalled)
+  T205 SET ["Athens Colony 7"] after Some(Stalled)
+  T206 GONE ["281Cavalry"] army=9
+  T208 GONE ["282Pikeman"] army=8
+  T209 GONE ["285Cavalry"] army=7
+RESULT swiss-walls-athens arm=goal34244 seed=0 named=0 held=0 other=0 lost=0 units=6 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART ITEM3-germany goal34244 0
+  T242 SET ["Vesontio", "Agedincum", "Tolosa"] after None
+  T243 LOSTCITY Frankfurt destroyed
+  T243 GONE ["181MainBattleTank", "210MainBattleTank", "238MechanisedInfantry"] army=21
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["247Spearman"] army=19
+  T246 CAPTURE named Tolosa
+  T246 GONE ["235RocketArtillery"] army=18
+  T248 GONE ["167RocketArtillery"] army=17
+  T250 LOSTCITY Dresden destroyed
+  T250 GONE ["139RocketArtillery", "216MechanisedInfantry"] army=16
+  T252 SET ["Vesontio", "Agedincum", "Tolosa"] after Some(Stalled)
+  T252 GONE ["221RocketArtillery"] army=14
+  T253 GONE ["197MainBattleTank"] army=13
+  T256 GONE ["135RocketArtillery"] army=12
+  T257 SET ["Vesontio", "Agedincum", "Tolosa"] after Some(Stalled)
+  T257 GONE ["130MainBattleTank"] army=11
+  T258 LOSTCITY Tolosa to Celts guard=["MainBattleTank hp80"] near=0 foes=[] hp0->20
+  T258 GONE ["242MainBattleTank"] army=10
+  T259 GONE ["244RocketArtillery"] army=9
+  T262 SET ["Vesontio", "Agedincum", "Tolosa"] after Some(Stalled)
+RESULT ITEM3-germany arm=goal34244 seed=0 named=1 held=0 other=0 lost=4 units=14 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.6s
+test positions_against_repaired_campaigns ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.14s
+rustc 1.99.0 (b940084d7 2026-09-28)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded adler2 v2.0.1
+  Downloaded block-buffer v0.12.1
+  Downloaded cfg-if v1.0.5
+  Downloaded base64 v0.23.1
+  Downloaded bumpalo v3.20.3
+  Downloaded powerfmt v0.2.0
+  Downloaded quote v1.0.47
+  Downloaded miniz_oxide v0.9.1
+  Downloaded rustversion v1.0.23
+  Downloaded memchr v2.8.3
+  Downloaded num-conv v0.2.2
+  Downloaded crypto-common v0.2.2
+  Downloaded deranged v0.5.8
+  Downloaded digest v0.11.3
+  Downloaded simd-adler32 v0.3.10
+  Downloaded time-core v0.1.9
+  Downloaded cpufeatures v0.3.1
+  Downloaded wasm-bindgen-shared v0.2.130
+  Downloaded itoa v1.0.18
+  Downloaded wasm-bindgen-macro v0.2.130
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded zmij v1.0.23
+  Downloaded either v1.18.0
+  Downloaded time-macros v0.2.32
+  Downloaded crc32fast v1.5.2
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded serde_core v1.0.230
+  Downloaded sha2 v0.11.3
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded unicode-ident v1.0.26
+  Downloaded const-oid v0.10.3
+  Downloaded hybrid-array v0.4.15
+  Downloaded getrandom v0.4.4
+  Downloaded serde_derive v1.0.230
+  Downloaded flate2 v1.1.11
+  Downloaded proc-macro2 v1.0.107
+  Downloaded rayon-core v1.13.0
+  Downloaded serde v1.0.230
+  Downloaded wasm-bindgen v0.2.130
+  Downloaded typenum v1.20.1
+  Downloaded rayon v1.12.0
+  Downloaded wasm-bindgen-macro-support v0.2.130
+  Downloaded zlib-rs v0.6.8
+  Downloaded serde_json v1.0.157
+  Downloaded syn v3.0.10
+  Downloaded time v0.3.55
+  Downloaded libc v0.2.191
+   Compiling unicode-ident v1.0.26
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling serde_core v1.0.230
+   Compiling typenum v1.20.1
+   Compiling crossbeam-utils v0.8.23
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling crossbeam-epoch v0.9.21
+   Compiling syn v3.0.10
+   Compiling rustversion v1.0.23
+   Compiling hybrid-array v0.4.15
+   Compiling cfg-if v1.0.5
+   Compiling serde v1.0.230
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling crc32fast v1.5.2
+   Compiling itoa v1.0.18
+   Compiling const-oid v0.10.3
+   Compiling memchr v2.8.3
+   Compiling crossbeam-deque v0.8.8
+   Compiling digest v0.11.3
+   Compiling cpufeatures v0.3.1
+   Compiling rayon-core v1.13.0
+   Compiling libc v0.2.191
+   Compiling simd-adler32 v0.3.10
+   Compiling bumpalo v3.20.3
+   Compiling adler2 v2.0.1
+   Compiling miniz_oxide v0.9.1
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling serde_derive v1.0.230
+   Compiling sha2 v0.11.3
+   Compiling wasm-bindgen v0.2.130
+   Compiling getrandom v0.4.4
+   Compiling flate2 v1.1.11
+   Compiling time-core v0.1.9
+   Compiling powerfmt v0.2.0
+   Compiling num-conv v0.2.2
+   Compiling deranged v0.5.8
+   Compiling base64 v0.23.1
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling either v1.18.0
+   Compiling rayon v1.12.0
+   Compiling time v0.3.55
+    Finished `release` profile [optimized] target(s) in 2m 07s
+     Running tests/zz_test_a.rs (target/release/deps/zz_test_a-49c9d9fb8e4702e5)
+running 1 test
+HOLDOUT {"air-inca-surge", "athens-take-german-city", "byzantium-break-the-fire", "celts-strike-the-leader", "germany-two-cities-one-turn", "india-strike-the-leader", "mongols-wide-india", "sparta-walled-nicomedia", "swiss-strike-the-busy-horde", "war-break-the-hold-t168", "war-german-air-t219", "war-hollow-swiss-t76", "war-india-sparta-t142", "war-mongols-chur-t137", "war-swiss-hold-biel", "war-swiss-tepid-t220"}
+RUNSTART air-germany-surge rival 1
+  T242 GONE ["221RocketArtillery"] army=18
+  T244 GONE ["216MechanisedInfantry", "235RocketArtillery"] army=20
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["246Spearman"] army=19
+  T246 GONE ["200MainBattleTank"] army=18
+  T247 CAPTURE named Vesontio
+  T248 GONE ["167RocketArtillery"] army=17
+  T249 GONE ["181MainBattleTank"] army=16
+  T251 LOSTCITY Dresden destroyed
+  T251 GONE ["139RocketArtillery"] army=15
+  T252 CAPTURE retaken Stuttgart
+  T252 GONE ["210MainBattleTank"] army=14
+  T253 GONE ["197MainBattleTank"] army=13
+  T256 GONE ["153Infantry", "212RocketArtillery"] army=12
+  T258 LOSTCITY Vesontio to Celts guard=["MainBattleTank hp100"] near=0 foes=["AutonomousArmour@2", "CombatDrone@2", "HunterKiller@2", "MechanisedInfantry@1", "AutonomousArmour@1"] hp20->0
+  T258 CAPTURE named Texcoco
+  T258 GONE ["130MainBattleTank"] army=10
+  T259 GONE ["242MainBattleTank"] army=9
+  T261 GONE ["2MechanisedInfantry", "135RocketArtillery", "244RocketArtillery"] army=9
+  T262 GONE ["277RocketArtillery"] army=6
+  T265 CAPTURE named Xochimilco
+RESULT air-germany-surge arm=rival seed=1 named=3 held=2 other=0 lost=3 units=18 dec=20 asks=0 met=0 bad=0 [] heldnames=["Xochimilco", "Texcoco"]
+RUNEND 2.0s
+RUNSTART air-germany-surge goal34244 1
+  T242 SET ["Vesontio"] after None
+  T242 GONE ["221RocketArtillery"] army=18
+  T243 LOSTCITY Frankfurt destroyed
+  T243 GONE ["181MainBattleTank", "210MainBattleTank", "238MechanisedInfantry"] army=20
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["167RocketArtillery", "197MainBattleTank", "200MainBattleTank", "243MechanisedInfantry", "247Spearman"] army=18
+  T246 SET ["Vesontio"] after Some(Losses)
+  T246 GONE ["235RocketArtillery"] army=13
+  T247 GONE ["153Infantry"] army=12
+  T249 CAPTURE named Vesontio
+  T250 SET ["Vesontio", "Tolosa"] after Some(Finished)
+  T252 GONE ["139RocketArtillery"] army=11
+  T254 GONE ["212RocketArtillery"] army=10
+  T255 SET ["Vesontio", "Tolosa"] after Some(Stalled)
+  T255 GONE ["244RocketArtillery"] army=9
+  T258 GONE ["135RocketArtillery"] army=8
+  T259 GONE ["216MechanisedInfantry", "227MechanisedInfantry"] army=7
+  T260 SET ["Vesontio", "Tolosa"] after Some(Stalled)
+  T260 LOSTCITY Vesontio to Celts guard=["MainBattleTank hp56"] near=0 foes=[] hp0->20
+  T260 GONE ["166MainBattleTank"] army=5
+  T263 GONE ["281MechanisedInfantry", "284RocketArtillery"] army=7
+  T264 SET ["Vesontio", "Tolosa"] after Some(Losses)
+  T264 LOSTCITY Dresden destroyed
+RESULT air-germany-surge arm=goal34244 seed=1 named=1 held=0 other=0 lost=4 units=20 dec=6 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 2.1s
+RUNSTART air-byz-surge rival 1
+  T160 CAPTURE named Hamburg
+  T173 CAPTURE named Fatehpur Sikri
+  T179 CAPTURE named Delhi
+  T180 GONE ["304TrenchInfantry"] army=11
+RESULT air-byz-surge arm=rival seed=1 named=3 held=3 other=0 lost=0 units=1 dec=17 asks=0 met=0 bad=0 [] heldnames=["Delhi", "Hamburg", "Fatehpur Sikri"]
+RUNEND 3.0s
+RUNSTART air-byz-surge goal34244 1
+  T158 SET ["Hamburg"] after None
+  T161 CAPTURE named Hamburg
+  T162 SET ["Tlacopan"] after Some(Finished)
+  T167 SET ["Tlacopan"] after Some(Stalled)
+  T172 SET ["Tlacopan"] after Some(Stalled)
+  T175 CAPTURE named Tlacopan
+  T176 SET ["Tlacopan", "Texcoco"] after Some(Finished)
+  T181 SET ["Tlacopan", "Texcoco"] after Some(Stalled)
+RESULT air-byz-surge arm=goal34244 seed=1 named=2 held=2 other=0 lost=0 units=0 dec=6 asks=3 met=0 bad=0 [] heldnames=["Tlacopan", "Hamburg"]
+RUNEND 2.3s
+RUNSTART air-inca-surge rival 1
+  T187 CAPTURE named Tomebamba
+  T193 CAPTURE named Eleusis
+  T195 CAPTURE named Sounion
+  T201 LOSTCITY Sounion destroyed
+  T203 LOSTCITY Eleusis to Athens guard=["Tank hp11"] near=0 foes=[] hp20->0
+  T203 GONE ["191Tank", "204Tank", "262TrenchInfantry"] army=4
+  T205 GONE ["69Howitzer"] army=2
+  T209 GONE ["277Howitzer"] army=1
+RESULT air-inca-surge arm=rival seed=1 named=3 held=1 other=0 lost=2 units=5 dec=19 asks=0 met=0 bad=0 [] heldnames=["Tomebamba"]
+RUNEND 1.3s
+RUNSTART air-inca-surge goal34244 1
+  T186 SET ["Tomebamba"] after None
+  T188 CAPTURE named Tomebamba
+  T189 SET ["Tomebamba", "Sounion"] after Some(Finished)
+  T191 CAPTURE named Sounion
+  T192 SET ["Tomebamba", "Sounion", "Pi-Ramesses"] after Some(Finished)
+  T197 SET ["Tomebamba", "Sounion", "Pi-Ramesses"] after Some(Stalled)
+  T199 GONE ["69Howitzer"] army=4
+  T200 SET ["Tomebamba", "Sounion", "Pi-Ramesses"] after Some(Losses)
+  T200 LOSTCITY Sounion destroyed
+  T200 GONE ["204Tank"] army=3
+  T201 SET ["Tomebamba", "Pi-Ramesses"] after Some(Losses)
+  T201 GONE ["191Tank"] army=2
+  T202 SET ["Tomebamba", "Pi-Ramesses"] after Some(Losses)
+  T207 SET ["Tomebamba", "Pi-Ramesses"] after Some(Stalled)
+  T208 LOSTCITY Vilcabamba to Egypt guard=[] near=0 foes=["Infantry@1"] hp0->20
+RESULT air-inca-surge arm=goal34244 seed=1 named=2 held=1 other=0 lost=2 units=3 dec=8 asks=5 met=0 bad=0 [] heldnames=["Tomebamba"]
+RUNEND 1.4s
+RUNSTART war-athens-two-pikemen-t112 rival 1
+RESULT war-athens-two-pikemen-t112 arm=rival seed=1 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-athens-two-pikemen-t112 goal34244 1
+  T112 SET ["Athens Colony 8"] after None
+RESULT war-athens-two-pikemen-t112 arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-break-the-hold-t168 rival 1
+  T169 GONE ["152Arquebusier"] army=13
+  T170 GONE ["137Spearman", "161Arquebusier"] army=12
+  T171 GONE ["132Spearman", "156Spearman"] army=10
+  T172 GONE ["148Horseman"] army=9
+  T173 GONE ["155Horseman"] army=8
+  T174 GONE ["165Horseman", "168Spearman"] army=7
+  T176 GONE ["175Spearman"] army=5
+RESULT war-break-the-hold-t168 arm=rival seed=1 named=0 held=0 other=0 lost=0 units=10 dec=12 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-break-the-hold-t168 goal34244 1
+  T168 SET ["Sparta Colony 8"] after None
+  T169 GONE ["137Spearman", "140Spearman", "152Arquebusier"] army=13
+  T170 GONE ["131Spearman", "161Arquebusier"] army=10
+  T171 SET ["Sparta Colony 8"] after Some(Losses)
+  T171 GONE ["148Horseman", "155Horseman"] army=8
+  T172 GONE ["175Spearman"] army=7
+  T173 SET ["Sparta Colony 8"] after Some(Losses)
+  T174 LOSTCITY Thessalonica to Athens guard=[] near=0 foes=["Infantry@2"] hp20->0
+  T175 GONE ["132Spearman"] army=6
+  T177 GONE ["165Horseman"] army=6
+RESULT war-break-the-hold-t168 arm=goal34244 seed=1 named=0 held=0 other=0 lost=1 units=10 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-early rival 1
+  T211 GONE ["215Artillery"] army=8
+  T212 GONE ["179Spearman"] army=7
+  T213 GONE ["212Infantry", "219TrenchInfantry"] army=7
+  T214 GONE ["82Spearman", "143Archer", "167Spearman"] army=6
+  T215 GONE ["223Spearman"] army=3
+  T217 GONE ["181Artillery", "225Spearman"] army=3
+  T218 GONE ["203Spearman"] army=1
+  T220 GONE ["227Spearman", "229TrenchInfantry"] army=2
+RESULT war-german-air-early arm=rival seed=1 named=0 held=0 other=0 lost=0 units=13 dec=10 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-early goal34244 1
+  T210 SET ["Kamakura"] after None
+  T211 GONE ["181Artillery"] army=8
+  T212 GONE ["179Spearman", "215Artillery"] army=7
+  T213 SET ["Kamakura"] after Some(Losses)
+  T214 GONE ["82TrenchInfantry", "167Spearman", "222Spearman"] army=6
+  T215 SET ["Kamakura"] after Some(Losses)
+  T215 GONE ["143Howitzer", "203Spearman", "212Infantry"] army=3
+  T216 SET ["Kamakura"] after Some(Losses)
+  T218 GONE ["225Spearman"] army=1
+  T219 SET ["Kamakura"] after Some(Losses)
+  T219 GONE ["226TrenchInfantry"] army=1
+  T220 SET ["Kamakura"] after Some(Losses)
+RESULT war-german-air-early arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=11 dec=6 asks=5 met=1 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-t219 rival 1
+RESULT war-german-air-t219 arm=rival seed=1 named=0 held=0 other=0 lost=0 units=0 dec=0 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-german-air-t219 goal34244 1
+  T219 SET ["Munich"] after None
+RESULT war-german-air-t219 arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-golden-horde-thin rival 1
+  T139 GONE ["79Crossbowman", "121CompositeArcher"] army=17
+  T140 GONE ["124Phalangite"] army=15
+  T141 GONE ["71Cataphract"] army=14
+  T143 LOSTCITY Khanbaliq destroyed
+  T143 GONE ["93Phalangite"] army=13
+  T144 GONE ["110Phalangite"] army=12
+  T145 LOSTCITY Bukhara to Byzantium guard=[] near=0 foes=["Spearman@3", "Arquebusier@1"] hp200->200
+  T146 GONE ["47Crossbowman"] army=12
+  T147 GONE ["108Phalangite"] army=11
+RESULT war-golden-horde-thin arm=rival seed=1 named=0 held=0 other=0 lost=2 units=8 dec=3 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-golden-horde-thin goal34244 1
+  T136 SET ["Aarau"] after None
+  T140 GONE ["149Phalangite"] army=17
+  T141 SET ["Aarau"] after Some(Stalled)
+  T141 GONE ["47Crossbowman"] army=16
+  T142 GONE ["207Arquebusier"] army=15
+  T145 GONE ["93Phalangite"] army=14
+  T146 SET ["Aarau"] after Some(Stalled)
+  T147 CAPTURE named Aarau
+  T148 SET ["Aarau", "Biel"] after Some(Finished)
+RESULT war-golden-horde-thin arm=goal34244 seed=1 named=1 held=1 other=0 lost=0 units=4 dec=4 asks=2 met=1 bad=0 [] heldnames=["Aarau"]
+RUNEND 1.2s
+RUNSTART war-hollow-swiss-t76 rival 1
+  T83 LOSTCITY Zug to Mongols guard=["Archer hp100"] near=0 foes=["Spearman@1", "Cataphract@1", "Cataphract@2", "Horseman@2", "Horseman@1", "Cataphract@1"] hp52->0
+  T83 GONE ["75Archer"] army=6
+  T92 GONE ["67Archer"] army=7
+  T93 GONE ["62Horseman"] army=6
+RESULT war-hollow-swiss-t76 arm=rival seed=1 named=0 held=0 other=0 lost=1 units=3 dec=11 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-hollow-swiss-t76 goal34244 1
+  T76 SET ["Almaliq"] after None
+  T81 SET ["Almaliq"] after Some(Stalled)
+  T81 LOSTCITY Zug to Mongols guard=["Archer hp76"] near=0 foes=["Spearman@1", "Horseman@1", "Cataphract@1", "Cataphract@2", "Horseman@1"] hp0->20
+  T81 GONE ["75Archer"] army=5
+  T86 SET ["Almaliq"] after Some(Stalled)
+  T86 GONE ["62Cataphract"] army=5
+  T88 LOSTCITY Chur to Mongols guard=[] near=0 foes=["Cataphract@1", "Horseman@1", "Horseman@1", "Cataphract@1", "Cataphract@1"] hp60->0
+  T91 SET ["Almaliq"] after Some(Stalled)
+RESULT war-hollow-swiss-t76 arm=goal34244 seed=1 named=0 held=0 other=0 lost=2 units=2 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART war-india-chur-ring rival 1
+  T143 LOSTCITY Hiroshima to Byzantium guard=["Phalangite hp100"] near=0 foes=[] hp200->200
+  T144 GONE ["105Spearman", "131Archer"] army=23
+  T145 GONE ["34Archer", "146Spearman", "148Archer"] army=22
+  T146 GONE ["18Phalangite"] army=19
+  T147 GONE ["110Spearman"] army=18
+  T148 GONE ["144Spearman"] army=17
+  T149 GONE ["134Spearman", "168Arquebusier"] army=16
+  T150 GONE ["19Pikeman"] army=14
+  T151 GONE ["68Archer", "111Spearman", "115Pikeman"] army=13
+  T153 LOSTCITY Nagasaki to Switzerland guard=[] near=2 foes=["Cavalry@1", "Cavalry@1", "Cavalry@1"] hp69->0
+  T155 GONE ["99Pikeman"] army=11
+RESULT war-india-chur-ring arm=rival seed=1 named=0 held=0 other=0 lost=2 units=15 dec=16 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART war-india-chur-ring goal34244 1
+  T143 SET ["Chur"] after None
+  T143 LOSTCITY Hiroshima to Byzantium guard=["Phalangite hp100"] near=0 foes=[] hp200->200
+  T144 GONE ["34Archer", "131Archer"] army=23
+  T145 GONE ["144Spearman", "148Archer", "168Arquebusier"] army=22
+  T146 GONE ["134Spearman", "146Spearman"] army=19
+  T147 SET ["Chur"] after Some(Losses)
+  T147 GONE ["105Spearman"] army=17
+  T152 SET ["Chur"] after Some(Stalled)
+  T152 GONE ["68Archer", "99Pikeman", "110Spearman"] army=16
+  T153 GONE ["72Archer", "111Spearman"] army=13
+  T154 SET ["Chur"] after Some(Losses)
+  T154 LOSTCITY Nagasaki to Switzerland guard=["Phalangite hp75"] near=0 foes=["FieldCannon@3", "FieldCannon@3", "Cavalry@3", "FieldCannon@1", "Cavalry@1"] hp143->0
+  T154 GONE ["18Phalangite"] army=11
+  T159 SET ["Chur"] after Some(Stalled)
+  T159 LOSTCITY Kanazawa to Switzerland guard=["Spearman hp100"] near=0 foes=["FieldCannon@1", "FieldCannon@1", "FieldCannon@2", "Cavalry@3", "FieldCannon@2", "Cavalry@2", "Rifleman@1"] hp184->0
+  T159 GONE ["194Spearman"] army=13
+RESULT war-india-chur-ring arm=goal34244 seed=1 named=0 held=0 other=0 lost=3 units=15 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.5s
+RUNSTART war-india-sparta-t142 rival 1
+  T142 GONE ["94Musketman"] army=13
+  T143 LOSTCITY Kyoto to Sparta guard=[] near=4 foes=["Arquebusier@2", "Cuirassier@3"] hp0->0
+  T144 GONE ["109Phalangite"] army=16
+  T146 GONE ["107Musketman"] army=16
+  T148 GONE ["102Musketman", "108Musketman"] army=16
+  T149 CAPTURE retaken Kyoto
+  T149 GONE ["90Arquebusier", "97Musketman", "106Spearman"] army=14
+  T150 LOSTCITY Kyoto to Sparta guard=["Knight hp83"] near=3 foes=["Musketman@2", "Musketman@2", "Arquebusier@2", "Cuirassier@2", "Arquebusier@1", "Cuirassier@1"] hp0->0
+  T150 GONE ["77Musketman", "120Knight"] army=11
+  T152 GONE ["75Pikeman"] army=11
+  T153 LOSTCITY Edo to Sparta guard=["Musketman hp84"] near=1 foes=["Musketman@1", "Musketman@2", "Musketman@1", "Cuirassier@3", "Cuirassier@2"] hp0->20
+  T153 GONE ["82Musketman", "114Spearman"] army=10
+  T159 GONE ["118Musketman"] army=13
+  T161 GONE ["115Musketman"] army=13
+  T162 GONE ["124Cuirassier"] army=13
+  T163 GONE ["130Pikeman"] army=13
+RESULT war-india-sparta-t142 arm=rival seed=1 named=0 held=0 other=0 lost=3 units=17 dec=33 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART war-india-sparta-t142 goal34244 1
+  T142 SET ["Gytheio"] after None
+  T142 GONE ["94Musketman"] army=13
+  T147 SET ["Gytheio"] after Some(Stalled)
+  T148 GONE ["82Musketman", "106Spearman"] army=19
+  T149 LOSTCITY Kyoto to Sparta guard=["Musketman hp3"] near=5 foes=["Musketman@1", "Musketman@3", "Cuirassier@1", "Musketman@2"] hp0->0
+  T149 GONE ["77Musketman"] army=18
+  T150 GONE ["118Pikeman"] army=17
+  T151 GONE ["109Musketman"] army=16
+  T152 SET ["Gytheio"] after Some(Stalled)
+  T154 LOSTCITY Edo to Sparta guard=["Pikeman hp33"] near=0 foes=["Musketman@3", "Musketman@1", "Musketman@1", "Cuirassier@2", "Musketman@2"] hp0->20
+  T154 GONE ["75Pikeman"] army=18
+  T157 SET ["Gytheio"] after Some(Stalled)
+  T158 GONE ["121Archer"] army=18
+  T159 GONE ["90Arquebusier"] army=17
+  T162 SET ["Gytheio"] after Some(Stalled)
+  T163 GONE ["114Spearman"] army=20
+  T165 GONE ["134Arquebusier"] army=20
+RESULT war-india-sparta-t142 arm=goal34244 seed=1 named=0 held=0 other=0 lost=2 units=11 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 2.1s
+RUNSTART war-mongol-bombers-t150 rival 1
+  T150 GONE ["123Musketman"] army=9
+  T152 GONE ["80Pikeman"] army=10
+  T153 GONE ["154Rifleman"] army=9
+  T154 GONE ["100Pikeman"] army=9
+  T156 LOSTCITY Karakorum to Athens guard=[] near=0 foes=["Rifleman@1"] hp0->20
+  T156 GONE ["15Musketman", "134Horseman"] army=8
+  T157 GONE ["130Spearman"] army=6
+  T158 GONE ["53Archer"] army=6
+  T159 GONE ["166Musketman"] army=5
+  T160 GONE ["77Pikeman"] army=4
+  T162 CAPTURE named Thessalonica
+  T166 GONE ["155Rifleman", "175Cavalry"] army=5
+  T167 GONE ["172Cavalry"] army=3
+RESULT war-mongol-bombers-t150 arm=rival seed=1 named=1 held=1 other=0 lost=1 units=13 dec=12 asks=0 met=1 bad=0 [] heldnames=["Thessalonica"]
+RUNEND 1.0s
+RUNSTART war-mongol-bombers-t150 goal34244 1
+  T150 SET ["Bibracte"] after None
+  T150 GONE ["123Musketman"] army=9
+  T151 GONE ["154Rifleman"] army=10
+  T153 GONE ["80Pikeman"] army=9
+  T154 SET ["Bibracte"] after Some(Losses)
+  T154 GONE ["134Horseman"] army=8
+  T155 GONE ["100Pikeman"] army=8
+  T158 GONE ["130Spearman"] army=8
+  T159 SET ["Bibracte"] after Some(Stalled)
+  T159 GONE ["155Rifleman"] army=7
+  T160 GONE ["170Cuirassier"] army=8
+  T161 GONE ["77Pikeman", "135Arquebusier"] army=7
+  T162 SET ["Bibracte"] after Some(Losses)
+  T162 GONE ["163Musketman"] army=5
+  T163 LOSTCITY Karakorum destroyed
+  T163 GONE ["174Cavalry"] army=5
+  T164 SET ["Bibracte"] after Some(Losses)
+  T164 GONE ["169Musketman"] army=4
+RESULT war-mongol-bombers-t150 arm=goal34244 seed=1 named=0 held=0 other=0 lost=1 units=13 dec=5 asks=4 met=1 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART war-mongols-chur-t137 rival 1
+  T137 GONE ["89Horseman", "115Spearman"] army=12
+  T139 GONE ["80Spearman"] army=10
+  T143 GONE ["98Spearman"] army=11
+  T144 GONE ["16Arquebusier"] army=10
+  T145 GONE ["128Pikeman"] army=10
+  T146 GONE ["77Archer"] army=9
+  T148 GONE ["94Musketman", "131Cuirassier"] army=9
+  T150 LOSTCITY Mongols Colony 10 to Switzerland guard=[] near=0 foes=["Spearman@3", "Arquebusier@2", "Musketman@1", "Cuirassier@1", "Cavalry@1"] hp138->0
+  T150 GONE ["136Musketman"] army=8
+  T151 GONE ["97Pikeman"] army=8
+  T152 GONE ["143Arquebusier"] army=7
+  T153 GONE ["119Arquebusier", "139Musketman"] army=6
+  T155 GONE ["145Horseman"] army=4
+RESULT war-mongols-chur-t137 arm=rival seed=1 named=0 held=0 other=0 lost=1 units=15 dec=23 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART war-mongols-chur-t137 goal34244 1
+  T137 SET ["Sakai"] after None
+  T137 GONE ["89Horseman", "115Spearman"] army=12
+  T142 SET ["Sakai"] after Some(Stalled)
+  T142 GONE ["80Spearman", "119Arquebusier"] army=11
+  T147 SET ["Sakai"] after Some(Stalled)
+  T147 GONE ["98Pikeman"] army=12
+  T148 GONE ["94Spearman"] army=11
+  T152 SET ["Sakai"] after Some(Stalled)
+  T156 GONE ["16Arquebusier"] army=14
+RESULT war-mongols-chur-t137 arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=7 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART war-sparta-next-door-t101 rival 1
+  T112 GONE ["90Crossbowman"] army=11
+  T113 GONE ["63Archer"] army=11
+  T116 GONE ["21Phalangite"] army=10
+  T118 GONE ["9Pikeman"] army=9
+  T120 GONE ["31Spearman"] army=8
+RESULT war-sparta-next-door-t101 arm=rival seed=1 named=0 held=0 other=0 lost=0 units=5 dec=14 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-sparta-next-door-t101 goal34244 1
+  T101 SET ["Bibracte"] after None
+  T106 SET ["Bibracte"] after Some(Stalled)
+  T111 SET ["Bibracte"] after Some(Stalled)
+  T116 SET ["Bibracte"] after Some(Stalled)
+  T116 GONE ["104Crossbowman"] army=12
+  T119 GONE ["50Spearman"] army=11
+RESULT war-sparta-next-door-t101 arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=2 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART war-swiss-hold-biel rival 1
+  T133 GONE ["173FieldCannon"] army=11
+  T134 GONE ["21FieldCannon"] army=13
+  T135 GONE ["168FieldCannon"] army=13
+  T138 GONE ["179Cavalry"] army=14
+RESULT war-swiss-hold-biel arm=rival seed=1 named=0 held=0 other=0 lost=0 units=4 dec=15 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART war-swiss-hold-biel goal34244 1
+  T132 SET ["Gytheio"] after None
+  T133 GONE ["173FieldCannon"] army=11
+  T134 GONE ["21FieldCannon"] army=13
+  T135 SET ["Gytheio"] after Some(Losses)
+RESULT war-swiss-hold-biel arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=2 dec=2 asks=1 met=1 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART war-swiss-tepid-t180 rival 1
+  T181 GONE ["123Spearman", "234Spearman"] army=17
+  T182 GONE ["103Spearman", "250Spearman"] army=15
+  T184 GONE ["192Musketman"] army=13
+  T185 GONE ["134Spearman"] army=12
+  T189 GONE ["126Musketman", "221Archer"] army=11
+  T190 GONE ["49Spearman", "90Pikeman", "230Spearman"] army=9
+  T191 GONE ["242Archer"] army=6
+  T193 GONE ["62Arquebusier"] army=5
+RESULT war-swiss-tepid-t180 arm=rival seed=1 named=0 held=0 other=0 lost=0 units=13 dec=5 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.5s
+RUNSTART war-swiss-tepid-t180 goal34244 1
+  T180 SET ["Athens"] after None
+  T181 GONE ["103Spearman", "234Spearman"] army=17
+  T182 GONE ["227Spearman", "230Spearman", "250Spearman"] army=15
+  T183 GONE ["126Musketman"] army=12
+  T184 SET ["Athens"] after Some(Losses)
+  T185 GONE ["192Musketman"] army=11
+  T187 GONE ["221Archer"] army=11
+  T188 GONE ["90Spearman", "242Archer"] army=10
+  T189 SET ["Athens"] after Some(Stalled)
+  T192 GONE ["49Pikeman"] army=9
+RESULT war-swiss-tepid-t180 arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=11 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.5s
+RUNSTART war-swiss-tepid-t220 rival 1
+  T221 CAPTURE named Athens
+RESULT war-swiss-tepid-t220 arm=rival seed=1 named=1 held=1 other=0 lost=0 units=0 dec=3 asks=0 met=1 bad=0 [] heldnames=["Athens"]
+RUNEND 0.5s
+RUNSTART war-swiss-tepid-t220 goal34244 1
+  T220 SET ["Athens"] after None
+  T221 CAPTURE named Athens
+  T222 SET ["Athens", "Phaleron"] after Some(Finished)
+  T222 GONE ["250Spearman"] army=10
+  T223 GONE ["103Pikeman"] army=9
+RESULT war-swiss-tepid-t220 arm=goal34244 seed=1 named=1 held=1 other=0 lost=0 units=2 dec=2 asks=0 met=1 bad=0 [] heldnames=["Athens"]
+RUNEND 0.4s
+RUNSTART athens-after-the-riflemen rival 1
+  T134 GONE ["71Cavalry"] army=9
+  T136 GONE ["9Musketman"] army=8
+  T137 CAPTURE named Tenochtitlan
+  T138 GONE ["98Arquebusier"] army=7
+  T142 GONE ["126Spearman"] army=7
+  T144 GONE ["37Rifleman"] army=7
+  T146 GONE ["90Arquebusier"] army=7
+  T148 LOSTCITY Tenochtitlan to Aztecs guard=["Horseman hp58"] near=1 foes=["Rifleman@2", "Rifleman@1", "Rifleman@3", "Spearman@1", "Arquebusier@2", "Rifleman@2", "Phalangite@1"] hp0->20
+  T148 GONE ["116Horseman", "128Archer"] army=8
+  T153 GONE ["160Rifleman"] army=9
+  T154 GONE ["151Arquebusier"] army=8
+RESULT athens-after-the-riflemen arm=rival seed=1 named=1 held=0 other=0 lost=1 units=10 dec=20 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART athens-after-the-riflemen goal34244 1
+  T133 SET ["Tenochtitlan"] after None
+  T134 GONE ["71Cavalry"] army=9
+  T135 GONE ["116Horseman"] army=8
+  T138 SET ["Tenochtitlan"] after Some(Stalled)
+  T138 GONE ["98Arquebusier"] army=7
+  T140 CAPTURE named Tenochtitlan
+  T141 SET ["Tenochtitlan", "Tlatelolco"] after Some(Finished)
+  T144 GONE ["9Musketman"] army=8
+  T146 SET ["Tenochtitlan", "Tlatelolco"] after Some(Stalled)
+  T151 SET ["Tenochtitlan", "Tlatelolco"] after Some(Stalled)
+  T152 GONE ["174Rifleman"] army=11
+  T154 GONE ["171Rifleman"] army=12
+RESULT athens-after-the-riflemen arm=goal34244 seed=1 named=1 held=1 other=0 lost=0 units=6 dec=5 asks=3 met=1 bad=0 [] heldnames=["Tenochtitlan"]
+RUNEND 1.5s
+RUNSTART athens-take-german-city rival 1
+  T160 LOSTCITY Alesia to Celts guard=["TrenchInfantry hp16"] near=5 foes=["EarlyTank@1", "TrenchInfantry@1", "Howitzer@2", "Rifleman@1"] hp0->20
+  T160 GONE ["98TrenchInfantry"] army=9
+  T168 GONE ["120Howitzer"] army=9
+RESULT athens-take-german-city arm=rival seed=1 named=0 held=0 other=0 lost=1 units=2 dec=10 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.6s
+RUNSTART athens-take-german-city goal34244 1
+  T160 SET ["Gergovia"] after None
+  T160 LOSTCITY Alesia to Celts guard=["TrenchInfantry hp16"] near=5 foes=["EarlyTank@1", "TrenchInfantry@1", "Howitzer@2", "Rifleman@1"] hp0->0
+  T160 GONE ["98TrenchInfantry", "104Howitzer"] army=9
+  T161 SET ["Bikaner"] after None
+  T162 GONE ["203Musketman"] army=7
+  T166 SET ["Bikaner"] after Some(Stalled)
+RESULT athens-take-german-city arm=goal34244 seed=1 named=0 held=0 other=0 lost=1 units=3 dec=3 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.7s
+RUNSTART aztecs-take-cologne rival 1
+  T114 GONE ["73Musketman"] army=12
+  T118 GONE ["50Musketman"] army=12
+  T119 GONE ["145Spearman"] army=12
+  T123 GONE ["126Spearman", "137Phalangite"] army=13
+  T125 GONE ["140Musketman"] army=11
+RESULT aztecs-take-cologne arm=rival seed=1 named=0 held=0 other=0 lost=0 units=6 dec=12 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART aztecs-take-cologne goal34244 1
+  T111 SET ["Chittor"] after None
+  T113 GONE ["73Musketman"] army=11
+  T115 GONE ["50Musketman"] army=11
+  T116 SET ["Chittor"] after Some(Stalled)
+  T116 GONE ["49Musketman"] army=11
+  T121 SET ["Chittor"] after Some(Stalled)
+  T123 GONE ["136Musketman"] army=13
+  T124 GONE ["137Phalangite"] army=12
+  T125 GONE ["126Spearman"] army=11
+RESULT aztecs-take-cologne arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=6 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART byzantium-break-the-fire rival 1
+  T109 GONE ["119Archer"] army=6
+  T112 CAPTURE named Aztecs Colony 7
+RESULT byzantium-break-the-fire arm=rival seed=1 named=1 held=1 other=0 lost=0 units=1 dec=2 asks=0 met=0 bad=0 [] heldnames=["Aztecs Colony 7"]
+RUNEND 0.5s
+RUNSTART byzantium-break-the-fire goal34244 1
+  T108 SET ["Aztecs Colony 7"] after None
+  T109 GONE ["119Archer"] army=6
+  T112 CAPTURE named Aztecs Colony 7
+  T113 SET ["Aztecs Colony 7", "Schaffhausen"] after Some(Finished)
+RESULT byzantium-break-the-fire arm=goal34244 seed=1 named=1 held=1 other=0 lost=0 units=1 dec=2 asks=0 met=0 bad=0 [] heldnames=["Aztecs Colony 7"]
+RUNEND 0.7s
+RUNSTART celts-break-the-reserve rival 1
+  T140 GONE ["57Cavalry"] army=6
+  T143 GONE ["122FieldCannon"] army=5
+RESULT celts-break-the-reserve arm=rival seed=1 named=0 held=0 other=0 lost=0 units=2 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART celts-break-the-reserve goal34244 1
+  T134 SET ["Marathon"] after None
+  T139 SET ["Marathon"] after Some(Stalled)
+  T141 CAPTURE named Marathon
+  T142 SET ["Marathon", "Piraeus"] after Some(Finished)
+RESULT celts-break-the-reserve arm=goal34244 seed=1 named=1 held=1 other=0 lost=0 units=0 dec=3 asks=1 met=0 bad=0 [] heldnames=["Marathon"]
+RUNEND 0.8s
+RUNSTART celts-strike-the-leader rival 1
+  T92 GONE ["74Spearman"] army=6
+  T94 GONE ["85Crossbowman"] army=5
+  T97 GONE ["15Pikeman", "75Spearman"] army=5
+RESULT celts-strike-the-leader arm=rival seed=1 named=0 held=0 other=0 lost=0 units=4 dec=6 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART celts-strike-the-leader goal34244 1
+  T85 SET ["Tlatelolco"] after None
+  T90 SET ["Tlatelolco"] after Some(Stalled)
+  T95 SET ["Tlatelolco"] after Some(Stalled)
+  T96 GONE ["90Knight"] army=7
+  T97 GONE ["63Spearman"] army=6
+RESULT celts-strike-the-leader arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=2 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART germany-take-gergovia rival 1
+  T103 GONE ["61Cataphract"] army=8
+  T106 GONE ["96Pikeman"] army=7
+  T107 GONE ["97Pikeman"] army=6
+  T112 GONE ["18Spearman", "85Spearman"] army=8
+  T114 GONE ["142Horseman", "167Knight"] army=8
+RESULT germany-take-gergovia arm=rival seed=1 named=0 held=0 other=0 lost=0 units=7 dec=2 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.6s
+RUNSTART germany-take-gergovia goal34244 1
+  T100 SET ["Gergovia"] after None
+  T105 SET ["Gergovia"] after Some(Stalled)
+  T107 GONE ["129Scout"] army=8
+  T108 GONE ["142Horseman"] army=7
+  T109 GONE ["96Pikeman"] army=7
+  T110 SET ["Gergovia"] after Some(Stalled)
+  T112 GONE ["61Cataphract"] army=8
+  T113 GONE ["167Knight"] army=8
+  T114 GONE ["100Spearman"] army=7
+RESULT germany-take-gergovia arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=6 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART germany-two-cities-one-turn rival 1
+  T145 GONE ["202Cavalry"] army=5
+RESULT germany-two-cities-one-turn arm=rival seed=1 named=0 held=0 other=0 lost=0 units=1 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART germany-two-cities-one-turn goal34244 1
+  T142 SET ["Chalco"] after None
+  T147 SET ["Chalco"] after Some(Stalled)
+RESULT germany-two-cities-one-turn arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=0 dec=2 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART india-no-niter rival 1
+  T118 GONE ["130Spearman"] army=17
+  T120 GONE ["110Archer"] army=16
+  T122 GONE ["9Pikeman", "118Archer"] army=15
+  T123 GONE ["127Archer", "135Spearman"] army=13
+  T124 GONE ["137Archer"] army=11
+  T127 GONE ["64Knight", "138Spearman"] army=10
+  T129 GONE ["129Spearman"] army=10
+  T132 GONE ["132Archer"] army=11
+  T134 GONE ["165Spearman"] army=10
+RESULT india-no-niter arm=rival seed=1 named=0 held=0 other=0 lost=0 units=12 dec=17 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART india-no-niter goal34244 1
+  T115 SET ["Bibracte"] after None
+  T120 SET ["Bibracte"] after Some(Stalled)
+  T120 GONE ["110Archer"] army=17
+  T122 GONE ["127Archer"] army=16
+  T123 GONE ["137Archer"] army=15
+  T124 GONE ["69Spearman", "109Knight"] army=14
+  T125 SET ["Bibracte"] after Some(Stalled)
+  T126 GONE ["130Spearman"] army=13
+  T127 GONE ["117Spearman"] army=13
+  T128 GONE ["120Spearman"] army=14
+  T129 GONE ["118Archer"] army=13
+  T130 SET ["Bibracte"] after Some(Stalled)
+  T132 GONE ["114Spearman"] army=13
+  T133 GONE ["135Spearman"] army=12
+  T135 SET ["Bibracte"] after Some(Stalled)
+  T138 GONE ["138Spearman"] army=13
+RESULT india-no-niter arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=12 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART india-strike-the-leader rival 1
+  T148 LOSTCITY Ranthambore to Byzantium guard=["FieldCannon hp100"] near=0 foes=[] hp189->200
+  T158 GONE ["64EarlyTank"] army=7
+  T159 GONE ["197TrenchInfantry"] army=6
+RESULT india-strike-the-leader arm=rival seed=1 named=0 held=0 other=0 lost=1 units=2 dec=10 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART india-strike-the-leader goal34244 1
+  T148 SET ["Sparta"] after None
+  T148 LOSTCITY Ranthambore to Byzantium guard=["FieldCannon hp100"] near=0 foes=[] hp189->200
+  T153 SET ["Sparta"] after Some(Stalled)
+  T158 SET ["Sparta"] after Some(Stalled)
+RESULT india-strike-the-leader arm=goal34244 seed=1 named=0 held=0 other=0 lost=1 units=0 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART mongols-turn-on-the-banker rival 1
+  T135 LOSTCITY Cherson to Byzantium guard=["Cavalry hp100"] near=2 foes=["Rifleman@3", "Spearman@3"] hp160->180
+  T135 LOSTCITY Philadelphia to Byzantium guard=["Cavalry hp100"] near=1 foes=[] hp60->80
+  T135 LOSTCITY Pergamon to Byzantium guard=["Rifleman hp100"] near=0 foes=[] hp200->200
+  T137 GONE ["107Cavalry"] army=11
+  T139 GONE ["130Cavalry"] army=11
+  T140 CAPTURE named Tlacopan
+  T142 GONE ["155FieldCannon"] army=13
+  T146 GONE ["29Rifleman"] army=12
+  T147 GONE ["181Cavalry"] army=12
+RESULT mongols-turn-on-the-banker arm=rival seed=1 named=1 held=1 other=0 lost=3 units=5 dec=15 asks=0 met=0 bad=0 [] heldnames=["Tlacopan"]
+RUNEND 0.9s
+RUNSTART mongols-turn-on-the-banker goal34244 1
+  T135 SET ["Constantinople"] after None
+  T135 LOSTCITY Cherson to Byzantium guard=["Cavalry hp100"] near=2 foes=["Rifleman@3", "Spearman@3"] hp160->180
+  T135 LOSTCITY Philadelphia to Byzantium guard=["Cavalry hp100"] near=1 foes=[] hp60->80
+  T135 LOSTCITY Pergamon to Byzantium guard=["Rifleman hp100"] near=0 foes=[] hp200->200
+  T136 SET ["Tlacopan"] after None
+  T136 GONE ["107Cavalry"] army=11
+  T141 SET ["Tlacopan"] after Some(Stalled)
+  T141 CAPTURE named Tlacopan
+  T142 SET ["Tlacopan", "Texcoco"] after Some(Finished)
+  T143 GONE ["143Arquebusier", "149Arquebusier"] army=14
+  T145 GONE ["130Cavalry"] army=12
+  T147 SET ["Tlacopan", "Texcoco"] after Some(Stalled)
+  T147 CAPTURE named Texcoco
+  T148 SET ["Tlacopan", "Texcoco", "Xochimilco"] after Some(Finished)
+RESULT mongols-turn-on-the-banker arm=goal34244 seed=1 named=2 held=2 other=0 lost=3 units=4 dec=6 asks=2 met=0 bad=0 [] heldnames=["Texcoco", "Tlacopan"]
+RUNEND 0.9s
+RUNSTART mongols-wide-india rival 1
+  T122 GONE ["6Musketman", "110Horseman", "138Cavalry"] army=9
+  T123 GONE ["114Horseman"] army=6
+  T127 GONE ["147Arquebusier"] army=7
+  T129 GONE ["103Horseman"] army=7
+  T131 LOSTCITY Mongols Colony 8 to India guard=["Horseman hp46"] near=0 foes=["Musketman@1"] hp0->20
+  T131 GONE ["153Horseman"] army=7
+  T132 GONE ["109Horseman"] army=6
+  T134 GONE ["148Cavalry"] army=5
+  T138 GONE ["171Musketman"] army=8
+  T140 GONE ["126Musketman"] army=9
+  T142 GONE ["165Cavalry"] army=8
+RESULT mongols-wide-india arm=rival seed=1 named=0 held=0 other=0 lost=1 units=12 dec=11 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART mongols-wide-india goal34244 1
+  T120 SET ["Ajmer"] after None
+  T123 GONE ["59Musketman"] army=9
+  T125 SET ["Ajmer"] after Some(Stalled)
+  T126 GONE ["114Horseman"] army=9
+  T130 SET ["Ajmer"] after Some(Stalled)
+  T130 GONE ["103Horseman"] army=11
+  T131 GONE ["110Horseman"] army=10
+  T132 GONE ["109Horseman"] army=9
+  T135 SET ["Ajmer"] after Some(Stalled)
+  T135 GONE ["147Arquebusier"] army=9
+  T136 GONE ["138Cavalry", "165Musketman"] army=9
+  T137 SET ["Ajmer"] after Some(Losses)
+  T137 LOSTCITY Mongols Colony 8 to India guard=["Musketman hp45"] near=0 foes=["FieldCannon@2", "FieldCannon@2", "Cuirassier@1", "Cuirassier@1"] hp0->20
+  T137 GONE ["6Musketman"] army=7
+  T142 SET ["Ajmer"] after Some(Stalled)
+RESULT mongols-wide-india arm=goal34244 seed=1 named=0 held=0 other=0 lost=1 units=9 dec=6 asks=5 met=0 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART sparta-next-door rival 1
+  T151 GONE ["94Arquebusier"] army=13
+  T152 GONE ["90Arquebusier"] army=12
+  T153 GONE ["9Musketman"] army=11
+  T157 GONE ["17Spearman"] army=11
+  T158 GONE ["63Arquebusier"] army=11
+  T160 GONE ["31Spearman"] army=10
+  T165 GONE ["47Spearman"] army=9
+  T168 GONE ["122CompositeArcher"] army=8
+  T173 CAPTURE named Nicaea
+RESULT sparta-next-door arm=rival seed=1 named=1 held=1 other=0 lost=0 units=8 dec=18 asks=0 met=0 bad=0 [] heldnames=["Nicaea"]
+RUNEND 1.9s
+RUNSTART sparta-next-door goal34244 1
+  T150 SET ["Pergamon"] after None
+  T151 GONE ["17Spearman", "94Arquebusier"] army=13
+  T152 GONE ["47Spearman"] army=11
+  T155 SET ["Pergamon"] after Some(Stalled)
+  T158 GONE ["31Spearman", "90Arquebusier"] army=12
+  T160 SET ["Pergamon"] after Some(Stalled)
+  T160 GONE ["161Musketman"] army=10
+  T162 GONE ["50Rifleman"] army=9
+  T164 LOSTCITY Sellasia to Athens guard=[] near=0 foes=["TrenchInfantry@1", "FieldCannon@2"] hp200->0
+  T165 SET ["Athens"] after Some(Finished)
+  T170 SET ["Athens"] after Some(Stalled)
+  T170 GONE ["126Spearman"] army=8
+  T173 GONE ["194Cavalry"] army=8
+RESULT sparta-next-door arm=goal34244 seed=1 named=0 held=0 other=0 lost=1 units=9 dec=5 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 2.4s
+RUNSTART sparta-walled-nicomedia rival 1
+  T71 GONE ["19Phalangite"] army=7
+RESULT sparta-walled-nicomedia arm=rival seed=1 named=0 held=0 other=0 lost=0 units=1 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.6s
+RUNSTART sparta-walled-nicomedia goal34244 1
+  T64 SET ["Nicomedia"] after None
+  T69 SET ["Nicomedia"] after Some(Stalled)
+  T69 GONE ["25Phalangite"] army=7
+  T74 SET ["Nicomedia"] after Some(Stalled)
+RESULT sparta-walled-nicomedia arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=1 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.3s
+RUNSTART supported-defence-take rival 1
+  T3 GONE ["8Rifleman"] army=3
+  T6 GONE ["7Rifleman"] army=2
+  T9 GONE ["9Rifleman"] army=1
+RESULT supported-defence-take arm=rival seed=1 named=0 held=0 other=0 lost=0 units=3 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART supported-defence-take goal34244 1
+  T1 SET ["Munich"] after None
+  T6 SET ["Munich"] after Some(Stalled)
+RESULT supported-defence-take arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=0 dec=2 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART swiss-strike-the-busy-horde rival 1
+  T53 GONE ["22Spearman"] army=6
+RESULT swiss-strike-the-busy-horde arm=rival seed=1 named=0 held=0 other=0 lost=0 units=1 dec=6 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.6s
+RUNSTART swiss-strike-the-busy-horde goal34244 1
+  T40 SET ["Tara"] after None
+  T45 SET ["Tara"] after Some(Stalled)
+  T50 SET ["Tara"] after Some(Stalled)
+  T52 GONE ["68Cataphract"] army=6
+  T55 SET ["Tara"] after Some(Stalled)
+  T55 LOSTCITY Bern to Mongols guard=["Spearman hp85"] near=0 foes=["Spearman@1", "Spearman@2", "Spearman@1", "Horseman@1", "Horseman@1"] hp0->20
+  T55 GONE ["22Spearman"] army=5
+  T56 SET ["Tara"] after Some(Losses)
+RESULT swiss-strike-the-busy-horde arm=goal34244 seed=1 named=0 held=0 other=0 lost=1 units=2 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART swiss-walls-athens rival 1
+  T193 GONE ["189Spearman", "246Phalangite"] army=8
+  T196 GONE ["240CompositeArcher"] army=6
+  T197 GONE ["220Rifleman"] army=5
+  T203 GONE ["229Pikeman"] army=5
+  T208 GONE ["282Cavalry"] army=6
+RESULT swiss-walls-athens arm=rival seed=1 named=0 held=0 other=0 lost=0 units=6 dec=9 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.7s
+RUNSTART swiss-walls-athens goal34244 1
+  T190 SET ["Athens Colony 7"] after None
+  T193 GONE ["240CompositeArcher"] army=8
+  T194 GONE ["220Rifleman"] army=7
+  T195 SET ["Athens Colony 7"] after Some(Stalled)
+  T198 GONE ["246Pikeman"] army=6
+  T200 SET ["Athens Colony 7"] after Some(Stalled)
+  T205 SET ["Athens Colony 7"] after Some(Stalled)
+  T209 GONE ["282Cavalry"] army=9
+RESULT swiss-walls-athens arm=goal34244 seed=1 named=0 held=0 other=0 lost=0 units=4 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART ITEM3-germany goal34244 1
+  T242 SET ["Vesontio", "Agedincum", "Tolosa"] after None
+  T243 LOSTCITY Frankfurt destroyed
+  T243 GONE ["181MainBattleTank", "210MainBattleTank", "238MechanisedInfantry"] army=21
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["243MechanisedInfantry", "247Spearman"] army=19
+  T246 CAPTURE named Tolosa
+  T246 GONE ["235RocketArtillery"] army=17
+  T248 GONE ["167RocketArtillery"] army=16
+  T250 LOSTCITY Dresden destroyed
+  T250 GONE ["139RocketArtillery", "216MechanisedInfantry"] army=15
+  T252 SET ["Vesontio", "Agedincum", "Tolosa"] after Some(Stalled)
+  T252 GONE ["221RocketArtillery"] army=13
+  T253 GONE ["197MainBattleTank"] army=12
+  T256 GONE ["135RocketArtillery"] army=11
+  T257 SET ["Vesontio", "Agedincum", "Tolosa"] after Some(Stalled)
+  T257 GONE ["130MainBattleTank"] army=10
+  T258 LOSTCITY Tolosa to Celts guard=["MainBattleTank hp80"] near=0 foes=[] hp0->20
+  T258 GONE ["242MainBattleTank"] army=10
+  T259 GONE ["244RocketArtillery"] army=9
+  T261 GONE ["283RocketArtillery"] army=8
+  T262 SET ["Vesontio", "Agedincum", "Tolosa"] after Some(Stalled)
+RESULT ITEM3-germany arm=goal34244 seed=1 named=1 held=0 other=0 lost=4 units=16 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.6s
+test positions_against_repaired_campaigns ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.65s
+rustc 1.99.0 (b940084d7 2026-09-28)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded block-buffer v0.12.1
+  Downloaded cfg-if v1.0.5
+  Downloaded adler2 v2.0.1
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded bumpalo v3.20.3
+  Downloaded base64 v0.23.1
+  Downloaded itoa v1.0.18
+  Downloaded crypto-common v0.2.2
+  Downloaded num-conv v0.2.2
+  Downloaded wasm-bindgen-macro v0.2.130
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded crc32fast v1.5.2
+  Downloaded cpufeatures v0.3.1
+  Downloaded powerfmt v0.2.0
+  Downloaded wasm-bindgen-shared v0.2.130
+  Downloaded simd-adler32 v0.3.10
+  Downloaded time-core v0.1.9
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded digest v0.11.3
+  Downloaded rustversion v1.0.23
+  Downloaded serde_derive v1.0.230
+  Downloaded sha2 v0.11.3
+  Downloaded zmij v1.0.23
+  Downloaded deranged v0.5.8
+  Downloaded either v1.18.0
+  Downloaded hybrid-array v0.4.15
+  Downloaded quote v1.0.47
+  Downloaded time-macros v0.2.32
+  Downloaded getrandom v0.4.4
+  Downloaded miniz_oxide v0.9.1
+  Downloaded proc-macro2 v1.0.107
+  Downloaded serde_core v1.0.230
+  Downloaded unicode-ident v1.0.26
+  Downloaded const-oid v0.10.3
+  Downloaded rayon-core v1.13.0
+  Downloaded typenum v1.20.1
+  Downloaded wasm-bindgen v0.2.130
+  Downloaded flate2 v1.1.11
+  Downloaded memchr v2.8.3
+  Downloaded serde v1.0.230
+  Downloaded wasm-bindgen-macro-support v0.2.130
+  Downloaded serde_json v1.0.157
+  Downloaded rayon v1.12.0
+  Downloaded zlib-rs v0.6.8
+  Downloaded time v0.3.55
+  Downloaded syn v3.0.10
+  Downloaded libc v0.2.191
+   Compiling unicode-ident v1.0.26
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.230
+   Compiling crossbeam-utils v0.8.23
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling serde v1.0.230
+   Compiling crossbeam-epoch v0.9.21
+   Compiling hybrid-array v0.4.15
+   Compiling syn v3.0.10
+   Compiling rustversion v1.0.23
+   Compiling cfg-if v1.0.5
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling memchr v2.8.3
+   Compiling crossbeam-deque v0.8.8
+   Compiling itoa v1.0.18
+   Compiling crc32fast v1.5.2
+   Compiling const-oid v0.10.3
+   Compiling digest v0.11.3
+   Compiling simd-adler32 v0.3.10
+   Compiling libc v0.2.191
+   Compiling cpufeatures v0.3.1
+   Compiling adler2 v2.0.1
+   Compiling rayon-core v1.13.0
+   Compiling bumpalo v3.20.3
+   Compiling sha2 v0.11.3
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling miniz_oxide v0.9.1
+   Compiling serde_derive v1.0.230
+   Compiling wasm-bindgen v0.2.130
+   Compiling getrandom v0.4.4
+   Compiling flate2 v1.1.11
+   Compiling either v1.18.0
+   Compiling time-core v0.1.9
+   Compiling powerfmt v0.2.0
+   Compiling num-conv v0.2.2
+   Compiling deranged v0.5.8
+   Compiling base64 v0.23.1
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling rayon v1.12.0
+   Compiling time v0.3.55
+    Finished `release` profile [optimized] target(s) in 2m 06s
+     Running tests/zz_test_a.rs (target/release/deps/zz_test_a-49c9d9fb8e4702e5)
+running 1 test
+HOLDOUT {"air-inca-surge", "athens-take-german-city", "byzantium-break-the-fire", "celts-strike-the-leader", "germany-two-cities-one-turn", "india-strike-the-leader", "mongols-wide-india", "sparta-walled-nicomedia", "swiss-strike-the-busy-horde", "war-break-the-hold-t168", "war-german-air-t219", "war-hollow-swiss-t76", "war-india-sparta-t142", "war-mongols-chur-t137", "war-swiss-hold-biel", "war-swiss-tepid-t220"}
+RUNSTART air-germany-surge rival 2
+  T242 GONE ["221RocketArtillery"] army=18
+  T244 GONE ["216MechanisedInfantry", "235RocketArtillery"] army=20
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["246Spearman"] army=19
+  T246 GONE ["200MainBattleTank"] army=18
+  T247 CAPTURE named Vesontio
+  T248 GONE ["167RocketArtillery"] army=17
+  T249 GONE ["181MainBattleTank"] army=16
+  T251 LOSTCITY Dresden destroyed
+  T251 GONE ["139RocketArtillery"] army=15
+  T252 CAPTURE retaken Stuttgart
+  T252 GONE ["210MainBattleTank"] army=14
+  T253 GONE ["197MainBattleTank"] army=13
+  T255 LOSTCITY Vesontio to Celts guard=["Infantry hp66"] near=1 foes=["MainBattleTank@3"] hp20->0
+  T255 GONE ["153Infantry"] army=12
+  T257 GONE ["130MainBattleTank"] army=11
+  T258 GONE ["212RocketArtillery"] army=10
+  T259 CAPTURE named Texcoco
+  T259 GONE ["166MainBattleTank", "244RocketArtillery"] army=9
+  T260 GONE ["242MainBattleTank", "276RocketArtillery"] army=8
+  T262 GONE ["135CombatDrone"] army=6
+RESULT air-germany-surge arm=rival seed=2 named=2 held=1 other=0 lost=3 units=18 dec=19 asks=0 met=0 bad=0 [] heldnames=["Texcoco"]
+RUNEND 2.0s
+RUNSTART air-germany-surge goal34244 2
+  T242 SET ["Vesontio"] after None
+  T242 GONE ["221RocketArtillery"] army=18
+  T243 LOSTCITY Frankfurt destroyed
+  T243 GONE ["181MainBattleTank", "210MainBattleTank", "238MechanisedInfantry"] army=20
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["167RocketArtillery", "197MainBattleTank", "200MainBattleTank", "247Spearman"] army=18
+  T246 SET ["Vesontio"] after Some(Losses)
+  T246 GONE ["235RocketArtillery"] army=14
+  T247 GONE ["153Infantry"] army=13
+  T249 CAPTURE named Vesontio
+  T250 SET ["Vesontio", "Tolosa"] after Some(Finished)
+  T252 GONE ["139RocketArtillery"] army=12
+  T254 GONE ["212RocketArtillery"] army=11
+  T255 SET ["Vesontio", "Tolosa"] after Some(Stalled)
+  T255 GONE ["244RocketArtillery"] army=10
+  T258 GONE ["135RocketArtillery"] army=9
+  T259 GONE ["216MechanisedInfantry", "227MechanisedInfantry"] army=8
+  T260 SET ["Vesontio", "Tolosa"] after Some(Stalled)
+  T260 LOSTCITY Vesontio to Celts guard=["MainBattleTank hp56"] near=0 foes=[] hp0->20
+  T260 GONE ["166MainBattleTank"] army=6
+  T263 GONE ["281MechanisedInfantry", "284RocketArtillery"] army=8
+  T264 SET ["Vesontio", "Tolosa"] after Some(Losses)
+RESULT air-germany-surge arm=goal34244 seed=2 named=1 held=0 other=0 lost=3 units=19 dec=6 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 2.2s
+RUNSTART air-byz-surge rival 2
+  T160 CAPTURE named Hamburg
+  T169 CAPTURE named Tlacopan
+  T177 GONE ["209Rifleman"] army=11
+  T181 GONE ["316Musketman"] army=10
+RESULT air-byz-surge arm=rival seed=2 named=2 held=2 other=0 lost=0 units=2 dec=12 asks=0 met=0 bad=0 [] heldnames=["Tlacopan", "Hamburg"]
+RUNEND 2.3s
+RUNSTART air-byz-surge goal34244 2
+  T158 SET ["Hamburg"] after None
+  T162 CAPTURE named Hamburg
+  T163 SET ["Tlacopan"] after Some(Finished)
+  T168 SET ["Tlacopan"] after Some(Stalled)
+  T173 SET ["Tlacopan"] after Some(Stalled)
+  T173 CAPTURE named Tlacopan
+  T174 SET ["Tlacopan", "Tlatelolco"] after Some(Finished)
+  T179 SET ["Tlacopan", "Tlatelolco"] after Some(Stalled)
+  T180 CAPTURE named Tlatelolco
+  T181 SET ["Tlacopan", "Tlatelolco", "Tenochtitlan"] after Some(Finished)
+RESULT air-byz-surge arm=goal34244 seed=2 named=3 held=3 other=0 lost=0 units=0 dec=7 asks=3 met=0 bad=0 [] heldnames=["Tlacopan", "Hamburg", "Tlatelolco"]
+RUNEND 2.2s
+RUNSTART air-inca-surge rival 2
+  T187 CAPTURE named Tomebamba
+  T193 CAPTURE named Eleusis
+  T195 CAPTURE named Sounion
+  T196 LOSTCITY Sounion destroyed
+  T199 GONE ["191Tank"] army=4
+  T201 GONE ["261TrenchInfantry"] army=3
+  T202 LOSTCITY Eleusis to Athens guard=["Tank hp86"] near=0 foes=["RocketArtillery@2"] hp0->20
+  T202 GONE ["204Tank"] army=2
+  T205 GONE ["69Howitzer"] army=1
+  T206 LOSTCITY Huanuco Pampa to Egypt guard=[] near=0 foes=["Spearman@1"] hp0->20
+  T209 LOSTCITY Tomebamba to Egypt guard=[] near=0 foes=["RocketArtillery@3", "Spearman@1"] hp200->0
+RESULT air-inca-surge arm=rival seed=2 named=3 held=0 other=0 lost=4 units=4 dec=18 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART air-inca-surge goal34244 2
+  T186 SET ["Tomebamba"] after None
+  T188 CAPTURE named Tomebamba
+  T189 SET ["Tomebamba", "Sounion"] after Some(Finished)
+  T191 CAPTURE named Sounion
+  T192 SET ["Tomebamba", "Sounion", "Pi-Ramesses"] after Some(Finished)
+  T192 LOSTCITY Sounion destroyed
+  T197 SET ["Tomebamba", "Pi-Ramesses"] after Some(Stalled)
+  T198 CAPTURE named Pi-Ramesses
+  T199 SET ["Eleusis"] after Some(Finished)
+  T199 LOSTCITY Pi-Ramesses destroyed
+  T201 CAPTURE named Eleusis
+  T202 SET ["Eleusis", "Athens"] after Some(Finished)
+  T204 CAPTURE named Athens
+  T205 SET ["Eleusis", "Athens", "Sounion"] after Some(Finished)
+  T205 LOSTCITY Eleusis to Athens guard=["Tank hp21"] near=0 foes=["TrenchInfantry@2"] hp20->0
+  T205 GONE ["191Tank"] army=4
+  T206 LOSTCITY Huanuco Pampa to Egypt guard=[] near=0 foes=["Settler@3", "RocketArtillery@1", "Spearman@1"] hp0->20
+  T206 GONE ["69Howitzer"] army=4
+  T207 SET ["Eleusis", "Athens", "Sounion"] after Some(Losses)
+RESULT air-inca-surge arm=goal34244 seed=2 named=5 held=2 other=0 lost=4 units=2 dec=8 asks=2 met=0 bad=0 [] heldnames=["Athens", "Tomebamba"]
+RUNEND 1.0s
+RUNSTART war-athens-two-pikemen-t112 rival 2
+RESULT war-athens-two-pikemen-t112 arm=rival seed=2 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-athens-two-pikemen-t112 goal34244 2
+  T112 SET ["Athens Colony 8"] after None
+RESULT war-athens-two-pikemen-t112 arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART war-break-the-hold-t168 rival 2
+  T169 GONE ["152Arquebusier"] army=13
+  T170 GONE ["137Spearman", "161Arquebusier"] army=12
+  T171 GONE ["132Spearman", "156Spearman"] army=10
+  T172 GONE ["148Horseman"] army=9
+  T173 GONE ["155Horseman"] army=8
+  T174 GONE ["165Horseman", "168Spearman"] army=7
+  T176 GONE ["175Spearman"] army=5
+RESULT war-break-the-hold-t168 arm=rival seed=2 named=0 held=0 other=0 lost=0 units=10 dec=12 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.3s
+RUNSTART war-break-the-hold-t168 goal34244 2
+  T168 SET ["Sparta Colony 8"] after None
+  T169 GONE ["137Spearman", "140Spearman", "152Arquebusier"] army=13
+  T170 GONE ["131Spearman", "161Arquebusier"] army=10
+  T171 SET ["Sparta Colony 8"] after Some(Losses)
+  T171 GONE ["148Horseman", "155Horseman"] army=8
+  T172 GONE ["175Spearman"] army=7
+  T173 SET ["Sparta Colony 8"] after Some(Losses)
+  T174 LOSTCITY Thessalonica to Athens guard=[] near=0 foes=["Infantry@2"] hp20->0
+  T175 GONE ["132Spearman"] army=6
+  T177 GONE ["165Horseman"] army=6
+RESULT war-break-the-hold-t168 arm=goal34244 seed=2 named=0 held=0 other=0 lost=1 units=10 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-early rival 2
+  T211 GONE ["215Artillery"] army=8
+  T212 GONE ["179Spearman"] army=7
+  T213 GONE ["212Infantry", "219TrenchInfantry"] army=7
+  T214 GONE ["82Spearman", "143Archer", "167Spearman"] army=6
+  T215 GONE ["223Spearman"] army=3
+  T217 GONE ["181Artillery", "225Spearman"] army=3
+  T218 GONE ["203Spearman"] army=1
+  T220 GONE ["227Spearman", "229TrenchInfantry"] army=2
+RESULT war-german-air-early arm=rival seed=2 named=0 held=0 other=0 lost=0 units=13 dec=10 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-early goal34244 2
+  T210 SET ["Kamakura"] after None
+  T211 GONE ["181Artillery"] army=8
+  T212 GONE ["179Spearman", "215Artillery"] army=7
+  T213 SET ["Kamakura"] after Some(Losses)
+  T214 GONE ["82TrenchInfantry", "167Spearman", "222Spearman"] army=6
+  T215 SET ["Kamakura"] after Some(Losses)
+  T215 GONE ["143Howitzer", "203Spearman", "212Infantry"] army=3
+  T216 SET ["Kamakura"] after Some(Losses)
+  T218 GONE ["225Spearman"] army=1
+  T219 SET ["Kamakura"] after Some(Losses)
+  T219 GONE ["226TrenchInfantry"] army=1
+  T220 SET ["Kamakura"] after Some(Losses)
+RESULT war-german-air-early arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=11 dec=6 asks=5 met=1 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART war-german-air-t219 rival 2
+RESULT war-german-air-t219 arm=rival seed=2 named=0 held=0 other=0 lost=0 units=0 dec=0 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-german-air-t219 goal34244 2
+  T219 SET ["Munich"] after None
+RESULT war-german-air-t219 arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=0 dec=1 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 0.1s
+RUNSTART war-golden-horde-thin rival 2
+  T139 GONE ["79Crossbowman", "121CompositeArcher"] army=17
+  T140 GONE ["124Phalangite"] army=15
+  T141 GONE ["71Cataphract"] army=14
+  T143 LOSTCITY Khanbaliq destroyed
+  T143 GONE ["93Phalangite"] army=13
+  T144 GONE ["110Phalangite"] army=12
+  T145 LOSTCITY Bukhara to Byzantium guard=[] near=0 foes=["Spearman@3", "Arquebusier@1"] hp200->200
+  T146 GONE ["47Crossbowman"] army=12
+  T147 GONE ["108Phalangite"] army=11
+RESULT war-golden-horde-thin arm=rival seed=2 named=0 held=0 other=0 lost=2 units=8 dec=3 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART war-golden-horde-thin goal34244 2
+  T136 SET ["Aarau"] after None
+  T140 GONE ["149Phalangite"] army=17
+  T141 SET ["Aarau"] after Some(Stalled)
+  T141 GONE ["47Crossbowman"] army=16
+  T142 GONE ["207Arquebusier"] army=15
+  T144 GONE ["124Phalangite"] army=14
+  T145 GONE ["154Phalangite"] army=13
+  T146 SET ["Aarau"] after Some(Stalled)
+  T146 GONE ["121CompositeArcher"] army=12
+  T148 GONE ["108Pikeman"] army=11
+  T149 GONE ["110Phalangite"] army=10
+RESULT war-golden-horde-thin arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=8 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART war-hollow-swiss-t76 rival 2
+  T83 LOSTCITY Zug to Mongols guard=["Archer hp100"] near=0 foes=["Spearman@1", "Cataphract@1", "Cataphract@2", "Horseman@2", "Horseman@1", "Cataphract@1"] hp52->0
+  T83 GONE ["75Archer"] army=6
+  T86 GONE ["67Archer"] army=5
+  T87 GONE ["26Phalangite"] army=4
+  T88 GONE ["15Pikeman"] army=3
+  T90 GONE ["62Horseman"] army=3
+  T94 LOSTCITY Chur to Mongols guard=["Spearman hp16"] near=0 foes=["Horseman@1", "Horseman@1", "Cataphract@1", "Cataphract@1"] hp0->20
+  T94 GONE ["121Spearman"] army=4
+RESULT war-hollow-swiss-t76 arm=rival seed=2 named=0 held=0 other=0 lost=2 units=6 dec=10 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART war-hollow-swiss-t76 goal34244 2
+  T76 SET ["Almaliq"] after None
+  T81 SET ["Almaliq"] after Some(Stalled)
+  T81 LOSTCITY Zug to Mongols guard=["Archer hp76"] near=0 foes=["Spearman@1", "Horseman@1", "Cataphract@1", "Cataphract@2", "Horseman@1"] hp0->20
+  T81 GONE ["75Archer"] army=5
+  T86 SET ["Almaliq"] after Some(Stalled)
+  T87 GONE ["15Phalangite"] army=5
+  T91 SET ["Almaliq"] after Some(Stalled)
+RESULT war-hollow-swiss-t76 arm=goal34244 seed=2 named=0 held=0 other=0 lost=1 units=2 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.2s
+RUNSTART war-india-chur-ring rival 2
+  T143 LOSTCITY Hiroshima to Byzantium guard=["Phalangite hp100"] near=0 foes=[] hp200->200
+  T144 GONE ["105Spearman", "131Archer"] army=23
+  T145 GONE ["34Archer", "146Spearman", "148Archer"] army=22
+  T146 GONE ["18Phalangite"] army=19
+  T147 GONE ["17Scout", "110Spearman"] army=18
+  T148 GONE ["134Spearman", "144Spearman"] army=16
+  T149 GONE ["168Arquebusier"] army=14
+  T150 GONE ["111Spearman"] army=13
+  T158 GONE ["99Pikeman"] army=16
+  T159 LOSTCITY Nagasaki to Switzerland guard=["Spearman hp100"] near=2 foes=["Arquebusier@2", "Cataphract@1", "Arquebusier@3", "Cavalry@3", "EarlyTank@3"] hp128->0
+  T159 GONE ["128Spearman"] army=16
+  T161 GONE ["190Rifleman"] army=15
+RESULT war-india-chur-ring arm=rival seed=2 named=0 held=0 other=0 lost=2 units=15 dec=24 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.7s
+RUNSTART war-india-chur-ring goal34244 2
+  T143 SET ["Chur"] after None
+  T143 LOSTCITY Hiroshima to Byzantium guard=["Phalangite hp100"] near=0 foes=[] hp200->200
+  T144 GONE ["34Archer", "131Archer"] army=23
+  T145 GONE ["144Spearman", "148Archer", "168Arquebusier"] army=22
+  T146 GONE ["134Spearman", "146Spearman"] army=19
+  T147 SET ["Chur"] after Some(Losses)
+  T147 GONE ["17Scout"] army=17
+  T149 GONE ["105Spearman"] army=16
+  T152 SET ["Chur"] after Some(Stalled)
+  T157 SET ["Chur"] after Some(Stalled)
+  T158 GONE ["110Spearman"] army=18
+  T159 GONE ["18Phalangite"] army=17
+  T161 LOSTCITY Sendai to Byzantium guard=[] near=0 foes=["Scout@3", "Musketman@3", "Archer@2", "Spearman@1", "Arquebusier@2"] hp160->0
+  T162 SET ["Chur"] after Some(Stalled)
+RESULT war-india-chur-ring arm=goal34244 seed=2 named=0 held=0 other=0 lost=2 units=11 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 2.0s
+RUNSTART war-india-sparta-t142 rival 2
+  T142 GONE ["94Musketman"] army=13
+  T143 LOSTCITY Kyoto to Sparta guard=[] near=4 foes=["Arquebusier@2", "Cuirassier@3"] hp0->0
+  T144 GONE ["109Phalangite"] army=16
+  T146 GONE ["107Musketman"] army=16
+  T148 GONE ["102Musketman", "108Musketman"] army=16
+  T149 CAPTURE retaken Kyoto
+  T149 GONE ["90Arquebusier", "97Musketman", "106Spearman"] army=14
+  T150 LOSTCITY Kyoto to Sparta guard=["Knight hp83"] near=3 foes=["Musketman@2", "Musketman@2", "Arquebusier@2", "Cuirassier@2", "Arquebusier@1", "Cuirassier@1"] hp0->0
+  T150 GONE ["77Musketman", "120Knight"] army=11
+  T152 GONE ["75Pikeman"] army=11
+  T153 LOSTCITY Edo to Sparta guard=["Musketman hp84"] near=1 foes=["Musketman@1", "Musketman@2", "Musketman@1", "Cuirassier@3", "Cuirassier@2"] hp0->20
+  T153 GONE ["82Musketman", "114Spearman"] army=10
+  T159 GONE ["118Musketman"] army=13
+  T161 GONE ["115Musketman"] army=13
+  T162 GONE ["124Cuirassier"] army=13
+  T163 GONE ["130Pikeman"] army=13
+RESULT war-india-sparta-t142 arm=rival seed=2 named=0 held=0 other=0 lost=3 units=17 dec=34 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.6s
+RUNSTART war-india-sparta-t142 goal34244 2
+  T142 SET ["Gytheio"] after None
+  T142 GONE ["94Musketman"] army=13
+  T147 SET ["Gytheio"] after Some(Stalled)
+  T148 GONE ["82Musketman", "106Spearman"] army=19
+  T149 LOSTCITY Kyoto to Sparta guard=["Musketman hp3"] near=5 foes=["Musketman@1", "Musketman@3", "Cuirassier@1", "Musketman@2"] hp0->0
+  T149 GONE ["77Musketman"] army=18
+  T150 GONE ["118Pikeman"] army=17
+  T151 GONE ["109Musketman"] army=16
+  T152 SET ["Gytheio"] after Some(Stalled)
+  T154 LOSTCITY Edo to Sparta guard=["Pikeman hp33"] near=0 foes=["Musketman@3", "Musketman@1", "Musketman@1", "Cuirassier@2", "Musketman@2"] hp0->20
+  T154 GONE ["75Pikeman"] army=18
+  T157 SET ["Gytheio"] after Some(Stalled)
+  T160 GONE ["107Musketman"] army=19
+  T162 SET ["Gytheio"] after Some(Stalled)
+  T163 GONE ["90Arquebusier"] army=21
+RESULT war-india-sparta-t142 arm=goal34244 seed=2 named=0 held=0 other=0 lost=2 units=9 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 2.0s
+RUNSTART war-mongol-bombers-t150 rival 2
+  T150 GONE ["123Musketman"] army=9
+  T152 GONE ["80Pikeman"] army=10
+  T153 GONE ["154Rifleman"] army=9
+  T154 GONE ["100Pikeman"] army=9
+  T156 LOSTCITY Karakorum to Athens guard=[] near=0 foes=["Rifleman@1"] hp0->20
+  T156 GONE ["15Musketman", "134Horseman"] army=8
+  T157 GONE ["130Spearman"] army=6
+  T158 GONE ["53Archer"] army=6
+  T159 GONE ["166Musketman"] army=5
+  T160 GONE ["77Pikeman"] army=4
+  T162 CAPTURE named Thessalonica
+  T164 GONE ["171Cuirassier"] army=5
+  T166 LOSTCITY Almaliq to Athens guard=["Settler hp100"] near=0 foes=["Rifleman@2"] hp0->20
+RESULT war-mongol-bombers-t150 arm=rival seed=2 named=1 held=1 other=0 lost=2 units=11 dec=12 asks=0 met=1 bad=0 [] heldnames=["Thessalonica"]
+RUNEND 1.2s
+RUNSTART war-mongol-bombers-t150 goal34244 2
+  T150 SET ["Bibracte"] after None
+  T150 GONE ["123Musketman"] army=9
+  T151 GONE ["154Rifleman"] army=10
+  T153 GONE ["80Pikeman"] army=9
+  T154 SET ["Bibracte"] after Some(Losses)
+  T154 GONE ["134Horseman"] army=8
+  T155 GONE ["100Pikeman"] army=8
+  T156 GONE ["130Spearman"] army=7
+  T157 SET ["Bibracte"] after Some(Losses)
+  T157 GONE ["155Rifleman"] army=6
+  T158 GONE ["77Pikeman"] army=6
+  T159 SET ["Bibracte"] after Some(Losses)
+  T159 GONE ["15Musketman"] army=5
+  T160 GONE ["169Musketman"] army=6
+  T161 SET ["Bibracte"] after Some(Losses)
+  T161 LOSTCITY Karakorum to Athens guard=["Cuirassier hp100"] near=1 foes=["Rifleman@1", "FieldCannon@3", "Spearman@1", "Rifleman@1"] hp0->0
+  T161 GONE ["170Cuirassier"] army=5
+  T164 LOSTCITY Almaliq to Athens guard=["Cuirassier hp63"] near=0 foes=["FieldCannon@2", "Rifleman@1", "Rifleman@2"] hp0->0
+  T164 GONE ["171Cuirassier"] army=4
+  T165 SET ["Bibracte"] after Some(Losses)
+  T166 GONE ["53Archer"] army=3
+  T167 SET ["Bibracte"] after Some(Losses)
+RESULT war-mongol-bombers-t150 arm=goal34244 seed=2 named=0 held=0 other=0 lost=2 units=13 dec=7 asks=6 met=1 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART war-mongols-chur-t137 rival 2
+  T137 GONE ["89Horseman", "115Spearman"] army=12
+  T139 GONE ["80Spearman"] army=10
+  T143 GONE ["98Spearman"] army=11
+  T144 GONE ["16Arquebusier"] army=10
+  T145 GONE ["128Pikeman"] army=10
+  T146 GONE ["77Archer"] army=9
+  T148 GONE ["131Cuirassier"] army=9
+  T149 GONE ["94Musketman", "116Pikeman"] army=10
+  T150 GONE ["136Musketman", "139Musketman"] army=8
+  T152 LOSTCITY Mongols Colony 10 to Switzerland guard=[] near=0 foes=["Spearman@3", "Cavalry@1", "Cuirassier@1", "Arquebusier@3", "Cavalry@1"] hp138->0
+  T152 GONE ["97Pikeman"] army=7
+  T153 GONE ["83Crossbowman"] army=6
+  T155 GONE ["147Horseman"] army=6
+  T156 GONE ["143Horseman", "144Arquebusier"] army=5
+RESULT war-mongols-chur-t137 arm=rival seed=2 named=0 held=0 other=0 lost=1 units=17 dec=28 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.9s
+RUNSTART war-mongols-chur-t137 goal34244 2
+  T137 SET ["Sakai"] after None
+  T137 GONE ["89Horseman", "115Spearman"] army=12
+  T142 SET ["Sakai"] after Some(Stalled)
+  T142 GONE ["80Spearman", "119Arquebusier"] army=11
+  T147 SET ["Sakai"] after Some(Stalled)
+  T147 GONE ["98Pikeman"] army=12
+  T151 GONE ["116Spearman"] army=13
+  T152 SET ["Sakai"] after Some(Stalled)
+RESULT war-mongols-chur-t137 arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=6 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART war-sparta-next-door-t101 rival 2
+  T112 GONE ["90Crossbowman"] army=11
+  T113 GONE ["63Archer"] army=11
+  T116 GONE ["21Phalangite"] army=10
+  T118 GONE ["9Pikeman"] army=9
+  T120 GONE ["31Spearman"] army=8
+RESULT war-sparta-next-door-t101 arm=rival seed=2 named=0 held=0 other=0 lost=0 units=5 dec=14 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART war-sparta-next-door-t101 goal34244 2
+  T101 SET ["Bibracte"] after None
+  T106 SET ["Bibracte"] after Some(Stalled)
+  T111 SET ["Bibracte"] after Some(Stalled)
+  T116 SET ["Bibracte"] after Some(Stalled)
+  T116 GONE ["104Crossbowman"] army=12
+  T119 GONE ["50Spearman"] army=11
+RESULT war-sparta-next-door-t101 arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=2 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-swiss-hold-biel rival 2
+  T134 GONE ["21FieldCannon"] army=13
+  T135 GONE ["168FieldCannon", "180FieldCannon"] army=14
+  T138 GONE ["185Rifleman"] army=13
+RESULT war-swiss-hold-biel arm=rival seed=2 named=0 held=0 other=0 lost=0 units=4 dec=14 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 1.0s
+RUNSTART war-swiss-hold-biel goal34244 2
+  T132 SET ["Gytheio"] after None
+  T134 GONE ["21FieldCannon"] army=13
+  T137 SET ["Gytheio"] after Some(Stalled)
+  T138 GONE ["179Cavalry"] army=13
+  T139 CAPTURE named Gytheio
+  T139 GONE ["174Cavalry"] army=12
+RESULT war-swiss-hold-biel arm=goal34244 seed=2 named=1 held=1 other=0 lost=0 units=3 dec=2 asks=1 met=1 bad=0 [] heldnames=["Gytheio"]
+RUNEND 1.2s
+RUNSTART war-swiss-tepid-t180 rival 2
+  T181 GONE ["123Spearman", "234Spearman"] army=17
+  T182 GONE ["103Spearman", "250Spearman"] army=15
+  T184 GONE ["192Musketman"] army=13
+  T185 GONE ["134Spearman"] army=12
+  T189 GONE ["126Musketman", "221Archer"] army=11
+  T190 GONE ["49Spearman", "90Pikeman", "230Spearman"] army=9
+  T191 GONE ["242Archer"] army=6
+  T193 GONE ["62Arquebusier"] army=5
+RESULT war-swiss-tepid-t180 arm=rival seed=2 named=0 held=0 other=0 lost=0 units=13 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-swiss-tepid-t180 goal34244 2
+  T180 SET ["Athens"] after None
+  T181 GONE ["103Spearman", "234Spearman"] army=17
+  T182 GONE ["227Spearman", "230Spearman", "250Spearman"] army=15
+  T183 GONE ["126Musketman"] army=12
+  T184 SET ["Athens"] after Some(Losses)
+  T185 GONE ["192Musketman"] army=11
+  T187 GONE ["221Archer"] army=11
+  T189 SET ["Athens"] after Some(Stalled)
+  T189 GONE ["90Spearman"] army=11
+  T191 GONE ["242Archer"] army=10
+  T192 GONE ["133Spearman"] army=9
+RESULT war-swiss-tepid-t180 arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=11 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART war-swiss-tepid-t220 rival 2
+  T221 CAPTURE named Athens
+RESULT war-swiss-tepid-t220 arm=rival seed=2 named=1 held=1 other=0 lost=0 units=0 dec=3 asks=0 met=1 bad=0 [] heldnames=["Athens"]
+RUNEND 0.5s
+RUNSTART war-swiss-tepid-t220 goal34244 2
+  T220 SET ["Athens"] after None
+  T221 CAPTURE named Athens
+  T222 SET ["Athens", "Phaleron"] after Some(Finished)
+  T222 GONE ["250Spearman"] army=10
+  T223 GONE ["103Pikeman"] army=9
+RESULT war-swiss-tepid-t220 arm=goal34244 seed=2 named=1 held=1 other=0 lost=0 units=2 dec=2 asks=0 met=1 bad=0 [] heldnames=["Athens"]
+RUNEND 0.3s
+RUNSTART athens-after-the-riflemen rival 2
+  T134 GONE ["71Cavalry"] army=9
+  T136 GONE ["9Musketman"] army=8
+  T137 CAPTURE named Tenochtitlan
+  T138 GONE ["98Arquebusier"] army=7
+  T142 GONE ["126Spearman"] army=7
+  T144 GONE ["37Rifleman"] army=7
+  T146 GONE ["90Arquebusier"] army=7
+  T148 LOSTCITY Tenochtitlan to Aztecs guard=["Horseman hp58"] near=1 foes=["Rifleman@2", "Rifleman@1", "Rifleman@3", "Spearman@1", "Arquebusier@2", "Rifleman@2", "Phalangite@1"] hp0->20
+  T148 GONE ["116Horseman", "128Archer"] army=7
+  T153 GONE ["160Rifleman"] army=9
+  T154 GONE ["151Arquebusier"] army=8
+RESULT athens-after-the-riflemen arm=rival seed=2 named=1 held=0 other=0 lost=1 units=10 dec=18 asks=0 met=1 bad=0 [] heldnames=[]
+RUNEND 1.7s
+RUNSTART athens-after-the-riflemen goal34244 2
+  T133 SET ["Tenochtitlan"] after None
+  T134 GONE ["71Cavalry"] army=9
+  T135 GONE ["116Horseman"] army=8
+  T138 SET ["Tenochtitlan"] after Some(Stalled)
+  T138 GONE ["98Arquebusier"] army=7
+  T140 CAPTURE named Tenochtitlan
+  T141 SET ["Tenochtitlan", "Tlatelolco"] after Some(Finished)
+  T144 GONE ["9Musketman"] army=8
+  T146 SET ["Tenochtitlan", "Tlatelolco"] after Some(Stalled)
+  T147 GONE ["128Archer"] army=10
+  T151 SET ["Tenochtitlan", "Tlatelolco"] after Some(Stalled)
+  T154 CAPTURE named Tlatelolco
+  T154 GONE ["37Rifleman"] army=13
+RESULT athens-after-the-riflemen arm=goal34244 seed=2 named=2 held=2 other=0 lost=0 units=6 dec=5 asks=3 met=1 bad=0 [] heldnames=["Tenochtitlan", "Tlatelolco"]
+RUNEND 1.8s
+RUNSTART athens-take-german-city rival 2
+  T160 LOSTCITY Alesia to Celts guard=["TrenchInfantry hp16"] near=5 foes=["EarlyTank@1", "TrenchInfantry@1", "Howitzer@2", "Rifleman@1"] hp0->20
+  T160 GONE ["98TrenchInfantry"] army=9
+  T167 GONE ["104Howitzer"] army=9
+  T168 LOSTCITY Piraeus to Germany guard=["Howitzer hp100"] near=1 foes=["Cavalry@2"] hp200->0
+  T168 GONE ["120Howitzer"] army=8
+RESULT athens-take-german-city arm=rival seed=2 named=0 held=0 other=0 lost=2 units=3 dec=11 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.6s
+RUNSTART athens-take-german-city goal34244 2
+  T160 SET ["Gergovia"] after None
+  T160 LOSTCITY Alesia to Celts guard=["TrenchInfantry hp16"] near=5 foes=["EarlyTank@1", "TrenchInfantry@1", "Howitzer@2", "Rifleman@1"] hp0->0
+  T160 GONE ["98TrenchInfantry", "104Howitzer"] army=9
+  T161 SET ["Bikaner"] after None
+  T162 GONE ["203Musketman"] army=7
+  T166 SET ["Bikaner"] after Some(Stalled)
+RESULT athens-take-german-city arm=goal34244 seed=2 named=0 held=0 other=0 lost=1 units=3 dec=3 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.6s
+RUNSTART aztecs-take-cologne rival 2
+  T114 GONE ["73Musketman"] army=12
+  T118 GONE ["50Musketman"] army=12
+  T119 GONE ["145Spearman"] army=12
+RESULT aztecs-take-cologne arm=rival seed=2 named=0 held=0 other=0 lost=0 units=3 dec=11 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART aztecs-take-cologne goal34244 2
+  T111 SET ["Chittor"] after None
+  T113 GONE ["73Musketman"] army=11
+  T115 GONE ["50Musketman"] army=11
+  T116 SET ["Chittor"] after Some(Stalled)
+  T116 GONE ["49Musketman"] army=11
+  T121 SET ["Chittor"] after Some(Stalled)
+  T123 GONE ["136Musketman"] army=13
+  T124 GONE ["137Phalangite"] army=12
+RESULT aztecs-take-cologne arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=5 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART byzantium-break-the-fire rival 2
+  T109 GONE ["119Archer"] army=6
+  T112 CAPTURE named Aztecs Colony 7
+RESULT byzantium-break-the-fire arm=rival seed=2 named=1 held=1 other=0 lost=0 units=1 dec=2 asks=0 met=0 bad=0 [] heldnames=["Aztecs Colony 7"]
+RUNEND 0.8s
+RUNSTART byzantium-break-the-fire goal34244 2
+  T108 SET ["Aztecs Colony 7"] after None
+  T109 GONE ["119Archer"] army=6
+  T112 CAPTURE named Aztecs Colony 7
+  T113 SET ["Aztecs Colony 7", "Schaffhausen"] after Some(Finished)
+RESULT byzantium-break-the-fire arm=goal34244 seed=2 named=1 held=1 other=0 lost=0 units=1 dec=2 asks=0 met=0 bad=0 [] heldnames=["Aztecs Colony 7"]
+RUNEND 0.8s
+RUNSTART celts-break-the-reserve rival 2
+  T140 GONE ["57Cavalry"] army=6
+  T143 GONE ["122FieldCannon"] army=5
+RESULT celts-break-the-reserve arm=rival seed=2 named=0 held=0 other=0 lost=0 units=2 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART celts-break-the-reserve goal34244 2
+  T134 SET ["Marathon"] after None
+  T139 SET ["Marathon"] after Some(Stalled)
+  T141 CAPTURE named Marathon
+  T142 SET ["Marathon", "Piraeus"] after Some(Finished)
+RESULT celts-break-the-reserve arm=goal34244 seed=2 named=1 held=1 other=0 lost=0 units=0 dec=3 asks=1 met=0 bad=0 [] heldnames=["Marathon"]
+RUNEND 1.0s
+RUNSTART celts-strike-the-leader rival 2
+  T92 GONE ["74Spearman"] army=6
+  T94 GONE ["85Crossbowman"] army=5
+  T97 GONE ["15Pikeman", "75Spearman"] army=5
+RESULT celts-strike-the-leader arm=rival seed=2 named=0 held=0 other=0 lost=0 units=4 dec=6 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART celts-strike-the-leader goal34244 2
+  T85 SET ["Tlatelolco"] after None
+  T90 SET ["Tlatelolco"] after Some(Stalled)
+  T95 SET ["Tlatelolco"] after Some(Stalled)
+  T95 GONE ["90Knight"] army=7
+  T96 GONE ["74Spearman"] army=6
+RESULT celts-strike-the-leader arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=2 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.3s
+RUNSTART germany-take-gergovia rival 2
+  T103 GONE ["61Cataphract"] army=8
+  T106 GONE ["96Pikeman"] army=7
+  T107 GONE ["97Pikeman"] army=6
+  T112 GONE ["18Spearman", "85Spearman"] army=7
+  T114 GONE ["142Horseman", "167Knight"] army=7
+RESULT germany-take-gergovia arm=rival seed=2 named=0 held=0 other=0 lost=0 units=7 dec=2 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART germany-take-gergovia goal34244 2
+  T100 SET ["Gergovia"] after None
+  T105 SET ["Gergovia"] after Some(Stalled)
+  T108 GONE ["129Scout"] army=9
+  T110 SET ["Gergovia"] after Some(Stalled)
+  T110 GONE ["61Cataphract"] army=9
+  T112 GONE ["142Horseman"] army=8
+  T113 GONE ["156Arquebusier"] army=8
+  T114 SET ["Gergovia"] after Some(Losses)
+RESULT germany-take-gergovia arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=4 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART germany-two-cities-one-turn rival 2
+  T145 GONE ["202Cavalry"] army=5
+RESULT germany-two-cities-one-turn arm=rival seed=2 named=0 held=0 other=0 lost=0 units=1 dec=4 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.3s
+RUNSTART germany-two-cities-one-turn goal34244 2
+  T142 SET ["Chalco"] after None
+  T147 SET ["Chalco"] after Some(Stalled)
+RESULT germany-two-cities-one-turn arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=0 dec=2 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.2s
+RUNSTART india-no-niter rival 2
+  T118 GONE ["130Spearman"] army=17
+  T120 GONE ["110Archer"] army=16
+  T122 GONE ["9Pikeman", "118Archer"] army=15
+  T123 GONE ["127Archer", "135Spearman"] army=13
+  T124 GONE ["137Archer"] army=11
+  T127 GONE ["64Knight", "138Spearman"] army=10
+  T129 GONE ["129Spearman"] army=10
+  T132 GONE ["132Archer"] army=11
+  T134 GONE ["165Spearman"] army=10
+RESULT india-no-niter arm=rival seed=2 named=0 held=0 other=0 lost=0 units=12 dec=17 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.1s
+RUNSTART india-no-niter goal34244 2
+  T115 SET ["Bibracte"] after None
+  T120 SET ["Bibracte"] after Some(Stalled)
+  T120 GONE ["110Archer"] army=17
+  T122 GONE ["127Archer"] army=16
+  T123 GONE ["137Archer"] army=15
+  T124 GONE ["69Spearman", "109Knight"] army=14
+  T125 SET ["Bibracte"] after Some(Stalled)
+  T126 GONE ["130Spearman"] army=13
+  T127 GONE ["117Spearman"] army=13
+  T128 GONE ["120Spearman"] army=14
+  T129 GONE ["118Archer"] army=13
+  T130 SET ["Bibracte"] after Some(Stalled)
+  T132 GONE ["114Spearman"] army=13
+  T133 GONE ["135Spearman"] army=12
+  T135 SET ["Bibracte"] after Some(Stalled)
+  T138 GONE ["138Spearman"] army=13
+RESULT india-no-niter arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=12 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.3s
+RUNSTART india-strike-the-leader rival 2
+  T148 LOSTCITY Ranthambore to Byzantium guard=["FieldCannon hp100"] near=0 foes=[] hp189->200
+  T158 GONE ["64EarlyTank"] army=7
+  T159 GONE ["197TrenchInfantry"] army=6
+RESULT india-strike-the-leader arm=rival seed=2 named=0 held=0 other=0 lost=1 units=2 dec=10 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.7s
+RUNSTART india-strike-the-leader goal34244 2
+  T148 SET ["Sparta"] after None
+  T148 LOSTCITY Ranthambore to Byzantium guard=["FieldCannon hp100"] near=0 foes=[] hp189->200
+  T153 SET ["Sparta"] after Some(Stalled)
+  T158 SET ["Sparta"] after Some(Stalled)
+RESULT india-strike-the-leader arm=goal34244 seed=2 named=0 held=0 other=0 lost=1 units=0 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART mongols-turn-on-the-banker rival 2
+  T135 LOSTCITY Cherson to Byzantium guard=["Cavalry hp100"] near=2 foes=["Rifleman@3", "Spearman@3"] hp160->180
+  T135 LOSTCITY Philadelphia to Byzantium guard=["Cavalry hp100"] near=1 foes=[] hp60->80
+  T135 LOSTCITY Pergamon to Byzantium guard=["Rifleman hp100"] near=0 foes=[] hp200->200
+  T137 GONE ["107Cavalry"] army=11
+  T139 GONE ["130Cavalry"] army=11
+  T140 CAPTURE named Tlacopan
+  T142 GONE ["155FieldCannon"] army=13
+  T147 CAPTURE named Tlatelolco
+  T149 GONE ["179Cavalry"] army=14
+RESULT mongols-turn-on-the-banker arm=rival seed=2 named=2 held=2 other=0 lost=3 units=4 dec=13 asks=0 met=0 bad=0 [] heldnames=["Tlacopan", "Tlatelolco"]
+RUNEND 0.8s
+RUNSTART mongols-turn-on-the-banker goal34244 2
+  T135 SET ["Constantinople"] after None
+  T135 LOSTCITY Cherson to Byzantium guard=["Cavalry hp100"] near=2 foes=["Rifleman@3", "Spearman@3"] hp160->180
+  T135 LOSTCITY Philadelphia to Byzantium guard=["Cavalry hp100"] near=1 foes=[] hp60->80
+  T135 LOSTCITY Pergamon to Byzantium guard=["Rifleman hp100"] near=0 foes=[] hp200->200
+  T136 SET ["Tlacopan"] after None
+  T136 GONE ["107Cavalry"] army=11
+  T141 SET ["Tlacopan"] after Some(Stalled)
+  T141 CAPTURE named Tlacopan
+  T142 SET ["Tlacopan", "Texcoco"] after Some(Finished)
+  T143 GONE ["143Arquebusier", "149Arquebusier"] army=14
+  T145 GONE ["130Cavalry"] army=12
+  T147 SET ["Tlacopan", "Texcoco"] after Some(Stalled)
+  T147 CAPTURE named Texcoco
+  T148 SET ["Tlacopan", "Texcoco", "Xochimilco"] after Some(Finished)
+RESULT mongols-turn-on-the-banker arm=goal34244 seed=2 named=2 held=2 other=0 lost=3 units=4 dec=6 asks=2 met=0 bad=0 [] heldnames=["Texcoco", "Tlacopan"]
+RUNEND 0.8s
+RUNSTART mongols-wide-india rival 2
+  T122 GONE ["6Musketman", "110Horseman", "138Cavalry"] army=9
+  T123 GONE ["114Horseman"] army=6
+  T128 GONE ["147Arquebusier"] army=7
+  T129 GONE ["103Horseman"] army=7
+  T131 GONE ["148Cavalry"] army=7
+  T134 GONE ["109Horseman"] army=7
+  T140 GONE ["175Cavalry"] army=9
+  T141 GONE ["171Cavalry"] army=8
+RESULT mongols-wide-india arm=rival seed=2 named=0 held=0 other=0 lost=0 units=10 dec=12 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 1.6s
+RUNSTART mongols-wide-india goal34244 2
+  T120 SET ["Ajmer"] after None
+  T123 GONE ["59Musketman"] army=9
+  T124 GONE ["147Arquebusier"] army=9
+  T125 SET ["Ajmer"] after Some(Stalled)
+  T127 GONE ["138Cavalry"] army=10
+  T130 SET ["Ajmer"] after Some(Stalled)
+  T130 GONE ["114Horseman"] army=10
+  T131 GONE ["110Horseman"] army=9
+  T135 SET ["Ajmer"] after Some(Stalled)
+  T140 SET ["Ajmer"] after Some(Stalled)
+  T143 LOSTCITY Mongols Colony 8 to India guard=["Cavalry hp53"] near=0 foes=["TrenchInfantry@1", "Spearman@2"] hp0->20
+  T143 GONE ["126Musketman", "173Cavalry"] army=11
+RESULT mongols-wide-india arm=goal34244 seed=2 named=0 held=0 other=0 lost=1 units=7 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 1.4s
+RUNSTART sparta-next-door rival 2
+  T151 GONE ["94Arquebusier"] army=13
+  T152 GONE ["90Arquebusier"] army=12
+  T153 GONE ["9Musketman"] army=11
+  T157 GONE ["17Spearman"] army=11
+  T158 GONE ["63Arquebusier"] army=11
+  T160 GONE ["31Spearman"] army=10
+  T165 GONE ["47Spearman"] army=9
+  T168 GONE ["122CompositeArcher"] army=8
+  T171 GONE ["126Spearman"] army=7
+  T172 CAPTURE named Nicaea
+RESULT sparta-next-door arm=rival seed=2 named=1 held=1 other=0 lost=0 units=9 dec=18 asks=0 met=0 bad=0 [] heldnames=["Nicaea"]
+RUNEND 1.8s
+RUNSTART sparta-next-door goal34244 2
+  T150 SET ["Pergamon"] after None
+  T151 GONE ["17Spearman", "94Arquebusier"] army=13
+  T152 GONE ["47Spearman"] army=11
+  T155 SET ["Pergamon"] after Some(Stalled)
+  T158 GONE ["31Spearman", "90Arquebusier"] army=12
+  T160 SET ["Pergamon"] after Some(Stalled)
+  T160 GONE ["161Musketman"] army=10
+  T164 GONE ["167Musketman"] army=9
+  T165 SET ["Pergamon"] after Some(Stalled)
+  T165 CAPTURE named Pergamon
+  T166 SET ["Pergamon", "Edessa"] after Some(Finished)
+  T168 GONE ["122CompositeArcher"] army=9
+  T171 SET ["Pergamon", "Edessa"] after Some(Stalled)
+RESULT sparta-next-door arm=goal34244 seed=2 named=1 held=1 other=0 lost=0 units=8 dec=6 asks=4 met=0 bad=0 [] heldnames=["Pergamon"]
+RUNEND 2.4s
+RUNSTART sparta-walled-nicomedia rival 2
+  T71 GONE ["19Phalangite"] army=7
+RESULT sparta-walled-nicomedia arm=rival seed=2 named=0 held=0 other=0 lost=0 units=1 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART sparta-walled-nicomedia goal34244 2
+  T64 SET ["Nicomedia"] after None
+  T69 SET ["Nicomedia"] after Some(Stalled)
+  T70 GONE ["25Phalangite"] army=7
+  T74 SET ["Nicomedia"] after Some(Stalled)
+  T74 CAPTURE named Nicomedia
+  T75 SET ["Nicomedia", "Syracuse"] after Some(Finished)
+RESULT sparta-walled-nicomedia arm=goal34244 seed=2 named=1 held=1 other=0 lost=0 units=1 dec=4 asks=2 met=1 bad=0 [] heldnames=["Nicomedia"]
+RUNEND 0.4s
+RUNSTART supported-defence-take rival 2
+  T3 GONE ["8Rifleman"] army=3
+  T6 GONE ["7Rifleman"] army=2
+  T9 GONE ["9Rifleman"] army=1
+RESULT supported-defence-take arm=rival seed=2 named=0 held=0 other=0 lost=0 units=3 dec=1 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART supported-defence-take goal34244 2
+  T1 SET ["Munich"] after None
+  T6 SET ["Munich"] after Some(Stalled)
+RESULT supported-defence-take arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=0 dec=2 asks=1 met=0 bad=0 [] heldnames=[]
+RUNEND 0.5s
+RUNSTART swiss-strike-the-busy-horde rival 2
+  T53 GONE ["22Spearman"] army=6
+RESULT swiss-strike-the-busy-horde arm=rival seed=2 named=0 held=0 other=0 lost=0 units=1 dec=6 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.4s
+RUNSTART swiss-strike-the-busy-horde goal34244 2
+  T40 SET ["Tara"] after None
+  T45 SET ["Tara"] after Some(Stalled)
+  T50 SET ["Tara"] after Some(Stalled)
+  T52 GONE ["69Cataphract"] army=6
+  T55 SET ["Tara"] after Some(Stalled)
+  T55 LOSTCITY Bern to Mongols guard=["Spearman hp85"] near=0 foes=["Spearman@1", "Spearman@2", "Spearman@1", "Horseman@1", "Horseman@1"] hp0->20
+  T55 GONE ["22Spearman"] army=5
+  T56 SET ["Tara"] after Some(Losses)
+RESULT swiss-strike-the-busy-horde arm=goal34244 seed=2 named=0 held=0 other=0 lost=1 units=2 dec=5 asks=4 met=0 bad=0 [] heldnames=[]
+RUNEND 0.7s
+RUNSTART swiss-walls-athens rival 2
+  T193 GONE ["189Spearman", "246Phalangite"] army=8
+  T196 GONE ["240CompositeArcher"] army=6
+  T197 GONE ["220Rifleman"] army=5
+  T203 GONE ["229Pikeman"] army=5
+  T208 GONE ["282Cavalry"] army=6
+RESULT swiss-walls-athens arm=rival seed=2 named=0 held=0 other=0 lost=0 units=6 dec=9 asks=0 met=0 bad=0 [] heldnames=[]
+RUNEND 0.7s
+RUNSTART swiss-walls-athens goal34244 2
+  T190 SET ["Athens Colony 7"] after None
+  T193 GONE ["240CompositeArcher"] army=8
+  T194 GONE ["220Rifleman"] army=7
+  T195 SET ["Athens Colony 7"] after Some(Stalled)
+  T198 GONE ["246Pikeman"] army=6
+  T200 SET ["Athens Colony 7"] after Some(Stalled)
+  T205 SET ["Athens Colony 7"] after Some(Stalled)
+  T209 GONE ["282Cavalry"] army=9
+RESULT swiss-walls-athens arm=goal34244 seed=2 named=0 held=0 other=0 lost=0 units=4 dec=4 asks=3 met=0 bad=0 [] heldnames=[]
+RUNEND 0.8s
+RUNSTART ITEM3-germany goal34244 2
+  T242 SET ["Vesontio", "Agedincum", "Tolosa"] after None
+  T243 LOSTCITY Frankfurt destroyed
+  T243 GONE ["181MainBattleTank", "210MainBattleTank", "238MechanisedInfantry"] army=21
+  T245 LOSTCITY Stuttgart to Aztecs guard=["Spearman hp62"] near=0 foes=["Crossbowman@2", "Pikeman@1", "Arquebusier@2", "Spearman@1"] hp0->20
+  T245 GONE ["247Spearman"] army=19
+  T246 CAPTURE named Tolosa
+  T246 GONE ["235RocketArtillery"] army=18
+  T248 GONE ["167RocketArtillery"] army=17
+  T250 LOSTCITY Dresden destroyed
+  T250 GONE ["139RocketArtillery", "216MechanisedInfantry"] army=16
+  T252 SET ["Vesontio", "Agedincum", "Tolosa"] after Some(Stalled)
+  T252 GONE ["221RocketArtillery"] army=14
+  T253 GONE ["197MainBattleTank"] army=13
+  T256 LOSTCITY Tolosa destroyed
+  T256 GONE ["135RocketArtillery"] army=12
+  T257 SET ["Vesontio", "Agedincum"] after Some(Stalled)
+  T257 GONE ["242MainBattleTank"] army=11
+  T258 GONE ["130MainBattleTank"] army=10
+  T260 CAPTURE named Vesontio
+  T262 GONE ["212RocketArtillery"] army=9
+  T263 LOSTCITY Vesontio to Celts guard=["MainBattleTank hp48"] near=0 foes=["AutonomousArmour@2"] hp20->0
+  T263 GONE ["166MainBattleTank"] army=8
+RESULT ITEM3-germany arm=goal34244 seed=2 named=2 held=0 other=0 lost=5 units=15 dec=3 asks=2 met=0 bad=0 [] heldnames=[]
+RUNEND 1.6s
+test positions_against_repaired_campaigns ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.58s

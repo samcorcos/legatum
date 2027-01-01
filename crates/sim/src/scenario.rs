@@ -677,6 +677,11 @@ pub fn describe(state: &GameState, order: &Order) -> (String, String) {
         Order::CampaignReport { groups } => {
             ("Army".into(), format!("{} campaign reports", groups.len()))
         }
+        Order::SetWarGoal { cities } => (
+            "Army".into(),
+            format!("war goal of {} cities", cities.len()),
+        ),
+        Order::WarGoalReport { .. } => ("Army".into(), "war goal report".into()),
         Order::SetProduction { city: c, item: i } => (city(c), format!("build {}", item(i))),
         Order::SetCityAutomation { city: c, focus, .. } => (
             city(c),

@@ -1,0 +1,71 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.16s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 27.37s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 37.27s
+ITEM3-germany goal12 0 held 0 lost 6 units 11 heldnames=[]
+ITEM3-germany goal13 0 held 1 lost 3 units 19 heldnames=["Vesontio"]
+ITEM3-germany goal25 0 held 1 lost 3 units 19 heldnames=["Vesontio"]
+ITEM3-germany goal57 0 held 1 lost 4 units 18 heldnames=["Vesontio"]
+ITEM3-germany goal61 0 held 0 lost 5 units 18 heldnames=[]
+ITEM3-germany goal63 0 held 0 lost 4 units 20 heldnames=[]
+ITEM3-germany goal12 1 held 3 lost 4 units 12 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal13 1 held 1 lost 2 units 19 heldnames=["Vesontio"]
+ITEM3-germany goal25 1 held 1 lost 2 units 19 heldnames=["Vesontio"]
+ITEM3-germany goal57 1 held 0 lost 3 units 20 heldnames=[]
+ITEM3-germany goal61 1 held 0 lost 3 units 21 heldnames=[]
+ITEM3-germany goal63 1 held 0 lost 5 units 20 heldnames=[]
+ITEM3-germany goal12 2 held 3 lost 4 units 11 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal13 2 held 0 lost 4 units 20 heldnames=[]
+ITEM3-germany goal25 2 held 0 lost 4 units 20 heldnames=[]
+ITEM3-germany goal57 2 held 0 lost 3 units 21 heldnames=[]
+ITEM3-germany goal61 2 held 0 lost 3 units 23 heldnames=[]
+ITEM3-germany goal63 2 held 0 lost 5 units 20 heldnames=[]
+goal12     {'n': 54, 'named': 20, 'held': 17, 'other': 0, 'lost': 31, 'units': 334, 'dec': 218, 'asks': 141, 'met': 11, 'bad': 0}
+goal13     {'n': 54, 'named': 27, 'held': 16, 'other': 0, 'lost': 44, 'units': 420, 'dec': 235, 'asks': 152, 'met': 9, 'bad': 0}
+goal25     {'n': 54, 'named': 33, 'held': 22, 'other': 0, 'lost': 46, 'units': 420, 'dec': 237, 'asks': 148, 'met': 9, 'bad': 0}
+goal57     {'n': 54, 'named': 33, 'held': 24, 'other': 0, 'lost': 48, 'units': 437, 'dec': 238, 'asks': 153, 'met': 9, 'bad': 0}
+goal61     {'n': 54, 'named': 27, 'held': 18, 'other': 0, 'lost': 53, 'units': 444, 'dec': 238, 'asks': 159, 'met': 9, 'bad': 0}
+goal63     {'n': 54, 'named': 27, 'held': 18, 'other': 0, 'lost': 55, 'units': 446, 'dec': 237, 'asks': 158, 'met': 9, 'bad': 0}
+OPT 9
+GRID Hills: all (53.26797385620915, 612, 1.9330065359477124) open (73.05555555555556, 360, 1.3583333333333334) walled (25.0, 252, 2.753968253968254)
+GRID River: all (39.869281045751634, 612, 1.8872549019607843) open (63.888888888888886, 360, 1.3555555555555556) walled (5.555555555555555, 252, 2.6468253968253967)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(3) lost=0
+BATTLE relief: None lost=2
+BATTLE blockers: Some(3) lost=0
+BATTLE hills: Some(4) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(7) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok
+OPT 17
+GRID Hills: all (51.63398692810458, 612, 2.0179738562091503) open (72.5, 360, 1.4111111111111112) walled (21.825396825396826, 252, 2.884920634920635)
+GRID River: all (37.745098039215684, 612, 1.9673202614379084) open (61.388888888888886, 360, 1.3166666666666667) walled (3.9682539682539684, 252, 2.8968253968253967)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(3) lost=0
+BATTLE relief: None lost=2
+BATTLE blockers: Some(3) lost=0
+BATTLE hills: Some(4) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(7) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok
+OPT 33
+GRID Hills: all (63.56209150326797, 612, 1.9199346405228759) open (80.55555555555556, 360, 1.2361111111111112) walled (39.285714285714285, 252, 2.8968253968253967)
+GRID River: all (50.326797385620914, 612, 2.3937908496732025) open (73.88888888888889, 360, 1.4916666666666667) walled (16.666666666666668, 252, 3.6825396825396823)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(3) lost=0
+BATTLE relief: None lost=1
+BATTLE blockers: Some(3) lost=0
+BATTLE hills: Some(3) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(6) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok
+OPT 49
+GRID Hills: all (59.967320261437905, 612, 1.9624183006535947) open (76.11111111111111, 360, 1.2444444444444445) walled (36.904761904761905, 252, 2.988095238095238)
+GRID River: all (48.36601307189542, 612, 2.4248366013071894) open (71.11111111111111, 360, 1.413888888888889) walled (15.873015873015873, 252, 3.869047619047619)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(3) lost=0
+BATTLE relief: None lost=1
+BATTLE blockers: Some(3) lost=0
+BATTLE hills: Some(3) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(6) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok

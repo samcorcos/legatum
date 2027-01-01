@@ -48,6 +48,8 @@ fn order_tag(order: &Order) -> &'static str {
         Order::SetAutoFire { .. } => "SetAutoFire",
         Order::SetCampaign { .. } => "SetCampaign",
         Order::CampaignReport { .. } => "CampaignReport",
+        Order::SetWarGoal { .. } => "SetWarGoal",
+        Order::WarGoalReport { .. } => "WarGoalReport",
         Order::MoveUnit { .. } => "MoveUnit",
         Order::MoveUnitPath { .. } => "MoveUnitPath",
         Order::SleepUnit { .. } => "SleepUnit",
@@ -108,6 +110,8 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "SetAutoFire",
     "SetCampaign",
     "CampaignReport",
+    "SetWarGoal",
+    "WarGoalReport",
     "MoveUnit",
     "MoveUnitPath",
     "SleepUnit",
@@ -1304,6 +1308,8 @@ fn generate_exhaustive_fuzz_orders(
             members: vec![sample_unit],
         });
         list.push(Order::CampaignReport { groups: Vec::new() });
+        list.push(Order::SetWarGoal { cities: Vec::new() });
+        list.push(Order::WarGoalReport { goal: None });
         list.push(Order::SetAutoFire {
             unit: sample_unit,
             enabled: true,

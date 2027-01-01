@@ -40,6 +40,7 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             ruins_explored: 0,
             settlers_trained: 0,
             campaigns: Vec::new(),
+            war_goal: None,
             military_purchases: 0,
             science_history: Vec::new(),
             power_history: Vec::new(),

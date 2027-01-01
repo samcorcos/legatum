@@ -1,0 +1,194 @@
+rustc 1.99.0 (b940084d7 2026-09-28)
+added 87 packages in 1s
+    Updating crates.io index
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+ Downloading crates ...
+  Downloaded powerfmt v0.2.0
+  Downloaded hybrid-array v0.4.15
+  Downloaded unicode-ident v1.0.26
+  Downloaded adler2 v2.0.1
+  Downloaded wasm-bindgen-macro v0.2.130
+  Downloaded wasm-bindgen-shared v0.2.130
+  Downloaded either v1.18.0
+  Downloaded getrandom v0.4.4
+  Downloaded block-buffer v0.12.1
+  Downloaded cpufeatures v0.3.1
+  Downloaded itoa v1.0.18
+  Downloaded num-conv v0.2.2
+  Downloaded time-core v0.1.9
+  Downloaded crypto-common v0.2.2
+  Downloaded simd-adler32 v0.3.10
+  Downloaded quote v1.0.47
+  Downloaded deranged v0.5.8
+  Downloaded cfg-if v1.0.5
+  Downloaded digest v0.11.3
+  Downloaded miniz_oxide v0.9.1
+  Downloaded rustversion v1.0.23
+  Downloaded zmij v1.0.23
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded sha2 v0.11.3
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded time-macros v0.2.32
+  Downloaded const-oid v0.10.3
+  Downloaded serde_derive v1.0.230
+  Downloaded wasm-bindgen v0.2.130
+  Downloaded serde_core v1.0.230
+  Downloaded crc32fast v1.5.2
+  Downloaded proc-macro2 v1.0.107
+  Downloaded flate2 v1.1.11
+  Downloaded rayon-core v1.13.0
+  Downloaded serde v1.0.230
+  Downloaded typenum v1.20.1
+  Downloaded base64 v0.23.1
+  Downloaded bumpalo v3.20.3
+  Downloaded memchr v2.8.3
+  Downloaded wasm-bindgen-macro-support v0.2.130
+  Downloaded serde_json v1.0.157
+  Downloaded rayon v1.12.0
+  Downloaded zlib-rs v0.6.8
+  Downloaded time v0.3.55
+  Downloaded syn v3.0.10
+  Downloaded libc v0.2.191
+    Blocking waiting for file lock on package cache
+   Compiling unicode-ident v1.0.26
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling serde_core v1.0.230
+   Compiling typenum v1.20.1
+   Compiling zmij v1.0.23
+   Compiling crossbeam-utils v0.8.23
+   Compiling syn v3.0.10
+   Compiling cfg-if v1.0.5
+   Compiling serde v1.0.230
+   Compiling hybrid-array v0.4.15
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde_json v1.0.157
+   Compiling rustversion v1.0.23
+   Compiling block-buffer v0.12.1
+   Compiling crypto-common v0.2.2
+[INFO]: Checking for the Wasm target...
+   Compiling memchr v2.8.3
+[INFO]: Compiling to Wasm...
+   Compiling crc32fast v1.5.2
+   Compiling crossbeam-deque v0.8.8
+   Compiling unicode-ident v1.0.26
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling itoa v1.0.18
+   Compiling const-oid v0.10.3
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.230
+   Compiling digest v0.11.3
+   Compiling zmij v1.0.23
+   Compiling rustversion v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling serde v1.0.230
+   Compiling hybrid-array v0.4.15
+   Compiling cpufeatures v0.3.1
+   Compiling syn v3.0.10
+   Compiling cfg-if v1.0.5
+   Compiling rayon-core v1.13.0
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling crypto-common v0.2.2
+   Compiling bumpalo v3.20.3
+   Compiling block-buffer v0.12.1
+   Compiling libc v0.2.191
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling miniz_oxide v0.9.1
+   Compiling itoa v1.0.18
+   Compiling const-oid v0.10.3
+   Compiling serde_derive v1.0.230
+   Compiling memchr v2.8.3
+   Compiling bumpalo v3.20.3
+   Compiling crc32fast v1.5.2
+   Compiling digest v0.11.3
+   Compiling wasm-bindgen v0.2.130
+   Compiling simd-adler32 v0.3.10
+   Compiling wasm-bindgen v0.2.130
+   Compiling adler2 v2.0.1
+   Compiling cpufeatures v0.3.1
+   Compiling sha2 v0.11.3
+   Compiling sha2 v0.11.3
+   Compiling miniz_oxide v0.9.1
+   Compiling getrandom v0.4.4
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling slab v0.4.12
+   Compiling pin-project-lite v0.2.17
+   Compiling futures-task v0.3.34
+   Compiling futures-core v0.3.34
+   Compiling futures-util v0.3.34
+   Compiling flate2 v1.1.11
+   Compiling flate2 v1.1.11
+   Compiling serde_derive v1.0.230
+   Compiling base64 v0.23.1
+   Compiling deranged v0.5.8
+   Compiling powerfmt v0.2.0
+   Compiling num-conv v0.2.2
+   Compiling deranged v0.5.8
+   Compiling time-core v0.1.9
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling base64 v0.23.1
+   Compiling num-conv v0.2.2
+   Compiling either v1.18.0
+   Compiling time v0.3.55
+   Compiling time-core v0.1.9
+   Compiling powerfmt v0.2.0
+   Compiling time v0.3.55
+   Compiling rayon v1.12.0
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling js-sys v0.3.107
+    Finished `release` profile [optimized] target(s) in 2m 29s
+     Running tests/zz_test_a.rs (target/release/deps/zz_test_a-49c9d9fb8e4702e5)
+    Finished `wasm-release` profile [optimized] target(s) in 3m 35s
+[INFO]: Installing wasm-bindgen...
+[INFO]: Optimizing wasm binaries with `wasm-opt`...
+[INFO]: License key is set in Cargo.toml but no LICENSE file(s) were found; Please add the LICENSE file(s) to your project directory
+[INFO]: :-) Done in 4m 11s
+[INFO]: :-) Your wasm pkg is ready to publish at app/src/wasm-pkg.
+built app/src/wasm-pkg (import init, { Game } from './wasm-pkg/legatum.js')
+legatum.d.ts
+legatum.js
+legatum_bg.wasm
+legatum_bg.wasm.d.ts
+package.json
+TIME ITEM3-germany.save army=18 orders=7 goal_first=140 goal_best=48 seat_mean=41 seat_max=98
+TIME air-byz-surge.save army=7 orders=2 goal_first=13 goal_best=12 seat_mean=59 seat_max=184
+TIME air-germany-surge.save army=18 orders=7 goal_first=57 goal_best=49 seat_mean=12 seat_max=27
+TIME air-inca-surge.save army=3 orders=2 goal_first=37 goal_best=17 seat_mean=17 seat_max=36
+TIME athens-after-the-riflemen.save army=9 orders=9 goal_first=32 goal_best=30 seat_mean=7 seat_max=20
+TIME athens-take-german-city.save army=8 orders=8 goal_first=24 goal_best=21 seat_mean=10 seat_max=20
+TIME aztecs-take-cologne.save army=10 orders=10 goal_first=12 goal_best=11 seat_mean=4 seat_max=10
+TIME byzantium-break-the-fire.save army=6 orders=6 goal_first=7 goal_best=6 seat_mean=3 seat_max=5
+TIME celts-break-the-reserve.save army=5 orders=5 goal_first=7 goal_best=6 seat_mean=5 seat_max=11
+TIME celts-strike-the-leader.save army=4 orders=4 goal_first=5 goal_best=4 seat_mean=2 seat_max=3
+TIME germany-take-gergovia.save army=7 orders=7 goal_first=5 goal_best=4 seat_mean=2 seat_max=3
+TIME germany-two-cities-one-turn.save army=2 orders=2 goal_first=8 goal_best=8 seat_mean=7 seat_max=18
+TIME india-no-niter.save army=15 orders=15 goal_first=9 goal_best=8 seat_mean=3 seat_max=4
+TIME india-strike-the-leader.save army=5 orders=5 goal_first=17 goal_best=15 seat_mean=3 seat_max=6
+TIME mongols-turn-on-the-banker.save army=5 orders=5 goal_first=18 goal_best=18 seat_mean=6 seat_max=16
+TIME mongols-wide-india.save army=8 orders=8 goal_first=7 goal_best=7 seat_mean=3 seat_max=6
+TIME sparta-next-door.save army=13 orders=13 goal_first=47 goal_best=46 seat_mean=18 seat_max=52
+TIME sparta-walled-nicomedia.save army=6 orders=6 goal_first=5 goal_best=5 seat_mean=2 seat_max=5
+TIME supported-defence-take.save army=3 orders=3 goal_first=6 goal_best=5 seat_mean=6 seat_max=8
+TIME swiss-strike-the-busy-horde.save army=2 orders=2 goal_first=3 goal_best=2 seat_mean=1 seat_max=3
+TIME swiss-walls-athens.save army=6 orders=6 goal_first=13 goal_best=12 seat_mean=4 seat_max=8
+TIME war-athens-two-pikemen-t112.save army=3 orders=2 goal_first=7 goal_best=7 seat_mean=3 seat_max=3
+TIME war-break-the-hold-t168.save army=13 orders=9 goal_first=15 goal_best=14 seat_mean=8 seat_max=13
+TIME war-german-air-early.save army=8 orders=8 goal_first=11 goal_best=10 seat_mean=3 seat_max=6
+TIME war-german-air-t219.save army=0 orders=0 goal_first=3 goal_best=3 seat_mean=3 seat_max=7
+TIME war-golden-horde-thin.save army=16 orders=16 goal_first=7 goal_best=4 seat_mean=4 seat_max=8
+TIME war-hollow-swiss-t76.save army=5 orders=5 goal_first=4 goal_best=3 seat_mean=2 seat_max=3
+TIME war-india-chur-ring.save army=20 orders=18 goal_first=9 goal_best=8 seat_mean=6 seat_max=14
+TIME war-india-sparta-t142.save army=13 orders=13 goal_first=13 goal_best=12 seat_mean=4 seat_max=6
+TIME war-mongol-bombers-t150.save army=9 orders=6 goal_first=5 goal_best=5 seat_mean=18 seat_max=52
+TIME war-mongols-chur-t137.save army=12 orders=8 goal_first=10 goal_best=9 seat_mean=4 seat_max=11
+TIME war-sparta-next-door-t101.save army=9 orders=8 goal_first=8 goal_best=8 seat_mean=2 seat_max=5
+TIME war-swiss-hold-biel.save army=4 orders=4 goal_first=13 goal_best=11 seat_mean=7 seat_max=26
+TIME war-swiss-tepid-t180.save army=16 orders=11 goal_first=10 goal_best=10 seat_mean=6 seat_max=11
+TIME war-swiss-tepid-t220.save army=9 orders=9 goal_first=12 goal_best=12 seat_mean=6 seat_max=13
+TIME all goal median=9 max=49 seat median=3 max=184

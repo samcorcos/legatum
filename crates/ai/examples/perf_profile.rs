@@ -63,6 +63,8 @@ fn encode(order: &Order) -> Vec<i32> {
         Order::SetAutomation { .. }
         | Order::SetCampaign { .. }
         | Order::CampaignReport { .. }
+        | Order::SetWarGoal { .. }
+        | Order::WarGoalReport { .. }
         | Order::SetAutoFire { .. }
         | Order::SetCityAutomation { .. }
         | Order::SleepUnit { .. } => {

@@ -1,0 +1,11 @@
+OPT 34244
+GRID Hills: all (64.2156862745098, 612, 1.3137254901960784) open (89.16666666666667, 360, 0.9055555555555556) walled (28.571428571428573, 252, 1.8968253968253967)
+GRID River: all (58.98692810457516, 612, 2.1372549019607843) open (81.38888888888889, 360, 1.3027777777777778) walled (26.984126984126984, 252, 3.3293650793650795)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(4) lost=0
+BATTLE relief: Some(6) lost=0
+BATTLE blockers: Some(2) lost=0
+BATTLE hills: Some(3) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(5) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok

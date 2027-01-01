@@ -1935,3 +1935,8 @@ fn main() {
 mod campaign_gate {
     include!("combat_lab/campaign_gate.rs");
 }
+
+#[cfg(test)]
+mod war_goal_gate {
+    include!("combat_lab/war_goal_gate.rs");
+}

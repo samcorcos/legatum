@@ -505,9 +505,17 @@ impl Session {
                 AiDifficulty::Normal,
             ))
         });
-        let mut orders = brain.orders(&legatum_core::ai_view(state, player));
+        let view = legatum_core::ai_view(state, player);
+        let mut orders = brain.orders(&view);
         orders.retain(stand_in_may_order);
         if state.setup.rule_experiments.campaigns {
+            // The war goal goes on commanding its army.
+            if state.player(player).war_goal.is_some() {
+                let army = legatum_core::war_goals::army(&view);
+                orders.retain(|o| {
+                    legatum_core::rules::units::order_unit(o).is_none_or(|id| !army.contains(&id))
+                });
+            }
             orders.retain(|o| {
                 legatum_core::rules::units::order_unit(o).is_none_or(|id| {
                     !state
@@ -1035,6 +1043,20 @@ impl Session {
                 os.retain(|o| !matches!(o, Order::CampaignReport { .. }));
                 let view = legatum_core::player_view(&self.state, p.id);
                 crate::campaigns::expand(&view, os);
+            }
+        }
+        for os in effective.values_mut() {
+            os.retain(|o| !matches!(o, Order::WarGoalReport { .. }));
+        }
+        if self.state.setup.rule_experiments.campaigns {
+            for p in self.state.players.iter().filter(|p| p.alive) {
+                let os = effective.entry(p.id).or_default();
+                if p.war_goal.is_none() && !os.iter().any(|o| matches!(o, Order::SetWarGoal { .. }))
+                {
+                    continue;
+                }
+                let view = legatum_core::player_view(&self.state, p.id);
+                crate::war_goals::expand(&view, os);
             }
         }
         let (next, events, alliance_upkeep) =

@@ -52,6 +52,7 @@ pub use diplomacy::{
 pub use exploration::{EXPLORE_MIN_HP, explore_step};
 mod conquest;
 pub mod deals;
+pub mod war_goal;
 pub use deals::{DealRefusalReason, DealSuggestion};
 mod decision_trace;
 mod development;

@@ -15,6 +15,15 @@ pub enum Order {
     CampaignReport {
         groups: Vec<crate::campaigns::Campaign>,
     },
+    /// War goals (Beta, #4845): the whole land army takes these cities, in this order. The same
+    /// list again presses on after a question; an empty one ends the goal.
+    SetWarGoal {
+        cities: Vec<CityId>,
+    },
+    /// Trusted session expansion, like `CampaignReport`.
+    WarGoalReport {
+        goal: Option<crate::war_goals::WarGoal>,
+    },
     DeclareWar {
         against: TeamId,
         #[serde(default)]

@@ -1,0 +1,48 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.85s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.99s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 25.73s
+ITEM3-germany goal1988 0 held 0 lost 6 units 17 heldnames=[]
+ITEM3-germany goal1924 0 held 0 lost 6 units 16 heldnames=[]
+ITEM3-germany goal1476 0 held 1 lost 5 units 17 heldnames=["Agedincum"]
+ITEM3-germany goal1860 0 held 0 lost 6 units 17 heldnames=[]
+ITEM3-germany goal1988 1 held 0 lost 6 units 19 heldnames=[]
+ITEM3-germany goal1924 1 held 0 lost 6 units 19 heldnames=[]
+ITEM3-germany goal1476 1 held 2 lost 5 units 17 heldnames=["Vesontio", "Agedincum"]
+ITEM3-germany goal1860 1 held 0 lost 6 units 19 heldnames=[]
+ITEM3-germany goal1988 2 held 0 lost 6 units 17 heldnames=[]
+ITEM3-germany goal1924 2 held 0 lost 6 units 16 heldnames=[]
+ITEM3-germany goal1476 2 held 2 lost 5 units 16 heldnames=["Vesontio", "Agedincum"]
+ITEM3-germany goal1860 2 held 0 lost 6 units 17 heldnames=[]
+goal1988   {'n': 54, 'named': 21, 'held': 18, 'other': 0, 'lost': 37, 'units': 356, 'dec': 222, 'asks': 145, 'met': 10, 'bad': 0}
+goal1924   {'n': 54, 'named': 20, 'held': 17, 'other': 0, 'lost': 40, 'units': 357, 'dec': 218, 'asks': 142, 'met': 9, 'bad': 0}
+goal1476   {'n': 54, 'named': 27, 'held': 24, 'other': 0, 'lost': 38, 'units': 350, 'dec': 228, 'asks': 146, 'met': 10, 'bad': 0}
+goal1860   {'n': 54, 'named': 20, 'held': 17, 'other': 0, 'lost': 38, 'units': 370, 'dec': 228, 'asks': 150, 'met': 10, 'bad': 0}
+air-germany-surge              0/13/62     0/13/58     0/14/61     0/13/62    
+air-byz-surge                  5/0/0       4/0/0       7/0/0       5/0/0      
+war-athens-two-pikemen-t112    0/0/0       0/0/0       0/0/0       0/0/0      
+war-german-air-early           0/0/33      0/0/33      0/0/33      0/0/33     
+war-golden-horde-thin          3/2/23      0/2/20      3/2/23      2/2/22     
+war-india-chur-ring            0/5/38      0/6/43      0/5/38      0/6/39     
+war-mongol-bombers-t150        0/6/32      0/6/30      0/6/32      0/6/32     
+war-sparta-next-door-t101      0/0/6       0/0/6       0/0/6       0/0/6      
+war-swiss-tepid-t180           0/0/33      0/0/44      0/0/33      0/0/36     
+athens-after-the-riflemen      3/0/18      3/0/20      4/0/21      3/0/23     
+aztecs-take-cologne            0/0/14      0/0/6       0/0/17      0/0/16     
+celts-break-the-reserve        3/0/0       3/0/0       3/0/0       3/0/0      
+germany-take-gergovia          0/0/10      0/0/16      0/0/10      0/0/13     
+india-no-niter                 0/0/25      0/0/47      0/0/25      0/0/25     
+mongols-turn-on-the-banker     3/9/21      4/9/10      6/9/10      3/9/19     
+sparta-next-door               1/2/25      3/4/18      1/2/25      1/2/25     
+supported-defence-take         0/0/0       0/0/0       0/0/0       0/0/3      
+swiss-walls-athens             0/0/16      0/0/6       0/0/16      0/0/16     
+OPT 1988
+GRID Hills: all (64.2156862745098, 612, 1.3202614379084967) open (89.16666666666667, 360, 0.9027777777777778) walled (28.571428571428573, 252, 1.9166666666666667)
+GRID River: all (59.31372549019608, 612, 2.1372549019607843) open (81.94444444444444, 360, 1.3027777777777778) walled (26.984126984126984, 252, 3.3293650793650795)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(4) lost=0
+BATTLE relief: Some(6) lost=0
+BATTLE blockers: Some(2) lost=0
+BATTLE hills: Some(3) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(5) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok

@@ -104,6 +104,8 @@ impl Tape {
                                     | "ProposeSettlement"
                                     | "SetCampaign"
                                     | "CampaignReport"
+                                    | "SetWarGoal"
+                                    | "WarGoalReport"
                                     | "RespondToProposal"
                                     | "WithdrawProposal"
                                     | "SetAutomation"
@@ -774,6 +776,10 @@ mod tests {
                 members: vec![UnitId(1)],
             },
             Order::CampaignReport { groups: Vec::new() },
+            Order::SetWarGoal {
+                cities: vec![CityId(36)],
+            },
+            Order::WarGoalReport { goal: None },
             Order::ProposeSettlement {
                 to: TeamId(1),
                 cities: vec![CityId(36)],
@@ -793,7 +799,7 @@ mod tests {
         ]
     }
 
-    const ORDER_VARIANTS: usize = 50;
+    const ORDER_VARIANTS: usize = 52;
 
     fn variant_index(order: &Order) -> usize {
         match order {
@@ -847,6 +853,8 @@ mod tests {
             Order::MarketSell { .. } => 48,
             Order::SetCampaign { .. } => 44,
             Order::CampaignReport { .. } => 45,
+            Order::SetWarGoal { .. } => 50,
+            Order::WarGoalReport { .. } => 51,
         }
     }
 

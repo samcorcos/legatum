@@ -333,8 +333,14 @@ pub fn validate_orders(state: &GameState, player: PlayerId, orders: &[Order]) ->
     {
         errors.extend(crate::campaigns::edited(&crate::player_view(given, player), orders).1);
     }
+    if orders.iter().any(|o| matches!(o, Order::SetWarGoal { .. })) {
+        errors.extend(crate::war_goals::current(&crate::player_view(given, player), orders).1);
+    }
     for (index, o) in orders.iter().enumerate() {
-        if matches!(o, Order::CampaignReport { .. }) {
+        if matches!(
+            o,
+            Order::CampaignReport { .. } | Order::WarGoalReport { .. }
+        ) {
             errors.push(OrderError {
                 index,
                 message: "Only the host can resolve campaigns".into(),
@@ -432,8 +438,19 @@ pub fn resolve_turn_with_upkeep(
     let orders = live_orders(&s, orders);
     if s.setup.rule_experiments.campaigns {
         for (&p, os) in &orders {
-            if let Some(Order::CampaignReport { groups }) = os.last() {
+            if let Some(Order::CampaignReport { groups }) = os
+                .iter()
+                .rev()
+                .find(|o| matches!(o, Order::CampaignReport { .. }))
+            {
                 s.player_mut(p).campaigns.clone_from(groups);
+            }
+            if let Some(Order::WarGoalReport { goal }) = os
+                .iter()
+                .rev()
+                .find(|o| matches!(o, Order::WarGoalReport { .. }))
+            {
+                s.player_mut(p).war_goal.clone_from(goal);
             }
         }
     }

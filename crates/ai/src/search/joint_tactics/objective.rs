@@ -1,6 +1,8 @@
 //! Fixed-force city objectives for the combat lab. No strategic or economic orders.
 use super::*;
 
+thread_local! { pub static RELAXED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; } // DEV rival
+
 #[derive(Debug)]
 pub struct Plan {
     pub orders: Vec<Order>,
@@ -35,7 +37,8 @@ pub fn plan_with_orders(
     let me = view.me;
     // The limit is for the original force. Recalculating it on survivors
     // alone lets a siege lose a third of the army repeatedly.
-    let budget = (committed + casualties) / 3;
+    let relaxed = RELAXED.get();
+    let budget = ((committed + casualties) / 3).max(usize::from(relaxed));
     if casualties > budget {
         return None;
     }
@@ -57,12 +60,13 @@ pub fn plan_with_orders(
         city.owner
     };
     if !view.at_war(me, enemy)
-        || view.units.iter().any(|u| {
-            u.pos.distance(city.pos) <= 6
-                && u.owner != me
-                && u.owner != enemy
-                && (u.owner.is_barbarian() || view.at_war(me, u.owner))
-        })
+        || !relaxed
+            && view.units.iter().any(|u| {
+                u.pos.distance(city.pos) <= 6
+                    && u.owner != me
+                    && u.owner != enemy
+                    && (u.owner.is_barbarian() || view.at_war(me, u.owner))
+            })
     {
         return None;
     }

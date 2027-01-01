@@ -1,0 +1,42 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.14s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.65s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.58s
+ITEM3-germany goal34244 0 held 0 lost 4 units 14 heldnames=[]
+ITEM3-germany goal34244 1 held 0 lost 4 units 16 heldnames=[]
+ITEM3-germany goal34244 2 held 0 lost 5 units 15 heldnames=[]
+rival      {'n': 102, 'named': 42, 'held': 28, 'other': 0, 'lost': 76, 'units': 664, 'dec': 1083, 'asks': 0, 'met': 18, 'bad': 0}
+goal34244  {'n': 102, 'named': 46, 'held': 36, 'other': 0, 'lost': 70, 'units': 519, 'dec': 401, 'asks': 247, 'met': 21, 'bad': 0}
+air-germany-surge              4/11/56     0/10/58    
+air-byz-surge                  7/0/5       7/0/0      
+air-inca-surge                 1/10/13     5/11/8     
+war-athens-two-pikemen-t112    0/0/0       0/0/0      
+war-break-the-hold-t168        0/0/30      0/3/30     
+war-german-air-early           0/0/39      0/0/33     
+war-german-air-t219            0/0/0       0/0/0      
+war-golden-horde-thin          0/6/23      2/0/16     
+war-hollow-swiss-t76           0/5/13      0/6/9      
+war-india-chur-ring            0/6/48      0/7/40     
+war-india-sparta-t142          0/9/51      0/6/31     
+war-mongol-bombers-t150        3/6/35      0/5/40     
+war-mongols-chur-t137          0/2/44      0/0/18     
+war-sparta-next-door-t101      0/0/15      0/0/6      
+war-swiss-hold-biel            0/0/12      1/0/7      
+war-swiss-tepid-t180           0/0/39      0/0/33     
+war-swiss-tepid-t220           3/0/0       3/0/6      
+athens-after-the-riflemen      0/3/29      4/0/21     
+athens-take-german-city        0/4/7       0/3/9      
+aztecs-take-cologne            0/0/15      0/0/17     
+byzantium-break-the-fire       3/0/3       3/0/3      
+celts-break-the-reserve        0/0/6       3/0/0      
+celts-strike-the-leader        0/0/12      0/0/8      
+germany-take-gergovia          0/0/21      0/0/12     
+germany-two-cities-one-turn    0/0/3       0/0/0      
+india-no-niter                 0/0/36      0/0/36     
+india-strike-the-leader        0/3/6       0/3/0      
+mongols-turn-on-the-banker     4/9/14      6/9/9      
+mongols-wide-india             0/2/32      0/2/21     
+sparta-next-door               3/0/25      1/2/25     
+sparta-walled-nicomedia        0/0/3       1/0/3      
+supported-defence-take         0/0/9       0/0/0      
+swiss-strike-the-busy-horde    0/0/2       0/3/6      
+swiss-walls-athens             0/0/18      0/0/14     

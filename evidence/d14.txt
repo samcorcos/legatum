@@ -1,0 +1,23 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.73s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.88s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.88s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.39s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.06s
+ITEM3-germany goal65540 0 held 3 lost 3 units 11 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal65732 0 held 1 lost 5 units 16 heldnames=["Vesontio"]
+ITEM3-germany goal99588 0 held 0 lost 5 units 15 heldnames=[]
+ITEM3-germany goal65540 1 held 3 lost 3 units 12 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal65732 1 held 1 lost 4 units 16 heldnames=["Vesontio"]
+ITEM3-germany goal99588 1 held 0 lost 6 units 17 heldnames=[]
+ITEM3-germany goal65540 2 held 3 lost 3 units 11 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal65732 2 held 1 lost 5 units 16 heldnames=["Vesontio"]
+ITEM3-germany goal99588 2 held 0 lost 4 units 15 heldnames=[]
+ITEM3-germany goal65540 3 held 3 lost 3 units 11 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal65732 3 held 2 lost 4 units 16 heldnames=["Vesontio", "Tolosa"]
+ITEM3-germany goal99588 3 held 0 lost 5 units 15 heldnames=[]
+ITEM3-germany goal65540 4 held 3 lost 3 units 12 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal65732 4 held 2 lost 4 units 16 heldnames=["Vesontio", "Tolosa"]
+ITEM3-germany goal99588 4 held 0 lost 6 units 18 heldnames=[]
+goal65540  {'n': 90, 'named': 25, 'held': 22, 'other': 0, 'lost': 51, 'units': 552, 'dec': 361, 'asks': 241, 'met': 19, 'bad': 0}
+goal65732  {'n': 90, 'named': 28, 'held': 25, 'other': 0, 'lost': 58, 'units': 569, 'dec': 367, 'asks': 246, 'met': 19, 'bad': 0}
+goal99588  {'n': 90, 'named': 32, 'held': 26, 'other': 0, 'lost': 58, 'units': 547, 'dec': 371, 'asks': 244, 'met': 19, 'bad': 0}

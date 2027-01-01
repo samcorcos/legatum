@@ -132,7 +132,7 @@ impl Planner<'_> {
         self.opportunity_strike().filter(|s| s.team == team)
     }
 
-    fn choose_strike(&self) -> Option<Strike> {
+    pub(crate) fn choose_strike(&self) -> Option<Strike> {
         // Fast rollout policy: no strike forecasts.
         if self.fast >= 1 {
             return None;

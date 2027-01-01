@@ -1754,6 +1754,8 @@ pub struct GoalCityView {
 pub struct PlayerView {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub campaigns: Vec<crate::campaigns::Campaign>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub war_goal: Option<crate::war_goals::WarGoal>,
     #[serde(
         default,
         skip_serializing_if = "crate::experiments::RuleExperiments::is_default"
@@ -2071,6 +2073,7 @@ impl PlayerView {
         let cities: Vec<CityView> = self.cities.iter().map(CityView::slim_for_combat).collect();
         Self {
             campaigns: Vec::new(),
+            war_goal: None,
             rule_experiments: self.rule_experiments,
             ai_alliances: self.ai_alliances,
             diplomacy: self.diplomacy.clone(),
@@ -3762,6 +3765,7 @@ fn build_player_view(
     let (Some(income), Some(forecasts)) = (income, forecasts) else {
         return PlayerView {
             campaigns: state.player(me).campaigns.clone(),
+            war_goal: state.player(me).war_goal.clone(),
             rule_experiments: state.setup.rule_experiments,
             ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
             diplomacy: crate::diplomacy::tactical_view(state).into(),
@@ -4041,6 +4045,7 @@ fn build_player_view(
     };
     PlayerView {
         campaigns: state.player(me).campaigns.clone(),
+        war_goal: state.player(me).war_goal.clone(),
         rule_experiments: state.setup.rule_experiments,
         ai_alliances: !state.setup.ai_alliance_pairs().is_empty(),
         diplomacy: diplomacy.into(),

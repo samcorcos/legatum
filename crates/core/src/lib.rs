@@ -228,6 +228,7 @@ pub mod types;
 pub mod validation;
 pub mod view;
 pub mod visibility;
+pub mod war_goals;
 pub mod wonders;
 pub mod yields_cache;
 

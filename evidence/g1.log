@@ -1,0 +1,173 @@
+rustc 1.99.0 (b940084d7 2026-09-28)
+    Updating crates.io index
+ Downloading crates ...
+  Downloaded adler2 v2.0.1
+  Downloaded anstyle v1.0.14
+  Downloaded anstyle-parse v1.0.0
+  Downloaded anstyle-query v1.1.5
+  Downloaded anstream v1.0.0
+  Downloaded shlex v2.0.1
+  Downloaded crossbeam-deque v0.8.8
+  Downloaded clap_derive v4.6.9
+  Downloaded crossbeam-epoch v0.9.21
+  Downloaded flate2 v1.1.11
+  Downloaded crc32fast v1.5.2
+  Downloaded digest v0.11.3
+  Downloaded fs2 v0.4.3
+  Downloaded getrandom v0.4.4
+  Downloaded cpufeatures v0.3.1
+  Downloaded clap_lex v1.1.1
+  Downloaded const-oid v0.10.3
+  Downloaded quote v1.0.47
+  Downloaded cc v1.5.1
+  Downloaded crypto-common v0.2.2
+  Downloaded cfg-if v1.0.5
+  Downloaded clap_builder v4.6.10
+  Downloaded either v1.18.0
+  Downloaded find-msvc-tools v0.1.14
+  Downloaded utf8parse v0.2.2
+  Downloaded deranged v0.5.8
+  Downloaded time-macros v0.2.32
+  Downloaded wasm-bindgen-shared v0.2.130
+  Downloaded crossbeam-utils v0.8.23
+  Downloaded strsim v0.11.1
+  Downloaded time-core v0.1.9
+  Downloaded colorchoice v1.0.5
+  Downloaded heck v0.5.0
+  Downloaded zmij v1.0.23
+  Downloaded num-conv v0.2.2
+  Downloaded pkg-config v0.3.34
+  Downloaded rayon-core v1.13.0
+  Downloaded wasm-bindgen-macro v0.2.130
+  Downloaded clap v4.6.10
+  Downloaded is_terminal_polyfill v1.70.2
+  Downloaded powerfmt v0.2.0
+  Downloaded sha2 v0.11.3
+  Downloaded simd-adler32 v0.3.10
+  Downloaded block-buffer v0.12.1
+  Downloaded itoa v1.0.18
+  Downloaded mimalloc v0.1.52
+  Downloaded rustversion v1.0.23
+  Downloaded base64 v0.23.1
+  Downloaded hybrid-array v0.4.15
+  Downloaded jobserver v0.1.35
+  Downloaded proc-macro2 v1.0.107
+  Downloaded unicode-ident v1.0.26
+  Downloaded wasm-bindgen v0.2.130
+  Downloaded serde_core v1.0.230
+  Downloaded zstd v0.14.5
+  Downloaded miniz_oxide v0.9.1
+  Downloaded zstd-safe v8.4.0
+  Downloaded bumpalo v3.20.3
+  Downloaded serde v1.0.230
+  Downloaded serde_derive v1.0.230
+  Downloaded wasm-bindgen-macro-support v0.2.130
+  Downloaded memchr v2.8.3
+  Downloaded typenum v1.20.1
+  Downloaded rayon v1.12.0
+  Downloaded serde_json v1.0.157
+  Downloaded zlib-rs v0.6.8
+  Downloaded time v0.3.55
+  Downloaded syn v3.0.10
+  Downloaded libmimalloc-sys v0.1.49
+  Downloaded zstd-sys v2.2.0+zstd.1.6.0
+  Downloaded libc v0.2.191
+   Compiling libc v0.2.191
+   Compiling unicode-ident v1.0.26
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling find-msvc-tools v0.1.14
+   Compiling shlex v2.0.1
+   Compiling crossbeam-utils v0.8.23
+   Compiling wasm-bindgen-shared v0.2.130
+   Compiling typenum v1.20.1
+   Compiling serde_core v1.0.230
+   Compiling crossbeam-epoch v0.9.21
+   Compiling syn v3.0.10
+   Compiling jobserver v0.1.35
+   Compiling hybrid-array v0.4.15
+   Compiling cc v1.5.1
+   Compiling zmij v1.0.23
+   Compiling crossbeam-deque v0.8.8
+   Compiling cfg-if v1.0.5
+   Compiling crc32fast v1.5.2
+   Compiling rayon-core v1.13.0
+   Compiling rustversion v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling serde v1.0.230
+   Compiling pkg-config v0.3.34
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling crypto-common v0.2.2
+   Compiling block-buffer v0.12.1
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling simd-adler32 v0.3.10
+   Compiling adler2 v2.0.1
+   Compiling const-oid v0.10.3
+   Compiling digest v0.11.3
+   Compiling miniz_oxide v0.9.1
+   Compiling serde_derive v1.0.230
+   Compiling cpufeatures v0.3.1
+   Compiling bumpalo v3.20.3
+   Compiling either v1.18.0
+   Compiling sha2 v0.11.3
+   Compiling wasm-bindgen-macro-support v0.2.130
+   Compiling rayon v1.12.0
+   Compiling wasm-bindgen v0.2.130
+   Compiling flate2 v1.1.11
+   Compiling getrandom v0.4.4
+   Compiling base64 v0.23.1
+   Compiling zstd-safe v8.4.0
+   Compiling utf8parse v0.2.2
+   Compiling anstyle-parse v1.0.0
+   Compiling wasm-bindgen-macro v0.2.130
+   Compiling anstyle v1.0.14
+   Compiling deranged v0.5.8
+   Compiling colorchoice v1.0.5
+   Compiling time-core v0.1.9
+   Compiling powerfmt v0.2.0
+   Compiling num-conv v0.2.2
+   Compiling anstyle-query v1.1.5
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling anstream v1.0.0
+   Compiling time v0.3.55
+   Compiling libmimalloc-sys v0.1.49
+   Compiling heck v0.5.0
+   Compiling strsim v0.11.1
+   Compiling clap_lex v1.1.1
+   Compiling clap_derive v4.6.9
+   Compiling clap_builder v4.6.10
+   Compiling fs2 v0.4.3
+   Compiling clap v4.6.10
+   Compiling mimalloc v0.1.52
+   Compiling zstd v0.14.5
+    Finished `release` profile [optimized] target(s) in 2m 04s
+     Running unittests examples/combat_lab.rs (target/release/examples/combat_lab-b6bd2e2a40eda7d3)
+running 3 tests
+test war_goal_gate::war_goal_hills_at_twice_the_strength ... GRID Hills: all (39.54248366013072, 612, 0.8202614379084967) open (63.333333333333336, 360, 0.9916666666666667) walled (5.555555555555555, 252, 0.5753968253968254)
+thread 'war_goal_gate::war_goal_hills_at_twice_the_strength' (1758) panicked at crates/sim/examples/combat_lab/war_goal_gate.rs:221:5:
+assertion failed: grid_capture(Ground::Hills) >= 63.6
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+test war_goal_gate::war_goal_rivers_at_twice_the_strength ... GRID River: all (38.72549019607843, 612, 1.3545751633986929) open (58.05555555555556, 360, 1.1611111111111112) walled (11.11111111111111, 252, 1.630952380952381)
+thread 'war_goal_gate::war_goal_rivers_at_twice_the_strength' (1763) panicked at crates/sim/examples/combat_lab/war_goal_gate.rs:227:5:
+assertion failed: grid_capture(Ground::River) >= 57.7
+FAILED
+test war_goal_gate::war_goal_takes_the_seven_attack_battles ... BATTLE clear: Some(2) lost=0
+BATTLE even: Some(4) lost=0
+BATTLE relief: Some(6) lost=0
+BATTLE blockers: Some(2) lost=0
+BATTLE hills: Some(4) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(5) lost=0
+ok
+failures:
+failures:
+    war_goal_gate::war_goal_hills_at_twice_the_strength
+    war_goal_gate::war_goal_rivers_at_twice_the_strength
+test result: FAILED. 1 passed; 2 failed; 0 ignored; 0 measured; 1 filtered out; finished in 15.90s
+error: test failed, to rerun pass `-p legatum-sim --example combat_lab`
+
+real	3m29.651s
+user	0m8.583s
+sys	0m0.822s

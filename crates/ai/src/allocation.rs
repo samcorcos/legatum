@@ -317,6 +317,8 @@ pub(crate) mod tests {
             | Order::DeclineForge { .. }
             | Order::SetCampaign { .. }
             | Order::CampaignReport { .. }
+            | Order::SetWarGoal { .. }
+            | Order::WarGoalReport { .. }
             | Order::PursueMission { .. } => false,
         }
     }

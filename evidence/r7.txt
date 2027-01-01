@@ -1,0 +1,74 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.44s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.82s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.20s
+ITEM3-germany goal388 0 held 1 lost 3 units 19 heldnames=["Vesontio"]
+ITEM3-germany goal900 0 held 0 lost 4 units 20 heldnames=[]
+ITEM3-germany goal964 0 held 0 lost 4 units 20 heldnames=[]
+ITEM3-germany goal708 0 held 3 lost 3 units 13 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal644 0 held 3 lost 3 units 13 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal388 1 held 1 lost 3 units 19 heldnames=["Vesontio"]
+ITEM3-germany goal900 1 held 0 lost 4 units 20 heldnames=[]
+ITEM3-germany goal964 1 held 0 lost 4 units 21 heldnames=[]
+ITEM3-germany goal708 1 held 3 lost 3 units 14 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal644 1 held 3 lost 3 units 14 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal388 2 held 0 lost 4 units 19 heldnames=[]
+ITEM3-germany goal900 2 held 0 lost 4 units 19 heldnames=[]
+ITEM3-germany goal964 2 held 0 lost 4 units 19 heldnames=[]
+ITEM3-germany goal708 2 held 3 lost 3 units 13 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+ITEM3-germany goal644 2 held 3 lost 3 units 13 heldnames=["Vesontio", "Agedincum", "Tolosa"]
+goal388    {'n': 54, 'named': 28, 'held': 22, 'other': 0, 'lost': 37, 'units': 347, 'dec': 226, 'asks': 140, 'met': 12, 'bad': 0}
+goal900    {'n': 54, 'named': 26, 'held': 23, 'other': 0, 'lost': 35, 'units': 331, 'dec': 222, 'asks': 139, 'met': 12, 'bad': 0}
+goal964    {'n': 54, 'named': 24, 'held': 21, 'other': 0, 'lost': 36, 'units': 385, 'dec': 220, 'asks': 138, 'met': 9, 'bad': 0}
+goal708    {'n': 54, 'named': 16, 'held': 15, 'other': 0, 'lost': 35, 'units': 350, 'dec': 220, 'asks': 148, 'met': 11, 'bad': 0}
+goal644    {'n': 54, 'named': 13, 'held': 12, 'other': 0, 'lost': 29, 'units': 329, 'dec': 214, 'asks': 144, 'met': 11, 'bad': 0}
+air-germany-surge              0/12/62     3/9/61      3/9/61      0/10/61     0/10/59    
+air-byz-surge                  5/0/2       4/0/0       5/0/0       5/0/0       4/0/0      
+war-athens-two-pikemen-t112    0/0/0       0/0/0       0/0/0       0/0/0       0/0/0      
+war-german-air-early           0/3/30      0/3/30      0/3/30      0/3/24      0/3/24     
+war-golden-horde-thin          3/2/13      3/3/11      0/2/17      2/0/16      2/0/18     
+war-india-chur-ring            0/5/47      0/5/47      0/6/52      0/6/46      0/7/49     
+war-mongol-bombers-t150        0/2/33      0/2/33      0/3/38      0/5/40      0/0/33     
+war-sparta-next-door-t101      0/0/6       0/0/6       0/0/9       0/0/12      0/0/9      
+war-swiss-tepid-t180           0/0/36      0/0/36      0/0/40      0/0/34      0/0/44     
+athens-after-the-riflemen      3/0/18      3/0/20      3/0/18      3/0/18      3/0/20     
+aztecs-take-cologne            0/0/18      0/0/4       0/0/21      0/0/14      0/0/0      
+celts-break-the-reserve        3/0/0       3/0/0       3/0/0       3/0/0       3/0/0      
+germany-take-gergovia          0/0/6       0/0/6       0/0/8       0/0/11      0/0/11     
+india-no-niter                 0/0/42      0/0/42      0/0/33      0/0/38      0/0/33     
+mongols-turn-on-the-banker     5/9/6       4/9/9       4/9/17      0/9/4       0/9/4      
+sparta-next-door               3/4/20      3/4/18      3/4/20      2/2/21      0/0/17     
+supported-defence-take         0/0/0       0/0/0       0/0/0       0/0/0       0/0/0      
+swiss-walls-athens             0/0/8       0/0/8       0/0/21      0/0/11      0/0/8      
+OPT 388
+GRID Hills: all (41.99346405228758, 612, 0.7892156862745098) open (68.05555555555556, 360, 0.9416666666666667) walled (4.761904761904762, 252, 0.5714285714285714)
+GRID River: all (42.3202614379085, 612, 1.3545751633986929) open (62.77777777777778, 360, 1.211111111111111) walled (13.095238095238095, 252, 1.5595238095238095)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(4) lost=0
+BATTLE relief: Some(6) lost=0
+BATTLE blockers: Some(2) lost=0
+BATTLE hills: Some(4) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(5) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok
+OPT 900
+GRID Hills: all (41.99346405228758, 612, 0.7892156862745098) open (68.05555555555556, 360, 0.9416666666666667) walled (4.761904761904762, 252, 0.5714285714285714)
+GRID River: all (42.3202614379085, 612, 1.3545751633986929) open (62.77777777777778, 360, 1.211111111111111) walled (13.095238095238095, 252, 1.5595238095238095)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(4) lost=0
+BATTLE relief: Some(6) lost=0
+BATTLE blockers: Some(2) lost=0
+BATTLE hills: Some(4) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(5) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok
+OPT 964
+GRID Hills: all (65.0326797385621, 612, 1.3055555555555556) open (89.72222222222223, 360, 0.8972222222222223) walled (29.761904761904763, 252, 1.8888888888888888)
+GRID River: all (59.150326797385624, 612, 2.1437908496732025) open (81.66666666666667, 360, 1.3027777777777778) walled (26.984126984126984, 252, 3.3452380952380953)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(4) lost=0
+BATTLE relief: Some(6) lost=0
+BATTLE blockers: Some(2) lost=0
+BATTLE hills: Some(3) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(5) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok

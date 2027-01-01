@@ -1,0 +1,63 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.95s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.76s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.00s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.11s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.85s
+ITEM3-germany goal1476 0 held 1 lost 5 units 17 heldnames=["Agedincum"]
+ITEM3-germany goal3524 0 held 1 lost 6 units 18 heldnames=["Vesontio"]
+ITEM3-germany goal5572 0 held 1 lost 5 units 17 heldnames=["Agedincum"]
+ITEM3-germany goal7620 0 held 1 lost 6 units 18 heldnames=["Vesontio"]
+BAD air-germany-surge goal3524 ["T259 took Tenochtitlan unnamed"] heldnames=[]
+BAD air-germany-surge goal7620 ["T259 took Tenochtitlan unnamed"] heldnames=[]
+ITEM3-germany goal1476 1 held 2 lost 5 units 17 heldnames=["Vesontio", "Agedincum"]
+ITEM3-germany goal3524 1 held 0 lost 6 units 19 heldnames=[]
+ITEM3-germany goal5572 1 held 2 lost 5 units 17 heldnames=["Vesontio", "Agedincum"]
+ITEM3-germany goal7620 1 held 0 lost 6 units 19 heldnames=[]
+ITEM3-germany goal1476 2 held 2 lost 5 units 16 heldnames=["Vesontio", "Agedincum"]
+ITEM3-germany goal3524 2 held 0 lost 5 units 18 heldnames=[]
+ITEM3-germany goal5572 2 held 2 lost 5 units 16 heldnames=["Vesontio", "Agedincum"]
+ITEM3-germany goal7620 2 held 0 lost 5 units 18 heldnames=[]
+ITEM3-germany goal1476 3 held 1 lost 5 units 17 heldnames=["Agedincum"]
+ITEM3-germany goal3524 3 held 0 lost 6 units 17 heldnames=[]
+ITEM3-germany goal5572 3 held 1 lost 5 units 17 heldnames=["Agedincum"]
+ITEM3-germany goal7620 3 held 0 lost 6 units 17 heldnames=[]
+BAD air-germany-surge goal3524 ["T259 took Tenochtitlan unnamed"] heldnames=[]
+BAD air-germany-surge goal7620 ["T259 took Tenochtitlan unnamed"] heldnames=[]
+ITEM3-germany goal1476 4 held 1 lost 5 units 17 heldnames=["Agedincum"]
+ITEM3-germany goal3524 4 held 1 lost 6 units 18 heldnames=["Vesontio"]
+ITEM3-germany goal5572 4 held 1 lost 5 units 17 heldnames=["Agedincum"]
+ITEM3-germany goal7620 4 held 1 lost 6 units 18 heldnames=["Vesontio"]
+rival      {'n': 90, 'named': 46, 'held': 36, 'other': 0, 'lost': 72, 'units': 725, 'dec': 965, 'asks': 0, 'met': 15, 'bad': 0}
+goal1476   {'n': 90, 'named': 45, 'held': 40, 'other': 0, 'lost': 66, 'units': 590, 'dec': 382, 'asks': 244, 'met': 18, 'bad': 0}
+goal3524   {'n': 90, 'named': 43, 'held': 38, 'other': 2, 'lost': 68, 'units': 591, 'dec': 379, 'asks': 242, 'met': 18, 'bad': 2}
+goal5572   {'n': 90, 'named': 45, 'held': 40, 'other': 0, 'lost': 66, 'units': 590, 'dec': 382, 'asks': 244, 'met': 18, 'bad': 0}
+goal7620   {'n': 90, 'named': 43, 'held': 38, 'other': 2, 'lost': 68, 'units': 591, 'dec': 379, 'asks': 242, 'met': 18, 'bad': 2}
+air-germany-surge              7/19/95     0/23/102    0/25/107    0/23/102    0/25/107   
+air-byz-surge                  12/0/10     11/0/0      11/0/0      11/0/0      11/0/0     
+war-athens-two-pikemen-t112    0/0/0       0/0/0       0/0/0       0/0/0       0/0/0      
+war-german-air-early           0/0/65      0/0/55      0/0/55      0/0/55      0/0/55     
+war-golden-horde-thin          0/10/38     5/3/38      5/3/38      5/3/38      5/3/38     
+war-india-chur-ring            0/12/81     0/10/68     0/10/68     0/10/68     0/10/68    
+war-mongol-bombers-t150        5/11/59     0/10/53     0/10/53     0/10/53     0/10/53    
+war-sparta-next-door-t101      0/0/24      0/0/10      0/0/10      0/0/10      0/0/10     
+war-swiss-tepid-t180           0/0/65      0/0/55      0/0/55      0/0/55      0/0/55     
+athens-after-the-riflemen      0/5/47      7/0/36      5/0/32      7/0/36      5/0/32     
+aztecs-take-cologne            0/0/22      0/0/29      0/0/29      0/0/29      0/0/29     
+celts-break-the-reserve        0/0/10      5/0/0       5/0/0       5/0/0       5/0/0      
+germany-take-gergovia          0/0/35      0/0/17      0/0/17      0/0/17      0/0/17     
+india-no-niter                 0/0/60      0/0/44      0/0/44      0/0/44      0/0/44     
+mongols-turn-on-the-banker     8/15/24     10/15/15    10/15/15    10/15/15    10/15/15   
+sparta-next-door               4/0/44      2/5/42      2/5/42      2/5/42      2/5/42     
+supported-defence-take         0/0/15      0/0/0       0/0/0       0/0/0       0/0/0      
+swiss-walls-athens             0/0/31      0/0/26      0/0/26      0/0/26      0/0/26     
+OPT 7620
+GRID Hills: all (64.2156862745098, 612, 1.3202614379084967) open (89.16666666666667, 360, 0.9027777777777778) walled (28.571428571428573, 252, 1.9166666666666667)
+GRID River: all (59.31372549019608, 612, 2.1372549019607843) open (81.94444444444444, 360, 1.3027777777777778) walled (26.984126984126984, 252, 3.3293650793650795)
+BATTLE clear: Some(2) lost=0
+BATTLE even: Some(4) lost=0
+BATTLE relief: Some(6) lost=0
+BATTLE blockers: Some(2) lost=0
+BATTLE hills: Some(3) lost=0
+BATTLE river: Some(5) lost=0
+BATTLE march: Some(5) lost=0
+test a_war_goal_keeps_the_army_on_allahabad ... ok

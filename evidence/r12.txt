@@ -1,0 +1,47 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.56s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.97s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 49.65s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 48.35s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.04s
+ITEM3-germany goal34244 0 held 0 lost 4 units 14 heldnames=[]
+ITEM3-germany goal34756 0 held 0 lost 4 units 13 heldnames=[]
+ITEM3-germany goal51140 0 held 0 lost 4 units 13 heldnames=[]
+ITEM3-germany goal52676 0 held 0 lost 4 units 14 heldnames=[]
+ITEM3-germany goal34244 1 held 0 lost 4 units 16 heldnames=[]
+ITEM3-germany goal34756 1 held 0 lost 4 units 15 heldnames=[]
+ITEM3-germany goal51140 1 held 0 lost 4 units 15 heldnames=[]
+ITEM3-germany goal52676 1 held 0 lost 4 units 16 heldnames=[]
+ITEM3-germany goal34244 2 held 0 lost 5 units 15 heldnames=[]
+ITEM3-germany goal34756 2 held 0 lost 4 units 13 heldnames=[]
+ITEM3-germany goal51140 2 held 0 lost 4 units 13 heldnames=[]
+ITEM3-germany goal52676 2 held 0 lost 5 units 15 heldnames=[]
+ITEM3-germany goal34244 3 held 0 lost 4 units 15 heldnames=[]
+ITEM3-germany goal34756 3 held 0 lost 4 units 13 heldnames=[]
+ITEM3-germany goal51140 3 held 0 lost 4 units 13 heldnames=[]
+ITEM3-germany goal52676 3 held 0 lost 4 units 15 heldnames=[]
+ITEM3-germany goal34244 4 held 0 lost 4 units 14 heldnames=[]
+ITEM3-germany goal34756 4 held 0 lost 4 units 15 heldnames=[]
+ITEM3-germany goal51140 4 held 0 lost 4 units 15 heldnames=[]
+ITEM3-germany goal52676 4 held 0 lost 4 units 14 heldnames=[]
+goal34244  {'n': 90, 'named': 44, 'held': 39, 'other': 0, 'lost': 57, 'units': 600, 'dec': 390, 'asks': 249, 'met': 19, 'bad': 0}
+goal34756  {'n': 90, 'named': 35, 'held': 30, 'other': 0, 'lost': 60, 'units': 607, 'dec': 378, 'asks': 245, 'met': 19, 'bad': 0}
+goal51140  {'n': 90, 'named': 35, 'held': 30, 'other': 0, 'lost': 60, 'units': 607, 'dec': 378, 'asks': 245, 'met': 19, 'bad': 0}
+goal52676  {'n': 90, 'named': 42, 'held': 37, 'other': 0, 'lost': 57, 'units': 596, 'dec': 387, 'asks': 247, 'met': 19, 'bad': 0}
+air-germany-surge              0/18/99     0/20/98     0/20/98     0/18/99    
+air-byz-surge                  11/0/0      9/1/1       9/1/1       11/0/0     
+war-athens-two-pikemen-t112    0/0/0       0/0/0       0/0/0       0/0/0      
+war-german-air-early           0/0/55      0/0/55      0/0/55      0/0/55     
+war-golden-horde-thin          4/0/24      4/0/24      4/0/24      4/0/24     
+war-india-chur-ring            0/11/69     0/11/69     0/11/69     0/11/69    
+war-mongol-bombers-t150        0/8/68      0/8/68      0/8/68      0/8/68     
+war-sparta-next-door-t101      0/0/10      0/0/10      0/0/10      0/0/10     
+war-swiss-tepid-t180           0/0/55      0/0/55      0/0/55      0/0/55     
+athens-after-the-riflemen      7/0/36      5/0/31      5/0/31      5/0/32     
+aztecs-take-cologne            0/0/29      0/0/24      0/0/24      0/0/29     
+celts-break-the-reserve        5/0/0       5/0/0       5/0/0       5/0/0      
+germany-take-gergovia          0/0/20      0/0/20      0/0/20      0/0/20     
+india-no-niter                 0/0/58      0/0/58      0/0/58      0/0/58     
+mongols-turn-on-the-banker     10/15/14    5/15/31     5/15/31     10/15/14   
+sparta-next-door               2/5/42      2/5/42      2/5/42      2/5/42     
+supported-defence-take         0/0/0       0/0/0       0/0/0       0/0/0      
+swiss-walls-athens             0/0/21      0/0/21      0/0/21      0/0/21     

@@ -15,6 +15,7 @@ pub mod rusher;
 pub mod scenario;
 pub mod session;
 pub mod tape;
+mod war_goals;
 
 use legatum_core::concessions::Concession;
 use legatum_core::{
@@ -4792,6 +4793,17 @@ pub fn campaign_preview(view_json: &str, orders_json: &str) -> Result<String, Bi
         let view = parse_planning_view(view_json)?;
         let orders: Vec<Order> = serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
         to_json(&campaigns::preview(&view, &orders))
+    }))
+}
+
+/// The war goal after this turn's orders and what its army will do. Works from the view alone, so
+/// the app can ask for it from a worker.
+#[wasm_bindgen]
+pub fn war_goal_preview(view_json: &str, orders_json: &str) -> Result<String, BindErr> {
+    js(guard(|| {
+        let view = parse_planning_view(view_json)?;
+        let orders: Vec<Order> = serde_json::from_str(orders_json).map_err(|e| e.to_string())?;
+        to_json(&war_goals::preview(&view, &orders))
     }))
 }
 

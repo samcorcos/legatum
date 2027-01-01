@@ -172,6 +172,8 @@ pub struct ScriptedBrain {
     /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
     /// `None` by default so shipped Normal remains 100% bit-identical.
     pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
+    /// Set only for the army of a player's war goal (`war_goal.rs`).
+    pub(crate) goal: Option<crate::war_goal::ArmyGoal>,
 }
 
 #[cfg(test)]
@@ -546,6 +548,7 @@ impl ScriptedBrain {
             market_plan: None,
             jta_held_planes: None,
             op_ranker: None,
+            goal: None,
         }
     }
 
@@ -640,6 +643,7 @@ impl ScriptedBrain {
             jta_held_planes: None,
             // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
             op_ranker: None,
+            goal: None,
         }
     }
 
@@ -785,6 +789,9 @@ impl ScriptedBrain {
         let knobs = crate::plan::Posture::apply(self.campaigns.plan.posture, self.adapted_knobs());
         let mut p = Planner::new(view, knobs, self.faction, self.seed);
         p.personality_aggression = self.knobs.aggression;
+        if let Some(goal) = &self.goal {
+            let _ = p.conquest_city.set(goal.target);
+        }
         p.campaigns = self.campaigns.clone();
         p.allocation = self.allocation.clone();
         p.opponents = Some(&self.opponents);
@@ -1107,6 +1114,7 @@ impl ScriptedBrain {
             market_plan: None,
             jta_held_planes: self.jta_held_planes.clone(),
             op_ranker: self.op_ranker,
+            goal: self.goal.clone(),
         }
     }
 

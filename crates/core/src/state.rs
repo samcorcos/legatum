@@ -1204,6 +1204,8 @@ pub struct Player {
     pub military_purchases: u32,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub campaigns: Vec<crate::campaigns::Campaign>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub war_goal: Option<crate::war_goals::WarGoal>,
     /// Science generated in each of the last few turns, newest last (for "Most Advanced").
     pub science_history: Vec<i32>,
     /// Total yields (Food + Production + Gold + Science) of each of the last turns,
@@ -1537,6 +1539,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     ruins_explored: 0,
     settlers_trained: 0,
     campaigns: Vec::new(),
+    war_goal: None,
     military_purchases: 0,
     science_history: Vec::new(),
     power_history: Vec::new(),

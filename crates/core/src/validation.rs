@@ -109,6 +109,20 @@ pub fn check_state(state: &GameState) -> Result<(), String> {
                 return Err(damaged("invalid campaign roster or progress"));
             }
         }
+        if let Some(g) = &p.war_goal {
+            let ids = state.next_unit_id;
+            if !state.setup.rule_experiments.campaigns
+                || !player(g.enemy)
+                || g.cities.len() > area
+                || g.cities.iter().any(|t| t.city.0 >= state.next_city_id)
+                || g.army.len() > area
+                || g.army.iter().any(|id| id.0 >= ids)
+                || g.size > ids as usize
+                || g.lost > ids as usize
+            {
+                return Err(damaged("invalid war goal"));
+            }
+        }
         if !(0..=MAX_GOLD).contains(&p.gold) {
             return Err(format!(
                 "Player {} Gold must be between 0 and {MAX_GOLD}",

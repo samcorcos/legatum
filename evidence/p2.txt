@@ -1,0 +1,8 @@
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.28s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.37s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 17.39s
+GERMANY goal66244 mean held 0.67 share>=2 0.33 lost 3.61 18 [2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 2]
+GERMANY goal65540 mean held 1.83 share>=2 0.67 lost 3.11 18 [3, 0, 0, 2, 3, 3, 3, 0, 0, 2, 2, 3, 3, 0, 0, 3, 3, 3]
+GERMANY goal99780 mean held 0.17 share>=2 0.00 lost 4.06 18 [0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0]
+GERMANY goal82624 mean held 0.33 share>=2 0.11 lost 3.67 18 [0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0]
+GERMANY goal118212 mean held 0.39 share>=2 0.06 lost 3.61 18 [0, 1, 1, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0, 0, 2, 0]
