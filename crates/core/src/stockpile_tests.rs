@@ -333,9 +333,13 @@ fn works_leave_alone_what_builds_and_queues_need() {
 }
 
 /// Plays `s` for the whole outlook, and checks every turn against what the first view said.
-fn check_outlook(mut s: GameState) -> GameState {
+fn check_outlook(s: GameState) -> GameState {
+    check_turns(s, stockpile::OUTLOOK_TURNS)
+}
+
+fn check_turns(mut s: GameState, turns: usize) -> GameState {
     let start = player_view(&s, P0).stockpiles.clone();
-    for turn in 0..stockpile::OUTLOOK_TURNS {
+    for turn in 0..turns {
         s = play(&s, &[]).0;
         for row in start.iter() {
             let now = held(s.player(P0), row.kind);
@@ -343,6 +347,22 @@ fn check_outlook(mut s: GameState) -> GameState {
         }
     }
     s
+}
+
+/// A standing purchase feeds the works, and stops when the Gold does.
+#[test]
+fn the_outlook_counts_standing_purchases() {
+    for (gold, turns) in [(40, 5), (20_000, stockpile::OUTLOOK_TURNS)] {
+        let (mut s, _) = works(&[BuildingKind::Forge]);
+        let p = s.player_mut(P0);
+        p.gold = gold;
+        p.buy_rules = [(Iron, 30, 6), (Coal, 20, 9)]
+            .map(|(kind, keep, price)| (kind, crate::market::BuyRule { keep, price }))
+            .into();
+        p.sell_above = [(Steel, 20)].into();
+        let end = check_turns(s, turns);
+        assert_eq!(held(end.player(P0), Steel) > 0, gold > 40);
+    }
 }
 
 /// The outlook is what the next turns bring: deposits run out, and works stop when they are short.
@@ -388,7 +408,6 @@ fn the_outlook_counts_what_a_purchase_does_to_the_price() {
     s.market.insert(Iron, -570);
     let mut plan = player_view(&s, P0).stock_plan.unwrap();
     plan.arriving = [(Iron, 10)].into();
-    plan.sales[0].paused = true;
     let coming = plan.forecast()[&Iron].coming.clone();
     let order = Order::MarketBuy {
         kind: Iron,

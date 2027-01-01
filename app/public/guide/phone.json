@@ -576,11 +576,11 @@
     },
     {
      "k": "p",
-     "t": "The price you see is the price you pay. You pay at once, and an order always fills, whatever other empires buy that turn. Buying raises the price for the next turn, and selling lowers it. Prices move only when someone trades. You pay about twice what you would get for selling the same amount, so buying to sell again loses Gold."
+     "t": "The price you see is the price you pay. You pay at once, and an order always fills, whatever other empires buy that turn. Buying raises the price for the next turn, and selling lowers it. Prices move only when someone trades. Buying costs about a third more than selling the same amount pays, so buying to sell again pays only after the price has risen by more than that. News, beside Trade, shows who bought and sold what in the last 20 turns."
     },
     {
      "k": "p",
-     "t": "You can also sell everything above an amount you choose, every turn. This rule never sells for less than 1 Gold each, and it pauses for a material on any turn you buy it. Your Gold per turn counts what the rule should sell this turn. The Inca use no Gold, so they can’t use the world market."
+     "t": "The market can also trade for you every turn. **Keep a stock** buys what you are missing, up to the price you set. It spends only Gold you already have, after this turn’s orders. It leaves what your gifts and offers promise, and enough for two turns of upkeep and payments, with room for two new units from each city. For Switzerland it also waits while an offer would make you pay Gold each turn, because buying can lower your interest. **Sell extra** sells everything above an amount, for at least 1 Gold each, and never sells what the first rule keeps. Buying a material yourself pauses both of its rules that turn, and selling it pauses the first. Your Gold per turn counts what they should trade this turn. The Inca use no Gold, so they can’t use the world market."
     },
     {
      "k": "p",

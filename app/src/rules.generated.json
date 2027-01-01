@@ -24482,6 +24482,8 @@
     ],
     "lowDepositTurns": 10,
     "marketMost": 50,
+    "marketNewsTurns": 20,
+    "marketReserveTurns": 2,
     "perMine": 1,
     "strategic": [
       "Iron",

@@ -22,7 +22,7 @@ const DECISION_KIND: Record<Order['type'], DecisionKind> = {
   SetResearch: 'research', SetResearchQueue: 'research', SetResearchGoal: 'research', SetScienceConversion: 'research',
   DeclareWar: 'diplomacy', BreakTreaty: 'diplomacy', ProposeTreaty: 'diplomacy', ProposeSettlement: 'diplomacy',
   RespondToProposal: 'diplomacy', WithdrawProposal: 'diplomacy', Coalition: 'diplomacy', GiveGold: 'diplomacy',
-  MarketBuy: 'diplomacy', MarketSell: 'diplomacy', SetSellAbove: 'diplomacy',
+  MarketBuy: 'diplomacy', MarketSell: 'diplomacy', SetSellAbove: 'diplomacy', SetStandingBuy: 'diplomacy',
   PursueMission: 'missions', Action: 'missions',
   SetProvinceFocus: 'strategy', JoinProvince: 'strategy', RunByHand: 'strategy', DeclineForge: 'strategy',
 };
