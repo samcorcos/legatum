@@ -48,7 +48,7 @@ for (const size of SIZES) test.describe(`closed connection ${size.name}`, () => 
 
   test('offers to reconnect to a host that is not answering', async ({ page }) => {
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
-    await stage(page, 'open', null, 'The host isn’t answering, so your turn can’t end yet.');
+    await stage(page, 'open', null, 'The host isn’t answering.');
     const notice = page.locator('.game-error-toast'), button = notice.getByRole('button', { name: 'Reconnect' });
     await button.click({ trial: true }); // Nothing covers it.
     const [box, words] = await Promise.all([button, notice.locator('.toast-message')].map(async (part) => (await part.boundingBox())!));

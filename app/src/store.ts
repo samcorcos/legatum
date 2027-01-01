@@ -732,7 +732,7 @@ export const CHECKING_ORDERS = 'Checking your orders…';
 const HOST_CHECK_MS = 5000;
 const NOT_CHECKED = 'The host hasn’t checked your orders yet. Press Ready again.';
 /** The second time in a row. The notice then has a Reconnect button. */
-export const HOST_SILENT = 'The host isn’t answering, so your turn can’t end yet.';
+export const HOST_SILENT = 'The host isn’t answering.';
 /** Resets all game-scoped UI, overlays, map tools, reports, animations, and per-game tracking flags. */
 export function resetSessionUi(): Partial<State> {
   return {

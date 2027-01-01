@@ -330,7 +330,7 @@ describe('online', () => {
       expect(now()).toMatchObject({ busy: null, ready: [true], error: null });
     });
 
-    const silent = 'The host isn’t answering, so your turn can’t end yet.', notYet = 'The host hasn’t checked your orders yet. Press Ready again.';
+    const silent = 'The host isn’t answering.', notYet = 'The host hasn’t checked your orders yet. Press Ready again.';
     /** Ready, and the host says nothing for as long as the game waits. */
     const wait = async () => { const ready = now().toggleReady(); await vi.advanceTimersByTimeAsync(5000); await ready; };
 
