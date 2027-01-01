@@ -454,7 +454,7 @@ fn an_offer_past_the_limit_is_refused_in_the_deal_tables_words() {
         ),
         (
             offer(0, 0, 0, 1000),
-            "An offer can hold at most 999 of each resource.",
+            "An offer can carry at most 999 of each material.",
         ),
     ] {
         assert_eq!(errors(&s, 0, &[order]), [says]);
@@ -994,10 +994,7 @@ fn resource_terms_need_the_reveal_the_stock_and_no_double_promise() {
 
     // Empty Trade offer is refused.
     let empty = propose_trade(1, TreatyKind::Trade, 0, 0, Vec::new());
-    assert!(
-        errors(&s, 0, &[empty])[0]
-            .contains("needs Gold, Gold a turn, Food or a strategic resource")
-    );
+    assert!(errors(&s, 0, &[empty])[0].contains("needs Gold, Gold a turn, Food or a material"));
 
     // Unrevealed by proposer is refused.
     let offer = propose_trade(
