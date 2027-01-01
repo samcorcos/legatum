@@ -53,6 +53,10 @@ export interface PendingPromotion {
 export type AttackMode = 'Melee' | 'Ranged';
 /** Core `forecast::AlongsideAttack`: another of your units already ordered to attack the same tile this turn. */
 export interface AlongsideAttack { unit: number; mode: AttackMode }
+export interface AssaultMovement {
+  routes: { unit: number; path: Hex[] }[];
+  departing: number[];
+}
 /** Core `forecast::AssaultGarrison`: the garrison's share of the combined assault. */
 interface AssaultGarrison {
   unit: number;
@@ -89,6 +93,7 @@ export interface CityAssaultForecast {
   supporters?: { unit: number; kind: UnitKind; hp: number; hp_after: number; destroyed_chance: number }[];
   /** Expected damage this attacker takes from the pooled counterattack of every defender. */
   reply?: number;
+  reply_attackers?: number;
   /** 0-100: chance the city is captured this turn; 0 when no melee attack is queued. */
   capture_chance: number;
   /** A melee attack is among the pooled ones. */
@@ -485,6 +490,7 @@ export interface UnitView {
   /** Only for this player's own units. */
   goto: Hex | null;
   path?: Hex[];
+  path_stop_on_block?: boolean;
   automation?: Automation | null;
   standing_order?: StandingOrder | null;
   /** Owner-only request for a new decision, even while fortified. */

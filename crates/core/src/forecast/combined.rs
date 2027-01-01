@@ -195,7 +195,7 @@ fn step_move_cost(view: &PlayerView, u: &UnitView, from: Hex, to: Hex, target: H
 /// Returns `(arrival_round, round_positions)` where `round_positions[r - 1]` is the unit's tile
 /// at the start of movement round `r` (so `round_positions[0] == u.pos` and the last entry is the
 /// pre-contact origin hex from which the unit attacks `target`).
-fn melee_arrival_round_for_path(
+pub(super) fn melee_arrival_round_for_path(
     view: &PlayerView,
     u: &UnitView,
     target: Hex,
