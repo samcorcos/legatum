@@ -98,6 +98,7 @@ export class Zooming {
     this.zoom = { at: Math.log(from), speed: before?.zoom.speed ?? 0 };
     this.goal = from;
     this.last = before?.last ?? now;
+    this.before = Math.log(before?.goal ?? from);
   }
   /** The player, who sees the zoom `saw`, asks for another. */
   toward(goal: number, pinch: boolean, saw: number, changes = false): void {
@@ -112,21 +113,26 @@ export class Zooming {
     this.own = true;
     return this;
   }
-  /** The game takes the zoom to `goal` in `ms`, as slowly at its start as at its end. */
+  /** The game takes the zoom to `goal` in `ms`, as slowly at its start as at its end. One that takes over from another move goes on at its speed and loses it softly. */
   cross(goal: number, ms: number): this {
+    const way = Math.log(goal) - this.zoom.at, left = this.before - this.zoom.at, run = this.zoom.speed * ms / 1000;
+    // Never past the new goal, nor, on the way back, past the one it was going to.
+    const most = run * way >= 0 ? 3 * Math.abs(way) : run * left > 0 ? 27 / 4 * Math.abs(left) : 0;
     this.goal = goal;
     this.own = true;
-    this.crossing = { from: this.zoom.at, began: this.last, ms };
+    this.crossing = { from: this.zoom.at, began: this.last, ms, run: Math.sign(run) * Math.min(Math.abs(run), most) };
     return this;
   }
-  private crossing?: { from: number; began: number; ms: number };
+  private crossing?: { from: number; began: number; ms: number; run: number };
+  /** Where the move before this one was going. */
+  private before: number;
   /** The zoom at `now`. It is there once this is `goal` itself. */
   step(now: number): number {
     const to = Math.log(this.goal);
     if (this.crossing) {
-      const { from, began, ms } = this.crossing, k = Math.min(1, Math.max(0, now - began) / ms);
+      const { from, began, ms, run } = this.crossing, k = Math.min(1, Math.max(0, now - began) / ms);
       this.last = Math.max(now, this.last);
-      this.zoom = { at: from + (to - from) * k * k * (3 - 2 * k), speed: (to - from) * 6 * k * (1 - k) / ms * 1000 };
+      this.zoom = { at: from + (to - from) * k * k * (3 - 2 * k) + run * k * (1 - k) ** 2, speed: ((to - from) * 6 * k * (1 - k) + run * (1 - k) * (1 - 3 * k)) / ms * 1000 };
       return k === 1 ? this.goal : Math.exp(this.zoom.at);
     }
     this.zoom = approach(this.zoom, to, this.rate, Math.max(0, now - this.last) / 1000);

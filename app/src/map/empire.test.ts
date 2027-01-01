@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { farZoom, kept, knownLand, nearZoom, PANEL_W, risen, shareAt, STAGES, turned } from './empire';
+import { farZoom, kept, knownLand, nearZoom, PANEL_W, rangeFor, risen, shareAt, STAGES, turned } from './empire';
 import { at, boardStages } from './empireStages';
 import { SETTLE_RATE, Zooming } from './tableMotion';
 import type { PlayerView } from '../types';
@@ -36,18 +36,18 @@ describe('the way from the 3D map to the Empire map', () => {
 
   it('brings the land to the open map only on the way out, evenly, and ends where it all shows', () => {
     const home = { x: 1000, y: 800 }, off = { x: 3000, y: 800 }, from = 0.2;
-    expect(kept(off, home, view, size, 0.2, from)).toBe(off);
-    expect(kept(off, home, view, size, 0.1, from)).toBe(off);
+    expect(kept(off, home, view, size, 0.2, from, FAR)).toBe(off);
+    expect(kept(off, home, view, size, 0.1, from, FAR)).toBe(off);
     let last = off.x, most = 0;
     for (let e = 0.2; e <= 1.0001; e += 0.01) {
-      const { x } = kept(off, home, view, size, Math.min(1, e), from);
+      const { x } = kept(off, home, view, size, Math.min(1, e), from, FAR);
       expect(x).toBeLessThanOrEqual(last);
       most = Math.max(most, last - x);
       last = x;
     }
     expect(most).toBeLessThan(45);
     expect(last - home.x).toBeLessThan((size.w - PANEL_W) / FAR / 2);
-    expect(kept(home, home, view, size, 1, from)).toEqual(home);
+    expect(kept(home, home, view, size, 1, from, FAR)).toEqual(home);
   });
 
   it('takes the press of a button softly at both ends, and can be caught on the way', () => {
@@ -84,6 +84,44 @@ describe('the way from the 3D map to the Empire map', () => {
       expect([l.w * far <= size.w - PANEL_W, l.h * far <= size.h]).toEqual([true, true]);
       expect(l.x).toBeCloseTo(land.x, -2);
       expect(turned(turned({ x: 3, y: 4 }, turn), -turn).x).toBeCloseTo(3);
+    }
+  });
+
+  it('never begins, and never turns back, because the land fits at another zoom', () => {
+    const start = rangeFor(null, 0.2, 0.5);
+    expect(start.far).toBe(0.2);
+    // Turned, the land would fit at 0.4, and the change would begin at 0.64: the map stays at 0.5 as it is, and begins from there.
+    const turnedBy = rangeFor(start, 0.4, 0.5);
+    expect(shareAt(0.5, turnedBy.far)).toBe(0);
+    expect(shareAt(0.49, turnedBy.far)).toBeGreaterThan(0);
+    expect(rangeFor(turnedBy, 0.4, 0.49)).toBe(turnedBy);
+    expect(rangeFor(turnedBy, 0.4, 0.7).far).toBe(0.4);
+    // On the way it goes on to where it was going, and then on out if the land needs it.
+    const held = rangeFor(start, 0.15, 0.25);
+    expect(held.far).toBe(0.2);
+    const out = rangeFor(held, 0.15, 0.2);
+    expect([out.far, out.grown]).toEqual([0.15, true]);
+    expect(rangeFor(out, 0.15, 0.15).grown).toBe(false);
+    // The Empire map at rest fits at once, closer or farther.
+    expect(rangeFor(start, 0.3, 0.2).far).toBe(0.3);
+  });
+
+  it('pressed the other way while it moves, loses its speed softly and turns back, past neither end', () => {
+    for (const after of [60, 300, 525, 800, 980]) {
+      const out = new Zooming(1, { x: 0, y: 0, z: 0 }, { x: 0, y: 0 }, 0).cross(FAR, 1000), before = Math.log(out.step(after - 16)), now = out.step(after);
+      const back = new Zooming(now, { x: 0, y: 0, z: 0 }, { x: 0, y: 0 }, after, out).cross(1, 1000);
+      let last = Math.log(now), speed = last - before, most = 0;
+      for (let t = after + 16; t <= after + 1008; t += 16) {
+        const zoom = back.step(t), next = Math.log(zoom);
+        expect(zoom).toBeGreaterThan(FAR * 0.9999);
+        expect(zoom).toBeLessThanOrEqual(1);
+        most = Math.max(most, Math.abs(next - last - speed));
+        speed = next - last;
+        last = next;
+      }
+      expect(last).toBe(0);
+      // A dead stop from full speed would be 0.02 in one frame.
+      expect(most).toBeLessThan(0.006);
     }
   });
 });

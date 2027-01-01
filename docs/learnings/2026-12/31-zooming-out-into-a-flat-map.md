@@ -1,6 +1,6 @@
 ## 2026-12-31: Zooming out from the 3D map into a flat map, as one map that changes shape
 
-An experiment on `claude/empire-zoom-transition` (`?empirezoom=1`, off by default). What made it look smooth, and what did not:
+The zoom to the Empire map (`?empirezoom=1`, off by default, #4798). What made it look smooth, and what did not:
 
 - **Work everything out from one share of the zoom.** Lean, relief, paper, symbols, names and the side panel are overlapping parts of one number
   between 0 and 1 (`app/src/map/empireStages.ts`). It can stop or turn back anywhere, because no stage has its own clock.
@@ -14,3 +14,8 @@ An experiment on `claude/empire-zoom-transition` (`?empirezoom=1`, off by defaul
   One page of the whole map, painted at the middle zoom, serves the whole change (`app/src/map/tablePage.ts`).
 - **Film with a clock turned by hand.** `performance.now` and `requestAnimationFrame` step by a 60th of a second for each saved picture, so that a slow
   machine shows the real motion. Comparing the mean brightness of neighbouring frames then finds pops at once. Speed needs a separate run in real time.
+- **The range must not move under a map that stands still.** The zoom at which the land fits depends on the map's heading, the window and what is
+  explored, so a turn just outside the change started it. `rangeFor` in `app/src/map/empire.ts` keeps a 3D map a 3D map and holds the range while
+  the change is under way; only an Empire map at rest is fitted again.
+- **A move that takes over from another needs its speed.** Pressing the other button in the middle of the change stopped the map dead for a frame,
+  because a timed move starts from rest. `Zooming.cross` adds the old speed and lets it die away, never past either end.

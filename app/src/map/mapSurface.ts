@@ -260,7 +260,7 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const BOTH = 3;
       const bgl = (entries: Record<string, unknown>[]) =>
         device.createBindGroupLayout({ entries: entries.map((e, binding) => ({ binding, visibility: BOTH, ...e })) });
-      // `board.rs::Uniform`: 3 mat4x4f + 2*(vec3f+f32) + 3*vec4f + 64*vec4f = 1296 bytes.
+      // `board.rs::Uniform`: 3 mat4x4f + 2*(vec3f+f32) + 4*vec4f + 64*vec4f = 1312 bytes.
       const boardUniform = { buffer: { type: 'uniform', hasDynamicOffset: false, minBindingSize: 1312 } };
       const f2d = { texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } };
       const f2dArray = { texture: { sampleType: 'float', viewDimension: '2d-array', multisampled: false } };

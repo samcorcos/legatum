@@ -53,7 +53,8 @@ import { drawYieldIcons, foldedBonuses, yieldClusterRects } from './yieldIcons';
 import { drawImprovements } from './improvementArt';
 import { afresh, type Held, holding } from './hold';
 import { drawResourceIcons, medallionTop, resourceDetail, type Cover } from './resourceIcons';
-import { drawCounter, drawHull, MAP_LOOK, PlainGround, plainTownCovers } from './plainMap';
+import { drawCounter, drawHull, drawWallsRing, FAR_WALL, MAP_LOOK, PlainGround, plainTownCovers } from './plainMap';
+import { drawCount, gather } from './unitGroups';
 import { drawCorridorCutMarkers, drawCorridorLines } from './corridorOverlay';
 import { layFlat, worldToScreen, type Camera, type Point } from './view';
 export type { Camera } from './view';
@@ -81,7 +82,7 @@ import { shownPlane } from './aircraftHud';
 import { isOut, middleOf, seenIn, type AirLook } from './airFlights';
 import { standardBox, symbolInk, traceStandard } from './unitStandard';
 import { bySeal, badgeRadius, badgeRect, drawPieceBadge, leftMark, overWheels, pieceShape, pieceRank, pieceRect, pieceSpot, restingBadges, townBox, townCore, townPlate, townReach, townTower, uncoverPieces, weaponOnScreen, weaponSpot } from './tableMarks';
-import { BANNER_FIGHT_ALPHA, fightShare } from './signFade';
+import { BANNER_FIGHT_ALPHA, fightShare, fightsIn } from './signFade';
 import { contactPlace, type Poses } from './unitPoses';
 import { besideFight, fightSpaces } from './fightSpace';
 import { gunTurn, STONE } from './gunKind';
@@ -108,21 +109,21 @@ export function bannerLift(x: number, y: number, tw: number, hexPx: number, cove
   return Math.min(lift, hexPx * 0.8);
 }
 
+/** How far from the middle of its hex a counter rests: beside another one there, and zoomed out at the corner of a city's seal. */
+function restsAside(hexPx: number, stack: readonly Pick<UnitView, 'id'>[] | undefined, id: number, city: boolean) {
+  const o = stack && stack.length > 1 ? stackOffset(stack.findIndex((s) => s.id === id), hexPx, stackSpacing(hexPx)) : { x: 0, y: 0 };
+  if (!city) return o;
+  return isFar(hexPx) ? { x: o.x + sealRadius(hexPx) * 0.8, y: o.y + sealRadius(hexPx) * 0.7 } : { x: o.x, y: o.y + hexPx * CITY_UNIT_DROP };
+}
+
 /** Shared 2D placement for the painted token and its resting footprint. */
 export function tokenAnchor(center: { x: number; y: number }, w: number, h: number, hexPx: number,
   stack: readonly Pick<UnitView, 'id'>[] | undefined, id: number, city: boolean, covers: readonly Rect[], moving: boolean) {
   let { x, y } = center;
   if (x < -60 || x > w + 60 || y < -60 || y > h + 60) return null;
-  if (!moving && stack && stack.length > 1) {
-    const o = stackOffset(stack.findIndex((s) => s.id === id), hexPx, stackSpacing(hexPx));
-    x += o.x;
-    y += o.y;
-  }
-  const far = isFar(hexPx);
-  if (city) {
-    if (far) { x += sealRadius(hexPx) * 0.8; y += sealRadius(hexPx) * 0.7; }
-    else y += hexPx * CITY_UNIT_DROP;
-  }
+  const far = isFar(hexPx), aside = restsAside(hexPx, moving ? undefined : stack, id, city);
+  x += aside.x;
+  y += aside.y;
   const lift = far || moving || city ? 0 : bannerLift(x, y, tokenHalf(hexPx), hexPx, covers);
   return { x, y: y - lift, lift };
 }
@@ -655,7 +656,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   if (!table) {
     surfaceMarks = null;
     landRough = plainGround.draw(ctx, {
-      view, cam, w, h, dpr, hold: moments?.hold ?? null, quiet: artFadeFor(inp.lens, overlays) !== 'none', yields: overlays.yields, epoch: `${iconEpoch()}`,
+      view, cam, w, h, dpr, hold: moments?.hold ?? null, quiet: artFadeFor(inp.lens, overlays) !== 'none', yields: overlays.yields, epoch: `${iconEpoch()}|${fontEpoch()}`,
       occupied: (g, px) => drawOccupied(g, view, px),
       // The lens tints the land under the roads, so a road stays whole across tinted tiles.
       under: inp.lensTiles?.length ? { key: inp.lensTiles, draw: (g, at, wide, high) => drawLens(g, inp.lensTiles!, at, wide, high, view.width, dpr, look) } : undefined,
@@ -1162,10 +1163,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     const alpha = a0 * (motion?.alpha ?? 1);
     if (alpha <= 0.01) continue;
     if (motion && motion.sx !== 1) { ctx.save(); ctx.translate(x, 0); ctx.scale(motion.sx, 1); ctx.translate(-x, 0); }
-    // Walls: a stone ring round the seal, as round the disc closer in.
     if (!table && wallTierOf(c)) {
-      ctx.globalAlpha = alpha; ctx.beginPath(); ctx.arc(far.x, far.y + (motion?.dy ?? 0), sealRadius(hexPx) + 2, 0, Math.PI * 2);
-      ctx.strokeStyle = MAP_LOOK.city.walls; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.globalAlpha = alpha;
+      drawWallsRing(ctx, far.x, far.y + (motion?.dy ?? 0), sealRadius(hexPx), FAR_WALL, 1, wallTierOf(c), false);
+      ctx.globalAlpha = 1;
     }
     drawSprite(ctx, far.seal, far.x, far.y + (motion?.dy ?? 0), alpha);
     if (motion && motion.sx !== 1) ctx.restore();
@@ -1247,6 +1248,10 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
   // Stronger/weaker comparison marks: drawn in a pass after all unit roundels/tokens so an adjacent unit to the right never covers them.
   const strengthMarks: { theirs: number; yours: number; x: number; y: number; scale: number; markOnly: boolean; neutral: boolean }[] = [];
   const tableStrengthMarks: typeof strengthMarks = [];
+  // Zoomed out on the flat map, units close together share one counter. One the player has to see by itself keeps its own.
+  const counts: { count: number; x: number; y: number }[] = [];
+  const groups = table || !far ? null : farGroups(view, hexPx, byTile, cityTiles, (u) => u.id === inp.selectedUnit || u.id === selAir || inp.unitPos.has(u.id) || !!inp.unitShift?.has(u.id)
+    || !!edged?.has(u.id) || !!strengthCue?.targets.has(u.id) || !!inp.doomedUnits?.has(u.id) || u.occupation_lock != null || !!fxNow && fightsIn(fxNow.plan, u.id) || !!inp.cues?.some((c) => c.unit === u.id));
   if (table) {
     const r = badgeRadius(hexPx);
     const chosen = (u: UnitView) => u.id === inp.selectedUnit || u.id === selAir;
@@ -1339,8 +1344,11 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
     const doomed = u.owner === view.me && !!inp.doomedUnits?.has(u.id);
     if (far) {
+      const group = groups?.get(u.id), count = group?.length ?? 1;
+      if (group && group[0] !== u.id) return;
       drawCounter(ctx, u.kind as UnitKind, u.military, u.owner, x, y, tw, dpr, faction, isUnmet(u.owner));
-      const rank = u.military ? rankLevel(u.level ?? 0, factionOf.get(u.owner)) : null;
+      if (count > 1) counts.push({ count, x: x + tw, y: y - tw + 1 });
+      const rank = u.military && count === 1 ? rankLevel(u.level ?? 0, factionOf.get(u.owner)) : null;
       if (rank) {
         if (rank >= 5) {
           // A gilt rim remains the far-tier cue for a veteran; the badge identifies the exact level.
@@ -1385,6 +1393,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { labelRe
     }
     if (tileStack && sorted.length > 2 && tileStack.badgeUnitId === u.id) drawBadge(ctx, look, x - tw, y - tw, tw * 0.45, String(sorted.length), true);
   });
+  for (const { count, x, y } of counts) drawCount(ctx, count, x, y);
   for (const m of strengthMarks) {
     drawStrengthChip(ctx, m.theirs, m.yours, m.x, m.y, FONTS[look].sans, m.scale, m.markOnly, m.neutral);
   }
@@ -2365,6 +2374,24 @@ export function bannerOffScreen(p: { x: number; y: number }, w: number, h: numbe
   return p.x < -200 || p.x > w + 200 || p.y < -80 || p.y > h + rise + 120;
 }
 
+let grouped: { view: PlayerView; key: string; groups: Map<number, number[]> } | null = null;
+/** For each unit on the flat map, zoomed out, the units that share its counter, the one that stands for them first. Worked out again only when the zoom or who stands `alone` changes. */
+function farGroups(view: PlayerView, hexPx: number, byTile: ReadonlyMap<string, TileUnitStack>, cities: ReadonlySet<string>, alone: (u: UnitView) => boolean): Map<number, number[]> {
+  const some = view.units.filter((u) => !alone(u)), key = [hexPx, view.units.length === some.length ? '' : view.units.filter(alone).map((u) => u.id)].join();
+  if (grouped?.view === view && grouped.key === key) return grouped.groups;
+  const groups = new Map<number, number[]>();
+  for (const [lead, of] of gather(some.map((u) => {
+    const hex = `${u.pos.q},${u.pos.r}`, p = hexToPixel(u.pos, hexPx), aside = restsAside(hexPx, byTile.get(hex)?.sorted, u.id, cities.has(hex));
+    // A garrison stays with its city, and a Settler or worker is not one of the soldiers round it.
+    return { id: u.id, x: p.x + aside.x, y: p.y + aside.y, kind: `${u.owner} ${u.military} ${cities.has(hex) ? hex : ''}` };
+  }))) {
+    const ids = [lead.id, ...of.filter((s) => s !== lead).map((s) => s.id)];
+    for (const id of ids) groups.set(id, ids);
+  }
+  grouped = { view, key, groups };
+  return groups;
+}
+
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
 export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null, flags: readonly Rect[] = [], moves = false) {
   const hexPx = HEX_SIZE * cam.zoom;
@@ -2390,7 +2417,8 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     const alpha = c.visible ? 1 : 0.85;
     if (far) {
       const r = sealRadius(hexPx);
-      const seal = sealSprite(look, spec, r, dpr);
+      // The flat map shows a city by its population at every zoom, as the Empire map does.
+      const seal = sealSprite(look, cam.table || spec.pop === null ? spec : { ...spec, glyph: null }, r, dpr);
       const farCity: FarCity = { x: p.x, y: p.y - hexPx * 0.1, seal, name: null };
       const cover = { x: farCity.x - seal.ax, y: farCity.y - seal.ay, w: seal.w, h: seal.h + (siege.has(c.id) ? 10 : 0) };
       return [{ c, spec, x: p.x, y: p.y, fs, alpha, cover, meters: [] as BannerMeter[], far: farCity, off: null as Point | null }];

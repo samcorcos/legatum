@@ -339,6 +339,20 @@ it('a notch of the wheel takes the map all the way to the Empire map, and back, 
   vi.mocked(empireZoomOn).mockReturnValue(false);
 });
 
+it('a turn just outside the change does not begin it', () => {
+  vi.mocked(empireZoomOn).mockReturnValue(true);
+  // A strip of known land, which fits closer in one way round than the other.
+  const s = useGame.getState(), view = s.views![0]!;
+  act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => ({ ...t, explored: Math.abs(Math.floor(i / view.width) - 9) < 3 })) }] }));
+  act(() => setStance({ lean: 50, turn: 90 })); rest();
+  const from = { x: 600, y: 400 };
+  for (let i = 0; i < 80; i++) { const { zoom } = hook().camera; wheel(from, 10); rest(); if (hook().camera.table!.empire) { wheel(from, -200); rest(); break; } expect(hook().camera.zoom).toBeLessThan(zoom); }
+  const zoom = hook().camera.zoom;
+  expect(hook().camera.table!.empire ?? 0).toBe(0);
+  for (let turn = 90; turn >= -90; turn -= 15) { act(() => setStance({ lean: 50, turn })); rest(); expect([hook().camera.zoom, hook().camera.table!.empire ?? 0]).toEqual([zoom, 0]); }
+  vi.mocked(empireZoomOn).mockReturnValue(false);
+});
+
 it('a drag takes over from a zoom and a turn at once, and holds the ground', () => {
   wheel({ x: 300, y: 300 }, -120);
   act(() => setStance({ lean: 40, turn: 60 }));
