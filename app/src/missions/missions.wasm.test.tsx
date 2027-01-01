@@ -102,6 +102,24 @@ describe('named cities', () => {
     expect(targetWords({ ...kiev, taken: 8 }, hold, 9)).toBe('Held for 1 of 3 turns');
     expect(targetWords({ ...kiev, taken: 8, done: true }, hold, 9)).toBe('Done');
   });
+  it('names its own city in every deed once one is chosen, and the city to take in the ring', () => {
+    for (const faction of FACTIONS) for (const t of missionTree(faction)!.missions) {
+      const bare = missionNode(stand({}), 0, t), v = stand({}), mine = v.missions!.find((m) => m.chapter === t.chapter && m.route === t.route)!;
+      Object.assign(mine, { status: 'active', city: 999, city_name: 'Maragheh', deeds: t.deeds.map(() => deed(0, 4)) });
+      const said = missionNode(v, 0, t).words.mine;
+      expect(said.join(' '), `${faction} ${t.name}`).not.toMatch(/\bthe city\b|\bhere\b/);
+      // Nothing is named before a city is chosen.
+      expect(bare.words.mine.join(' ')).not.toContain('Maragheh');
+      const ring = said.findIndex((w) => w.startsWith('Before the rival city falls'));
+      if (ring < 0) continue;
+      mine.targets = [{ city: 998, name: 'Delhi', owner: 1 } as MissionTarget];
+      expect(missionNode(v, 0, t).words.mine[ring]).toMatch(/^Before Delhi falls, put military units on /);
+    }
+    const guard = missionTree('Mongols')!.missions.find((t) => t.deeds.some((d) => d.startsWith('Station ')))!;
+    const v = stand({ [`${guard.chapter}.${guard.route}`]: ['active', { city: 999, city_name: 'Maragheh' }] });
+    expect(missionNode(v, 0, guard).words.mine.find((d) => d.startsWith('Station '))).toMatch(/in or next to Maragheh$/);
+  });
+
   it('wears a seal and a line in its panel from the turn the mission begins', () => {
     const m = missionTree('Russia')!.missions.find((x) => x.take !== undefined)!;
     const v = stand({ [`${m.chapter}.${m.route}`]: ['available', { cities: [{ city: home, deeds: m.deeds.map(() => deed(0, 1)), targets: [kiev] }] }] });
@@ -567,7 +585,8 @@ describe('the advisor', () => {
     const at = (more: Partial<MissionView>) => strategyTip({ ...stand({ '1.1': ['active', { city: home, deeds, ...more }] }), turn: 30 }, {});
     expect(at({})).toMatchObject({ id: 'tip:missionRest:1-1', title: `Finish “${text(1, 1).name}”`, detail: 'You can move or stop the mission from its card.',
       steps: [{ target: { kind: 'control', name: 'mission', value: '1-1' } }] });
-    expect(at({})!.why).toContain(`Still to do: ${text(1, 1).deeds[1]}`);
+    const name = view.cities.find((c) => c.id === home)!.name;
+    expect(at({})!.why).toContain(`Still to do: ${text(1, 1).deeds[1]!.replace('the city', name)}`);
     expect(at({ next: granary })?.id).not.toBe('tip:missionRest:1-1');
     expect(at({ deeds: deeds.map(() => deed(1, 1)) })?.id).not.toBe('tip:missionRest:1-1');
     document.body.innerHTML = '<section data-testid="sidebar-missions"><button data-testid="side-mission-1-1"></button></section>';
