@@ -472,22 +472,26 @@ impl Caravans {
                         hexes.partition_point(|h| h[1] < gone)
                     };
                     let here = o.path.get(hex)?;
-                    let next = |path: &[u32], k: usize| {
-                        let k = if back { k.checked_sub(1)? } else { k + 1 };
-                        path.get(k).copied()
-                    };
-                    let n = self.routes.iter().position(|r| {
-                        let at = r.path.iter().position(|t| t == here);
-                        // Where sight now ends at his hex, he fades there.
-                        r.load > 0
-                            && r.scholar == o.scholar
-                            && at.is_some_and(|k| match (next(&r.path, k), next(&o.path, hex)) {
-                                (Some(a), Some(b)) => a == b,
-                                _ => true,
-                            })
-                    })?;
+                    let found = self.routes.iter().enumerate().find_map(|(n, r)| {
+                        let at = r.path.iter().position(|t| t == here)?;
+                        // Going home, all that is left of his way has to be on the road still. Where the road now begins
+                        // later he fades there, as he does where sight now ends at his hex.
+                        let goes_on = if back {
+                            let home = o.path[..=hex].iter().rev();
+                            home.zip(r.path[..=at].iter().rev()).all(|(a, b)| a == b)
+                        } else {
+                            let ahead = o.path[hex..].iter().zip(&r.path[at..]);
+                            ahead.take(2).all(|(a, b)| a == b)
+                        };
+                        (r.load > 0 && r.scholar == o.scholar && goes_on).then_some((n, at))
+                    });
+                    let (n, at) = found?;
                     if !back {
                         return Some(n);
+                    }
+                    if at < hex {
+                        let end = ways[k].hexes[hex - at][1];
+                        ways[k].dark.push([end, f32::INFINITY]);
                     }
                 }
                 let out = (self.out.iter()).any(|w| w.route == k && ways[k].shows(w.gone, o));
@@ -664,8 +668,8 @@ impl Caravans {
         // A scholar's road may be in sight on several stretches, and a fight on one closes them all.
         let roads = || self.routes.iter().zip(&self.ways);
         let barred = |r: &Route, way: &Way| {
-            let his = |o: &(&Route, &Way)| r.scholar.is_some() && o.0.scholar == r.scholar;
-            !way.closed.is_empty() || roads().filter(his).any(|o| !o.1.closed.is_empty())
+            let his = |o: (&Route, &Way)| o.0.scholar == r.scholar && !o.1.closed.is_empty();
+            !way.closed.is_empty() || r.scholar.is_some() && roads().any(his)
         };
         self.every = roads()
             .map(|(r, way)| match r.load {
@@ -2567,6 +2571,33 @@ mod tests {
         c.lay(spoke, towns(&PAIR), |_| true);
         let left: Vec<_> = c.shown(&[]).map(|s| s.scholar).collect();
         assert!(traders > 0 && left == vec![None; traders], "{left:?}");
+
+        // His empire's road still has the hex he is on and the next one home. Where it then leaves his way he is gone at
+        // once. Where it begins there he fades, and never walks on a road that is no longer his.
+        for (road, stays) in [(vec![30, 1, 2, 3, 4, 5], false), ((1..6).collect(), true)] {
+            let (mut c, mut watch) = on_the_way();
+            while homeward(&c, RED) == 0 {
+                watch.run(&mut c, 0.09, |_| ());
+            }
+            let now = Route {
+                path: road,
+                ..scholar(0, 5, RED)
+            };
+            // The next turns change nothing more.
+            for _ in 0..3 {
+                c.set(vec![route(0, 5, 12, 0), now.clone()], [5].into());
+                c.lay(spoke, towns(&PAIR), |_| true);
+                assert_eq!(homeward(&c, RED) > 0, stays);
+            }
+            let mut least = f32::INFINITY;
+            watch.last = c.shown(&[]).collect();
+            watch.run(&mut c, 60., |all| {
+                let his = all.iter().filter(|s| s.scholar == RED && s.share > 0.);
+                least = his.fold(least, |m, s| m.min(s.at[0]));
+            });
+            assert_eq!(least < f32::INFINITY, stays);
+            assert!(least > 30., "{least}");
+        }
     }
 
     /// His road is in sight on two stretches, with the fight on the second: nobody sets off on the first either.
