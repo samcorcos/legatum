@@ -20,7 +20,7 @@ import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
-import { blockedAttackCrossing, planTurns, previewPath, type RouteRisk } from '../path';
+import { blockedAttackCrossing, planTurns, previewPath, previewRoute, type RouteRisk } from '../path';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import { setUnitOrder, UNIT_ACTIONS } from '../orders';
 import { turnMaxMoves } from '../movePreview';
@@ -83,12 +83,18 @@ function chargePath(view: PlayerView, unitId: number, target: Hex, orders: reado
     const departing = departingFriendlyUnits(view, orders);
     crossable = (h) => view.units.some((u) => u.id !== unitId && u.military && u.hp > 0 && hexEq(u.pos, h)
       && !departing.includes(u.id) && (u.owner === view.me || view.players.some((p) => p.id === u.owner && p.team === view.team)));
-    if (blockedAttackCrossing(view, path, mover, crossable)) {
-      // next_step waits behind a field charge. At a city only a Shift route must stop.
-      if (order.stop_on_block || !view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
+    // A lower-id unit can claim the first step after this route was queued. Only a
+    // persistent reservation blocks it. A friend passing through can clear the tile.
+    const claimed = (risk: RouteRisk | null, first: Hex) => risk?.persistent && !risk.detour && hexEq(risk.hex, first);
+    const risk = path.length > 1 ? previewRoute(view, raw.pos, target, [...orders], unitId, { exact: path }).risk : null;
+    const crossing = blockedAttackCrossing(view, path, mover, crossable);
+    if (crossing || claimed(risk, path[0])) {
+      // Behind a field charge even an ordinary route waits. A reserved step is replanned.
+      if (order.stop_on_block || (crossing && !view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner)))) return null;
       const replan = setUnitOrder([...orders], { type: 'MoveUnit', unit: unitId, to: target });
-      path = previewPath(view, raw.pos, target, replan, unitId);
-      if (!path?.length || blockedAttackCrossing(view, path, mover, crossable)) return null;
+      const alternate = previewRoute(view, raw.pos, target, replan, unitId);
+      path = alternate.path;
+      if (!path?.length || claimed(alternate.risk, path[0]) || blockedAttackCrossing(view, path, mover, crossable)) return null;
     }
   }
   return planTurns(view, path, raw.pos, maxMoves, crossable, mover).every((step) => step.turn === 1) ? path : null;
@@ -102,24 +108,22 @@ export function combinedAttacksAt(
   hovered?: CombinedAttackInput | null,
 ): CombinedAttackInput[] {
   const out: CombinedAttackInput[] = [];
-  // A queued detour can free the front tile before either unit makes contact.
-  const queued = hovered?.kind === 'Melee' && orders.find(
-    (o): o is Extract<Order, { type: 'MoveUnitPath' }> =>
-      o.type === 'MoveUnitPath' && o.unit === hovered.unit && hexEq(o.to, target),
-  );
-  const movement = hovered && !queued ? attackPlan(orders, hovered.unit, target, hovered.kind !== 'Melee') : orders;
+  const { queued, projected } = hovered ? attackPlan(orders, hovered.unit, target, hovered.kind !== 'Melee')
+    : { queued: false, projected: orders };
   for (const o of orders) {
     if (o.type === 'AirStrike' && hexEq(o.target, target)) {
       out.push({ unit: o.plane, kind: 'Air' });
     } else if (o.type === 'RangedAttack' && hexEq(o.target, target)) {
       out.push({ unit: o.unit, kind: 'Ranged' });
-    } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, o.unit === hovered?.unit ? orders : movement)) {
-      out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path: o.path } : { unit: o.unit, kind: 'Melee' });
+    } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && o.unit !== hovered?.unit) {
+      const path = chargePath(view, o.unit, target, projected);
+      if (path) out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path } : { unit: o.unit, kind: 'Melee' });
     }
   }
   if (hovered) {
     if (!hovered.path?.length && queued) {
-      if (reachesThisTurn(view, hovered.unit, target, orders)) out.push({ ...hovered, path: queued.path });
+      const path = chargePath(view, hovered.unit, target, orders);
+      if (path) out.push({ ...hovered, path });
       return out;
     }
     out.push(hovered);
@@ -132,19 +136,22 @@ export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, 
   return cityPlan(view, unitId, target, forecastOrders(view, orders, failed)).alongside;
 }
 
-// Test other routes against the selected attack, which replaces any queued move or standing march.
+// Preserve a confirmed approach to this target. A new attack replaces a march elsewhere.
 function attackPlan(plan: readonly Order[], unit: number, target: Hex, ranged: boolean) {
-  return setUnitOrder([...plan], ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target });
+  const queued = !ranged && plan.some((o) => o.type === 'MoveUnitPath' && o.unit === unit && hexEq(o.to, target));
+  const projected = queued ? plan : setUnitOrder([...plan], ranged
+    ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target });
+  return { queued, projected };
 }
 
 function cityPlan(view: PlayerView, unitId: number, target: Hex, plan: readonly Order[], ranged = false) {
   // At a city core treats an adjacent attacker as stationary when routing the other units,
   // even if its own confirmed path takes a detour.
-  const projected = attackPlan(plan, unitId, target, ranged);
+  const { queued, projected } = attackPlan(plan, unitId, target, ranged);
   const routes: AssaultMovement['routes'] = [];
   if (!ranged) {
     const path = chargePath(view, unitId, target, plan);
-    if (path || plan.some((o) => o.type === 'MoveUnitPath' && o.unit === unitId && hexEq(o.to, target))) {
+    if (path || queued) {
       routes.push({ unit: unitId, path: path ?? [] });
     }
   }

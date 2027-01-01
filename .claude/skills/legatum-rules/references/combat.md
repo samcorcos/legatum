@@ -408,6 +408,9 @@ attacking from the next tile waits, whether it was an ordinary order or a Shift 
 whose confirmed route steps aside first can leave the tile free. At a city, an adjacent attacker
 counts as staying put when another unit plans its route. A blocked Shift route stops. An ordinary
 route tries another way around the friend. Only the owner sees which kind of route was saved.
+If two attackers need the same first tile, the lower unit ID claims it first, regardless of
+which order you gave first. If that unit stays on the tile, a Shift route stops. An ordinary
+order tries another route in the same round and counts only if it can still attack this turn.
 The city forecast uses the routes and departures to group attacks by movement round. Only the
 first melee round draws a counterattack. Later attacks hit the city and garrison as the earlier
 round left them.

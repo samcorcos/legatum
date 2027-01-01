@@ -4,6 +4,7 @@ import { expect, it } from 'vitest';
 import { forecastModel } from '../forecastModel';
 import { plannedRoute } from '../movePreview';
 import { clearUnitOrder } from '../orders';
+import { previewPath } from '../path';
 import { assaultFixture } from '../test/assaultFixture';
 import { coreFixture } from '../test/coreFixture';
 import { spawnUnit } from '../test/fixtureEngine';
@@ -14,7 +15,8 @@ import { advisorWhy } from '../ui/advisorModel';
 import { assaultAlongside, fieldRouteRisk, useBattlePreview, type BattlePreview } from './battlePreview';
 
 function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean; fallen?: boolean; third?: Hex; bent?: boolean; savedStrict?: boolean }) {
-  const { fixture, open, garrison } = assaultFixture();
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
   const target = position !== 'city' ? { q: open.pos.q - 1, r: open.pos.r - 1 } : open.pos;
   const guard = fixture.units.find((u) => u.id === garrison)!;
   guard.pos = target;
@@ -36,10 +38,14 @@ function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean;
   }
   if (route.goto) route.path = [route.goto];
   const third = column?.third && spawnUnit(fixture, 0, 'Spearman', column.third, false).id;
+  return battle(game, target, third);
+}
+
+function battle({ fixture, open, garrison }: ReturnType<typeof assaultFixture>, target: Hex, third?: number) {
   const client = new WasmClient(Game);
   client.load(coreFixture(fixture));
   const view = client.view(0);
-  const saved = view.units.find((u) => u.id === route.id)!;
+  const saved = view.units.find((u) => u.id === open.second)!;
   const move: Order = { type: 'MoveUnit', unit: open.first, to: target };
   function preview(id: number, orders: Order[], errors: { index: number }[] = []) {
     const unit = view.units.find((u) => u.id === id)!;
@@ -268,4 +274,63 @@ it.each([true, false])('keeps only the first city attacker to claim a landing (s
   expect(hp(saved.id)).toBe(front.hpAfter);
   expect(hp(garrison)).toBe(front.assault!.garrison!.hp_after);
   expect(front.assault!.capture_chance).toBe(city.owner === 0 ? 100 : 0);
+});
+
+it.each([
+  { three: false, shift: false },
+  { three: false, shift: true },
+  { three: true, shift: false },
+  { three: true, shift: true },
+])('matches a shared city approach ordered higher ID first (third attacker $three, Shift $shift)', ({ three, shift }) => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = open.pos;
+  const at = (q: number, r: number) => ({ q: target.q + q, r: target.r + r });
+  fixture.cities.find((c) => c.id === open.city)!.hp = three ? 80 : 40;
+  fixture.units.find((u) => u.id === garrison)!.hp = 20;
+  fixture.units.find((u) => u.id === open.first)!.pos = three ? at(-2, 0) : at(0, 2);
+  fixture.units.find((u) => u.id === open.second)!.pos = three ? at(-1, -1) : at(1, 1);
+  const ids = [open.second, open.first];
+  if (three) ids.push(spawnUnit(fixture, 0, 'Spearman', at(2, -1), false).id);
+  const { view, card, play } = battle(game, target);
+  const orders: Order[] = [];
+  for (const id of ids) {
+    const unit = view.units.find((u) => u.id === id)!;
+    const path = previewPath(view, unit.pos, target, orders, id, { avoidEnemyReach: true })!;
+    if (orders.length < 2) expect(path).toEqual([three ? at(-1, 0) : at(0, 1), target]);
+    orders.push({ type: 'MoveUnitPath', unit: id, to: target, path, stop_on_block: shift });
+  }
+  const cards = ids.map((id) => card(id, orders));
+  const { hp, city } = play(orders);
+  expect(city.owner === 0).toBe(!shift);
+  cards.forEach((model, i) => {
+    expect(model.hpAfter).toBe(hp(ids[i]));
+    expect(model.assault).toMatchObject({
+      attacks: ids.length - Number(shift), garrison: { hp_after: hp(garrison) }, capture_chance: city.owner === 0 ? 100 : 0,
+    });
+  });
+});
+
+it.each(['field', 'city'])('excludes a late %s attack when lower IDs claim both approaches', (position) => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = position === 'city' ? open.pos : { q: open.pos.q - 1, r: open.pos.r - 1 };
+  const at = (q: number, r: number) => ({ q: target.q + q, r: target.r + r });
+  fixture.units.find((u) => u.id === garrison)!.pos = target;
+  fixture.units.find((u) => u.id === open.first)!.pos = at(-2, 0);
+  fixture.units.find((u) => u.id === open.second)!.pos = at(-2, 2);
+  const third = spawnUnit(fixture, 0, 'Spearman', at(-2, 1), false).id;
+  const { card, play } = battle(game, target);
+  const orders: Order[] = [open.first, third, open.second].map((unit) => ({
+    type: 'MoveUnitPath', unit, to: target, path: [unit === open.first ? at(-1, 0) : at(-1, 1), target],
+  }));
+  const ids = position === 'city' ? [open.first, open.second, third] : [open.first, open.second];
+  const cards = ids.map((id) => card(id, orders));
+  const { hp } = play(orders);
+  expect(hp(third)).toBe(100);
+  cards.forEach((model, i) => {
+    expect(model.hpAfter).toBe(hp(ids[i]));
+    if (position === 'city') expect(model.assault).toMatchObject({ attacks: 2, garrison: { hp_after: hp(garrison) } });
+    else expect(model.defAfter).toBe(hp(garrison));
+  });
 });
