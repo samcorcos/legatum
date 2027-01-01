@@ -87,8 +87,8 @@ npx wrangler r2 object get legatum-games/games/2026-11/<game id>.json.gz --file 
 Unzip it and take the `tape` key: that is the Tape JSON the simulator's examples replay (`game_dump`,
 `audit_states`). The bucket is private and no page can read it.
 
-The analysis job on the developer's Mac (`tools/games`, see its README) reads through a private API on the same
-Worker: `GET /v1/read/games?cursor=` lists the stored games with their metadata and `GET /v1/read/games/<key>`
+Reports that fetch uploads through `tools/games/analyse_games.py` use a private API on the same Worker. The nightly review
+(`tools/games/daily_games.py`) reads the bucket with its server's own Cloudflare sign-in instead. The API: `GET /v1/read/games?cursor=` lists the stored games with their metadata and `GET /v1/read/games/<key>`
 returns one record, still gzipped. It needs `Authorization: Bearer <READ_TOKEN>`; `READ_TOKEN` is a Worker secret
 (`npx wrangler secret put READ_TOKEN`, at least 32 characters, or `tools/games/install-mac.sh --token`). Without
 the secret, or with a wrong token, every `/v1/read/` path answers 404, so its existence is not advertised. It
