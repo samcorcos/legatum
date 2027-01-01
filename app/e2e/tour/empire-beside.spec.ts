@@ -269,7 +269,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.getByTestId('trade-good-Coal')).toContainText('Keeps at least 100');
     await expect(page.getByTestId('trade-good-Coal')).toContainText('Sells above 150');
     await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .bad')).toHaveText('Can’t keep at least 40');
-    await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .bad')).toHaveCSS('color', 'rgb(255, 157, 131)');
+    await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .bad')).toHaveCSS('color', 'rgb(163, 57, 42)');
     await page.waitForTimeout(1200);
     await parkMouse(page);
     await shot(page, size, 'beside-trade-three-figures');

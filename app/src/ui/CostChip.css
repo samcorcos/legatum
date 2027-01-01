@@ -64,4 +64,3 @@
 .for-you-line.note .for-you-mark { background: none; color: var(--ink-2); }
 /* Costs are loud: the words of a cost line are red too, not only its mark. */
 .for-you-line.cost > span:last-child { color: var(--bad); font-weight: 600; }
-/* A gain beside a button's label: the green chip, no right margin of its own (it may be the last chip). */
