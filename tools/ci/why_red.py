@@ -4,14 +4,17 @@
   python3 tools/ci/why_red.py            the newest finished run
   python3 tools/ci/why_red.py --run ID   an older one, judged only by what came before it
 
-Each failing test is one of:
+Each failing test, at each window size, is one of:
   new          it passed in the full run before this one
   already red  it also failed in the run before; the run it first failed in is named
-  random       it failed before and then passed with its file unchanged, or passed and failed on the same commit
+  random       it passed and failed on the same commit
+  unknown      no earlier run that was read shows it passing
+A test that once recovered with its own file unchanged is marked "may be random". The game may also have been repaired and
+broken again, so it keeps its suspects.
 
-For a test that is not random, the merges since it last passed are ranked by the rare words their app code shares with the
-test. In 51 past breakages the right merge was among the first three in 20 (39%) with a day between runs, and would have been
-in about 33 of 48 with four hours between them (docs/learnings/2027-01/01-rules-tried-to-pick-the-nightly-tests.md). So a
+The merges since a test last passed are ranked by the rare words their app code shares with the test. Tried on 48 past
+breakages, the right merge was among the first three in 23 with a day between runs, and would have been in 33 with four
+hours between them (docs/learnings/2027-01/01-rules-tried-to-pick-the-nightly-tests.md). So a
 suspect is where to look first, not a verdict. Where no merge shares a word with the test, it takes the suspects of a test in
 the same file that broke in the same gap, or else the three newest merges, and says so. Fetch origin first.
 """
@@ -85,19 +88,18 @@ def history(limit, upto=None):
 
 
 def standing(test, runs, same_file):
-    """('new' | 'already red' | 'random', the run it first failed in, the last run it passed in or None). `runs` newest first, all failing it at 0."""
-    spec = test[0]
+    """(kind, may be random, the run it first failed in, the last run it passed in or None). `runs`: newest first, failing in the first."""
     # A run whose job died says nothing about a test it does not name.
-    known = [r for r in runs if r["whole"] or test in r["failed"]]
-    streak = 0
-    while streak < len(known) and test in known[streak]["failed"]:
-        streak += 1
-    first, passed = known[streak - 1], known[streak] if streak < len(known) else None
-    random = passed is not None and passed["sha"] == first["sha"]
-    for newer, older in zip(known[streak:], known[streak + 1:]):
-        if test in older["failed"] and test not in newer["failed"] and same_file(spec, older["sha"], newer["sha"]):
-            random = True
-    return "random" if random else "new" if streak == 1 else "already red", first, passed
+    known = [(r, test in r["failed"]) for r in runs if r["whole"] or test in r["failed"]]
+    streak = next((i for i, (_, failed) in enumerate(known) if not failed), len(known))
+    first, passed = known[streak - 1][0], known[streak][0] if streak < len(known) else None
+    if {r["sha"] for r, failed in known if failed} & {r["sha"] for r, failed in known if not failed}:
+        kind = "random"
+    else:
+        kind = "unknown" if not passed else "new" if streak == 1 else "already red"
+    recovered = any(was and not failed and same_file(test[0], older["sha"], newer["sha"])
+                    for (newer, failed), (older, was) in zip(known[streak:], known[streak + 1:]))
+    return kind, recovered, first, passed
 
 
 def grams(text):
@@ -160,32 +162,33 @@ def main():
         return
     same = lambda spec, a, b: not git("diff", "--name-only", a, b, "--", f"app/{spec}").strip()
     groups = collections.defaultdict(list)
-    for test in sorted(now["failed"]):  # One fault usually fails a test at every window size.
-        groups[test[0], SIZE.sub("…", test[1])].append(test)
-    results = [(*standing(tests[0], runs, same), tests) for tests in groups.values()]
-    gaps = {(passed["sha"], first["sha"]) for kind, first, passed, _ in results if kind != "random" and passed}
+    for test in sorted(now["failed"]):  # One fault usually fails a test at every window size, in the same runs.
+        kind, recovered, first, passed = standing(test, runs, same)
+        groups[kind, recovered, first["id"], passed and passed["id"], test[0], SIZE.sub("…", test[1])].append((test, first, passed))
+    results = [(kind, recovered, *found[0][1:], [test for test, _, _ in found]) for (kind, recovered, *_), found in groups.items()]
+    gaps = {(passed["sha"], first["sha"]) for kind, _, first, passed, _ in results if kind != "random" and passed}
     merges = {gap: git("rev-list", "--first-parent", "..".join(gap), "--", "app/src").split() for gap in gaps}
     with cf.ThreadPoolExecutor(8) as pool:
         todo = sorted({sha for found in merges.values() for sha in found})
         words = dict(zip(todo, pool.map(app_words, todo)))
     suspects, by_file = {}, {}
-    for kind, first, passed, tests in results:
+    for kind, _, first, passed, tests in results:
         if kind != "random" and passed:
             (spec, title), gap = tests[0], (passed["sha"], first["sha"])
             found = suspects[tests[0]] = rank(test_words(git("show", f"{first['sha']}:app/{spec}"), title), {s: words[s] for s in merges[gap]})[:3]
             if found and found[0][0] > by_file.get((spec, gap), [(0, "")])[0][0]:
                 by_file[spec, gap] = found
-    for kind in ("new", "already red", "random"):
-        for _, first, passed, tests in [r for r in results if r[0] == kind]:
+    for kind in ("new", "already red", "unknown", "random"):
+        for _, recovered, first, passed, tests in [r for r in results if r[0] == kind]:
             spec, title = tests[0]
-            print(f"\n[{kind}] {spec} › {title}" + (f" (and {len(tests) - 1} more like it)" if len(tests) > 1 else ""))
+            print(f"\n[{kind}{', may be random' if recovered and kind != 'random' else ''}] {spec} › {title}" + (f" (and {len(tests) - 1} more like it)" if len(tests) > 1 else ""))
             if kind == "random":
-                print("  It has failed and passed before with its file unchanged. Look for what it does not wait for.")
+                print("  It passed and failed on the same commit. Look for what it does not wait for.")
                 continue
-            if kind == "already red":
+            if first is not now:
                 print(f"  First failed in run {first['id']}, {first['at']}.")
             if not passed:
-                print(f"  It failed in every one of the last {len(runs)} runs that says, so there is no merge to suspect.")
+                print("  No earlier run that was read shows it passing, so there is no merge to suspect.")
                 continue
             gap = passed["sha"], first["sha"]
             every = git("rev-list", "--first-parent", "..".join(gap)).split()

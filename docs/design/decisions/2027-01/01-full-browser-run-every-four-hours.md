@@ -1,6 +1,6 @@
 # The full browser tests run on master every four hours (2027-01-01)
 
-**Decision (#5256).** `e2e-nightly.yml` starts every four hours from 01:17 UTC instead of once a day at 09:17. The constraint loop reads each red run with `tools/ci/why_red.py`, opens an issue for each failure that names the merges to suspect, and has it repaired the same day.
+**Decision (#5256).** `e2e-nightly.yml` starts every four hours from 01:17 UTC instead of once a day at 09:17. Every four hours the constraint loop reads the newest finished run with `tools/ci/why_red.py`, opens an issue for each failure that names the merges to suspect, and has it repaired the same day. A failure from a run it missed still shows as already red, unless it has gone since.
 
 **Why:** one of the last 15 scheduled runs passed. Faults pile up over a day, and no rule we tried could pick the tests a change will break beforehand. With a day between runs a failure has about 93 code changes to suspect; with four hours, about 25. On past breakages the right one would be among the first three suspects in 33 of 48 cases instead of 23.
 

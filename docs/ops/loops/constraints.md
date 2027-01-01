@@ -46,10 +46,10 @@ Be cheap. Most runs should measure, compare, and end in one or two lines. Do not
 5. **Nothing worth doing is a warning, not a result.** If no new cause worth building was found in the last 24 hours, and the last wider look noted in #4392 is about 24 hours old or older, do [Look wider](#look-wider) in this run. Otherwise, if nothing changed, say so in one line and stop.
 
 ### When the full browser run is red
-Pull requests run only some browser tests. The full set runs on `master` every four hours ([e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml)). `tools/ci/why_red.py` reads the newest finished run in under a minute. It says which failures are new, which were already red and which fail at random, and names up to three merges to suspect.
+Pull requests run only some browser tests. The full set runs on `master` every four hours ([e2e-nightly.yml](../../../.github/workflows/e2e-nightly.yml)). `tools/ci/why_red.py` reads the newest finished run in under a minute. It says which failures are new, which were already red and which fail at random, and names up to three merges to suspect. If two runs finished since the last look, a failure that is still there shows as already red and gets its issue then. To see an older run, pass `--run`.
 
 1. For each failure, new or already red, that has no open issue: open one, `Browser test red: <file> › <test>`, labelled `bug`. Give the run, the suspects in order and the merges it lies between. If an issue is open, add only what is new.
-2. A test that fails at random gets an issue too, without a suspect.
+2. A test that failed and passed on the same commit is random. It gets an issue too, without a suspect. "May be random" keeps its suspects: check them first.
 3. Have each one repaired the same day, one agent for each cause. Several tests often share one. The suspect is where to start, not the answer: run the test, and prove the cause before changing anything. If the game is wrong, fix the game. If the test is out of date, correct it without dropping or loosening a check.
 4. If a job failed without naming a test, read its log.
 

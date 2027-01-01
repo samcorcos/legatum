@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """Tests for tools/ci/why_red.py: reading a log, sorting failures, and ranking merges."""
+import contextlib
+import io
 import pathlib
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tools" / "ci"))
 import why_red  # noqa: E402
@@ -19,8 +22,8 @@ def run(sha, *failed, whole=True):
 
 
 def kind(test, *runs, same=True):
-    k, first, passed = why_red.standing(test, list(runs), lambda *_: same)
-    return k, first["sha"], passed and passed["sha"]
+    k, recovered, first, passed = why_red.standing(test, list(runs), lambda *_: same)
+    return k + ("?" if recovered else ""), first["sha"], passed and passed["sha"]
 
 
 class Log(unittest.TestCase):
@@ -41,20 +44,36 @@ class Standing(unittest.TestCase):
     def test_already_red_names_where_it_began(self):
         self.assertEqual(kind(A, run("3", A), run("2", A), run("1")), ("already red", "2", "1"))
 
-    def test_always_red(self):
-        self.assertEqual(kind(A, run("2", A), run("1", A)), ("already red", "1", None))
+    def test_unknown_without_a_run_it_passed_in(self):
+        self.assertEqual(kind(A, run("2", A), run("1", A)), ("unknown", "1", None))
+        self.assertEqual(kind(A, run("2", A), run("1", whole=False)), ("unknown", "2", None))
 
-    def test_random_when_it_healed_by_itself(self):
+    def test_recovered_by_itself_may_be_random_but_keeps_its_suspects(self):
         runs = run("4", A), run("3"), run("2", A), run("1")
-        self.assertEqual(kind(A, *runs)[0], "random")
-        self.assertEqual(kind(A, *runs, same=False)[0], "new")
+        self.assertEqual(kind(A, *runs), ("new?", "4", "3"))
+        self.assertEqual(kind(A, *runs, same=False), ("new", "4", "3"))
 
-    def test_random_on_one_commit(self):
+    def test_random_only_on_one_commit(self):
         self.assertEqual(kind(A, run("3", A), run("3"))[0], "random")
+        self.assertEqual(kind(A, run("3", A), run("2"), run("2", A))[0], "random?")
 
     def test_a_run_whose_job_died_proves_nothing(self):
         self.assertEqual(kind(A, run("3", A), run("2", whole=False), run("1")), ("new", "3", "1"))
         self.assertEqual(kind(A, run("3", A), run("2", A, whole=False), run("1")), ("already red", "2", "1"))
+
+
+class Report(unittest.TestCase):
+    def test_one_size_can_be_new_while_another_is_already_red(self):
+        small, large = ("e2e/a.spec.ts", "tour 1000x600 › a"), ("e2e/a.spec.ts", "tour 1440x900 › a")
+        runs = [{**r, "id": i, "at": "", "conclusion": "failure", "event": "schedule"} for i, r in
+                zip((3, 2, 1), (run("3", small, large), run("2", small), run("1")))]
+        git = lambda *args, **_: "test('a', () => {});" if args[0] == "show" else ""
+        out = io.StringIO()
+        with mock.patch.object(why_red, "history", lambda *_: runs), mock.patch.object(why_red, "git", git), \
+                mock.patch.object(sys, "argv", ["why_red.py"]), contextlib.redirect_stdout(out):
+            why_red.main()
+        self.assertIn("[new] e2e/a.spec.ts › tour 1440x900 › a\n", out.getvalue())
+        self.assertIn("[already red] e2e/a.spec.ts › tour 1000x600 › a\n", out.getvalue())
 
 
 class Words(unittest.TestCase):
