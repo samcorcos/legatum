@@ -608,10 +608,16 @@ describe('moments', () => {
       const m = card({ '1.1': ['available', fits(1, 1)], '1.2': ['available', fits(1, 2)], '2.1': shut, '2.2': shut });
       expect(slots(m)).toEqual([[1, 1], [1, 2]]);
       expect(m).toMatchObject({ kicker: 'The Medieval Age begins', title: 'These two missions can begin' });
-      expect(m.chapter!.rule).toBe('The Medieval Age’s two missions are locked. Finish “A” or “B”, or wait for the Renaissance Age.');
+      expect(m.chapter!.rule).toBe('Finish either mission above to unlock this Age’s missions, or wait for the Renaissance Age.');
       expect(m.chapter!.earlier!.stands).toBeUndefined();
       expect(momentPrimary(m).label).toBe('See these missions');
       expect(opened(m)).toEqual({ chapter: 1, route: 1 });
+    });
+    it('never says to wait for the Future Age’s pair, which waiting does not open', () => {
+      const last: typeof shut = ['locked', { blocker: 'Finish “A” or “B” first' }];
+      const m = card({ '7.1': ['available', fits(7, 1)], '7.2': ['available', fits(7, 2)], '8.1': last, '8.2': last }, [9]);
+      expect(slots(m)).toEqual([[7, 1], [7, 2]]);
+      expect(m.chapter!.rule).toBe('Finish either mission above to unlock this Age’s missions.');
     });
     it('says where each stands when one is under way, and opens the other', () => {
       const m = card({ '1.1': ['active', { city: home + 1 }], '1.2': ['available', fits(1, 2)], '2.1': shut, '2.2': shut });

@@ -559,7 +559,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         const first = ready[0], open = ready.length > 1 ? 'These two missions can begin' : 'One of these missions can begin';
         const pair = first ? tree!.missions.filter((m) => m.chapter === first.chapter) : missions;
         if (own && tree && missions[0]) push(i, viewer, { tier: 'major', at: null, title: first ? open : 'Two new missions', effect: first ? open : shut ? 'Two missions wait for you' : 'Two missions open to you', kicker: `The ${age} begins`,
-          lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, ageName: age, age: e.era, missions: pair, rule: first ? `The ${age}’s two missions are locked. ${rule}` : rule,
+          lore: '', details: [], deltas: [], chapter: { faction: own, tree: tree.title, ageName: age, age: e.era, missions: pair, rule: first ? `Finish either mission above to unlock this Age’s missions${later ? `, or wait for the ${ageName(eraName(e.era))}` : ''}.` : rule,
             ...(missions[0].chapter === 1 ? { win: winRule(after) } : {}),
             ...(first ? { earlier: { first: { chapter: first.chapter, route: first.route }, ...(ready.length > 1 ? {} : { stands: pair.map((m) => standWords(after, missionNode(after, viewer, m), true)) }) } } : {}) } });
         break;
