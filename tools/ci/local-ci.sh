@@ -74,6 +74,13 @@ step "Relay dependencies" bash -c 'cd infra/relay && npm ci'
 step "Browser smoke tests (site build)" env LEGATUM_RELAY_URL=http://127.0.0.1:8787 LEGATUM_WEB_MAP=1 scripts/build-web.sh --skip-wasm
 step "Browser smoke tests" bash -c 'cd app && npx playwright test --workers=4 --trace off --reporter=list e2e/game.spec.ts e2e/exit-to-title.spec.ts e2e/turn-flow.spec.ts e2e/contrast.spec.ts'
 step "3D map tests" bash -c 'cd app && LEGATUM_WEB_MAP=1 LEGATUM_HOSTED_WORKERS=2 npm run e2e:hosted -- mapSurface --trace off'
+deploy_tests() { # The tests that can stop a deploy, on a site built with stand-ins for the live site's addresses (as in ci.yml).
+  export LEGATUM_GAMES_URL=https://games.example LEGATUM_ACCOUNTS_URL=https://accounts.example
+  export LEGATUM_ASK_URL=https://ask.example LEGATUM_FEEDBACK_URL=https://feedback.example
+  LEGATUM_RELAY_URL=http://127.0.0.1:8787 LEGATUM_WEB_MAP=1 scripts/build-web.sh --skip-wasm &&
+    (cd app && npx playwright test --workers=4 --trace off --reporter=list -c e2e-hosted/playwright.config.ts 'e2e-hosted/(?!mapSurface)')
+}
+step "Browser tests that can stop a deploy" deploy_tests
 
 {
   echo "### Local CI: $(git rev-parse --short HEAD) on $(uname -sm), $(getconf _NPROCESSORS_ONLN 2>/dev/null || echo '?') cores"
