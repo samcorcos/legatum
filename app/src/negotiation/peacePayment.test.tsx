@@ -131,6 +131,8 @@ it('fills in Gold each turn when that is what they would pay, and names it', asy
 it('an imposed Peace can ask an empire without Gold to pay each turn', async () => {
   await open({ impose: true });
   act(() => { view = { ...view, players: view.players.map((p) => (p.id === THEM ? { ...p, gold: 0 } : p)) }; useGame.setState({ views: [view] }); });
+  expect($('pay-gold')).toBeNull();
+  click('settle-10-no'); click('settle-11-no');
   click('gold-turn');
   act(() => $('pay-gold')!.querySelector<HTMLButtonElement>('button[aria-label="1 Gold more"]')!.click());
   click('settlement-propose');
@@ -184,6 +186,7 @@ it('lowers an amount when a kept city lowers its limit, and brings it back', asy
 it('imposes a payment without asking them, and says it can come in short', async () => {
   signs = () => false;
   await open({ impose: true });
+  click('settle-10-no'); click('settle-11-no');
   act(() => $('pay-gold')!.querySelector<HTMLButtonElement>('button[aria-label="10 Gold more"]')!.click());
   expect($('pay-terms')!.textContent).toContain('Up to 10 Gold at once.');
   click('settlement-propose');

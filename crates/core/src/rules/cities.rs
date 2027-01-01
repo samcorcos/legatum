@@ -1508,21 +1508,8 @@ fn process_city_step(
     if super::occupation::city_freeze(state, &state.cities[&id]).is_none()
         && (!egypt || (gate_open && surplus > 0))
     {
-        let base_prod = if egypt {
-            let made = surplus.saturating_mul(2);
-            let c = &state.cities[&id];
-            if crate::provinces::boosted(c, c.producing) {
-                made.saturating_add(crate::provinces::boost(made))
-            } else {
-                made
-            }
-        } else {
-            y.production
-        };
-        let net_prod = base_prod
-            .saturating_add(corridor_in)
-            .saturating_sub(corridor_out)
-            .max(0);
+        let c = &state.cities[&id];
+        let net_prod = build_progress(c, egypt, surplus, y.production, corridor_in, corridor_out);
         produce_with_planning(state, id, net_prod, planning, events);
     }
     // Natural food-driven growth completes Egypt's Grow project when items wait behind it.
@@ -1541,6 +1528,113 @@ fn process_city_step(
         c.bought = None;
         advance_queue_with_planning(state, id, planning, events);
     }
+}
+
+/// What a city adds to its build this turn.
+fn build_progress(
+    c: &City,
+    egypt: bool,
+    surplus: i32,
+    production: i32,
+    corridor_in: i32,
+    corridor_out: i32,
+) -> i32 {
+    let base = if egypt {
+        let made = surplus.saturating_mul(2);
+        if crate::provinces::boosted(c, c.producing) {
+            made.saturating_add(crate::provinces::boost(made))
+        } else {
+            made
+        }
+    } else {
+        production
+    };
+    (base.saturating_add(corridor_in))
+        .saturating_sub(corridor_out)
+        .max(0)
+}
+
+/// What each city gets and lends by road (`industry::transfers_from_corridors`).
+pub(crate) type RoadFlows = (BTreeMap<CityId, i32>, BTreeMap<CityId, i32>);
+
+/// What the cities of an empire add to their builds this turn, as it sees things: roads count as its
+/// view has them, so an enemy out of sight never shows.
+pub(crate) struct BuildForecast<'a> {
+    state: &'a GameState,
+    roads: RoadFlows,
+    wonders: Vec<(usize, crate::wonders::Wonder)>,
+    denials: Vec<Hex>,
+}
+
+impl<'a> BuildForecast<'a> {
+    pub(crate) fn new(state: &'a GameState, p: PlayerId, roads: Option<&RoadFlows>) -> Self {
+        Self {
+            state,
+            roads: roads
+                .cloned()
+                .unwrap_or_else(|| crate::industry::seen_transfers(state, p)),
+            wonders: economy::map_wonders(state),
+            denials: economy::denial_sources(state, p),
+        }
+    }
+
+    fn progress(&self, c: &City) -> i32 {
+        let y = economy::city_totals_with_wonders_and_denials(
+            self.state,
+            c,
+            &self.wonders,
+            &self.denials,
+        );
+        let road = |flows: &BTreeMap<CityId, i32>| flows.get(&c.id).copied().unwrap_or(0);
+        build_progress(
+            c,
+            (c.producing).is_some_and(|item| egypt_building(self.state, c, item)),
+            (y.food - FOOD_PER_POP * c.population).max(0),
+            y.production,
+            road(&self.roads.0),
+            road(&self.roads.1),
+        )
+    }
+
+    /// Whether `c` has the Production for its build this turn, and may go on with it. `now`: the game
+    /// once the cities before it are done, since each Settler makes the next dearer.
+    pub(crate) fn has_production(&self, now: &GameState, c: &City) -> bool {
+        let Some(item) = c.producing else {
+            return false;
+        };
+        !matches!(item, ProductionItem::Project { .. })
+            && !crate::stockpile::build_unpaid(now, c, item)
+            && economy::production_blocker(now, c, item, false).is_none()
+            && crate::validation::add_stored(c.production_stored, self.progress(c))
+                >= economy::city_production_cost(now, c, item)
+    }
+
+    /// Whether `c`, which stands idle, would finish `item` the turn it starts it.
+    pub(crate) fn finishes_at_once(&self, now: &GameState, c: &City, item: ProductionItem) -> bool {
+        let progress = self.progress(c);
+        let mut c = c.clone();
+        let egypt = egypt_building(now, &c, item);
+        c.switch_production_for(Some(item), egypt);
+        !matches!(item, ProductionItem::Project { .. })
+            && crate::validation::add_stored(c.production_stored, progress)
+                >= economy::city_production_cost(now, &c, item)
+    }
+}
+
+/// Complete the build of city `id` in a copy of the game, for a forecast. False, and still building,
+/// when something stops it: no room for the unit, or Walls under attack.
+pub(crate) fn complete_build(state: &mut GameState, id: CityId) -> bool {
+    let Some(item) = state.cities[&id].producing else {
+        return false;
+    };
+    let done = complete_item(state, id, item, &mut Vec::new());
+    if done {
+        crate::stockpile::pay_item(state, state.cities[&id].owner, item);
+    }
+    if done && let Some(c) = state.cities.get_mut(&id) {
+        c.producing = None;
+    }
+    done
 }
 
 /// Production exports can lower a Food project's yield. Freeze both networks

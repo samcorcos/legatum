@@ -1,0 +1,9 @@
+# A Settler may need two turns inside the danger map
+
+The [#5027 experiment](https://github.com/samcorcos/legatum/issues/5027) tried to leave a city when every passable exit was marked dangerous. The ordinary search in `civilians.rs::choose_site_scored` rules those exits out before the escort decision. The trial checked whether a spare guard could meet the Settler beyond a lone rival's actual movement budget. It required every step after that first stop to clear the ordinary danger map. A city would train an escort in place of growth or another Settler only if that search found a trip.
+
+That last condition made the production change ineffective in the recorded opening. The synthetic rider had four moves. The visible rider on turn 17 had five and stood two hexes from the city. The Settler had two moves. Its first stop could be at most four hexes from the rider, and the next step at most five. `normal_defense.rs::declaration_reach` counts passable steps without charging extra for rough ground or river crossings. All 20 distinct known passable land tiles neighboring the nine reachable first stops were marked, including tiles behind the Settler. There was no way to meet the continuation requirement.
+
+In a separate check, the engine accepted paired stops four, five and seven hexes from the rider and a founding order on turn 20. For each leg separately, I kept earlier paired moves, omitted the guard's move on that leg and gave the visible rider a declaration and a direct move to the stop. The Settler arrived and remained ours in all three checks. A coordinated attack or a rival following for several turns could play differently.
+
+A future test should include the five-move case from the start. Price each stop until the pair leaves the marked area and check whether the escort can actually join after training. Keep the longer ordinary safe route available. A production decision based on a one-turn escape inherits the same blind spot as that search.

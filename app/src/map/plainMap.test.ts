@@ -12,14 +12,14 @@ import { mapBorderColor, mapPlayerColor } from './style';
 import { setSeatFactions } from '../theme';
 
 /** Every call on every canvas, with the colours set at that moment. */
-let log: { op: string; fill: string; stroke: string; dash: number; args: unknown[] }[];
+let log: { op: string; fill: string; stroke: string; dash: number; width: number; args: unknown[] }[];
 const icons = vi.hoisted(() => new Map<unknown, string>());
 vi.mock('../icons', async (original) => ({ ...await original<typeof import('../icons')>(), tintedIcon: (name: string) => { const c = { width: 8, height: 8 }; icons.set(c, name); return c; } }));
 
 function recorder() {
   let dash = 0;
   const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, setLineDash: (d: number[]) => { dash = d.length; } };
-  for (const op of ['fill', 'stroke', 'drawImage', 'fillRect', 'arc', 'roundRect']) own[op] = (...args: unknown[]) => log.push({ op, fill: String(own.fillStyle), stroke: String(own.strokeStyle), dash, args });
+  for (const op of ['fill', 'stroke', 'drawImage', 'fillRect', 'arc', 'roundRect', 'fillText']) own[op] = (...args: unknown[]) => log.push({ op, fill: String(own.fillStyle), stroke: String(own.strokeStyle), dash, width: Number(own.lineWidth), args });
   return new Proxy(own, { get: (o, k) => k in o ? o[k] : () => {}, set: (o, k, v) => { o[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
 }
 beforeEach(() => {
@@ -113,10 +113,12 @@ it('a counter of an empire not met yet has a dashed edge', () => {
   expect([dashed(false), dashed(true)]).toEqual([false, true]);
 });
 
-it('a city hides the improvement under it and has walls only when it was built with them', async () => {
-  const view = await arenaView('Rome'), city = addCity(view, 0, 'Rome', at, false);
+it('a city shows its symbol and leaves the number to its sign, and has walls only when it was built with them', async () => {
+  const view = await arenaView('Rome'), city = addCity(view, 0, 'Rome', at, false), said = () => drawn(view).filter((l) => l.op === 'fillText').length;
   const walls = () => drawn(view).filter((l) => l.stroke === MAP_LOOK.city.walls && l.op === 'stroke').length;
-  expect([walls(), badges()]).toEqual([0, ['city']]);
+  expect([walls(), badges(), said()]).toEqual([0, ['city'], 0]);
+  city.visible = false;
+  expect([said(), badges()]).toEqual([0, ['city']]);
   city.walls = true;
   expect(walls()).toBe(1);
 });
@@ -128,6 +130,15 @@ it('the border of an empire not met yet is dashed, and a met one is whole', asyn
   expect(dashed()).toBe(false);
   view.diplomacy = { ...view.diplomacy, legacy: false, met: [] } as PlayerView['diplomacy'];
   expect(dashed()).toBe(true);
+});
+
+it('your own border is wider than the others at every zoom', async () => {
+  const view = await arenaView('Rome'), them = view.players.find((p) => p.team !== view.team)!, tile = (q: number) => view.tiles[tileIndex({ q, r: 5 }, view.width, view.height)]!;
+  tile(6).owner = view.me; tile(8).owner = them.id;
+  for (const zoom of [1, 0.5, 0.3]) {
+    const i = input(view), wide = (owner: number) => Math.max(...drawn(view, { cam: { ...i.cam, zoom } }).filter((l) => l.op === 'stroke' && l.stroke === mapBorderColor(owner)).map((l) => l.width * zoom));
+    expect(wide(view.me) - wide(them.id), `${zoom}`).toBeGreaterThan(1);
+  }
 });
 
 it('border lines of two hexes of one empire meet on the side they share', () => {

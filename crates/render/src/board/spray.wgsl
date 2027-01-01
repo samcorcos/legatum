@@ -15,7 +15,7 @@ struct Puff {
     // As deep as a place a little nearer than its middle, all over: the rock behind it would cut it with a line.
     let near = board.view*vec4(foot.xyz+normalize(board.eye-foot.xyz)*foot.w*.8,1.);
     clip.z = near.z/near.w*clip.w;
-    return Puff(clip,at,own);
+    return Puff(clip,at,vec2(own.x*(1.-board.empire.y),own.y));
 }
 fn ragged(v: Puff) -> f32 {
     let own = v.own.y*40.;

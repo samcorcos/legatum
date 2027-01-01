@@ -7,7 +7,9 @@ import { iconEpoch, tintedIcon } from '../icons';
 import { MAX_WALL_UPGRADES, unitIconName } from '../data';
 import { barbarianMiniatureImage, miniatureImage } from '../unitArt';
 import { healthColor, playerInk, rgba } from '../theme';
+import LOOK from './mapLook.json' with { type: 'json' };
 import { ATLAS, mapPlayerColor, mapPlayerTint } from './style';
+import { symbolInk } from './unitStandard';
 import type { Rect } from './compass';
 import { RANK_EDGE, RANK_GOLD, RANK_INK, RANK_LAMBDA, RANK_PATCH, rankLevel, rankStrokes, type RankLevel } from '../rankInsignia';
 
@@ -60,6 +62,10 @@ export function canvas(w: number, h: number, dpr: number): [HTMLCanvasElement, C
   g.scale(dpr, dpr);
   return [c, g];
 }
+
+let measure: CanvasRenderingContext2D | undefined;
+/** For measuring words. Each use sets its own font. */
+const ruler = () => measure ??= canvas(1, 1, 1)[1];
 
 /** Draw text with manual tracking (canvas letterSpacing is not everywhere). Returns the width. */
 function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, track: number, draw = true): number {
@@ -557,26 +563,29 @@ function barbarianToken(_look: LookId, kind: UnitKind, military: boolean, w: num
 
 // ---- the zoomed-out tier: unit pips, city seals and names ----
 
-/** A city's seal when zoomed out: a parchment disc ringed in the seat colour, the faction glyph (or population) in ink, the founder's star for an original capital. */
-export function sealSprite(look: LookId, b: BannerSpec, r: number, dpr: number): Sprite {
+const CITY = LOOK.city;
+
+/** A city's seal when zoomed out. On the 3D map it is a parchment disc ringed in the seat colour, the faction glyph (or population) in ink, the founder's star for an original capital.
+ *  On the `flat` map the disc is filled with the seat colour, as on the Empire map, so that the Walls round it never outweigh the owner. */
+export function sealSprite(look: LookId, b: BannerSpec, r: number, dpr: number, flat = false): Sprite {
   const q = Math.round(r * 2) / 2;
-  return cached(`seal|${look}|${b.color}|${b.pop}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${q}|${dpr}`, () => {
-    const I = INK.atlas, { pen, seat } = ATLAS;
+  return cached(`seal|${look}|${b.color}|${b.pop}|${starKey(b.capital)}|${goalKey(b.goal)}|${b.selected}|${b.glyph}|${q}|${dpr}|${flat}`, () => {
+    const I = INK.atlas, { pen, seat } = ATLAS, color = mapPlayerColor(b.owner), ink = flat ? symbolInk(color) : I.ink;
     // The capital's star and a goal city's mark stand out past the disc, so a marked seal gets the room it needs.
     const pad = b.capital || b.goal ? Math.max(4, Math.ceil(q * 0.95) + 1) : 4, size = 2 * q + 2 * pad;
     const [c, g] = canvas(size, size, dpr);
     const o = pad + q;
     g.beginPath(); g.arc(o + 1, o + 1.4, q, 0, Math.PI * 2); g.fillStyle = ATLAS.tone.shadow; g.fill();
-    g.beginPath(); g.arc(o, o, q, 0, Math.PI * 2); g.fillStyle = seat.plate; g.fill();
-    const ring = Math.max(2.2, q * 0.24);
-    g.beginPath(); g.arc(o, o, q - ring / 2, 0, Math.PI * 2); g.strokeStyle = mapPlayerColor(b.owner); g.lineWidth = ring; g.stroke();
+    g.beginPath(); g.arc(o, o, q, 0, Math.PI * 2); g.fillStyle = flat ? color : seat.plate; g.fill();
+    const ring = flat ? 1.4 : Math.max(2.2, q * 0.24);
+    g.beginPath(); g.arc(o, o, q - ring / 2, 0, Math.PI * 2); g.strokeStyle = flat ? CITY.edge : color; g.lineWidth = ring; g.stroke();
     g.beginPath(); g.arc(o, o, q, 0, Math.PI * 2); g.strokeStyle = b.selected ? I.red : I.ink; g.lineWidth = b.selected ? pen.line : pen.thin; g.stroke();
-    g.beginPath(); g.arc(o, o, q - ring - 0.6, 0, Math.PI * 2); g.strokeStyle = rgba(I.ink, 0.4); g.lineWidth = pen.hair; g.stroke();
+    if (!flat) { g.beginPath(); g.arc(o, o, q - ring - 0.6, 0, Math.PI * 2); g.strokeStyle = rgba(I.ink, 0.4); g.lineWidth = pen.hair; g.stroke(); }
     const gw = (q - ring) * 1.55;
-    const ic = b.glyph ? tintedIcon(b.glyph, I.ink, gw * dpr) : null;
+    const ic = b.glyph ? tintedIcon(b.glyph, ink, gw * dpr) : null;
     if (ic) g.drawImage(ic, o - gw / 2, o - gw / 2, gw, gw);
     else if (b.pop !== null) {
-      g.fillStyle = I.ink; g.font = `700 ${Math.round(q * 0.95)}px ${FONTS.atlas.sans}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillStyle = ink; g.font = `700 ${flat ? Math.max(9, q * CITY.number) : Math.round(q * 0.95)}px ${FONTS.atlas.sans}`; g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText(String(b.pop), o, o + 0.5);
     }
     if (b.capital) {
@@ -609,7 +618,7 @@ export function nameSprite(look: LookId, name: string, dpr: number): Sprite {
   return cached(`sname|${look}|${name}|${dpr}`, () => {
     const F = FONTS.atlas, px = 11;
     const disp = (p: number) => `700 ${p}px ${F.display}`;
-    const [, m] = canvas(1, 1, 1);
+    const m = ruler();
     const w = Math.ceil(smallCaps(m, name, 0, 0, disp, px, px * 0.06, false)) + 8, h = Math.round(px * 1.5) + 4;
     const [c, g] = canvas(w, h, dpr);
     g.fillStyle = INK.atlas.ink;
@@ -731,7 +740,7 @@ function metersSprite(look: LookId, meters: BannerMeter[], dpr: number): Sprite 
   const key = meters.map((m) => `${m.kind}:${m.fraction}:${m.text}:${m.bad ? 1 : 0}:${m.paused ? 1 : 0}:${m.icon ?? ''}:${m.inkIcon ? 1 : 0}:${m.iconColor ?? ''}`).join(',');
   return cached(`meters|${look}|${key}|${dpr}`, () => {
     const font = `700 11px ${FONTS[look].sans}`;
-    const [, m] = canvas(1, 1, 1);
+    const m = ruler();
     m.font = font;
     const icon = 11, pad = 5, gap = 9, h = 16;
     const lead = (mt: BannerMeter) => icon + 2 + (mt.fraction === null ? 0 : METER_BAR + 3);
@@ -846,7 +855,7 @@ function atlasBanner(b: BannerSpec, fs: number, dpr: number): Sprite {
   const cap = 6; // end caps overhang
   const disp = (px: number) => `700 ${px}px ${F.display}`;
   // Measure.
-  const [, m] = canvas(1, 1, 1);
+  const m = ruler();
   const nameW = smallCaps(m, b.name, 0, 0, disp, fs, fs * 0.06, false);
   const popS = b.pop === null ? 0 : Math.round(h * 0.69);
   const glyphW = b.glyph ? fs * 0.95 + 4 : 0;
@@ -1003,7 +1012,7 @@ export function drawLabel(
   const sp = cached(`lab|${look}|${kind}|${text}|${color}|${edge}|${px}|${dpr}`, () => {
     const font = kind === 'sea' ? `italic ${500} ${px}px ${F.display}` : `600 ${px}px ${F.sans}`;
     const track = kind === 'sea' ? px * (0.3) : px * 0.6;
-    const [, m] = canvas(1, 1, 1);
+    const m = ruler();
     m.font = font;
     const w = spaced(m, text, 0, 0, track, false);
     const h = px * 1.6;

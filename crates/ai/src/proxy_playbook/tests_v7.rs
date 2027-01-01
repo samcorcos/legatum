@@ -420,6 +420,7 @@ fn researches_siege_as_soon_as_the_campaign_prerequisites_are_complete() {
             TechId::Masonry,
             TechId::Feudalism,
             TechId::Engineering,
+            TechId::Mining,
             TechId::IronWorking,
         ])
         .city(1, ME, off(4, 5), 3)

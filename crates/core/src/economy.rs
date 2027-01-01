@@ -4019,11 +4019,11 @@ mod tests {
             .techs
             .insert(TechId::BronzeWorking);
         crate::rules::test_support::join_by_road(&mut s);
-        // The discounted cost is rounded once: the listed cost times 90 / 100, rounded down.
+        // The discounted cost is rounded once: the listed cost times 80 / 100, rounded down.
         let base = data::tech_stats(s.setup.rule_experiments, TechId::BronzeWorking).cost;
         assert_eq!(
             tech_cost(&s, PlayerId(0), TechId::BronzeWorking).total,
-            base * 90 / 100
+            base * 80 / 100
         );
     }
 

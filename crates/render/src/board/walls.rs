@@ -52,10 +52,38 @@ fn unit(v: [f32; 2]) -> [f32; 2] {
     v.map(|v| v / long)
 }
 
+/// The sides of some Walls, where each begins and which way it goes, and how much room they want.
+pub struct Lines {
+    sides: [([f32; 2], [f32; 2]); 6],
+    room: f32,
+}
+
+impl Lines {
+    /// What [`Walls::holds`] says.
+    pub fn hold(&self, at: [f32; 2]) -> bool {
+        (self.sides.iter()).all(|&(a, way)| -cross(way, less(at, a)) < -self.room)
+    }
+}
+
 impl Walls {
+    /// How large they stand, against their models.
+    pub fn scale(&self) -> f32 {
+        self.scale
+    }
+
     /// Where a town's Walls may stand at the most: out in some directions and in at others, by the town's own dice, and on dry
     /// ground.
     pub fn mark_out(tile: usize, scale: f32, dry: &Room) -> Self {
+        Self::marked(tile, scale, dry, 24)
+    }
+
+    /// The most they may take in, the same way in every direction but for the water.
+    pub fn widest(scale: f32, dry: &Room) -> Self {
+        Self::marked(0, scale, dry, 0)
+    }
+
+    /// Out of so many drawn by the dice, or none.
+    fn marked(tile: usize, scale: f32, dry: &Room, drawn: usize) -> Self {
         let dice = |k: usize, salt| rnd(tile as i64, k as i64, salt) as f32;
         // The furthest a corner goes in a direction: to the end of the room, or to the first water on the way.
         let most = |a: f32| {
@@ -87,7 +115,7 @@ impl Walls {
         let even = draw(0, 0.);
         let enough = ENOUGH * even.ground();
         let mut best = even.drained(dry);
-        for n in 0..24 {
+        for n in 0..drawn {
             let walls = draw(n, 1. - 0.02 * n as f32);
             if walls.ground() < enough || !walls.stands(&[]) {
                 continue;
@@ -177,9 +205,20 @@ impl Walls {
         walls
     }
 
+    /// The same lines worked out once, to ask about many places ([`Lines::hold`]).
+    pub fn lines(&self) -> Lines {
+        Lines {
+            sides: std::array::from_fn(|e| {
+                let [a, b] = self.side(e);
+                (a, unit(less(b, a)))
+            }),
+            room: FOOT * self.scale,
+        }
+    }
+
     /// Whether a building's corner can stand here, with room before the wall.
     pub fn holds(&self, at: [f32; 2]) -> bool {
-        self.outside(at) < -FOOT * self.scale
+        (0..6).all(|e| self.past(e, at) < -FOOT * self.scale)
     }
 
     fn side(&self, e: usize) -> [[f32; 2]; 2] {
@@ -233,11 +272,12 @@ impl Walls {
 
     /// How far a place lies outside the line, less than 0 inside it.
     pub fn outside(&self, at: [f32; 2]) -> f32 {
-        let far = (0..6).map(|e| {
-            let [a, b] = self.side(e);
-            -cross(unit(less(b, a)), less(at, a))
-        });
-        far.fold(f32::MIN, f32::max)
+        (0..6).map(|e| self.past(e, at)).fold(f32::MIN, f32::max)
+    }
+
+    fn past(&self, e: usize, at: [f32; 2]) -> f32 {
+        let [a, b] = self.side(e);
+        -cross(unit(less(b, a)), less(at, a))
     }
 
     /// The nearest corner's distance from the middle by the furthest one's: 1 for a regular line.
@@ -352,7 +392,7 @@ mod tests {
         };
         [
             Walls::hexagon(1.).round(&ring([21., 11.]), &room(REACH)),
-            Walls::hexagon(towns::WALLS).round(&ring([24., 24.]), &room(REACH)),
+            Walls::hexagon(1.1).round(&ring([24., 24.]), &room(REACH)),
             Walls::hexagon(0.9).round(&[], &room(REACH)),
         ]
     }
@@ -362,7 +402,7 @@ mod tests {
     fn no_two_walls_are_alike_and_few_are_regular() {
         for reach in [29., REACH] {
             let all: Vec<_> = (0..40)
-                .map(|tile| Walls::mark_out(tile, towns::WALLS, &room(reach)))
+                .map(|tile| Walls::mark_out(tile, 1.1, &room(reach)))
                 .collect();
             assert!((1..40).all(|n| all[..n].iter().all(|w| *w != all[n])));
             let even = all.iter().map(Walls::evenness).sum::<f32>() / 40.;

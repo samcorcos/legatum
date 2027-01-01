@@ -846,9 +846,13 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const showAtkLoss = e.damage_to_attacker > 0 && !omitAtkDebit;
   const [atkSide, defSide] = battleSides(ctx, e, e.attacker);
   // Your own loss comes last, next to the health you have left.
+  // Your unit against a rival's of the same name: the sentence has just named both.
+  const twins = d.kind === 'Unit' && [e.attacker_owner, d.owner].includes(ctx.me) && !isBarbarian(e.attacker_owner) && !isBarbarian(d.owner)
+    && unitName(ctx, e.attacker, e.attacker_owner) === unitName(ctx, d.unit, d.owner, d.unit_kind);
+  const loser = (owner: PlayerId, side: string) => (!twins ? side : owner === ctx.me ? 'yours' : 'theirs');
   const sides = [
-    ...(showAtkLoss ? [{ text: `${atkSide} ${toAtk.text}`, hp: [toAtk] }] : []),
-    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${defSide} ${defLossText}`, hp: defMarks }] : []),
+    ...(showAtkLoss ? [{ text: `${loser(e.attacker_owner, atkSide)} ${toAtk.text}`, hp: [toAtk] }] : []),
+    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${loser(d.owner, defSide)} ${defLossText}`, hp: defMarks }] : []),
   ];
   if (mine(e.attacker_owner)) sides.reverse();
   const losses = sides.length ? (involved ? ': ' : '. Losses: ') + sides.map((x) => x.text).join(', ') : '';
@@ -1210,8 +1214,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         return diplomacyLine(`War: ${both(team(r.a), team(r.b))} · started this turn`, {
           weight: 2, tone: 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
             r.declarers.includes(ctx.teamId ?? -1)
-              ? 'No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.'
-              : 'No treaty stood between them, so the war began at once and the attacks they ordered took place this turn.'],
+              ? 'No treaty stood between you, so the war began at once.'
+              : 'No treaty stood between them, so the war began at once.'],
         });
       }
       const onYou = ctx.teamId !== undefined && [r.a, r.b].includes(ctx.teamId) && !r.declarers.includes(ctx.teamId);

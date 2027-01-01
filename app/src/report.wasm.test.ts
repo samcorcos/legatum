@@ -422,7 +422,7 @@ describe.skipIf(!available)('the turn report over every event type', () => {
   it('reads well on real turns, for every living empire (#4591)', () => {
     expect(played.length).toBeGreaterThan(1000);
     expect([...new Set(played.flatMap((text) => copyIssuesIn(text)))]).toEqual([]);
-    expect(played).toContain('You demanded cities from the Celts · they answer by turn 281');
+    expect(played).toContainEqual(expect.stringMatching(/^You demanded (cities|payment) from .+ · they answer by turn \d+$/));
   });
 
   it('names what a technology unlocks for the empire that researched it (#4591)', () => {

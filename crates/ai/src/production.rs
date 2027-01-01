@@ -4526,26 +4526,22 @@ impl Planner<'_> {
                 && (crate::supply_value::effective_city_producing(other, &self.orders) == Some(item)
                     || self.orders.iter().any(|o| matches!(o, Order::BuyItem { city, item: bought } if *city == other.id && *bought == item)))
         }).count();
-        let (standing, made, good) = if building == BuildingKind::ChipFab {
-            (
-                ind.chip_fab_cities.len(),
-                industry::MICROCHIPS_PER_FAB,
-                SupplyKind::Microchips,
-            )
+        let (standing, good) = if building == BuildingKind::ChipFab {
+            (ind.chip_fab_cities.len(), SupplyKind::Microchips)
         } else {
-            (
-                ind.munitions_cities.len(),
-                industry::MUNITIONS_PER_WORKS,
-                SupplyKind::Munitions,
-            )
+            (ind.munitions_cities.len(), SupplyKind::Munitions)
         };
         let stock = self.stock_left();
         let works = standing + pending;
         // Works under way answer a shortage as well as the ones that stand.
-        let coming = pending as i32 * made * crate::supply::PLAN_TURNS;
+        let recipe = industry::recipe(good);
+        let coming = pending as i32 * recipe.makes * crate::supply::PLAN_TURNS;
+        // Another works only shares the materials the others already use up.
+        let fed = (recipe.uses.iter())
+            .all(|cost| stock.free_soon(cost.kind) >= cost.amount * crate::supply::PLAN_TURNS);
         let cities = self.ctx.own_cities.len() as i32;
         let k = self.knobs;
-        if works > 0 && stock.uses_with(good, coming) >= cities {
+        if works > 0 && (!fed || stock.uses_with(good, coming) >= cities) {
             0
         } else if threatened {
             320 + k.military * 2
@@ -7920,7 +7916,14 @@ mod bombardment_purchase_tests {
             .build();
         v.rule_experiments.industry = true;
         v.industry = Some(IndustryView::default());
-        let stocks = |munitions| vec![stockpile(SupplyKind::Munitions, munitions, 0)].into();
+        let stocks = |munitions| {
+            vec![
+                stockpile(SupplyKind::Munitions, munitions, 0),
+                stockpile(SupplyKind::Niter, 30, 0),
+                stockpile(SupplyKind::Iron, 30, 0),
+            ]
+            .into()
+        };
         v.stockpiles = stocks(0);
         let value = |view: &PlayerView, orders| {
             let mut p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
@@ -7941,6 +7944,9 @@ mod bombardment_purchase_tests {
         assert!(second > 0 && second < first);
         v.stockpiles = stocks(40);
         assert_eq!(value(&v, vec![]), 0, "a use for each city is in stock");
+        v.stockpiles = stocks(0);
+        v.stockpiles[1].held = 5;
+        assert_eq!(value(&v, vec![]), 0, "the first uses all the Niter");
     }
 
     #[test]
@@ -7958,7 +7964,12 @@ mod bombardment_purchase_tests {
             let p = Planner::new(view, Knobs::for_faction(Faction::India), Faction::India, 1);
             p.converter_value(&view.cities[0], false, BuildingKind::ChipFab)
         };
-        v.stockpiles = vec![stockpile(SupplyKind::Microchips, 0, 0)].into();
+        v.stockpiles = vec![
+            stockpile(SupplyKind::Microchips, 0, 0),
+            stockpile(SupplyKind::Silicon, 30, 0),
+            stockpile(SupplyKind::Machines, 30, 0),
+        ]
+        .into();
         let first = value(&v);
         assert!(first > 0);
         v.industry.as_mut().unwrap().chip_fab_cities.push(CityId(2));

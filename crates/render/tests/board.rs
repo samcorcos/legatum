@@ -5753,11 +5753,18 @@ fn roof_fires_stay_behind_the_garrison() {
         .filter(|&(x, y, p)| flame(p) && !flame(smoke.get_pixel(x, y)))
         .collect();
     assert!(hot.len() > 35, "only {} flame pixels", hot.len());
-    // Step left from the normal garrison position, in front of the western roof.
+    // Step left from the normal garrison position, in front of the western roof, wherever this town has it: 4.8 of these pixels to a unit.
+    let west: Vec<_> = hot
+        .iter()
+        .map(|p| p.0 as f32)
+        .filter(|x| *x < 180.)
+        .collect();
+    assert!(west.len() > 12, "only {} on the western roof", west.len());
+    let step = (west.iter().sum::<f32>() / west.len() as f32 - 180.) / 4.8;
     let row: [f32; legatum_render::board::POSE] = [
         0.,
         tile as f32,
-        x - 16.,
+        x + step,
         y,
         0.,
         0.,

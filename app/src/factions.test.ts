@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { FACTIONS, FACTION_INFO, FACTION_PIECES, itemDescription, itemName, techCardEffectsFor, unitStatsFor, RULES } from './data';
+import { FACTIONS, FACTION_INFO, FACTION_PIECES, itemDescription, itemName, techCardEffectsFor, uniquePieceBare, unitStatsFor, RULES } from './data';
 import { iconUrl } from './icons';
 import { buildSetup, newLobby, setSlot } from './lobby';
 
 describe('faction content and setup', () => {
   it('states unique-piece prices in city tooltips beside the yields and combat numbers', () => {
     const foundry = itemDescription(FACTION_PIECES.Germany.item, 'Germany');
-    expect(foundry).toContain('320 Production');
+    expect(foundry).toContain('180 Production');
     expect(foundry).toContain('+6 Production');
     expect(foundry).not.toContain('Food');
-    expect(foundry).toContain('Upgrades a Workshop in a city of 4 or more');
-    expect(foundry).toContain('Costs 50 Iron');
+    expect(foundry).toContain('Upgrades a Workshop in a city of 3 or more');
+    expect(foundry).toContain('Costs 40 Iron and 20 Coal');
+    expect(uniquePieceBare('Germany', true)).toContain('Costs 40 Iron and 20 Coal.');
     const lyceum = itemDescription(FACTION_PIECES.Athens.item, 'Athens');
     expect(lyceum).toContain('70 Production');
     expect(lyceum).toContain('+5 Science');
@@ -64,7 +65,7 @@ describe('faction content and setup', () => {
     }
   });
   it('shows the simulation-adjusted strengths and the requested cost and movement limits', () => {
-    expect(FACTION_INFO.Germany.unique).toContain('320 Production, +6 Production');
+    expect(FACTION_INFO.Germany.unique).toContain('180 Production, +6 Production');
     expect(FACTION_INFO.Germany.ability).toContain('Your Gold and Science projects pay more');
     expect(FACTION_INFO.Sparta.unique).toContain('20 strength');
     expect(FACTION_INFO.Sparta.ability).toContain('Spartan Veteran');

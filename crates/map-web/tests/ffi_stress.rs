@@ -10,7 +10,8 @@ use legatum_map_web::guard::{
     sanitize_pick_output, sanitize_pose_rows, sanitize_screen_point, sanitize_stand_output,
     sanitize_world_point, validate_draw_frame, validate_ground_size, validate_pack_manifest,
     validate_pack_name, validate_pack_picture_size, validate_packet_json, validate_page,
-    validate_shores, validate_tile_bytes, validate_view_matrices, validate_view_params,
+    validate_page_part, validate_page_place, validate_page_size, validate_shores,
+    validate_tile_bytes, validate_view_matrices, validate_view_params,
 };
 
 struct Rng(u64);
@@ -310,6 +311,41 @@ fn ground_page_packet_tile_and_pack_guards() {
     assert!(validate_page([512, 512], 0.0, 0.0, 0.0, 100.0, 8192).is_err());
     assert!(validate_page([512, 512], 0.0, 0.0, -10.0, 100.0, 8192).is_err());
     assert!(validate_page([512, 512], f32::MAX, 0.0, 100.0, 100.0, 8192).is_err());
+
+    // A page that comes in parts: its size, each part and its place.
+    assert!(validate_page_size([8192, 4096], 8192).is_ok());
+    for (texels, limit) in [
+        ([0, 64], 8192),
+        ([8192, 8192], 8192),
+        ([8193, 64], 16384),
+        ([4096, 64], 2048),
+    ] {
+        assert!(
+            validate_page_size(texels, limit).is_err(),
+            "accepted {texels:?}"
+        );
+    }
+    assert!(validate_page_part([448, 0], [448, 12]).is_ok());
+    for (at, size) in [
+        ([0, 0], [0, 448]),
+        ([0, 0], [448, 0]),
+        ([8000, 0], [448, 448]),
+        ([0, u32::MAX], [448, 448]),
+    ] {
+        assert!(
+            validate_page_part(at, size).is_err(),
+            "accepted {at:?} {size:?}"
+        );
+    }
+    assert!(validate_page_place(-40.0, -44.0, 4000.0, 3000.0).is_ok());
+    for [left, top, width, height] in [
+        [f32::NAN, 0.0, 10.0, 10.0],
+        [0.0, MAX_WORLD_COORD * 2.0, 10.0, 10.0],
+        [0.0, 0.0, 0.0, 10.0],
+        [0.0, 0.0, 10.0, f32::INFINITY],
+    ] {
+        assert!(validate_page_place(left, top, width, height).is_err());
+    }
 
     // Packet JSON and tile byte buffer size caps.
     assert!(validate_packet_json("{}").is_ok());

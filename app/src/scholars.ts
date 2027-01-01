@@ -10,7 +10,7 @@ const LAST_ERA = 4;
 
 export const scholarsOf = (view: PlayerView) => (view.scholars ?? []).filter((s) => s.era <= LAST_ERA);
 
-/** "Knowledge of Writing from the Mongols: 10% cheaper." for a hex on a scholar's road, or null. */
+/** "Knowledge of Writing from the Mongols: 20% cheaper." for a hex on a scholar's road, or null. */
 export function scholarLine(view: PlayerView, hex: Hex): string | null {
   const tile = tileIndex(hex, view.width, view.height), tech = view.research?.current;
   const here = scholarsOf(view).filter((s) => s.path.includes(tile));

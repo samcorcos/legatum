@@ -343,7 +343,7 @@ test.describe('optional Rust map surface', () => {
       const picker = page.locator('dialog[data-testid="faction-stage"][open]');
       await picker.getByRole('option', { name: /Germany/ }).click();
       await picker.getByTestId('faction-confirm').click();
-      await setMapSeed(page, '424259');
+      await setMapSeed(page, '424260');
       // The lobby has no short game, so shorten the one it starts: 40 turns, with a head start that lets the player
       // finish a mission in time and win on VP.
       await page.evaluate(() => {
@@ -821,7 +821,7 @@ test.describe('optional Rust map surface', () => {
             let matches = args.length === 1;
             if (method === 'update_cities') {
               // This paused observer has no replay reservations. Only cities on
-              // explored ground may supply the nine public placement fields.
+              // explored ground may supply the ten public placement fields.
               const sites = [];
               for (const c of v.cities) {
                 const i = c.pos.r * v.width + Math.floor(c.pos.r / 2) + c.pos.q;
@@ -832,7 +832,7 @@ test.describe('optional Rust map surface', () => {
                 const walls = !c.walls ? (c.walls_building ? 5 : 0)
                   : p.faction === 'Switzerland' ? 4 : Math.min(4, Math.max(1, c.walls_level ?? 1));
                 const hurt = 1 - c.hp / c.max_hp, burnt = hurt >= 1 ? 4 : hurt > .5 ? 3 : hurt > .35 ? 2 : hurt > .02 ? 1 : 0;
-                sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, ${JSON.stringify(PENNANTS)}[p.faction]]);
+                sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, ${JSON.stringify(PENNANTS)}[p.faction], Math.min(255, c.population)]);
               }
               sites.sort((a, b) => a[0] - b[0]);
               matches &&= args[0] === JSON.stringify([v.me, sites]);
@@ -1146,7 +1146,7 @@ test.describe('optional Rust map surface', () => {
         });
         const packet = { format: 7, seat: v.me, size: [v.width, v.height], tiles, ...(wonders.length ? { wonders } : {}), ...(resources.length ? { resources } : {}) };
         // No replay holds in this stationary opening. Use the same public fields as the perspective probe.
-        const sites: [number, number, number, number, string, number, number, number, number[]][] = [];
+        const sites: [number, number, number, number, string, number, number, number, number[], number][] = [];
         for (const c of v.cities) {
           const i = c.pos.r * v.width + Math.floor(c.pos.r / 2) + c.pos.q;
           const t = v.tiles[i];
@@ -1156,7 +1156,7 @@ test.describe('optional Rust map surface', () => {
           const walls = !c.walls ? (c.walls_building ? 5 : 0)
             : p.faction === 'Switzerland' ? 4 : Math.min(4, Math.max(1, c.walls_level ?? 1));
           const hurt = 1 - c.hp / c.max_hp, burnt = hurt >= 1 ? 4 : hurt > .5 ? 3 : hurt > .35 ? 2 : hurt > .02 ? 1 : 0;
-          sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, pennants[p.faction]!]);
+          sites.push([i, c.id, tier, p.era, p.faction, walls, walls ? (t.road ?? 0) & 63 : 0, burnt, pennants[p.faction]!, Math.min(255, c.population)]);
         }
         sites.sort((a, b) => a[0] - b[0]);
         if (!sites.length) throw Error('Expected visible capital');

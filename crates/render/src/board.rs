@@ -101,6 +101,7 @@ struct Uniform {
     shadow_texel: f32,
     reach: [f32; 4],
     marks: [f32; 4],
+    empire: [f32; 4],
     near: [f32; 4],
     windows: [[f32; 4]; windows::MOST],
 }
@@ -142,6 +143,11 @@ pub struct Board {
     view: Option<View>,
     /// Left, top, width and height of the page's marks.
     marks: [f32; 4],
+    /// Pages of marks painted ahead of the zoom that shows them, each with its place, and the one whose parts are coming in.
+    kept_pages: [Option<([wgpu::Texture; 2], [f32; 4])>; 2],
+    coming_page: Option<wgpu::Texture>,
+    /// How far the map has gone over to the Empire map ([`Self::set_empire`]).
+    empire: [f32; 4],
     cities: Vec<City>,
     /// Only the replacements of standing towns whose new pack is still on its way.
     waiting_towns: Vec<WaitingTown>,
@@ -208,6 +214,9 @@ pub struct Board {
     lots: BTreeMap<String, Vec<plan::Lot>>,
     /// How each town is laid out. New water by it empties its place, as with `turns`.
     towns: BTreeMap<u32, Town>,
+    /// Every place there is for an early town on its hex. Growth, roads and Walls only choose from it, so it is kept until the shore by
+    /// it changes.
+    layouts: BTreeMap<u32, plan::village::Layout>,
     /// The towns to put together once the land lies still: laid out anew, or with other ground under their feet.
     unbuilt: BTreeSet<u32>,
     /// The ground that pieces take of each large town, and which of its places make way for them.
@@ -251,7 +260,7 @@ struct WaitingTown {
 
 /// One town as it is laid out: what that follows from, the plan, and the map of its ground (`works::yard`).
 struct Town {
-    of: (String, usize, u8, u8, u8, u8),
+    of: Look,
     /// The land under it has changed since.
     stale: bool,
     plan: plan::Plan,
@@ -259,9 +268,21 @@ struct Town {
     yard: Vec<[u8; 4]>,
 }
 
+/// What a town's plan goes by: its look, age, size, Walls, roads, the sides that are shut, and its people if it is an early one.
+type Look = (String, usize, u8, u8, u8, u8, Option<u8>);
+
+/// Whether only the height of its Walls, or how far they have come, sets two towns apart. Both are laid out alike.
+fn same_but_walls(a: &Look, b: &Look) -> bool {
+    (a.3 > 0) == (b.3 > 0) && (&a.0, a.1, a.2, a.4, a.5, a.6) == (&b.0, b.1, b.2, b.4, b.5, b.6)
+}
+
 /// Where the page puts the first of two in a town, from the middle; the other stands opposite (`townStack` in grid.ts). The widest
 /// base and a walker's have room there.
 const PAIR: [f32; 2] = [13.6, -7.85];
+/// Half as wide as the ground one on foot takes there.
+const ON_FOOT: f32 = 10.9;
+/// And as wide as one on horseback does.
+const ON_HORSE: f32 = 15.7;
 /// Where it puts the aircraft shown over a town in which one unit stands, who has the second of those two places then, and where
 /// if two stand there (`townStack`).
 const AIR_BESIDE: [f32; 2] = [20.59, -11.89];
@@ -697,6 +718,9 @@ impl Board {
             pages: Default::default(),
             view: None,
             marks: [0.; 4],
+            kept_pages: [None, None],
+            coming_page: None,
+            empire: [0.; 4],
             cities: vec![],
             waiting_towns: vec![],
             improvements: vec![],
@@ -736,6 +760,7 @@ impl Board {
             turns: BTreeMap::new(),
             lots: BTreeMap::new(),
             towns: BTreeMap::new(),
+            layouts: BTreeMap::new(),
             unbuilt: BTreeSet::new(),
             taken: BTreeMap::new(),
             cleared: BTreeMap::new(),
@@ -799,6 +824,11 @@ impl Board {
             self.ground.resize(d, &self.land, size);
             // The last seat's borders are not this one's to see, and the page lays its own anew.
             self.marks = [0.; 4];
+            let kept = std::mem::take(&mut self.kept_pages).into_iter().flatten();
+            let kept = kept
+                .flat_map(|(page, _)| page)
+                .chain(self.coming_page.take());
+            self.ground.let_go(kept);
             (self.cities, self.improvements, self.sites) = Default::default();
             (self.units, self.poses, self.growth) = Default::default();
             // Nor may a finer pack be asked for because of whom the last seat saw.
@@ -811,6 +841,7 @@ impl Board {
             self.works.clear();
             self.work_z.clear();
             self.turns.clear();
+            self.layouts.clear();
             let gone = std::mem::take(&mut self.towns).into_keys();
             for tile in gone.chain(std::mem::take(&mut self.unbuilt)) {
                 self.models.raze(d, &built_town(tile));
@@ -930,6 +961,7 @@ impl Board {
             x0 > part[2] || x1 < part[0] || y0 > part[3] || y1 < part[1]
         };
         self.turns.retain(|&tile, _| away(tile, geom::HEX_SIZE));
+        self.layouts.retain(|&tile, _| away(tile, TOWN));
         for (&tile, town) in &mut self.towns {
             if !away(tile, TOWN) {
                 town.stale = true;
@@ -982,7 +1014,7 @@ impl Board {
         }
         if cities != self.cities {
             // A new age that leaves a town its pack ends no dust: its houses stay, or a few change under it.
-            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, town(c));
+            let one = |c: &City| (c.tile, c.id, c.faction, c.tier, village(c), town(c));
             let look = |c: &[City]| c.iter().map(one).collect::<Vec<_>>();
             let other = changed(&look(&self.cities), &look(&cities), |c| c.0);
             self.settling.end(Kind::Town, other);
@@ -1042,7 +1074,7 @@ impl Board {
 
     /// Set out the land works, and level the ground under them and the towns. The first step of the next frame does it once
     /// for all the packets that came before it.
-    fn settle(&mut self) {
+    fn settle(&mut self, most: usize) {
         // A work with something else on its hex is hidden, and does not wait for a pack.
         self.settling.end(Kind::Work, self.taken());
         let Some(sight) = &self.land.sight else {
@@ -1149,14 +1181,16 @@ impl Board {
         }
         self.hexes_changed |= !moved.is_empty();
         self.bare.extend(moved);
-        self.lay_out();
+        self.lay_out(most);
     }
 
-    /// Lay out the towns whose pack is here and that have changed.
-    fn lay_out(&mut self) {
+    /// Lay out the towns whose pack is here and that have changed. At most so many early towns get their places, which takes
+    /// longer than the rest. The others stay as they are until the next step.
+    fn lay_out(&mut self, most: usize) {
         let w = self.size()[0];
         let mut before = std::mem::take(&mut self.towns);
-        let mut anew = BTreeSet::new();
+        let mut layouts = std::mem::take(&mut self.layouts);
+        let (mut anew, mut placed) = (BTreeSet::new(), 0);
         for city in &self.cities {
             let look = town(city);
             let Some(lots) = self.lots.get(&look) else {
@@ -1164,21 +1198,46 @@ impl Board {
             };
             let roads = self.roads[city.tile as usize];
             let shut = self.shut(city);
-            let of = (look, age(city), city.tier.min(3), city.walls, roads, shut);
+            let size = (city.tier.min(3), village(city));
+            let of = (look, age(city), size.0, city.walls, roads, shut, size.1);
             let old = before.remove(&city.tile);
+            let keeps = |old: &Town| !old.stale && (old.of == of || same_but_walls(&old.of, &of));
+            let knows = |l: &plan::village::Layout| l.knows(roads, shut, city.walls > 0);
+            let known =
+                old.as_ref().is_some_and(keeps) || layouts.get(&city.tile).is_some_and(knows);
+            if size.1.is_some() && !known {
+                if placed == most {
+                    self.unsettled = true;
+                    self.towns.extend(old.map(|old| (city.tile, old)));
+                    continue;
+                }
+                placed += 1;
+            }
+            let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
+            let dry = |[a, b]: [f32; 2]| self.land.dry(x + a, y + b);
+            let site = |city: &City| plan::Site {
+                tile: city.tile as usize,
+                scale: plan::scale(lots, towns::houses(&of.0)),
+                roads,
+                walls: (city.walls > 0).then(|| towns::walls(&of.0)),
+                room: plan::Room {
+                    reach: reach(city),
+                    shut,
+                    dry: &dry,
+                },
+            };
+            if village(city).is_none() {
+                layouts.remove(&city.tile);
+            }
+            let layout = village(city).map(|_| {
+                let new = || plan::village::Layout::new(lots, &site(city));
+                &*layouts.entry(city.tile).or_insert_with(new)
+            });
             let plan = |city: &City| {
-                let [x, y] = geom::center(city.tile as i32 % w, city.tile as i32 / w);
-                let site = plan::Site {
-                    tile: city.tile as usize,
-                    scale: plan::scale(lots),
-                    roads,
-                    walled: city.walls > 0,
-                    room: plan::Room {
-                        reach: reach(city),
-                        shut,
-                        dry: &|[a, b]| self.land.dry(x + a, y + b),
-                    },
-                };
+                let site = site(city);
+                if let (Some(people), Some(layout)) = (village(city), layout) {
+                    return layout.show(lots, people, towns::ground(age(city)), &site);
+                }
                 let chosen = towns::chosen(lots, age(city), population(city));
                 plan::plan(lots, &chosen, &site)
             };
@@ -1192,6 +1251,15 @@ impl Board {
             });
             let new = match old {
                 Some(old) if old.of == of && !old.stale => old,
+                // Walls that are done stand as they did while they went up.
+                Some(old) if !old.stale && same_but_walls(&old.of, &of) => {
+                    anew.insert(city.tile);
+                    Town {
+                        of,
+                        roofs: Vec::new(),
+                        ..old
+                    }
+                }
                 old => {
                     let plan = plan(city);
                     // A road that meets no house still opens a gate.
@@ -1204,13 +1272,24 @@ impl Board {
                         _ => {
                             anew.insert(city.tile);
                             let walls = plan.walls.as_ref();
-                            let yard = works::yard(
-                                works::TOWN,
-                                towns::ground(age(city)),
-                                |at| plan.distance(at),
-                                |at| walls.map_or(f32::MAX, |w| w.outside(at)),
-                                |at| plan.paved(at),
-                            );
+                            let yard = match &plan.village {
+                                Some(own) => {
+                                    works::map(works::TOWN, |at| plan.village_ground(own, at))
+                                }
+                                None if village(city).is_some() && walls.is_some() => {
+                                    let (walls, dark) =
+                                        (plan.walls.as_ref(), towns::ground(age(city)));
+                                    let at = |at| plan.walled_ground(walls.unwrap(), dark, at);
+                                    works::map(works::TOWN, at)
+                                }
+                                None => works::yard(
+                                    works::TOWN,
+                                    towns::ground(age(city)),
+                                    |at| plan.distance(at),
+                                    |at| walls.map_or(f32::MAX, |w| w.outside(at)),
+                                    |at| plan.paved(at),
+                                ),
+                            };
                             Town {
                                 of,
                                 stale: false,
@@ -1228,6 +1307,8 @@ impl Board {
             }
             self.towns.insert(city.tile, new);
         }
+        layouts.retain(|tile, _| self.towns.contains_key(tile));
+        self.layouts = layouts;
         anew.extend(before.into_keys());
         for &tile in &anew {
             self.pages.change(land::around(tile, w, TOWN));
@@ -1318,16 +1399,17 @@ impl Board {
         let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
         let middle = self.land.at(x, y);
         let ground = |[a, b]: [f32; 2]| self.land.at(x + a, y + b) - middle;
-        if let (Some(city), Some(own)) = (city, self.towns.get_mut(&tile)) {
-            let (from, roads) = (town(city), self.roads[tile as usize]);
+        if let (Some(_), Some(own)) = (city, self.towns.get_mut(&tile)) {
+            // The pack its places are from, and all else they go by. The city may have another already, and wait for its step.
+            let (from, age, tier, walled, roads, ..) = own.of.clone();
             let lots = &self.lots[&from];
             let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
             let places = own.plan.places.iter().enumerate();
             let places = places.filter(|(k, _)| !cleared.contains(k));
             let houses: Vec<_> = places.map(|(_, p)| (&lots[p.lot].model[..], *p)).collect();
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
-            let ring = walls(towns::ring(city.walls, roads).collect());
-            let scale = plan::scale(lots);
+            let ring = walls(towns::ring(walled, roads).collect());
+            let scale = plan::scale(lots, towns::houses(&from));
             let came = self.settling.town(tile).is_some();
             if came && self.outgrown.insert(tile) {
                 self.models.set_aside(&name, &old_town(tile));
@@ -1335,24 +1417,16 @@ impl Board {
                 self.flags.set_aside(tile);
             }
             let mesh = (self.models).build(d, &name, &from, &houses, ring, scale, &ground);
-            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
-            let many = city.tier >= flags::CITY;
+            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(walled));
+            let many = tier >= flags::CITY;
             let spots = flags::spots(tile, &from, &houses, ringed, (scale, many), &mesh);
             self.flags.set(tile, spots);
             own.roofs = towns::roofs(&houses, lots, scale, &ground);
-            let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
+            let more: Vec<_> = towns::works(age, walled, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
             } else {
-                (self.models).build(
-                    d,
-                    &rings,
-                    towns::WORKS,
-                    &[],
-                    walls(more),
-                    towns::WALLS,
-                    &ground,
-                );
+                (self.models).build(d, &rings, towns::WORKS, &[], walls(more), scale, &ground);
             }
         } else {
             self.flags.set(tile, vec![]);
@@ -1419,7 +1493,9 @@ impl Board {
         for (tile, [x, y], turn) in self.caravans.gates() {
             let width = self.land.width();
             let [a, b] = geom::center(tile as i32 % width, tile as i32 / width);
-            let under = plan::under_gateway([x - a, y - b], turn);
+            let city = self.cities.iter().find(|c| c.tile == tile);
+            let large = city.map_or(1., houses);
+            let under = plan::under_gateway([x - a, y - b], turn, large);
             all.entry(tile).or_default().extend(under);
         }
         all
@@ -1749,6 +1825,90 @@ impl Board {
         Ok(())
     }
 
+    /// A page of marks that comes in parts, for [`Self::finish_page`]. The one that shows stays until then.
+    pub fn begin_page(&mut self, d: &Device, texels: [u32; 2]) -> Result<(), &'static str> {
+        let limit = d.limits().max_texture_dimension_2d;
+        if texels.iter().any(|t| !(1..=limit).contains(t)) {
+            return Err("Invalid page");
+        }
+        let page = ground::Ground::blank_marks(d, texels);
+        // Let go at once: a browser holds on to a page's memory until it next tidies up, which then takes long.
+        if let Some(old) = self.coming_page.replace(page) {
+            old.destroy();
+        }
+        Ok(())
+    }
+
+    /// Put one part of it, of `size` texels, with its corner at `at`.
+    pub fn page_part(
+        &mut self,
+        at: [u32; 2],
+        size: [u32; 2],
+        copy: impl FnOnce(wgpu::TexelCopyTextureInfo),
+    ) -> Result<(), &'static str> {
+        let page = self.coming_page.as_ref().ok_or("No page")?;
+        let ends = [0, 1].map(|i| at[i].checked_add(size[i]));
+        if ends[0].is_none_or(|v| v > page.width()) || ends[1].is_none_or(|v| v > page.height()) {
+            return Err("Invalid part");
+        }
+        let mut to = page.as_image_copy();
+        (to.origin.x, to.origin.y) = (at[0], at[1]);
+        copy(to);
+        Ok(())
+    }
+
+    /// All its parts are in: it is kept as `slot`, for this rectangle of the board. With `show` it lies there from the
+    /// next frame on; otherwise the one that shows stays.
+    pub fn finish_page(
+        &mut self,
+        d: &Device,
+        q: &Queue,
+        slot: usize,
+        marks: [f32; 4],
+        show: bool,
+    ) -> Result<(), &'static str> {
+        let sound = marks.iter().all(|v| v.is_finite()) && marks[2] > 0. && marks[3] > 0.;
+        if !sound || slot >= self.kept_pages.len() {
+            return Err("Invalid page");
+        }
+        let page = self.coming_page.take().ok_or("No page")?;
+        let texel = marks[2] / page.width() as f32;
+        let shown = (!show).then(|| (self.ground.keep_marks(), self.marks));
+        self.ground.take_marks(d, q, page, texel);
+        self.marks = marks;
+        self.keep_page(slot);
+        if let Some((page, marks)) = shown {
+            self.ground.lay_marks(page);
+            self.marks = marks;
+        }
+        Ok(())
+    }
+
+    /// Keep the page that shows as `slot`, for [`Self::show_page`].
+    pub fn keep_page(&mut self, slot: usize) {
+        let page = self.ground.keep_marks();
+        let Some(kept) = self.kept_pages.get_mut(slot) else {
+            return;
+        };
+        let old = kept.replace((page.clone(), self.marks));
+        let still = |t: &wgpu::Texture| {
+            let mut all = self.kept_pages.iter().flatten().flat_map(|(kept, _)| kept);
+            all.any(|kept| kept == t)
+        };
+        for t in old.iter().flat_map(|(old, _)| old) {
+            if !still(t) {
+                t.destroy();
+            }
+        }
+    }
+
+    pub fn show_page(&mut self, slot: usize) {
+        if let Some(Some((page, marks))) = self.kept_pages.get(slot) {
+            self.ground.lay_marks(page.clone());
+            self.marks = *marks;
+        }
+    }
+
     /// The packs this board needs and has not got, by folder name.
     pub fn packs_wanted(&self) -> Vec<String> {
         let mut towns = self
@@ -1930,6 +2090,14 @@ impl Board {
         self.finish.contact = false;
     }
 
+    /// How far the map has gone over to the Empire map, each from 0, as it is, to 1: the land pressed flat, what stands on it
+    /// sunk into it, its paint given way to paper, and its units shrunk into the marks the page draws. The next
+    /// [`Self::set_view`] sees it so.
+    pub fn set_empire(&mut self, flat: f32, sunk: f32, paper: f32, units: f32) {
+        let share = |v: f32| if v.is_finite() { v.clamp(0., 1.) } else { 0. };
+        self.empire = [flat, sunk, paper, units].map(share);
+    }
+
     /// Where the next frames are seen from. None, and nothing changed, for numbers no view can have.
     pub fn set_view(
         &mut self,
@@ -1939,7 +2107,7 @@ impl Board {
         turn: f32,
         size: [f32; 2],
     ) -> Option<Mat4> {
-        let view = View::new(aim, zoom, lean, turn, size)?;
+        let view = View::new(aim, zoom, lean, turn, size)?.flattened(self.empire[0]);
         self.view = Some(view);
         Some(view.matrix())
     }
@@ -2240,7 +2408,7 @@ impl Board {
         self.lay(d, q, STEP[0]);
         self.land.raised() && {
             self.follow(q, STEP[1]);
-            self.bare.is_empty()
+            self.bare.is_empty() && !self.unsettled
         }
     }
 
@@ -2266,7 +2434,8 @@ impl Board {
                 self.ground.write_shore(d, q, size, place, bytes);
                 self.shored(land::shore_part(place.map(|v| v as usize)));
             }
-            self.settle();
+            // One town a step, so that the browser is never held up for long.
+            self.settle(if most == usize::MAX { most } else { 1 });
             self.fish.stale = true;
         }
         if std::mem::take(&mut self.worn_anew) {
@@ -2298,8 +2467,9 @@ impl Board {
         }
         self.send_out();
         self.make_way();
-        // A whole new map takes many steps, and a town needs only the last.
-        if self.land.raised() {
+        // A whole new map takes many steps, and a town needs only the last. One that still waits for its places has those of its old
+        // pack, which the new one may not even have.
+        if self.land.raised() && !self.unsettled {
             for tile in std::mem::take(&mut self.unbuilt) {
                 self.put_together(d, tile);
             }
@@ -2338,6 +2508,9 @@ impl Board {
                     .map_or(0, |k| k as u16 + 1)
             };
             let town = |c: &City| (c.tile as usize, bits(c) | yard(c) << 8);
+            // `EARLY` there.
+            let early = |c: &&City| village(c).is_some();
+            let early: BTreeSet<_> = (self.cities.iter().filter(early).map(|c| c.tile)).collect();
             let towns: BTreeMap<usize, u16> = self.cities.iter().map(town).collect();
             let built: BTreeSet<u32> = self.landmarks().into_iter().collect();
             let worked: BTreeSet<u32> = self.improvements.iter().map(|w| w.tile).collect();
@@ -2367,7 +2540,8 @@ impl Board {
                     // `BARE_SEA` there.
                     let sea = matches!(terrain, Terrain::Coast | Terrain::Ocean);
                     let bare = 16 * u16::from(sea && wonder == 0 && !worked.contains(&(i as u32)));
-                    let seen = 1 + u16::from(live) + burnt + edge + bare;
+                    let early = 32 * u16::from(early.contains(&(i as u32)));
+                    let seen = 1 + u16::from(live) + burnt + edge + bare + early;
                     let yard = work.map_or(0, |w| works::worn(w.model, w.turn));
                     let roads = u16::from(self.roads[i] & 63);
                     let square = match town {
@@ -2425,16 +2599,17 @@ impl Board {
             },
             |tile, at| {
                 let city = self.cities.iter().find(|c| c.tile == tile)?;
+                let large = houses(city);
                 let lift = bridges::lift(&self.bridges, at, 1.);
                 let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
                 let at = [at[0] - x, at[1] - y];
                 let Some(town) = self.towns.get(&tile) else {
                     if lift > 0. {
-                        return Some(-1.);
+                        return Some([-1., large]);
                     }
-                    return Some((reach(city) - at[0].hypot(at[1])).max(0.));
+                    return Some([(reach(city) - at[0].hypot(at[1])).max(0.), large]);
                 };
-                Some(town.plan.edge(at, lift))
+                Some([town.plan.edge(at, lift, large), large])
             },
             // Nobody is seen in the fog, nor on a natural wonder, where the road has a way of its own.
             |tile| {
@@ -2656,6 +2831,7 @@ impl Board {
                 view.depth() * density,
             ],
             marks: self.marks,
+            empire: self.empire,
             near: [
                 if self.shows_close() { view.zoom } else { 0. },
                 density,
@@ -2748,21 +2924,26 @@ impl Board {
         self.caravans.go(seconds);
         self.close_units(d, &view, density, &sees);
         self.close_up(d);
-        self.crowd(&view, density, &sees, &sun.sees());
+        // Flat land has no shadows, so nothing casts one.
+        let lights = sun.sees();
+        let [flat, sunk, paper, _] = self.empire;
+        let sunlit = |p: [f32; 3], radius: f32| flat < 1. && lights(p, radius);
+        self.crowd(&view, density, &sees, &sunlit);
         self.crowds.iter_mut().for_each(|c| c.send(d, q));
-        if self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && seconds > 0. {
+        let stirs = |v: f32| v < 1. && seconds > 0.;
+        if paper < 1. && self.fish.swim(d, q, seconds, &sees, scale(&view, 1.)) && stirs(paper) {
             self.ambient = self.ambient.max(8);
         }
         self.afloat.send(d, q);
         self.rings.send(d, q);
         let near = scale(&view, 1.);
         let windows = &self.windows;
-        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, windows) && seconds > 0. {
+        if (self.flags).fly(d, q, &self.cities, &self.land, &sees, near, windows) && stirs(sunk) {
             self.ambient = self.ambient.max(8);
         }
         self.discs.send(d, q);
         self.campfires.light(d, q, &mut self.fires, &view);
-        self.hexes(d, q, &view, density, &sees, &sun.sees());
+        self.hexes(d, q, &view, density, &sees, &sunlit);
         (self.spray).rise(d, q, &self.falls, &self.dust, seconds);
         let uniform = self.view_uniform(&view, &sun, density, seconds);
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
@@ -2791,7 +2972,11 @@ impl Board {
         let low = !self.high_quality();
         self.models.prepare(d, &self.crowds);
         let targets = self.finish.targets(d, size, low);
+        let [flat, sunk, paper, _] = self.empire;
         for sun in [true, false] {
+            if sun && flat >= 1. {
+                continue;
+            }
             let color = wgpu::RenderPassColorAttachment {
                 view: &targets.color,
                 depth_slice: None,
@@ -2841,8 +3026,12 @@ impl Board {
                     .warm_growing(&mut pass, own, nobody, groups, sun);
             }
             if !sun {
-                self.flags.draw(&mut pass);
-                self.fish.draw(&mut pass, groups);
+                if sunk < 1. {
+                    self.flags.draw(&mut pass);
+                }
+                if paper < 1. {
+                    self.fish.draw(&mut pass, groups);
+                }
                 self.afloat.draw(&mut pass, groups);
                 self.rings.draw(&mut pass, groups);
                 self.models.draw_fading(&mut pass, &self.crowds[0], groups);
@@ -2905,6 +3094,7 @@ impl Board {
         };
         let [w, h] = sight.size;
         let near = scale(view, density);
+        let flat = self.empire[0] >= 1.;
         /// The hexes at each of three finenesses, then their sides that face the unknown.
         type Lists = ([Vec<[f32; 2]>; 3], Vec<[f32; 3]>);
         let mut lists: [Lists; 2] = Default::default();
@@ -2929,6 +3119,7 @@ impl Board {
                 }
             };
             let cut = match terrain {
+                _ if flat => 2,
                 Terrain::Mountains => finer(1.9, 0.9),
                 Terrain::Hills => finer(3.6, 1.1),
                 Terrain::Ocean | Terrain::Coast => 2,
@@ -2976,6 +3167,13 @@ impl Board {
         self.discs.list.clear();
         self.fires.clear();
         self.crowds.iter_mut().for_each(Crowd::clear);
+        let [_, sunk, _, units] = self.empire;
+        if sunk >= 1. && units >= 1. {
+            self.windows = Default::default();
+            return;
+        }
+        // Whatever is not a unit has gone into the ground first.
+        let small = 1. - units;
         let pieces: Vec<_> = (self.poses.iter())
             .map(|p| (self.piece(p), self.feet(p), self.gear(p.gear)))
             .collect();
@@ -3025,6 +3223,9 @@ impl Board {
                        fine: [f32; 2],
                        wide: f32,
                        close: Option<((usize, &pack::Level), [i16; 2])>| {
+            if stand.scale <= 0. {
+                return false;
+            }
             let middle = [
                 stand.at[0],
                 stand.at[1],
@@ -3139,7 +3340,7 @@ impl Board {
                     continue;
                 };
                 let mut body = Stand {
-                    scale,
+                    scale: scale * small,
                     rows,
                     blend,
                     owner: [r, g, b, part],
@@ -3184,12 +3385,13 @@ impl Board {
                     high: (high - down).max(0.),
                 });
                 let mut body = Stand {
-                    scale,
+                    scale: scale * small,
                     rows,
                     blend,
                     owner: [r, g, b, part],
                     ..Stand::new(
-                        [x, y, at[2] - buried],
+                        // It shrinks onto the ground under its feet, not into the stone it was made on.
+                        [x, y, at[2] - buried + stone * scale * units],
                         p.turn(loaded.base.map_or(0., |b| b.rest)),
                         true,
                     )
@@ -3260,11 +3462,11 @@ impl Board {
                     close,
                 );
                 let much = rings::shown(p.clip, p.share, p.fade);
-                if visible && much > 0. {
+                if visible && much * small > 0. {
                     self.rings.list.push(rings::Ring {
                         at: [x, y],
                         // Wider round a machine that outgrows its stone, so that its hull never hides the colour.
-                        radius: base * (1. + scale) / 2.,
+                        radius: base * (1. + scale) / 2. * small,
                         floor: if feet > ground { feet } else { f32::MIN },
                         color: [r, g, b, (255. * much).round() as u8],
                     });
@@ -3329,12 +3531,14 @@ impl Board {
                     continue;
                 };
                 let model = &loaded.pack.models[caravans::gateway(age(city))];
-                let body = Stand::new(
+                let mut body = Stand::new(
                     [x, y, land.under(x, y, 2.).max(over([x, y]))],
                     turn,
                     live(tile),
                 );
-                stand(pack, model, body, PIECES_FINE.map(|k| k * model.high), 1.);
+                body.scale = houses(city);
+                let fine = PIECES_FINE.map(|k| k * model.high * body.scale);
+                stand(pack, model, body, fine, 1.);
             }
         }
         // Without the gateways one would end in a flat cut in the open, so nobody shows before they are here.
@@ -3464,8 +3668,8 @@ impl Board {
                 // Its small pieces also make way for a gateway of the caravans.
                 let gates = self.caravans.gates().filter(|g| g.0 == city.tile);
                 let gates = gates.map(|(_, at, turn)| windows::Piece {
-                    at: plan::gateway(at, turn),
-                    base: plan::GATEWAY,
+                    at: plan::gateway(at, turn, houses(city)),
+                    base: plan::GATEWAY * houses(city),
                     high: 0.,
                 });
                 let others: Vec<_> = shown.iter().copied().chain(gates).collect();
@@ -3928,7 +4132,7 @@ impl Board {
         let Some((pack, loaded)) = models.find("tufts") else {
             return;
         };
-        let eye_pos = glam::Vec3::from(view.eye_at());
+        let eye_pos = glam::Vec3::from(view.camera());
         let depth = view.depth() * density;
         let mut tuft_cache: Vec<(&'static str, &pack::Model, [usize; 3], [usize; 3])> = Vec::new();
         for &(g, ref range) in &growth {
@@ -4077,7 +4281,7 @@ const BESIDE: f32 = 110.;
 
 /// Device pixels to a map unit at a place on the board.
 fn scale(view: &View, density: f32) -> impl Fn([f32; 3]) -> f32 + use<> {
-    let (eye, depth) = (glam::Vec3::from(view.eye_at()), view.depth() * density);
+    let (eye, depth) = (glam::Vec3::from(view.camera()), view.depth() * density);
     move |at| depth / eye.distance(at.into())
 }
 
@@ -4129,6 +4333,24 @@ fn town(city: &City) -> String {
 /// The first population of a city's size: one of the 2D map's four.
 fn population(city: &City) -> u32 {
     towns::SIZES[usize::from(city.tier).min(3)]
+}
+
+/// The people of a city that shows as a village. A page that does not say has the middle of its size.
+fn village(city: &City) -> Option<u8> {
+    // Its size is what the rest of the board goes by.
+    let k = usize::from(city.tier).min(3);
+    let from = towns::SIZES[k];
+    let last = towns::SIZES.get(k + 1).map_or(20, |next| next - 1);
+    let people = match u32::from(city.people) {
+        0 => (from + 2).min(last),
+        people => people.clamp(from, last),
+    };
+    plan::village::people(age(city), people)
+}
+
+/// How large its houses stand, and all that keeps their scale.
+fn houses(city: &City) -> f32 {
+    towns::houses(towns::look(age(city), population(city)))
 }
 
 fn reach(city: &City) -> f32 {
@@ -4467,7 +4689,7 @@ mod tests {
             board.update(d, &land.to_string()).unwrap();
             let sites = serde_json::json!([0, [{"tile": 34, "kind":kind}]]);
             board.update_sites(&sites.to_string()).unwrap();
-            board.settle();
+            board.settle(usize::MAX);
             board.drawn = seconds;
             board.crowd(&view, 1., &|_, _| eye, &|_, _| shadow);
             board.ambient()
@@ -4923,6 +5145,122 @@ mod tests {
         }
     }
 
+    /// Before a frame is drawn the page asks for small steps. Each gives one early town its places at most, and they end.
+    #[test]
+    fn early_towns_are_laid_out_one_a_step() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let land = serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [9, 9], "tiles": vec![("Grassland", true, 0); 81], "wonders": []});
+        let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
+        board.update(d, &land.to_string()).unwrap();
+        let size = [293u32, 252];
+        let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
+        (board.update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)).unwrap();
+        let name = towns::pack(towns::look(0, 1));
+        (board.install_pack(d, q, &name, &pack::files(&name), &|_, _, _| Ok(()))).unwrap();
+        let [x, y] = geom::center(4, 4);
+        board.set_view([x, y], 1.25, 50., 0., [1440., 900.]);
+        for walls in [0, 1] {
+            let city = |tile: u32| serde_json::json!([tile, tile, 0, 1, "Sparta", walls, 0, 0]);
+            let cities = serde_json::json!([0, [city(20), city(24), city(56)]]);
+            board.update_cities(&cities.to_string()).unwrap();
+            let mut stood = 0;
+            for step in 0.. {
+                assert!(step < 400, "it never ends");
+                let ready = board.get_ready(d, q);
+                let done = |t: &&Town| t.of.3 == walls;
+                let now = board.towns.values().filter(done).count();
+                assert!(now <= stood + 1, "{} towns in one step", now - stood);
+                stood = now;
+                if ready {
+                    break;
+                }
+            }
+            assert_eq!(stood, 3, "walls {walls}");
+        }
+    }
+
+    /// A town that waits for its step still has the places of its old pack, and the land under it may change meanwhile. Nothing may
+    /// build those from the new pack, which has fewer models.
+    #[test]
+    fn an_early_town_that_waits_for_its_step_is_not_built_from_the_wrong_pack() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let land = |hill: bool| {
+            let mut tiles = vec![("Grassland", true, 0); 81];
+            if hill {
+                (tiles[23].0, tiles[57].0) = ("Hills", "Hills");
+            }
+            serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [9, 9], "tiles": tiles, "wonders": []}).to_string()
+        };
+        let format = TextureFormat::Rgba8Unorm;
+        let screen = gpu::Picture {
+            label: "waiting towns",
+            size: [128, 128, 1],
+            mips: 1,
+            samples: 1,
+            format,
+            usage: TextureUsages::RENDER_ATTACHMENT,
+        }
+        .make(d)
+        .create_view(&Default::default());
+        let install = |b: &mut Board, name: &str| {
+            (b.install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))).unwrap();
+        };
+        let size = [293u32, 252];
+        let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
+        let (old, new) = (
+            towns::pack(towns::look(1, 13)),
+            towns::pack(towns::look(0, 13)),
+        );
+        let [x, y] = geom::center(4, 4);
+        let cities = |era: u8| {
+            let city = |tile: u32| serde_json::json!([tile, tile, 3, era, "Rome", 1, 0, 0]);
+            serde_json::json!([0, [city(20), city(24), city(56)]]).to_string()
+        };
+        // The player goes back to a turn in the first age, or sees three such towns change, and their pack is here or still to come.
+        for (back, late) in [(true, false), (true, true), (false, false), (false, true)] {
+            let mut board = Board::new(d, format);
+            board.update(d, &land(false)).unwrap();
+            (board.update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)).unwrap();
+            board.set_view([x, y], 1.25, 50., 0., [128., 128.]);
+            install(&mut board, &old);
+            if !late {
+                install(&mut board, &new);
+                assert!(board.lots[&old].len() > board.lots[&new].len());
+            }
+            board.update_cities(&cities(2)).unwrap();
+            board.draw(d, q, &screen, [128, 128], 1.);
+            assert!(board.towns.values().all(|t| t.of.0 == old));
+            if back {
+                board.look_away();
+            }
+            board.update_cities(&cities(1)).unwrap();
+            board.update(d, &land(true)).unwrap();
+            if late {
+                board.draw(d, q, &screen, [128, 128], 2.);
+                board.update(d, &land(false)).unwrap();
+                install(&mut board, &new);
+            }
+            let steps = (1..400).find(|_| board.get_ready(d, q));
+            let named = format!("{back} {late} {steps:?}");
+            assert!(steps.is_some_and(|n| n >= 3), "{named}");
+            let done = |t: &Town| t.of.0 == new && !t.stale;
+            assert!(
+                board.towns.len() == 3 && board.towns.values().all(done),
+                "{named}"
+            );
+            assert!(board.unbuilt.is_empty(), "{named}");
+            board.draw(d, q, &screen, [128, 128], 3.);
+        }
+    }
+
     /// The houses under a base too wide for a city's square make way while it stands there, and come back.
     #[test]
     fn a_wide_garrison_stands_clear_of_the_houses() {
@@ -5228,7 +5566,7 @@ mod tests {
                 let clear = [
                     far(alone, stand([0.; 2])) - 15.6,
                     far(paired, one) - 15.6,
-                    far(paired, two) - 10.9,
+                    far(paired, two) - ON_FOOT,
                 ];
                 let least = clear.into_iter().fold(f32::MAX, f32::min);
                 assert!(least > 9.07, "{named} {clear:?} {alone:?} {paired:?}");

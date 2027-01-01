@@ -36,10 +36,12 @@ fn cloth(u: f32, foot: vec2f, wind: vec2f, live: bool) -> vec4f {
 }
 @vertex fn flag(@builtin(vertex_index) i: u32, @location(0) at: vec4f, @location(1) color: vec4f, @location(2) size: f32, @location(3) windows: vec2u) -> Flag {
     let foot = at.xyz;
+    // It comes down with its town.
+    let up = 1.-board.empire.y;
     let live = color.w > .5;
     var p: vec3f;
     var n: vec3f;
-    var own = vec3(at.w,0.,0.);
+    var own = vec3(at.w*min(4.*up,1.),0.,0.);
     if i < 5u {
         // The pole faces the eye, and is never thinner than a pixel: it pales instead.
         let k = min(i,3u);
@@ -63,6 +65,7 @@ fn cloth(u: f32, foot: vec2f, wind: vec2f, live: bool) -> vec4f {
         own.y = 1.;
         own.z = middle.w;
     }
+    p.z = foot.z+(p.z-foot.z)*up;
     return Flag(board.view*vec4(p,1.),p,n,color,own,windows);
 }
 @fragment fn flag_color(v: Flag) -> @location(0) vec4f {

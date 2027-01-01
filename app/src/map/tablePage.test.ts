@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PlayerView } from '../types';
+import * as empire from './empire';
 import * as render from './render';
 import type { RenderInput } from './render';
 import { landInView, TablePage } from './tablePage';
@@ -86,5 +87,58 @@ describe('the page of flat marks', () => {
     page.update(input(), host);
     expect(sent(input({ modeledWonders: new Set([7]) }))).toBe(true);
     expect(sent(input({ modeledWonders: new Set([7]) }))).toBe(false);
+  });
+});
+
+describe('pages painted ahead for the way to the Empire map', () => {
+  const parts = { ...host, begin_page: vi.fn(), page_part: vi.fn(), finish_page: vi.fn(), keep_page: vi.fn(), show_page: vi.fn() };
+  const NEAR = 0, WHOLE = 1;
+  beforeEach(() => { vi.useFakeTimers(); vi.spyOn(empire, 'empireZoomOn').mockReturnValue(true); for (const f of Object.values(parts)) f.mockReset(); });
+  afterEach(() => { page.dispose(); vi.useRealTimers(); });
+  const rest = () => { const redraw = vi.fn(); page = new TablePage(document.createElement('canvas'), redraw); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts); vi.advanceTimersByTime(5000); return redraw; };
+  const at = (zoom: number, share = 0) => input({}, { zoom, table: { lean: 50, turn: 0, board, ...share && { empire: share } } });
+
+  it('paints the page of the whole map in parts while nothing moves, and none during the change', () => {
+    rest();
+    expect(parts.install_page).toHaveBeenCalledTimes(1);
+    expect(parts.finish_page.mock.lastCall![0]).toBe(WHOLE);
+    const [w, h] = parts.begin_page.mock.lastCall!, covered = parts.page_part.mock.calls.length;
+    expect(covered).toBe(Math.ceil(w / 448) * Math.ceil(h / 448));
+    for (const [zoom, share] of [[0.9, 0], [0.72, 0], [0.6, 0.3], [0.5, 0.8], [0.6, 0.3], [0.72, 0], [1, 0]]) page.update(at(zoom!, share), parts);
+    expect(parts.install_page).toHaveBeenCalledTimes(1);
+    expect(parts.show_page.mock.calls.map((c) => c[0])).toContain(WHOLE);
+    expect(parts.show_page.mock.lastCall![0]).toBe(NEAR);
+  });
+  it('shows a changed mark at once, and lets go of a page begun before it', () => {
+    page = new TablePage(document.createElement('canvas')); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts);
+    expect(parts.begin_page).toHaveBeenCalledTimes(1);
+    expect(page.update(input({ selectedUnit: 5 }), parts)).toBe(true);
+    vi.advanceTimersByTime(300);
+    expect(parts.finish_page).not.toHaveBeenCalled();
+  });
+  it('keeps the page for the change in the background: the one for the view stays up and no frame is asked for', () => {
+    const redraw = rest();
+    expect(parts.finish_page.mock.lastCall).toEqual([WHOLE, ...parts.finish_page.mock.lastCall!.slice(1, 5), false]);
+    redraw.mockClear(); parts.show_page.mockClear();
+    vi.advanceTimersByTime(5000);
+    expect(redraw).not.toHaveBeenCalled();
+    page.update(input(), parts);
+    expect(parts.show_page).not.toHaveBeenCalled();
+  });
+  it('hands on an error from a part painted between frames, once', () => {
+    const failed = vi.fn(), why = new Error('No page');
+    parts.page_part.mockImplementation(() => { throw why; });
+    page = new TablePage(document.createElement('canvas'), () => {}, failed); page.update(input(), parts); vi.advanceTimersByTime(500); page.update(input(), parts);
+    expect(() => vi.advanceTimersByTime(5000)).not.toThrow();
+    expect(failed.mock.calls).toEqual([[why]]);
+  });
+  it('paints every page anew once the board has let go of them', () => {
+    rest();
+    parts.install_page.mockClear(); parts.show_page.mockClear();
+    page.forget();
+    vi.advanceTimersByTime(5000);
+    page.update(input(), parts);
+    expect(parts.install_page).toHaveBeenCalledTimes(1);
+    expect(parts.show_page).not.toHaveBeenCalled();
   });
 });

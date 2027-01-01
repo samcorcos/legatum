@@ -35,7 +35,7 @@ pub const GATES: &str = "caravan-gates";
 /// How far behind its front a gateway cuts off what is still inside: just past the dark face there.
 const DARK: f32 = 0.3;
 /// How far out of a wall one stands, how near the middle of its road a house would touch it, and how deep the ground is that
-/// it takes (`under_gateway` in plan.rs).
+/// it takes (`under_gateway` in plan.rs). All of a gateway goes by the scale of its town's houses (`towns::houses`).
 pub const WALL: f32 = 1.2;
 pub const WIDE: f32 = 2.5;
 pub const DEEP: f32 = 3.3;
@@ -544,11 +544,11 @@ impl Caravans {
     /// Follow every road again, if need be. `course` gives a hex's road from one of its sides to another, or to and from
     /// the middle where it begins and ends. `edge` tells, for a town and a place on a road out of it, how much farther out
     /// its gateway has to stand: 0 where the place is clear of the town, and less where no gateway may stand any more.
-    /// It gives nothing for a hex without a town. `seen` tells whether one can be seen on a hex.
+    /// After that it tells how large the town's gateways are. It gives nothing for a hex without a town. `seen` tells whether one can be seen on a hex.
     pub fn lay(
         &mut self,
         course: impl Fn(u32, Option<u32>, Option<u32>) -> Vec<[f32; 2]>,
-        edge: impl Fn(u32, [f32; 2]) -> Option<f32>,
+        edge: impl Fn(u32, [f32; 2]) -> Option<[f32; 2]>,
         seen: impl Fn(u32) -> bool,
     ) {
         if !std::mem::take(&mut self.stale) {
@@ -561,11 +561,11 @@ impl Caravans {
                 let [before, after] =
                     [k.checked_sub(1), Some(k + 1)].map(|k| k.and_then(|k| r.path.get(k).copied()));
                 let whole = course(tile, before, after);
-                let town = whole.first().and_then(|&p| edge(tile, p)).is_some();
+                let town = whole.first().and_then(|&p| edge(tile, p)).map(|e| e[1]);
                 let start = way.long;
-                if town {
+                if let Some(large) = town {
                     way.extend(before.iter().flat_map(|_| course(tile, before, None)));
-                    towns.push((tile, way.long, [before, after]));
+                    towns.push((tile, way.long, [before, after], large));
                     way.extend(after.iter().flat_map(|_| course(tile, None, after)));
                 } else {
                     way.extend(whole);
@@ -581,14 +581,15 @@ impl Caravans {
                     way.dark.push([start, way.long]);
                 }
             }
-            for (tile, middle, next) in towns {
+            let largest = towns.iter().map(|t| t.3).fold(1., f32::max);
+            for (tile, middle, next, large) in towns {
                 let front = |k: usize| {
                     let to = next[k]?;
                     let out = [-1., 1.][k];
-                    let (mut front, first) = (FRONT[0], FRONT[0] - DEEP);
+                    let (mut front, first) = (FRONT[0], FRONT[0] - DEEP * large);
                     for n in 0..=(2. * (FRONT[1] - first)) as usize {
                         let far = first + n as f32 / 2.;
-                        let more = edge(tile, way.at(middle + out * far)).unwrap_or(0.);
+                        let more = edge(tile, way.at(middle + out * far)).map_or(0., |e| e[0]);
                         if more < 0. {
                             front = front.min(far - 0.5);
                             break;
@@ -606,7 +607,7 @@ impl Caravans {
                 };
                 let gates = [front(0), front(1)];
                 let [from, to] = [(0, f32::NEG_INFINITY), (1, f32::INFINITY)]
-                    .map(|(k, none)| gates[k].map_or(none, |g| g.at + [DARK, -DARK][k]));
+                    .map(|(k, none)| gates[k].map_or(none, |g| g.at + [DARK, -DARK][k] * large));
                 way.gates.extend(gates.into_iter().flatten());
                 way.shut.push([from, to]);
                 let own = |c: &&mut [f32; 2]| c[0] <= middle && self.shut.contains(&tile);
@@ -618,7 +619,7 @@ impl Caravans {
                 if next - last < NEAR {
                     let middle = (last + next) / 2.;
                     (way.shut[k - 1][1], way.shut[k][0]) = (middle, middle);
-                    let far = NEAR / 2. + DARK;
+                    let far = NEAR / 2. + DARK * largest;
                     way.gates.retain(|g| (g.at - middle).abs() > far);
                 }
             }
@@ -1934,7 +1935,7 @@ mod tests {
         };
         let edge = |t: u32, [x, _]: [f32; 2]| {
             t.is_multiple_of(5)
-                .then(|| (20. - (x - on(t)[0]).abs()).max(0.))
+                .then(|| [(20. - (x - on(t)[0]).abs()).max(0.), 1.])
         };
         for era in EVERY {
             let mut c = Caravans::default();
@@ -2730,10 +2731,10 @@ mod tests {
     }
 
     /// Round towns on that road, with how far from its middle the gateways of each stand.
-    fn towns(all: &[(u32, f32)]) -> impl Fn(u32, [f32; 2]) -> Option<f32> + '_ {
+    fn towns(all: &[(u32, f32)]) -> impl Fn(u32, [f32; 2]) -> Option<[f32; 2]> + '_ {
         |tile, [x, _]| {
             let (_, far) = all.iter().find(|t| t.0 == tile)?;
-            Some((far - (x - tile as f32 * 62.).abs()).max(0.))
+            Some([(far - (x - tile as f32 * 62.).abs()).max(0.), 1.])
         }
     }
 
@@ -2757,7 +2758,7 @@ mod tests {
                 };
                 let edge = |t: u32, p: [f32; 2]| {
                     let far = apart(p, at(t));
-                    [0, 2, 4].contains(&t).then(|| (15. - far).max(0.))
+                    [0, 2, 4].contains(&t).then(|| [(15. - far).max(0.), 1.])
                 };
                 let mut c = Caravans::default();
                 c.set(vec![route(0, 4, 1, era), route(4, 0, 1, era)], none());
@@ -2801,7 +2802,7 @@ mod tests {
     /// A gateway stands past the last of the town, never on a bridge, and two that would meet leave the road out.
     #[test]
     fn a_gateway_stands_where_the_town_ends() {
-        let fronts = |edge: &dyn Fn(u32, [f32; 2]) -> Option<f32>| {
+        let fronts = |edge: &dyn Fn(u32, [f32; 2]) -> Option<[f32; 2]>| {
             let mut c = Caravans::default();
             c.set(vec![route(0, 2, 1, 0), route(2, 0, 1, 0)], none());
             c.lay(spoke, edge, |_| true);
@@ -2818,7 +2819,7 @@ mod tests {
         let plain = towns(&all);
         assert_eq!(fronts(&plain), [(0, 30), (2, 74)], "one for both ways");
         let bridge = |t: u32, [x, y]: [f32; 2]| match x {
-            26. ..=36. if t == 0 => Some(-1.),
+            26. ..=36. if t == 0 => Some([-1., 1.]),
             _ => plain(t, [x, y]),
         };
         assert!(matches!(fronts(&bridge)[0], (0, 25 | 26)));
@@ -3101,7 +3102,7 @@ mod tests {
             2 => vec![[110., 45.]],
             _ => vec![[170., 90.]],
         };
-        let gate = |t: u32, [x, y]: [f32; 2]| (t == 0).then(|| (42. - x.hypot(y)).max(0.));
+        let gate = |t: u32, [x, y]: [f32; 2]| (t == 0).then(|| [(42. - x.hypot(y)).max(0.), 1.]);
         for era in [3, 5, 7] {
             let setup = || {
                 let mut c = Caravans::default();

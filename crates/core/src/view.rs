@@ -1844,6 +1844,9 @@ pub struct PlayerView {
     /// The viewer's stockpiles: every raw resource, revealed or not, then every good.
     #[serde(default)]
     pub stockpiles: Shared<Vec<crate::stockpile::StockpileView>>,
+    /// What their forecasts come from, for the client to change by this turn's orders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock_plan: Option<Box<crate::stockpile::StockPlan>>,
     /// The world market: the price of every material, and what the viewer can do there.
     #[serde(default)]
     pub market: Shared<Vec<crate::market::MarketView>>,
@@ -2137,6 +2140,7 @@ impl PlayerView {
             players: self.players.clone(),
             economy: self.economy.clone(),
             stockpiles: Shared::default(),
+            stock_plan: None,
             market: Shared::default(),
             industry: None,
             research: self.research.clone(),
@@ -3401,14 +3405,15 @@ fn build_player_view(
     };
     let industry_view = (!lightweight && state.setup.rule_experiments.industry)
         .then(|| crate::industry::view_with_vision(state, me, visible, None));
-    let (corridor_in, corridor_out) = industry_view
+    let roads = industry_view
         .as_ref()
         .map(|iv| crate::industry::transfers_from_corridors(&iv.active_corridors))
         .unwrap_or_default();
+    let (corridor_in, corridor_out) = &roads;
     let (food, food_legs) = if lightweight || !state.map.has_roads() {
         Default::default()
     } else {
-        crate::food::forecast_flows_and_legs(state, me, Some(&corridor_out))
+        crate::food::forecast_flows_and_legs(state, me, Some(corridor_out))
     };
     let has_project_export = corridor_out.iter().any(|(&cid, &exported)| {
         exported > 0
@@ -3422,11 +3427,11 @@ fn build_player_view(
     let paid = crate::deal_start::DealStart::of(state, Some(me)).and_then(|s| s.gold());
     let income = (!lightweight).then(|| {
         if let Some(paid) = paid {
-            return economy::player_income_with_payments(state, me, &corridor_out, paid);
+            return economy::player_income_with_payments(state, me, corridor_out, paid);
         }
         if has_project_export {
             let wonders = economy::map_wonders(state);
-            return economy::player_income_with_exports(state, me, &wonders, &corridor_out);
+            return economy::player_income_with_exports(state, me, &wonders, corridor_out);
         }
         let cached = public
             .player_incomes
@@ -3451,10 +3456,11 @@ fn build_player_view(
     let disband_saves = full.then(|| economy::disband_upkeep_saving(state, me, military_units));
     let tile_count = state.map.tiles.len();
     // Worked out once: every card that waits for materials says how many come in.
-    let stockpiles = if lightweight {
-        Vec::new()
+    let (stock_plan, stockpiles) = if lightweight {
+        (None, Vec::new())
     } else {
-        crate::stockpile::views(state, me)
+        let (plan, views) = crate::stockpile::plan_and_views(state, me, Some(&roads));
+        (full.then(|| Box::new(plan)), views)
     };
     let mut own_city_count: usize = 0;
     let blocked_hexes: Vec<bool> = if tactical {
@@ -3858,6 +3864,7 @@ fn build_player_view(
             }
             .into(),
             stockpiles: Shared::default(),
+            stock_plan: None,
             market: Shared::default(),
             industry: None,
             research: ResearchView {
@@ -4191,6 +4198,7 @@ fn build_player_view(
             crate::market::views(state, me).into()
         },
         stockpiles: stockpiles.into(),
+        stock_plan,
         industry: industry_view,
         research: research.into(),
         army_breakdown: if full {

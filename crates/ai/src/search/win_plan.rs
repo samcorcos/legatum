@@ -439,6 +439,7 @@ fn refine_research(
             normal_top,
             Some(
                 TechId::BronzeWorking
+                    | TechId::Mining
                     | TechId::IronWorking
                     | TechId::Horsemanship
                     | TechId::Feudalism
@@ -448,7 +449,12 @@ fn refine_research(
         || (faction == Faction::Rome
             && matches!(
                 normal_top,
-                Some(TechId::BronzeWorking | TechId::IronWorking | TechId::Mathematics)
+                Some(
+                    TechId::BronzeWorking
+                        | TechId::Mining
+                        | TechId::IronWorking
+                        | TechId::Mathematics
+                )
             ))
         || matches!(
             normal_top,

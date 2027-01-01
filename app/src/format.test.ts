@@ -663,7 +663,11 @@ describe('event formatting', () => {
     const lines = formatEvents([{ type: 'WarDeclared', relation }, captured], victim);
     expect(lines[0]).toMatchObject({ category: 'diplomacy', tone: 'bad', text: 'Switzerland declared war and captured your Settler at this tile' });
     const declarer = { ...victim, teamId: 2, teamName: (t: number) => (t === 2 ? 'you' : `Team ${t}`) };
-    expect(formatEvents([{ type: 'WarDeclared', relation }], declarer)[0].text).toBe('War: Team 0 and you · started this turn');
+    const report = formatEvents([{ type: 'WarDeclared', relation }], declarer)[0];
+    expect(report.text).toBe('War: Team 0 and you · started this turn');
+    expect(report.details).toContain('No treaty stood between you, so the war began at once.');
+    expect(formatEvents([{ type: 'WarDeclared', relation }], { ...declarer, teamId: 3 })[0].details)
+      .toContain('No treaty stood between them, so the war began at once.');
     // A breach still takes effect next turn.
     expect(formatEvents([{ type: 'WarDeclared', relation: { ...relation, effective_turn: 13 } }], declarer)[0].text).toContain('begins turn 13');
   });
@@ -697,6 +701,14 @@ describe('event formatting', () => {
       expect(report.from).toEqual(attacker_at);
     }
     expect(formatEvent(clash, { ...view, team: [0, 3] }).text).toContain(', from 1 tile W:');
+  });
+
+  it('keeps a clash between two units of one name short', () => {
+    const clash = { ...battle, attacker_owner: 0, attacker_at: { q: 2, r: 1 }, meeting: true, defender_hp_after: 45,
+      defender: { kind: 'Unit', unit: 9, owner: 3, unit_kind: 'MainBattleTank' } } as const;
+    const { text } = formatEvent(clash, { ...ctx, unitKind: () => 'MainBattleTank', empireOf: () => 'Athens', place: () => '1 tile E of Sounion' });
+    expect(text).toContain(': theirs −55 health, yours −12 health (');
+    expect(copyIssuesIn(text)).toEqual([]);
   });
 
   it('marks ranged and meeting engagements', () => {

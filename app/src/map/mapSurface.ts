@@ -260,8 +260,8 @@ function precompileHeavyShaders(renderer: RendererModule): Promise<void> {
       const BOTH = 3;
       const bgl = (entries: Record<string, unknown>[]) =>
         device.createBindGroupLayout({ entries: entries.map((e, binding) => ({ binding, visibility: BOTH, ...e })) });
-      // `board.rs::Uniform`: 3 mat4x4f + 2*(vec3f+f32) + 3*vec4f + 64*vec4f = 1296 bytes.
-      const boardUniform = { buffer: { type: 'uniform', hasDynamicOffset: false, minBindingSize: 1296 } };
+      // `board.rs::Uniform`: 3 mat4x4f + 2*(vec3f+f32) + 4*vec4f + 64*vec4f = 1312 bytes.
+      const boardUniform = { buffer: { type: 'uniform', hasDynamicOffset: false, minBindingSize: 1312 } };
       const f2d = { texture: { sampleType: 'float', viewDimension: '2d', multisampled: false } };
       const f2dArray = { texture: { sampleType: 'float', viewDimension: '2d-array', multisampled: false } };
       const u2d = { texture: { sampleType: 'uint', viewDimension: '2d', multisampled: false } };
@@ -653,7 +653,7 @@ export async function createMapSurface(
   };
   window.addEventListener('online', back);
   document.addEventListener('visibilitychange', back);
-  const board = new Board(map), marks = new TablePage(canvas), poser = unitPoser();
+  const board = new Board(map), marks = new TablePage(canvas, redraw, (why) => { if (!disposed && !owner.aborted) lost(String(why)); }), poser = unitPoser();
   let uploaded: RenderInput['view'] | undefined;
   let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
   let towns: ReadonlySet<number> = new Set();
@@ -685,6 +685,7 @@ export async function createMapSurface(
     ready = false;
     if (!held.size) shown = false;
     uploaded = undefined;
+    if (sent.seat !== seat) marks.forget();
     sent = { seat, packets: held };
     const changed = (method: string, packet: string) => held.get(method) !== packet && !!held.set(method, packet);
     const put = (method: 'update' | 'update_cities' | 'update_improvements' | 'update_sites' | 'update_landmarks' | 'update_fish' | 'update_caravans', packet: string) => { if (changed(method, packet)) map[method](packet); };

@@ -6,9 +6,9 @@
 //! - **Cost.** What something costs depends on what it is (`industry::item_costs`,
 //!   `upgrade_costs`, `siege_cost`), and it pays once. Purchases and upgrades pay at once. A build in
 //!   progress sets its materials aside and pays when it finishes, so switching away returns them.
-//! - **No upkeep.** Nothing that stands uses anything.
-//! - **Works.** Forges, Munitions Works, Factories and Chip Fabs cost materials once, when they are
-//!   built. After that they make goods every turn and use nothing (maintainer, 2026-12-31, #4641).
+//! - **Works.** Forges, Munitions Works, Factories and Chip Fabs turn materials into goods every
+//!   turn (`industry::recipe`), and stop while they are short (maintainer, 2026-12-31, #4768). They
+//!   leave alone what the next build in a queue costs. Nothing else that stands uses anything.
 //! - **Trade.** A deal moves a lump once, when it is signed (`diplomacy::add_deal_resources`).
 //!   Anything can also be bought or sold for Gold at the world `market`.
 
@@ -334,67 +334,17 @@ fn shortage<R: Reason>(
             return text(&row.coming, &row.hint);
         }
         let deposits = resources::deposits(state, p);
-        let income = income_from(state, p, &deposits, None);
-        let total = income.get(&kind).map_or(0, |b| b.total);
+        let forecast = StockPlan::of(state, p, &deposits, None).forecast();
+        let row = &forecast[&kind];
         text(
-            &outlook(state, p, kind, &deposits, total),
-            &source_hint(state, p, kind, &deposits),
+            &row.coming,
+            &source_hint(state, p, kind, &deposits, row.works),
         )
     }))
 }
 
 /// How many turns ahead [`StockpileView::coming`] looks.
 pub const OUTLOOK_TURNS: usize = 60;
-
-/// How much more of `kind` than now `p` can spend after each of the next [`OUTLOOK_TURNS`] turns, as
-/// things stand. `income` is this turn's total. Deposits run out. A Peace payment ends with its
-/// agreement, takes no more than there is, and is set aside the turn before it falls due, as [`free`]
-/// has it. One coming in counts at this turn's amount: what its payer has is private.
-fn outlook(
-    state: &GameState,
-    p: PlayerId,
-    kind: SupplyKind,
-    deposits: &[Deposit],
-    income: i32,
-) -> Vec<i32> {
-    let mines: Vec<_> = kind
-        .as_resource()
-        .map_or_else(Vec::new, |r| {
-            resources::deposit_views(state, p, deposits, r)
-        })
-        .into_iter()
-        .filter(|d| d.supply > 0)
-        .collect();
-    let payments: Vec<_> = concession_rows(state, p, None)
-        .into_iter()
-        .filter(|row| row.kind == kind)
-        .collect();
-    let steady = income
-        - mines.iter().map(|d| d.supply).sum::<i32>()
-        - payments.iter().map(|row| row.amount).sum::<i32>();
-    let fresh = |turn: i32| {
-        let mined = mines
-            .iter()
-            .map(|d| d.supply.min(d.to_come - d.supply * (turn - 1)).max(0));
-        steady + mined.sum::<i32>()
-    };
-    let owed = |turn: i32| {
-        let running = payments.iter().filter(|row| turn <= row.left);
-        running.map(|row| row.owes).sum::<i32>()
-    };
-    let free = |stock: i32, turn: i32| stock - taken_from((owed(turn) - fresh(turn)).max(0), stock);
-    let mut stock = loose(state, p, kind, None).max(0);
-    let now = free(stock, 1);
-    (1..=OUTLOOK_TURNS as i32)
-        .map(|turn| {
-            stock += fresh(turn);
-            stock -= taken_from(owed(turn), stock);
-            let running = payments.iter().filter(|row| turn <= row.left);
-            stock += running.map(|row| row.amount.max(0)).sum::<i32>();
-            free(stock, turn + 1) - now
-        })
-        .collect()
-}
 
 /// The turns until `amount` has come in, by a material's outlook. None when it takes longer than
 /// that, or never happens.
@@ -414,19 +364,24 @@ pub fn shortage_text(cost: Cost, held: i32, set_aside: i32, coming: &[i32], hint
     } else {
         held.to_string()
     };
-    let kind = cost.kind.name();
-    let mut text = format!("Needs {} {kind}: you have {have}. ", cost.amount);
+    let mut text = format!(
+        "Needs {} {}: you have {have}. ",
+        cost.amount,
+        cost.kind.name()
+    );
     let income = coming.first().copied().unwrap_or(0);
+    // A purchase comes once: only what the next turn brings again is "a turn".
+    let steady = income > 0 && coming.get(1).is_some_and(|&next| next == 2 * income);
     match turns_to(coming, cost.amount - held + set_aside) {
         Some(turns) => {
             let ready = format!("eady in {turns} turn{}.", if turns == 1 { "" } else { "s" });
-            if income > 0 {
+            if steady {
                 text += &format!("+{income}\u{a0}a\u{a0}turn, r{ready}");
             } else {
                 text += &format!("R{ready}");
             }
         }
-        None if income > 0 => {
+        None if coming.last().is_some_and(|&last| last > 0) => {
             text += &format!("You won't have enough within {OUTLOOK_TURNS} turns.");
         }
         None => text += hint,
@@ -435,7 +390,13 @@ pub fn shortage_text(cost: Cost, held: i32, set_aside: i32, coming: &[i32], hint
 }
 
 /// How to start earning a material that brings in nothing now.
-fn source_hint(state: &GameState, p: PlayerId, kind: SupplyKind, deposits: &[Deposit]) -> String {
+fn source_hint(
+    state: &GameState,
+    p: PlayerId,
+    kind: SupplyKind,
+    deposits: &[Deposit],
+    works: Option<WorksView>,
+) -> String {
     let player = state.player(p);
     let rules = state.setup.rule_experiments;
     if let Some(r) = kind.as_resource() {
@@ -452,13 +413,33 @@ fn source_hint(state: &GameState, p: PlayerId, kind: SupplyKind, deposits: &[Dep
             resources::mine_supply_gain_for(rules, player.faction, &player.techs, r),
         );
     }
-    let works = works_that_make(kind);
-    let made = made_by_one(kind);
-    let works = crate::data::building_name_for(player.faction, works);
-    format!(
-        "{} makes {made} a turn.",
-        capitalised(&resources::with_article_name(works))
-    )
+    works_hint(player.faction, kind, works)
+}
+
+/// How to start earning `good`, for an empire whose works stand as `works` says.
+pub fn works_hint(faction: Faction, good: SupplyKind, works: Option<WorksView>) -> String {
+    let name = crate::data::building_name_for(faction, works_that_make(good));
+    let recipe = industry::recipe(good);
+    let uses = uses_text(recipe.uses);
+    match works {
+        Some(w) if w.running > 0 => {
+            format!("You use, sell or pay out all the {} you make.", good.name())
+        }
+        Some(_) => format!("Your {name} is waiting: it needs {uses} for each turn of work."),
+        None => format!(
+            "{} makes {} a turn from {uses}.",
+            capitalised(&resources::with_article_name(name)),
+            recipe.makes
+        ),
+    }
+}
+
+/// "2 Iron and 1 Coal".
+fn uses_text(uses: &[Cost]) -> String {
+    let each: Vec<_> = (uses.iter())
+        .map(|cost| format!("{} {}", cost.amount, cost.kind.name()))
+        .collect();
+    each.join(" and ")
 }
 
 fn capitalised(s: &str) -> String {
@@ -478,28 +459,23 @@ pub fn works_that_make(good: SupplyKind) -> BuildingKind {
     }
 }
 
-/// What one working building makes of `good` a turn.
-pub fn made_by_one(good: SupplyKind) -> i32 {
-    match good {
-        SupplyKind::Steel => industry::STEEL_PER_FORGE,
-        SupplyKind::Munitions => industry::MUNITIONS_PER_WORKS,
-        SupplyKind::Machines => industry::MACHINES_PER_FACTORY,
-        _ => industry::MICROCHIPS_PER_FAB,
-    }
-}
+/// What works make, in the order they run: each can use what an earlier one made the same turn.
+const MADE: [SupplyKind; 5] = [
+    SupplyKind::Niter,
+    SupplyKind::Steel,
+    SupplyKind::Munitions,
+    SupplyKind::Machines,
+    SupplyKind::Microchips,
+];
 
-/// What the works that stand make of `good` this turn.
-fn made(state: &GameState, p: PlayerId, good: SupplyKind) -> i32 {
-    let works = state.cities_of(p).filter(|c| match good {
-        SupplyKind::Steel => {
-            industry::city_has_working_forge(state, c) && !industry::steel_diverted(c)
-        }
-        SupplyKind::Munitions => industry::city_has_working_munitions_works(state, c),
-        SupplyKind::Machines => industry::city_has_working_factory(state, c),
-        _ => industry::city_has_working_chip_fab(state, c),
-    });
-    works.count() as i32 * made_by_one(good)
-}
+/// The buildings that make them.
+const WORKS: [BuildingKind; 5] = [
+    BuildingKind::HaberBoschPlant,
+    BuildingKind::Forge,
+    BuildingKind::MunitionsWorks,
+    BuildingKind::Factory,
+    BuildingKind::ChipFab,
+];
 
 const GOODS: [SupplyKind; 4] = [
     SupplyKind::Steel,
@@ -508,19 +484,639 @@ const GOODS: [SupplyKind; 4] = [
     SupplyKind::Microchips,
 ];
 
-/// What each stockpile gains or loses at the end of this turn as things stand, with the reasons.
-pub fn income(state: &GameState, p: PlayerId) -> BTreeMap<SupplyKind, Breakdown> {
-    income_from(state, p, &resources::deposits(state, p), None)
+/// What the next build in each city's queue costs of `kind`. Works leave this much alone, so a
+/// city can save up for something large while they run.
+fn saved_for_queues(
+    state: &GameState,
+    p: PlayerId,
+    kind: SupplyKind,
+    counts: impl Fn(CityId) -> bool,
+) -> i32 {
+    (state.cities_of(p))
+        .filter(|c| counts(c.id))
+        .filter_map(|c| c.production_queue.first())
+        .map(|&item| amount_of(&item_costs(state, p, item), kind))
+        .sum()
 }
 
-fn income_from(
+/// One amount for each kind, in `SupplyKind::ALL` order.
+type Amounts = [i32; SupplyKind::ALL.len()];
+
+fn amounts(stock: &Stock) -> Amounts {
+    SupplyKind::ALL.map(|kind| stock.get(&kind).copied().unwrap_or(0))
+}
+
+fn stock_of(kind_amount: impl Fn(SupplyKind) -> i32) -> Stock {
+    let all = SupplyKind::ALL
+        .into_iter()
+        .map(|kind| (kind, kind_amount(kind)));
+    all.filter(|(_, n)| *n != 0).collect()
+}
+
+/// A city whose works can run: it doesn't resist and isn't occupied.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorksCity {
+    pub id: CityId,
+    pub buildings: Vec<BuildingKind>,
+    /// It is building a Haber–Bosch Plant, which stops its Steel from the start.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub converting: bool,
+    /// It finishes its build this turn, or has none: the queue it then starts from.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub next: Vec<QueuedBuild>,
+    /// What a build with no room gives back as it returns to the queue.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub returns: Vec<Cost>,
+}
+
+/// A queued build that may start this turn.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QueuedBuild {
+    pub costs: Vec<Cost>,
+    pub start: QueuedStart,
+    /// The works it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub makes: Option<BuildingKind>,
+    /// The queue once it is done, if a city that starts it finishes it the same turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub then: Option<Vec<QueuedBuild>>,
+}
+
+/// Whether a queued build can start, its materials aside (`rules::cities::advance_queue_with_planning`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum QueuedStart {
+    Ready,
+    /// It stays in the queue: there is no room for it now.
+    Waits,
+    /// It leaves the queue.
+    Never,
+}
+
+impl WorksCity {
+    fn of(city: &City) -> Self {
+        Self {
+            id: city.id,
+            buildings: city.buildings.iter().copied().collect(),
+            converting: city.producing == Some(industry::PLANT),
+            next: Vec::new(),
+            returns: Vec::new(),
+        }
+    }
+
+    /// Whether it can make `made`, with the materials.
+    fn makes(&self, made: SupplyKind) -> bool {
+        let has = |building| crate::data::has_building(&self.buildings, building);
+        match made {
+            SupplyKind::Niter => has(BuildingKind::HaberBoschPlant) && has(BuildingKind::Factory),
+            SupplyKind::Steel => {
+                let plant = has(BuildingKind::HaberBoschPlant);
+                let producing = self.converting.then_some(industry::PLANT);
+                has(BuildingKind::Forge) && !industry::steel_diverted_for(producing, plant)
+            }
+            good => has(works_that_make(good)),
+        }
+    }
+}
+
+fn works_cities(state: &GameState, p: PlayerId) -> Vec<WorksCity> {
+    if !state.setup.rule_experiments.industry {
+        return Vec::new();
+    }
+    (state.cities_of(p))
+        .filter(|c| c.resistance == 0 && !crate::limited_wars::is_occupied(state, c))
+        .map(WorksCity::of)
+        .filter(|c| MADE.into_iter().any(|made| c.makes(made)))
+        .collect()
+}
+
+/// The cities that matter to a forecast: those whose works run, a building completed this turn
+/// included, and those that start the next build in their queue.
+fn plan_cities(
+    state: &GameState,
+    p: PlayerId,
+    roads: Option<&crate::rules::cities::RoadFlows>,
+) -> Vec<WorksCity> {
+    use crate::economy::placement_blocker;
+    use crate::rules::cities;
+    let industry = state.setup.rule_experiments.industry;
+    let costs = |item| item_costs(state, p, item);
+    let makes_goods = |item| {
+        let ProductionItem::Building { building } = item else {
+            return None;
+        };
+        (industry && WORKS.contains(&building)).then_some(building)
+    };
+    // Otherwise no build that ends this turn moves a material. One that does can depend on any city
+    // before it: on the room a new unit takes, or on what one more Settler costs.
+    let matters = state.cities_of(p).any(|c| {
+        let item = c.producing;
+        item.and_then(makes_goods).is_some()
+            || (c.production_queue.iter().chain(&item))
+                .any(|&q| !costs(q).is_empty() || makes_goods(q).is_some())
+                && !c.production_queue.is_empty()
+    });
+    let mut builds = None;
+    // The game once the builds that finish this turn have: a new unit takes up room.
+    let mut after: Option<GameState> = None;
+    let mut planned = Vec::new();
+    for c in state.cities_of(p) {
+        if c.resistance > 0 || crate::limited_wars::is_occupied(state, c) {
+            continue;
+        }
+        let mut city = WorksCity::of(c);
+        let mut queue = c.production_queue.clone();
+        if matters && crate::rules::occupation::city_freeze(state, c).is_none() {
+            let builds = builds.get_or_insert_with(|| cities::BuildForecast::new(state, p, roads));
+            let now = after.as_ref().unwrap_or(state);
+            // No room for it: it goes back to the head of the queue, and a later build may start.
+            let blocked = (c.producing)
+                .filter(|&item| !queue.is_empty() && placement_blocker(now, c, item).is_some());
+            let done = blocked.is_none()
+                && builds.has_production(now, c)
+                && cities::complete_build(after.get_or_insert_with(|| state.clone()), c.id);
+            let idle = c.producing.is_none() || blocked.is_some();
+            if let Some(item) = blocked {
+                city.returns = costs(item);
+                queue.insert(0, item);
+            }
+            if done || idle {
+                let game = after.get_or_insert_with(|| state.clone());
+                game.cities.get_mut(&c.id).unwrap().producing = None;
+                (city.buildings, city.converting) =
+                    (WorksCity::of(&game.cities[&c.id]).buildings, false);
+                let queued = |q: ProductionItem, start, then| QueuedBuild {
+                    costs: costs(q),
+                    start,
+                    makes: makes_goods(q),
+                    then,
+                };
+                // Nothing behind a build that is sure to start can start.
+                let mut settled = false;
+                for (i, &q) in queue.iter().enumerate() {
+                    let start = queued_start(game, c.id, q);
+                    let at_once = idle
+                        && !settled
+                        && start == QueuedStart::Ready
+                        && builds.finishes_at_once(game, c, q);
+                    let then = at_once.then(|| done_at_once(game, c.id, q)).flatten();
+                    let then = then.map(|then| {
+                        (left_queued(&queue, &city.next, i).into_iter())
+                            .map(|q| queued(q, queued_start(&then, c.id, q), None))
+                            .collect()
+                    });
+                    settled |= start == QueuedStart::Ready && costs(q).is_empty();
+                    city.next.push(queued(q, start, then));
+                }
+                // A new unit takes up room, and a Settler makes the next city's dearer.
+                let mut next = city.next.clone();
+                while let Some(i) = first_to_start(&next, |kind| free(game, p, kind, None)) {
+                    let item = queue[i];
+                    let Some(then) = next[i].then.take() else {
+                        game.cities.get_mut(&c.id).unwrap().producing = Some(item);
+                        break;
+                    };
+                    *game = done_at_once(game, c.id, item).expect("it was done above");
+                    queue = left_queued(&queue, &next, i);
+                    next = then;
+                }
+            }
+        }
+        if !industry {
+            city.buildings.clear();
+        }
+        if !city.next.is_empty() || MADE.into_iter().any(|made| city.makes(made)) {
+            planned.push(city);
+        }
+    }
+    planned
+}
+
+/// Whether city `id` can start `item`, its materials aside.
+fn queued_start(state: &GameState, id: CityId, item: ProductionItem) -> QueuedStart {
+    let city = &state.cities[&id];
+    if crate::economy::production_blocker(state, city, item, true).is_some() {
+        QueuedStart::Never
+    } else if crate::economy::placement_blocker(state, city, item).is_some() {
+        QueuedStart::Waits
+    } else {
+        QueuedStart::Ready
+    }
+}
+
+/// The game once city `id` has started and finished `item`, unless something stops it.
+fn done_at_once(state: &GameState, id: CityId, item: ProductionItem) -> Option<GameState> {
+    let mut then = state.clone();
+    then.cities.get_mut(&id).unwrap().producing = Some(item);
+    crate::rules::cities::complete_build(&mut then, id).then_some(then)
+}
+
+/// What is left of `queue` once its entry `i` has started: all but those before it that never can.
+fn left_queued(queue: &[ProductionItem], next: &[QueuedBuild], i: usize) -> Vec<ProductionItem> {
+    (queue.iter().enumerate())
+        .filter(|&(j, _)| j > i || j < i && next[j].start != QueuedStart::Never)
+        .map(|(_, &q)| q)
+        .collect()
+}
+
+/// The place in `queue` of the build that starts, with what is `free` of each material.
+fn first_to_start(queue: &[QueuedBuild], free: impl Fn(SupplyKind) -> i32) -> Option<usize> {
+    queue.iter().position(|q| {
+        q.start == QueuedStart::Ready && q.costs.iter().all(|c| free(c.kind) >= c.amount)
+    })
+}
+
+/// How many turns of work an empire's works can do, and what they must leave alone.
+struct Works {
+    /// By [`MADE`].
+    standing: [i32; MADE.len()],
+    saved: Amounts,
+    faction: Faction,
+}
+
+impl Works {
+    fn new(cities: &[WorksCity], saved: Amounts, faction: Faction) -> Self {
+        Self {
+            standing: MADE.map(|made| cities.iter().filter(|c| c.makes(made)).count() as i32),
+            saved,
+            faction,
+        }
+    }
+
+    /// One turn's work on what is `free` of each kind: whole turns of a works or nothing. Takes
+    /// what they use, adds what they make, and says how many ran of each, by [`MADE`].
+    fn run(&self, free: &mut Amounts) -> [WorksView; MADE.len()] {
+        let mut views = self.standing.map(|standing| WorksView {
+            standing,
+            running: standing,
+            waits_for: None,
+        });
+        for (made, view) in MADE.into_iter().zip(&mut views) {
+            let recipe = industry::recipe(made);
+            for cost in recipe.uses {
+                let kind = cost.kind as usize;
+                let enough = (free[kind] - self.saved[kind]).max(0) / cost.amount;
+                if enough < view.running {
+                    (view.running, view.waits_for) = (enough, Some(cost.kind));
+                }
+            }
+            for cost in recipe.uses {
+                free[cost.kind as usize] -= cost.amount * view.running;
+            }
+            free[made as usize] += recipe.makes * view.running;
+        }
+        views
+    }
+
+    /// [`Self::run`] on this turn, with a line in `rows` for what each of them uses and makes.
+    fn run_now(
+        &self,
+        free: &mut Amounts,
+        rows: &mut BTreeMap<SupplyKind, Breakdown>,
+    ) -> [WorksView; MADE.len()] {
+        let works = self.run(free);
+        let ran = MADE.into_iter().zip(works.map(|w| w.running));
+        for (made, runs) in ran.filter(|(_, runs)| *runs > 0) {
+            let works = match made {
+                SupplyKind::Niter => BuildingKind::HaberBoschPlant,
+                good => works_that_make(good),
+            };
+            let works = crate::data::building_name_for(self.faction, works);
+            let recipe = industry::recipe(made);
+            for cost in recipe.uses {
+                rows.entry(cost.kind)
+                    .or_default()
+                    .add(format!("Used at your {works}"), -cost.amount * runs);
+            }
+            rows.entry(made)
+                .or_default()
+                .add(format!("Made at your {works}"), recipe.makes * runs);
+        }
+        works
+    }
+}
+
+/// A deposit that pays: `supply` a turn until `to_come` is dug.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanMine {
+    pub kind: SupplyKind,
+    pub supply: i32,
+    pub to_come: i32,
+}
+
+/// A Peace payment that runs `left` more turns, this one included: `gets` a turn, or `owes`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanPayment {
+    pub kind: SupplyKind,
+    pub gets: i32,
+    pub owes: i32,
+    pub left: i32,
+}
+
+/// What the world market takes of a material: `by_hand` this turn, and every turn what is free
+/// `above` an amount.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanSale {
+    pub kind: SupplyKind,
+    /// The market's `q` now (`market::traded`). Only these sales move it here.
+    pub q: i64,
+    #[serde(default)]
+    pub by_hand: i32,
+    #[serde(default)]
+    pub above: Option<i32>,
+    /// What open offers promise: never sold.
+    #[serde(default)]
+    pub promised: i32,
+    /// Buying the material pauses its rule this turn.
+    #[serde(default)]
+    pub paused: bool,
+}
+
+/// What the stockpiles hold now and everything that will move them, as things stand
+/// (`PlayerView::stock_plan`). [`StockPlan::forecast`] plays it forward. The client changes it for this
+/// turn's orders and asks again, so there is one forecast.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StockPlan {
+    pub faction: Faction,
+    /// What builds in progress leave of each kind.
+    pub loose: Stock,
+    /// What the next build in each city's queue costs: works leave it alone. Not a city with `next`:
+    /// its queue moves up this turn.
+    pub saved: Stock,
+    /// Bought at the world market this turn: it arrives after the works have run.
+    #[serde(default)]
+    pub arriving: Stock,
+    /// What deposits and Peace payments bring this turn.
+    pub rows: BTreeMap<SupplyKind, Breakdown>,
+    pub mines: Vec<PlanMine>,
+    pub payments: Vec<PlanPayment>,
+    pub cities: Vec<WorksCity>,
+    pub sales: Vec<PlanSale>,
+}
+
+/// One material in a [`StockPlan::forecast`].
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StockForecast {
+    /// `StockpileView::income`.
+    pub income: Breakdown,
+    /// `StockpileView::coming`.
+    pub coming: Vec<i32>,
+    /// `StockpileView::used`.
+    pub used: Vec<i32>,
+    /// `StockpileView::saved`.
+    #[serde(default)]
+    pub saved: i32,
+    /// `StockpileView::works`.
+    pub works: Option<WorksView>,
+    /// `StockpileView::hint` for a good whose works stand.
+    pub hint: Option<String>,
+}
+
+impl StockPlan {
+    fn of(
+        state: &GameState,
+        p: PlayerId,
+        deposits: &[Deposit],
+        roads: Option<&crate::rules::cities::RoadFlows>,
+    ) -> Self {
+        let cities = plan_cities(state, p, roads);
+        let starts = |id| cities.iter().any(|c| c.id == id && !c.next.is_empty());
+        let mines = Resource::STRATEGIC
+            .into_iter()
+            .filter_map(|r| Some((SupplyKind::from_resource(r)?, r)))
+            .flat_map(|(kind, r)| {
+                let views = resources::deposit_views(state, p, deposits, r);
+                views.into_iter().map(move |d| PlanMine {
+                    kind,
+                    supply: d.supply,
+                    to_come: d.to_come,
+                })
+            })
+            .filter(|mine| mine.supply > 0)
+            .collect();
+        let player = state.player(p);
+        Self {
+            faction: player.faction,
+            loose: stock_of(|kind| loose(state, p, kind, None)),
+            saved: stock_of(|kind| saved_for_queues(state, p, kind, |id| !starts(id))),
+            arriving: Stock::new(),
+            rows: base_rows(state, p, deposits, None),
+            mines,
+            payments: concession_rows(state, p, None)
+                .into_iter()
+                .map(|row| PlanPayment {
+                    kind: row.kind,
+                    gets: row.amount.max(0),
+                    owes: row.owes,
+                    left: row.left,
+                })
+                .collect(),
+            cities,
+            sales: (player.sell_above.iter())
+                .map(|(&kind, &above)| PlanSale {
+                    kind,
+                    q: crate::market::traded(state, kind),
+                    by_hand: 0,
+                    above: Some(above),
+                    promised: crate::diplomacy::promised(state, p, kind),
+                    paused: false,
+                })
+                .collect(),
+        }
+    }
+
+    /// What deposits bring on `turn`, counted from 1.
+    fn mined(&self, turn: i32) -> Amounts {
+        let mut out = Amounts::default();
+        for mine in &self.mines {
+            let left = mine.to_come - mine.supply * (turn - 1);
+            out[mine.kind as usize] += mine.supply.min(left).max(0);
+        }
+        out
+    }
+
+    fn owed(&self, turn: i32) -> Amounts {
+        let mut out = Amounts::default();
+        for row in self.payments.iter().filter(|row| turn <= row.left) {
+            out[row.kind as usize] += row.owes;
+        }
+        out
+    }
+
+    /// What of `stock` can be spent on `turn`, as [`free`] has it.
+    fn free(&self, stock: &Amounts, turn: i32) -> Amounts {
+        let (mined, owed) = (self.mined(turn), self.owed(turn));
+        std::array::from_fn(|i| stock[i] - taken_from((owed[i] - mined[i]).max(0), stock[i]))
+    }
+
+    /// Sell what the market takes on `turn`.
+    fn sell(&self, stock: &mut Amounts, prices: &mut [i64], turn: i32) {
+        let free = self.free(stock, turn);
+        for (sale, q) in self.sales.iter().zip(prices) {
+            let i = sale.kind as usize;
+            let by_hand = if turn == 1 { sale.by_hand } else { 0 };
+            let above = sale.above.filter(|_| turn > 1 || !sale.paused);
+            let offered = above.map_or(0, |above| free[i] - sale.promised - by_hand - above);
+            let sold = by_hand + crate::market::standing_sale(sale.kind, *q, by_hand, offered);
+            stock[i] -= sold;
+            *q -= i64::from(sold);
+            if turn == 1 {
+                *q += i64::from(self.arriving.get(&sale.kind).copied().unwrap_or(0));
+            }
+        }
+    }
+
+    /// Each city that finishes a build, or has none, starts the next one it can pay for, as
+    /// `rules::cities::advance_queue_with_planning` has it. Gives the works that then run.
+    fn start_queued(&self, stock: &mut Amounts) -> Works {
+        let mut saved = amounts(&self.saved);
+        let mut cities = self.cities.clone();
+        for city in &mut cities {
+            for cost in &city.returns {
+                stock[cost.kind as usize] += cost.amount;
+            }
+            let mut queue = std::mem::take(&mut city.next);
+            loop {
+                let free = self.free(stock, 1);
+                let first = first_to_start(&queue, |kind| free[kind as usize]);
+                // Only what comes before the one that starts is looked at.
+                let mut rest = queue.split_off(first.unwrap_or(queue.len())).into_iter();
+                let started = rest.next();
+                queue.retain(|q| q.start != QueuedStart::Never);
+                queue.extend(rest);
+                let Some(started) = started else {
+                    break;
+                };
+                for cost in &started.costs {
+                    stock[cost.kind as usize] -= cost.amount;
+                }
+                let Some(then) = started.then else {
+                    city.converting = started.makes == Some(BuildingKind::HaberBoschPlant);
+                    break;
+                };
+                city.buildings.extend(started.makes);
+                queue = then;
+            }
+            for cost in queue.first().into_iter().flat_map(|q| &q.costs) {
+                saved[cost.kind as usize] += cost.amount;
+            }
+        }
+        Works::new(&cities, saved, self.faction)
+    }
+
+    /// This turn's income, the works, and the next [`OUTLOOK_TURNS`] turns: deposits run out, the market
+    /// takes what a rule sells, and works stop when they run short. A Peace payment ends with its
+    /// agreement, takes no more than there is, and is set aside the turn before it falls due, as [`free`]
+    /// has it. One coming in counts at this turn's amount: what its payer has is private.
+    pub fn forecast(&self) -> BTreeMap<SupplyKind, StockForecast> {
+        let mut prices: Vec<i64> = self.sales.iter().map(|sale| sale.q).collect();
+        let mut stock = amounts(&self.loose);
+        let now = self.free(&stock, 1);
+        let mut rows = self.rows.clone();
+        let mut coming: [Vec<i32>; SupplyKind::ALL.len()] = Default::default();
+        let mut used = coming.clone();
+        let mut total = Amounts::default();
+        let mut views = Default::default();
+        let mut works = Works::new(&[], Amounts::default(), self.faction);
+        for turn in 1..=OUTLOOK_TURNS as i32 {
+            self.sell(&mut stock, &mut prices, turn);
+            if turn == 1 {
+                works = self.start_queued(&mut stock);
+            }
+            let ran = if turn == 1 {
+                for (kind, row) in &rows {
+                    stock[*kind as usize] += row.total;
+                }
+                views = works.run_now(&mut stock, &mut rows);
+                for (&kind, &amount) in &self.arriving {
+                    stock[kind as usize] += amount;
+                }
+                views
+            } else {
+                let (mined, owed) = (self.mined(turn), self.owed(turn));
+                for i in 0..stock.len() {
+                    stock[i] += mined[i];
+                    stock[i] -= taken_from(owed[i], stock[i]);
+                }
+                for row in self.payments.iter().filter(|row| turn <= row.left) {
+                    stock[row.kind as usize] += row.gets;
+                }
+                works.run(&mut stock)
+            };
+            for (made, view) in MADE.into_iter().zip(ran) {
+                for cost in industry::recipe(made).uses {
+                    total[cost.kind as usize] += cost.amount * view.running;
+                }
+            }
+            let then = self.free(&stock, turn + 1);
+            for i in 0..stock.len() {
+                coming[i].push(then[i] - now[i]);
+                used[i].push(total[i]);
+            }
+        }
+        SupplyKind::ALL
+            .into_iter()
+            .map(|kind| {
+                let made = MADE.iter().position(|&made| made == kind);
+                let mut used = std::mem::take(&mut used[kind as usize]);
+                if used.last() == Some(&0) {
+                    used.clear();
+                }
+                let ran = made
+                    .map(|i| views[i])
+                    .filter(|w: &WorksView| w.standing > 0);
+                let row = StockForecast {
+                    income: rows.remove(&kind).unwrap_or_default(),
+                    coming: std::mem::take(&mut coming[kind as usize]),
+                    used,
+                    saved: works.saved[kind as usize],
+                    works: ran,
+                    hint: ran
+                        .filter(|_| kind.as_resource().is_none())
+                        .map(|w| works_hint(self.faction, kind, Some(w))),
+                };
+                (kind, row)
+            })
+            .collect()
+    }
+}
+
+/// What each stockpile gains or loses at the end of this turn as things stand, with the reasons.
+pub fn income(state: &GameState, p: PlayerId) -> BTreeMap<SupplyKind, Breakdown> {
+    let forecast = StockPlan::of(state, p, &resources::deposits(state, p), None).forecast();
+    (forecast.into_iter())
+        .map(|(kind, row)| (kind, row.income))
+        .filter(|(_, income)| !income.parts.is_empty())
+        .collect()
+}
+
+/// What the end of the turn brings `p`, once the market has taken its sales.
+fn collected_income(
+    state: &GameState,
+    p: PlayerId,
+    deposits: &[Deposit],
+    collected: &[i32],
+) -> BTreeMap<SupplyKind, Breakdown> {
+    let mut rows = base_rows(state, p, deposits, Some(collected));
+    let cities = works_cities(state, p);
+    if !cities.is_empty() {
+        let mut free = SupplyKind::ALL.map(|kind| loose(state, p, kind, None));
+        for (kind, row) in &rows {
+            free[*kind as usize] += row.total;
+        }
+        let saved = SupplyKind::ALL.map(|kind| saved_for_queues(state, p, kind, |_| true));
+        Works::new(&cities, saved, state.player(p).faction).run_now(&mut free, &mut rows);
+    }
+    rows
+}
+
+/// What deposits and Peace payments bring this turn, before any works run.
+fn base_rows(
     state: &GameState,
     p: PlayerId,
     deposits: &[Deposit],
     collected: Option<&[i32]>,
 ) -> BTreeMap<SupplyKind, Breakdown> {
     let mut out: BTreeMap<SupplyKind, Breakdown> = BTreeMap::new();
-    let player = state.player(p);
     let paid = concession_rows(state, p, collected);
     for r in Resource::STRATEGIC {
         let Some(kind) = SupplyKind::from_resource(r) else {
@@ -533,27 +1129,11 @@ fn income_from(
             row.parts.push((label, amount));
             row.total += amount;
         }
-        let synthetic = resources::plant_supply(state, p, r);
-        if synthetic > 0 {
-            row.add("Synthetic ammonia (Haber–Bosch)", synthetic);
-        }
         for payment in paid.iter().filter(|row| row.kind == kind) {
             row.add(payment.label.clone(), payment.amount);
         }
         if !row.parts.is_empty() {
             out.insert(kind, row);
-        }
-    }
-    if !state.setup.rule_experiments.industry {
-        return out;
-    }
-    for good in GOODS {
-        let made = made(state, p, good);
-        if made > 0 {
-            let works = crate::data::building_name_for(player.faction, works_that_make(good));
-            out.entry(good)
-                .or_default()
-                .add(format!("Made at your {works}"), made);
         }
     }
     out
@@ -610,7 +1190,7 @@ fn concession_rows(state: &GameState, p: PlayerId, collected: Option<&[i32]>) ->
     .collect()
 }
 
-/// What `p`'s deposits and plants bring in of `resource` this turn, before anything is taken.
+/// What `p`'s deposits bring in of `resource` this turn, before anything is taken.
 /// `d` are the treaties, which a turn takes out of the state while it resolves them: they say whose
 /// units on a deposit are an enemy's.
 pub(crate) fn raw_income(
@@ -621,9 +1201,7 @@ pub(crate) fn raw_income(
 ) -> i32 {
     let deposits = resources::deposits_under(state, d, p);
     let from = deposits.iter().filter(|d| d.resource == resource);
-    from.map(|d| resources::deposit_row(state, p, d).1)
-        .sum::<i32>()
-        + resources::plant_supply(state, p, resource)
+    from.map(|d| resources::deposit_row(state, p, d).1).sum()
 }
 
 /// End of turn: every living empire's deposits pay in, what a Peace promised is paid from that and
@@ -643,7 +1221,7 @@ pub(crate) fn collect(
         .collect();
     let gains: Vec<_> = dug
         .iter()
-        .map(|(p, deposits)| (*p, income_from(state, *p, deposits, Some(&paid))))
+        .map(|(p, deposits)| (*p, collected_income(state, *p, deposits, &paid)))
         .collect();
     for (p, rows) in gains {
         for (kind, row) in rows {
@@ -670,6 +1248,17 @@ pub struct SetAside {
     pub item: ProductionItem,
 }
 
+/// The works that make a material, this turn as things stand.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorksView {
+    pub standing: i32,
+    /// How many have the materials for this turn's work.
+    pub running: i32,
+    /// What the others wait for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waits_for: Option<SupplyKind>,
+}
+
 /// One stockpile as its owner sees it (`PlayerView::stockpiles`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StockpileView {
@@ -693,8 +1282,17 @@ pub struct StockpileView {
     /// The change at the end of this turn as things stand.
     pub income: Breakdown,
     /// How much more than now can be spent after each of the next [`OUTLOOK_TURNS`] turns as things
-    /// stand ([`turns_to`]). Add it to [`Self::free`], never to `held`.
+    /// stand, once the works have used theirs ([`turns_to`]). Add it to [`Self::free`], never to `held`.
     pub coming: Vec<i32>,
+    /// How much works will have used of it by the end of each of those turns. Empty when they use none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub used: Vec<i32>,
+    /// What the next build in each city's queue costs of it: works leave it alone.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub saved: i32,
+    /// The works that make it. None without any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub works: Option<WorksView>,
     /// How to earn it, or more of it.
     pub hint: String,
     /// The deposits of a raw resource inside the empire's borders, in map order.
@@ -714,19 +1312,30 @@ fn is_zero(n: &i32) -> bool {
     *n == 0
 }
 
-/// Every raw resource, then (with Industry) every good, in `SupplyKind` order.
+/// [`plan_and_views`], without the plan.
 pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
+    plan_and_views(state, p, None).1
+}
+
+/// Every raw resource, then (with Industry) every good, in `SupplyKind` order, and the plan their
+/// forecasts come from.
+pub(crate) fn plan_and_views(
+    state: &GameState,
+    p: PlayerId,
+    roads: Option<&crate::rules::cities::RoadFlows>,
+) -> (StockPlan, Vec<StockpileView>) {
     let rules = state.setup.rule_experiments;
     let player = state.player(p);
     let deposits = resources::deposits(state, p);
-    let mut income = income_from(state, p, &deposits, None);
-    Resource::STRATEGIC
+    let plan = StockPlan::of(state, p, &deposits, roads);
+    let mut forecast = plan.forecast();
+    let views = Resource::STRATEGIC
         .into_iter()
         .filter_map(SupplyKind::from_resource)
         .chain(GOODS.into_iter().filter(|_| rules.industry))
         .map(|kind| {
             let resource = kind.as_resource();
-            let income = income.remove(&kind).unwrap_or_default();
+            let row = forecast.remove(&kind).unwrap_or_default();
             StockpileView {
                 kind,
                 revealed_by: resource.and_then(|r| resources::revealed_by(rules, r)),
@@ -738,13 +1347,17 @@ pub fn views(state: &GameState, p: PlayerId) -> Vec<StockpileView> {
                     .map(|(city, item)| SetAside { city, item })
                     .collect(),
                 peace_reserve: crate::concessions::reserve(state, p, kind),
-                coming: outlook(state, p, kind, &deposits, income.total),
-                income,
-                hint: source_hint(state, p, kind, &deposits),
+                income: row.income,
+                coming: row.coming,
+                used: row.used,
+                saved: row.saved,
+                works: row.works,
+                hint: source_hint(state, p, kind, &deposits, row.works),
                 deposits: resource.map_or_else(Vec::new, |r| {
                     resources::deposit_views(state, p, &deposits, r)
                 }),
             }
         })
-        .collect()
+        .collect();
+    (plan, views)
 }

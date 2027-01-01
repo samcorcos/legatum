@@ -6,7 +6,7 @@ import { listEmpires } from '../resources';
 import type { PlayerView, TechOption } from '../types';
 
 /**
- * "Athens and Rome make this 20% cheaper. 1 more empire knows it: open a trade road with that empire to save more."
+ * "Athens and Rome make this 40% cheaper. 1 more empire knows it: open a trade road with that empire to save more."
  * Names only the empires that already give a discount, which the price shows anyway. The others are the public count
  * (`known_by`): which of them know it stays unsaid. While any living empire is unmet,
  * the advice says to meet one first, without saying which of them knows it. Null when nobody else knows it.

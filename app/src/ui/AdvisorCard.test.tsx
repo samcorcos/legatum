@@ -222,6 +222,33 @@ it('counts routine steps the player does, once per turn', () => {
   expect(useAdvisor.getState().practice.endTurn).toBe(1);
 });
 
+it('Not now dismisses the End turn card and ring for this turn without practising', () => {
+  const city = view.cities.find((c) => c.owner === view.me)!;
+  useGame.setState({ orders: [[
+    { type: 'SetProduction', city: city.id, item: city.detail!.options[0].item },
+    { type: 'SetResearch', tech: view.research.available[0].tech },
+    ...view.units.filter((u) => u.owner === view.me).map((u) => ({ type: 'SkipUnit' as const, unit: u.id })),
+  ]] });
+  useAdvisor.setState({ seen: ['welcome', 'report'], practice: {}, turnPractised: EMPTY_TURN_SCOPE });
+  render(<button data-advisor-target="turn-end">End turn</button>);
+  const button = screen.getByText('End turn');
+  vi.spyOn(button, 'getBoundingClientRect').mockReturnValue(new DOMRect(700, 500, 200, 50));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  render(<Advisor />);
+  expect(screen.getByTestId('advisor').dataset.advisorId).toBe('endTurn');
+  expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+  const orders = structuredClone(useGame.getState().orders);
+  fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+  expect(screen.queryByTestId('advisor')).toBeNull();
+  expect(screen.queryByTestId('advisor-ring')).toBeNull();
+  expect(useGame.getState().orders).toEqual(orders);
+  expect(useGame.getState().views![0].turn).toBe(view.turn);
+  expect(useAdvisor.getState().practice.endTurn).toBeUndefined();
+  act(() => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] }));
+  expect(screen.getByTestId('advisor').dataset.advisorId).toBe('endTurn');
+  expect(screen.getByTestId('advisor-ring')).toBeTruthy();
+});
+
 it('logs a tip when it shows, and Not now puts it away for the turn', () => {
   useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'], tips: {} });
   act(() => useGame.setState({ views: [{ ...view, turn: 30, economy: { ...view.economy, gold: 400 }, stockpiles: [] }] }));

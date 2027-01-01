@@ -14,7 +14,10 @@ export const K = HEX_SIZE / 27;
 export const tokenHalf = (hexPx: number) => Math.max(8, Math.min(18, hexPx * 0.44));
 /** Below this many pixels per hex radius the map is zoomed out: banners become seals with names, units become pips, nothing keeps full-size furniture. */
 export const FAR_HEX_PX = 22;
-export const isFar = (hexPx: number) => hexPx < FAR_HEX_PX;
+export const isFar = (hexPx: number) => !oneTier && hexPx < FAR_HEX_PX;
+/** Set while the 3D map turns into the Empire map as it zooms out (`empire.ts`): nothing on it then changes over at one zoom. */
+let oneTier = false;
+export const setOneTier = (on: boolean) => { oneTier = on; };
 /** A city seal's radius when zoomed out. */
 export const sealRadius = (hexPx: number) => Math.max(7, Math.min(11, hexPx * 0.62));
 /** A unit pip's half-width when zoomed out. */

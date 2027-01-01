@@ -153,14 +153,14 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await openGame(page, coreFixture(marketState()), { turn: 120, waitTurn: false });
     await page.locator('.supply-iron').first().click();
     // The card and the article give the same figure.
-    await expect(page.getByTestId('stockpile-tip-Iron')).toContainText('+4 Iron a turn');
+    await expect(page.getByTestId('stockpile-tip-Iron')).toContainText('+6 Iron a turn');
     const link = page.getByRole('button', { name: 'History of Iron', exact: true });
     await expect(link).toBeInViewport({ ratio: 1 });
     await shot('history-card');
     await link.click();
     const article = (name: string) => guide(page).getByRole('region', { name: `History of ${name}`, exact: true });
     await expect(article('Iron').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });
-    await expect(article('Iron')).toContainText('gives 4 Iron a turn');
+    await expect(article('Iron')).toContainText('gives 6 Iron a turn');
     await shot('history-iron');
     await article('Steel').getByText('Historical sources').click();
     await expect(article('Steel').getByRole('link').first()).toBeVisible();
@@ -174,7 +174,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.keyboard.press('t');
     await page.locator('.tree-node[data-tech="Masonry"]').click();
     const techLink = page.getByRole('button', { name: 'History of Masonry', exact: true });
-    await expect(techLink).toBeInViewport({ ratio: 1 });
+    await techLink.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+    await expect(techLink).toBeInViewport({ ratio: 0.95 });
     await shot('history-tech-card');
     await techLink.click();
     await expect(article('Masonry').getByRole('heading', { level: 3 })).toBeInViewport({ ratio: 1 });

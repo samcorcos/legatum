@@ -6,6 +6,8 @@ import { useOpeningFilmUp } from '../celebrate/openingFilm';
 import { warmAdvisorArt, warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
+import { empireZoomOn } from '../map/empire';
+import { EmpireView } from '../map/EmpireView';
 
 // Heavy non-initial dialogs stay out of the initial GameScreen chunk until first opened; once
 // mounted they stay mounted so close/focus-return effects behave identically to eager panels.
@@ -280,6 +282,7 @@ export function GameScreen() {
   return (
     <CelebrationProvider><div className={`game${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
       <MemoMapCanvas />
+      {empireZoomOn() && <EmpireView />}
       <div className="seat-frame" />
       {!desk && <MemoTopBar />}
       <MemoMomentLane />

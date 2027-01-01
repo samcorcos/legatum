@@ -1,11 +1,11 @@
 // A Machine Age game for the world market: Germany (you) with some of most materials, Rome met, Sparta not met.
-import { TECHS } from '../data';
+import { TECHS, treeTechs } from '../data';
 import { fromOffset, within } from '../hex';
 import type { Faction } from '../types';
 import { connectForTrade, createState, idxOf, makeStandardSetup, meetAll, refreshVision, spawnUnit, blankMap } from './fixtureEngine';
 import type { MState } from './fixtureState';
 
-export function marketState({ faction = 'Germany', rivalHuman = false, meet = true, techs = TECHS, change }: { faction?: Faction; rivalHuman?: boolean; meet?: boolean; techs?: typeof TECHS; change?: (s: MState) => void } = {}): MState {
+export function marketState({ faction = 'Germany', rivalHuman = false, meet = true, techs = treeTechs(true), change }: { faction?: Faction; rivalHuman?: boolean; meet?: boolean; techs?: typeof TECHS; change?: (s: MState) => void } = {}): MState {
   const setup = makeStandardSetup('700042', faction, 'Rome', 'Ada', 'Bo');
   setup.deals = true;
   setup.rule_experiments = { ...setup.rule_experiments, industry: true };

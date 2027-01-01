@@ -8,6 +8,9 @@ struct Board {
     reach: vec4f,
     // Where the page's marks lie: left, top, width and height. Nothing when the width is 0.
     marks: vec4f,
+    // How far the map has gone over to the Empire map, each from 0 to 1: the land pressed flat, what stands on it sunk into
+    // it, its paint given way to paper, and its units shrunk into their marks. All 0 on the map as it is.
+    empire: vec4f,
     // Page pixels to a map unit in the middle of the view, or 0 if nothing shows more from close by. Then device pixels to one of
     // the page's.
     near: vec4f,
@@ -30,7 +33,12 @@ const SOFTEST = 2.2;
 const SQUARE = 8;
 
 // How much of the sun a place gets. The edge of a shadow is softer the higher the thing that casts it.
+// Flat land has no shadows.
 fn sun_on(p: vec3f, n: vec3f, at: vec2f) -> f32 {
+    if board.empire.x >= 1. { return 1.; }
+    return mix(sunlight(p,n,at),1.,board.empire.x);
+}
+fn sunlight(p: vec3f, n: vec3f, at: vec2f) -> f32 {
     let nl = dot(n,board.sun);
     if nl <= 0. { return 0.; }
     let q = board.sun_view*vec4(p+n*board.shadow_texel*1.5,1.);

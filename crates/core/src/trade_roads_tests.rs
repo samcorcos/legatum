@@ -64,7 +64,7 @@ fn shown(s: &GameState, p: PlayerId) -> (i32, Vec<PlayerId>) {
 #[test]
 fn only_an_empire_joined_by_road_makes_a_technology_cheaper() {
     let mut s = world();
-    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    assert_eq!(shown(&s, P0), (20, vec![P1]));
     // The public count still has everyone who knows it.
     assert_eq!(option(&s, P0).known_by, 2);
     s.map = {
@@ -75,16 +75,16 @@ fn only_an_empire_joined_by_road_makes_a_technology_cheaper() {
     assert_eq!(shown(&s, P0), (0, vec![]));
     assert_eq!(option(&s, P0).known_by, 2);
     join_by_road(&mut s);
-    assert_eq!(shown(&s, P0), (20, vec![P1, P2]));
+    assert_eq!(shown(&s, P0), (40, vec![P1, P2]));
 }
 
 #[test]
 fn an_alliance_or_a_team_gives_nothing_without_a_road() {
     let mut s = world();
     relate(&mut s, P0, P2, RelationState::Alliance);
-    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    assert_eq!(shown(&s, P0), (20, vec![P1]));
     s.players[2].team = s.team_of(P0);
-    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    assert_eq!(shown(&s, P0), (20, vec![P1]));
 }
 
 #[test]
@@ -96,11 +96,11 @@ fn war_and_hostile_units_close_the_road() {
     // India's land on the way: open at Peace, closed by a War with either end.
     let mut s = world();
     s.map.get_mut(hex(11, 5)).unwrap().owner = Some(P2);
-    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    assert_eq!(shown(&s, P0), (20, vec![P1]));
     relate(&mut s, P1, P2, RelationState::War);
     assert_eq!(shown(&s, P0), (0, vec![]));
     s.map.get_mut(hex(11, 5)).unwrap().owner = None;
-    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    assert_eq!(shown(&s, P0), (20, vec![P1]));
     unit(&mut s, 2, UnitKind::Spearman, hex(11, 5));
     assert_eq!(shown(&s, P0), (0, vec![]));
 }
@@ -131,7 +131,7 @@ fn an_empire_that_skipped_a_technology_teaches_nobody() {
 fn education_needs_a_road_too() {
     let mut s = world();
     s.player_mut(P0).techs.insert(TechId::Education);
-    assert_eq!(shown(&s, P0), (15, vec![P1]));
+    assert_eq!(shown(&s, P0), (25, vec![P1]));
     // India still knows it, but no road joins it.
     s.player_mut(P1).techs.remove(&TECH);
     assert_eq!(shown(&s, P0), (0, vec![]));
@@ -183,7 +183,7 @@ fn the_price_shown_is_the_price_charged() {
     };
     let after = resolve(&shut, BTreeMap::from([(P2, vec![away])]));
     assert!(!after.player(P0).techs.contains(&TECH));
-    assert_eq!(option(&after, P0).cost.total, listed() * 90 / 100);
+    assert_eq!(option(&after, P0).cost.total, listed() * 80 / 100);
 }
 
 /// The view an online guest is sent says nothing about roads or rivals through a technology the
@@ -270,7 +270,7 @@ fn a_scholar_comes_from_each_empire_that_makes_the_research_cheaper() {
     look_everywhere(&mut s);
     let one = sent(&s);
     assert_eq!(one.len(), 1);
-    assert_eq!((one[0].from, one[0].percent), (P1, 10));
+    assert_eq!((one[0].from, one[0].percent), (P1, 20));
     let ends = |s: &view::PlayerView| s.scholars[0].path.clone();
     assert_eq!(one[0].path[0], at(&s, 19, 5), "from their capital");
     assert_eq!(one[0].path.last(), Some(&at(&s, 3, 5)), "to the viewer's");
@@ -289,9 +289,9 @@ fn a_scholar_comes_from_each_empire_that_makes_the_research_cheaper() {
     join_by_road(&mut s);
     s.player_mut(P0).techs.insert(TechId::Education);
     let from: BTreeSet<_> = sent(&s).iter().map(|x| (x.from, x.percent)).collect();
-    assert_eq!(from, BTreeSet::from([(P1, 25), (P2, 25)]));
+    assert_eq!(from, BTreeSet::from([(P1, 45), (P2, 45)]));
     let (off, who) = shown(&s, P0);
-    assert_eq!((off, who), (25, vec![P1, P2]));
+    assert_eq!((off, who), (45, vec![P1, P2]));
 
     // Nobody for a technology that nobody teaches, for none at all, or once the empires are unmet.
     let mut none = s.clone();
@@ -321,11 +321,11 @@ fn know(s: &mut GameState, known: impl Fn(Hex) -> bool) {
 fn a_scholar_gives_away_no_road_out_of_sight() {
     let mut s = world();
     // No city of the other empire is known yet.
-    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    assert_eq!(shown(&s, P0), (20, vec![P1]));
     assert!(player_view(&s, P0).scholars.is_empty());
     know(&mut s, |_| true);
     let view = player_view(&s, P0);
-    assert_eq!(shown(&s, P0), (10, vec![P1]));
+    assert_eq!(shown(&s, P0), (20, vec![P1]));
     let known: Vec<_> = view.scholars.iter().flat_map(|x| &x.path).collect();
     assert!(!known.is_empty() && known.len() < 16, "{known:?}");
     assert!(known.iter().all(|&&i| view.tiles[i as usize].visible));
@@ -357,7 +357,7 @@ fn a_scholars_road_tells_nothing_hidden() {
         s
     };
     let sent = |s: &GameState| {
-        assert_eq!(shown(s, P0), (10, vec![P1]));
+        assert_eq!(shown(s, P0), (20, vec![P1]));
         player_view(s, P0).scholars
     };
     let column = |h: Hex| h.to_offset().0;

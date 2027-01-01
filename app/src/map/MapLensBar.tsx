@@ -10,6 +10,7 @@ import { settlementSite } from '../settlement';
 import { useGame } from '../store';
 import type { Hex, PlayerView, UnitView } from '../types';
 import { pinBlocked, pinTooClose, editPins } from '../mapPins';
+import { useEmpire } from './empire';
 import { LensSwitcher } from './LensSwitcher';
 import { Minimap } from './Minimap';
 import { clearTouch, setTapPreview, setTouchInfo } from './mapTouch';
@@ -24,10 +25,12 @@ export function MapLensBar({ view, ownSel, lens, desk, onInspect }: { view: Play
   const selection = useGame((s) => s.selection);
   const canPin = useGame((s) => s.canPin());
   const { settleUnit, key, pins } = lens;
+  // The small map is put away on the Empire map. The bar of a lens that is on stays, to say what its colours mean and to turn it off.
+  const flat = useEmpire((s) => s.empire) && lens.lens !== 'default';
   const bar = <LensSwitcher hasFighters={view?.aircraft?.some((a) => a.owner === view.me && isFighter(a.kind))}
-    hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!desk}
+    hasCoverage={lens.lens === 'air' && !!lens.lensTiles.length} players={view?.players ?? []} me={view?.me} lens={lens.lens} collapsed={!!selection || desk} docked={!desk && !flat} flat={flat}
     onChange={(next) => { clearTouch(); useGame.getState().setPinMode(false); lens.setLens(next); }}
-    pins={canPin && key ? { on: lens.pinning, count: pins.length, toggle: () => { clearTouch(); useGame.getState().setPinMode(!lens.pinning); }, clear: () => editPins(key, () => []) } : undefined} sites={lens.sites} settlerId={settleUnit?.id ?? null}
+    pins={canPin && key && !flat ? { on: lens.pinning, count: pins.length, toggle: () => { clearTouch(); useGame.getState().setPinMode(!lens.pinning); }, clear: () => editPins(key, () => []) } : undefined} sites={lens.sites} settlerId={settleUnit?.id ?? null}
     founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} ringKey={COLONIA_RING_KEY}
     founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined}
     onInspect={(hex) => {
@@ -36,7 +39,7 @@ export function MapLensBar({ view, ownSel, lens, desk, onInspect }: { view: Play
       setTapPreview(null);
       setTouchInfo({ hex, context: false, placement: 'bottom' });
     }} />;
-  return <Minimap lenses={bar} />;
+  return <><Minimap lenses={flat ? undefined : bar} />{flat && bar}</>;
 }
 
 /** Why a tile near a pin has no shading while pinning. */

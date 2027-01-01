@@ -852,7 +852,7 @@ it('a Buy names every material it takes, but not those the build in progress alr
   expect(show({ kind: 'Unit', unit: 'JetBomber' })).toMatch(/ for \d+ Gold, 30 Microchips, 30 Munitions and 10 Oil\.$/);
   expect(container.querySelector('[data-testid="pending-purchase"]')!.textContent).toMatch(/ Gold, 30 Microchips, 30 Munitions and 10 Oil\. It arrives when the turn ends\./);
   const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
-  expect(show(forge)).toMatch(/ for \d+ Gold and 50 Iron\.$/);
+  expect(show(forge)).toMatch(/ for \d+ Gold, 40 Iron and 20 Coal\.$/);
   expect(show(forge, true)).toMatch(/ for \d+ Gold\.$/);
   show({ kind: 'Unit', unit: 'JetBomber' });
   // The materials stand side by side with no dot, which would end a line when they wrap.

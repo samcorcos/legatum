@@ -1,5 +1,6 @@
 import { BUILDING_KINDS, UNIT_KINDS, UNIT_STATS, availableToPlayer, itemName, sameItem, unitStatsFor } from '../data';
 import type { GrowthProgress } from '../cityProgress';
+import { recipeMakes, recipeUses } from '../industry';
 import { vowelSound } from '../plural';
 import type { BuildingKind, CityId, Faction, IndustryView, ProductionItem, ProductionOption, UnavailableOption, UnitKind } from '../types';
 import { shortReason } from '../whereToBuild';
@@ -110,7 +111,7 @@ export function industryForecast(o: ProductionOption, city: CityId, industry?: I
   }
   if (o.item.kind !== 'Building' || o.item.building !== 'HaberBoschPlant' || !industry) return null;
   const link = industry.active_corridors?.find(c => c.from === city && !c.blocked_at);
-  return `+2 Niter a turn · −1 Steel a turn${link ? ` · ends ${link.production} Production by road` : ''}`;
+  return `Turns ${recipeUses('Niter')} into ${recipeMakes('Niter')} a turn · makes no Steel${link ? ` · ends ${link.production} Production by road` : ''}`;
 }
 
 /** Faction exclusions use structured eligibility; reason wording can change independently. */

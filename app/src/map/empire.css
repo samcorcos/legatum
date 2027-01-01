@@ -1,0 +1,18 @@
+/* The Empire map, an experiment (map/EmpireView.tsx). */
+.empire-layer { position: absolute; inset: 0; pointer-events: none; }
+.empire-switch { position: absolute; right: 368px; bottom: 16px; z-index: 5; display: flex; border: 1px solid var(--ink); background: var(--tip-bg); box-shadow: 0 2px 10px #0002; }
+.empire-switch button { width: 92px; min-height: 36px; padding: 0 12px; border: 0; background: transparent; color: var(--ink); font: 600 14px var(--display); cursor: pointer; }
+.empire-switch button:hover { background: var(--panel-2); }
+.empire-switch button[aria-pressed='true'] { background: var(--ink); color: var(--tip-bg); }
+.empire-switch button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: 2px; }
+/* Under the turn dock, which stays where it is, and under the resource bar. */
+.game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; box-sizing: border-box; padding: calc(var(--race-top, 60px) + 6px) 16px 16px; overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
+.empire-panel h2 { margin: 6px 0 4px; font: 700 17px var(--display); }
+.empire-panel ul { margin: 0 0 14px; padding: 0; list-style: none; }
+.empire-panel li { display: flex; align-items: center; gap: 9px; min-height: 27px; border-top: 1px solid var(--rule); font-size: 13px; }
+.empire-panel li small { margin-left: auto; color: var(--ink-2); font-size: 12px; }
+.empire-panel li i { width: 14px; height: 14px; border: 1px solid var(--ink); }
+.empire-pop { min-width: 20px; text-align: center; font-variant-numeric: lining-nums; }
+/* In a short panel the turn dock stands where the second list would be. */
+.empire-panel { container-type: size; }
+@container (max-height: 606px) { .empire-others { display: none; } }
