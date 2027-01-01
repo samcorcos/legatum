@@ -221,15 +221,16 @@ it.each([false, true])('shows why the last production order cannot build the won
   openCity(zurich.name, zurich.id);
 });
 
-it('keeps Cancel on a refused mission and reads a later gift at its original index', () => {
-  const { client, view, thun } = position('Switzerland');
+it('keeps Cancel on a mission refused a move and reads a later gift at its original index', () => {
+  const { client, view, zurich, thun } = position('Switzerland');
   const { chapter, route, deeds } = missionTree('Switzerland')!.missions.find((m) => m.gift !== undefined && !m.subsidy)!;
   const slot = { chapter, route };
   view.diplomacy.deals = true;
-  view.missions = [{ player: 0, ...slot, status: 'available', cities: [{ city: thun.id, deeds: deeds.map(() => ({ have: 0, need: 100, done: false })) }] }];
+  const progress = deeds.map(() => ({ have: 0, need: 100, done: false }));
+  view.missions = [{ player: 0, ...slot, status: 'active', city: zurich.id, deeds: progress, cities: [{ city: thun.id, deeds: progress }] }];
   const orders: Order[] = [{ type: 'PursueMission', ...slot, city: thun.id }, { type: 'GiveGold', amount: 50, to: 1 }];
   show(client, { ...view, world_age: 8 }, orders, [{ index: 0, message: 'Mission refused.' }], thun.id);
-  expect(screen.getByTestId('mission-cancel').textContent).toBe('Cancel mission');
+  expect(screen.getByTestId('mission-cancel').textContent).toBe('Cancel move');
   expect(screen.getByTestId('gift-queued').textContent).toContain('when you end the turn');
   expect(screen.getByTestId('gift-queued').textContent).not.toContain('Mission refused');
 });
