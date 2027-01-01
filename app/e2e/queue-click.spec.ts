@@ -28,7 +28,10 @@ async function openCity(page: Page, size: { width: number; height: number }) {
     s.set({ techOpen: false });
     s.select({ kind: 'city', id }, true);
   }, setup.own);
-  return page.locator('.city-panel');
+  // The panel slides up as it opens. Playwright retries a click on a moving button, and its retry scrolls the panel (#5119).
+  const panel = page.locator('.city-panel');
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined));
+  return panel;
 }
 
 const queueOrder = (page: Page) => page.evaluate(() => {
