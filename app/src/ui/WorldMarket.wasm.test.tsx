@@ -106,7 +106,7 @@ describe('buying', () => {
   it('the list shows three figures a material, and the form names next turn’s price', () => {
     const before = open(), row = before.market!.find((m) => m.kind === 'Machines')!;
     const cells = () => [...listed('Machines').querySelectorAll('td')].slice(0, 3).map((td) => td.textContent!);
-    expect(cells()).toEqual(['4', '0', String(Math.round(row.buy_price / 10) / 10)]);
+    expect(cells()).toEqual(['4', '–', String(Math.round(row.buy_price / 10) / 10)]);
     pick('Machines');
     type('Machines to buy', '10');
     const next = /next turn Machines costs ([\d.]+) Gold/.exec(text())![1];

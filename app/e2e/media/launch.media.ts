@@ -262,8 +262,8 @@ clip('diplomacy', async (page) => {
   await film.frames(32);
   await film.glide(await centre(page.getByTestId(`leader-ribbon-team-${team}`)), 34);
   await film.press();
-  await film.frames(34);
-  // The portrait opens Egypt's page; the answers are in the list of empires.
+  // The map zooms out to the Empire view with Egypt's page. The answers are in the list of empires.
+  await film.frames(180);
   await film.glide(await centre(page.getByRole('button', { name: /All empires/ })), 26);
   await film.press();
   await film.frames(12);
