@@ -215,6 +215,41 @@ def join(*parts):
     return out | {'tris': np.concatenate(tris)}
 
 
+def palm(fine):
+    tip = np.array([0.85, 0.25, 13.2])
+    trunk = stem([0, 0, -0.3], tip, 0.48, 0.28, 5 if fine else 3)
+    parts = [trunk]
+    for k in range(13 if fine else 9):
+        angle = 2.4 * k
+        d = np.array([np.cos(angle), np.sin(angle), 0])
+        side = np.array([-d[1], d[0], 0])
+        length = 5.6 - 0.15 * k
+        rise = 1.55 + 0.18 * k
+
+        def p(t, w):
+            return (
+                tip + d * length * t + side * w + [0, 0, rise * 2 * t - (rise + 2.7 - 0.41 * k) * t * t - 0.35 * abs(w)]
+            )
+
+        v = [p(0, 0), p(0.44, -0.92), p(0.44, 0.92), p(1, 0)]
+        tri = [[0, 1, 2], [1, 3, 2]]
+        if fine:
+            v += [p(0.72, -0.74), p(0.72, 0.74), p(0.44, 0), p(0.72, 0)]
+            tri = [[0, 1, 6], [0, 6, 2], [1, 4, 6], [6, 4, 7], [6, 7, 5], [2, 6, 5], [4, 3, 7], [7, 3, 5]]
+        v = np.array(v)
+        tri = np.array(tri)[:, ::-1]
+        parts.append(
+            dict(
+                pos=v,
+                normal=faced(v, tri),
+                open=np.clip(0.8 + 0.055 * (v[:, 2] - 13), 0.44, 1),
+                uv=patch("lime", 0.5 + 0.43 * ((v - tip) @ side), (v - tip) @ d / length),
+                tris=tri,
+            )
+        )
+    return join(*parts)
+
+
 def trees():
     """Every new model, near and far copy."""
     out = {}
@@ -272,6 +307,7 @@ def trees():
         two(name, blades('straw', n, high, wide, salt), blades('straw', n // 2, high, 2 * wide, salt))
     for name, n, wide, salt in (('stonesA', 4, 1.15, 13), ('stonesB', 3, .85, 29), ('stonesC', 6, .62, 37)):
         two(name, stones(salt, n, wide), stones(salt, 1, wide * 1.15))
+    two("palm", palm(True), palm(False))
     return out
 
 
