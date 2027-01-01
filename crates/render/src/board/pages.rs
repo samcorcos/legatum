@@ -16,8 +16,15 @@ pub const LEAD: f32 = MARGIN + 16.;
 /// A page's place is one of these across, down and deep.
 pub const GRID: [u32; 3] = [8, 8, 10];
 const PLACES: usize = (GRID[0] * GRID[1] * GRID[2]) as usize;
-/// Pages painted in one frame.
+/// Pages painted in one go, which is also how many the sheet they are painted on holds.
 pub const EACH: usize = 32;
+
+/// Pages painted in one picture while the map is shown, at this many screen pixels to a CSS pixel. A page takes an integrated
+/// chip about 3 ms, so a full sheet holds a picture up for a tenth of a second. A sharper screen needs more pages for the same
+/// ground, and with fewer it would stay soft for longer. Ground with no paint at all does not wait.
+pub fn shown(density: f32) -> usize {
+    ((16. * density) as usize).clamp(16, EACH)
+}
 
 /// How far ahead of a moving view its ground is painted, in CSS pixels at the aim, and in how many steps.
 const LEAD_PIXELS: f32 = 480.;
@@ -144,6 +151,7 @@ impl Pages {
         bounds: Rect,
         slopes: impl Fn(&View) -> Vec<Slope>,
         bare: impl Fn(Rect) -> bool,
+        most: usize,
     ) -> Vec<(Key, u32)> {
         let moving = self.asked != Some((*view, density));
         if moving {
@@ -187,18 +195,27 @@ impl Pages {
         }
         self.now += 1;
         let now = self.now;
-        let mut list = Vec::new();
-        for k in self.want.iter().rev() {
-            let held = self.have.get_mut(k).map(|page| page.1 = now).is_some();
-            if !held || self.stale.contains(k) {
-                list.push(*k);
+        let mut list: Vec<Key> = Vec::new();
+        let mut nothing = BTreeSet::new();
+        for &k in self.want.iter().rev() {
+            let held = self.have.get_mut(&k).map(|page| page.1 = now).is_some();
+            if held && !self.stale.contains(&k) {
+                continue;
+            }
+            // Coarse ones come first, so what lies over this one has been looked at.
+            let over = (k.0 + 1, k.1 >> 1, k.2 >> 1);
+            let unpainted = over.0 == LEVELS || nothing.contains(&over);
+            // A page that is out of date has the full sheet too, or sharp ground would go soft for longer when it changes.
+            if list.len() < if unpainted || held { EACH } else { most } {
+                list.push(k);
+            } else if unpainted {
+                nothing.insert(k);
             }
         }
-        list.truncate(EACH);
         self.busy = !list.is_empty();
         if moving {
             // As far ahead as there is room for beside what is in sight, and so many a picture that each is ready in time.
-            let (pace, mut due, mut most) = (self.ahead.pace, vec![], 0);
+            let (pace, mut due, mut soon) = (self.ahead.pace, vec![], 0);
             let pace = pace[0].hypot(pace[1]).max(1e-3);
             let mut all: BTreeSet<Key> = self.want.iter().copied().collect();
             let sets = self.ahead.sets.iter();
@@ -213,10 +230,10 @@ impl Pages {
                 if !held || self.stale.contains(k) {
                     due.push(*k);
                     let pictures = ((at - self.ahead.gone) / pace).floor().max(1.);
-                    most = most.max((due.len() as f32 / pictures).ceil() as usize);
+                    soon = soon.max((due.len() as f32 / pictures).ceil() as usize);
                 }
             }
-            due.truncate(most.min(EACH).saturating_sub(list.len()));
+            due.truncate(soon.min(most).saturating_sub(list.len()));
             list.extend(due);
         }
         for k in std::mem::take(&mut self.stale) {
@@ -352,7 +369,7 @@ mod tests {
 
     fn settle(pages: &mut Pages, v: &View) -> usize {
         for frame in 0..200 {
-            let list = pages.next(v, 2., BOUNDS, |_| vec![], |_| false);
+            let list = pages.next(v, 2., BOUNDS, |_| vec![], |_| false, EACH);
             if list.is_empty() {
                 return frame;
             }
@@ -365,7 +382,11 @@ mod tests {
         let mut pages = Pages::default();
         let v = view(900., 1.25, 50.);
         assert!(settle(&mut pages, &v) > 1);
-        assert!(pages.next(&v, 2., BOUNDS, |_| vec![], |_| false).is_empty());
+        assert!(
+            pages
+                .next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH)
+                .is_empty()
+        );
     }
 
     #[test]
@@ -390,7 +411,7 @@ mod tests {
         for lean in [90., 70., 50., 35.] {
             let v = view(1500., 0.62, lean);
             assert!(wanted(&v, 2., BOUNDS, hills()).len() > PLACES);
-            let mut next = || pages.next(&v, 2., BOUNDS, |_| hills().collect(), |_| false);
+            let mut next = || pages.next(&v, 2., BOUNDS, |_| hills().collect(), |_| false, EACH);
             assert!((0..200).any(|_| next().is_empty()), "never done");
             assert!(next().is_empty());
             let held = |&(l, x, y): &Key| {
@@ -410,10 +431,14 @@ mod tests {
         settle(&mut pages, &v);
         let before: BTreeMap<_, _> = pages.places().collect();
         pages.change([900., 700., 960., 760.]);
-        let list = pages.next(&v, 2., BOUNDS, |_| vec![], |_| false);
+        let list = pages.next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH);
         assert!((4..40).contains(&list.len()), "{}", list.len());
         assert!(list.iter().all(|(k, place)| before[k] == *place));
-        assert!(pages.next(&v, 2., BOUNDS, |_| vec![], |_| false).is_empty());
+        assert!(
+            pages
+                .next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH)
+                .is_empty()
+        );
         assert!(!pages.waiting());
     }
 
@@ -426,7 +451,7 @@ mod tests {
             pages.change(BOUNDS);
             let mut fresh = BTreeSet::new();
             loop {
-                let list = pages.next(&v, 2., BOUNDS, |_| vec![], |_| false);
+                let list = pages.next(&v, 2., BOUNDS, |_| vec![], |_| false, EACH);
                 fresh.extend(list.iter().map(|p| p.0));
                 assert!(pages.places().all(|(k, _)| fresh.contains(&k)));
                 // Until its own paint comes, all the ground in sight has a coarser one.
@@ -475,7 +500,7 @@ mod tests {
         };
         let mut pages = Pages::default();
         let at = |n: usize| view(700. + step * n as f32, 1.25, 50.);
-        let mut one = |n: usize| pages.next(&at(n), 1., BOUNDS, hills, |_| false);
+        let mut one = |n: usize| pages.next(&at(n), 1., BOUNDS, hills, |_| false, shown(1.));
         while !one(0).is_empty() {}
         let painted = (1..=pictures).map(|n| {
             let list = one(n);
@@ -499,8 +524,52 @@ mod tests {
                 late * 5 <= all,
                 "{step}: {late} of {all} late, {early:?} {rest:?}"
             );
-            assert!(most <= EACH / 2, "{step}: {most} at once");
+            assert!(most <= shown(1.), "{step}: {most} at once");
         }
+    }
+
+    #[test]
+    fn a_jump_leaves_no_ground_bare_and_paints_the_rest_a_little_at_a_time() {
+        let mut pages = Pages::default();
+        while !pages
+            .next(
+                &view(400., 1.25, 50.),
+                1.,
+                BOUNDS,
+                |_| vec![],
+                |_| false,
+                shown(1.),
+            )
+            .is_empty()
+        {}
+        let v = view(2400., 1.25, 50.);
+        let hills = |_: &View| {
+            (0..60)
+                .map(|n| {
+                    (
+                        [2000. + (n % 10 * 62) as f32, 500. + (n / 10 * 54) as f32],
+                        2.2,
+                    )
+                })
+                .collect()
+        };
+        let mut painted = vec![];
+        loop {
+            let list = pages.next(&v, 1., BOUNDS, hills, |_| false, shown(1.));
+            if list.is_empty() {
+                break;
+            }
+            painted.push(list.len());
+            for &(l, x, y) in &pages.want {
+                let over = (l..LEVELS)
+                    .any(|up| pages.have.contains_key(&(up, x >> (up - l), y >> (up - l))));
+                assert!(over, "bare ground at {:?}", (l, x, y));
+            }
+        }
+        assert!(
+            painted.len() > 3 && painted[1..].iter().all(|&n| n <= shown(1.)),
+            "{painted:?}"
+        );
     }
 
     #[test]
@@ -508,7 +577,7 @@ mod tests {
         let mut pages = Pages::default();
         let at = |n: usize| view(700. + 14. * n as f32, 1.25, 50.);
         let mut one = |n: usize| {
-            let list = pages.next(&at(n), 1., BOUNDS, |_| vec![], |_| false);
+            let list = pages.next(&at(n), 1., BOUNDS, |_| vec![], |_| false, EACH);
             (list.len(), pages.waiting())
         };
         while one(0).1 {}
@@ -526,7 +595,7 @@ mod tests {
         let mut pages = Pages::default();
         assert!(
             pages
-                .next(&view(900., 1., 50.), 2., BOUNDS, |_| vec![], |_| { true })
+                .next(&view(900., 1., 50.), 2., BOUNDS, |_| vec![], |_| true, EACH)
                 .is_empty()
         );
     }
