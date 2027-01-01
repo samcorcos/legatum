@@ -52,7 +52,7 @@ function bankCities(f: ReturnType<typeof citiesFixture>) {
 const zurichBuilds = (f: ReturnType<typeof citiesFixture>) => { f.cities.find((c) => c.name === 'Zurich')!.producing = { kind: 'Building', building: 'StockExchange' }; };
 
 const rows = (page: Page) => page.getByTestId('empire-city');
-const names = (page: Page) => rows(page).locator('.ec-name button > span').allTextContents();
+const names = (page: Page) => rows(page).locator('.ec-name button > span:not(.icon):not(:has(.icon)):not(:empty)').allTextContents();
 /** A figure of every row, in order. */
 const column = (page: Page, key: string) => rows(page).locator(`td.ec-${key}`).evaluateAll((cells) => cells.map((c) => parseInt(c.textContent!.replace('−', '-'), 10)));
 /** Every column fits, and nothing runs off the side. */

@@ -16,6 +16,7 @@ import { useAdvisor } from './advisorModel';
 import { Amounts } from './Amounts';
 import { Icon, signed } from './bits';
 import { GoldStepper } from './GoldStepper';
+import { saleStopsBuilds } from './forecastWarnings';
 import { pendingSpend } from './productionPurchases';
 import { SupplyIcon } from './SupplyChips';
 import './WorldMarket.css';
@@ -180,6 +181,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const why = amount === null || amount < 1 || amount > MOST_A_TURN ? `You can ${side} 1 to ${MOST_A_TURN} ${kind} a turn.`
     : side === 'sell' ? (amount > free ? `You have ${thousands(free)} ${kind} free to sell.` : null)
       : quote && (quote.cost === null || quote.cost > gold) ? `${amount} ${kind} costs ${quote.cost === null ? 'more Gold than anyone has' : `${thousands(quote.cost)} Gold`}. You have ${thousands(gold)} free.` : null;
+  const stops = side === 'sell' && next && !why ? saleStopsBuilds(view, live, next) : null;
   const send = () => {
     if (!next || why) return;
     edit((os) => setHandOrder(os, next));
@@ -201,6 +203,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
     {better}{title}
     {why ? <p className="market-refused" role="alert"><Icon name="ui-alert" size={14} className="ui-mark" /> <Amounts text={why} /></p>
       : quote && <p className="market-move">{side === 'buy' ? 'Buying raises' : 'Selling lowers'} the price: next turn {kind} costs {price(priceAfter(row, side === 'buy' ? amount! : -amount! - byRule))} Gold, if nobody else trades it.</p>}
+    {stops && <p className="market-stops" data-testid="market-stops"><Amounts text={stops} /></p>}
     {order && side !== placed && <p className="market-replaces" data-testid="market-replaces"><Amounts text={`This replaces your order to ${placed} ${order.amount} ${kind}.`} /></p>}
     {order && <Arrives side={side} />}
     <div className="market-actions">

@@ -405,6 +405,9 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     expect(pending.some((o) => o.type === 'UpgradeUnit')).toBe(true);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: true } })));
     await expect(army.getByRole('button', { name: /^(Upgrade|Undo|Cancel|Fortify)/ })).toHaveCount(0);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ observer: { ...s.observer, active: false } })));
+    await expect(army).toHaveAttribute('aria-hidden', 'false');
+    await section(page, 'Army');
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum;
       const v = structuredClone(store.getState().views![0]);

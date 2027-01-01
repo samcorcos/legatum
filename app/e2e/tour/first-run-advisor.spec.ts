@@ -560,8 +560,9 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
           }).map((e) => e.className);
         return { x: r.x, y: r.y, h: r.height, strip: el.classList.contains('dock-foot'), beside: el.classList.contains('beside'), covered, id: el.getAttribute('data-advisor-id') };
       });
+      // After the window changed size he looks for his place again.
+      await expect.poll(async () => (await sample()).covered).toEqual([]);
       const first = await sample();
-      expect(first.covered).toEqual([]);
       if (!first.strip && (height === 900 || width === 960 && first.beside)) {
         await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
         continue;

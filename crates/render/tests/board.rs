@@ -3089,14 +3089,20 @@ fn the_loose_pens_are_drawn_on_the_mirrored_side() {
     let manifest = include_str!("../../../assets/tabletop/works/manifest.json");
     let list: serde_json::Value = serde_json::from_str(manifest).unwrap();
     let feet: works::Feet = serde_json::from_value(list["feet"].clone()).unwrap();
-    let placed = feet.place("fish-floats", (tile as usize, 0), (0, [0.; 2]), 0, |_| {
-        [f32::MAX; 2]
-    });
+    let colour = works::colour(tile as u32, SIZE[0] as u32);
+    let placed = feet.place(
+        "fish-floats",
+        (tile as usize, colour),
+        (0, [0.; 2]),
+        0,
+        0,
+        |_| [f32::MAX; 2],
+    );
     let [a, b] = works::moved_by(placed);
     let (sin, cos) = placed.1.sin_cos();
     let filled = |side: f32| {
-        // First pen of loose_nets in works.py, after scaling and moving north.
-        let (u, v) = (side * 16. * 0.62, -20.5 * 0.62 - 9.);
+        // First pen of loose_nets in works.py, in map units.
+        let (u, v) = (side * 10., -19.5);
         let at = [
             x + a + u * cos - v * sin,
             y + b + u * sin + v * cos,

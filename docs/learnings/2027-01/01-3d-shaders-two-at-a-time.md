@@ -1,0 +1,7 @@
+## 2027-01-01: Chrome shows no new picture while three shaders build at once
+
+- **What happened (#5058).** The title screen got the 3D map's 20 shaders ready in the background, all at once. The title's picture then stood still for 3 to 7 seconds, and a press of Continue was handed to the page only afterwards. The setup and waiting-room screens, which already did the same, use the same code.
+- **Cause.** Chrome's graphics process had three threads for this work (Chrome on Linux, Intel UHD 770). While all three build shaders, the steps that show a picture and pass on a press wait in the same queue. Two of the 20 (`paint_page`, `paint_page_and_crops`) take 5 to 9 seconds each and the other 18 about 4 seconds together, so the freeze ended when those 18 were done.
+- **What changed.** `shaderLine` in `app/src/map/mapSurface.ts` builds two at a time while nothing waits for them, and starts all the rest once the map itself waits. With two, the longest gap in the title's picture was 0.09 s; with three, 2.0 s.
+- **Measure pictures shown, not `requestAnimationFrame`.** The page's own frames kept coming every 16 ms throughout the freeze. Count `Display::FrameDisplayed` in a browser trace, and compare each event's `timeStamp` with the time the page received it.
+- **A measuring script needs the builds' rules version.** It reads the saves from a checkout, and a save from another version never offers Continue. Run it from a checkout at the builds' own commit, not from a branch that is being rebased.

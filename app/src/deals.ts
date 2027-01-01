@@ -306,7 +306,7 @@ export function mutuallyRevealedResources(view: Pick<PlayerView, 'players' | 'di
   return MATERIALS.filter((r) => candidates.some((p) => spareSupplyOf(view, p.id, r) !== undefined));
 }
 
-const NO_SINGLE_SELLER = 'No single empire on that team can give all these resources: ask for fewer.';
+const NO_SINGLE_SELLER = 'No single empire on that team can give all these materials: ask for fewer.';
 
 /** What each material in an offer we are making does when they accept, and whether its seller has that much free. */
 export function offerResourcesForecast(view: PlayerView, team: TeamId, resources: readonly ResourceTerm[], orders: readonly Order[]): DealForecast[] {

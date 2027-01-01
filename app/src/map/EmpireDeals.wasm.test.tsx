@@ -304,8 +304,11 @@ it('leaves the keyboard where it is for a player who uses the mouse', () => {
 
 it('opens a row that names a buyer on that sale', () => {
   open(EmpireTrade);
-  expect(text(at('trade-good-Steel'))).toMatch(/Rome pays \d+ Gold for 10/);
+  // The price in the list is what buying costs, so the line says itself how it compares with selling to the market, in the page's words.
+  const [, gold, more] = /Rome pays (\d+) Gold for 10, (\d+ Gold more than the market)/.exec(text(at('trade-good-Steel')))!;
+  expect(Number.parseInt(more!, 10)).toBe(Number(gold) - marketPrice(view(), 'Steel', 10)!.sell);
   click(at('trade-good-Steel')!);
+  expect(text(at('best-offer'))).toContain(more);
   expect(state().marketDraft).toEqual({ kind: 'Steel', side: 'sell', amount: 10 });
   expect(text(at('best-offer'))).toMatch(/Rome Peace pays/);
   // Each side has the rule that trades that way.
@@ -1142,4 +1145,36 @@ it('tells who traded what: News beside the list, and a material’s last turns o
   expect(at('market-news')).not.toBeNull();
   act(() => { showTrade(); });
   expect(at('market-news')).toBeNull();
+});
+
+it('has the whole market in God view when the empire it is seen from uses no Gold', () => {
+  const news = [{ turn: 1, from: 460, to: 490, trades: [[1, 50], [2, -20]] as [number | null, number][] }];
+  const inca = () => { open(EmpireTrade, { faction: 'Inca' }); change((v) => { v.market!.find((m) => m.kind === 'Iron')!.news = news; }); };
+  inca();
+  // Playing the Inca, or watching through their eyes, there is none.
+  expect(button(/^News$/)).toBeUndefined();
+  act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
+  expect(button(/^News$/)).toBeUndefined();
+  act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
+  expect(host.querySelectorAll('tbody')).toHaveLength(view().market!.length);
+  click(button(/^News$/));
+  expect(text(at('market-news')!.querySelector('li'))).toMatch(/Rome bought 50\. Sparta sold 20\.$/);
+  // Nothing to order: only the way back.
+  expect([...host.querySelectorAll('button, input')].map((b) => b.textContent)).toEqual(['‹ All materials']);
+  // A game without a market still says so.
+  click(button(/All materials/));
+  change((v) => { v.market = []; });
+  expect(text()).toBe('This game has no world market.');
+});
+
+it('says what waiting builds will take of a material, and which build a sale makes wait (#5136)', () => {
+  const change = (s: Parameters<NonNullable<NonNullable<Parameters<typeof marketState>[0]>['change']>>[0]) => { s.players[0]!.stock = { Munitions: 10 }; s.cities[0]!.productionQueue = [{ kind: 'Unit', unit: 'Musketman' }]; };
+  open(EmpireTrade, { change });
+  act(() => useGame.setState({ marketDraft: { kind: 'Munitions', side: 'sell' } }));
+  expect(text(at('builds-take'))).toBe('Waiting builds will take 10.');
+  expect(text(at('market-stops'))).toBe('If you sell 10 Munitions, Berlin can’t start its Musketman this turn.');
+  // An empire pays more here, so the market's button is not the form's own.
+  click(at('market-order')!);
+  expect(orders()).toEqual([{ type: 'MarketSell', kind: 'Munitions', amount: 10 }]);
+  expect(at('builds-take')).toBeNull();
 });

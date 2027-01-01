@@ -6,7 +6,7 @@ import { EMPIRE_AGE, empireLockText, empireOpen } from './empireUnlock';
 import { useCombatFx } from './feel';
 import { onGo, useEmpire } from './map/empire';
 import { EmpireView } from './map/EmpireView';
-import { closePanel, resetPanel, useEmpirePanel } from './map/empirePanelShown';
+import { closePanel, openPanel, resetPanel, useEmpirePanel } from './map/empirePanelShown';
 import { useMapDisplay } from './platform/mapDisplay';
 import { useGame } from './store';
 import { citiesFixture } from './test/citiesFixture';
@@ -15,7 +15,7 @@ import type { PlayerView } from './types';
 import { Advisor } from './ui/Advisor';
 import { useAdvisor } from './ui/advisorModel';
 import { tipRationState } from './ui/advisorTips';
-import { NO_CHAT, useAsk, useChat } from './ui/ask/askState';
+import { NO_CHAT, openAsk, useAsk, useChat } from './ui/ask/askState';
 import { CommandBar, useCommandBar } from './ui/CommandBar';
 import { destinations } from './ui/commandDestinations';
 import { READ_MS, useEmpireIntroduced } from './ui/empireIntro';
@@ -224,6 +224,26 @@ describe('the introduction', () => {
     act(() => useEmpire.setState({ ready: true }));
     wait(900);
     expect(talk()!.textContent).toContain('You can now use the Empire view');
+  });
+  it('stops speaking when the player opens the panel themselves, and his ordinary advice comes back', () => {
+    useEmpire.setState({ ready: false });
+    useAdvisor.setState({ enabled: true });
+    start();
+    expect(talk()!.textContent).toContain('The side panel now has five sections');
+    act(() => { openPanel('Cities'); });
+    // Gone, not only out of sight, with the panel still open.
+    expect(talk()).toBeNull();
+    expect(useAsk.getState().talking).toBeNull();
+    act(() => closePanel());
+    wait(900);
+    expect(talk()).toBeNull();
+    expect(useEmpireIntroduced.getState().seen).toEqual([`${KEY}:2d`]);
+    expect(screen.queryByTestId('advisor')).not.toBeNull();
+    // A question asked beside him goes the same way: he has no place beside that panel.
+    act(() => openAsk('win'));
+    expect(talk()).not.toBeNull();
+    act(() => { openPanel('Cities'); });
+    expect(talk()).toBeNull();
   });
   it('says nothing of the sections to a player who has them open when they come, or knows the Empire view', () => {
     useEmpire.setState({ ready: false });

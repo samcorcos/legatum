@@ -13,6 +13,8 @@ export async function closePanel(page: Page) {
 /** Diplomacy on its list of empires, or on the page of one. */
 export async function openDiplomacy(page: Page, team?: number): Promise<Locator> {
   const at = panel(page), diplomacy = at.getByTestId('empire-diplomacy');
+  // One that closes is still sliding out.
+  if (await at.getAttribute('aria-hidden') === 'true') await expect(at).toBeHidden();
   const tab = at.locator('.ep-nav > [data-section="Diplomacy"]');
   if (await tab.isVisible()) await tab.click();
   else if (!await diplomacy.isVisible()) {

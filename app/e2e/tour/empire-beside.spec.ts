@@ -89,19 +89,25 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByTestId('trade-good-Machines').click();
     await stands(page);
     await shot(page, size, 'beside-material-late');
-    // This empire can promise 1 Gold a turn.
-    await page.getByRole('spinbutton', { name: 'Machines to buy' }).fill('1');
-    // Gold each turn, with its total to compare, and every empire's relation in its row: nothing is cut off.
-    await page.getByRole('button', { name: /^Gold a turn/ }).click();
-    const prices = page.getByTestId('trade-empires');
-    if (await prices.locator('summary').count()) await prices.locator('summary').click();
-    await expect(prices.getByText(/Gold over 30 turns/).first()).toBeVisible();
-    const cut = await page.getByTestId('empire-price').evaluateAll((all) => all.filter((li) => !li.querySelector('.empire-relation')
-      || [...li.querySelectorAll('*')].some((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right + 1)).map((li) => li.textContent));
-    expect(cut).toEqual([]);
-    await prices.scrollIntoViewIfNeeded();
+    // Two empires of the longest name.
+    await changeView(page, (v) => { for (const p of v.players.slice(1, 3)) p.faction = 'Switzerland'; });
+    await page.getByRole('button', { name: /All materials/ }).click();
+    // The list says by how much an empire's price beats selling to the market: its own price is what buying costs.
+    await expect(page.getByTestId('trade-good-Steel').locator('.ed-notes .good')).toHaveText(/^Switzerland.* pays [\d,]+.*for 10, [\d,]+.*more than the market$/);
+    await stands(page);
     await parkMouse(page);
-    await shot(page, size, 'beside-material-each-turn');
+    await shot(page, size, 'beside-trade-long-name');
+    await page.getByTestId('trade-good-Steel').click();
+    // A build that waits in a city takes its Steel when the turn ends, and the page says so beside what is free.
+    await changeView(page, (v) => {
+      const city = v.cities.find((c) => c.owner === v.me && c.detail && !c.detail.resistance)!, knight = { kind: 'Unit', unit: 'Knight' } as const;
+      Object.assign(city.detail!, { producing: null, production_queue: [knight] });
+      v.stock_plan!.cities = [...v.stock_plan!.cities.filter((c) => c.id !== city.id), { id: city.id, buildings: [], converting: false, next: [{ costs: [{ kind: 'Steel', amount: 10 }], start: 'Ready', makes: null }] }];
+    });
+    await expect(page.getByTestId('builds-take')).toHaveText(/^Waiting builds will take \d+\.$/);
+    await page.getByTestId('builds-take').scrollIntoViewIfNeeded();
+    await stands(page);
+    await shot(page, size, 'beside-material-builds-take');
     await tab(page, 'Cities');
     await page.getByTestId('empire-city').first().locator('button').first().click();
     await expect(page.locator('.city-panel')).toBeVisible();
@@ -202,6 +208,12 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.waitForTimeout(1200);
     await parkMouse(page);
     await shot(page, size, 'beside-trade-three-figures');
+    // An offer after two marks starts its own line, so its price is never split from its name.
+    const offer = page.locator('.ed-notes span + .good').first();
+    if (await offer.count()) {
+      const [before, line] = await offer.evaluate((e) => [e.previousElementSibling!.getBoundingClientRect().bottom, e.getBoundingClientRect().top]);
+      expect(line).toBeGreaterThanOrEqual(before! - 1);
+    }
     await page.getByRole('button', { name: 'News', exact: true }).click();
     await stands(page);
     await expect(page.getByTestId('market-news').locator('li')).toHaveCount(5);
@@ -224,6 +236,48 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(note.locator('.for-you-mark')).toBeHidden();
     await note.scrollIntoViewIfNeeded();
     await shot(page, size, 'beside-war-declared');
+  });
+
+  test('a price each turn has its total, beside the longest name and every relation', async ({ page }) => {
+    await open(page, LATE);
+    await beginMedievalAge(page);
+    // An income to promise from, and an empire that takes 5 Gold a turn: nobody in this save has Gold a turn to spare.
+    await changeView(page, (v) => {
+      for (const p of v.players) if (p.id !== v.me) p.faction = 'Switzerland';
+      v.economy.gold_per_turn.total = 40; v.diplomacy.offer_gpt_cap = 40;
+    });
+    await page.evaluate(() => { const { client } = (window as unknown as GameWindow).legatum.getState();
+      Object.assign(client as object, { suggestTradeGold: (_me: number, _to: number, _kind: string, gpt = 0) => ({ gold: 80 - 16 * gpt, acceptable: true, affordable: true }) }); });
+    await select(page, null);
+    await page.keyboard.press('c');
+    await tab(page, 'Trade');
+    await page.getByTestId('trade-good-Machines').click();
+    await page.getByRole('button', { name: /^Gold a turn/ }).click();
+    const prices = page.getByTestId('trade-empires');
+    await page.getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: 'Buy', exact: true }).click();
+    await expect(prices).toContainText(/Asks 5.*a turn, 150.*over 30 turns/);
+    await stands(page);
+    const cut = await page.getByTestId('empire-price').evaluateAll((all) => all.filter((li) => !li.querySelector('.empire-relation')
+      || [...li.querySelectorAll('*')].some((e) => e.getBoundingClientRect().right > li.getBoundingClientRect().right + 1)).map((li) => li.textContent));
+    expect(cut).toEqual([]);
+    await prices.scrollIntoViewIfNeeded();
+    await parkMouse(page);
+    await shot(page, size, 'beside-material-each-turn');
+  });
+
+  test('the old World market window marks a refused rule in red on the chosen row too', async ({ page }) => {
+    await openSaveFile(page, `${LATE[0]}.current.legatum.gz`, { waitTurn: LATE[1], timeout: 90_000, url: '/?client=wasm&empirezoom=0' });
+    await clearOverlays(page);
+    await select(page, null);
+    await page.evaluate(() => { const g = (window as unknown as GameWindow).legatum, s = g.getState(), rule = { type: 'SetStandingBuy', kind: 'Steel', rule: { keep: 1000, price: 20 } };
+      g.setState({ orders: s.orders.map((o, i) => (i === s.seat ? [rule] : o)) as never, errors: s.errors.map((e, i) => (i === s.seat ? [{ index: 0, message: 'Not now.' }] : e)) }); });
+    await page.getByTestId('supply-Steel').click();
+    await page.getByTestId('stockpile-buy-Steel').click();
+    const mark = page.getByTestId('market-row-Steel').locator('small.bad');
+    await expect(mark).toHaveText('Can’t keep at least 1,000');
+    await expect(mark).toHaveCSS('color', 'rgb(255, 157, 131)');
+    await parkMouse(page);
+    await shot(page, size, 'market-window-refused-rule');
   });
 
   test('in the Classical Age: a treaty, Steel and a standing sale, without the old windows', async ({ page }) => {
@@ -312,6 +366,29 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
       await page.keyboard.press('Escape');
       await expect(panel(page)).toBeHidden();
       await page.waitForTimeout(700);
+      await expect(talk).toHaveCount(0);
+    });
+  });
+
+  test.describe('with his introduction on the screen', () => {
+    test.use({ empireIntro: 'show' });
+    for (const way of ['C', 'the Cities button']) test(`the advisor stops speaking of the sections when ${way} opens them`, async ({ page }) => {
+      await open(page, EARLY, '', { hints: true, seenHints: ['welcome', 'report'] });
+      await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+      await select(page, null);
+      await beginMedievalAge(page);
+      const talk = page.getByTestId('advisor-talk');
+      await expect(talk).toContainText('The side panel now has five sections');
+      await expect(talk).toBeVisible();
+      if (way === 'C') await page.keyboard.press('c'); else await page.getByTestId('cities-button').click();
+      await expect(panel(page)).toBeVisible();
+      // Not only out of sight: open and unseen, he would take the next Escape.
+      await expect(talk).toHaveCount(0);
+      await stands(page);
+      await page.keyboard.press('Escape');
+      await expect(panel(page)).toBeHidden();
+      // His ordinary advice is back, and the introduction is not.
+      await expect(page.locator('[data-testid="advisor"], .advisor-figure').first()).toBeVisible();
       await expect(talk).toHaveCount(0);
     });
   });

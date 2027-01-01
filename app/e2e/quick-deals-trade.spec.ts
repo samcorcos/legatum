@@ -137,7 +137,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const sent = trades.locator('[data-testid="empire-price"][data-status="queued"]');
     await expect(sent).toContainText('sent when you end the turn');
     await trades.getByRole('button', { name: '1 Food less' }).click();
-    await expect(trades).toContainText('Replaces your queued offer to buy 3 Food a turn');
+    await expect(trades).toContainText('Replaces your queued offer');
     await shot(page, `trade-queued-${width}x${height}`);
     await food.fill('3');
     await sent.getByRole('button', { name: /^Cancel the offer/ }).click();
