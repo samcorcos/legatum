@@ -40,6 +40,7 @@ const tid = (id: string) => container.querySelector<HTMLButtonElement>(`[data-te
 const open = () => { useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace' } }); act(() => root.render(<PeaceTalks />)); };
 /** Presses the side of a city's switch that is not on. */
 const move = (id: number) => act(() => container.querySelector<HTMLButtonElement>(`[data-testid="settle-${id}"] [aria-pressed=false]`)!.click());
+const choose = (id: number, keep: boolean) => act(() => tid(`settle-${id}-${keep ? 'yes' : 'no'}`).click());
 const quick = (label: string) => act(() => [...container.querySelectorAll('button')].find((b) => b.textContent === label)!.click());
 
 it('imposes Peace on the cities you occupy, whatever the offer slot says', () => {
@@ -51,8 +52,10 @@ it('imposes Peace on the cities you occupy, whatever the offer slot says', () =>
   expect(tid('settle-12').textContent).toContain('Comes home');
   expect(tid('settle-12').querySelector('button')).toBeNull();
   expect(tid('settle-13')).toBeNull();
-  expect(tid('settle-count').textContent).toBe('2 go back, 1 comes home');
-  move(10);
+  expect(tid('settle-count').textContent).toBe('2 to choose, 1 comes home');
+  choose(10, true);
+  expect(tid('settle-count').textContent).toBe('1 to choose, 1 kept, 1 comes home');
+  choose(11, false);
   expect(tid('settlement-propose').textContent).toBe('Impose Peace');
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [10], impose: true }]);
@@ -61,13 +64,40 @@ it('imposes Peace on the cities you occupy, whatever the offer slot says', () =>
 it('gives a long list back at once', () => {
   war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0), city(12, 2, 0)] });
   open();
-  expect(tid('settle-count').textContent).toBe('0 kept, 3 go back');
+  expect(tid('settle-count').textContent).toBe('3 to choose');
   quick('Keep all');
   expect(tid('settle-count').textContent).toBe('3 kept, 0 go back');
   quick('Give all back');
   move(11);
   act(() => tid('settlement-propose').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [11], impose: true }]);
+});
+
+it('sends no imposed Peace before every city has an answer', () => {
+  war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
+  open();
+  expect(container.querySelectorAll('.pt-keep [aria-pressed=true]')).toHaveLength(0);
+  expect(tid('settlement-propose').disabled).toBe(true);
+  expect(container.textContent).toContain('Choose Keep or Give back for City 10 and City 11.');
+  choose(10, false);
+  expect(tid('settlement-propose').disabled).toBe(true);
+  expect(container.textContent).toContain('Choose Keep or Give back for City 11.');
+  choose(11, false);
+  act(() => tid('settlement-propose').click());
+  expect(useGame.getState().orders[0]).toEqual([{ type: 'ProposeSettlement', to: 1, cities: [], impose: true }]);
+  // Opened again, the queued terms are all there.
+  open();
+  expect(tid('settle-count').textContent).toBe('0 kept, 2 go back');
+  expect(tid('settlement-propose').disabled).toBe(false);
+});
+
+it('opened from a city, that one is kept and the others wait for an answer', () => {
+  war({ impose: true, cities: [city(10, 2, 0), city(11, 2, 0)] });
+  useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: 1, kind: 'Peace', ask: 10 } });
+  act(() => root.render(<PeaceTalks />));
+  expect(tid('settle-count').textContent).toBe('1 to choose, 1 kept');
+  choose(11, false);
+  expect(tid('settlement-propose').disabled).toBe(false);
 });
 
 it('tells the beaten side, whose own offer stays an ordinary one', () => {

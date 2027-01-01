@@ -45,7 +45,7 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
   /** The deal's own table: their offer, or an ordinary Peace, where Gold can be part of it. */
   const toDeal = () => useGame.getState().set({ diplomacyTakeover: offer ? { mode: 'offer', id: offer.id } : { mode: 'deal', team, kind: 'Peace' } });
   /** Every change to the cities. When the table was opened to ask for some and none is left, there is nothing to settle here. */
-  const change = (cities: readonly CityId[], payment?: Payment) => (asking && !cities.length ? toDeal() : d.set(cities, payment));
+  const change = (cities: readonly CityId[], payment?: Payment, decided?: CityId) => (asking && !cities.length ? toDeal() : d.set(cities, payment, decided));
   /** Their offer can be signed, but no Peace of yours can be offered now. */
   const readOnly = reading && !!d.blocked, { changing, change: changeTerms, stop } = useChangeTerms(reading), fixed = readOnly || (reading && !changing);
   /** The empire that answers these terms: whoever pays. */
@@ -119,10 +119,10 @@ export function PeaceTable({ view, front, offer, asking = false, ask: first, cha
       {imposing && !d.impose && <p className="nt-strip hot long"><Icon name="ui-alert" size={14} /><span><span data-testid="settle-impose">{imposing}</span>{garrisons && <small data-testid="settle-garrisons">{garrisons}</small>}</span></p>}
       <div className="pt-terms">
         <CityList view={view} d={d} cities={listed} name={name} fixed={fixed} quick={pays ? [] : quickTreaties(d)}
-          onSwitch={(c: ClaimView, on) => change(on ? [...d.cities, c.city] : d.cities.filter((id) => id !== c.city))} onQuick={(t) => change(t.cities)} />
+          onSwitch={(c: ClaimView, on) => change(on ? [...d.cities, c.city] : d.cities.filter((id) => id !== c.city), undefined, c.city)} onQuick={(t) => change(t.cities)} />
         {mission && <p className="pt-mission" data-testid="settle-mission">{mission}</p>}
         {fixed && !listed.length && !theirPay && <p className="pt-note">Peace only. No city changes hands.</p>}
-        {d.side && (!fixed || theirPay) && <PaymentRows view={view} d={d} theirs={offer && !reading && pays ? theirPay : null} They={They} fixed={fixed} sync={typed.sync.all} onInvalidChange={typed.onInvalidChange} />}
+        {d.side && !d.undecided.length && (!fixed || theirPay) && <PaymentRows view={view} d={d} theirs={offer && !reading && pays ? theirPay : null} They={They} fixed={fixed} sync={typed.sync.all} onInvalidChange={typed.onInvalidChange} />}
       </div>
       <RiskBand view={view} r={risk} name={name} them={them} />
       <section className="nt-foot pt-foot" aria-label="Their answer">

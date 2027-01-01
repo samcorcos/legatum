@@ -36,13 +36,15 @@ function choices(kind: Kind, mixed: boolean, theirs: string): [string, string] {
 const FATE: Record<Kind, [string, string]> = { held: ['You keep it', 'Goes back'], lost: ['They keep it', 'Comes home'], free: ['You get it', 'They keep it'], asked: ['They get it', 'You keep it'] };
 const WHERE: Record<Kind, string> = { held: 'You hold it', lost: 'Your city', free: 'Not occupied', asked: 'Your city, not occupied' };
 
-function countText(kinds: readonly { kind: Kind; on: boolean }[], mixed: boolean): string {
-  const n = (kind: Kind, on: boolean) => kinds.filter((k) => k.kind === kind && k.on === on).length;
+function countText(kinds: readonly { kind: Kind; on: boolean; open: boolean }[], mixed: boolean): string {
+  const n = (kind: Kind, on: boolean) => kinds.filter((k) => k.kind === kind && k.on === on && !k.open).length;
+  const open = kinds.filter((k) => k.open).length;
   const lost = n('lost', true) + n('asked', true), home = n('lost', false) + (mixed ? 0 : n('asked', false));
   const parts: [number, string][] = kinds.every((k) => k.kind === 'held') ? [[n('held', true), 'kept'], [n('held', false), n('held', false) === 1 ? 'goes back' : 'go back']]
     : !mixed ? [[home, home === 1 ? 'comes home' : 'come home'], [lost, 'lost']]
       : [[n('held', true), 'kept'], [n('held', false), n('held', false) === 1 ? 'goes back' : 'go back'], [home, home === 1 ? 'comes home' : 'come home'], [lost, 'lost'], [n('free', true), 'asked for']];
-  return parts.filter(([k]) => k > 0 || !mixed).map(([k, text]) => `${k} ${text}`).join(', ');
+  if (open) parts.unshift([open, 'to choose']);
+  return parts.filter(([k]) => k > 0 || (!mixed && !open)).map(([k, text]) => `${k} ${text}`).join(', ');
 }
 
 /** A list too long for its room ends in the middle of a row, so it is plain that it goes on. */
@@ -67,17 +69,17 @@ export function CityList({ view, d, cities, name, fixed, quick, onSwitch, onQuic
   /** These terms can only be read. */ fixed: boolean; quick: readonly QuickTreaty[]; onSwitch(c: ClaimView, on: boolean): void; onQuick(t: QuickTreaty): void }) {
   const list = useHalfRow(cities.length);
   if (!cities.length) return null;
-  const rows = cities.map((c) => ({ c, kind: kindOf(view, c), on: d.cities.includes(c.city) && !(d.impose && !ours(view, c.holder)) }));
+  const rows = cities.map((c) => ({ c, kind: kindOf(view, c), on: d.cities.includes(c.city) && !(d.impose && !ours(view, c.holder)), open: d.undecided.includes(c.city) }));
   const own = rows.every((r) => r.kind === 'lost' || r.kind === 'asked'), mixed = !own && rows.some((r) => r.kind !== 'held');
   return <>
     <h2>{mixed ? 'Cities' : own ? 'Your cities' : 'Cities you hold'}<small data-testid="settle-count" title={countText(rows, mixed)}>{countText(rows, mixed)}</small>
       {!fixed && quick.length > 0 && <span className="pt-all">{quick.map((t) => <button key={t.label} type="button" disabled={t.on} onClick={() => onQuick(t)}>{t.label}</button>)}</span>}</h2>
-    <div ref={list} className={`pt-cities${cities.length > 8 ? ' more' : ''}`}>{rows.map(({ c, kind, on }) => {
+    <div ref={list} className={`pt-cities${cities.length > 8 ? ' more' : ''}`}>{rows.map(({ c, kind, on, open }) => {
       const [yes, no] = choices(kind, mixed, possessiveName(name)), home = d.impose && kind === 'lost';
       // You can't offer them a free city yourself: once the terms are yours it stays with you.
       const gone = kind === 'asked' && !on ? 'Only they can ask for a city nobody has occupied.' : undefined;
-      const side = (value: boolean, text: string, why?: string) => <button type="button" aria-pressed={on === value} disabled={!!why} title={why} data-testid={`settle-${c.city}-${value ? 'yes' : 'no'}`} onClick={() => { if (on !== value) onSwitch(c, value); }}>{text}</button>;
-      return <div key={c.city} className={`nt-row pt-city${on ? ' kept' : ''}`} style={cityColors(c)} data-testid={`settle-${c.city}`} data-on={on || undefined}>
+      const side = (value: boolean, text: string, why?: string) => <button type="button" aria-pressed={!open && on === value} disabled={!!why} title={why} data-testid={`settle-${c.city}-${value ? 'yes' : 'no'}`} onClick={() => { if (open || on !== value) onSwitch(c, value); }}>{text}</button>;
+      return <div key={c.city} className={`nt-row pt-city${on ? ' kept' : ''}${open ? ' open' : ''}`} style={cityColors(c)} data-testid={`settle-${c.city}`} data-on={on || undefined}>
         <Tip as="div" className="pt-place" content={<CityFacts view={view} c={c} />}><span className={`nt-pic nt-land${c.holder !== c.legal ? ' occupied' : ''}`}><CityMarks view={view} c={c} /></span>
           <span className="nt-what"><b>{c.name}</b>{mixed && <small>{WHERE[kind]}</small>}</span></Tip>
         {home || fixed ? <span className="pt-home">{FATE[kind][on ? 0 : 1]}</span> : <span className="pt-seg pt-keep" role="group" aria-label={c.name}>{side(true, yes, gone)}{side(false, no)}</span>}

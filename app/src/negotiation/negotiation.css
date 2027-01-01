@@ -179,6 +179,7 @@ dialog.nt::backdrop { background: var(--nt-dark); }
 .nt .pt-seg button + button { border-left: 1px solid var(--rule); }
 .nt .pt-seg button:hover:not(:disabled, [aria-pressed="true"]) { background: var(--panel); color: var(--ink); }
 .nt .pt-seg button:disabled { cursor: default; }
+.nt .pt-city.open .pt-seg { border-color: var(--primary-bg); } .nt .pt-city.open .pt-seg button { color: var(--ink); }
 .nt .pt-seg button:focus-visible { outline-offset: -3px; }
 .nt .pt-keep button[aria-pressed="true"] { background: var(--panel-3); color: var(--ink); }
 .nt .pt-city.kept .pt-keep button[aria-pressed="true"] { background: var(--primary-bg); color: var(--primary-ink); }
