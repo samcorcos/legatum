@@ -90,3 +90,13 @@ it('puts the seat of such an empire under its name where the land is too narrow 
   shown(view);
   expect([...new Set(written)]).toEqual(['SWITZERLAND', 'AI 2']);
 });
+
+it('writes YOU on the land of someone who plays, and the empire\'s name for someone who only watches', async () => {
+  const view = await arenaView('Rome');
+  view.tiles.forEach((t) => { t.owner = 0; });
+  const names = (watching: boolean) => { shown(view, { width: 4000, height: 3000, watching }); return [...new Set(written)]; };
+  expect(names(false)).toEqual(['YOU']);
+  // The same view: a player who is out watches on.
+  expect(names(true)).toEqual(['ROME']);
+  expect(names(false)).toEqual(['YOU']);
+});

@@ -27,3 +27,4 @@ Steps 2 and 4 of #4798. It carries out [zoom out to run the empire](../2026-12/3
 - Units, cities and promotions each take one row with their number ("6 units need orders"). Return still goes through them one at a time.
 - A row of materials shows what is free to spend after this turn's orders, what comes in each turn, this turn's trades, and what you will have next turn.
 - On touch the panel keeps two turn buttons, the next decision and "Ready anyway". The Tactical view's second pair repeats them and is left out. "Next decision" there also steps on to less urgent decisions, and the rows of Overview do that here.
+- A player who is out, or who only watches, can look through other eyes from the Empire view. The map then shows all the land those eyes know, and doesn't go to that empire's capital. Nobody there is "You": each land carries its empire's name.
