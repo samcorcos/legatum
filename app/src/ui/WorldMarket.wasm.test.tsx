@@ -604,3 +604,19 @@ it('says how to get more of a material: the market, a deal, or a trade for the I
   expect(howToGet(open({ techs: ['BronzeWorking', 'Mining', 'IronWorking'] }), 'Machines', 'it')).toBe('buy it in a deal');
   expect(howToGet(open({ faction: 'Inca' }), 'Iron')).toBe('trade for Iron in a deal');
 });
+
+it('the sale form says which build the sale makes wait, and nothing while you buy (#5136)', () => {
+  open({ change: (s) => { s.players[0]!.stock = { Munitions: 15 }; s.cities[0]!.productionQueue = [{ kind: 'Unit', unit: 'Musketman' }]; } });
+  pick('Munitions');
+  const stops = () => host.querySelector('[data-testid=market-stops]')?.textContent?.replace(/\u00a0/g, ' ') ?? null;
+  expect(stops()).toBeNull();
+  click(button('Sell'));
+  expect(stops()).toBe('If you sell 10 Munitions, Berlin can’t start its Musketman this turn.');
+  type('Munitions to sell', '5');
+  expect(stops()).toBeNull();
+  // More than you have is refused, and that is all it says.
+  type('Munitions to sell', '16');
+  expect(stops()).toBeNull();
+  type('Munitions to sell', '6');
+  expect(stops()).toContain('If you sell 6 Munitions, Berlin');
+});

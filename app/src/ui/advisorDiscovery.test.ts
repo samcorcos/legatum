@@ -475,6 +475,12 @@ describe('feature discovery', () => {
     view.stockpiles = [stockRow('Microchips', 9)];
     expect(offered()?.id).not.toBe('recursiveAiAgain');
     view.stockpiles = [stockRow('Microchips', 10)];
+    // Chips that an offer or a sale of this turn is to pay with are not free (#5136).
+    for (const order of [{ type: 'ProposeTreaty', to: 1, kind: 'Trade', resources: [{ resource: 'Microchips', amount: 1 }] }, { type: 'MarketSell', kind: 'Microchips', amount: 1 }] as Order[]) {
+      ctx.orders = [order];
+      expect(offered()?.id, order.type).not.toBe('recursiveAiAgain');
+    }
+    ctx.orders = [];
     for (const change of [{ under_way: true }, { gain: 0 }, { turns: null }]) {
       view.research.again = { percent: 10, cost: 1510, microchips: 10, under_way: false, gain: 12, turns: 5, ...change };
       expect(offered()?.id, JSON.stringify(change)).not.toBe('recursiveAiAgain');

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { itemKey, itemName, sameItem, TECHS, treeTechs } from '../data';
@@ -17,10 +18,10 @@ import { setUnitOrder } from '../orders';
 import { useGame } from '../store';
 import { WasmClient } from '../wasmClient';
 import { SMALL_COST, freeStock, materialShortage, shortAmount, shortKind } from '../stockpile';
-import { freeNow } from '../market';
+import { freeNow, setHandOrder, withoutHandOrder } from '../market';
 import { itemCosts } from '../resources';
 import { stockRow } from '../test/stockFixture';
-import { cityProductionWarning, waitingBuild } from './forecastWarnings';
+import { cityProductionWarning, saleStopsBuilds, waitingBuild } from './forecastWarnings';
 import { cityAdvised, cityNow, liveResourceBlocker, pendingSpend, purchasePreviews, tilePurchasePreview } from './productionPurchases';
 import { cityRows, DEFAULT_CITY_SORT } from '../citiesOverview';
 import { sectionGroups } from '../empireCities';
@@ -785,6 +786,48 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     return { named, marked, started: core.view(0).cities.find((c) => c.id === city)!.detail!.production_queue!.length === 0 };
   };
 
+  it('says what the builds that wait take, and which of them a sale stops (#5136)', () => {
+    const core = makeCore(), sale = (amount: number) => ({ type: 'MarketSell' as const, kind: 'Iron' as const, amount });
+    const at = (iron: number, queues: ProductionItem[][], orders: Order[] = []) => {
+      core.load(coreFixture(world({ Iron: iron }, { queues }).s));
+      const view = core.view(0), tip = renderToStaticMarkup(stockpileChips(view, orders).find((c) => c.kind === 'Iron')!.tip);
+      const started = (list: Order[]) => {
+        core.load(coreFixture(world({ Iron: iron }, { queues }).s));
+        expect(core.validate(0, list)).toEqual([]);
+        core.endTurn({ 0: list });
+        return core.view(0).cities.filter((c) => c.owner === 0 && sameItem(c.detail!.producing, pikeman)).map((c) => c.name);
+      };
+      const take = pendingSpend(view, orders).buildsTake('Iron');
+      expect(take).toBe(10 * started(orders).length);
+      expect(/Waiting builds will take<\/span><span>(\d+)/.exec(tip)?.[1] ?? '0').toBe(String(take));
+      return { take, stops: (amount: number) => {
+        const list = setHandOrder(orders, sale(amount)), text = saleStopsBuilds(view, orders, sale(amount));
+        // The engine: exactly the cities named start without the sale and not with it.
+        const now = started(list), lost = started(withoutHandOrder(orders, 'Iron')).filter((c) => !now.includes(c));
+        for (const c of ['City 1', 'City 2']) expect(!!text?.includes(c), `${c}: ${text}`).toBe(lost.includes(c));
+        return text;
+      } };
+    };
+    // Nothing waits, one city, both.
+    const none = at(20, [[], []]), one = at(20, [[pikeman], []]), two = at(20, [[pikeman], [pikeman]]);
+    expect([none.take, one.take, two.take]).toEqual([0, 10, 20]);
+    expect(none.stops(20)).toBeNull();
+    expect(one.stops(10)).toBeNull();
+    expect(one.stops(11)).toBe('If you sell 11 Iron, City 1 can’t start its Pikeman this turn.');
+    expect(two.stops(10)).toBe('If you sell 10 Iron, City 2 can’t start its Pikeman this turn.');
+    expect(two.stops(20)).toBe('If you sell 20 Iron, these cities can’t start their next build this turn: City 1 (Pikeman), City 2 (Pikeman).');
+    // A build that waits without the sale too is not the sale's doing.
+    const short = at(10, [[pikeman], [pikeman]]);
+    expect(short.take).toBe(10);
+    expect(short.stops(10)).toBe('If you sell 10 Iron, City 1 can’t start its Pikeman this turn.');
+    expect(at(5, [[pikeman], []]).stops(5)).toBeNull();
+    // Changing an order says what the new amount does, whatever the old one did, and the row counts the order.
+    const changed = at(20, [[pikeman], []], [sale(20)]);
+    expect(changed.take).toBe(0);
+    expect(changed.stops(10)).toBeNull();
+    expect(changed.stops(15)).toContain('City 1');
+  });
+
   it('a city whose Iron you sell this turn waits for it (#5098)', () => {
     const core = makeCore(), { s } = world({ Iron: 10 }, { queues: [[pikeman], []] });
     core.load(coreFixture(s));
@@ -1138,10 +1181,9 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
           // Every place that names it agrees: the turn's list, the chips and the city's own warning.
           if (idle && decides !== !started) report('decision', { city: city.id, started });
           if (idle && !warning.startsWith(`${itemName(head, 'India')} ${started ? 'starts by itself' : 'is waiting: '}`)) report('warning', { city: city.id, started });
-          const chip = why && chips.find((c) => c.kind === shortKind(why)), row = why && spend.stock.find((r) => r.kind === shortKind(why))!;
-          // Iron and Niter always have a chip once known. A good the city makes nowhere, holds none of and waits for in no works has none.
-          const shows = row && (!industry || row.held > 0 || row.income.parts.length > 0);
-          if (why && (chip ? !chip.blocked : shows)) report('chip', { city: city.id, why, row });
+          // Its material has a chip even when you hold none and make none (#5136).
+          const chip = why && chips.find((c) => c.kind === shortKind(why));
+          if (why && !(chip && chip.blocked)) report('chip', { city: city.id, why });
           seen.chips += Number(!!chip);
           // What is said to have taken it: with nothing sold this turn the build starts, or a city before it has what is missing.
           const unsold = why?.includes("this turn's sales") && play([...orders.filter((o) => o.type !== 'MarketSell' && o.type !== 'SetSellAbove'), ...kinds.map((k): Order => ({ type: 'SetSellAbove', kind: k, above: null }))]);

@@ -568,6 +568,8 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
     }
     return materialShortage(afterSales(), [cost]) ? null : shortageText(row, cost.amount, "your other cities' builds");
   };
+  /** How much of `kind` the builds that wait take when the turn ends. */
+  const buildsTake = (kind: SupplyKind): number => queues().takes.reduce((n, t) => (t.kind === kind ? n + t.amount : n), 0);
   /**
    * What advice may use: what `freeNow` calls free, so never what a sale, an offer (also an open one from an earlier turn) or a deal is to pay with, nor what the queues of other cities start
    * with when the turn ends. `city`: the one whose queue the advice replaces.
@@ -587,7 +589,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   /** Whether this turn's orders buy `item` in `city` and can pay for it, so that it leaves the queue. A unit bought is an extra one: the same unit in the queue still has to be paid for. */
   const buysFromQueue = (city: number, item: ProductionItem): boolean =>
     isConstructedItem(item) && orders.some((o, i) => affordableSpend.has(i) && o.type === 'BuyItem' && o.city === city && sameItem(o.item, item));
-  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, spare, waitingQueue, startAfterBuying, buysFromQueue, promised: (kind: SupplyKind) => promisedNow(view, orders, errors, kind) };
+  return { gold, stock, forecast, entries, before, available, disbandedAircraft, effectiveProducing, atQueue, takenAtQueue, buildsTake, spare, waitingQueue, startAfterBuying, buysFromQueue, promised: (kind: SupplyKind) => promisedNow(view, orders, errors, kind) };
 }
 export type PendingSpend = ReturnType<typeof pendingSpend>;
 /** How a shortage that only this turn's sales cause ends. */

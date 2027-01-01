@@ -19,6 +19,7 @@ import { cityAfterTakeover, movesThisTurn, runsItself } from '../provinces';
 import { tombOnAfterOrders } from '../goalCities';
 import { isRazingFinalTurn } from '../razeLosses';
 import { materialShortage, shortKind } from '../stockpile';
+import { setHandOrder, withoutHandOrder, type HandOrder } from '../market';
 import { cityAtTurnEnd, pendingSpend, SELL_LESS, type PendingSpend } from './productionPurchases';
 
 export { productionStallText };
@@ -472,6 +473,23 @@ export function waitingBuild(view: PlayerView, city: CityView, spend: PendingSpe
   if (start !== 'Ready') return { item, block: { kind: start === 'Never' ? 'gone' : 'room' } };
   const costs = itemCosts(view, item), why = spend.takenAtQueue(city.id, costs) ?? materialShortage(spend.atQueue(city.id), costs);
   return { item, block: why ? { kind: 'resource', why } : null };
+}
+
+/**
+ * What a sale by hand does to the builds that wait: "If you sell 10 Iron, Sparta can’t start its Swordsman this turn." Null when each
+ * starts, or waits, as it does without the sale. `orders`: this turn's, without the refused ones. Every sale form asks here (#5136).
+ */
+export function saleStopsBuilds(view: PlayerView, orders: readonly Order[], sale: HandOrder): string | null {
+  const before = pendingSpend(view, withoutHandOrder(orders, sale.kind)), after = pendingSpend(view, setHandOrder(orders, sale));
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  const stopped = view.cities.flatMap((city) => {
+    const waits = waitingBuild(view, city, after);
+    return waits?.block?.kind === 'resource' && !waitingBuild(view, city, before)?.block ? [{ city: city.name, build: itemName(waits.item, faction) }] : [];
+  });
+  if (!stopped.length) return null;
+  const [first] = stopped, sell = `If you sell ${sale.amount} ${sale.kind},`;
+  return stopped.length === 1 ? `${sell} ${first!.city} can’t start its ${first!.build} this turn.`
+    : `${sell} these cities can’t start their next build this turn: ${stopped.map((s) => `${s.city} (${s.build})`).join(', ')}.`;
 }
 
 const STARTS_ITSELF = 'starts by itself when the turn ends.';
