@@ -197,8 +197,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [hidden-land, rest, growing, scenery]
-    name: render-3d (${{ matrix.part }})
+        part: [1, 2, 3, 4]
+    name: render-3d (${{ matrix.part }} of 4)
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -215,7 +215,7 @@ jobs:
           pid_chip=$!
           tools/ci/render_3d_tests.sh build
           wait "$pid_chip"
-      - name: 3D map Rust tests (${{ matrix.part }})
+      - name: 3D map Rust tests (${{ matrix.part }} of 4)
         run: tools/ci/render_3d_tests.sh ${{ matrix.part }}
 
   # Request both WASM runners before the Rust matrix enters the queue (#3414).
