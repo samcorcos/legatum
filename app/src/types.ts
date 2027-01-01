@@ -918,6 +918,8 @@ interface EconomyView {
   military_purchases?: number;
   gold: number;
   gold_per_turn: Breakdown;
+  /** Opaque inputs for the engine's Gold forecast after production orders. */
+  gold_forecast?: object | null;
   science_per_turn: Breakdown;
   upkeep: number;
   upkeep_breakdown?: Breakdown;

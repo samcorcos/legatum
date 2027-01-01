@@ -13,6 +13,11 @@ enum Request {
     },
     /// What an order at the world market costs or pays if nobody else trades (`legatum_client::market`). Needs no view.
     Market(legatum_client::market::MarketAsk),
+    /// Gold and Science by city id for builds changed by this turn's orders.
+    Gold {
+        plan: Box<legatum_core::economy::GoldForecast>,
+        changes: Vec<(legatum_core::types::CityId, (i32, i32))>,
+    },
     /// The forecast of every stockpile for a plan the app has changed by this turn's orders. Needs no view.
     Stock {
         plan: Box<legatum_core::stockpile::StockPlan>,
@@ -23,6 +28,9 @@ enum Request {
 pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String> {
     let request: Request = serde_json::from_str(request_json).map_err(|e| e.to_string())?;
     let answer = match request {
+        Request::Gold { plan, changes } => {
+            serde_json::to_string(&plan.forecast(&changes.into_iter().collect()))
+        }
         Request::Stock { plan } => serde_json::to_string(&plan.forecast()),
         Request::Market(ask) => serde_json::to_string(&legatum_client::market::answer(ask)),
         Request::GameReport { neutral } => {

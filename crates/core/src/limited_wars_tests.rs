@@ -2296,3 +2296,46 @@ fn units_by_constantinople_hold_up_a_war_on_its_captor_and_those_by_a_lost_town_
     assert_eq!(s.map.get(by_town).unwrap().owner, None);
     assert_eq!(war_refused(&s, C, A), None);
 }
+
+#[test]
+fn project_gold_forecast_counts_weariness_once_for_the_empire() {
+    let mut w = world();
+    let s = &mut w.s;
+    s.setup.rule_experiments.industry = true;
+    s.turn = 50;
+    toll(s, A, B).since = 1;
+    s.player_mut(B).techs.extend(TechId::ALL);
+    let id = w.b[1];
+    for cid in &w.b {
+        s.cities.get_mut(cid).unwrap().name = "Berlin".into();
+    }
+    economy::install_building(s.cities.get_mut(&id).unwrap(), BuildingKind::Factory);
+    let v = player_view(s, B);
+    assert!(crate::view::ai_view(s, B).economy.gold_forecast.is_none());
+    let plan = v.economy.gold_forecast.as_ref().unwrap();
+    assert_eq!(plan.forecast(&BTreeMap::new()), v.economy.gold_per_turn);
+    let item = ProductionItem::Project {
+        project: IndustryProject::Gold,
+    };
+    let detail = v
+        .cities
+        .iter()
+        .find(|c| c.id == id)
+        .unwrap()
+        .detail
+        .as_ref()
+        .unwrap();
+    let y = detail
+        .options
+        .iter()
+        .find(|o| o.item == item)
+        .unwrap()
+        .yields
+        .total;
+    let forecast = plan.forecast(&BTreeMap::from([(id, (y.gold, y.science))]));
+    assert!(forecast.total - v.economy.gold_per_turn.total < y.gold - detail.yields.total.gold);
+    s.cities.get_mut(&id).unwrap().producing = Some(item);
+    assert_eq!(forecast, economy::player_income(s, B).gold);
+    let (after, _) = resolve_turn(s, &BTreeMap::new());
+    assert_eq!(forecast.total, after.player(B).gold - s.player(B).gold);
+}

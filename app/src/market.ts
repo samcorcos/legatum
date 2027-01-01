@@ -2,11 +2,12 @@
 // (`crates/client/src/market.rs`). They hold for the whole turn, whatever other empires trade.
 import { isNoGoldPlayer } from './data';
 import { dealsOn, freeGold, promisedGold, promisedGpt, promisedResources } from './deals';
-import { acceptedOrders } from './orders';
+import { acceptedOrders, productionYields } from './orders';
+import { cityAfterOrders } from './tombForecast';
 import rules from './rules.generated.json' with { type: 'json' };
 import { freeStock, looseStock, peacePaidBy, pendingOutgoingResources } from './stockpile';
 import type { Breakdown, BuyRule, Cost, GoldPlan, MarketView, Order, OrderError, PlayerView, Resource, StockForecast, StockpileView, StockPlan, SupplyKind } from './types';
-import { goldAfterPurchases, pendingSpend } from './ui/productionPurchases';
+import { goldAfterPurchases, pendingSpend, type PendingSpend } from './ui/productionPurchases';
 import { clientCall } from './wasmClient';
 
 /** The most of one material an empire buys or sells in a turn (core `market::MOST_A_TURN`). */
@@ -107,8 +108,26 @@ export function ruleSale(view: PlayerView, orders: readonly Order[], errors: rea
   return above === null || hand?.type === 'MarketBuy' ? null : standingQuote(row, sellable(view, orders, errors, row), hand?.amount ?? 0, Math.max(above, buyRule(row, valid)?.keep ?? 0));
 }
 
+/** Replace only cities whose active build changes. The engine recalculates the empire totals
+ * before standing trades, including weariness and Science paid as Gold. */
+function productionIncome(view: PlayerView, valid: Order[], builds?: PendingSpend['effectiveProducing']): Breakdown {
+  const { gold_per_turn: current, gold_forecast: plan } = view.economy;
+  if (!plan || !valid.some((o) => o.type === 'SetProduction' || o.type === 'SetProductionQueue' || o.type === 'BuyItem')) return current;
+  const effective = builds ?? pendingSpend(view, valid).effectiveProducing;
+  const changes: [number, [number, number]][] = [];
+  for (const city of view.cities) {
+    const item = effective.get(city.id);
+    if (item === undefined || !city.detail) continue;
+    const detail = cityAfterOrders(view, city, valid).detail!;
+    const { planned } = productionYields(detail, item);
+    const { gold, science } = planned.total;
+    if (gold !== city.detail.yields.total.gold || science !== city.detail.yields.total.science) changes.push([city.id, [gold, science]]);
+  }
+  return changes.length ? clientCall<Breakdown>({}, { m: 'gold', plan, changes }) ?? current : current;
+}
+
 /** The engine's `GoldPlan` with this turn's orders written in (core `market::Pledge`). */
-function goldPlan(view: PlayerView, valid: Order[]): GoldPlan | null {
+function goldPlan(view: PlayerView, valid: Order[], builds?: PendingSpend['effectiveProducing']): GoldPlan | null {
   const plan = view.stock_plan?.gold;
   if (!plan) return null;
   const cities = promisedGold(view, valid.filter((o) => o.type === 'BuyCity'));
@@ -121,7 +140,7 @@ function goldPlan(view: PlayerView, valid: Order[]): GoldPlan | null {
     promised.gold -= Math.max(0, offer.gold ?? 0) + (peace?.gold ?? 0);
     promised.a_turn -= Math.max(0, offer.gold_per_turn ?? 0) + (peace?.gold_per_turn ?? 0);
   }
-  return { ...plan, start: goldAfterPurchases(view, valid) - cities, promised };
+  return { ...plan, income: builds ? productionIncome(view, valid, builds).total : plan.income, start: goldAfterPurchases(view, valid) - cities, promised };
 }
 
 export interface RulePurchase { missing: number; bought: number; gold: number; /** The Gold it could spend. */ spare: number; /** Why `spare` is 0: the Gold needed for upkeep, or an offer that interest may have to pay for (core `GoldPlan::spare`). */ reserve: number | null; interest: boolean; /** The Gold for a single unit. */ one: number | null }
@@ -149,7 +168,7 @@ export function rulePurchases(view: PlayerView, orders: readonly Order[], errors
  * works it out from the view's own plan with the orders written in (core `stockpile::StockPlan::forecast`).
  * `next`: what the next queued builds cost. `cities`: those whose works can run.
  */
-export function stockForecast(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], stock: StockpileView[], next: readonly Cost[], cities: StockPlan['cities']): StockpileView[] {
+export function stockForecast(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[], stock: StockpileView[], next: readonly Cost[], cities: StockPlan['cities'], builds: PendingSpend['effectiveProducing']): StockpileView[] {
   const plan = view.stock_plan;
   if (!plan) return stock;
   const valid = acceptedOrders(orders, errors);
@@ -163,7 +182,7 @@ export function stockForecast(view: PlayerView, orders: readonly Order[], errors
     const promised = Math.max(0, (own ? freeStock(own) : 0) - row.can_sell) + promisedResources(view, withoutHandOrder(valid, row.kind), row.kind);
     return [{ kind: row.kind, q: row.q, by_hand, above, buy, promised }];
   });
-  const after = clientCall<Record<SupplyKind, StockForecast>>({}, { m: 'stock', plan: { ...plan, loose: each(looseStock), saved, arriving: each((s) => bought(s.kind)), cities, trades, gold: goldPlan(view, valid) } });
+  const after = clientCall<Record<SupplyKind, StockForecast>>({}, { m: 'stock', plan: { ...plan, loose: each(looseStock), saved, arriving: each((s) => bought(s.kind)), cities, trades, gold: goldPlan(view, valid, builds) } });
   if (!after) return stock;
   return stock.map((s) => {
     const { income, coming, used, saved, works, hint } = after[s.kind];
@@ -173,10 +192,10 @@ export function stockForecast(view: PlayerView, orders: readonly Order[], errors
 
 /**
  * The Gold breakdown the player reads: the engine's income, plus what the standing rules sell and buy this turn.
- * Offers and forecasts for later turns still count only the engine's figure (`gold_per_turn`): the rules trade only while there is something to sell or buy.
+ * Offers still use the starting income. Later turns forecast their own standing trades.
  */
 export function goldLedger(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown & { sales: number; purchases: number } {
-  const { total, parts } = view.economy.gold_per_turn;
+  const { total, parts } = productionIncome(view, acceptedOrders(orders, errors));
   const rows: Breakdown['parts'] = [];
   for (const row of hasMarket(view) && !view.finished ? view.market! : []) {
     const gold = ruleSale(view, orders, errors, row)?.gold ?? 0;

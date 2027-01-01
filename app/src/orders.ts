@@ -4,6 +4,7 @@ import { thousands } from './score';
 // production/buy per city, one research choice) hold before validate() is even called.
 import type {
   AircraftView,
+  CityDetail,
   CityId,
   Hex,
   Order,
@@ -257,6 +258,14 @@ export function queueAfterBuild(queue: ProductionItem[], producing: ProductionIt
 /** Retained, blocked queue entries are not the active build. Pending choices override it. */
 export function effectiveProduction(orders: readonly Order[], city: CityId, current: ProductionItem | null): ProductionItem | null {
   return productionQueue(orders, city, current)[0] ?? null;
+}
+
+/** The engine quotes each active build separately, including the idle city when a queue is cleared. */
+export function productionYields(detail: CityDetail, producing: ProductionItem | null) {
+  const changed = producing !== detail.producing && !sameItem(producing, detail.producing);
+  const option = producing ? detail.options.find((o) => sameItem(o.item, producing)) : undefined;
+  const planned = changed ? (producing ? option?.yields ?? detail.yields : detail.idle_yields ?? detail.yields) : detail.yields;
+  return { changed, option, planned };
 }
 
 export function pendingProduction(orders: Order[], city: CityId): ProductionItem | null {

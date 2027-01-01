@@ -445,7 +445,7 @@ export function pendingSpend(began: PlayerView, orders: readonly Order[], errors
   const forecast = (): StockpileView[] => {
     if (outlook || !orders.length) return outlook ?? stock;
     const plan = planCities();
-    return (outlook = stockForecast(view, orders, errors, stock, nextBuilds(plan), plan));
+    return (outlook = stockForecast(view, orders, errors, stock, nextBuilds(plan), plan, effectiveProducing));
   };
   /** Rows of another moment this turn, with the same outlook. */
   const withOutlook = (rows: StockpileView[]): StockpileView[] => rows.map((s) => {

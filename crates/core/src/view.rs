@@ -1637,6 +1637,8 @@ pub struct EconomyView {
     #[serde(default)]
     pub military_purchases: u32,
     pub gold_per_turn: Breakdown,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gold_forecast: Option<economy::GoldForecast>,
     pub science_per_turn: Breakdown,
     pub upkeep: i32,
     #[serde(default)]
@@ -3931,6 +3933,11 @@ fn build_player_view(
     let economy = EconomyView {
         gold: player.gold,
         military_purchases: player.military_purchases,
+        gold_forecast: if mode == BuildMode::Full {
+            economy::GoldForecast::new(state, me, &cities, &income.gold)
+        } else {
+            None
+        },
         gold_per_turn: income.gold,
         science_per_turn: income.science,
         upkeep: income.upkeep,
@@ -4901,6 +4908,8 @@ fn city_detail(
             economy::CorruptCity::new(state, c, inputs, corridor_out, &yields, idle, shares)
         })
         .flatten();
+    // Only the player gets road forecasts. A brain also gets labels, but keeps its local option yields.
+    let preview_export = if roads.is_some() { corridor_out } else { 0 };
     let gains = if let Some(roads) = roads.filter(|_| full) {
         let corrupt = corrupt.as_ref();
         building_gains(state, c, &mut cached, corrupt, road_food, roads, pays)
@@ -4947,7 +4956,14 @@ fn city_detail(
     apply_food(&mut yields, c.producing);
     let mut yields_for = |item: Option<ProductionItem>| -> economy::CityYields {
         if full {
-            let mut y = economy::city_yields_for_item(state, c, item, &base, true);
+            let mut y = economy::city_yields_for_item_with_export(
+                state,
+                c,
+                item,
+                &base,
+                true,
+                preview_export,
+            );
             apply_food(&mut y, item);
             return y;
         }
