@@ -133,7 +133,7 @@ function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orde
   if (move.type !== 'MoveUnit' && move.type !== 'MoveUnitPath') return false;
   const { view: v } = ctx;
   const { to } = move;
-  if (enemyAt(v, to) || v.cities.some((c) => hexEq(c.pos, to) && otherSide(v, c.owner)) || supportedCity(v, unit, to)) return false;
+  if (enemyAt(v, to) || v.cities.some((c) => hexEq(c.pos, to) && otherSide(v, c.owner)) || threatenedGarrison(v, unit, to)) return false;
   return ownUnits(v).some((other) => {
     if (other.id === unit.id || other.military !== unit.military) return false;
     const action = pendingUnitOrder(orders, other.id);
@@ -175,15 +175,19 @@ function researchWhy(order: Extract<Order, { type: 'SetResearch' | 'SetResearchQ
   return `${label} unlocks the ${unlock.label}${main ? `: +${main[1]} ${YIELD_LABEL[main[0]]} in a city` : ''}.`;
 }
 const nearestCity = (v: PlayerView, at: Hex) => ownCities(v).sort((a, b) => distance(a.pos, at) - distance(b.pos, at))[0];
-/**
- * The own city a move into supports (rules, combat "Supported defence"): another of your military units holds it, and an enemy can reach it this turn. A support move is advice, never a routine step.
- */
-export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
+/** A march to a threatened garrison keeps its destination even when another defender is heading there. */
+function threatenedGarrison(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
   if (!unit.military || hexEq(unit.pos, to)) return null;
   const city = view.cities.find((c) => c.owner === view.me && hexEq(c.pos, to));
   if (!city || !view.units.some((u) => u.owner === view.me && u.military && u.id !== unit.id && hexEq(u.pos, to))) return null;
   return view.units.some((u) => u.military && isThreat(view, u.owner) && otherSide(view, u.owner) && distance(u.pos, to) <= 2) ? city : null;
 }
+
+/** Only a unit beside the city can support against an attack in the first movement round. */
+export function supportedCity(view: PlayerView, unit: UnitView, to: Hex): CityView | null {
+  return distance(unit.pos, to) === 1 ? threatenedGarrison(view, unit, to) : null;
+}
+
 /**
  * Routine steps (moving a unit, Fortify, Skip, Auto-explore, End turn, Close Research) are taught only until the
  * player has done each on PRACTICE_TURNS different turns; after that the advisor stays quiet about them (user, 2026-11-25:
@@ -456,11 +460,11 @@ function unitSuggestion(ctx: AdvisorContext, unit: UnitView, order?: Order): Sug
     if (ranged) return { ...base, title: `Attack with your ${name}`, current: !selected(ctx, 'unit', unit.id) ? 0 : ctx.mode === 'ranged' ? 2 : 1,
       steps: [first, { instruction: `${ctx.touch ? 'Tap' : 'Click'} Ranged Attack.`, key: ctx.touch ? undefined : 'R', target: control('ranged') },
         { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${targetLabel}.`, target: tile(at) }] };
-    const supported = !enemy && !targetCity ? supportedCity(ctx.view, unit, at) : null;
-    return { ...base, title: supported ? `Support ${supported.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
-      steps: [first, { instruction: supported
+    const garrison = !enemy && !targetCity ? threatenedGarrison(ctx.view, unit, at) : null;
+    return { ...base, title: garrison && distance(unit.pos, at) === 1 ? `Support ${garrison.name} with your ${name}` : `${ranged || enemy || targetCity ? 'Attack' : 'Move'} with your ${name}`,
+      steps: [first, { instruction: garrison
         // A tap on a tile that holds your own unit selects it; Move or attack makes the tap an order.
-        ? ctx.touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${supported.name}.` : `Right-click ${supported.name}. On a trackpad, click with two fingers.`
+        ? ctx.touch ? `Tap ${unit.military && attacksInMelee(unit.kind) ? 'Move or attack' : 'Move'}, then tap ${garrison.name}.` : `Right-click ${garrison.name}. On a trackpad, click with two fingers.`
         : ctx.touch ? `Tap ${targetLabel}, then tap it again.` : `Right-click ${targetLabel}. On a trackpad, click with two fingers.`, target: tile(at) }] };
   }
   const actions: Partial<Record<Order['type'], { title: string; instruction: string; key?: string; target: AdvisorTarget }>> = {
