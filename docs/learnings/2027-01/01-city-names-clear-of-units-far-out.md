@@ -1,6 +1,6 @@
 # City names and units on the two far maps
 
-2027-01-01, #5048. Zoomed out, a city's name now takes a side clear of the resting units, their ranks, their groups' numbers and the badges of explored natural wonders, if there is one. With every side taken it still lies over some of them, on the side they cover least. Before, the flat 2D map looked only at units inside cities, and the Empire map always set the name under the city. There it may also go over or under the city and to one side.
+2027-01-01, #5048. Zoomed out, a city's name now takes a side clear of the resting units, their ranks, their groups' numbers and the badges of explored natural wonders, if there is one. When every available side is covered, the flat map keeps the previous side if it can. Otherwise it chooses the side with the least overlap. Before, the flat 2D map looked only at units inside cities, and the Empire map always set the name under the city. There it may also go over or under the city and to one side.
 
 - **Avoiding more things makes names hop unless each remembers its side.** The flat map chose sides anew in every frame. They now keep their side until something covers it, as on the 3D map. How much that helps depends on how you zoom. Zooming out, in and out again, two runs with different zoom steps counted these changes of side:
 
