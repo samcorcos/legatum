@@ -4006,7 +4006,7 @@
     },
     {
      "k": "dd",
-     "t": "In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press Space to play or pause. Press F to fit the whole map, H to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, and press L for the Turn report. The advisor stays off because spectators give no orders."
+     "t": "In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press Space to play or pause. Press F to fit the whole map, H to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list. Press C for the cities of the empire you watch and L for the Turn report. The advisor stays off because spectators give no orders."
     },
     {
      "k": "dt",
@@ -4254,7 +4254,7 @@
     },
     {
      "k": "p",
-     "t": "Not now moves the advisor to its next decision. On turn 1, choose Turn off for this game to stop advice. You can turn the advisor off or back on at any time in Settings. Each new game starts with the advisor on. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
+     "t": "Not now moves the advisor to its next decision. On turn 1, choose Turn off for this game to stop advice. You can turn the advisor off or back on at any time in Settings. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings."
     },
     {
      "k": "p",

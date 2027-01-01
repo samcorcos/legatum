@@ -73,9 +73,12 @@ export const requestKey = (draft: object | null): number => {
 const requests = new WeakMap<object, number>();
 let asked = 0;
 
+/** What a sale starts at: ten, or all you have free when that is less. */
+export const sellStart = (free: number, step = 10) => Math.max(1, Math.min(step, free));
+
 /** Buy or sell the material by hand: the form, or the order once it is given, with what the empires pay for the same trade (`onDraft`). */
 export function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0, onDraft, better }: {
-  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; onDraft: (side: Side, amount: number) => void;
+  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; /** `ordered`: it is an order already given, not the form. */ onDraft: (side: Side, amount: number, ordered: boolean) => void;
   /** An offer that beats the market for this amount, shown before the market's own button, which is then quiet. Null while there is none. */ better: ReactNode;
 }) {
   const { kind } = row, title = <h4>World market</h4>;
@@ -85,11 +88,15 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const other = !!side0 && !!placed && side0 !== placed;
   const [editing, setEditing] = useState(amount0 !== undefined || other);
   const [side, setSide] = useState<Side>(side0 ?? placed ?? 'buy');
-  const [amountText, setAmount] = useState(String(amount0 ?? (other ? 10 : order?.amount ?? 10)));
+  const free = sellable(view, orders, errors, row);
+  // Until the player gives an amount: what the order has, or ten, or all there is to sell.
+  const [given, setAmount] = useState<string | null>(amount0 === undefined ? null : String(amount0));
+  const amountText = given ?? String(order && side === placed ? order.amount : side === 'sell' ? sellStart(free) : 10);
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
   const live = acceptedOrders(orders, errors);
   const shown = order && !editing ? order.amount : wholeNumber(amountText) ?? 0, shownSide = order && !editing ? placed! : side;
-  useEffect(() => { onDraft(shownSide, shown); }, [shownSide, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ordered = !!order && !editing;
+  useEffect(() => { onDraft(shownSide, shown, ordered); }, [shownSide, shown, ordered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (order && !editing) {
     const buying = order.type === 'MarketBuy', quote = tradeQuote(row, order.amount), gold = quote && (buying ? quote.cost : quote.receipt);
@@ -110,7 +117,6 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   }
   if (readOnly) return null;
 
-  const free = sellable(view, orders, errors, row);
   const most = side === 'sell' ? Math.min(free, MOST_A_TURN) : MOST_A_TURN;
   const amount = wholeNumber(amountText);
   const quote = amount !== null && amount >= 1 && amount <= MOST_A_TURN ? tradeQuote(row, amount) : null;
@@ -180,8 +186,8 @@ export function Price({ row, turn }: { row: MarketView; turn: number }) {
   return <>{moved !== 0 && <span className="market-moved" role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}{price(row.buy_price)}</>;
 }
 
-/** The rules that trade the material every turn, apart from the order above. `side`: only the one that trades that way. */
-export function Standing({ view, row, orders, errors, readOnly, side }: { view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side: Side }) {
+/** The rules that trade the material every turn, apart from the order above. `side`: only the one that trades that way; without it, both. */
+export function Standing({ view, row, orders, errors, readOnly, side }: { view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side }) {
   const { kind } = row;
   // A refused order neither trades nor pauses a rule.
   const order = handOrder(acceptedOrders(orders, errors), kind);

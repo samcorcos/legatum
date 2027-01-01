@@ -269,12 +269,12 @@ it('names the top bar’s button after what it opens', () => {
   expect(b().getAttribute('aria-keyshortcuts')).toBe('C');
 });
 
-it('calls no city yours to someone who watches through an empire’s eyes, and names no key that does nothing', () => {
+it('calls no city yours to someone who watches through an empire’s eyes, with the same key', () => {
   Object.assign(mine()[1]!.detail!, { producing: null, production_queue: [] });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true, perspective: view.me } }));
   act(() => root.render(<CitiesButton />));
   const b = () => host.querySelector('button')!;
-  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army', null]);
+  expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['This empire’s cities and army (C)', 'C']);
 });
 
 it('says who runs each group in plain words to someone who only watches, with nothing to press', () => {

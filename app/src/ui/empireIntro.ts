@@ -31,6 +31,9 @@ export function markIntroduced(key: string | null) {
   try { localStorage.setItem(STORE, JSON.stringify(next)); } catch { /* Without storage it may come again after a reload. */ }
 }
 
+/** Browser tests open games whose id they cannot know before. */
+const shownBefore = (seen: string[], ...keys: string[]): boolean => !!(globalThis as { __legatumEmpireIntroSeen?: boolean }).__legatumEmpireIntroSeen || keys.some((key) => seen.includes(key));
+
 /** Decisions he never stands in front of: an offer, a call to arms, a city under attack, an order that needs fixing. */
 export const cantWait = (d: PendingDecision): boolean => d.kind === 'diplomacy' || d.kind === 'siege' || !!d.issue;
 
@@ -55,7 +58,7 @@ function useSectionsNew(): boolean {
   const flat = useMapDisplay((s) => !s.enabled), ready = useEmpire((s) => s.ready), open = useEmpireOpen();
   const key = useGame(pinKey), watching = useGame(isReadOnlyObserver), finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const seen = useEmpireIntroduced((s) => s.seen);
-  return flat && !ready && open && !watching && !finished && !!key && !seen.includes(key) && !seen.includes(flatKey(key)!);
+  return flat && !ready && open && !watching && !finished && !!key && !shownBefore(seen, key, flatKey(key)!);
 }
 
 /** Whether the view has opened for a player who has not been shown it yet. Its button glows until then. */
@@ -63,7 +66,7 @@ export function useEmpireNew(): boolean {
   const ready = useEmpire((s) => s.ready), open = useEmpireOpen();
   const key = useGame(pinKey), watching = useGame(isReadOnlyObserver), finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const seen = useEmpireIntroduced((s) => s.seen);
-  return ready && open && !watching && !finished && !!key && !seen.includes(key);
+  return ready && open && !watching && !finished && !!key && !shownBefore(seen, key);
 }
 
 /** The introduction, when nothing that can't wait is in front of it and no unit's or city's panel is open, which he would cover. */

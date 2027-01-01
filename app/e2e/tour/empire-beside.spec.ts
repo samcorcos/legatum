@@ -3,7 +3,8 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { startOnline } from '../startOnline';
-import { openSaveFile } from '../autosave';
+import { openSave, openSaveFile, readSaveFile } from '../autosave';
+import { active, key, withMissions } from '../missionSave';
 import { endPlanning } from '../turnActions';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
@@ -56,6 +57,32 @@ async function goldAgrees(page: Page) {
 for (const size of SIZES) test.describe(`the sections beside the map ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
   test.setTimeout(300_000);
+
+  test('the Overview shows a mission under way, and with nine materials too', async ({ page }) => {
+    const file = JSON.parse(readSaveFile('trade-t120.current.legatum.gz')) as { game: string };
+    await openSave(page, JSON.stringify({ ...file, game: withMissions(file.game, 0, { [key(1, 1)]: active(0, 'Berlin', 4, [0, 0]) }, 3) }), { waitTurn: 120, timeout: 90_000, url });
+    await clearOverlays(page);
+    await select(page, null);
+    await page.keyboard.press('c');
+    await tab(page, 'Overview');
+    const row = panel(page).getByTestId('side-mission-1-1');
+    await expect(row).toBeVisible();
+    await expect(row).toContainText(/\d of \d · Berlin/);
+    await stands(page);
+    await parkMouse(page);
+    await shot(page, size, 'beside-mission-under-way');
+    await changeView(page, (v) => {
+      const like = v.stockpiles![0]!;
+      v.stockpiles = (['Iron', 'Niter', 'Coal', 'Oil', 'Silicon', 'Steel', 'Munitions', 'Machines', 'Microchips'] as const)
+        .map((kind, i) => ({ ...like, kind, revealed: true, held: i * 155, set_aside: 0, set_aside_by: [], income: { total: i % 4, parts: [] }, coming: [i % 4, 2 * (i % 4)], deposits: [] }));
+    });
+    await expect(page.locator('.ep-materials tbody tr')).toHaveCount(9);
+    await expect(row).toBeVisible();
+    expect(await page.locator('.ep-body').evaluate((b) => b.querySelector('.ep-materials')!.getBoundingClientRect().bottom - b.getBoundingClientRect().bottom)).toBeLessThanOrEqual(1);
+    await shot(page, size, 'beside-mission-and-nine-materials');
+    await row.click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
 
   test('before the Medieval Age: two sections, opened and closed by the player', async ({ page }) => {
     await open(page, EARLY);
@@ -340,11 +367,14 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByRole('button', { name: 'Buy', exact: true }).click();
     await page.getByTestId('market-order').click();
     await expect.poll(() => orders(page)).toContain('MarketBuy');
-    await expect(page.getByTestId('buying-over-sale')).toContainText('but not this turn');
-    await page.getByTestId('buying-over-sale').scrollIntoViewIfNeeded();
+    // The sale's rule stands below the order and says why it waits, so no second line does.
+    const sale = page.getByTestId('market-sell');
+    await expect(sale.getByRole('checkbox', { name: 'Sell extra' })).toBeChecked();
+    await expect(sale).toContainText('Paused this turn, because you are buying Steel.');
+    await expect(page.getByTestId('buying-over-sale')).toHaveCount(0);
+    await sale.scrollIntoViewIfNeeded();
     await stands(page);
     await shot(page, size, 'beside-buying-over-sale');
-
   });
 
   for (const age of ['Classical', 'Medieval'] as const) test(`an ordinary turn in the ${age} Age: Gold given, Iron bought, cities compared, a unit upgraded`, async ({ page }) => {
@@ -435,15 +465,20 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
       await shot(page, size, 'beside-introduced-tips-on');
       await page.keyboard.press('Escape');
       await expect(talk).toHaveCount(0);
-      expect((await watch()).talked).toBe(false);
+      // Nothing everyday follows him in the same turn. It starts again in the next ones.
+      expect(await watch()).toEqual({ talked: false, tipped: false });
+      let tipped = false;
       for (let turn = 1; turn <= 2; turn++) {
         await endPlanning(page);
         await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.turn; }), { timeout: 60_000 }).toBe(EARLY[1] + turn);
         await clearOverlays(page);
         await medieval();
-        expect((await watch()).talked).toBe(false);
+        const now = await watch();
+        expect(now.talked).toBe(false);
+        tipped ||= now.tipped;
         await expect(card.filter({ hasText: 'five sections' })).toHaveCount(0);
       }
+      expect(tipped, 'his tips are back').toBe(true);
       await shot(page, size, 'beside-two-turns-later');
     });
 

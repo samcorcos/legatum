@@ -353,6 +353,16 @@ it('names the target of an upgrade ordered from the hangar, and leaves it alone 
   expect(orders()).toEqual([byHand]);
 });
 
+it('says what the cheapest of several upgrades needs, not the price of them all', () => {
+  const units = add('Musketman', 3, 'Rifleman');
+  view.economy.gold = 40;
+  units.forEach((u, i) => Object.assign(u, { upgrade_cost: 49 + 50 * i, upgrade_breakdown: { total: 49 + 50 * i, parts: [['Base upgrade Gold', 49 + 50 * i]] } }));
+  draw();
+  expect(typeText('land-Musketman')).toContain('To Rifleman: the cheapest needs 9 more Gold');
+  press(types()[0]!.querySelector('button')!);
+  expect(typeText('land-Musketman')).toContain('9 more Gold needed for the cheapest');
+});
+
 it('shows an upgrade the engine refused as failed, with why and a way to take it back', () => {
   const [a] = add('Musketman', 2, 'Rifleman');
   useGame.setState({ orders: [[{ type: 'UpgradeUnit', unit: a!.id }]], errors: [[{ index: 0, message: 'needs 10 Munitions: you have 0' }]] });
@@ -366,10 +376,10 @@ it('shows an upgrade the engine refused as failed, with why and a way to take it
 });
 
 it.each<[string, Order, number, string]>([
-  ['a city purchase', { type: 'BuyCity', city: 77 } as Order, 0, '2 need 100 more Gold'],
-  ['a gift', { type: 'GiveGold', to: 1, amount: 250 } as Order, 0, '2 need 100 more Gold'],
-  ['an offer', { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 250 } as Order, 0, '2 need 100 more Gold'],
-  ['a deal you accept', { type: 'RespondToProposal', proposal: 9, accept: true } as Order, 0, '2 need 100 more Gold'],
+  ['a city purchase', { type: 'BuyCity', city: 77 } as Order, 0, 'one needs 50 more Gold'],
+  ['a gift', { type: 'GiveGold', to: 1, amount: 250 } as Order, 0, 'one needs 50 more Gold'],
+  ['an offer', { type: 'ProposeTreaty', to: 1, kind: 'Trade', gold: 250 } as Order, 0, 'one needs 50 more Gold'],
+  ['a deal you accept', { type: 'RespondToProposal', proposal: 9, accept: true } as Order, 0, 'one needs 50 more Gold'],
   ['a sale by hand', { type: 'MarketSell', kind: 'Munitions', amount: 20 } as Order, 35, '2 need 15 more Munitions'],
 ])('never spends what %s already takes', (_, order, held, gap) => {
   add('Musketman', 3, 'Rifleman');

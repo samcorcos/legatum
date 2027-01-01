@@ -107,9 +107,18 @@ export function EmpireView() {
   useEffect(() => { if (gone) closePanel(); }, [gone]);
   // From one empire's cities or army to God view, which has neither.
   useEffect(() => { if (god && !sectionsNow('Overview', true, true).includes(useEmpirePanel.getState().section)) openSection('Overview'); }, [god]);
+  const ask = useEmpirePanel((s) => s.ask);
+  useEffect(() => {
+    if (!ask) return;
+    const done = () => useEmpirePanel.setState({ ask: undefined });
+    if (!god) { done(); return; }
+    const timer = setTimeout(done, 4000);
+    return () => clearTimeout(timer);
+  }, [ask, god]);
   if (!view) return null;
   return (
     <>
+      {ask && god && <div className="toast pick-empire" role="status" data-testid="pick-an-empire">{ask}</div>}
       {ready && <div className="empire-switch" role="group" aria-label="Map view" data-tip-avoid>
         <button type="button" aria-pressed={!empire} aria-keyshortcuts={empire ? 'M' : undefined} title={empire && !touch ? 'Back to the close view (M)' : undefined} onClick={() => goTo(false)}>Tactical</button>
         {open ? <button type="button" aria-pressed={empire} aria-keyshortcuts={empire ? undefined : 'M'} title={!empire && !touch ? 'All the land you have explored, and your whole empire (M)' : undefined} data-new={fresh || introducing ? moves ? 'moves' : 'still' : undefined} onClick={() => goTo(true)}>Empire</button>

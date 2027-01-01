@@ -37,6 +37,8 @@ By changed path:
                                                reasons state: ADVISOR_IMPACT; or the advisor itself)
   how the game plays      legatum-design-reviewer  (turn rules, the rules version, map generation, missions, scoring,
                                                combat, economy, diplomacy, fog, eras: DESIGN_IMPACT)
+  what the game says about history  legatum-historian-reviewer  (eras, dates, recipes, missions, history articles and
+                                               the arc of history: HISTORY)
   art, or art-related code  legatum-art-reviewer  (art files, or the names/kinds/wiring that art depends on:
                                                ART_IMPACT)
   how the map is drawn    legatum-art-reviewer  (crates/render/src/, except tests and the files in MAP_PLUMBING; and
@@ -67,6 +69,7 @@ REVIEWERS = {
     "art": "legatum-art-reviewer",
     "advisor": "legatum-advisor-reviewer",
     "design": "legatum-design-reviewer",
+    "history": "legatum-historian-reviewer",
 }
 
 TESTS = re.compile(r"^crates/[^/]+/tests/|_tests\.rs$|/tests\.rs$|^app/e2e/|\.test\.tsx?$|^app/src/test/|/__snapshots__/")
@@ -138,11 +141,21 @@ DESIGN_IMPACT = re.compile(r"^crates/core/rules-changes/|^crates/core/src/(lib|m
                            r"|limited_wars|colonies|resources|visibility)\.rs$|^crates/core/src/(missions|diplomacy)/"
                            r"|^crates/core/src/resources/placement\.rs$|^crates/core/src/rules/")
 
+# What the game says about history (Sam, 2026-12-31: "a historian reviewer, like a realism or historian reviewer, that
+# actually participates in code review"): the technology tree and its dates, what things are made of, the missions'
+# stories, the history articles and lore, and the document they follow.
+HISTORY = re.compile(r"^crates/core/src/(eras|calendar|industry|resources)\.rs$|^crates/core/src/calendar\.json$"
+                     r"|^crates/core/src/missions/trees/|^app/src/(technology|building|unit|resource|wonder)History\.ts$"
+                     r"|^app/src/ui/unlockLore\.ts$|^docs/design/arc-of-history\.md$")
+# The faction sheets mostly state rules: only their lore lines are history.
+FACTION_SHEETS = "app/src/factionSheets.ts"
+LORE = re.compile(r"^\s*lore:")
+
 def classify(repo, base, tip, files=None):
     """{'code','ui','copy','engine','art','artimpact','scenario': [paths]} for BASE..TIP. A branch whose only code is AI measurement
     files is `scenario`: those files are not `code` or `copy` (the scenario check covers them instead)."""
     files = files if files is not None else [p for s, p in changed_files(repo, base, tip)]
-    out = {k: [] for k in ("code", "ui", "copy", "engine", "art", "artimpact", "advisor", "design", "scenario",
+    out = {k: [] for k in ("code", "ui", "copy", "engine", "art", "artimpact", "advisor", "design", "history", "scenario",
                            "front", "frontmedia")}
     scen = [f for f in files if f.startswith("scenarios/") and f.endswith(".json")]
     lab_only = bool(scen) and all(LAB_SCENARIO.match(f) for f in files if not NON_CODE.search(f))
@@ -171,6 +184,8 @@ def classify(repo, base, tip, files=None):
             out["advisor"].append(f)
         if DESIGN_IMPACT.search(f) and not test:
             out["design"].append(f)
+        if (HISTORY.search(f) and not test) or (f == FACTION_SHEETS and changes_lore(diff_changed_lines(repo, base, tip, f))):
+            out["history"].append(f)
         if FRONT.search(f):
             out["front"].append(f)
         if FRONT_MEDIA.search(f) or (f == "README.md" and changes_media_ref(diff_changed_lines(repo, base, tip, f))):
@@ -201,6 +216,11 @@ def diff_changed_lines(repo, base, tip, path):
 def changes_media_ref(lines):
     """Whether any added or removed line touches an image, video, or media reference (fail-closed if None)."""
     return lines is None or any(MEDIA_REF.search(line) for line in lines)
+
+
+def changes_lore(lines):
+    """Whether any added or removed line is a faction's lore (fail-closed if None)."""
+    return lines is None or any(LORE.search(line) for line in lines)
 
 
 def run_checks(repo, base, tip, kinds, skip, land):
@@ -265,6 +285,9 @@ def required_reviews(kinds):
     if kinds.get("design"):
         out.append(("design", REVIEWERS["design"], "how the game plays may have changed: "
                     + ", ".join(kinds["design"][:4])))
+    if kinds.get("history"):
+        out.append(("history", REVIEWERS["history"], "what the game says about history may have changed: "
+                    + ", ".join(kinds["history"][:4])))
     return out
 
 

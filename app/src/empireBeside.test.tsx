@@ -82,14 +82,20 @@ describe('where it opens', () => {
   it('for someone who watches one empire it is the same, and in God view the cities give way to the Overview', () => {
     start(1, false);
     act(() => useGame.setState({ observer: { ...state().observer, active: true, perspective: 0 } }));
-    expect(screen.getByTestId('cities-button').title).toBe('This empire’s cities and army');
-    act(() => { openPanel('Cities'); });
+    expect(screen.getByTestId('cities-button').title).toBe('This empire’s cities and army (C)');
+    key('c');
     expect(tabs()).toHaveLength(5);
     act(() => useGame.setState({ observer: { ...state().observer, perspective: 'god' } }));
     expect([panel().beside, panel().section, tabs()]).toEqual([true, 'Overview', ['Overview', 'Trade', 'Diplomacy']]);
+    expect(screen.queryByTestId('pick-an-empire')).toBeNull();
+    key('c');
+    expect(screen.getByTestId('pick-an-empire').textContent).toBe('Pick an empire to see its cities.');
+    expect(panel().section).toBe('Overview');
     act(() => { openPanel('Cities'); });
     act(toggleCities);
     expect(panel().section).toBe('Overview');
+    act(() => useGame.setState({ observer: { ...state().observer, perspective: 0 } }));
+    expect(screen.queryByTestId('pick-an-empire')).toBeNull();
   });
   it('the command bar opens the table of wars and Alliances, and the army', () => {
     start(3, false);

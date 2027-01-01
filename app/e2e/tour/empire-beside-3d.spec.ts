@@ -97,6 +97,30 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await expect(panel(page)).toBeHidden();
   });
 
+  test('before the Empire view opens, the advisor’s card keeps clear of Tactical and Empire', async ({ page }) => {
+    await openMap(page, 'trade-t120', 120, undefined, true);
+    await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
+    await nothingSelected(page);
+    await page.keyboard.press('c');
+    await tabs(page).filter({ hasText: 'Army' }).click();
+    const card = page.getByTestId('advisor'), buttons = page.locator('.empire-switch');
+    await expect(card).toBeVisible({ timeout: 20_000 });
+    await expect(buttons).toBeVisible();
+    // Wherever the city it is about stands, in the card's usual place too.
+    for (const [q, r] of [[0, 0], [1, 1], [0, 2], [-1, 2], [2, 0], [0, -1]] as const) {
+      await page.evaluate(([q, r]) => {
+        const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!, at = v.cities.find((c) => c.owner === v.me)!.pos;
+        s.jumpTo({ q: at.q + q, r: at.r + r });
+      }, [q, r] as const);
+      await page.waitForTimeout(1500);
+      await expect.poll(async () => {
+        const a = (await card.boundingBox())!, b = (await buttons.boundingBox())!;
+        return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
+      }, { message: 'the card leaves the map buttons in view' }).toBe(true);
+    }
+    await shot(page, size, 'beside-advisor-and-map-buttons');
+  });
+
   test('Rivals in the command bar leads from the Empire view to the table beside the close map', async ({ page }) => {
     await openMap(page, 'trade-t120', 120);
     await beginMedievalAge(page);

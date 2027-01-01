@@ -70,6 +70,9 @@ export function effectiveTipLog(saved: TipLog, turn: number): TipLog {
 /** What introduces the Empire view and the side panel's sections (`empireIntro.ts`). Logged as shown, but no advice: the next tip need not wait for it. */
 export const EMPIRE_INTRO = 'moment:empire', SECTIONS_INTRO = 'moment:sections';
 
+/** Whether he introduced one of them this turn. His everyday advice waits for the next turn then, so that no card covers what he has just shown. */
+export const introducedNow = (saved: TipLog, turn: number): boolean => { const log = effectiveTipLog(saved, turn); return log[EMPIRE_INTRO] === turn || log[SECTIONS_INTRO] === turn; };
+
 /** Determine whether a tip is already showing this turn, ready, on kind cooldown, or waiting on the inter-tip gap. */
 export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: number): TipRationState {
   if (log[key] === turn) return { status: 'active-this-turn' };

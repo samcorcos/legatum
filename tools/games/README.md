@@ -1,12 +1,14 @@
 # Automatic analysis of uploaded games
 
-Every game played on the website is uploaded to a private R2 bucket (`infra/games`). This job, on the
-developer's Mac, notices new games, analyses them with the Mac's own model budget, and keeps a ledger of what
-has been analysed (user, 2026-11-22).
+Every game played on the website is uploaded to a private R2 bucket (`infra/games`). The
+[nightly deep review](#the-nightly-deep-review) analyses them. It replaced the quick review job on the developer's Mac,
+which was turned off on 2027-01-01 (maintainer). The reports in `analyse_games.py` (`telemetry`, `perf-report`,
+`meta-report`, `questions-report`, `workload`) are still in use.
 
-## What it does
+## The quick review job (turned off)
 
-Every 15 minutes (launchd, `io.legatum.game-analysis`), `analyse_games.py poll`:
+The job's code, its ledger and its old reports remain. `install-mac.sh` would turn it on again. When on,
+launchd (`io.legatum.game-analysis`) runs `analyse_games.py poll` every 15 minutes, which:
 
 1. Lists the bucket through the games Worker's private read API (`GET /v1/read/games`, bearer token held in the
    Mac's keychain as `legatum-games-read` and on the Worker as the secret `READ_TOKEN`).
@@ -52,6 +54,39 @@ These reviewers have tools, so no text from an upload may reach the files they r
 - Spoken and typed notes go to a model with every tool and connector off. The reviewer sees its summary, marked untrusted.
 - Raw records stay in `private/`, readable only by this user, and are deleted after 30 days.
 - At most 30 games a night, newest first, so junk uploads cannot use up the budget.
+
+## How far people get
+
+```sh
+python3 tools/games/how_far.py [--weeks 4] [--by day]
+```
+
+Prints one row for each week of builds, with shares of games and how many games each is a share of. Run it where
+`daily_games.py` runs, in a clone with the whole history. It reads each new upload once and keeps its numbers in
+`how-far.json`, so only the first run is slow (about 170 games a minute). It never touches the nightly ledger. The results
+describe players: keep them off GitHub.
+
+| Column | What it counts |
+| --- | --- |
+| builds of | The date (UTC) of the engine commit the game started on. A release that changes only screens keeps the older engine, so a website build can be newer than its row |
+| games | Games with a person in them, played from turn 1, where at least one turn ended, and started at least two days ago |
+| turn 10, 30, 50, 100 | Games in which that many turns ended |
+| finished | Games played to a victory, a draw, an elimination or the turn limit |
+| mission by turn 60 | Of the games in which 60 turns ended, on builds where missions are standard (from 2026-12-29): those where a person gave the order to begin one by then. It does not check that the game accepted the order |
+
+- **Games, not people.** Nothing in an upload says whose it is, and the [privacy page](../../docs/privacy.md) promises no tracking,
+  so never try to work it out from the device or the settings. Two rules limit what one person's repeats can do. A game
+  counts only once a turn has ended, so starting again for a better map adds nothing. And a difference gets a mark only
+  if it would still show with half as many games (`GAMES_AS_ONE`). One very busy person could still move a small row.
+- **`up`, `down` and `=`** compare with the row above. `up` and `down` are evidence of a difference, not proof: with this many
+  cells, expect an occasional one by chance. `=` means the difference could easily be chance, not that nothing changed. There
+  is no mark on the first row, or where there are too few games on either side of a share to compare (`LEAST`).
+- **Two days' wait.** It depends only on when a game started, so it favours neither short nor long games. A game can go on
+  for longer, so the newest row can still rise.
+- **Left out:** games with no turn ended, games that start in the middle, copies made by loading a saved file (the first game
+  counts), and training games.
+- **Not checked:** the games are not replayed, so a made-up upload counts if its turns add up. Settings are mixed, so a change in which
+  map size or difficulty people choose can move a row.
 
 ## Measuring turn workload
 
@@ -179,7 +214,9 @@ Anyone can upload a game, so everything in an upload is treated as hostile:
   never shows in the process list.
 - Every command has a timeout, so a crafted tape or a stuck model cannot hold the job's lock.
 
-## Install
+## Install the quick review job
+
+It is turned off. Don't install it again unless the maintainer asks.
 
 ```
 tools/games/install-mac.sh --token   # first time: new read token in the keychain and on the Worker, then the job

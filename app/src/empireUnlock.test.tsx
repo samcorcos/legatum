@@ -225,7 +225,7 @@ describe('the introduction', () => {
     wait(900);
     expect(talk()!.textContent).toContain('You can now use the Empire view');
   });
-  it('stops speaking when the player opens the panel themselves, and his ordinary advice comes back', () => {
+  it('stops speaking when the player opens the panel themselves, and his ordinary advice comes back the next turn', () => {
     useEmpire.setState({ ready: false });
     useAdvisor.setState({ enabled: true });
     start();
@@ -238,6 +238,10 @@ describe('the introduction', () => {
     wait(900);
     expect(talk()).toBeNull();
     expect(useEmpireIntroduced.getState().seen).toEqual([`${KEY}:2d`]);
+    // His ordinary advice waits for the next turn.
+    expect(screen.queryByTestId('advisor')).toBeNull();
+    act(() => useGame.setState((s) => ({ views: [{ ...s.views![0]!, turn: s.views![0]!.turn + 1 }] })));
+    wait(900);
     expect(screen.queryByTestId('advisor')).not.toBeNull();
     // A question asked beside him goes the same way: he has no place beside that panel.
     act(() => openAsk('win'));

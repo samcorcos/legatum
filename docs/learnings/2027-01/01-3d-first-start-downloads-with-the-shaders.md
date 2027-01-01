@@ -1,0 +1,6 @@
+## 2027-01-01: Measure the 3D map's first start on a slow connection too
+
+- **What was missed (#5058).** The start timings served the game from the same computer, so they had no download in them. A first start fetches about 10 MB of models at turn 20 and 15 MB at turn 204 (compressed), and asked for none of it until the shaders were built.
+- **What changed.** `packsAtOnce` in `app/src/map/mapSurface.ts` asks for what every map of the seat's view needs as soon as the renderer's code is loaded: works, trees and tufts once any land is known, and the natural wonders once one of them is. Cliffs, towns and units are asked for as before, once the renderer says which: a known mountain is not enough for the cliffs, which only a high range has.
+- **Measured** from pressing Continue until the 3D map shows, with nothing stored, on Chrome and an Intel UHD 770. Files were compressed as on the live site and the connection was held to a fixed speed. At 25 Mbit/s: 23.1 to 20.1 s at turn 204 and 18.5 to 16.0 s at turn 20, three pairs each, every pair shorter. At 100 Mbit/s: no clear change in two pairs each.
+- **How:** `Network.emulateNetworkConditions` in Chrome's developer protocol, and a small server that compresses. The one in `app/e2e-hosted/serve.mjs` does not compress, so it overstates the download by about half.

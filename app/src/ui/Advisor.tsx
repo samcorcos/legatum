@@ -18,6 +18,8 @@ import { isPaused } from '../pause';
 import type { GameClient } from '../client';
 import type { Hex } from '../types';
 import { loadWasmModule, loadedWasmModule } from '../wasmClient';
+import { accountsEnabled, saveAdvisorDefault, useAccount } from '../platform/accounts';
+import { AccountDialog } from './AccountDialog';
 import { AdvisorFace, AdvisorFigure, AdvisorTail } from './AdvisorFigure';
 import { quietly, sectionsNow, useEmpirePanel } from '../map/empirePanelShown';
 import { bubbleSpots, cardCovers, readScreen, stageLayout } from './advisorStage';
@@ -919,8 +921,8 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        // The Victory race and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window.
-        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        // The Victory race, the two map buttons and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window.
+        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-switch, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
         let relaxedCities = false;
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
@@ -1147,12 +1149,30 @@ export function Advisor() {
 
 export function AdvisorSettings({ inGame }: { inGame: boolean }) {
   const { enabled, setEnabled, practice, resetPractice } = useAdvisor();
+  const { session, advisorEnabled, savingAdvisor, advisorSaveFailed } = useAccount();
+  const [signingIn, setSigningIn] = useState(false);
+  const futureSwitch = useRef<HTMLInputElement>(null);
+  const closeSignIn = () => setSigningIn(false);
+  const signedIn = () => {
+    closeSignIn();
+    requestAnimationFrame(() => futureSwitch.current?.focus());
+  };
   const practised = Object.values(practice).some((n) => (n ?? 0) > 0);
   const [reset, setReset] = useState(false);
   useEffect(() => { if (!reset) return; const t = window.setTimeout(() => setReset(false), 2500); return () => window.clearTimeout(t); }, [reset]);
   return <div className="hint-settings" onKeyDown={(e) => { if (e.key !== 'Escape') e.stopPropagation(); }}>
     {inGame && <label><input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />Show the advisor in this game</label>}
-    <div className="hint-settings-foot"><span>The advisor starts on in each new game. It stops explaining steps you already know.</span>
+    {accountsEnabled() && session && advisorEnabled !== undefined &&
+      <label><input type="checkbox" ref={futureSwitch} checked={advisorEnabled} aria-disabled={savingAdvisor}
+        onChange={(e) => void saveAdvisorDefault(e.target.checked)} />Show the advisor in new games</label>}
+    {accountsEnabled() && !session && <div className="hint-settings-foot">
+      <span><button type="button" onClick={() => setSigningIn(true)}>Sign in or create a free account</button> to hide advice in new games.</span>
+    </div>}
+    {signingIn && createPortal(<AccountDialog onClose={closeSignIn} onSignedIn={signedIn} />, document.body)}
+    <div className="hint-settings-foot">
+      {savingAdvisor ? <span role="status">Saving…</span>
+        : advisorSaveFailed ? <span role="alert">Couldn’t save your choice. Try again.</span>
+        : <span>The advisor stops explaining steps you already know.</span>}
       {practised ? <button onClick={() => { resetPractice(); setReset(true); }}>Show every step again</button>
         : reset && <span role="status">Every step will show again.</span>}</div>
   </div>;
