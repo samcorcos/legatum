@@ -21,6 +21,7 @@ import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
 import { planTurns, previewPath } from '../path';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
+import { UNIT_ACTIONS } from '../orders';
 import { turnMaxMoves } from '../movePreview';
 import type { PartnerForecast } from '../forecastModel';
 
@@ -34,13 +35,31 @@ export interface BattlePreview {
   /** A mounted archer out of ranged mode: why the shot is not on offer beside its charge. */
   shotWhy: string | null;
   shotForecast: BattleForecast | null;
-  /** Your other units queued to attack the target in melee, each with its own forecast there (the shared counterattack). */
+  /** Your other units attacking the target in melee, each with its own forecast there (the shared counterattack). */
   partners: PartnerForecast[];
   /** The view with this turn's queued surprise wars in force (#2099): the cards read hostility from it. */
   attackView: PlayerView | null;
 }
 
-/** A queued charge counts in the whole fight only if it reaches the target on the coming turn:
+/** Accepted orders, plus the viewer's standing military routes that still run this turn. */
+function forecastOrders(view: PlayerView, orders: readonly Order[], errors: readonly { index: number }[] = []): Order[] {
+  const refused = new Set(errors.map((e) => e.index));
+  const replaced = new Set<number>();
+  const plan = orders.filter((o, i) => {
+    // Core clears the route before resolving a shot, even if the shot fails (rules/units.rs).
+    if ('unit' in o && UNIT_ACTIONS.has(o.type) && (!refused.has(i) || o.type === 'RangedAttack')) replaced.add(o.unit);
+    return !refused.has(i);
+  });
+  for (const u of view.units) {
+    if (u.owner !== view.me || !u.military || !u.goto || replaced.has(u.id)) continue;
+    plan.push(u.path?.length
+      ? { type: 'MoveUnitPath', unit: u.id, to: u.goto, path: u.path }
+      : { type: 'MoveUnit', unit: u.id, to: u.goto });
+  }
+  return plan;
+}
+
+/** A charge counts in the whole fight only if it reaches the target on the coming turn:
  * next to it with movement, or on its route (the stored waypoints of a confirmed path, else the
  * planned way there) with every step inside the coming turn's full moves (plus road/Coast bonus
  * and any queued movement-perk promotion). `unit.moves_left` in `PlayerView` is what remained
@@ -92,17 +111,18 @@ export function combinedAttacksAt(
   return out;
 }
 
-/** Attacks queued on a city this turn, pooled with `unitId`'s in core's city assault: shots, air strikes (#2106) and charges that arrive this turn. */
+/** Attacks on a city this turn, pooled with `unitId`'s in core's city assault: shots, air strikes (#2106) and charges that arrive this turn. */
 export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, orders: readonly Order[], failed: readonly { index: number }[] = []): AlongsideAttack[] {
-  // A forecast pools only accepted orders: an order the engine refused (`errors[seat]`) does not fight (#2114 review).
-  const refused = new Set(failed.map((e) => e.index));
-  return orders.flatMap((o, i): AlongsideAttack[] => {
-    if (refused.has(i)) return [];
+  return alongsideFrom(view, unitId, target, forecastOrders(view, orders, failed));
+}
+
+function alongsideFrom(view: PlayerView, unitId: number, target: Hex, plan: readonly Order[]): AlongsideAttack[] {
+  return plan.flatMap((o): AlongsideAttack[] => {
     // A Bomber's strike on the city lands in the same ranged stage as a shot.
     if (o.type === 'AirStrike') return hexEq(o.target, target) ? [{ unit: o.plane, mode: 'Ranged' }] : [];
     // Keep the selected shot's queue position. Core counts it only once.
     if (o.type === 'RangedAttack') return hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
-    if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== unitId && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders) ? [{ unit: o.unit, mode: 'Melee' }] : [];
+    if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== unitId && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, plan) ? [{ unit: o.unit, mode: 'Melee' }] : [];
     return [];
   });
 }
@@ -152,9 +172,10 @@ export function useBattlePreview(
   }
   const queueRev = queueRevRef.current;
 
+  const plan = useMemo(() => view ? forecastOrders(view, orders ?? [], orderErrors) : [], [view, orders, orderErrors]);
   const pendingPromotions = useMemo(
-    () => (orders ?? []).flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : [])),
-    [orders],
+    () => plan.flatMap((o) => (o.type === 'PromoteUnit' ? [{ unit: o.unit, perk: o.perk }] : [])),
+    [plan],
   );
   // The engine's projections, passed only when there is something to project.
   const extra = (): [PendingPromotion[]?, number[]?] => wars.length > 0
@@ -166,7 +187,7 @@ export function useBattlePreview(
     ? shotBlockReason(view, ownSel.pos, target, ownSel.kind) : null;
   // Your other shots and strikes on an empty fallen city come off what this hit can kill (#4380).
   const planned = (f: BattleForecast | null) => (f?.bombard && view && ownSel && target
-    ? afterOrderedHits(f, view, (orders ?? []).filter((_, i) => !orderErrors?.some((e) => e.index === i)), ownSel.id, target) : f);
+    ? afterOrderedHits(f, view, plan, ownSel.id, target) : f);
   const forecastAlone: BattleForecast | null = useMemo(() => {
     if (!client || !view || !ownSel || !ownSel.military || !target) return null;
     if (!enemyAt(view, target) && !(mode === 'ranged' && rangedEnemyAt(view, target))) return null;
@@ -179,20 +200,21 @@ export function useBattlePreview(
     }
   }, [client, view, ownSel, target, mode, pendingPromotions, forecastTick, blockedShot, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const forecast = useMemo(() => planned(forecastAlone), [forecastAlone, orders, orderErrors]); // eslint-disable-line react-hooks/exhaustive-deps
+  const forecast = useMemo(() => planned(forecastAlone), [forecastAlone, plan]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The whole fight at an enemy city: core pools this attack with every other attack of yours queued on the same tile this turn.
+  // Use the same arriving attackers for the city's whole fight and the shared counterattack line.
+  const alongside = useMemo(() => view && ownSel && forecast && target
+    ? alongsideFrom(view, ownSel.id, target, plan) : [], [view, ownSel, forecast, target, plan]);
   const assault: CityAssaultForecast | null = useMemo(() => {
     if (!client?.assault || !view || !ownSel || !forecast || !target) return null;
     if (!view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
-    const alongside = assaultAlongside(view, ownSel.id, target, orders ?? [], orderErrors);
     try {
       const m = forecast.ranged ? 'Ranged' : 'Melee';
       return client.assault(view.me, ownSel.id, target, m, alongside, ...extra());
     } catch {
       return null;
     }
-  }, [client, view, ownSel, forecast, target, orders, orderErrors, pendingPromotions, forecastTick, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, forecast, target, alongside, pendingPromotions, forecastTick, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Wave-based combined forecast against a visible hostile field unit (works both with and without a selected unit).
   const combined: CombinedUnitForecast | null = useMemo(() => {
@@ -204,9 +226,9 @@ export function useBattlePreview(
     const hovered: CombinedAttackInput | null = ownSel && forecast
       ? { unit: ownSel.id, kind: forecast.ranged ? 'Ranged' : 'Melee' }
       : null;
-    const attacks = combinedAttacksAt(view, target, orders ?? [], hovered);
+    const attacks = combinedAttacksAt(view, target, plan, hovered);
     if (attacks.length === 0) return null;
-    const departing = departingFriendlyUnits(view, orders ?? []);
+    const departing = departingFriendlyUnits(view, plan);
     try {
       const res = client.combinedForecast(view.me, target, attacks, queueRev, departing, ...extra());
       if (!res) return null;
@@ -215,7 +237,7 @@ export function useBattlePreview(
     } catch {
       return null;
     }
-  }, [client, view, ownSel, forecast, target, orders, pendingPromotions, forecastTick, queueRev, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, forecast, target, plan, pendingPromotions, forecastTick, queueRev, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A Keshig (a mounted archer) shoots or charges. Out of ranged mode, a target it could do both to shows both
   // forecasts on one card; when the shot is not on offer the card says why, next to the charge.
@@ -235,16 +257,15 @@ export function useBattlePreview(
     } catch {
       return null;
     }
-  }, [client, view, ownSel, target, mode, orders, orderErrors, pendingPromotions, forecastTick, bow, shotWhy, forecast, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, target, mode, plan, pendingPromotions, forecastTick, bow, shotWhy, forecast, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Core splits one counterattack among every melee attacker on the tile, aimed at the strongest of them: their
   // own forecasts make the selected unit's share exact (ForecastCard forecastModel). A partner counts on the same
   // terms as in the city assault above: it reaches the target this turn.
   const partners: PartnerForecast[] = useMemo(() => {
     if (!client || !view || !ownSel || !forecast || forecast.ranged || !target) return [];
-    return (orders ?? []).flatMap((o): PartnerForecast[] => {
-      if ((o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath') || o.unit === ownSel.id || !hexEq(o.to, target)) return [];
-      if (!reachesThisTurn(view, o.unit, target, orders ?? [])) return [];
+    return alongside.flatMap((o): PartnerForecast[] => {
+      if (o.mode !== 'Melee') return [];
       try {
         const f = client.forecast(view.me, o.unit, target, 'Melee', ...extra());
         return f && !f.ranged ? [{ unit: o.unit, forecast: f }] : [];
@@ -252,7 +273,7 @@ export function useBattlePreview(
         return [];
       }
     });
-  }, [client, view, ownSel, forecast, target, orders, forecastTick]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, view, ownSel, forecast, target, alongside, pendingPromotions, forecastTick, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return { blockedShot, forecast, assault, combined, shotWhy, shotForecast, partners, attackView: view };
 }
