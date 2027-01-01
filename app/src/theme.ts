@@ -8,7 +8,7 @@ import type { Faction, PlayerPublic } from './types';
  * ink keeps its hue recognisable at 3:1 or better on --panel, and none sits within 20 degrees of
  * the gilt (#8f6f1c), which is reserved for "yours". Fills and tints keep the bright colour itself.
  * A unit on the 3D map has only its colour to say whose it is, so every pair keeps apart as the map draws it, for
- * colour-blind players too (`map/seatColors.test.ts`). Run that test after changing any of them.
+ * colour-blind players too (the `seatColors` test). Run that test after changing any of them.
  */
 export const FACTION_PALETTE: Record<Faction, { color: string; ink: string }> = {
   Sparta: { color: '#e5534b', ink: '#cf3d35' }, // crimson
