@@ -2413,6 +2413,11 @@ it('says what razing an occupied city costs before the click, and lets it be sto
   useGame.setState({ orders: [[]] });
   render();
   expect(container.querySelector('[data-testid="city-raze"]')!.textContent).toContain('your army must stay');
+  const occupied = () => container.querySelector('[data-testid="occupied-city-card"]')!.textContent;
+  expect(occupied()).not.toContain('Peace before the fire ends');
+  city.raze_progress = [2, 5];
+  render();
+  expect(occupied()).toContain('Peace before the fire ends costs you credit for 5 population.');
   act(() => { button('Stop razing').click(); });
   expect(useGame.getState().orders[0]).toEqual([{ type: 'Raze', city: city.id, razing: false }]);
 });

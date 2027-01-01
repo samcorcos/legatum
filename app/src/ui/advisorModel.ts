@@ -719,8 +719,8 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     const canRaze = held?.detail?.captured && !held.original_capital && !held.detail.raze_blocker;
     const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1;
     return { id: 'garrisonLock', garrisonAt: garrison.pos, title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
-      why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
-      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy', String(enemy)) }],
+      why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${held?.raze_progress ? ` Finish razing it to add ${held.raze_progress[1]} population to Avenge the envoys. Peace ends the fire.` : canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
+      steps: [held?.raze_progress && canRaze ? { instruction: held.razing ? `Keep a garrison in ${city} until it is gone.` : `Select ${city} and choose Raze.`, target: tile(held.pos) } : { instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy', String(enemy)) }],
       current: 0, acknowledge: true };
   }
   // Weariness is a cost no other rule explains, so say it once, when it first costs a noticeable amount.

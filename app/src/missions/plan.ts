@@ -252,14 +252,14 @@ function resume(orders: Order[], view: PlayerView, slot: Slot, stops: MissionSto
 }
 
 /** Begin a mission in a city, or move it there: the city turns to it at once. */
-export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: CityId, stops: MissionStop[] = []): Order[] {
+export function beginIn(orders: Order[], view: PlayerView, slot: Slot, city: CityId, stops: MissionStop[] = [], target?: CityId): Order[] {
   const v = viewOf(view, view.me, slot);
   let clean = orders;
   // A stop given over a move goes back to the move, which goes too.
   while (missionOrder(clean, slot)) clean = takeBack(clean, view, slot, stops);
   // Back to the city it is already in: taking the order back is all it needs.
   if (v?.status === 'active' && v.city === city) return closeDeed(clean, view);
-  return closeDeed(give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city }), view);
+  return closeDeed(give(clean, view, { type: 'PursueMission', chapter: slot.chapter, route: slot.route, city, ...(target === undefined ? {} : { target }) }), view);
 }
 
 /** Stop a mission under way. Its city keeps an ordinary build, but not a project or wonder it only makes for the mission. */

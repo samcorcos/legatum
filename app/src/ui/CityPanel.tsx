@@ -302,6 +302,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {replacedLine ? <Tip content={replacedLine} placement="right"><span data-testid="city-replacement">{kickerLabel}</span></Tip> : kickerLabel}
         {capKicker('bottom')}
       </div>
+      {city.owner !== view.me && city.has_forge && <small>{city.visible ? 'Has a Forge or its upgrade' : 'Had a Forge or its upgrade when last seen'}</small>}
       <div className="cp-name">{cityArticle ? <button className="city-history" aria-label={cityArticle.title} onClick={() => useGuide.getState().show('history', cityArticle.title)}>{city.name}</button> : city.name}</div>
       {city.visible && (() => {
         const hasWallsBar = (city.walls_max_hp ?? 0) > 0;
@@ -452,6 +453,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   // One compact block: the confirm replaces the idle row in place, so a captured city's build list sits no lower than it must.
   const razeControl = d.captured && city.owner === view.me && !city.original_capital && <section className="cp-block cp-raze" data-testid="city-raze">
     <div className="cp-sub">Raze</div>
+    {city.raze_progress && <p>{city.name} adds {city.raze_progress[1]} population to Avenge the envoys once it is gone. Keep your garrison here until then.</p>}
     {d.raze_blocker && !city.razing && <p role="note" className="prod-blocked">{d.raze_blocker}</p>}
     {razeConfirm && !effectiveRazing ? (
       <RazeConfirm
@@ -1370,6 +1372,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
       </section> : held && <section className="cp-block pv-card" data-testid="occupied-city-card" aria-label={`${city.name} is occupied`}>
         <p className="pv-note">{occupiedLine(view, city)}</p>
         <p className="hint warn">If the garrison dies, replace it with your own military unit by the end of movement or lose the city.</p>
+        {!observerActive && enemy !== undefined && city.raze_progress && (effectiveRazing || city.raze_progress[0] > 0) && <p className="hint warn">Peace before the fire ends costs you credit for {city.raze_progress[1]} population.</p>}
         {!observerActive && enemy !== undefined && <button type="button" className="btn primary" data-testid="occupied-peace" disabled={view.finished}
           onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'deal', team: enemy, kind: 'Peace', ask: city.id } })}>{settleButton(view, enemy, city.id)}</button>}
       </section>}

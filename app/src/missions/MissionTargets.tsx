@@ -63,6 +63,6 @@ export function MissionTargets({ view, node }: { view: PlayerView; node: Mission
   </> : <>
     <h4>{targets.length > 1 ? 'Target cities' : 'Target city'} if you begin now</h4>
     {list}
-    <p className="ms-keep" data-testid="mission-provisional">These can change each turn until you begin. Then they stay.</p>
+    <p className="ms-keep" data-testid="mission-provisional">{node.text.choose_target ? 'Choose one when you begin. Only that city counts.' : 'These can change each turn until you begin. Then they stay.'}</p>
   </>;
 }

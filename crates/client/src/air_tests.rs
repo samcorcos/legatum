@@ -5236,6 +5236,7 @@ mod rebase {
                 let record = {
                     let c = &s.cities[&home];
                     MissionRecord {
+                        fires: Default::default(),
                         auto: false,
                         cut_off: false,
                         city: home,
@@ -5285,6 +5286,7 @@ mod rebase {
                 // resolve a turn with Action::Tomb { build: true } so Settler stays at cost - 1
                 // and Tomb progress reaches 1.
                 let start_order = vec![Order::PursueMission {
+                    target: None,
                     chapter,
                     route,
                     city: Some(host),
@@ -5326,6 +5328,7 @@ mod rebase {
                     razing: true,
                 },
                 Order::PursueMission {
+                    target: None,
                     chapter,
                     route,
                     city: None,
@@ -5401,11 +5404,13 @@ mod rebase {
                     razing: true,
                 },
                 Order::PursueMission {
+                    target: None,
                     chapter,
                     route,
                     city: None,
                 },
                 Order::PursueMission {
+                    target: None,
                     chapter,
                     route,
                     city: Some(host),
@@ -5447,6 +5452,7 @@ mod rebase {
                     razing: true,
                 },
                 Order::PursueMission {
+                    target: None,
                     chapter,
                     route,
                     city: None,
@@ -5497,6 +5503,7 @@ mod rebase {
                     razing: true,
                 },
                 Order::PursueMission {
+                    target: None,
                     chapter,
                     route,
                     city: Some(host),
@@ -5536,6 +5543,7 @@ mod rebase {
                     razing: true,
                 },
                 Order::PursueMission {
+                    target: None,
                     chapter,
                     route,
                     city: Some(home),
@@ -5626,6 +5634,7 @@ mod rebase {
             let record = {
                 let c = &s.cities[&home];
                 MissionRecord {
+                    fires: Default::default(),
                     auto: false,
                     cut_off: false,
                     city: home,
@@ -5648,6 +5657,7 @@ mod rebase {
             s.player_mut(p0).missions.insert(prev.key(), record);
         }
         let start_order = vec![Order::PursueMission {
+            target: None,
             chapter: great_deed_slot.chapter,
             route: great_deed_slot.route,
             city: Some(dest),
@@ -5679,6 +5689,7 @@ mod rebase {
                     razing: true,
                 },
                 Order::PursueMission {
+                    target: None,
                     chapter: great_deed_slot.chapter,
                     route: great_deed_slot.route,
                     city: None,

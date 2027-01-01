@@ -703,6 +703,7 @@ fn nothing_changes_the_payer_or_the_sum_once_it_has_begun() {
     // Stopped and begun again, it asks the richest there is now, and nothing is kept.
     a.storm();
     let stop = Order::PursueMission {
+        target: None,
         chapter: a.slot.chapter,
         route: a.slot.route,
         city: None,
