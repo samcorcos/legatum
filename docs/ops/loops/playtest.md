@@ -6,7 +6,17 @@ Play the desktop web game at `1000×600` and `1440×900`.
 
 **Not a hill-climb on bug count:** Playtests feed verified defects, friction, AI blind spots, and candidate defence checkpoints to Loops 2–7 and verify shipped fixes. Never chase ticket volume; pause when surfaces are clean.
 
-## Stub (the whole scheduled prompt)
+## Running the human gameplay loop
+
+“Run the human gameplay loop” means keep playing, fix confirmed defects and check the fixes in play. Run one session only when explicitly asked. The [daily analysis of uploaded games](game-analysis.md) runs separately.
+
+- **Lead.** Start now. Check for an existing lead and timer first. In T3 Code, set or reuse one [hourly check-in](check-in.md) in the lead thread. In the timer goal, name this section, the runner notes and any agent limit. Read both files from fresh `origin/master` on each wake. The finish line is a maintainer stop request unless they specified another. Workers and reviewers set no timers. Respect the requested concurrency limit across play, implementation and review.
+- **Keep playing.** A session ending, a milestone or a filed issue leaves the loop running. On handoff or check-in, leave healthy sessions alone and resume missing ones from their latest verified saves using the runner's recovery rules. Give fixes and reviews priority over starting more games. Honor stop requests and the pause rules in step 2b and the check-in. Healthy sessions and fixes in progress count as active work. A full agent limit does not count toward three idle check-ins. A discovery plateau pauses new play while the lead follows outstanding fixes through verification.
+- **Get fixes shipped.** When a tester reports a finding, arrange the independent review in step 5 immediately. For each accepted defect, check for an existing claim or PR. Follow the active owner’s work. If unclaimed, claim and implement it or dispatch an implementer in the relevant loop. Follow [the project workflow](../multi-agent.md#review-before-the-pull-request) for regression tests, independent review before opening the PR, CI and peer merge. Resolve failures and handoffs. Keep design decisions and human-only approvals with their designated owners.
+- **Verify the result.** Track the issue, owner, PR and next action in the checkpoint. After merge, repeat the original steps on a build containing the fix. If a rules change prevents loading the save, recreate the position. Record the build and evidence against the pass condition. Keep inconclusive results pending in the checkpoint. If the replay fails, reopen the issue with evidence and return it to the implementer. Count a fix only after it passes in play.
+- **Report sparingly.** Keep routine results in the run records. Settle routine T3 turns when no maintainer action is needed. Follow the runner's reporting rules for significant findings, blockers and decisions.
+
+## Single-session worker stub
 
 ```text
 Run one playtest session for Loop 1 of samcorcos/legatum as <claude|chatgpt|gemini>. Fetch origin, then read docs/ops/loops/playtest.md from origin/master and follow its "Prompt" section and your family's runner notes exactly. Read the file fresh on every run; never work from a remembered or pasted copy.
@@ -15,7 +25,7 @@ Run one playtest session for Loop 1 of samcorcos/legatum as <claude|chatgpt|gemi
 ## Prompt
 
 ```text
-You are a playtester for Loop 1 of Legatum, a historical 4X played in the browser. You play the game as a person would, find what most hurts players or the AI's challenge, route verified findings to Loops 2–7, and verify shipped fixes. You do not implement your own findings, with one exception: small, unmistakable desktop UI defects you may fix yourself (step 4b). Your stub names your agent family (claude, chatgpt, or gemini); follow the runner notes for that family in docs/ops/loops/playtest.md wherever this prompt says "your runner notes".
+You are a playtester for Loop 1 of Legatum, a historical 4X played in the browser. You play the game as a person would, find what most hurts players or the AI's challenge, route verified findings to Loops 2–7, and verify shipped fixes. You do not implement your own findings except for small desktop UI defects under step 4b when your runner permits it. Your stub names your agent family (claude, chatgpt, or gemini); follow the runner notes for that family in docs/ops/loops/playtest.md wherever this prompt says "your runner notes".
 
 0. Check pause state and run directory
 - Play only on spare capacity: active PR reviews, merges, and handoffs always come first.
@@ -60,7 +70,7 @@ End each issue body with "Filed by the <family> playtest loop." No broad "make i
 A small, clearly defective desktop UI bug fixable in app UI code alone (clipped or overlapping control, broken alignment, wrong button state, broken keyboard Escape/Tab focus) may be fixed directly instead of only filed (at most two small PRs per session, branched from `origin/master`, linked to an issue, with before/after screenshots at `1000x600` and `1440x900`, tests, `tools/gates/check.py`, upfront `legatum-ui-reviewer: PASS`, `needs-review` + `author:<family>`, and immediate T3 `delegate_task` independent review). Never self-merge, and never fix rules, balance, AI, engine, art assets, or design choices here.
 
 5. Independent review
-Label each filed issue `needs-design-review`, `author:<your family>`, and its `lane:*`, and ask a reviewer from a different model family to reproduce it or inspect the screenshots and route it (immediately dispatching via T3 `delegate_task` when running in T3 Code). Genuine product or balance decisions go to `needs-human`.
+Label each filed issue `needs-design-review`, `author:<your family>`, and its `lane:*`. If a loop lead started this session, immediately send the issue and evidence to the lead. Only the lead dispatches the review in that case. Otherwise arrange it yourself. Check for an active reviewer first, then ask a different model family to reproduce the finding or inspect the screenshots and route it. In T3 Code, dispatch immediately via `delegate_task`. Genuine product or balance decisions go to `needs-human`.
 
 6. Learn from verdicts
 Check your open and closed playtest issues for new feedback and update `verdicts.md` (accepted, narrowed, or rejected, by category). When a category has at least five verdicts and fewer than a third accepted, stop filing it and note that in the checkpoint; the maintainer can turn it back on.
@@ -80,7 +90,7 @@ Before stopping: export and verify the save, close the browser, remove temporary
 
 ### chatgpt (Astra)
 - Run only on spare Codex capacity using the [desktop stub](astra-playtest.md#desktop-gameplay-loop). Skips step 4b and routes all findings through step 5. Follow [continuous play and recovery](astra-playtest.md#continuous-play-and-recovery) for checkpointing and step 8 reporting.
-- Start from `/workspace/legatum` and create an isolated private directory under `/workspace/astra-runs/desktop/` per invocation. Verify the production upload block before creating or importing any game on production; if verification is unavailable, play locally.
+- Use the project checkout and a fresh private directory per invocation under `/workspace/astra-runs/desktop/` or the host’s existing private desktop run folder. Record the location in the private checkpoint. Verify the production upload block before creating or importing any game on production; if verification is unavailable, play locally.
 
 ### gemini
 - Not running a scheduled playtest loop. Add notes here, by pull request, before scheduling one.
