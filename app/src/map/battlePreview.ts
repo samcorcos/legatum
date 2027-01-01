@@ -30,7 +30,7 @@ export interface BattlePreview {
   blockedShot: string | null;
   forecast: BattleForecast | null;
   assault: CityAssaultForecast | null;
-  /** Wave-based combined forecast against a visible hostile field unit when 2+ attacks/city fire target it. */
+  /** Field combat with multiple sources or city fire on the selected melee attacker. */
   combined: CombinedUnitForecast | null;
   /** A mounted archer out of ranged mode: why the shot is not on offer beside its charge. */
   shotWhy: string | null;
@@ -206,6 +206,11 @@ export function battleRouteRisk(
   return risk.persistent ? { ...risk, detour: true } : null;
 }
 
+/** Enemy fire on an attacker affects its duel but never counts as an attack on the defender. */
+export function multipleSources(result: CombinedUnitForecast): boolean {
+  return result.attacks.length + (result.city_fire?.length ?? 0) >= 2;
+}
+
 export function useBattlePreview(
   client: Pick<GameClient, 'forecast' | 'assault' | 'combinedForecast'> | null | undefined,
   view: PlayerView | null,
@@ -291,8 +296,10 @@ export function useBattlePreview(
     try {
       const res = client.combinedForecast(view.me, target, attacks, queueRev, departing, ...extra());
       if (!res) return null;
-      const sources = res.attacks.length + (res.city_fire?.length ?? 0);
-      return sources >= 2 ? res : null;
+      if (multipleSources(res)) return res;
+      const row = res.attacks[0];
+      return hovered?.kind === 'Melee' && row?.unit === hovered.unit && row.attack_kind === 'Melee'
+        && (row.damage_before_contact ?? 0) > 0 ? res : null;
     } catch {
       return null;
     }

@@ -3,6 +3,7 @@ import { act, createElement } from 'react';
 import { centerOnWorld, mapPressed, mapTaken, slideMap } from './camera';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useEmpire } from './empire';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
 import { tableStandIn } from './tableStandIn';
@@ -200,6 +201,15 @@ describe('starting the 3D map', () => {
     expect(sign()).toBe('Starting the 3D map');
     await pass(0);
     expect([map.dataset.mapStatus, sign()]).toEqual(['failed', undefined]);
+  });
+
+  it('does not say so over the Empire map, which is whole without the land', async () => {
+    const sign = () => document.querySelector('.map-starting:not(.map-stopped)')?.textContent;
+    await start();
+    act(() => useEmpire.setState({ empire: true }));
+    expect(sign()).toBeUndefined();
+    act(() => useEmpire.setState({ empire: false }));
+    expect(sign()).toBe('Starting the 3D map');
   });
 
   it('does not count the time the tab is hidden', async () => {

@@ -1,7 +1,7 @@
 /** The advisor explains one decision from an AI plan made from this seat's own view. */
 import { buildingText } from '../buildingGain';
 import { isIndustryMode, recipeMakes, recipeUses } from '../industry';
-import { missionsOpen, missionWork } from '../missions/model';
+import { missionsLaid, missionsOpen, missionWork } from '../missions/model';
 import { create } from 'zustand';
 import { settlerErrand, siteRank, suggestedSite } from './ask/advice';
 import { DISCOVERY_IDS, discoverySuggestion, paymentFrom } from './advisorDiscovery';
@@ -17,7 +17,7 @@ import { afterOrderedHits, cityExposed } from '../bombard';
 import { emptyCampAt } from '../rangedTargets';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, pendingUnitOrder, researchChosen, researchGoal } from '../orders';
 import { revealedByTech, withThe } from '../resources';
-import { pendingDecisions } from '../turnFlow';
+import { nextStep, pendingDecisions, type PendingDecision } from '../turnFlow';
 import { openForgeAsk } from '../governorAsk';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
@@ -41,7 +41,7 @@ export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
 const WEARY_PERCENT = 15;
 /** What a province puts first, which city you run by hand, a Forge and what you buy or sell at the world market are your choices: the advisor never makes them for you. */
 export const ADVISOR_SKIP_ORDERS: ReadonlySet<Order['type']> = new Set(['SetProvinceFocus', 'JoinProvince', 'RunByHand', 'DeclineForge', 'MarketBuy', 'MarketSell', 'SetSellAbove']);
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'menu' | 'ask' | 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyCity' | 'buyItem' | 'provinceFocus' | 'joinProvince' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'openCity' | 'stockpile' | 'marketBuy' | 'marketSell' | 'missions' | 'missionTree' | 'mission' | 'wonders' | 'landmark' | 'greatDeed'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -123,7 +123,10 @@ function opensWar(v: PlayerView, plan: Order[], o: Order): boolean {
 const factionOf = (v: PlayerView) => v.players.find((p) => p.id === v.me)?.faction ?? 'Switzerland';
 const otherSide = (v: PlayerView, owner: number) => owner !== v.me && v.players.find((p) => p.id === owner)?.team !== v.team;
 /** The unit an order to `at` attacks. An ally's never is: it may guard a city it freed for you. */
-const enemyAt = (v: PlayerView, at: Hex) => v.units.find((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+function enemyAt(v: PlayerView, at: Hex) {
+  const enemies = v.units.filter((u) => hexEq(u.pos, at) && otherSide(v, u.owner) && relationKindOf(v, u.owner) !== 'Alliance');
+  return enemies.find((u) => u.military) ?? enemies[0];
+}
 
 /** The plan predates the player's orders. Leave a destination to its first mover unless the units can share it or fight together. */
 function destinationTaken(ctx: AdvisorContext, unit: UnitView, move: Order, orders: Order[]): boolean {
@@ -508,8 +511,14 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const otherNames = names.filter((name) => name !== buildName);
   const researchNames = tech ? techUnlocks.filter((name) => otherNames.includes(name)).slice(0, buildName ? 2 : 3) : [];
   const extraNames = otherNames.filter((name) => !researchNames.includes(name));
-  const queuedTech = v.research.queue?.[0] ?? v.research.current;
+  const queue = effectiveResearchQueue(validOrders(ctx), v.research);
+  const queuedTech = queue[0];
+  const researchTech = tech ?? queuedTech;
   const tName = (t: TechId) => techName(t, industry);
+  const verb = ctx.touch ? 'Tap' : 'Click';
+  const researchStep = !researchTech ? `${verb} Research to choose a technology.`
+    : queue.includes(researchTech) ? `${verb} Research to review ${tName(researchTech)}.`
+      : `${verb} Research, then choose ${tName(researchTech)}.`;
   const why = buildName && city
     ? researchNames.length && extraNames.length ? `This era brings ${joinNames(names)}.`
       : `You can now build ${buildName} in ${city.name}.${researchNames.length ? ` Research ${tName(tech!)} for ${joinNames(researchNames)}.` : tech && effect ? ` Research ${tName(tech)}: ${effect}.` : extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
@@ -518,8 +527,8 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
         : names.length ? `This era brings ${joinNames(names)}.`
           : queuedTech ? `Your next technology is ${tName(queuedTech)}.` : `Choose a ${v.research.era_name} era technology.`;
   return { id: `era:${v.me}:${eraUp.era}:${eraUp.hash}`, title: `${v.research.era_name} era: what's new`, why,
-    steps: [city && buildName ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
-      : { instruction: tech ? `${ctx.touch ? 'Tap' : 'Click'} Research, then choose ${tName(tech)}.` : queuedTech ? `${ctx.touch ? 'Tap' : 'Click'} Research to review ${tName(queuedTech)}.` : `${ctx.touch ? 'Tap' : 'Click'} Research to choose a technology.`, target: control('research') }],
+    steps: [city && buildName ? { instruction: `${verb} ${city.name} to build ${buildName}.`, target: tile(city.pos) }
+      : { instruction: researchStep, target: control('research') }],
     current: 0, acknowledge: true };
 }
 
@@ -537,7 +546,8 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 }
 
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
-  const v = ctx.view;
+  const began = ctx.view, v = missionsLaid(began, validOrders(ctx));
+  ctx = { ...ctx, view: v };
   if (v.finished || v.players.find((p) => p.id === v.me)?.alive === false) return null;
   // This Turn says what threatens your last city and what can save it: a card here would cover that city (#4448).
   if (lastCitiesOccupied(v).length) return null;
@@ -553,10 +563,11 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   // How to win, early, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
   if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
-  const rawPlan = ctx.plan === undefined ? advisorOrders(v) : ctx.plan;
+  const rawPlan = ctx.plan === undefined ? advisorOrders(began) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx);
-  const decisions = pendingDecisions(v, orders, ctx.errors ?? [], ctx.local);
+  // Match SeatBar. Error indexes refer to the original orders, including any that need fixing.
+  const decisions = pendingDecisions(v, ctx.orders, ctx.errors, ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
   const era = newEraSuggestion(ctx, plan);
   if (era && !seen.includes(era.id) && !ctx.techOpen && !ctx.selection && !urgentDecision) return era;
@@ -597,13 +608,18 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     const support = supportSuggestion(v, tips, ctx.touch, ctx.selection, orders, plan);
     if (support && !skipped.includes(support.id) && (!ctx.selection || support.current > 0)) return support;
   }
-  const handled = (kind: string) => kind === 'city' || kind === 'unit' || kind === 'research' || kind === 'promotion';
-  const firstHandled = decisions.findIndex((d) => handled(d.kind));
-  const firstUnanswered = decisions.findIndex((d, i) => !handled(d.kind) && (firstHandled < 0 || i < firstHandled) && !skipped.includes(`answer:${d.kind}:${'id' in d ? d.id : ''}`));
-  const unanswered = firstUnanswered >= 0 ? decisions[firstUnanswered] : undefined;
+  // Not now skips the advice, but the turn button still opens the same decision.
+  const { selection } = ctx;
+  const { next } = nextStep(decisions, selection && (selection.kind === 'unit' || selection.kind === 'air' || selection.kind === 'city')
+    ? { kind: selection.kind, id: selection.id } : null, v);
+  const opens = (d: PendingDecision) => next?.kind === d.kind && (!('id' in d) || ('id' in next && next.id === d.id));
+  const answerId = (d: PendingDecision) => `answer:${d.kind}:${'id' in d ? d.id : ''}`;
+  const firstHandled = decisions.findIndex((d) => d.kind === 'city' || d.kind === 'unit' || d.kind === 'research' || d.kind === 'promotion');
+  const unanswered = decisions.find((d, i) => (firstHandled < 0 || i < firstHandled) && opens(d) && !skipped.includes(answerId(d)));
   if (unanswered) {
-    const d = unanswered, id = `answer:${d.kind}:${'id' in d ? d.id : ''}`;
-    if (d.kind === 'air' && ctx.selection?.kind === 'air' && ctx.selection.id === d.id) {
+    const d = unanswered, id = answerId(d);
+    // The lesson uses the selected aircraft's controls even when Next goes to another plane.
+    if (d.kind === 'air' && selection?.kind === 'air') {
       const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
       if (discovery?.id === 'airOperations' || discovery?.id === 'airHeal') return discovery;
     }
@@ -708,7 +724,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       if (!unit) continue;
       // A held garrison can't be clicked on the map: the turn button opens its promotion, and only while it comes first.
       if (unit.occupation_lock != null && !selected(ctx, 'unit', unit.id)) {
-        if (decisions[0] !== d) continue;
+        if (!opens(d)) continue;
         return { id: `promotion:${unit.id}`, title: `Promote your ${unitName(v, unit)}`, why: `It can still take a promotion while garrisoning ${occupiedCityName(v, unit)}. Promoting is free.`, current: 0,
           steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? 'Promote veteran'}.`, target: control('turn') }] };
       }

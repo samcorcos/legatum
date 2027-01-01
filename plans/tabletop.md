@@ -63,7 +63,9 @@ and judge the normal view, the unit size and the controls. The full set of looks
 The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
 was made, and which script made it where that script is here. `tools/art/tabletop/natural_wonders.py` builds a natural wonder anew
 inside the finished pack, and `works.py` beside it builds the whole pack of land works.
-Its `SIZE` brings them all to the scale of the towns' houses. A work whose name ends in `-close` is the compact layout for a hex where
+Its `SIZE` brings them to the scale of the towns' houses. Since #5051 the buildings, animals and carts of a plain Farm, Pasture, Mine and Quarry
+are 1.5 times that (`larger`, `laid` in `kit.py`), and the last three have their own ground over the hex (`floors` in the manifest). The
+board itself puts a Pasture's fence and herd round its byre (`Feet::fence`, `Feet::herd`). A work whose name ends in `-close` is the compact layout for a hex where
 roads and rivers leave no room for all of it (`Feet::place` in `crates/render/src/board/works.rs`). What shows until a pack has loaded: `plans/map-surface.md`, "Reproduce locally".
 
 Some units have their own figure in 2D but stand as the common one in 3D, with their badge to tell them apart

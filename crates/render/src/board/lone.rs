@@ -99,18 +99,30 @@ const FORMS: [&[Line]; 4] = [
         &[[6., -9., 38.], [10., 9., 19.], [6., 23., 8.]],
         &[[-13., -4., 29.], [-17., 13., 12.]],
     ],
-    // A horseshoe round a hollow.
+    // One summit. Seen from the south, two ridges run down from it to the front and one behind.
     &[
         &[
-            [-25., 13., 17.],
-            [-23., -3., 30.],
-            [-9., -15., 47.],
-            [9., -13., 35.],
-            [22., -3., 39.],
-            [25., 12., 20.],
+            [-35., 4., 9.],
+            [-22., -4., 21.],
+            [-11., -7., 33.],
+            [-1., -10., 48.],
+            [9., -8., 31.],
+            [21., -1., 22.],
+            [35., 4., 8.],
         ],
-        &[[-9., -15., 40.], [-14., -28., 18.]],
-        &[[22., -3., 34.], [36., -8., 12.]],
+        &[
+            [-1., -10., 41.],
+            [-6., 4., 28.],
+            [-13., 15., 17.],
+            [-17., 27., 7.],
+        ],
+        &[
+            [-1., -10., 39.],
+            [7., 5., 24.],
+            [12., 17., 15.],
+            [20., 27., 6.],
+        ],
+        &[[-1., -10., 38.], [4., -25., 16.]],
     ],
 ];
 
@@ -244,5 +256,27 @@ impl Mountain {
     pub fn stands_at(&self, [x, y]: [f32; 2]) -> bool {
         let near = |s: &Set| length(s.middle[0] - x, s.middle[1] - y) < 1.;
         self.crests.iter().any(near)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FORMS;
+
+    /// With a second top at its other end it looked like a block with a level crest.
+    #[test]
+    fn the_fourth_form_has_one_summit() {
+        let (ridge, branches) = FORMS[3].split_first().unwrap();
+        let high = |p: &[f32; 3]| p[2];
+        let top = (1..ridge.len() - 1)
+            .max_by(|&a, &b| high(&ridge[a]).total_cmp(&high(&ridge[b])))
+            .unwrap();
+        assert!(ridge[..=top].is_sorted_by(|a, b| high(a) < high(b)));
+        assert!(ridge[top..].is_sorted_by(|a, b| high(a) > high(b)));
+        for branch in branches {
+            assert_eq!(branch[0][..2], ridge[top][..2], "leaves from the summit");
+            assert!(high(&branch[0]) < high(&ridge[top]));
+            assert!(branch.is_sorted_by(|a, b| high(a) > high(b)));
+        }
     }
 }

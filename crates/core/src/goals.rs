@@ -106,6 +106,16 @@ pub fn default_rule(faction: Faction) -> GoalRule {
     }
 }
 
+/// The landmark a city builds for the deed, if it is one.
+pub fn deed_building(rule: GoalRule) -> Option<BuildingKind> {
+    match rule {
+        GoalRule::Hall => Some(BuildingKind::YamRelayStation),
+        GoalRule::Diwan => Some(BuildingKind::ImperialDiwan),
+        GoalRule::Walls => Some(BuildingKind::WallsOfConstantinople),
+        _ => None,
+    }
+}
+
 /// Empire `p`'s great deed.
 pub fn rule(state: &GameState, p: PlayerId) -> GoalRule {
     default_rule(state.player(p).faction)

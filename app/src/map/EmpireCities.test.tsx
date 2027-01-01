@@ -240,6 +240,11 @@ it('says how long the Royal Tomb stops every city', () => {
   view.actions = { ...view.actions, tomb: { working: true, turns: 6, target: 15 } } as unknown as PlayerView['actions'];
   draw();
   expect(host.querySelector('[data-testid="empire-tomb"]')?.textContent).toMatch(/^Royal Tomb · 6 of 15 turns: no city builds/);
+  // A mission that moves the work this turn starts its turns over.
+  const moved = { ...view, actions: { ...view.actions, tomb: { ...view.actions!.tomb!, turns: 0 } } }, laid = vi.spyOn(missions, 'missionsLaid').mockReturnValue(moved);
+  draw();
+  expect(host.querySelector('[data-testid="empire-tomb"]')?.textContent).toMatch(/^Royal Tomb · 0 of 15 turns/);
+  laid.mockRestore();
 });
 
 it('names the top bar’s button after what it opens', () => {
@@ -254,11 +259,13 @@ it('names the top bar’s button after what it opens', () => {
 });
 
 it('calls no city yours to someone who watches through an empire’s eyes, and names no key that does nothing', () => {
+  Object.assign(mine()[1]!.detail!, { producing: null, production_queue: [] });
   act(() => useGame.setState({ observer: { ...useGame.getState().observer, active: true, perspective: view.me } }));
   act(() => root.render(<><CitiesButton /><CitiesOverview /></>));
   const b = () => host.querySelector('button')!;
   expect([b().title, b().getAttribute('aria-keyshortcuts')]).toEqual(['Every city of this empire, plus its army and upgrades', null]);
   act(() => useGame.setState({ citiesOpen: true }));
+  expect([...host.querySelectorAll('.co-idle')].map((c) => c.textContent)).toEqual(['!Idle']);
   expect(host.querySelector('.co-kick')!.textContent).toMatch(/^\s*Empire · turn/);
   view = { ...view, provinces: { hand_run: mine().slice(0, 5).map((c) => c.id), provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: mine().slice(5).map((c) => c.id) }], next_name: null, replacements: [], offer: false } } as PlayerView;
   act(() => useGame.setState({ views: [view] }));

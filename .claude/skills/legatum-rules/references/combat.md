@@ -416,6 +416,11 @@ first melee round draws a counterattack. Later attacks hit the city and garrison
 round left them.
 Against a field unit, only the selected unit's melee row in `CombinedUnitForecast.attacks` establishes its
 share. Without that row, including while a reply is pending, the card shows the full cost of attacking alone.
+If a visible enemy city fires at the selected melee unit before it fights, the card includes that shot
+even when the unit attacks alone. The row's `contact` gives both strengths and the kill chance after
+the shot, plus the full counterattack against this unit before sharing. Only two or more sources
+attacking the defender get a combined summary. Older hosts that omit `contact` still supply the health
+changes. The card omits the strengths and the comparison with the full reply in that case.
 When both units deal melee damage to the same field defender or city, the card no longer
 says the selected unit waits behind its friend. If the friend holds the first tile, the card
 explains that the selected unit takes another route.
@@ -429,7 +434,8 @@ city assault block shows the pooled hits and the part that carries to the garris
 that line says destroyed: "… was destroyed at Tessitura in a combined assault by your 3
 Spartan Hoplites. The attackers shared its counterattack: −7 each"; a city taken with its garrison in that round
 reads "Tessitura fell to a combined assault by …; its garrison was destroyed and the city
-captured."
+captured." The headline counts only attackers who took damage, omits the counterattack when
+none did and leaves each unit's damage in the expanded report.
 
 **City strike** (default on; **walls only** since 2026-10-03, user decision, as in Civ 6): only a
 city with Walls fires. Any level counts: Walls, its repeatable upgrades, and the Swiss Alpine
