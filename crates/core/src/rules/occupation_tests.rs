@@ -1573,7 +1573,8 @@ fn a_guard_cut_off_by_water_is_never_relocated_or_lost_when_the_alliance_ends() 
     assert!(!events.iter().any(|e| matches!(e, Event::GuardLeft { .. })));
     let (later, _) = resolve_turn(&next, &no_orders());
     assert_eq!(later.units[&f.friend].pos, at);
-    assert_eq!(later.units[&f.friend].hp, f.s.units[&f.friend].hp);
+    // The last allied turn can heal the guard. Waiting in closed land cannot.
+    assert_eq!(later.units[&f.friend].hp, next.units[&f.friend].hp);
 }
 
 #[test]

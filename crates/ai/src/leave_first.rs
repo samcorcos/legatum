@@ -1562,6 +1562,22 @@ mod tests {
         }
     }
 
+    /// The route search assumes the other pieces stand still. Freeze their
+    /// automatic withdrawals too, then run the ordinary movement phase.
+    fn move_one(mut s: GameState, unit: UnitId, order: &[Order]) -> GameState {
+        use legatum_core::rules::{movement, units};
+        let mut events = vec![];
+        units::reset_turn(&mut s);
+        units::apply_unit_orders(&mut s, &BTreeMap::from([(ME, order)]), &mut events);
+        for other in s.units.values_mut().filter(|o| o.id != unit) {
+            other.goto = None;
+            other.path.clear();
+            other.path_stop_on_block = false;
+        }
+        movement::resolve_movement(&mut s, &mut events);
+        s
+    }
+
     /// The fewest turns after which the engine has `unit` outside the land of `enemies`, over every
     /// row of legal confirmed routes that attacks nobody, while everyone else stands still.
     fn engine_turns_out(s: &GameState, unit: UnitId, enemies: &[u8]) -> Option<usize> {
@@ -1608,7 +1624,7 @@ mod tests {
                     {
                         continue;
                     }
-                    let moved = resolve_turn(&at_from, &BTreeMap::from([(ME, order.to_vec())])).0;
+                    let moved = move_one(at_from.clone(), unit, &order);
                     let at = moved.units[&unit].pos;
                     if at != from && outside(s, at, enemies) {
                         return Some(turn);
@@ -1822,7 +1838,7 @@ mod tests {
                             stop_on_block: true,
                         }];
                         assert!(validate_orders(&walk, ME, &order).is_empty(), "{what}");
-                        walk = resolve_turn(&walk, &BTreeMap::from([(ME, order.to_vec())])).0;
+                        walk = move_one(walk, u.id, &order);
                         assert_eq!(walk.units[&u.id].pos, path[path.len() - 1], "{what}");
                     }
                     assert!(outside(&s, walk.units[&u.id].pos, enemies), "{what}");
