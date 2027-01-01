@@ -381,3 +381,23 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     });
   });
 }
+
+test.describe('map overlays 800x600', () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+  test('a rival’s era notice covers neither a selected Settler’s lens bar nor its card', async ({ page }) => {
+    await open(page);
+    await frameSettler(page, 0.9);
+    await lensRadio(page, 'Default').click();
+    await expect(overlayBox(page, 'Yields')).toBeVisible();
+    await page.evaluate(() => {
+      const s = (window as unknown as MapWindow).legatum.getState(), v = s.views![s.seat]!, rival = v.players.find((p) => p.team !== v.team)!.id;
+      s.set({ report: { turn: v.turn, hash: 'era', lines: s.views!.map(() => []), events: s.views!.map(() => [{ type: 'EraEntered' as const, player: rival, era: 2, first: false }]) }, reportOpen: false });
+    });
+    const notice = page.getByTestId('era-notice');
+    await expect(notice).toBeVisible();
+    const foot = (await notice.boundingBox())!, bar = (await page.locator('.lens-bar').boundingBox())!, card = (await page.locator('.unit-panel').boundingBox())!;
+    expect(foot.y + foot.height, 'the notice is above the lens bar').toBeLessThanOrEqual(bar.y);
+    expect(foot.y >= card.y + card.height || foot.x >= card.x + card.width, 'and clear of the card').toBe(true);
+    await shot(page, '800x600', 'settler-selected-era-notice');
+  });
+});

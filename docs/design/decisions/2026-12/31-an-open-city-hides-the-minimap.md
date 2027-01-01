@@ -19,4 +19,5 @@
     The tallest card needs about 760 px, so in a window up to 1120 px tall only a Scout's short card keeps it. For the rest
     the minimap hides; it used to slide into the middle of the map.
 - **Keys still work:** Y shows yields, M the whole map, N the pins and L the Turn report.
-- **Replaces:** the rule that the minimap moves right of an open city or unit panel. Only a lens legend still does.
+- **Replaces:** the rule that the minimap moves right of an open city or unit panel. Only the lens bar still does, when one of
+  the two cases above keeps it.
