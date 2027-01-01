@@ -1,7 +1,7 @@
 import { actHeadline } from './limitedWars';
 import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
 import { goldForViewer } from './deals';
-import { pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
+import { UNIT_ACTIONS, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
@@ -162,6 +162,12 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
   const healed = healedUnits(view, local);
   if (view.finished || view.players.find((p) => p.id === view.me)?.alive === false) return [];
   const valid = orders.filter((_, i) => !errors.some((e) => e.index === i));
+  const failedActions = new Map<number, OrderError>();
+  for (const error of errors) {
+    const order = orders[error.index];
+    if (order && 'unit' in order && UNIT_ACTIONS.has(order.type)) failedActions.set(order.unit, error);
+  }
+  const units = unitsNeedingOrders(view, valid, failedActions);
   const idleCityDecisions: PendingDecision[] = idleCitiesNeedingProduction(view, valid)
     .sort((a, b) => a.id - b.id)
     .flatMap((c): PendingDecision[] => {
@@ -204,9 +210,8 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     ...[treasuryDecision(view, valid)].filter((d): d is PendingDecision => d !== null),
     // The founding decision is already made: the first playable choice is the capital's build.
     ...(view.turn === 1 ? idleCityDecisions : []),
-    ...unitsNeedingOrders(view, valid).map((u): PendingDecision => {
-      const invalid = orders.findIndex((o, i) => 'unit' in o && o.unit === u.id && errors.some((e) => e.index === i));
-      const issue = invalid >= 0 ? errors.find((e) => e.index === invalid) : undefined;
+    ...units.map((u): PendingDecision => {
+      const issue = failedActions.get(u.id);
       const name = `${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)} #${u.id}`;
       const fix = issue ? `${name}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
       return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(u.exit_path ? { leaving: true } : {}), ...(healed.has(u.id) && !fix ? { healed: true } : {}),
@@ -214,7 +219,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     }),
     // A garrison the occupation lock fortified for you asks for orders once when its city is secure.
     ...releasedUnits(view, valid, local)
-      .filter((r) => !unitsNeedingOrders(view, valid).some((u) => u.id === r.unit))
+      .filter((r) => !units.some((u) => u.id === r.unit))
       .map((r): PendingDecision => ({ kind: 'unit', id: r.unit, released: r.city,
         label: `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === r.unit)!.kind }, view.players.find((p) => p.id === view.me)?.faction)} #${r.unit}: ${r.city} is secure, needs orders` })),
     // An aircraft with no order, hold or sleep yet needs orders like any unit, with a target in reach or not.

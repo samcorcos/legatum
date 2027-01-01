@@ -340,7 +340,7 @@ export function removeOrderAt(orders: Order[], index: number): Order[] {
 }
 
 /** Resting defence never suspends the cycle; only explicit standing orders do. A unit that city fire is sure to destroy this turn is never asked, unless it can still shoot. */
-export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[] {
+export function unitsNeedingOrders(view: PlayerView, orders: Order[], failedActions?: ReadonlyMap<UnitId, OrderError>): UnitView[] {
   const fire = cityFireView(view, orders);
   let spend: ReturnType<typeof pendingSpend> | null = null;
   return fire.units
@@ -361,6 +361,8 @@ export function unitsNeedingOrders(view: PlayerView, orders: Order[]): UnitView[
           return false;
         }
       }
+      // A standing order can keep running after its replacement fails. Give the player a chance to fix it.
+      if (failedActions?.has(u.id)) return true;
       if (u.exit_path) return !u.goto && u.exit_path.length > 0;
       return u.standing_order === 'AutoFire' ? false : u.needs_orders || (!u.automation && !u.goto && !u.standing_order);
     })
