@@ -6,6 +6,6 @@ The question came from the diplomacy loop ([#4968](https://github.com/samcorcos/
 
 **Why:** loops should be creative and keep working on their own. Five failures of one approach say little about other approaches.
 
-**Kept from the #4968 review:** another model family confirms that a direction is new, and a cheap check shows that an idea could make enough difference before anyone builds it. Three of the five failed diplomacy trials changed 0 or 1 of 200 games. The review's limit of one further attempt is not adopted.
+**Kept from the #4968 review:** a cheap check shows that an idea could make enough difference before anyone builds it. An idea ruled out that way is replaced, up to ten ideas in all, so the five are real attempts and the search still ends. Three of the five failed diplomacy trials changed 0 or 1 of 200 games. The review's limit of one further attempt is not adopted.
 
 **Unchanged:** finish lines, the evidence needed to accept a change, limits on a single idea or screen, and the playtest loop's rule to pause when it finds no new faults.

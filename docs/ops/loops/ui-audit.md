@@ -64,4 +64,4 @@ Before designing a makeover, inspect the live surface in the running game on thr
 ## Health and stopping
 
 - **Healthy:** Each pass audits the oldest unreviewed surface from `git blame` median age, records a ledger entry under `docs/status/ui-audit/`, and ships only deletions, on-demand demotions, merges, or blind-verified redesigns.
-- **Stop:** Pause the thread or scheduler when the maintainer asks, when the plateau or inventory-complete rule triggers, or when no dated UI surfaces remain.
+- **Stop:** Pause the thread or scheduler when the maintainer asks, when the pause conditions in step 5 are met, or when no dated UI surfaces remain.
