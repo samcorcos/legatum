@@ -535,3 +535,26 @@ fn a_hall_that_wins_the_game_replaces_the_unit_its_city_keeps_building() {
     b.decisions.modernization_value = 0;
     assert!(!b.orders(&far).contains(&set_hall));
 }
+
+#[test]
+fn a_begun_station_stays_on_its_tile() {
+    let mut v = mongols(70, 4, 20);
+    let detail = v.cities[0].detail.as_mut().unwrap();
+    let i = (detail.options.iter().position(|o| is_hall(o.item))).unwrap();
+    let begun = detail.options[i].item;
+    let tile = off(3, 4);
+    let mut free = detail.options[i].clone();
+    free.item = ProductionItem::Wonder {
+        building: BuildingKind::YamRelayStation,
+        tile,
+    };
+    free.wonder = Some(legatum_core::view::WonderPreview {
+        tile,
+        lost: legatum_core::Yields::default(),
+    });
+    assert_ne!(begun, free.item);
+    detail.options.push(free.clone());
+    assert_eq!(planner(&v).hall_item(&v.cities[0]), Some(free.item));
+    v.cities[0].detail.as_mut().unwrap().options[i].production_banked = 40;
+    assert_eq!(planner(&v).hall_item(&v.cities[0]), Some(begun));
+}

@@ -47,12 +47,11 @@ impl Planner<'_> {
     }
 
     fn hall_item(&self, c: &CityView) -> Option<ProductionItem> {
-        c.detail
-            .as_ref()?
-            .options
+        let d = c.detail.as_ref()?;
+        d.options
             .iter()
             .filter(|o| Self::is_hall(o.item))
-            .min_by_key(|o| self.wonder_tile_penalty(o))
+            .min_by_key(|o| self.wonder_tile_rank(d, o))
             .map(|o| o.item)
     }
 

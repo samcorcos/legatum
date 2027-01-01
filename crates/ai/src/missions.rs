@@ -1607,7 +1607,7 @@ impl Planner<'_> {
                                 matches!(o.item, Item::Wonder { building, .. }
                                         if building == plan.building)
                             })
-                            .min_by_key(|o| self.wonder_tile_penalty(o))
+                            .min_by_key(|o| self.wonder_tile_rank(detail, o))
                     {
                         want(o.item, 160);
                     }
