@@ -269,6 +269,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     s.barbarians!.next_camp_id = 1;
     const natural = spawnUnit(s, BARBARIAN, 'Spearman', fromOffset(3, 5), false);
     const rival = spawnUnit(s, 1, 'Spearman', fromOffset(4, 6), false);
+    // Otherwise the rival's exit and the natural barbarian's first step contest the same tile.
     Object.assign(s.diplomacy!, { open_borders: [[0, 1]] });
     expect(s.tileCity[idxOf(s, campAt)]).toBe(cities[0].id);
     const core = pair(s);
