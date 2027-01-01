@@ -599,6 +599,11 @@ describe('the Empire map at rest', () => {
     know(4); rest(); enter();
     const s = useGame.getState(), mine = s.views![0]!, spectator = (perspective: 'god' | number) => ({ unlocked: true, watching: true, perspective, seatPlayer: 0 });
     /** What `setSpectatorPerspective` changes, in one step. */
+    // As with the real one, a board can't be asked anything once its renderer is gone.
+    const freed = () => { throw new Error('null pointer passed to rust'); };
+    const mortal = (at: MapSurface) => Object.assign(at, { dispose: () => { Object.assign(at.board, { look: freed, matrix: freed }); } });
+    mortal(surface);
+    vi.mocked(createMapSurface).mockImplementation(async () => mortal({ ...surface, board: new Board(tableStandIn(mine.width, mine.height, 0)) }));
     const shown = vi.spyOn(surface, 'draw'), look = async (more: Partial<ReturnType<typeof useGame.getState>>) => {
       act(() => useGame.setState(more));
       await vi.waitFor(() => { frame(); expect(map.dataset.mapMode).toBe('3d'); });
