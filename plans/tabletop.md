@@ -127,8 +127,10 @@ order, worked out once from the land alone. People, roads, sides that are shut a
 that grows only adds to what stands, and the board keeps the layout (`Board::layouts`) until the shore by it changes. The temple, the hall
 and the palace keep up to three places, for different roads. In a few towns none of them is free, and the building is left out. When Walls
 go up, the houses they leave out are gone, and so are those in the way of a great building that has to move in. Others fill the gaps, and no
-grass is left between them. Only a few towns with several roads have fewer houses than before (the test holds how many). A first layout
-takes longer than the rest, so `Board::get_ready` lays out at most one early town a step, and the page can draw in between.
+grass is left between them. Of 768 layouts tested, 70 then have fewer houses than before, by 7 at most, and 69 of those have two or more
+roads. In 18, on two hexes, the palace is left out. `walls_go_up_round_the_houses_that_stand` checks that each building that goes stood
+outside the Walls or on a great building's ground. A first layout takes longer than the rest, so `Board::get_ready` lays out at most one early
+town a step. The page gives control back to the browser between steps, and draws the map again once all of them are done.
 No house moves for the ground that people have worn bare (`plan/worn.rs`): it is laid last, as the shortest way through no house from the
 temple to a path of the town, and from the gate when no road comes in by it. Pens, plots and trees then stand on what is still empty inside
 the Walls. `EARLY` tells ground.wgsl to paint such paths as warm, dry earth with a firm edge, which no town of another age has. To look at plans without a graphics chip, draw the places that `village::plan` returns.

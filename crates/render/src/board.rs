@@ -1188,7 +1188,7 @@ impl Board {
             let of = (look, age(city), size.0, city.walls, roads, shut, size.1);
             let old = before.remove(&city.tile);
             let keeps = |old: &Town| !old.stale && (old.of == of || same_but_walls(&old.of, &of));
-            let knows = |l: &plan::village::Layout| l.knows(roads, city.walls > 0);
+            let knows = |l: &plan::village::Layout| l.knows(roads, shut, city.walls > 0);
             let known =
                 old.as_ref().is_some_and(keeps) || layouts.get(&city.tile).is_some_and(knows);
             if size.1.is_some() && !known {
@@ -1385,15 +1385,16 @@ impl Board {
         let [x, y] = geom::center(tile as i32 % w, tile as i32 / w);
         let middle = self.land.at(x, y);
         let ground = |[a, b]: [f32; 2]| self.land.at(x + a, y + b) - middle;
-        if let (Some(city), Some(own)) = (city, self.towns.get_mut(&tile)) {
-            let (from, roads) = (town(city), self.roads[tile as usize]);
+        if let (Some(_), Some(own)) = (city, self.towns.get_mut(&tile)) {
+            // The pack its places are from, and all else they go by. The city may have another already, and wait for its step.
+            let (from, age, tier, walled, roads, ..) = own.of.clone();
             let lots = &self.lots[&from];
             let cleared = self.cleared.get(&tile).map_or(&[][..], |c| c);
             let places = own.plan.places.iter().enumerate();
             let places = places.filter(|(k, _)| !cleared.contains(k));
             let houses: Vec<_> = places.map(|(_, p)| (&lots[p.lot].model[..], *p)).collect();
             let walls = |pieces| own.plan.walls.as_ref().map(|w| (w, pieces));
-            let ring = walls(towns::ring(city.walls, roads).collect());
+            let ring = walls(towns::ring(walled, roads).collect());
             let scale = plan::scale(lots, towns::houses(&from));
             let came = self.settling.town(tile).is_some();
             if came && self.outgrown.insert(tile) {
@@ -1402,12 +1403,12 @@ impl Board {
                 self.flags.set_aside(tile);
             }
             let mesh = (self.models).build(d, &name, &from, &houses, ring, scale, &ground);
-            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(city.walls));
-            let many = city.tier >= flags::CITY;
+            let ringed = (own.plan.walls.as_ref()).filter(|_| towns::walled(walled));
+            let many = tier >= flags::CITY;
             let spots = flags::spots(tile, &from, &houses, ringed, (scale, many), &mesh);
             self.flags.set(tile, spots);
             own.roofs = towns::roofs(&houses, lots, scale, &ground);
-            let more: Vec<_> = towns::works(age(city), city.walls, roads).collect();
+            let more: Vec<_> = towns::works(age, walled, roads).collect();
             if more.is_empty() {
                 self.models.raze(d, &rings);
             } else {
@@ -2326,7 +2327,7 @@ impl Board {
                 self.ground.write_shore(d, q, size, place, bytes);
                 self.shored(land::shore_part(place.map(|v| v as usize)));
             }
-            // One town a step, so that the page can draw in between.
+            // One town a step, so that the browser is never held up for long.
             self.settle(if most == usize::MAX { most } else { 1 });
             self.fish.stale = true;
         }
@@ -2359,8 +2360,9 @@ impl Board {
         }
         self.send_out();
         self.make_way();
-        // A whole new map takes many steps, and a town needs only the last.
-        if self.land.raised() {
+        // A whole new map takes many steps, and a town needs only the last. One that still waits for its places has those of its old
+        // pack, which the new one may not even have.
+        if self.land.raised() && !self.unsettled {
             for tile in std::mem::take(&mut self.unbuilt) {
                 self.put_together(d, tile);
             }
@@ -5041,6 +5043,84 @@ mod tests {
                 }
             }
             assert_eq!(stood, 3, "walls {walls}");
+        }
+    }
+
+    /// A town that waits for its step still has the places of its old pack, and the land under it may change meanwhile. Nothing may
+    /// build those from the new pack, which has fewer models.
+    #[test]
+    fn an_early_town_that_waits_for_its_step_is_not_built_from_the_wrong_pack() {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
+            return eprintln!("skipped: no graphics here");
+        };
+        let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
+        let land = |hill: bool| {
+            let mut tiles = vec![("Grassland", true, 0); 81];
+            if hill {
+                (tiles[23].0, tiles[57].0) = ("Hills", "Hills");
+            }
+            serde_json::json!({"format": packets::FORMAT, "seat": 0, "size": [9, 9], "tiles": tiles, "wonders": []}).to_string()
+        };
+        let format = TextureFormat::Rgba8Unorm;
+        let screen = gpu::Picture {
+            label: "waiting towns",
+            size: [128, 128, 1],
+            mips: 1,
+            samples: 1,
+            format,
+            usage: TextureUsages::RENDER_ATTACHMENT,
+        }
+        .make(d)
+        .create_view(&Default::default());
+        let install = |b: &mut Board, name: &str| {
+            (b.install_pack(d, q, name, &pack::files(name), &|_, _, _| Ok(()))).unwrap();
+        };
+        let size = [293u32, 252];
+        let dry = [255, 0, 0, 58].repeat((size[0] * size[1]) as usize);
+        let (old, new) = (
+            towns::pack(towns::look(1, 13)),
+            towns::pack(towns::look(0, 13)),
+        );
+        let [x, y] = geom::center(4, 4);
+        let cities = |era: u8| {
+            let city = |tile: u32| serde_json::json!([tile, tile, 3, era, "Rome", 1, 0, 0]);
+            serde_json::json!([0, [city(20), city(24), city(56)]]).to_string()
+        };
+        // The player goes back to a turn in the first age, or sees three such towns change, and their pack is here or still to come.
+        for (back, late) in [(true, false), (true, true), (false, false), (false, true)] {
+            let mut board = Board::new(d, format);
+            board.update(d, &land(false)).unwrap();
+            (board.update_shores(d, q, size, [0, 0, size[0], size[1]], &dry)).unwrap();
+            board.set_view([x, y], 1.25, 50., 0., [128., 128.]);
+            install(&mut board, &old);
+            if !late {
+                install(&mut board, &new);
+                assert!(board.lots[&old].len() > board.lots[&new].len());
+            }
+            board.update_cities(&cities(2)).unwrap();
+            board.draw(d, q, &screen, [128, 128], 1.);
+            assert!(board.towns.values().all(|t| t.of.0 == old));
+            if back {
+                board.look_away();
+            }
+            board.update_cities(&cities(1)).unwrap();
+            board.update(d, &land(true)).unwrap();
+            if late {
+                board.draw(d, q, &screen, [128, 128], 2.);
+                board.update(d, &land(false)).unwrap();
+                install(&mut board, &new);
+            }
+            let steps = (1..400).find(|_| board.get_ready(d, q));
+            let named = format!("{back} {late} {steps:?}");
+            assert!(steps.is_some_and(|n| n >= 3), "{named}");
+            let done = |t: &Town| t.of.0 == new && !t.stale;
+            assert!(
+                board.towns.len() == 3 && board.towns.values().all(done),
+                "{named}"
+            );
+            assert!(board.unbuilt.is_empty(), "{named}");
+            board.draw(d, q, &screen, [128, 128], 3.);
         }
     }
 

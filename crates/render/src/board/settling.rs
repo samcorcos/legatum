@@ -162,11 +162,13 @@ pub fn grown(before: &[City], city: &City, pack: impl Fn(&City) -> String) -> Op
         Err(_) => Some(Came::New),
         Ok(k) => {
             let old = &before[k];
+            // Houses go, come and move then, also where as many of each kind stand.
+            let moves = super::village(city).is_some() && (city.walls > 0) != (old.walls > 0);
             let more = city.tier > old.tier
                 || city.era > old.era
                 || super::village(city) > super::village(old)
-                || super::village(city).is_some() && (city.walls > 0) != (old.walls > 0);
-            let same = pack(city) == pack(old);
+                || moves;
+            let same = pack(city) == pack(old) && !moves;
             let came = if same {
                 Came::Grew(old.clone())
             } else {
@@ -364,6 +366,22 @@ mod tests {
         ] {
             assert_eq!(now(same), None, "{same}");
         }
+    }
+
+    /// Its houses make room for them, and move back out.
+    #[test]
+    fn an_early_town_has_dust_as_its_walls_come_and_go_and_not_as_they_are_finished() {
+        let city = |walls: u8, era: u8| {
+            let row = format!(r#"[4,7,1,{era},"Rome",{walls},0,0]"#);
+            serde_json::from_str::<City>(&row).unwrap()
+        };
+        let now = |was, is| grown(&[city(was, 1)], &city(is, 1), |_| String::new());
+        for (was, is) in [(0, 2), (0, 5), (2, 0), (5, 0)] {
+            assert_eq!(now(was, is), Some(Came::New), "{was} {is}");
+        }
+        assert_eq!((now(5, 1), now(1, 2)), (None, None));
+        let later = grown(&[city(2, 2)], &city(0, 2), |_| String::new());
+        assert_eq!(later, None, "nothing moves in a later age");
     }
 
     #[test]

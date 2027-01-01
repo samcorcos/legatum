@@ -1016,9 +1016,9 @@ impl Layout {
         }
     }
 
-    /// Whether all that a town with these roads and Walls needs is worked out.
-    pub fn knows(&self, roads: u8, walled: bool) -> bool {
-        roads == 0 && !walled || self.inside.get().is_some()
+    /// Whether all that a town with these roads, shut sides and Walls needs is worked out.
+    pub fn knows(&self, roads: u8, shut: u8, walled: bool) -> bool {
+        (roads, shut, walled) == (0, 0, false) || self.inside.get().is_some()
     }
 
     fn inside(&self, lots: &[Lot], site: &Site) -> &Inside {
@@ -1056,6 +1056,13 @@ impl Layout {
 
     /// The town that so many people have here, on ground this dark.
     pub fn show(&self, lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
+        let mut plan = self.set_out(lots, people, dark, site);
+        super::worn::wear(&mut plan, lots, site);
+        plan
+    }
+
+    /// The same before anybody has walked there.
+    fn set_out(&self, lots: &[Lot], people: u8, dark: u8, site: &Site) -> Plan {
         let (size, walled) = (stage(people), site.walls.is_some());
         let mut town = Builder::new(lots, *site);
         let (great, lanes, trees) = if walled {
@@ -1150,6 +1157,25 @@ impl Layout {
                 }
             }
         }
+        // Those that stood in before the Walls came stay, too.
+        if walled && (site.roads, site.room.shut) != (0, 0) {
+            let site = Site {
+                walls: None,
+                ..*site
+            };
+            let before = self.set_out(lots, people, dark, &site).places;
+            let other = |p: &Place| !great.iter().flatten().any(|g| g.own.lot == p.lot);
+            for p in before {
+                if lots[p.lot].house
+                    && other(&p)
+                    && holds(&p, size)
+                    && free(&p)
+                    && !places.contains(&p)
+                {
+                    places.push(p);
+                }
+            }
+        }
         let gardens: Vec<Garden> = (self.gardens.iter().zip(GARDENS))
             .filter(|(_, after)| !walled && *after < homes(people))
             .filter_map(|(g, _)| g.filter(|g| g.from <= people && stands(g.across, g.past)))
@@ -1184,7 +1210,7 @@ impl Layout {
                 |at: &[f32; 2]| (0..6).any(|e| site.room.shut >> e & 1 == 1 && !short_of(*at, e));
             lane.truncate(lane.iter().position(past).unwrap_or(lane.len()));
         }
-        let mut plan = Plan {
+        Plan {
             places,
             lanes,
             parade: walled && site.room.wide(),
@@ -1192,9 +1218,7 @@ impl Layout {
             village: (!walled).then_some(Village { gardens, dark }),
             walls,
             worn: Default::default(),
-        };
-        super::worn::wear(&mut plan, lots, site);
-        plan
+        }
     }
 }
 
@@ -1499,43 +1523,91 @@ mod tests {
         });
     }
 
-    /// When Walls come, only what would stand outside them goes, or in the way of a great building that has to move in. There are no
-    /// fewer houses than before, but for a few small towns where many roads leave too little ground inside.
+    /// When Walls come, a house only goes if it would stand outside them or in the way of a great building that has its place there. Of
+    /// 768 towns tested, a few have fewer houses than before, nearly all with several roads. In those no house is left that could still
+    /// come in.
     #[test]
     fn walls_go_up_round_the_houses_that_stand() {
         let lots = ancient();
-        let many = std::sync::Mutex::new([0; 4]);
+        let many = std::sync::Mutex::new([0; 5]);
+        let size = scale(&lots, towns::houses("ancient"));
         each_tile(24, |tile| {
-            let town = same_hex(&lots, tile);
+            let at = |roads, people: u8| Site {
+                tile,
+                scale: size,
+                roads,
+                walls: Some(towns::walls("ancient")),
+                room: Room {
+                    reach: towns::reach(0, people.into(), true),
+                    shut: 0,
+                    dry: OPEN,
+                },
+            };
+            let layout = Layout::new(&lots, &at(0, 1));
+            let town = |people: u8, roads, walled: bool| {
+                let walls = walled.then(|| towns::walls("ancient"));
+                layout.show(
+                    &lots,
+                    people,
+                    105,
+                    &Site {
+                        walls,
+                        ..at(roads, people)
+                    },
+                )
+            };
             for roads in ROADS {
+                let full = town(20, roads, true);
                 for people in [1, 3, 5, 7, 8, 12, 13, 20] {
-                    let (old, new) = (town(people, roads, 0, false), town(people, roads, 0, true));
+                    let (old, new) = (town(people, roads, false), town(people, roads, true));
                     let named = format!("{tile} {people} {roads:b}");
-                    let fewer = count(&lots, &old).saturating_sub(count(&lots, &new));
-                    let size = scale(&lots, towns::houses("ancient"));
-                    let around = Walls::widest(
-                        towns::walls("ancient"),
-                        &Room {
-                            reach: towns::reach(0, STAGES[stage(people)].0.into(), true),
-                            shut: 0,
-                            dry: OPEN,
-                        },
-                    );
-                    let all: Vec<_> = lost(&lots, &old, &new)
-                        .into_iter()
-                        .filter(|p| !is_great(&lots[p.lot]))
-                        .collect();
+                    let walls = Builder::new(&lots, at(roads, people));
+                    let outside = |p: &Place| !walls.held(p, stage(people));
+                    let great = |p: &&Place| is_great(&lots[p.lot]);
+                    let all = lost(&lots, &old, &new);
+                    let temples = &layout.inside.get().unwrap().great[1];
                     for p in &all {
-                        let outside = p
-                            .reach(&lots[p.lot], size * p.large)
-                            .iter()
-                            .any(|&c| !around.holds(c));
-                        // The ground of one that comes later is kept free from the start.
-                        let full = town(20, roads, 0, true);
-                        let great = full.places.iter().filter(|o| is_great(&lots[o.lot]));
-                        let under = great.into_iter().any(|o| o.meets(p, 0.3));
-                        let stood_in = roads != 0;
-                        assert!(outside || under || stood_in, "{named} {p:?}");
+                        let own = match lots[p.lot].model.as_str() {
+                            "hall" => 0,
+                            "palace" => PALACE.0,
+                            "temple" => TEMPLE.0,
+                            _ => stage(people),
+                        };
+                        // A great building has one place for every size, so the Walls it comes with have to hold it.
+                        let outside = !walls.held(p, own);
+                        // The ground of one that comes later is kept free from the start. The others also keep off where the temple may
+                        // have to go for a road.
+                        let mut others =
+                            full.places.iter().filter(great).filter(|o| o.lot != p.lot);
+                        let under = others.any(|o| o.meets(p, 0.5))
+                            || own < 2 && great(p) && temples.iter().any(|t| t.own.meets(p, 0.));
+                        // A great building only moves. A temple also does so for the garrison. On two of these hexes the palace finds no
+                        // place between the roads, and is left out.
+                        let moved = !great(p) || new.places.iter().any(|o| o.lot == p.lot);
+                        if !moved && lots[p.lot].model == "palace" {
+                            many.lock().unwrap()[4] += 1;
+                            continue;
+                        }
+                        let hides = lots[p.lot].model == "temple" && temple_way(p).1;
+                        assert!(moved && (outside || under || hides), "{named} {p:?}");
+                    }
+                    let fewer = count(&lots, &old).saturating_sub(count(&lots, &new));
+                    if fewer > 0 {
+                        // Every house there is for this hex stands there, or something is in its way.
+                        let spare = &layout.inside.get().unwrap().spare;
+                        for h in layout.houses.iter().chain(spare.iter().map(|(h, _)| h)) {
+                            let late = stage(h.from) > stage(people) && !walls.small(&h.own);
+                            let mut great = full.places.iter().filter(great);
+                            let blocked = h.across & roads != 0
+                                || outside(&h.own)
+                                || late
+                                || great.any(|o| o.meets(&h.own, 0.3));
+                            assert!(
+                                blocked || new.places.contains(&h.own),
+                                "{named} {:?}",
+                                h.own
+                            );
+                        }
                     }
                     let mut many = many.lock().unwrap();
                     many[0] += all.len();
@@ -1545,14 +1617,15 @@ mod tests {
                 }
             }
         });
-        let [gone, all, towns, most] = many.into_inner().unwrap();
+        let [gone, all, towns, most, palaces] = many.into_inner().unwrap();
         println!(
-            "{gone} of {all} houses make way for Walls. {towns} towns have fewer, by {most} at most"
+            "{gone} of {all} buildings go or move for Walls. {towns} towns have fewer, by {most} at most"
         );
         assert!(
             towns <= 70 && most <= 7,
             "{towns} towns have fewer houses, by {most} at most"
         );
+        assert!(palaces <= 18, "{palaces} towns lose their palace");
         assert!(gone * 5 < all, "{gone} of {all}");
     }
 
