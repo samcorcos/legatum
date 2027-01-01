@@ -39,6 +39,7 @@
 .ed-hint { margin: 0 !important; font-size: 12px; color: var(--ink-2); }
 .ed-list { margin: 2px 0 0; padding: 0; list-style: none; }
 .ed-list > li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule); }
+.ed-list > li .btn { min-height: 30px; padding: 3px 10px; font-size: 12px; letter-spacing: .02em; text-transform: none; }
 .ed-list > li > span:first-child { flex: 1; min-width: 0; }
 .ed-list small { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 .ed-list span > .empire-mark ~ small { padding-left: 27px; }
