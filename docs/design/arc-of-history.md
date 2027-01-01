@@ -27,7 +27,7 @@ Economists call these general-purpose technologies. The list follows [Lipsey, Ca
 | Writing | 3200 BC | Records, law, long-distance rule | Writing |
 | Bronze | 3300 BC | Better tools and weapons, long tin routes | Bronze Working |
 | Wheel | 3500 BC | Carts, pottery, later gears | No technology of its own. Roads and Horsemanship stand in for it |
-| Iron | 1200 BC | Cheap metal for farmers as well as soldiers | Iron Working |
+| Iron | 1200 BC | Cheap metal for farmers as well as soldiers | Mining shows it, Iron Working uses it |
 | Printing with movable type | 1450 in Europe | Books cheap enough to spread ideas | Printing Press |
 | Steam engine | 1712 pumping mines, 1769 Watt | Work without muscle, wind or water. First use: draining coal mines | Steam Power |
 | Factory | 1770s | Work gathered in one place around machines | Industrialization |

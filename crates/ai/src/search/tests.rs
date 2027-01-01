@@ -1189,8 +1189,9 @@ fn determinize_keeps_own_stock_and_only_what_the_view_shows_of_a_rivals() {
     let (me, met, unmet) = (PlayerId(0), PlayerId(1), PlayerId(2));
     for p in [me, met, unmet] {
         let player = state.player_mut(p);
-        player.techs.insert(TechId::BronzeWorking);
-        player.techs.insert(TechId::IronWorking);
+        player
+            .techs
+            .extend([TechId::BronzeWorking, TechId::Mining, TechId::IronWorking]);
         player.stock.insert(SupplyKind::Iron, 34);
         player.stock.insert(SupplyKind::Machines, 21);
     }

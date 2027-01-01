@@ -59,7 +59,7 @@ import { fertilizerFarms, industryForecast, isPermanentlyUnavailable, missingFor
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
-import { RESOURCE_INFO, isStrategic, itemCosts, unitSupplyLine, nileYields, depositSupply, supplyPerMine, supplyRuleText, withThe } from '../resources';
+import { RESOURCE_INFO, isStrategic, itemCosts, unitSupplyLine, nileYields, depositSupply, supplyPerMine, supplyRuleText, waitingWorks, withThe } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
@@ -135,6 +135,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const nthWallsUpgradeName = (nth: number): string => wallsUpgradeName((city.walls_upgrades ?? 0) + nth - 1, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction), repairing && nth === 1);
   const industryMode = isIndustryMode(view);
   const nextWalls = [...city.detail?.options ?? [], ...city.detail?.unavailable ?? []].find((o) => isUpgradeWalls(o.item))?.gain?.walls;
+  /** ". Your Forge is waiting for Coal" after what the city's works do, while any of that kind wait. */
+  const worksWait = (good: 'Steel' | 'Machines'): string | null => {
+    const stock = spend.forecast(), waiting = waitingWorks(stock.find((s) => s.kind === good), view.players.find((p) => p.id === view.me)?.faction, stock);
+    return waiting && `. ${waiting}`;
+  };
   const summaryOf = (item: ProductionItem, faction?: Faction): string => !isUpgradeWalls(item) ? itemSummary(item, faction, industryMode, view.research?.known)
     : repairing ? `Repairs the ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} to ${city.walls_max_hp}` : `+${nextWalls?.added ?? '10%'} ${baseItemName({ kind: 'Building', building: 'Walls' }, faction)} health (stacks up to ${nextWalls?.most ?? '+50%'})`;
   // The owner's own Walls name in every sentence; the repair timing lives in the Guide (#2183).
@@ -716,7 +721,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const corruptionLine = corruptionText(city.name, d.corruption);
   const industryFood = (item: ProductionItem) =>
     owner?.faction === 'Germany' && (item.kind === 'Building' || item.kind === 'Wonder') && isProductionBuilding(item.building);
-  const recipeOf = (item: ProductionItem) => industryMode && item.kind === 'Building' ? industryBuildingLine(item.building, owner?.faction, view.research.known) : null;
+  const recipeOf = (item: ProductionItem) => industryMode && item.kind === 'Building' ? industryBuildingLine(item.building, view.research.known) : null;
   /** The details of a building row whose listed yields stand: each listed amount, then what else the building is. */
   const listedLines = (item: ProductionItem, listed: string): string[] | null => {
     if (item.kind !== 'Building' || !owner || isUpgradeWalls(item)) return null;
@@ -876,7 +881,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const materials = costText(costs);
     const materialsTip = industryUnit
       ? unitSupplyLine(industryUnit, true, { canBuy: !noGold }) ?? undefined
-      : materials ? `Costs ${materials.replace(' · ', ' and ')}.${costs.map((c) => isStrategic(c.kind as Resource) ? ` ${supplyRuleText(c.kind as Resource, faction, view.research.known, industryMode)}` : '').join('')}` : undefined;
+      : materials ? `Costs ${materials.replace(' · ', ' and ')}.${costs.length === 1 && isStrategic(costs[0]!.kind as Resource) ? ` ${supplyRuleText(costs[0]!.kind as Resource, faction, view.research.known, industryMode)}` : ''}` : undefined;
     const costLine = <span className="prod-cost">{progress ? <><span className="prod-progress">{progress}</span>{progressAt && <span className="prod-progress-at">{progressAt}</span>}</> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}</span>;
     const materialCost = materials && <span className="prod-supply-need" title={materialsTip}>{costs.map((c, i) => <Fragment key={c.kind}>{i > 0 && ' '}<span className="prod-material"><Amounts text={`${c.amount} ${c.kind}`} /></span></Fragment>)}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
@@ -1251,12 +1256,12 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {wallsBlocked && !tombStopped && <div className="cp-now-blocked" data-testid="now-walls-under-attack" role="status"><Icon name="ui-alert" size={11} className="ui-mark" />{WALLS_UNDER_ATTACK_NOTE}</div>}
 
         {industryMode && !godView && city.owner === view.me && d.buildings.includes('Factory') && (cityHasWorkingFactory(view, city.id)
-          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span><Amounts text={`Factory: ${factoryNote(ammoniaPlant(city))}`} /></span></div>
-          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{ammoniaPlant(city) === 'working' ? 'Factory stopped: it makes no Niter or Machines' : 'Factory stopped: it makes no Steel or Machines'}</span></div>)}
+          ? <div className="cp-industry-note working" data-testid="city-working-factory"><Icon name="building-factory" size={14} /> <span><Amounts text={`Factory: ${factoryNote(ammoniaPlant(city, spend.effectiveProducing.get(city.id) ?? null))}`} />{worksWait('Machines')}</span></div>
+          : <div className="cp-industry-note idle" data-testid="city-idle-factory"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{ammoniaPlant(city, spend.effectiveProducing.get(city.id) ?? null) === 'working' ? 'Factory stopped: it makes no Niter or Machines' : 'Factory stopped: it makes no Steel or Machines'}</span></div>)}
         {industryMode && !godView && city.owner === view.me && !d.buildings.includes('Factory') && d.buildings.includes('Forge') && (() => {
           const forgeLabel = owner?.faction === 'Germany' ? 'Ruhr Foundry' : 'Forge';
           return cityHasWorkingForge(view, city.id)
-            ? <div className="cp-industry-note working" data-testid="city-working-forge"><Icon name="building-forge" size={14} /> <span><Amounts text={`${forgeLabel}: ${industryBuildingRecipe('Forge')}`} /></span></div>
+            ? <div className="cp-industry-note working" data-testid="city-working-forge"><Icon name="building-forge" size={14} /> <span><Amounts text={`${forgeLabel}: ${industryBuildingRecipe('Forge')}`} />{worksWait('Steel')}</span></div>
             : <div className="cp-industry-note idle" data-testid="city-idle-forge"><Icon name="ui-alert" size={12} className="ui-mark" /> <span>{`${forgeLabel} stopped: it makes no Steel`}</span></div>;
         })()}
         {industryMode && !godView && city.owner === view.me && (() => {

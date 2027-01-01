@@ -16,9 +16,9 @@ import type {
   UnitKind,
   Yields,
 } from './types';
-import { buildingIndustryCosts, costRange, industryBuildingRecipe, unitIndustryCosts } from './industry';
+import { buildingIndustryCosts, industryBuildingRecipe } from './industry';
 // The attribute lets Node's ESM loader (Playwright specs import data.ts) load it, as Vite does.
-import { SMALL_COST, amountOf } from './stockpile';
+import { SMALL_COST, costText } from './stockpile';
 import coreRules from './rules.generated.json' with { type: 'json' };
 
 /** Offline presentation data exported and checked by crates/ai/tests/ui_rules.rs. */
@@ -291,7 +291,7 @@ export const BUILDING_STATS: Record<
   Library: { cost: 80, yields: { science: 3 }, cityStrength: 0, requires: 'Writing', summary: '+3 Science', blurb: '+3 Science' },
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
-  HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
+  HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: industryBuildingRecipe('HaberBoschPlant')!, blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
   ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'For jets, stealth aircraft, rocket artillery and drones.' },
   MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
@@ -516,7 +516,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   get Byzantium(): UniquePiece {
     return { name: 'Tagmatic Soldier', replaces: 'Pikeman', cost: 162, effect: `${unitStatsFor('Byzantium', 'Pikeman').strength} strength, 2 moves`, requires: 'Feudalism', rules: ['Phalangite upgrade costs 84 Gold.'] };
   },
-  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 320, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 4 or more. Costs 50 Iron.'] },
+  Germany: { name: 'Ruhr Foundry', replaces: 'Forge', cost: 180, effect: '+6 Production', requires: 'Iron Working', rules: [], other: ['Upgrades a Workshop in a city of 3 or more. Costs 40 Iron and 20 Coal.'] },
   Celts: null,
   // The Keshig's numbers are the Knight's plus the bow, read from the stats so a retuned bow follows (a getter: `unitStatsFor` needs constants declared further down).
   get Mongols(): UniquePiece {
@@ -543,7 +543,7 @@ const uniquePieceText = (p: UniquePiece, faction?: Faction): string =>
   [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${faction ? piecePrice(faction, p) : `${p.cost} Production`}, ${p.effect}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ');
 /** Germany's piece with Industry, where a Forge costs less and needs fewer people than the piece's own line says. The build card shows the price. */
 const foundryInIndustry = (effect = ''): string =>
-  `${UNIQUE_PIECE.Germany.name} replaces ${UNIQUE_PIECE.Germany.replaces}${effect}. ${requiresSentence(UNIQUE_PIECE.Germany)[0]} Upgrades a Workshop in a city of ${buildingMinPopulation('Forge', true)} or more. Costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')} Iron.`;
+  `${UNIQUE_PIECE.Germany.name} replaces ${UNIQUE_PIECE.Germany.replaces}${effect}. ${requiresSentence(UNIQUE_PIECE.Germany)[0]} Upgrades a Workshop in a city of ${buildingMinPopulation('Forge', true)} or more. Costs ${costText(buildingIndustryCosts('Forge'))!.replace(' · ', ' and ')}.`;
 /** The unique piece's line without its numbers: what it replaces, its price (in Food for Egypt), the technology it needs and its rules. For a surface whose faction lines already say the numbers. */
 export const uniquePieceBare = (faction: Faction, industry = false): string => {
   if (industry && faction === 'Germany') return foundryInIndustry();
@@ -895,19 +895,16 @@ export function goldAsFood(faction: Faction | undefined, building: BuildingKind,
   return swapped ? text.replace(/\bGold\b/g, 'Food') : text;
 }
 
-/** Show the payoff before the player can build any of the units. */
+/** What a good is for, in one line: what each thing costs is in the Guide. */
 function industryUse(good: ManufacturedGood, known: readonly TechId[]): string {
-  if (good === 'Microchips') return `Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost ${costRange(good)}.`;
-  const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank' } as const;
-  const tech = unitRequires(first[good], true);
-  if (tech && !known.includes(tech)) {
-    const units = good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[first[good]]);
-    return `${techName(tech, true)} unlocks ${units}. Each costs ${amountOf(unitIndustryCosts(first[good]), good)} ${good}.`;
-  }
+  const first = { Steel: 'Crossbowman', Munitions: 'Musketman', Machines: 'EarlyTank', Microchips: null } as const;
+  const unit = first[good], tech = unit && unitRequires(unit, true);
+  if (tech && !known.includes(tech)) return `${techName(tech, true)} unlocks ${good === 'Munitions' ? 'Musketmen and Arquebusiers' : pluralUnit(UNIT_NAME[unit])}.`;
   switch (good) {
-    case 'Steel': return `Crossbowmen, Knights, Cuirassiers and Cavalry each cost ${costRange(good)}. A Factory costs ${amountOf(buildingIndustryCosts('Factory'), good)}.`;
-    case 'Munitions': return `Musketmen through Infantry and Arquebusiers through Rocket Artillery each cost ${costRange(good)}. So does every bomber.`;
-    case 'Machines': return `Armour, Mechanised Infantry, Hunter-Killers and aircraft before jets each cost ${costRange(good)}. A Chip Fab costs ${amountOf(buildingIndustryCosts('ChipFab'), good)}.`;
+    case 'Steel': return 'Arms Crossbowmen and cavalry, and builds Factories.';
+    case 'Munitions': return 'Arms infantry, artillery and bombers.';
+    case 'Machines': return 'Builds tanks, aircraft and Chip Fabs.';
+    case 'Microchips': return 'Builds jets, drones and rocket artillery.';
   }
 }
 
@@ -921,10 +918,10 @@ export function industryProduct(building: BuildingKind): ManufacturedGood | null
   }
 }
 
-export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
-  const recipe = industryBuildingRecipe(building, faction);
+export function industryBuildingLine(building: BuildingKind, known: readonly TechId[]): string | null {
+  const recipe = industryBuildingRecipe(building);
   const good = industryProduct(building);
-  return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
+  return good ? `${recipe}. ${industryUse(good, known)}` : recipe;
 }
 
 /** One short description for every production kind; detail, blockers and forecasts are separate. */
@@ -932,7 +929,7 @@ export function itemSummary(item: ProductionItem, faction?: Faction, industry = 
   const deed = missionBuilding(item, faction);
   if (deed) return deed.summary;
   if (industry && item.kind === 'Building') {
-    const recipe = industryBuildingLine(item.building, faction, known);
+    const recipe = industryBuildingLine(item.building, known);
     if (recipe) {
       if (faction === 'Egypt' && isWorkshopLine(item.building)) {
         return `0 Production · ${recipe}`;

@@ -646,6 +646,7 @@ fn a_bought_building_gives_exactly_the_gain_its_row_showed() {
         if late {
             p.techs.extend(TechId::ALL);
             p.stock.insert(crate::industry::SupplyKind::Niter, 50);
+            p.stock.insert(crate::industry::SupplyKind::Coal, 50);
             economy::install_building(s.cities.get_mut(&id).unwrap(), Mill);
             for h in &center.neighbors()[..2] {
                 s.map.get_mut(*h).unwrap().improved = true;

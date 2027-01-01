@@ -610,10 +610,10 @@ describe('one decision at a time', () => {
     }
     // What works make.
     const why = (building: BuildingKind, v: PlayerView = egyptIndustry) => advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Building', building } }, v, city);
-    expect(why('Forge')).toMatch(/ makes 1 Steel a turn in /);
+    expect(why('Forge')).toMatch(/ turns 2 Iron and 1 Coal into 3 Steel each turn in /);
     expect(why('Factory')).toMatch(/ makes Machines for armour and aircraft\.$/);
-    expect(why('MunitionsWorks')).toBe('It makes 2 Munitions every turn and uses nothing up.');
-    expect(why('ChipFab')).toBe('It makes 2 Microchips every turn and uses nothing up.');
+    expect(why('MunitionsWorks')).toBe('Each turn it turns 2 Niter and 1 Iron into 3 Munitions.');
+    expect(why('ChipFab')).toBe('Each turn it turns 2 Silicon and 1 Machines into 3 Microchips.');
     expect(advisorWhy({ type: 'SetProduction', city: city.id, item: { kind: 'Unit', unit: 'Settler' } }, view, city))
       .toBe('A Settler founds a new city, and more cities grow your empire.');
     const upgrade: Order = { type: 'SetProduction', city: city.id, item: { kind: 'Building', building: 'UpgradeWalls' } };

@@ -33,6 +33,9 @@ pub fn stockpile(
         coming: (1..=legatum_core::stockpile::OUTLOOK_TURNS as i32)
             .map(|turn| turn * income)
             .collect(),
+        used: Vec::new(),
+        saved: 0,
+        works: None,
         hint: String::new(),
         deposits: Vec::new(),
     }
@@ -290,6 +293,7 @@ impl ViewBuilder {
                 }
                 .into(),
                 stockpiles: Default::default(),
+                stock_plan: None,
                 market: Default::default(),
                 industry: None,
                 research: ResearchView {

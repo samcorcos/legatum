@@ -67,7 +67,7 @@ describe('what a building gives any other city', () => {
 
   it('puts the engine’s yields in place of the listed ones and keeps the rest', () => {
     expect(row('Forge', 'Rome', gain(y(0, 4)))).toBe('+4 Production; upgrades your Workshop');
-    expect(row('Forge', 'Rome', gain(y(0, 4)), { recipe: 'Makes 1 Steel each turn' })).toBe('+4 Production · Makes 1 Steel each turn');
+    expect(row('Forge', 'Rome', gain(y(0, 4)), { recipe: 'Makes 1 Steel each turn' })).toBe('+4 Production · Makes 1 Steel');
     expect(row('Workshop', 'Germany', gain(y(-1, 3)))).toBe('+3 Production · −1 Food');
     expect(row('Workshop', 'Rome', gain(y()))).toBe('No extra Production here; needed for a Forge');
     expect(row('Granary', 'Rome', { ...gain(y(2)), shares_food: true })).toBe('+2 Food (before Food is shared)');
@@ -121,7 +121,7 @@ describe('every building of every people', () => {
   it('says the engine’s number in the row, the details and the advisor’s words, and says it once', () => {
     const wrong: string[] = [];
     for (const [faction, b] of cases) for (const g of gains(faction, b)) for (const industry of [true, false]) {
-      const t = buildingText(b, faction, g, { industry, recipe: industry ? industryBuildingLine(b, faction, []) : null, farms: 3, farmFood: 6 });
+      const t = buildingText(b, faction, g, { industry, recipe: industry ? industryBuildingLine(b, []) : null, farms: 3, farmFood: 6 });
       if (!t) continue;
       const where = `${faction} ${b}: `;
       for (const k of YIELD_KEYS) {

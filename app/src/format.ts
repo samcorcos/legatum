@@ -846,9 +846,13 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const showAtkLoss = e.damage_to_attacker > 0 && !omitAtkDebit;
   const [atkSide, defSide] = battleSides(ctx, e, e.attacker);
   // Your own loss comes last, next to the health you have left.
+  // Your unit against a rival's of the same name: the sentence has just named both.
+  const twins = d.kind === 'Unit' && [e.attacker_owner, d.owner].includes(ctx.me) && !isBarbarian(e.attacker_owner) && !isBarbarian(d.owner)
+    && unitName(ctx, e.attacker, e.attacker_owner) === unitName(ctx, d.unit, d.owner, d.unit_kind);
+  const loser = (owner: PlayerId, side: string) => (!twins ? side : owner === ctx.me ? 'yours' : 'theirs');
   const sides = [
-    ...(showAtkLoss ? [{ text: `${atkSide} ${toAtk.text}`, hp: [toAtk] }] : []),
-    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${defSide} ${defLossText}`, hp: defMarks }] : []),
+    ...(showAtkLoss ? [{ text: `${loser(e.attacker_owner, atkSide)} ${toAtk.text}`, hp: [toAtk] }] : []),
+    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${loser(d.owner, defSide)} ${defLossText}`, hp: defMarks }] : []),
   ];
   if (mine(e.attacker_owner)) sides.reverse();
   const losses = sides.length ? (involved ? ': ' : '. Losses: ') + sides.map((x) => x.text).join(', ') : '';
