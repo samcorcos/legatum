@@ -1,3 +1,5 @@
+import { cityReadings } from './cityReadings';
+import { PEOPLE_HISTORY } from './peopleHistory';
 import { namedUnitHistory } from './namedUnitHistory';
 import { namedBuildingHistory } from './namedBuildingHistory';
 import { BUILDING_HISTORY } from './buildingHistory';
@@ -20,7 +22,17 @@ export const namedPieces = FACTIONS.flatMap(people => {
     return { name, people, item, article: namedHistory.get(name)! };
   });
 });
-export const cityHistory = new Map<string, HistoryReading>([['Karakorum', karakorum]]);
+
+export const cityHistory = new Map<string, HistoryReading & { people: Faction }>([
+  ['Karakorum', { ...karakorum, people: 'Mongols' }],
+  ...Object.entries(cityReadings),
+]);
+
+export function peopleReading(people: Faction): HistoryReading {
+  const pieces = namedPieces.filter(p => p.people === people).map(p => p.article.title);
+  const cities = [...cityHistory.values()].filter(c => c.people === people).map(c => c.title);
+  return { ...PEOPLE_HISTORY[people], related: [...pieces, ...cities] };
+}
 
 /** The same build slot can have different names and histories for different peoples. */
 export function historyOf(item: ProductionItem, owner?: Faction): HistoryReading | undefined {

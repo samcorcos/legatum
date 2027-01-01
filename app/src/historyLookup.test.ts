@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { cityHistory, historyOf, namedPieces } from './historyLookup';
-import { KESHIG_KIND, RULES } from './data';
+import { FACTIONS, KESHIG_KIND, RULES } from './data';
 import { karakorum, keshig } from './pilotHistory';
 
 it('selects the history of the named piece and preserves the ordinary unit', () => {
@@ -11,7 +11,7 @@ it('selects the history of the named piece and preserves the ordinary unit', () 
 });
 
 it('matches only the actual city name, regardless of current owner', () => {
-  expect(cityHistory.get('Karakorum')).toBe(karakorum);
+  expect(cityHistory.get('Karakorum')).toMatchObject(karakorum);
   expect(cityHistory.has('New Karakorum')).toBe(false);
   expect(cityHistory.has('Karakorum Colony 1')).toBe(false);
 });
@@ -24,5 +24,13 @@ it('covers every faction replacement by the name the engine shows', () => {
     expect(historyOf(item, people)).toBe(article);
     expect(article.sources.length).toBeGreaterThanOrEqual(2);
     expect(article.more?.length).toBeGreaterThanOrEqual(2);
+  }
+});
+
+it('has three sourced places for every people', () => {
+  for (const people of FACTIONS) {
+    const places = [...cityHistory.values()].filter(c => c.people === people);
+    expect(places, people).toHaveLength(3);
+    for (const article of places) expect(article.sources.length).toBeGreaterThanOrEqual(2);
   }
 });

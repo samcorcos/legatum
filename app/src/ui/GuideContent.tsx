@@ -3,7 +3,7 @@ import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
 import { HistoryArticle, HistoryLink } from './WonderHistory';
-import { cityHistory, namedPieces } from '../historyLookup';
+import { cityHistory, namedPieces, peopleReading } from '../historyLookup';
 import { worldWonderHistory } from '../wonderHistory';
 import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
@@ -122,7 +122,7 @@ function PeopleReading({ people }: { people: Faction }) {
   const fights = tree?.missions.filter(m => m.fights) ?? [];
   // The Swiss conquest of Vaud connects campaign income with expansion.
   const example = (people === 'Switzerland' && fights.find(m => m.concession !== undefined)) || fights[0];
-  return <HistoryArticle article={PEOPLE_HISTORY[people]} icon={<FactionSeal faction={people} size={28} />}>
+  return <HistoryArticle article={peopleReading(people)} icon={<FactionSeal faction={people} size={28} />}>
     <p><b>In the game.</b> {peopleInGame(people)}</p>
     {tree && example && <details data-history-extra>
       <summary>Why fight? {fights.length} of {tree.missions.length} missions require combat</summary>
@@ -558,7 +558,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
           : buildingInGame(item.building, people, industry)}</p>
       </HistoryArticle>)}
       {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
-        <p><b>In the game.</b> The Mongols start with {name} as their capital.</p>
+        <p><b>In the game.</b> {name} is one of the city names for {FACTION_INFO[article.people].name}.</p>
       </HistoryArticle>)}
       {GREAT_WORKS.map(kind => <HistoryArticle key={kind} article={worldWonderHistory(kind)!}>
         <p><b>In the game.</b> {buildingInGame(kind, faction, industry)}</p>
