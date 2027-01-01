@@ -6,27 +6,37 @@ import { seedSave } from './autosave';
 import type { Order } from '../src/types';
 if (hasLinuxHardwareGpu()) test.use({ launchOptions: { args: [...LINUX_HARDWARE_GPU_ARGS] } });
 
-async function openMissions(page: Page, save: string) {
+async function openMissions(page: Page, save: string, fromQueue = false) {
   await seedSave(page, save);
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).first().click();
   await page.waitForFunction(() => !!(window as unknown as { legatum?: { getState(): { views: unknown[] | null } } }).legatum?.getState().views && !document.querySelector('.loading-screen'));
   await page.keyboard.press('Escape');
-  await page.getByTestId('open-missions').click();
+  if (fromQueue) {
+    await page.locator('[data-game-map]').focus();
+    await page.keyboard.press('Shift+Enter');
+    await page.locator('dialog.end-turn-confirmation').getByRole('button', { name: 'Choose a mission' }).click();
+    await expect(page.getByTestId('mission-3-2')).toHaveAttribute('aria-pressed', 'true');
+  } else await page.getByTestId('open-missions').click();
 }
 
 for (const width of [1000, 1440]) {
   test(`Mongol missions and one Forge target at ${width}`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: width === 1000 ? 600 : 900 });
-    const save = JSON.parse(missionSave({ faction: 'Mongols', missions: {} }));
+    const done = { city: 1, city_name: 'Thun', started: 80, base_population: 5, done: 100, scoring: true as const, counts: [] };
+    const save = JSON.parse(missionSave({ faction: 'Mongols', missions: { [key(2, 1)]: done } }));
+    // Open the Renaissance pair with only the capital able to start a mission.
+    save.game = save.game.replace(/"world_age":\d+/, '"world_age":4');
+    const cities = objectAt(save.game, save.game.indexOf('"cities":{') + 9);
+    const towns = JSON.parse(cities);
+    for (const c of Object.values(towns) as { owner: number; is_capital: boolean; resistance: number }[]) {
+      if (c.owner === 0 && !c.is_capital) c.resistance = 1;
+    }
+    save.game = save.game.replace(cities, JSON.stringify(towns));
     // The old fixture predates public Forge sightings. Supply sightings without
     // converting the game's large integers to JavaScript numbers.
     save.game = save.game.replaceAll('"city":{', '"city":{"has_forge":true,');
-    await openMissions(page, JSON.stringify(save));
-    await page.getByTestId('mission-2-2').click();
-    await expect(page.locator('.ms-card-text')).toContainText('Avenge the envoys');
-    await page.screenshot({ path: testInfo.outputPath(`raze-${width}.png`) });
-    await page.getByTestId('mission-3-2').click();
+    await openMissions(page, JSON.stringify(save), true);
     await expect(page.locator('.ms-card-text')).toContainText('Seize the craftsmen');
     await page.screenshot({ path: testInfo.outputPath(`forge-${width}.png`) });
     await page.getByTestId('mission-choose').click();
@@ -45,6 +55,9 @@ for (const width of [1000, 1440]) {
     await page.getByTestId('mission-3-2').click();
     await expect(page.getByTestId('mission-targets').locator('li')).toHaveCount(1);
     await expect(page.getByTestId(`mission-target-${target}`)).toBeVisible();
+    await page.getByTestId('mission-2-2').click();
+    await expect(page.locator('.ms-card-text')).toContainText('Avenge the envoys');
+    await page.screenshot({ path: testInfo.outputPath(`raze-${width}.png`) });
   });
 
   test(`Mongol missions wait for a Forge at ${width}`, async ({ page }, testInfo) => {
