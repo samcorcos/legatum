@@ -546,7 +546,10 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       await expect(page.locator('.' + kind + '-panel')).toBeVisible();
       // At 960 his bubble has room beside him, with every word in it. He can still take the strip there, most likely when
       // the map was moving as he chose. Narrower, only the strip fits.
+      // At 720x900 the whole card fits on the clear map under the city, moved sideways off the panel (#5235).
+      const roomBelow = height === 900 && kind === 'city';
       if (width === 960) await expect(card).toHaveClass(/dock-foot|beside/);
+      else if (roomBelow) await expect(why.or(card.getByText('The Turn report lists battles, discoveries and failed orders.'))).toBeVisible();
       else await expect(why).toBeVisible();
       await expect(card.locator('.advisor-step')).toContainText('Press L to open the Turn report.');
       await page.waitForTimeout(400);
@@ -561,7 +564,9 @@ test('the turn-117 advisor leaves the selection and race clear when its step fit
       });
       const first = await sample();
       expect(first.covered).toEqual([]);
-      if (width === 960 && first.beside) {
+      if (width === 960 && first.beside || roomBelow && !first.strip) {
+        // The selected city itself stays in view too: it was placed here.
+        expect(await card.evaluate((el) => { const r = el.getBoundingClientRect(); return r.left <= innerWidth - 210 && r.right >= innerWidth - 210 && r.top <= 320 && r.bottom >= 320; }), 'the card leaves the city in view').toBe(false);
         await expect(card.getByText('The Turn report lists battles, discoveries and failed orders.')).toBeVisible();
         continue;
       }
