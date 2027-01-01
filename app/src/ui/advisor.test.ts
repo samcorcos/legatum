@@ -965,9 +965,8 @@ describe('one decision at a time', () => {
     const { view, unit, plan, ctx } = await opening();
     unit.goto = neighbors(unit.pos)[0];
     unit.needs_orders = false;
-    const other = { ...unit, id: 901, goto: null, needs_orders: true, pos: neighbors(unit.pos)[1] };
-    view.units.push(other);
-    const orders: Order[] = [plan[1], { type: 'SkipUnit', unit: other.id }, plan[0], plan[2]];
+    const others = view.units.filter((u) => u.owner === view.me && u.id !== unit.id);
+    const orders: Order[] = [plan[1], ...others.map((u): Order => ({ type: 'SkipUnit', unit: u.id })), plan[0], plan[2]];
     if (position === 'last') orders.reverse();
     const errors = [{ index: orders.indexOf(plan[1]), message: 'Destination is impassable.' }];
     const suggestion = advisorSuggestion({ ...ctx(orders), errors }, ['welcome', ...DISCOVERY_IDS], []);
