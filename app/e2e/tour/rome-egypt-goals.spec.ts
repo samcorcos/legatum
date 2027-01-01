@@ -6,6 +6,7 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { goalCitiesFixture, type GoalCityMode } from '../../src/test/goalCitiesFixture';
 import { SIZES, aim, dismissCelebrations, frameHall, hexPoint, loadFixture, meetEveryone, selectThing, shot, stageHallReport, type GameWindow } from './helpers';
 import type { Browser, Page } from '@playwright/test';
+import { closePanel } from '../sections';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -123,10 +124,11 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await expect(page.locator('.city-panel')).toContainText('Royal Tomb');
     await parkPointer(page);
     await shot(page, size, 'e04-egypt-work-city-panel');
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ selection: null, citiesOpen: true }));
-    await expect(page.getByTestId('cities-tomb')).toBeVisible();
-    await shot(page, size, 'e05-egypt-work-cities-overview');
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: false }));
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    await page.getByTestId('cities-button').click();
+    await expect(page.getByTestId('empire-tomb')).toBeVisible();
+    await shot(page, size, 'e05-egypt-work-cities');
+    await closePanel(page);
     await row.locator('.goal-action-btn').click();
     await expect(page.locator('dialog[data-goal-dialog="TombPause"][open]')).toBeVisible();
     await shot(page, size, 'e06-egypt-pause-confirm');

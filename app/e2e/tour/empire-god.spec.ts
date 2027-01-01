@@ -46,7 +46,7 @@ for (const size of SIZES) test.describe(`God view ${size.name}`, () => {
 
   test('a game between AI empires: one empire’s sections, and everyone’s in God view', async ({ page }) => {
     await page.addInitScript(() => { localStorage.setItem('legatum.intro.v1', 'off'); localStorage.setItem('legatum.map-view.v1', '2d'); });
-    await page.goto('/?client=wasm&empirezoom=1');
+    await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
     await page.getByLabel('Seat 1 type').selectOption('ai');
@@ -54,6 +54,8 @@ for (const size of SIZES) test.describe(`God view ${size.name}`, () => {
     await expect(page.getByTestId('observer-bar')).toBeVisible({ timeout: 60_000 });
     await expect(page.getByTestId('cities-button')).toHaveCount(0);
     await page.keyboard.press('c');
+    await expect(page.getByTestId('pick-an-empire')).toHaveText('Pick an empire to see its cities.');
+    await shot(page, size, 'god-pick-an-empire');
     await page.keyboard.press('Control+k');
     await page.waitForTimeout(500);
     await expect(panel(page)).toBeHidden();
@@ -61,6 +63,12 @@ for (const size of SIZES) test.describe(`God view ${size.name}`, () => {
 
     const eyes = page.getByTestId('obs-perspective');
     await eyes.selectOption({ index: 2 });
+    await expect(page.getByTestId('pick-an-empire')).toHaveCount(0);
+    // C opens an empire's cities for someone who watches it, as the button does.
+    await page.keyboard.press('c');
+    await expect(page.getByTestId('empire-city').first()).toBeVisible();
+    await page.keyboard.press('c');
+    await expect(panel(page)).toBeHidden();
     await page.getByTestId('cities-button').click();
     await expect(tabs(page)).toHaveCount(5);
     await expect(page.getByTestId('empire-city').first()).toBeVisible();
@@ -73,7 +81,7 @@ for (const size of SIZES) test.describe(`God view ${size.name}`, () => {
   });
 
   test('a player who is out and watches on', async ({ page }) => {
-    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { waitTurn: 203, timeout: 90_000, url: '/?client=wasm&empirezoom=1' });
+    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { waitTurn: 203, timeout: 90_000, url: '/?client=wasm' });
     await clearOverlays(page);
     const out = () => changeView(page, (v) => {
       const own = (window as unknown as GameWindow).legatum.getState().spectator.seatPlayer ?? v.me;
@@ -86,6 +94,7 @@ for (const size of SIZES) test.describe(`God view ${size.name}`, () => {
     await eyes('god');
     await expect(page.getByTestId('cities-button')).toHaveCount(0);
     await page.keyboard.press('c');
+    await expect(page.getByTestId('pick-an-empire')).toHaveText('Pick an empire to see its cities.');
     await page.keyboard.press('Control+k');
     await page.waitForTimeout(500);
     await expect(panel(page)).toBeHidden();

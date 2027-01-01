@@ -9,6 +9,7 @@ import { postGameSave } from '../../src/test/postGameFixture';
 import { siegeFixture } from '../../src/test/siegeFixture';
 import { SIZES, loadFixture, shot, showMoment, type GameWindow } from './helpers';
 import type { Locator } from '@playwright/test';
+import { panel } from '../sections';
 
 // Each test starts from its own save, so tests can run on separate workers.
 test.describe.configure({ mode: 'parallel' });
@@ -75,7 +76,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       } finally { await context.close(); }
     }
   });
-  test('8.9.4 features: the Cities overview, the map overlays and the air wing ready card', async ({ page }) => {
+  test('8.9.4 features: the Cities section, the map overlays and the air wing ready card', async ({ page }) => {
     test.setTimeout(150_000);
     await page.clock.install();
     const setup = siegeFixture({ fresh: true });
@@ -88,13 +89,13 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     setup.fixture.players[0].stock = { Oil: 10 };
     await loadFixture(page, coreFixture(setup.fixture), 2);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ techOpen: false }));
-    // The Cities overview opens from the top bar button and closes with Esc.
+    // The Cities section opens from the top bar button and closes with Esc.
     await page.getByTestId('cities-button').click();
-    await expect(page.locator('.co-table')).toBeVisible();
+    await expect(panel(page).getByRole('table', { name: 'Your cities' })).toBeVisible();
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '97a-cities-overview');
     await page.keyboard.press('Escape');
-    await expect(page.locator('.co-table')).toHaveCount(0);
+    await expect(panel(page)).toBeHidden();
     // Yields stacks over the default lens.
     const chooser = page.getByRole('button', { name: /^Lens: / });
     if (await chooser.isVisible()) await chooser.click();

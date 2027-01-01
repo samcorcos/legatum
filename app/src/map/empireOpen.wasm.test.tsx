@@ -59,10 +59,8 @@ const WAYS: Record<string, Way[]> = {
   'ui/commandDestinations.ts': [
     { from: 'the command bar, Diplomacy', section: 'Diplomacy', player: true, go: command('Diplomacy') },
     { from: 'the command bar, an empire chosen by name', section: 'Diplomacy', team: 1, player: true, go: () => command(empireTitle(view(), 1))() },
-    { from: 'the command bar, Quick deals', section: 'Diplomacy', player: true, go: command('Quick deals') },
-    { from: 'the command bar, World market', section: 'Trade', player: true, go: command('World market') },
-    // The section says materials, and the old window says resources.
-    ...['Buy', 'Sell'].map((side) => ({ from: `the command bar, ${side}`, section: 'Trade' as const, player: true as const, go: () => command(`${side} ${page.on ? 'materials' : 'resources'}`)() })),
+    { from: 'the command bar, Trade', section: 'Trade', player: true, go: command('Trade') },
+    ...['Buy', 'Sell'].map((side) => ({ from: `the command bar, ${side}`, section: 'Trade' as const, player: true as const, go: () => command(`${side} materials`)() })),
   ],
   'ui/TurnReport.tsx': [
     { from: 'an offer in the turn report', section: 'Diplomacy', team: 1, player: true, go: () => { line({ openInboxTeam: 1 }); show(<TurnReport />); press('Open Diplomacy'); } },
@@ -185,7 +183,7 @@ it('changes nothing while it says no, in a page without the Empire view', () => 
 });
 it('opens Relations at the foot of the list of empires', () => {
   game(EMPIRE_AGE, 'Empire view');
-  command('Relations')();
+  command('Wars and Alliances')();
   expect(where()).toEqual({ section: 'Diplomacy', beside: false, zoomed: 0, window: false });
   expect([state().diplomacyTeam, useEmpirePanel.getState().relations]).toEqual([null, true]);
 });

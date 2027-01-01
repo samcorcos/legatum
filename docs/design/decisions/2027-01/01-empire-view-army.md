@@ -1,6 +1,6 @@
 # The Army section of the Empire view
 
-2027-01-01, [#4798](https://github.com/samcorcos/legatum/issues/4798), step 4. Behind `?empirezoom=1`, off by default. The issue asks for units in groups and upgrades in bulk; the details below are Claude's choices.
+2027-01-01, [#4798](https://github.com/samcorcos/legatum/issues/4798), step 4. On for everyone since 2027-01-01 (#5068). The issue asks for units in groups and upgrades in bulk; the details below are Claude's choices.
 
 - **A type is a row, never a unit.** 60 units of 12 types are 12 rows: the name, how many, how many wait, and how many are badly hurt (under 60 of 100). "All columns" shows health from the most damaged to the healthiest ("45–100"). An average would hide the one unit that needs care. A type opens to its units, one type at a time.
 - **What you can act on stands first:** types with units that wait, then those you can upgrade now, then the other fighting units, then civilians, each group from the oldest. A heading sorts the whole table.

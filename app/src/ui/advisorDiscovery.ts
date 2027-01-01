@@ -6,6 +6,7 @@ import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { defenderAt, siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
+import { empireSwitchOn } from '../empireUnlock';
 import { proposeAction } from '../quickTrade';
 import { empireOfPlayer, empireTitle, headNameIfMet } from '../empires';
 import { itemCosts, waitingWorks, withThe } from '../resources';
@@ -274,7 +275,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       ctx.openChip === short ? 1 : 0);
   }
   // Another empire moved a price enough to notice: why prices change, and where to read it.
-  if (!ctx.placingBuild && !ctx.selection && available('marketNews')) {
+  if (empireSwitchOn() && !ctx.placingBuild && !ctx.selection && available('marketNews')) {
     const moved = (v.market ?? []).filter((m) => canTrade(v, m.kind)).flatMap((m) => {
       const n = m.news?.[0], most = n && [...n.trades].sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
       return n && most && most[0] !== v.me && most[0] !== null && n.turn === v.turn - 1 && Math.abs(n.to - n.from) * 100 >= n.from * NOTABLE_MOVE && most[1] > 0 === n.to > n.from
@@ -283,8 +284,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (moved) return lesson('marketNews', `Why ${moved.kind} got ${moved.rose ? 'dearer' : 'cheaper'}`,
       `${moved.who} ${moved.amount > 0 ? 'bought' : 'sold'} ${Math.abs(moved.amount)} ${moved.kind}. Buying raises prices and selling lowers them.`,
       [ctx.sections ? { instruction: 'Open Trade in the panel, then News.', target: control('panelNews') }
-        : ctx.panel ? { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and News.`, target: control('diplomacy') }
-          : { instruction: `${click} Diplomacy, then World market, then News.`, target: control('diplomacy') }], 0);
+        : { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and News.`, target: control('diplomacy') }], 0);
   }
   // A pile nothing waits for, so the world market pays Gold for it.
   if (!ctx.placingBuild && !ctx.selection && available('market')) {
@@ -440,22 +440,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
-    // With the side panel, prices are compared in its Trade section. That needs a market, and a material to open there.
-    if (aiDealRivals.length >= 2 && (!ctx.panel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
-      const way = `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`;
-      if (ctx.panel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
-        [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') } : { instruction: way, target: control('diplomacy') }], 0);
-      const instruction = ctx.touch
-        ? 'Open Rivals in the leader ribbon, tap Diplomacy, then tap Quick deals.'
-        : 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.';
-      return lesson(
-        'quickTrade',
-        'Compare prices in Quick deals',
-        `Compare available prices for treaties. ${click} a price to open that deal. On Sell or Buy, set the amount of Food or a material to compare offers.`,
-        [{ instruction, target: control('diplomacy') }],
-        0,
-      );
-    }
+    // Prices are compared in Trade. That needs a market, and a material to open there.
+    if (empireSwitchOn() && aiDealRivals.length >= 2 && hasMarket(v) && v.market!.some((m) => !m.blocked)) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
+      [ctx.sections ? { instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }
+        : { instruction: `Open Rivals in the leader ribbon, ${click.toLowerCase()} Diplomacy, then open Trade and choose a material.`, target: control('diplomacy') }], 0);
   }
   // Its button is off the screen while a city is open, so it comes with nothing selected, after the lessons about rivals.
   if (!ctx.selection && v.turn >= 12 && !ctx.sections && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',

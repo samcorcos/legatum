@@ -24,7 +24,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1024, height: 600 }])
     const button = page.getByTestId('cities-button');
     await expect(button).toBeVisible();
     await expect(button.locator('.icon')).toBeVisible();
-    await expect(button).toHaveAttribute('title', /Every city of yours/);
+    await expect(button).toHaveAttribute('title', /^Your cities and army/);
     const box = (await button.boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(size.width);

@@ -626,6 +626,7 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
         early: false,
         village: None,
         worn: Default::default(),
+        planting: Vec::new(),
     }
 }
 

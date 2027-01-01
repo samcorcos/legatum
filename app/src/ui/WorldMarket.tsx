@@ -131,9 +131,12 @@ export const requestKey = (draft: object | null): number => {
 const requests = new WeakMap<object, number>();
 let asked = 0;
 
+/** What a sale starts at: ten, or all you have free when that is less. */
+export const sellStart = (free: number, step = 10) => Math.max(1, Math.min(step, free));
+
 /** Buy or sell the material by hand: the form, or the order once it is given. The Empire view's Trade section shows it too, with what the empires pay for the same trade (`onDraft`). */
 export function Trade({ view, row, orders, errors, readOnly, side: side0, amount: amount0, onDraft, better }: {
-  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; onDraft?: (side: Side, amount: number) => void;
+  view: PlayerView; row: MarketView; orders: Order[]; errors: OrderError[]; readOnly: boolean; side?: Side; amount?: number; /** `ordered`: it is an order already given, not the form. */ onDraft?: (side: Side, amount: number, ordered: boolean) => void;
   /** In the Empire view: an offer that beats the market for this amount, shown before the market's own button, which is then quiet. Null while there is none. */ better?: ReactNode;
 }) {
   const { kind } = row, title = better !== undefined && <h4>World market</h4>;
@@ -143,11 +146,18 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   const other = !!side0 && !!placed && side0 !== placed;
   const [editing, setEditing] = useState(amount0 !== undefined || other);
   const [side, setSide] = useState<Side>(side0 ?? placed ?? 'buy');
-  const [amountText, setAmount] = useState(String(amount0 ?? (other ? 10 : order?.amount ?? 10)));
+  const free = sellable(view, orders, errors, row);
+  // Until the player gives an amount: what the order has, or ten, or all there is to sell. Chosen once, when the form opens or changes side: an offer takes from what is free, and must not change the amount it was made for.
+  const startAt = (s: Side) => String(order && s === placed ? order.amount : s === 'sell' ? sellStart(free) : 10);
+  const [amountText, setText] = useState(() => (amount0 === undefined ? startAt(side) : String(amount0)));
+  const [typed, setTyped] = useState(amount0 !== undefined);
+  const setAmount = (text: string) => { setText(text); setTyped(true); };
+  const turnTo = (s: Side) => { if (s !== side && !typed) setText(startAt(s)); setSide(s); };
   const edit = (change: (orders: Order[]) => Order[]) => useGame.getState().editOrders(change);
   const live = acceptedOrders(orders, errors);
   const shown = order && !editing ? order.amount : wholeNumber(amountText) ?? 0, shownSide = order && !editing ? placed! : side;
-  useEffect(() => { onDraft?.(shownSide, shown); }, [shownSide, shown]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ordered = !!order && !editing;
+  useEffect(() => { onDraft?.(shownSide, shown, ordered); }, [shownSide, shown, ordered]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (order && !editing) {
     const buying = order.type === 'MarketBuy', quote = tradeQuote(row, order.amount), gold = quote && (buying ? quote.cost : quote.receipt);
@@ -159,7 +169,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
       {!readOnly && <div className="market-actions">
         <button type="button" className="btn" onClick={() => {
           setSide(placed!);
-          setAmount(String(order.amount));
+          setText(String(order.amount));
           setEditing(true);
         }}>Change</button>
         <button type="button" className="btn quiet" onClick={() => edit((os) => withoutHandOrder(os, kind))}>Cancel order</button>
@@ -168,7 +178,6 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   }
   if (readOnly) return null;
 
-  const free = sellable(view, orders, errors, row);
   const most = side === 'sell' ? Math.min(free, MOST_A_TURN) : MOST_A_TURN;
   const amount = wholeNumber(amountText);
   const quote = amount !== null && amount >= 1 && amount <= MOST_A_TURN ? tradeQuote(row, amount) : null;
@@ -193,7 +202,7 @@ export function Trade({ view, row, orders, errors, readOnly, side: side0, amount
   return <form className="market-form" data-testid="market-form" onSubmit={(e) => { e.preventDefault(); if (!better) send(); }}>
     <div className="trade-subtabs" role="group" aria-label="Buy or sell">
       {(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s}
-        onClick={() => setSide(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
+        onClick={() => turnTo(s)}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}
     </div>
     <div className="market-field">
       <span className="market-label">Amount</span>
@@ -289,7 +298,7 @@ function KeepRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
           : now.interest ? 'Paused to protect your interest while you offer Gold each turn.'
             : now.spare === 0 ? now.reserve ? `Waiting: you need ${thousands(now.reserve)} Gold for upkeep and payments.` : 'Waiting: you have no Gold to spare.' : `Waiting: ${one}, and you have ${thousands(now.spare)} to spare.`;
   return <div className="market-rule" data-testid="market-keep">
-    <label><input type="checkbox" checked={!!rule} disabled={readOnly} onChange={(e) => set(e.target.checked ? read(keepText, priceText) ?? start : null)} /> Keep a stock</label>
+    <label><input type="checkbox" checked={!!rule} disabled={readOnly} onChange={(e) => { set(e.target.checked ? read(keepText, priceText) ?? start : null); bringOut(e.target); }} /> Keep a stock</label>
     {rule && <div className="market-field market-limit">
       <span>At least</span>
       {readOnly ? <strong>{thousands(rule.keep)}</strong>
@@ -300,6 +309,9 @@ function KeepRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
     <RuleLine refusal={refusal} text={text} testid="market-keep-forecast" />
   </div>;
 }
+
+/** A rule just switched on grows by its amounts and its forecast, which could be below the fold. */
+const bringOut = (box: HTMLElement) => { requestAnimationFrame(() => box.closest('.market-rule')?.scrollIntoView?.({ block: 'nearest' })); };
 
 /** "All above 50": sells a surplus. */
 function SellRule({ view, row, orders, errors, readOnly, order, refusal, edit }: RuleProps) {
@@ -325,7 +337,7 @@ function SellRule({ view, row, orders, errors, readOnly, order, refusal, edit }:
           : `This turn: ${thousands(quote.sold)} ${kind} for ${thousands(quote.gold)} Gold.${left && byHand + quote.sold === MOST_A_TURN ? ` ${MOST_A_TURN} is the most you can sell in a turn.` : left ? ` You keep the other ${thousands(left)}, because ${left === 1 ? 'it' : 'they'} would sell for less than 1 Gold${left === 1 ? '' : ' each'}.` : ''}${kept && ` ${kept}`}`;
   return <div className="market-rule" data-testid="market-sell">
     <label><input type="checkbox" checked={above !== null} disabled={readOnly}
-      onChange={(e) => set(e.target.checked ? typed !== null && typed <= MAX_KEPT ? typed : 50 : null)} /> Sell extra</label>
+      onChange={(e) => { set(e.target.checked ? typed !== null && typed <= MAX_KEPT ? typed : 50 : null); bringOut(e.target); }} /> Sell extra</label>
     {above !== null && <div className="market-field market-limit">
       <span>All above</span>
       {readOnly ? <strong>{thousands(above)}</strong>

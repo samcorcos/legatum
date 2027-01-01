@@ -7,7 +7,7 @@ import { itemKey } from '../data';
 import { stockRow } from '../test/stockFixture';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { useMissionsUi } from '../missions/state';
-import { useEmpirePanel } from '../map/empirePanelShown';
+import { closePanel, useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
@@ -226,6 +226,25 @@ it('draws the ring on an Improve button\'s edge, so it stays off the heading abo
   expect(ring.classList.contains('advisor-ring--inset')).toBe(true);
 });
 
+it('brings out the next control of the same step too, when the page it opened cuts it off', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+  const scrolled = vi.fn();
+  const proto = HTMLElement.prototype as { scrollIntoView?: unknown }, before = proto.scrollIntoView;
+  proto.scrollIntoView = function (this: HTMLElement) { scrolled(this.textContent); };
+  try {
+    const { container } = render(<div className="game"><div className="ep-body"><div data-testid="empire-diplomacy"><ul className="ed-met"><li><button data-team="2">Rome</button></li></ul></div></div></div>);
+    vi.spyOn(container.querySelector('.ep-body')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 60, 350, 400));
+    vi.spyOn(container.querySelector('button')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 100, 200, 40));
+    render(<AdvisorRing target={{ kind: 'control', name: 'rivalRow', value: '2', part: 'deal' }} still />);
+    act(() => { vi.advanceTimersByTime(400); });
+    scrolled.mockClear();
+    container.querySelector('[data-testid="empire-diplomacy"]')!.innerHTML = '<section class="ed-do" data-team="2"><button data-testid="make-deal">Make a deal</button></section>';
+    vi.spyOn(container.querySelector('button')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(10, 430, 200, 40));
+    act(() => { vi.advanceTimersByTime(400); });
+    expect(scrolled).toHaveBeenCalledWith('Make a deal');
+  } finally { proto.scrollIntoView = before; vi.useRealTimers(); }
+});
+
 it('points at the "Also" list when the build it recommends is folded inside it', () => {
   document.body.innerHTML = '<div class="city-panel"><details class="unit-line"><summary>Also: Spearman</summary><div class="production-choice" data-item="u:Spearman"><button class="prod">Build</button></div></details></div>';
   expect(control('build', 'u:Spearman')?.tagName).toBe('SUMMARY');
@@ -399,7 +418,7 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   expect(stepInstruction({ ...step, instruction: 'Impose Peace on Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then impose Peace on Switzerland in Diplomacy.');
   // Any lesson that points into Rivals says so, whatever its verb, and only once.
   const weary = { ...step, instruction: 'Click Diplomacy to see how tired each side is.' };
-  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.' };
+  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and choose a material.' };
   expect(stepInstruction(weary, toggle)).toBe('Open Rivals, then click Diplomacy to see how tired each side is.');
   expect(stepInstruction(quick, toggle)).toBe(quick.instruction);
   collapsed.unmount();
@@ -484,8 +503,11 @@ it('remembers Cities and Yields use after closing them, even with advice disable
   act(() => { useAdvisor.setState({ enabled: false, seen: [], discoveryTurn: -1 }); setOverlay('yields', false); });
   const mounted = render(<><Advisor /><CitiesButton /></>);
   fireEvent.click(screen.getByTestId('cities-button'));
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Cities' });
+  // The panel itself says when it is on the screen (`EmpireView.tsx`).
+  act(() => useEmpirePanel.setState({ shown: true }));
   expect(readAdvisorPreferences().seen).toContain('cities');
-  act(() => { useGame.setState({ citiesOpen: false }); setOverlay('yields', true); });
+  act(() => { closePanel(); useEmpirePanel.setState({ shown: false }); setOverlay('yields', true); });
   expect(readAdvisorPreferences().seen).toContain('mapYields');
   act(() => setOverlay('yields', false));
   mounted.unmount();
