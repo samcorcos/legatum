@@ -23,12 +23,12 @@ it.each(WRITTEN)('has a sourced %s article of 80 to 150 words, with its game lin
 });
 
 it('takes what each one does from the live rules, in the viewer’s own names', () => {
-  expect(techInGame('IronWorking', undefined, true)).toMatch(/^Unlocks Forge\..*Reveals Iron on the map\.$/);
+  expect(techInGame('Mining', undefined, true)).toContain('Reveals Iron on the map.');
+  expect(techInGame('IronWorking', undefined, true)).toMatch(/^Unlocks Forge\..*Reveals Coal on the map\.$/);
   expect(techInGame('IronWorking', 'Germany', true)).toMatch(/^Unlocks Ruhr Foundry\./);
   expect(techInGame('Currency', undefined, true)).toBe('Unlocks Market.');
-  // Machinery shows Coal only in an Industry game.
-  expect(techInGame('Machinery', undefined, true)).toContain('Reveals Coal');
-  expect(techInGame('Machinery', undefined, false)).not.toContain('Reveals Coal');
+  // Iron Working shows Coal only in an Industry game.
+  expect(techInGame('IronWorking', undefined, false)).not.toContain('Reveals Coal');
 });
 
 it('names only the wonders a people’s missions can ask for', () => {

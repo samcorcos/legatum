@@ -1873,10 +1873,11 @@ impl Board {
             // the page would show its 2D painting until the pack is here.
             names.extend(["trees", "tufts", "works"].map(String::from));
         }
-        // Whoever knows some sea may see a unit cross it.
+        // A march can reach known water before another cast. Request only the
+        // transports of this seat's visible land units, once per design.
         if known().any(sea) {
             let afloat = |u: &&Unit| !legatum_core::data::is_aircraft(u.kind);
-            names.extend(self.units.iter().find(afloat).map(|u| piece(u, true).0));
+            names.extend(self.units.iter().filter(afloat).map(|u| piece(u, true).0));
         }
         if !self.improvements.is_empty() || self.sites.iter().any(|s| works::site(s.kind).is_some())
         {
@@ -2788,8 +2789,8 @@ impl Board {
             geom::HEX_W * w as f32 + 8.,
             geom::ROW_H * h as f32 - 10.,
         ];
-        let (sees, sun) = (view.sees(), light::Sun::over(&view, bounds));
-        let list = self.wanted_pages(&view, density, bounds, &sees);
+        let sun = light::Sun::over(&view, bounds);
+        let list = self.wanted_pages(&view, density, bounds, pages::EACH);
         let all = self.pages.moved().then(|| self.pages.places());
         if !list.is_empty() || all.is_some() {
             let uniform = self.view_uniform(&view, &sun, density, seconds);
@@ -2879,7 +2880,7 @@ impl Board {
         q.write_buffer(&self.light.uniform, 0, bytemuck::bytes_of(&uniform));
         self.warm_close(d, q);
         let mut encoder = d.create_command_encoder(&Default::default());
-        let list = self.wanted_pages(&view, density, bounds, &sees);
+        let list = self.wanted_pages(&view, density, bounds, pages::shown(density));
         let all = self.pages.moved().then(|| self.pages.places());
         self.ground
             .paint(d, q, &mut encoder, &self.light.blind, &list, all);
@@ -2982,17 +2983,18 @@ impl Board {
         view: &View,
         density: f32,
         bounds: land::Rect,
-        sees: &impl Fn([f32; 3], f32) -> bool,
+        most: usize,
     ) -> Vec<(pages::Key, u32)> {
         let Some(sight) = &self.land.sight else {
             return vec![];
         };
         let [w, h] = sight.size;
         // A slope that faces the eye shows its paint larger than flat ground does.
-        let steep = self
-            .steep
-            .iter()
-            .filter_map(|&(at, more)| sees([at[0], at[1], 10.], 45.).then_some((at, more)));
+        let steep = |view: &View| {
+            let sees = view.sees();
+            let seen = |&&(at, _): &&pages::Slope| sees([at[0], at[1], 10.], 45.);
+            self.steep.iter().filter(seen).copied().collect()
+        };
         let bare = |[x0, y0, x1, y1]: land::Rect| {
             let row = |y: f32| (y / geom::ROW_H) as i32;
             let col = |x: f32| (x / geom::HEX_W) as i32;
@@ -3005,7 +3007,7 @@ impl Board {
             });
             !hexes.any(|(r, c)| near(r, c) && sight.tile((r * w + c) as u32).is_some())
         };
-        self.pages.next(view, density, bounds, steep, bare)
+        self.pages.next(view, density, bounds, steep, bare, most)
     }
 
     /// The hexes in sight, each as fine as its land and its size on the screen ask for, and their sides that face the unknown.
@@ -3290,12 +3292,13 @@ impl Board {
                 }
                 continue;
             }
+            let hull = afloat::hull(piece);
+            let boat = hull.is_some();
             if let Some(model) = loaded.pack.models.get(piece).filter(|_| p.fade < 1.) {
                 let base = loaded.base.map_or(model.radius, |b| b.radius);
                 // Keep the top of the stone at the same height on land, on a bridge or at sea.
                 let buried = loaded.base.map_or(0., |b| (scale - 1.) * b.high);
                 let high = model.high * scale - buried;
-                let boat = piece == "ship";
                 let down = if boat {
                     p.sunk(high, base) + afloat::DRAFT * scale
                 } else {
@@ -3331,7 +3334,7 @@ impl Board {
                     body.tint[0] = 0;
                 }
                 // A boat asks for its frames with the swell below, and for none where that can't be seen.
-                if idle.is_some() && piece != "ship" {
+                if idle.is_some() && !boat {
                     let middle = [x, y, at[2] + high / 2.];
                     if sees(middle, (model.radius * scale).hypot(high / 2.)) {
                         let flies = flight::flies(&name);
@@ -3352,7 +3355,7 @@ impl Board {
                     lean::STANDS
                 };
                 let mut lap = None;
-                if piece == "ship" {
+                if let Some(hull) = hull {
                     let middle = |tile: u32| {
                         geom::center(tile as i32 % land.width(), tile as i32 / land.width())
                     };
@@ -3370,6 +3373,7 @@ impl Board {
                         turn: body.turn,
                         shown: shown * f32::from(p.shows(true) - 128) / 127.,
                         tip: body.tip,
+                        hull,
                     });
                 } else {
                     lean::give(&mut body, p.lean, carriage);
@@ -3411,7 +3415,7 @@ impl Board {
                 }
             }
             // A boat carries it out of sight.
-            let gear = unit.gear.filter(|_| piece != "ship" && p.fade < 1.);
+            let gear = unit.gear.filter(|_| !boat && p.fade < 1.);
             if let Some((pack, model)) = gear.and_then(|g| {
                 let (pack, loaded) = models.find(GEAR)?;
                 Some((pack, loaded.pack.models.get(g.model())?))
@@ -6018,7 +6022,8 @@ mod tests {
                     let mut keys = BTreeSet::new();
                     loop {
                         let bounds = [-60., -60., 620., 500.];
-                        let next = pages.next(&view, 1., bounds, std::iter::empty(), |_| false);
+                        let next =
+                            pages.next(&view, 1., bounds, |_| vec![], |_| false, pages::EACH);
                         keys.extend(next.iter().map(|n| n.0));
                         if next.is_empty() {
                             return keys;

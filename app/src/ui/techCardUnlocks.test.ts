@@ -24,15 +24,15 @@ describe('tech card effect icons', () => {
     expect(icons('IronWorking')).toContain('resource-iron');
   });
 
-  it('Fusion Power drops the building Coal/Oil waiver in Industry mode, while Steam Power shows the Iron mine bonus', () => {
+  it('Fusion Power drops the building Coal/Oil waiver in Industry mode, while Steam Power shows the Mine bonus', () => {
     const fusion = techCardUnlocks(research, 'FusionPower', 'India', true).map((e) => e.label);
     expect(fusion).toContain('+5 Production in every city');
     expect(fusion.join()).not.toMatch(/Coal|Oil|Stock Exchanges|Research Labs/);
 
     const steamIndia = techCardUnlocks(research, 'SteamPower', 'India', true).map((e) => e.label);
-    expect(steamIndia).toContain('Each improved Iron deposit gives 1 more Iron a turn');
+    expect(steamIndia).toContain('Iron and Coal Mines give 1 more a turn');
     const steamGermany = techCardUnlocks(research, 'SteamPower', 'Germany', true).map((e) => e.label);
-    expect(steamGermany).toContain('Each improved Iron deposit gives 2 more Iron a turn');
+    expect(steamGermany).toContain('Iron and Coal Mines give 2 more a turn');
   });
 
   it('Fusion Power card shows and explains the Coal and Oil waiver for Stock Exchanges', () => {
@@ -79,7 +79,8 @@ describe('tech card effect icons', () => {
     expect(icons('Chivalry')).toEqual(['unit-cataphract']);
     expect(techCardUnlocks(research, 'Rifling', 'India').map((u) => u.label)).toEqual(['Musketmen can upgrade to Riflemen: Siege built in']);
     // The Mongols buy Siege from the Medieval era, so their cards carry the Siege lines too.
-    expect(techCardUnlocks(research, 'Metallurgy', 'Mongols').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Knights can upgrade to Cuirassiers']);
+    expect(techCardUnlocks(research, 'Metallurgy', 'Mongols').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Keshigs can upgrade to Cuirassiers and lose the bow']);
+    expect(icons('Metallurgy', 'Mongols')).toEqual(['ui-siege', 'unit-keshig']);
     expect(techCardUnlocks(research, 'Metallurgy', 'India').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level III', 'Knights can upgrade to Cuirassiers']);
     expect(techCardUnlocks(research, 'Machinery', 'India').map((u) => u.label)).toEqual(['Siege: full damage to Walls up to level II', 'Can build Lumber Mills on Forest (+1 Production)', 'Composite Archers can upgrade to Crossbowmen']);
     expect(icons('Machinery')).toEqual(['ui-siege', 'building-mill', 'unit-compositearcher']);

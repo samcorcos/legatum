@@ -7,9 +7,9 @@ export const keshig: HistoryReading = {
     'Service in the guard gave young men a chance to learn how an army worked. They saw how to move thousands of men and keep them supplied. Some of them went on to command armies of their own.',
     'The khan governed through his household. The title of cook told others that a man had the ruler’s trust and could act on his behalf. In Bolad’s family, two generations of officers held the same title.',
     'Conquest brought people from many lands into Mongol service. Some had little choice about leaving home. For those who joined the keshig, the ties they formed with the khan could come to matter more than loyalty to their own clan.',
-    'The guard described here was medieval. Legatum gives the Mongols the Keshig in the Classical era, in the place other armies give to the Cataphract.',
+    'In Legatum, the Mongols unlock the Keshig with Chivalry in the Medieval era. It replaces the Knight.',
   ],
-  related: ['History of the Mongols', 'History of Karakorum', 'History of the Cataphract'],
+  related: ['History of the Mongols', 'History of Karakorum', 'History of the Knight'],
   sources: [
     { label: 'University of Arkansas Grantham: the guard and military command', url: 'https://content.uagrantham.edu/academics/GU_HS315/Great_Commanders_Textbook.pdf#page=56' },
     { label: 'Thomas T. Allsen: cooks in the imperial guard', url: 'https://www.cambridge.org/core/books/abs/culture-and-conquest-in-mongol-eurasia/cuisine/7A752DE65DD3125D63B8D8BEFCEA0CD2' },

@@ -165,7 +165,8 @@ impl Stock {
         (self.free(cost.kind) / cost.amount).max(0)
     }
 
-    /// Turns until income pays for `costs`. None when too little comes in for one that is short.
+    /// Turns until income pays for `costs`. None when too little comes in for one
+    /// that is short.
     pub(crate) fn turns_until(&self, costs: &[Cost]) -> Option<i32> {
         costs
             .iter()
@@ -414,7 +415,7 @@ mod tests {
         assert!(within_budget(&v, vec![buy(PIKEMAN)]).is_empty());
     }
 
-    /// Works cost 50 of their input, and what comes in later pays for nothing now.
+    /// Works cost 40 Niter and 20 Iron, and what comes in later pays for nothing now.
     #[test]
     fn works_are_ordered_only_while_the_stock_pays_for_them() {
         let works = ProductionItem::Building {
@@ -423,10 +424,20 @@ mod tests {
         let mut v = view(0);
         v.rule_experiments.industry = true;
         let both = vec![set(1, works), set(2, works)];
-        for (niter, paid) in [(49, 0), (50, 1), (99, 1), (100, 2)] {
-            v.stockpiles = vec![stockpile(SupplyKind::Niter, niter, 9)].into();
+        for (niter, iron, paid) in [
+            (39, 40, 0),
+            (40, 19, 0),
+            (40, 20, 1),
+            (80, 39, 1),
+            (80, 40, 2),
+        ] {
+            v.stockpiles = vec![
+                stockpile(SupplyKind::Niter, niter, 9),
+                stockpile(SupplyKind::Iron, iron, 9),
+            ]
+            .into();
             let kept = within_budget(&v, both.clone());
-            assert_eq!(kept, both[..paid], "{niter} Niter");
+            assert_eq!(kept, both[..paid], "{niter} Niter, {iron} Iron");
         }
     }
 

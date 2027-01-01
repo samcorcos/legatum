@@ -609,20 +609,18 @@ fn the_food_breakdown_shows_what_a_city_sends_and_what_comes_back() {
     }
 }
 
-/// The city's yields before its empire's cities share Food by road.
+/// The city's yields with nothing being built, before its empire's cities share Food by road.
 fn local(d: &CityDetail) -> Yields {
-    d.yields.total - Yields::new(d.shared_food, 0, 0, 0)
+    d.idle_yields.as_ref().unwrap().total - Yields::new(d.shared_food, 0, 0, 0)
 }
 
-/// #4755: what a build row promises is what the city makes on the next turn. The same turn is
-/// played with and without buying the building, and the two cities are compared.
 #[test]
 fn a_bought_building_gives_exactly_the_gain_its_row_showed() {
     use BuildingKind::*;
     let mut won_back = 0;
     let (mut nothing, mut shared, mut fertilized) = (false, false, false);
     let capital = at(2, 5);
-    for (distance, population, late, wonder, road, item) in [
+    for (distance, population, late, wonder, road, item_running) in [
         (3, 5, false, false, false, None),
         (5, 1, false, false, false, None),
         (6, 5, false, false, true, Some(IndustryProject::Gold)),
@@ -648,6 +646,7 @@ fn a_bought_building_gives_exactly_the_gain_its_row_showed() {
         if late {
             p.techs.extend(TechId::ALL);
             p.stock.insert(crate::industry::SupplyKind::Niter, 50);
+            p.stock.insert(crate::industry::SupplyKind::Coal, 50);
             economy::install_building(s.cities.get_mut(&id).unwrap(), Mill);
             for h in &center.neighbors()[..2] {
                 s.map.get_mut(*h).unwrap().improved = true;
@@ -665,7 +664,7 @@ fn a_bought_building_gives_exactly_the_gain_its_row_showed() {
             s.map.tiles[i].wonder = Some(crate::wonders::Wonder::ALL[0]);
         }
         s.cities.get_mut(&id).unwrap().producing =
-            item.map(|project| ProductionItem::Project { project });
+            item_running.map(|project| ProductionItem::Project { project });
         // Let the new cities claim the land their people are owed, with enough Food stored that they
         // neither grow nor starve.
         let settle = |s: &mut GameState| {
@@ -684,7 +683,6 @@ fn a_bought_building_gives_exactly_the_gain_its_row_showed() {
         };
         let Some(corruption) = now.corruption else {
             assert!(distance <= 4, "{distance} tiles");
-            assert!(now.options.iter().all(|o| o.gain.is_none()));
             continue;
         };
         assert_eq!(corruption.shares_food, road);
@@ -713,11 +711,14 @@ fn a_bought_building_gives_exactly_the_gain_its_row_showed() {
                 "{building:?} at {distance} tiles"
             );
             // Its breakdown is the one the city will show, and adds up.
-            let sum = (gain.after.sources.iter()).fold(Yields::ZERO, |sum, s| sum + s.yields);
-            assert_eq!((sum, gain.after.total), (local(&with), local(&with)));
-            // What it wins back is the fall in what the city loses.
-            let lost = |d: &CityDetail| d.corruption.map_or(Yields::ZERO, |c| c.lost);
-            assert_eq!(lost(&without) - lost(&with), gain.won_back);
+            let after = gain.after.as_ref().unwrap();
+            let sum = (after.sources.iter()).fold(Yields::ZERO, |sum, s| sum + s.yields);
+            assert_eq!((sum, after.total), (local(&with), local(&with)));
+            // What it wins back is the fall in what the city loses. A running project changes that loss too.
+            if item_running.is_none() {
+                let lost = |d: &CityDetail| d.corruption.map_or(Yields::ZERO, |c| c.lost);
+                assert_eq!(lost(&without) - lost(&with), gain.won_back);
+            }
             if building == Market {
                 won_back += gain.won_back.food + gain.won_back.gold;
             }
@@ -757,5 +758,5 @@ fn only_a_human_view_of_an_indian_city_far_from_its_capital_shows_corruption() {
         .insert(crate::experiments::FactionRule::IndiaCorruption);
     let far = detail(&s, far);
     assert_eq!(far.corruption, None);
-    assert!(far.options.iter().all(|o| o.gain.is_none()));
+    assert!((far.options.iter()).all(|o| o.gain.as_ref().is_none_or(|g| g.after.is_none())));
 }

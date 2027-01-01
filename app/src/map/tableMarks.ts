@@ -4,7 +4,7 @@ import type { FxClash, FxShot } from './combatFx';
 import { groundScale, gunTurn, isArtilleryKind, isGunKind, lowered, onStone, STONE } from './gunKind';
 import sizes from '../../../crates/render/unitScale.json';
 import { isBarbarian } from '../barbarians';
-import { isWaterTerrain, unitIconName } from '../data';
+import { isWaterTerrain, KESHIG_KIND, unitIconName } from '../data';
 import { isColoniaFounder } from '../goalCities';
 import { hexToPixel, tileIndex } from '../hex';
 import { rankLevel } from '../rankInsignia';
@@ -118,7 +118,7 @@ const HAND: Partial<Record<string, ShotStart>> = {
 };
 /** The feathers of the arrow on the Chariot: its archer stands behind the horses, on the right, so `tail` keeps the shafts clear of the cart. */
 const CHARIOT_SHOT = from(-1, 2, 27, true);
-/** The Keshig (the Mongols' Cataphract) shoots over his horse's head: it is the `tail` of his arrow that leaves his bow hand, or the feathers would hang in the mane. */
+/** The Keshig shoots over his horse's head. Start the arrow at its `tail` to keep the feathers clear of the mane. */
 const KESHIG_SHOT = from(15, -3, 38.5, true);
 /** Germany's Panzer has a longer barrel than the common Tank. */
 const PANZER_SHOT = from(24.4, 0, 14.4);
@@ -137,7 +137,7 @@ const AIM: Partial<Record<string, ShotStart>> = {
 /** `home` as in `pieceHeight`. A ship, and any other piece, shoots from in front of its middle. */
 export function shotStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1, near = false): ShotStart {
   const kind = u.kind as UnitKind, own = kind === 'Archer' && faction === 'Egypt' ? CHARIOT_SHOT
-    : kind === 'Cataphract' && faction === 'Mongols' ? KESHIG_SHOT
+    : kind === KESHIG_KIND && faction === 'Mongols' ? KESHIG_SHOT
     : kind === 'Tank' && faction === 'Germany' ? PANZER_SHOT
     : kind === 'Archer' && faction === 'Inca' && !isBarbarian(u.owner) ? SLING
     : kind === 'CompositeArcher' && faction === 'Athens' && !isBarbarian(u.owner) ? JAVELIN
@@ -150,7 +150,7 @@ export function shotStart(view: PlayerView, u: UnitView, faction: Faction | unde
   return own ? from(own.reach * scale, own.side * scale, onStone(own.high, scale), own.tail)
     : from(14 * scale, 0, pieceHeight(view, u, faction, home) * 0.6);
 }
-// Only a clash can put a weapon at the defender. An unseen faction’s Keshig shoots as a plain Cataphract.
+// Only a clash can put a weapon at the defender. Before contact, the Keshig shoots from the position of a plain Knight.
 export function clashStart(view: PlayerView, u: UnitView, faction: Faction | undefined, home = -1): ShotStart {
   const hand = HAND[u.kind === 'Spearman' && isBarbarian(u.owner) ? 'unit-barbarian-spearman' : unitIconName(u.kind, faction)];
   return hand && !isWaterTerrain(tileOf(view, u, home)?.terrain) ? hand : shotStart(view, u, faction, home);

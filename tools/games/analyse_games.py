@@ -718,7 +718,7 @@ META_UNIT_CLASS: dict[str, str] = {
 META_UNITS = tuple(META_UNIT_CLASS)
 META_AIR_UNITS = ("Biplane", "Fighter", "Bomber", "JetFighter", "JetBomber", "StealthFighter", "StealthBomber")
 META_TECH_ERA: dict[str, int] = {
-    **{t: 0 for t in ("Irrigation", "BronzeWorking", "Masonry", "Sailing", "Currency", "Writing")},
+    **{t: 0 for t in ("Irrigation", "BronzeWorking", "Mining", "Masonry", "Sailing", "Currency", "Writing")},
     **{t: 1 for t in ("Mathematics", "Engineering", "IronWorking", "Horsemanship", "CodeOfLaws", "Philosophy")},
     **{t: 2 for t in ("Feudalism", "Machinery", "Guilds", "Chivalry", "Education", "CropRotation")},
     **{t: 3 for t in ("Gunpowder", "PikeAndShot", "Metallurgy", "MilitaryEngineering", "Banking", "PrintingPress",
@@ -734,7 +734,7 @@ META_TECHS = tuple(META_TECH_ERA)
 META_SPECIAL_UNIT: dict[str, str] = {
     "Athens": "CompositeArcher", "Aztecs": "Spearman", "Byzantium": "Pikeman", "Celts": "Phalangite",
     "Egypt": "Archer", "Germany": "Tank", "Inca": "Archer", "India": "Knight",
-    "Mongols": "Cataphract", "Rome": "Phalangite", "Russia": "Cavalry", "Sparta": "Spearman",
+    "Mongols": "Knight", "Rome": "Phalangite", "Russia": "Cavalry", "Sparta": "Spearman",
     "Switzerland": "Pikeman",
 }
 META_FACTIONS = tuple(META_SPECIAL_UNIT)
@@ -1103,7 +1103,7 @@ ADVICE_KINDS = frozenset((
     "heal", "autoFire", "modernize", "airOperations", "airHeal", "teamPing", "siege", "projects", "mapYields",
     "tableView", "cities", "diplomacy", "deals", "quickTrade", "foodTrade", "foodSharing", "egyptGrow",
     "pillage", "renameVeteran", "rivers", "alpinePasses", "breachWalls", "harrying", "coalition",
-    "waypoints", "stockpiles", "peacePayment", "recursiveAiAgain", "market",
+    "waypoints", "stockpiles", "works", "peacePayment", "recursiveAiAgain", "market",
     *(f"tip:{k}" for k in ("aid", "airDefense", "ally", "army", "buy", "defender", "food", "garrison", "gold",
                            "heal", "mission", "missionRest", "missionWonder", "peace", "resource",
                            "siege", "support", "upgrade", "war")),

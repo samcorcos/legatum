@@ -1780,7 +1780,7 @@ fn owner_of(s: &GameState, city: CityId) -> PlayerId {
 /// they make nothing.
 #[test]
 fn an_occupied_citys_works_make_nothing() {
-    use crate::industry::SupplyKind::{Iron, Niter, Steel};
+    use crate::industry::SupplyKind::{Coal, Iron, Niter, Steel};
     use crate::rules::test_support::stock;
     let mut w = world();
     w.s.setup.rule_experiments.industry = true;
@@ -1800,16 +1800,20 @@ fn an_occupied_citys_works_make_nothing() {
     }
     for p in [A, B] {
         w.s.player_mut(p).techs.extend(TechId::ALL);
-        stock(&mut w.s, p, &[(Iron, 50), (Steel, 20), (Niter, 20)]);
+        stock(
+            &mut w.s,
+            p,
+            &[(Iron, 50), (Coal, 50), (Steel, 20), (Niter, 20)],
+        );
     }
     let goods = |s: &GameState| {
-        [A, B].map(|p| [Iron, Steel, Niter].map(|k| crate::stockpile::held(s.player(p), k)))
+        [A, B].map(|p| [Iron, Coal, Steel, Niter].map(|k| crate::stockpile::held(s.player(p), k)))
     };
     let start = goods(&w.s);
     let (free, _) = turn(&w.s, &[]);
-    let [idle, [iron, steel, niter]] = goods(&free);
+    let [idle, [iron, coal, steel, niter]] = goods(&free);
     assert_eq!(idle, start[0]);
-    assert_eq!(iron, 50);
+    assert!(iron < 50 && coal < 50, "{iron} {coal}");
     assert!(steel > 20 && niter > 20, "{steel} {niter}");
     for city in [forge, plant] {
         take(&mut w.s, city, A);

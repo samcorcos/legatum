@@ -356,9 +356,9 @@ fn building_supply_simplification_and_steel_machines_factory_gate() {
     );
 }
 
-/// Works need their materials to be built, never to run (maintainer, 2026-12-31, #4641).
+/// Works use up their materials (maintainer, 2026-12-31, #4768): with none left, nothing is made.
 #[test]
-fn losing_a_deposit_stops_no_works() {
+fn works_stop_when_the_deposits_are_gone_and_the_stock_is_spent() {
     let (mut s, p, c) = fab_empire();
     economy::install_building(s.cities.get_mut(&c).unwrap(), BuildingKind::MunitionsWorks);
     let goods = [
@@ -367,14 +367,28 @@ fn losing_a_deposit_stops_no_works() {
         SupplyKind::Machines,
         SupplyKind::Microchips,
     ];
-    let made = |s: &GameState| goods.map(|good| income(s, p, good));
-    let before = made(&s);
-    assert_eq!(before, [1, 2, 1, 2]);
-    s.player_mut(p).stock.clear();
+    let made = |s: &GameState| {
+        goods.map(|good| {
+            let row = &stockpile::income(s, p)[&good];
+            let made = row.parts.iter().filter(|(_, n)| *n > 0);
+            made.map(|(_, n)| n).sum::<i32>()
+        })
+    };
+    let raws = [
+        (SupplyKind::Iron, 20),
+        (SupplyKind::Coal, 20),
+        (SupplyKind::Niter, 20),
+        (SupplyKind::Silicon, 20),
+    ];
+    stock(&mut s, p, &raws);
+    assert_eq!(made(&s), [3, 3, 3, 3], "each from what the last one made");
     for r in Resource::STRATEGIC {
         drop_deposits(&mut s, p, r);
     }
-    assert_eq!(made(&s), before);
+    assert_eq!(made(&s), [3, 3, 3, 3], "from stock");
+    s.player_mut(p).stock.clear();
+    let left = stockpile::income(&s, p);
+    assert!(goods.iter().all(|good| !left.contains_key(good)));
 }
 
 #[test]
@@ -512,7 +526,8 @@ fn egypt_stripped_yield_workshop_line_unlocks_steel_machines_and_tanks() {
             (SupplyKind::Machines, 30),
         ],
     );
-    assert_eq!(income(&s, p0, SupplyKind::Machines), 1);
+    assert_eq!(income(&s, p0, SupplyKind::Machines), 3);
+    // The Forge makes 3 and the Factory uses 2.
     assert_eq!(income(&s, p0, SupplyKind::Steel), 1);
     let tank = ProductionItem::Unit {
         unit: UnitKind::Tank,
@@ -611,24 +626,8 @@ fn contestable_road_corridor_accelerates_factory_blocks_at_pass_and_reroutes() {
         after_unblocked.cities[&c2].production_stored,
         recip_local + donor_local
     );
-    // A corridor needs 10 free Steel beside the Factory's 50, and doesn't spend it. The two cities
-    // make 1 each.
-    assert_eq!(held(after_unblocked.player(p0), SupplyKind::Steel), 72);
-    let mut poor = s.clone();
-    stock(
-        &mut poor,
-        p0,
-        &[(SupplyKind::Steel, 59), (SupplyKind::Coal, 50)],
-    );
-    assert!(
-        player_view(&poor, p0)
-            .industry
-            .unwrap()
-            .active_corridors
-            .is_empty()
-    );
-    let (after_poor, _) = resolve_turn(&poor, &BTreeMap::new());
-    assert_eq!(after_poor.cities[&c2].production_stored, recip_local);
+    // A corridor uses no Steel. The two Forges make 3 each and the Factory uses 2.
+    assert_eq!(held(after_unblocked.player(p0), SupplyKind::Steel), 74);
     // Donor exported its full production, so it banked 0 locally.
     assert_eq!(after_unblocked.cities[&c1].production_stored, 0);
 
@@ -807,6 +806,18 @@ fn corridor_view_never_leaks_hidden_blockers_or_switches_route_in_fog() {
             v_clean.industry.as_ref().unwrap().active_corridors,
             "{mode:?} view leaked hidden blocker at pass"
         );
+        // Nor does the forecast, when only what comes by road finishes the Factory this turn.
+        let works = |s: &GameState| {
+            let mut s = s.clone();
+            let cost = economy::city_production_cost(&s, &s.cities[&c2], factory_item);
+            s.cities.get_mut(&c2).unwrap().production_stored = cost - recip_local - 1;
+            let view = crate::view::player_view_detail(&s, p0, &crate::view::public_view(&s), mode);
+            let rows = view.stockpiles.clone();
+            let machines = rows.iter().find(|r| r.kind == SupplyKind::Machines);
+            (machines.unwrap().works.unwrap().standing, rows)
+        };
+        assert_eq!(works(&s).0, 2, "{mode:?}");
+        assert_eq!(works(&with_hidden), works(&s), "{mode:?}");
     }
     // Turn resolution STILL performs true interdiction!
     let (resolved, _) = resolve_turn(&with_hidden, &BTreeMap::new());
@@ -916,7 +927,7 @@ fn a_bought_unit_leaves_the_materials_of_the_build_in_progress_alone() {
     assert!(!errs.is_empty(), "validate_orders must refuse second Tank");
     let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, buy.clone())]));
     assert_eq!(after.units_of(p0).count(), 1);
-    assert_eq!(held(after.player(p0), SupplyKind::Machines), 1, "just made");
+    assert_eq!(held(after.player(p0), SupplyKind::Machines), 3, "just made");
 
     // With 60, the city buys one and finishes the other, and both are paid for.
     stock(
@@ -927,7 +938,7 @@ fn a_bought_unit_leaves_the_materials_of_the_build_in_progress_alone() {
     assert!(crate::rules::validate_orders(&s, p0, &buy).is_empty());
     let (after, _) = resolve_turn(&s, &BTreeMap::from([(p0, buy)]));
     assert_eq!(after.units_of(p0).count(), 2);
-    assert_eq!(held(after.player(p0), SupplyKind::Machines), 1, "just made");
+    assert_eq!(held(after.player(p0), SupplyKind::Machines), 3, "just made");
 
     // The same holds across cities.
     let auto = ProductionItem::Unit {
@@ -1012,7 +1023,7 @@ fn two_upgrades_share_one_stockpile_and_the_second_falls_back_to_machines() {
     assert_eq!(after.units[&drone_or_mech].kind, UnitKind::CombatDrone);
     assert_eq!(after.units[&cav].kind, UnitKind::AutonomousArmour);
     assert_eq!(held(after.player(p0), SupplyKind::Microchips), 0);
-    assert_eq!(held(after.player(p0), SupplyKind::Machines), 32, "2 made");
+    assert_eq!(held(after.player(p0), SupplyKind::Machines), 30);
 
     // The first Cavalry takes the Microchips, so the second Cavalry falls back to a Main Battle Tank.
     let mut s2 = s.clone();
@@ -1027,11 +1038,7 @@ fn two_upgrades_share_one_stockpile_and_the_second_falls_back_to_machines() {
     let (after2, _) = resolve_turn(&s2, &BTreeMap::from([(p0, rev)]));
     assert_eq!(after2.units[&cav].kind, UnitKind::AutonomousArmour);
     assert_eq!(after2.units[&cav2].kind, UnitKind::MainBattleTank);
-    // Only what the two Factories made since is left.
-    assert_eq!(
-        after2.player(p0).stock,
-        [(SupplyKind::Steel, 2), (SupplyKind::Machines, 2)].into()
-    );
+    assert!(after2.player(p0).stock.is_empty());
 }
 
 #[test]
@@ -1726,8 +1733,14 @@ mod nitrogen {
     fn a_plants_niter_piles_up_and_pays_for_the_works_once() {
         let mut s = fixture();
         farm_tiles(&mut s);
+        // The plant and the Factory it needs burn all the Coal there is, and the plant uses Iron.
+        stock(
+            &mut s,
+            OWNER,
+            &[(SupplyKind::Coal, 60), (SupplyKind::Iron, 60)],
+        );
         let short = stockpile::start_blocker(&s, &s.cities[&FIELDS], WORKS).unwrap();
-        assert!(short.starts_with("Needs 30 Niter: you have 0."), "{short}");
+        assert!(short.starts_with("Needs 20 Niter: you have 0."), "{short}");
         let buy = Order::BuyItem {
             city: FACTORY,
             item: PLANT,
@@ -1735,21 +1748,21 @@ mod nitrogen {
         assert!(crate::rules::validate_orders(&s, OWNER, std::slice::from_ref(&buy)).is_empty());
         let (mut s, _) = resolve_turn(&s, &BTreeMap::from([(OWNER, vec![buy])]));
         assert!(industry::city_has_working_factory(&s, &s.cities[&FACTORY]));
-        assert_eq!(income(&s, OWNER, SupplyKind::Niter), 2);
-        assert_eq!(held(s.player(OWNER), SupplyKind::Niter), 2);
-        for _ in 0..14 {
+        assert_eq!(income(&s, OWNER, SupplyKind::Niter), 3);
+        assert_eq!(held(s.player(OWNER), SupplyKind::Niter), 3);
+        for _ in 0..6 {
             assert!(stockpile::start_blocker(&s, &s.cities[&FIELDS], WORKS).is_some());
             s = resolve_turn(&s, &BTreeMap::new()).0;
         }
-        assert_eq!(held(s.player(OWNER), SupplyKind::Niter), 30);
+        assert_eq!(held(s.player(OWNER), SupplyKind::Niter), 21);
         let order = Order::SetProduction {
             city: FIELDS,
             item: WORKS,
         };
         let (mut s, _) = resolve_turn(&s, &BTreeMap::from([(OWNER, vec![order])]));
         assert_eq!(s.cities[&FIELDS].producing, Some(WORKS));
-        assert_eq!(held(s.player(OWNER), SupplyKind::Niter), 32);
-        assert_eq!(stockpile::free(&s, OWNER, SupplyKind::Niter, None), 2);
+        assert_eq!(held(s.player(OWNER), SupplyKind::Niter), 24);
+        assert_eq!(stockpile::free(&s, OWNER, SupplyKind::Niter, None), 4);
         let cost = economy::city_production_cost(&s, &s.cities[&FIELDS], WORKS);
         s.cities.get_mut(&FIELDS).unwrap().production_stored = cost - 1;
         let (done, _) = resolve_turn(&s, &BTreeMap::new());
@@ -1758,9 +1771,13 @@ mod nitrogen {
                 .buildings
                 .has_building(BuildingKind::FertilizerWorks)
         );
-        assert_eq!(held(done.player(OWNER), SupplyKind::Niter), 4);
+        assert_eq!(held(done.player(OWNER), SupplyKind::Niter), 7);
         let (later, _) = resolve_turn(&done, &BTreeMap::new());
-        assert_eq!(held(later.player(OWNER), SupplyKind::Niter), 6, "no upkeep");
+        assert_eq!(
+            held(later.player(OWNER), SupplyKind::Niter),
+            10,
+            "no upkeep"
+        );
     }
 
     #[test]
@@ -1773,12 +1790,13 @@ mod nitrogen {
                 income(s, OWNER, SupplyKind::Niter),
             )
         };
+        // The Forge makes 3 and the Factory uses 2.
         assert_eq!(gains(&s), (1, 0));
         s.cities.get_mut(&FACTORY).unwrap().producing = Some(PLANT);
         assert_eq!(gains(&s), (0, 0));
         s.cities.get_mut(&FACTORY).unwrap().producing = None;
         install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
-        assert_eq!(gains(&s), (0, 2));
+        assert_eq!(gains(&s), (0, 3));
     }
 
     #[test]
@@ -1787,7 +1805,7 @@ mod nitrogen {
         farm_tiles(&mut s);
         install(&mut s, FACTORY, BuildingKind::HaberBoschPlant);
         install(&mut s, FIELDS, BuildingKind::FertilizerWorks);
-        for (resistance, niter) in [(0, 2), (1, 0), (0, 2)] {
+        for (resistance, niter) in [(0, 3), (1, 0), (0, 3)] {
             s.cities.get_mut(&FACTORY).unwrap().resistance = resistance;
             assert_eq!(income(&s, OWNER, SupplyKind::Niter), niter);
             assert!(resources::building_is_working(
@@ -1796,9 +1814,10 @@ mod nitrogen {
                 BuildingKind::FertilizerWorks
             ));
         }
-        // The plant needs no Iron.
+        // The plant stops without Iron.
         drop_deposits(&mut s, OWNER, Resource::Iron);
-        assert_eq!(income(&s, OWNER, SupplyKind::Niter), 2);
+        s.player_mut(OWNER).stock.remove(&SupplyKind::Iron);
+        assert_eq!(income(&s, OWNER, SupplyKind::Niter), 0);
     }
 
     #[test]
@@ -1812,7 +1831,7 @@ mod nitrogen {
         assert_eq!(income(&s, OWNER, SupplyKind::Niter), 0);
         assert_eq!(income(&s, captor, SupplyKind::Niter), 0);
         s.cities.get_mut(&FACTORY).unwrap().resistance = 0;
-        assert_eq!(income(&s, captor, SupplyKind::Niter), 2);
+        assert_eq!(income(&s, captor, SupplyKind::Niter), 3);
         stock(&mut s, captor, &[(SupplyKind::Iron, 20)]);
         assert_eq!(income(&s, captor, SupplyKind::Steel), 0, "ammonia instead");
     }
@@ -1823,8 +1842,9 @@ fn forge_steel_chain_early_cost_pop_gate_and_indirect_fire_name() {
     let mut s = industry_sandbox([Faction::Germany, Faction::Rome]);
     let p0 = PlayerId(0);
     let p1 = PlayerId(1);
-    s.player_mut(p0).techs.insert(TechId::BronzeWorking);
-    s.player_mut(p0).techs.insert(TechId::IronWorking);
+    s.player_mut(p0)
+        .techs
+        .extend([TechId::BronzeWorking, TechId::Mining, TechId::IronWorking]);
 
     // Industry Forge costs 180 Prod and needs population 3 (not 320 / pop 4).
     let rules = s.setup.rule_experiments;
@@ -1875,24 +1895,25 @@ fn forge_steel_chain_early_cost_pop_gate_and_indirect_fire_name() {
     s.cities.get_mut(&c1).unwrap().population = 2;
     assert!(economy::production_blocker(&s, &s.cities[&c1], forge, true).is_some());
 
-    // A Forge makes 1 Steel, and so does the Factory above it, which burns no Coal once built.
+    // A Forge turns 2 Iron and 1 Coal into 3 Steel, and the Factory uses 2 of them.
     s.cities.get_mut(&c1).unwrap().population = 6;
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Forge);
     stock(
         &mut s,
         p0,
-        &[(SupplyKind::Steel, 50), (SupplyKind::Coal, 50)],
+        &[(SupplyKind::Steel, 50), (SupplyKind::Coal, 52)],
     );
-    assert_eq!(income(&s, p0, SupplyKind::Steel), 1);
-    assert_eq!(income(&s, p0, SupplyKind::Iron), 2);
+    let gains = |s: &GameState| {
+        [SupplyKind::Iron, SupplyKind::Coal, SupplyKind::Steel].map(|kind| income(s, p0, kind))
+    };
+    assert_eq!(gains(&s), [0, -1, 3], "the Mine brings 2 Iron");
     s.player_mut(p0).techs.insert(TechId::Industrialization);
     let factory = ProductionItem::Building {
         building: BuildingKind::Factory,
     };
     assert_eq!(stockpile::start_blocker(&s, &s.cities[&c1], factory), None);
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::Factory);
-    assert_eq!(income(&s, p0, SupplyKind::Steel), 1);
-    assert_eq!(income(&s, p0, SupplyKind::Coal), 0);
+    assert_eq!(gains(&s), [0, -2, 1]);
 }
 
 #[test]
@@ -1910,7 +1931,7 @@ fn industry_prepares_both_inputs_before_gunpowder_units() {
     );
     assert_eq!(
         resources::revealed_by(rules, Resource::Coal),
-        Some(TechId::Machinery)
+        Some(TechId::IronWorking)
     );
     assert_eq!(
         data::building_requires(rules, BuildingKind::MunitionsWorks),
@@ -1987,9 +2008,16 @@ fn a_munitions_works_stands_alone_and_uses_no_niter_or_coal() {
     economy::install_building(s.cities.get_mut(&c1).unwrap(), BuildingKind::MunitionsWorks);
 
     put_deposit(&mut s, p0, c1, Hex::from_offset(3, 4), Resource::Niter);
-    let made = industry::MUNITIONS_PER_WORKS;
-    assert_eq!(income(&s, p0, SupplyKind::Munitions), made);
-    assert_eq!(income(&s, p0, SupplyKind::Niter), 1);
+    stock(
+        &mut s,
+        p0,
+        &[(SupplyKind::Niter, 10), (SupplyKind::Iron, 10)],
+    );
+    let recipe = industry::recipe(SupplyKind::Munitions);
+    assert_eq!(income(&s, p0, SupplyKind::Munitions), recipe.makes);
+    // The deposit brings 1.
+    let used = stockpile::amount_of(recipe.uses, SupplyKind::Niter);
+    assert_eq!(income(&s, p0, SupplyKind::Niter), 1 - used);
 }
 
 #[test]
@@ -2067,27 +2095,35 @@ fn upgrades_pay_only_what_the_old_unit_did_not() {
 }
 
 #[test]
-fn steam_power_iron_mine_yield_bonus_in_industry_mode() {
-    for (faction, expected_before, expected_after) in [
-        (Faction::Rome, 1, 2),
-        (Faction::Germany, 2, 4), // doubled for Germany
-    ] {
+fn steam_power_and_electricity_make_mines_dig_faster() {
+    for (faction, times) in [(Faction::Rome, 1), (Faction::Germany, 2)] {
         let mut s = industry_sandbox([faction, Faction::Switzerland]);
         let p0 = PlayerId(0);
-        s.player_mut(p0).techs.insert(TechId::IronWorking);
         let c1 = CityId(1);
         s.cities
             .insert(c1, bare_city(1, p0, Hex::from_offset(4, 4), true, 4));
         claim_ring(&mut s, c1);
         put_deposit(&mut s, p0, c1, Hex::from_offset(3, 4), Resource::Iron);
-        assert_eq!(income(&s, p0, SupplyKind::Iron), expected_before);
-
+        put_deposit(&mut s, p0, c1, Hex::from_offset(5, 4), Resource::Coal);
+        put_deposit(&mut s, p0, c1, Hex::from_offset(4, 3), Resource::Oil);
+        s.player_mut(p0)
+            .techs
+            .extend([TechId::Mining, TechId::IronWorking]);
+        let revealed = resources::revealed_by(s.setup.rule_experiments, Resource::Oil);
+        s.player_mut(p0).techs.extend(revealed);
+        let gains = |s: &GameState| {
+            [SupplyKind::Iron, SupplyKind::Coal, SupplyKind::Oil].map(|kind| income(s, p0, kind))
+        };
+        s.player_mut(p0).techs.remove(&TechId::SteamPower);
+        assert_eq!(gains(&s), [1, 1, 1].map(|n| n * times));
         s.player_mut(p0).techs.insert(TechId::SteamPower);
-        assert_eq!(income(&s, p0, SupplyKind::Iron), expected_after);
+        assert_eq!(gains(&s), [2, 2, 1].map(|n| n * times));
+        s.player_mut(p0).techs.insert(TechId::Electricity);
+        assert_eq!(gains(&s), [3, 3, 2].map(|n| n * times));
 
         // An unimproved deposit pays nothing.
         s.map.get_mut(Hex::from_offset(3, 4)).unwrap().improved = false;
-        assert_eq!(income(&s, p0, SupplyKind::Iron), 0);
+        assert_eq!(gains(&s)[0], 0);
     }
 }
 
@@ -2112,7 +2148,7 @@ fn classical_units_are_free_and_siege_uses_steel_until_industrial() {
     claim_ring(&mut s, c1);
     claim_ring(&mut s, c2);
 
-    // Classical Phalangite, Cataphract (Keshig), and Medieval Pikeman need zero Iron/Steel.
+    // Classical Phalangite, Cataphract, and Medieval Pikeman need zero Iron/Steel.
     for u in [
         UnitKind::Phalangite,
         UnitKind::Cataphract,
@@ -2123,20 +2159,20 @@ fn classical_units_are_free_and_siege_uses_steel_until_industrial() {
             None
         );
     }
-    let keshig = spawn_unit(&mut s, p0, UnitKind::Cataphract, Hex::from_offset(4, 4));
+    let cataphract = spawn_unit(&mut s, p0, UnitKind::Cataphract, Hex::from_offset(4, 4));
 
     // Equipping Siege without a Forge/Steel is blocked for Steel.
-    let siege_order = vec![crate::Order::UpgradeSiege { unit: keshig }];
+    let siege_order = vec![crate::Order::UpgradeSiege { unit: cataphract }];
     assert!(!crate::rules::validate_orders(&s, p0, &siege_order).is_empty());
 
     // 10 Steel pay for it, once.
     stock(&mut s, p0, &[(SupplyKind::Steel, 10)]);
     assert!(crate::rules::validate_orders(&s, p0, &siege_order).is_empty());
     let (after_siege, _) = resolve_turn(&s, &BTreeMap::from([(p0, siege_order)]));
-    assert!(after_siege.units[&keshig].siege);
+    assert!(after_siege.units[&cataphract].siege);
     assert!(after_siege.player(p0).stock.is_empty());
     let (later, _) = resolve_turn(&after_siege, &BTreeMap::new());
-    assert!(later.units[&keshig].siege);
+    assert!(later.units[&cataphract].siege);
 }
 
 #[test]

@@ -1,11 +1,12 @@
 //! What materials are worth (user, 2026-10-19: resources are a core reason for war; 2026-10-22:
 //! each era is defined by its resource; 2026-12-30: they pile up and each use costs a lump;
-//! 2026-12-31: the lump depends on the use, and works run for nothing once built).
+//! 2026-12-31: the lump depends on the use, and works turn materials into goods every turn).
 //!
 //! One list prices everything: the uses the empire would make of a material in the next
 //! [`HORIZON`] turns, best first, each worth the Production per turn it adds. Those uses are
 //! cities ready for a building that needs it (its yield, priced like the tile score, or the goods
-//! it makes), units waiting to upgrade (the stronger unit's premium), new units and aircraft. Each
+//! it makes), units waiting to upgrade (the stronger unit's premium), new units and aircraft, and
+//! the goods the works would make of it, at what those goods are wanted for. Each
 //! use takes its own amount, and those worth most for each unit of the material come first. The stock pays for the first ones, so more of a resource is worth the next
 //! ones in line, and nothing once every use is covered.
 //!
@@ -32,8 +33,8 @@ const UNITS_PER_CITY: usize = 3;
 
 /// Cities one more Munitions Works or Chip Fab arms, after the first.
 const CITIES_PER_WORKS: usize = 4;
-/// What a Munitions Works or Chip Fab is worth in Production per turn: the 60 goods it makes over
-/// the horizon, at their first price and the 45 Gold a use is worth (`market::BUY_GOLD_PER_PPT`).
+/// What a Munitions Works or Chip Fab is worth in Production per turn: the goods it makes over the
+/// horizon, less what it uses for them.
 const WORKS_WORTH: i32 = 20;
 
 /// One thing the empire would spend a material on.
@@ -147,19 +148,86 @@ pub(crate) fn plant_value(view: &PlayerView, orders: &[legatum_core::Order]) -> 
     if view.industry.is_none() || under_way {
         return 0;
     }
-    let gain = own_gain(view, Resource::Niter, industry::NITER_PER_PLANT)
-        - kind_loss(view, SupplyKind::Steel, industry::STEEL_PER_FORGE);
+    let (plant, forge) = (
+        industry::recipe(SupplyKind::Niter),
+        industry::recipe(SupplyKind::Steel),
+    );
+    let cache = SupplyDemandCache::default();
+    let used = plant.uses.iter();
+    let used: i32 = used
+        .map(|cost| kind_loss_cached(view, &cache, cost.kind, cost.amount))
+        .sum();
+    // The Forge under it no longer uses its Iron and Coal.
+    let freed = forge.uses.iter().filter_map(|cost| {
+        Some(own_gain_cached(
+            view,
+            &cache,
+            cost.kind.as_resource()?,
+            cost.amount,
+        ))
+    });
+    let steel = kind_loss_cached(view, &cache, SupplyKind::Steel, forge.makes) - freed.sum::<i32>();
+    let gain = own_gain_cached(view, &cache, Resource::Niter, plant.makes) - used - steel.max(0);
     (gain * PLANT_VALUE_PER_PRODUCTION).max(0)
 }
 
 /// Build score of a Haber–Bosch Plant per Production per turn its Niter is worth.
 const PLANT_VALUE_PER_PRODUCTION: i32 = 30;
 
-/// What the empire can spend of `kind` over the next `turns`.
+/// What the empire can spend of `kind` over the next `turns`, before its works take any: they are
+/// one use of it among others ([`works_uses`]).
 fn supply_over(view: &PlayerView, stock: &Stock, kind: SupplyKind, turns: i32) -> i32 {
-    let row = view.stockpiles.iter().find(|s| s.kind == kind);
-    let comes = row.map_or(0, |s| s.coming[turns as usize - 1]);
+    let Some(row) = view.stockpiles.iter().find(|s| s.kind == kind) else {
+        return stock.free(kind).max(0);
+    };
+    // The outlook knows what ends, and when. What the works will have used comes back on top of it.
+    let turn = turns as usize - 1;
+    let comes = row.coming[turn] + row.used.get(turn).copied().unwrap_or(0);
     (stock.free(kind) + comes).max(0)
+}
+
+/// What the works would use of `kind` over the horizon: the goods the empire still has a use for
+/// once those in stock are spent, as far as the works that stand can make them. The first works of
+/// a kind counts as soon as its technology is known. Each good's worth is shared by its materials.
+fn works_uses(goods: &[(SupplyKind, i32, Vec<Use>)], kind: SupplyKind) -> Vec<Use> {
+    let mut out = Vec::new();
+    for (good, can_make, uses) in goods {
+        let recipe = industry::recipe(*good);
+        let per = amount_of(recipe.uses, kind);
+        if per == 0 {
+            continue;
+        }
+        let whole: i32 = recipe.uses.iter().map(|cost| cost.amount).sum();
+        let mut can_make = *can_make;
+        for u in uses {
+            let made = u.amount.min(can_make);
+            can_make -= made;
+            if made == 0 {
+                break;
+            }
+            out.push(Use {
+                worth: (u.worth * made / u.amount * per / whole).max(1),
+                amount: (made * per + recipe.makes - 1) / recipe.makes,
+            });
+        }
+    }
+    out
+}
+
+/// How much of `good` the empire's works can make over the horizon with the materials.
+fn works_capacity(view: &PlayerView, good: SupplyKind) -> i32 {
+    let Some(ind) = &view.industry else {
+        return 0;
+    };
+    let standing = match good {
+        SupplyKind::Steel => ind.forge_cities.len(),
+        SupplyKind::Munitions => ind.munitions_cities.len(),
+        SupplyKind::Machines => ind.factory_cities.len(),
+        _ => ind.chip_fab_cities.len(),
+    } as i32;
+    let works = legatum_core::stockpile::works_that_make(good);
+    let known = knows(view, data::building_requires(view.rule_experiments, works));
+    standing.max(i32::from(known)) * industry::recipe(good).makes * HORIZON
 }
 
 /// The strategic resource on a tile, unless too little is left to count as income.
@@ -422,8 +490,16 @@ struct Priced {
 }
 
 impl Priced {
-    fn of(view: &PlayerView, kind: SupplyKind, arms: ArmsDemand) -> Option<Self> {
+    /// `goods`: what of each good made from `kind` is still wanted, best first, and what the works
+    /// can make of it.
+    fn of(
+        view: &PlayerView,
+        kind: SupplyKind,
+        arms: ArmsDemand,
+        goods: &[(SupplyKind, i32, Vec<Use>)],
+    ) -> Option<Self> {
         let now = waiting(view, kind)?;
+        let works = works_uses(goods, kind);
         let units = [
             now.upgrades,
             prospects(view, kind),
@@ -435,7 +511,10 @@ impl Priced {
                 worth: u.worth * percent / 100,
                 ..*u
             });
-            let mut uses: Vec<Use> = now.buildings.iter().copied().chain(armed).collect();
+            let mut uses: Vec<Use> = (now.buildings.iter().copied())
+                .chain(armed)
+                .chain(works.iter().copied())
+                .collect();
             best_first(&mut uses);
             uses
         };
@@ -470,6 +549,17 @@ impl Priced {
     /// Income arrives over the whole horizon, so on average its uses count for half of it.
     fn income(&self, from: i32, to: i32) -> i32 {
         Self::milli(&self.uses, from, to) / 2000
+    }
+
+    /// The uses `held` does not pay for.
+    fn unpaid(&self, held: i32) -> Vec<Use> {
+        let mut left = held.max(0);
+        let uses = self.uses.iter().filter(|u| {
+            let paid = u.amount <= left;
+            left -= if paid { u.amount } else { left };
+            !paid
+        });
+        uses.copied().collect()
     }
 
     fn unmet(&self) -> i32 {
@@ -526,12 +616,35 @@ impl SupplyDemandCache {
     }
 
     fn kind(&self, view: &PlayerView, kind: SupplyKind, f: impl FnOnce(&Priced) -> i32) -> i32 {
-        self.slots
-            .borrow_mut()
-            .entry(kind)
-            .or_insert_with(|| Priced::of(view, kind, self.arms))
-            .as_ref()
-            .map_or(0, f)
+        self.price(view, kind);
+        self.slots.borrow()[&kind].as_ref().map_or(0, f)
+    }
+
+    /// Price `kind`, after the goods made from it.
+    fn price(&self, view: &PlayerView, kind: SupplyKind) {
+        if self.slots.borrow().contains_key(&kind) {
+            return;
+        }
+        let goods: Vec<_> = [
+            SupplyKind::Steel,
+            SupplyKind::Munitions,
+            SupplyKind::Machines,
+            SupplyKind::Microchips,
+        ]
+        .into_iter()
+        .filter(|&good| amount_of(industry::recipe(good).uses, kind) > 0)
+        .filter_map(|good| match works_capacity(view, good) {
+            0 => None,
+            can_make => {
+                self.price(view, good);
+                let slots = self.slots.borrow();
+                let held = Stock::of(view).free(good);
+                Some((good, can_make, slots[&good].as_ref()?.unpaid(held)))
+            }
+        })
+        .collect();
+        let priced = Priced::of(view, kind, self.arms, &goods);
+        self.slots.borrow_mut().insert(kind, priced);
     }
 }
 
@@ -552,8 +665,13 @@ pub(crate) fn own_gain_cached(
 }
 
 /// Production per turn that losing `per_turn` income of `kind` costs this seat.
-fn kind_loss(view: &PlayerView, kind: SupplyKind, per_turn: i32) -> i32 {
-    SupplyDemandCache::default().kind(view, kind, |p| {
+fn kind_loss_cached(
+    view: &PlayerView,
+    cache: &SupplyDemandCache,
+    kind: SupplyKind,
+    per_turn: i32,
+) -> i32 {
+    cache.kind(view, kind, |p| {
         p.income(p.horizon - per_turn * HORIZON, p.horizon)
     })
 }
@@ -720,16 +838,8 @@ pub(crate) fn unit_outbids_industry(
     to: UnitKind,
     resource: Resource,
     war_percent: i32,
-    keshig_priority: bool,
 ) -> bool {
-    // A promoted Horseman is ready now; a Forge's future yield is not the army's Iron bid.
-    if war_percent == 0
-        || (keshig_priority
-            && view.faction_of(view.me) == Faction::Mongols
-            && from == UnitKind::Horseman
-            && to == UnitKind::Cataphract
-            && resource == Resource::Iron)
-    {
+    if war_percent == 0 {
         return true;
     }
     let waiting = SupplyKind::from_resource(resource).and_then(|kind| waiting(view, kind));
@@ -776,10 +886,19 @@ pub(crate) fn rival_loss(
     replacements.map(|(cost, _)| cost).sum::<i32>() / (HORIZON * 4)
 }
 
-/// The strategic deposits the viewer knows on a city's land: tiles its owner holds that lie
-/// nearer this city than any other of the owner's cities, with what each gives a turn once it is
-/// improved.
-pub(crate) fn city_deposits(view: &PlayerView, city: &CityView) -> Vec<(Resource, i32)> {
+/// What a full deposit of `resource` pays this seat a turn once improved.
+fn my_supply(view: &PlayerView, resource: Resource) -> i32 {
+    resources::mine_supply_gain_for(
+        view.rule_experiments,
+        view.faction_of(view.me),
+        &view.research.known.iter().copied().collect(),
+        resource,
+    )
+}
+
+/// The strategic deposits `city` works or could work: those in its land that are nearer to it than
+/// to its owner's other cities.
+pub(crate) fn city_deposits(view: &PlayerView, city: &CityView) -> Vec<Resource> {
     let others: Vec<Hex> = view
         .cities
         .iter()
@@ -795,35 +914,7 @@ pub(crate) fn city_deposits(view: &PlayerView, city: &CityView) -> Vec<(Resource
                     .iter()
                     .all(|o| o.distance(*h) > city.pos.distance(*h))
         })
-        .filter_map(|(_, t)| {
-            let r = lasting_deposit(t)?;
-            let base = resources::deposit_supply(
-                view.faction_of(city.owner),
-                view.rule_experiments.faction_rules_off,
-                true,
-            );
-            let steam_bonus = if view.rule_experiments.industry
-                && r == Resource::Iron
-                && city.owner == view.me
-                && view
-                    .research
-                    .known
-                    .contains(&legatum_core::TechId::SteamPower)
-            {
-                resources::mine_supply_gain_for(
-                    view.rule_experiments,
-                    view.faction_of(city.owner),
-                    &view.research.known.iter().copied().collect(),
-                    r,
-                ) - resources::mine_supply_gain(
-                    view.faction_of(city.owner),
-                    view.rule_experiments.faction_rules_off,
-                )
-            } else {
-                0
-            };
-            Some((r, base + steam_bonus))
-        })
+        .filter_map(|(_, t)| lasting_deposit(t))
         .collect()
 }
 
@@ -839,47 +930,19 @@ pub(crate) fn capture_value_cached(
     cache: &SupplyDemandCache,
     city: &CityView,
 ) -> (i32, i32) {
-    let mut supply: BTreeMap<Resource, i32> = BTreeMap::new();
-    for (r, n) in city_deposits(view, city) {
-        *supply.entry(r).or_default() += n;
+    let mut deposits: BTreeMap<Resource, i32> = BTreeMap::new();
+    for r in city_deposits(view, city) {
+        *deposits.entry(r).or_default() += 1;
     }
-    let off = view.rule_experiments.faction_rules_off;
-    let multiplier = |faction| {
-        i32::from(
-            faction == Faction::Germany
-                && !off.contains(legatum_core::experiments::FactionRule::GermanyDoubleSupply),
-        ) + 1
-    };
-    let own_factor = multiplier(view.faction_of(view.me));
-    let former_factor = multiplier(view.faction_of(city.owner));
-    let own_steam_iron_bonus = if view.rule_experiments.industry
-        && view
-            .research
-            .known
-            .contains(&legatum_core::TechId::SteamPower)
-        && city.owner != view.me
-    {
-        let mined_iron = city
-            .pos
-            .within_iter(data::CITY_WORK_RADIUS + 1)
-            .filter_map(|h| view.tile(h).map(|t| (h, t)))
-            .filter(|(_, t)| {
-                t.owner == Some(city.owner) && lasting_deposit(t) == Some(Resource::Iron)
-            })
-            .count() as i32;
-        mined_iron * legatum_core::industry::STEAM_POWER_IRON_MINE_BONUS * own_factor
-    } else {
-        0
-    };
-    supply.into_iter().fold((0, 0), |(gain, loss), (r, n)| {
-        let extra = if r == Resource::Iron {
-            own_steam_iron_bonus
-        } else {
-            0
-        };
+    // What a rival's technologies add to its mines is not known.
+    let theirs = resources::mine_supply_gain(
+        view.faction_of(city.owner),
+        view.rule_experiments.faction_rules_off,
+    );
+    deposits.into_iter().fold((0, 0), |(gain, loss), (r, n)| {
         (
-            gain + own_gain_cached(view, cache, r, n / former_factor * own_factor + extra),
-            loss + rival_loss(view, city.owner, r, n),
+            gain + own_gain_cached(view, cache, r, n * my_supply(view, r)),
+            loss + rival_loss(view, city.owner, r, n * theirs),
         )
     })
 }
@@ -893,14 +956,9 @@ pub(crate) fn site_gain(view: &PlayerView, pos: Hex) -> i32 {
 
 pub(crate) fn site_gain_cached(view: &PlayerView, cache: &SupplyDemandCache, pos: Hex) -> i32 {
     let mut income: BTreeMap<Resource, i32> = BTreeMap::new();
-    let per_deposit = resources::deposit_supply(
-        view.faction_of(view.me),
-        view.rule_experiments.faction_rules_off,
-        true,
-    );
     for h in pos.within_iter(data::CITY_WORK_RADIUS) {
         if let Some(r) = view.tile(h).and_then(lasting_deposit) {
-            *income.entry(r).or_default() += per_deposit;
+            *income.entry(r).or_default() += my_supply(view, r);
         }
     }
     income
@@ -962,6 +1020,7 @@ mod tests {
         // Steam Power, 3 Iron left: 2 this turn and 1 the next. Germany is paid double.
         for (faction, pays) in [(1, 3), (2, 6)] {
             let mut row = stockpile(SupplyKind::Iron, 1, 2 * faction);
+            row.coming = (1..=30).map(|t| pays.min(2 * faction * t)).collect();
             row.deposits = vec![resources::DepositView {
                 hex: Hex::new(0, 0),
                 city: None,
@@ -1029,7 +1088,6 @@ mod tests {
                 UnitKind::Pikeman,
                 Resource::Iron,
                 pct,
-                false,
             )
         };
         // Iron for two and two cities ready for a Forge: every use is wanted.
@@ -1099,9 +1157,12 @@ mod tests {
     fn a_pile_absorbs_a_lost_deposit() {
         let mut v = lab_view();
         v.stockpiles = vec![stockpile(SupplyKind::Oil, 200, 2)].into();
-        assert_eq!(kind_loss(&v, SupplyKind::Oil, 2), 0);
+        assert_eq!(
+            kind_loss_cached(&v, &SupplyDemandCache::default(), SupplyKind::Oil, 2),
+            0
+        );
         v.stockpiles[0].held = 0;
-        assert!(kind_loss(&v, SupplyKind::Oil, 2) > 0);
+        assert!(kind_loss_cached(&v, &SupplyDemandCache::default(), SupplyKind::Oil, 2) > 0);
     }
 
     #[test]
@@ -1118,7 +1179,7 @@ mod tests {
         let i = v.index(deposit).unwrap();
         v.tiles[i].owner = Some(ENEMY);
         v.tiles[i].resource = Some(Resource::Iron);
-        assert_eq!(city_deposits(&v, &enemy), vec![(Resource::Iron, 1)]);
+        assert_eq!(city_deposits(&v, &enemy), vec![Resource::Iron]);
         let (gain, _) = capture_value(&v, &enemy);
         assert!(gain > 0);
         assert_eq!(gain, own_gain(&v, Resource::Iron, 1));
@@ -1168,19 +1229,21 @@ mod tests {
             stockpile(SupplyKind::Oil, 0, 1),
         ]
         .into();
-        let farm = Hex::new(4, 5);
-        let idx = v.index(farm).unwrap();
-        v.tiles[idx].improvement = Some(legatum_core::view::TileImprovement {
-            kind: legatum_core::ImprovementKind::Farm,
-            upgraded: false,
-            railways: false,
-            pillaged: false,
-            fertilizer_food: 0,
-        });
+        let farms = [Hex::new(4, 5), Hex::new(2, 5), Hex::new(3, 6)];
+        for farm in farms {
+            let idx = v.index(farm).unwrap();
+            v.tiles[idx].improvement = Some(legatum_core::view::TileImprovement {
+                kind: legatum_core::ImprovementKind::Farm,
+                upgraded: false,
+                railways: false,
+                pillaged: false,
+                fertilizer_food: 0,
+            });
+        }
         assert_eq!(plant_value(&v, &[]), 0);
         let city = v.cities[0].detail.as_mut().unwrap();
         city.buildings.push(BuildingKind::Mill);
-        city.yields.worked = vec![farm];
+        city.yields.worked = farms.to_vec();
         // Blocked Works are missing from the affordable view.
         assert!(plant_value(&v, &[]) > 0);
         assert!(own_gain(&v, Resource::Niter, 1) > 0);

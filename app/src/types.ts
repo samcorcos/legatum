@@ -203,6 +203,7 @@ export type TechId =
   | 'Writing'
   | 'Mathematics'
   | 'Engineering'
+  | 'Mining'
   | 'IronWorking'
   | 'Horsemanship'
   | 'CodeOfLaws'
@@ -280,6 +281,8 @@ export interface Breakdown {
 interface YieldSource {
   label: string;
   yields: Yields;
+  /** What the city's Science is converted into. */
+  conversion?: boolean;
 }
 
 export interface CityYields {
@@ -408,13 +411,38 @@ export interface StockpileView {
   peace_reserve?: number;
   /** What it gains or loses at the end of this turn, one line per source ("Iron near Lugano, with a Mine": 3). */
   income: Breakdown;
-  /** How much more than now can be spent after each of the next 60 turns: add it to `freeStock`, never to `held`. */
+  /** How much more than now can be spent after each of the next 60 turns, once the works have used theirs: add it to `freeStock`, never to `held`. */
   coming: number[];
+  /** How much works will have used by the end of each of those turns. Omitted when they use none. */
+  used?: number[];
+  /** What the next build in each city's queue costs of it: works leave it alone. Omitted when 0. */
+  saved?: number;
+  /** The works that make it: how many have this turn's materials, and what the others wait for. Omitted without any. */
+  works?: { standing: number; running: number; waits_for?: SupplyKind };
   /** How to earn it when nothing comes in, or the technology that reveals it. */
   hint: string;
   /** The deposits as data, so the tooltip can show each on the map. Omitted when empty. */
   deposits?: DepositView[];
 }
+
+/** What the stockpile forecasts come from (core `stockpile::StockPlan`). The app changes it by this turn's orders and asks the engine again. */
+export interface StockPlan {
+  faction: Faction;
+  loose: Partial<Record<SupplyKind, number>>;
+  saved: Partial<Record<SupplyKind, number>>;
+  arriving: Partial<Record<SupplyKind, number>>;
+  rows: Partial<Record<SupplyKind, Breakdown>>;
+  mines: unknown[];
+  payments: unknown[];
+  cities: PlanCity[];
+  sales: { kind: SupplyKind; q: number; by_hand: number; above: number | null; promised: number; paused: boolean }[];
+}
+/** A city in a forecast (core `stockpile::WorksCity`). `next`: it finishes its build this turn, or has none, and starts the first of these that it can. */
+export interface PlanCity { id: number; buildings: BuildingKind[]; converting?: boolean; next?: QueuedBuild[]; returns?: readonly Cost[] }
+/** Core `stockpile::QueuedBuild`. `then`: the queue once it is done, if a city that starts it finishes it the same turn. */
+export interface QueuedBuild { costs: readonly Cost[]; start: 'Ready' | 'Waits' | 'Never'; makes?: BuildingKind | null; then?: readonly QueuedBuild[] | null }
+/** One material's forecast (core `stockpile::StockForecast`). */
+export type StockForecast = Pick<StockpileView, 'income' | 'coming'> & { used: number[]; saved: number; works: StockpileView['works'] | null; hint: string | null };
 
 /** A "sell everything above" rule as it stands (core `market::StandingSale`). */
 export interface StandingSale {
@@ -530,13 +558,23 @@ export interface UpkeepPreview {
 /** Core `economy::BuyBlock`, serialized snake_case. */
 export type BuyBlock = 'already_bought' | 'resistance' | 'settler_population' | 'not_buyable' | 'walls_need_production' | 'no_spawn_tile' | 'resource' | 'not_enough_gold' | 'egypt_buildings_need_food' | 'under_threat';
 
-/** Core `economy::BuildingGain`: what a building changes in a city that loses yields to corruption. */
+/** Core `economy::BuildingGain`: what a building changes in its city, with nothing being built and before Food is shared by road. */
 export interface BuildingGain {
   total: Yields;
   /** The part of `total` that is corruption no longer taken; negative where corruption takes a share of what it makes. */
-  won_back: Yields;
-  /** The city's yields with the building, before Food is shared by road. */
-  after: CityYields;
+  won_back?: Yields;
+  /** The city's yields with the building, where a technology's city forecast (`yields_after`) doesn't say the same. */
+  after?: CityYields;
+  /** The city shares Food by road, or would with this building. */
+  shares_food?: boolean;
+  /** Gold in `total` from the Silk Road its roads open. */
+  silk_road?: number;
+  /** Food a turn that sharing over the roads it lays adds across the empire at today's harvest, on average, rounded down. */
+  road_food?: number;
+  /** What new Walls give in the owner's era, and the city strength standard Walls would add then. */
+  new_walls?: { strength: number; health: number; standard: number };
+  /** What Upgrade Walls adds to the full Walls bar, and the bar with every upgrade. */
+  walls?: { added: number; most: number };
 }
 /** Core `economy::CityCorruption`: what corruption takes from an Indian city each turn. */
 export interface CityCorruption {
@@ -567,7 +605,7 @@ export interface ProductionOption {
   buy_block?: BuyBlock;
   buy_quote?: { production: Breakdown; gold_percent: number; discount_percent?: number; additional_settler_production: number } | null;
   yields: CityYields;
-  /** What a building changes once it stands: only in a city with `corruption`, where the listed yields are wrong. */
+  /** What a building changes once it stands. Absent where the engine can't promise it: the listed yields stand. */
   gain?: BuildingGain;
   turns: number;
   /** The strategic resource the item costs. */
@@ -602,6 +640,8 @@ export interface UnavailableOption {
   /** Missing in-city building predecessor, provided by core when this is an upgrade path. */
   prerequisite_building?: BuildingKind | null;
   queue_blocker?: { item: ProductionItem; reason: string } | null;
+  /** As on `ProductionOption`. */
+  gain?: BuildingGain;
   production_banked: number;
 }
 
@@ -1522,6 +1562,8 @@ export interface PlayerView {
   economy: EconomyView;
   /** Every stockpile: the strategic resources, revealed or not, then in Industry the goods. */
   stockpiles?: StockpileView[];
+  /** Omitted for an observer's view. */
+  stock_plan?: StockPlan | null;
   /** The world market, every material the game has (core `market::views`). */
   market?: MarketView[];
   /** Industry (Beta) works and road corridors (`core::industry::IndustryView`); omitted in standard games. */

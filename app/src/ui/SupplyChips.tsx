@@ -5,9 +5,10 @@
 import { Fragment, type ReactNode } from 'react';
 import { itemName, sameItem } from '../data';
 import { canTrade, ruleSale, sellable, sellingNow } from '../market';
+import { RECIPES } from '../industry';
 import { useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
-import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow } from '../resources';
+import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow, waitingWorks } from '../resources';
 import { SMALL_COST, freeStock, needAmount, peaceReserve, shortAmount, shortKind } from '../stockpile';
 import { describeOrder } from '../orders';
 import type { CityView, DepositView, Order, OrderError, PlayerView, ProductionOption, Resource, StockpileView, SupplyKind } from '../types';
@@ -32,14 +33,15 @@ export function SupplyIcon({ resource, size }: { resource: string; size: number 
 
 const isRaw = (kind: SupplyKind): kind is Resource => (STRATEGIC_RESOURCES as readonly SupplyKind[]).includes(kind);
 
-/** The stockpiles that get a chip, once you have a city: every revealed raw resource, and each good you hold, make or have the works for. */
+/** The stockpiles that get a chip, once you have a city: every revealed raw resource, and each good you hold, make, have the works for, or that a building waits for. */
 export function chipStockpiles(view: PlayerView, stock: readonly StockpileView[] = view.stockpiles ?? []): StockpileView[] {
   if (!view.cities.some((c) => c.owner === view.me)) return [];
   const iv = view.industry;
   const works: Partial<Record<SupplyKind, readonly number[] | undefined>> = {
     Steel: iv?.forge_cities, Munitions: iv?.munitions_cities, Machines: iv?.factory_cities, Microchips: iv?.chip_fab_cities,
   };
-  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.held > 0 || s.income.parts.length > 0 || !!works[s.kind]?.length));
+  const waited = new Set(stock.map((s) => s.works?.waits_for));
+  return stock.filter((s) => s.revealed && (isRaw(s.kind) || s.held > 0 || s.income.parts.length > 0 || waited.has(s.kind) || !!works[s.kind]?.length));
 }
 
 /** The materials that stop something the player chose: an order the engine refused, or the next build of a city with nothing under way. */
@@ -108,9 +110,11 @@ function DepositRows({ deposits, kind, view }: { deposits: readonly DepositView[
 }
 
 /** What a chip opens: the same lines on every screen. `ruleSells` is said apart from the sum: builds can still use that stock first. */
-export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: { s: StockpileView; view: PlayerView; selling?: number; ruleSells?: number; children?: ReactNode }) {
+export function StockpileTip({ s, view, stock = view.stockpiles ?? [], selling = 0, ruleSells = 0, children }: { s: StockpileView; view: PlayerView; stock?: readonly StockpileView[]; selling?: number; ruleSells?: number; children?: ReactNode }) {
   const { total } = s.income;
   // The core lists the deposits' lines first, one for each: their rows below say more.
+  const waiting = waitingWorks(s, view.players.find((p) => p.id === view.me)?.faction, stock);
+  const kept = s.saved && stock.some((made) => made.works && RECIPES[made.kind as keyof typeof RECIPES]?.uses.some((c) => c.kind === s.kind)) ? s.saved : 0;
   const deposits = s.deposits ?? [], parts = s.income.parts.slice(deposits.length);
   return <div className="bd supply-tip" data-testid={`stockpile-tip-${s.kind}`}>
     <div className="bd-title">{s.kind}</div>
@@ -125,7 +129,9 @@ export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: 
       {parts.map(([label, n], i) => <div className="bd-row" key={`${label}-${i}`}><span>{label}</span><span>{signed(n)}</span></div>)}
     </>}
     {deposits.length > 0 && isRaw(s.kind) && <DepositRows deposits={deposits} kind={s.kind} view={view} />}
-    {total <= 0 && <div className="bd-note">{s.hint}</div>}
+    {kept > 0 && <div className="bd-row" data-testid="works-leave"><span>Kept for a queued build</span><span>{kept}</span></div>}
+    {waiting && <div className="bd-note" data-testid="works-waiting">{waiting}.</div>}
+    {total <= 0 && !waiting && <div className="bd-note">{s.hint}</div>}
     {children}
   </div>;
 }
@@ -133,14 +139,14 @@ export function StockpileTip({ s, view, selling = 0, ruleSells = 0, children }: 
 /** Every chip as the top bar shows it, after the orders queued this turn. */
 export function stockpileChips(view: PlayerView, orders: readonly Order[] = [], errors: readonly OrderError[] = []) {
   const blocked = blockingKinds(view, errors);
-  const stock = pendingSpend(view, orders, errors).stock;
+  const stock = pendingSpend(view, orders, errors).forecast();
   return chipStockpiles(view, stock).map((s) => {
     const selling = sellingNow(orders, errors, s.kind);
     const free = Math.max(0, freeStock(s) - selling);
     const market = canTrade(view, s.kind) && view.market?.find((m) => m.kind === s.kind);
     const income = s.income.total;
     return {
-      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} selling={selling} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
+      kind: s.kind, free, income, blocked: blocked.has(s.kind), tip: <StockpileTip s={s} view={view} stock={stock} selling={selling} ruleSells={market ? ruleSale(view, orders, errors, market)?.sold : 0}>{market && <MarketLinks kind={s.kind} sell={sellable(view, orders, errors, market) > 0} />}</StockpileTip>,
       label: `${s.kind}: ${free} free, ${signed(income)} a turn`,
       summary: `${s.kind}: ${free} free, ${signed(income)} a turn. ${coarsePointer() ? 'Tap' : 'Click'} to see where it comes from.`,
     };

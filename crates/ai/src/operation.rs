@@ -2307,9 +2307,9 @@ mod tests {
             .faction(Faction::Mongols)
             .city(1, ME, off(3, 5), 3)
             .city(2, ENEMY, target, 4)
-            .unit(1, ME, UnitKind::Cataphract, off(16, 5))
-            .unit(2, ME, UnitKind::Cataphract, off(17, 6))
-            .unit(3, ME, UnitKind::Cataphract, off(17, 4))
+            .unit(1, ME, data::KESHIG_KIND, off(16, 5))
+            .unit(2, ME, data::KESHIG_KIND, off(17, 6))
+            .unit(3, ME, data::KESHIG_KIND, off(17, 4))
             .unit(9, ENEMY, UnitKind::Phalangite, target)
             .build();
         v.diplomacy.legacy = false;
@@ -2367,7 +2367,7 @@ mod tests {
             .count();
         assert!(
             ranged_hits >= 2,
-            "Mongol Cataphracts (Keshigs) on ring 2 must bow-siege walled target instead of skipping; orders={:?}",
+            "Keshigs on ring 2 must bow-siege walled target instead of skipping; orders={:?}",
             p.orders
         );
     }

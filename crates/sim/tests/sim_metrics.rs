@@ -438,8 +438,10 @@ fn difficulty_rotation_reaches_brains_tapes_and_report_denominators() {
                 "--difficulty-rotation",
                 &offset.to_string(),
                 "--determinism",
-                // Enough time for a VP leader even after the founded-capital opening
-                // shifted the early races on these fixed seeds.
+                // Keep all eight seats close enough to contest VP before the turn limit.
+                // The win totals below need at least one decisive game.
+                "--map-size",
+                "small",
                 "--turn-limit",
                 "120",
                 "--threads",

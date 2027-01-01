@@ -13,7 +13,7 @@ it('every faction’s sheet shows its piece against what it replaces, in its own
     Switzerland: ['Walls: 100', 'Walls: +10'],
     Byzantium: ['Pikeman: 152', 'Pikeman: 29'],
     Germany: ['Forge: +3', 'Each of your Production buildings eats 1 Food a turn.'],
-    Mongols: ['Cataphract: 150', 'Cataphract: 0', 'Shoots or charges each turn, never both.'],
+    Mongols: ['Needs Chivalry.', 'Knight: 204', 'Knight: 0', 'Shoots or charges each turn, never both.'],
     Athens: ['Library: 80', 'Library: +3'],
     Sparta: ['+5 strength next to another Hoplite (the phalanx).', 'It is lost on upgrade.'],
     India: ['Revenue Office', 'replaces Market', 'It halves the corruption rate in its city.'],
@@ -77,9 +77,9 @@ it('the German piece card shows its gain without attaching the faction Food cost
   expect(text(prices)).toContain(cost);
 });
 
-it('the Mongol Keshig piece card shows its horse-discounted cost (109 Production) as better than Cataphract (150)', () => {
+it('the Mongol Keshig piece card shows its horse-discounted cost (149 Production) as better than Knight (204)', () => {
   const html = renderToStaticMarkup(<FactionSheetView faction="Mongols" sheetId="s" />);
-  expect(html).toMatch(/pc-stat good[^>]*data-diff="good"[^>]*>.*?<b>109<\/b>.*?Production.*?Cataphract: 150/s);
+  expect(html).toMatch(/pc-stat good[^>]*data-diff="good"[^>]*>.*?<b>149<\/b>.*?Production.*?Knight: 204/s);
   expect(html).not.toContain('pc-stat bad');
-  expect(html).not.toContain('<b>164</b>');
+  expect(html).not.toContain('<b>223</b>');
 });

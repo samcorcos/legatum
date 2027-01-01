@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
+import { TECHS } from '../data';
 import type { PlayerView, TechId } from '../types';
 import { TechTree } from './TechTree';
 import { queueSchedule, queueThrough } from './eraResearch';
@@ -86,7 +87,7 @@ it('each era header shows a pip per technology, filled for the known ones, with 
   tree(view.research.catalog[0].tech);
   const ancient = document.querySelector('.tree-era[data-era="0"] .tree-era-head')!;
   const pips = ancient.querySelector('.vh-pips')!;
-  const ancientTechs = view.research.catalog.filter((o) => o.era === 0).map((o) => o.tech);
+  const ancientTechs = view.research.catalog.filter((o) => o.era === 0 && TECHS.includes(o.tech)).map((o) => o.tech);
   const known = ancientTechs.filter((t) => view.research.known.includes(t)).length;
   expect(pips.querySelectorAll('i')).toHaveLength(ancientTechs.length);
   expect(pips.querySelectorAll('i.on')).toHaveLength(known);

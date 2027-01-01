@@ -6,7 +6,7 @@ import { marketState } from '../src/test/marketState';
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
   test(`Karakorum and the Keshig in a Mongol city at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height });
-    const state = marketState({ faction: 'Mongols', techs: ['Horsemanship', 'IronWorking', 'Writing'] });
+    const state = marketState({ faction: 'Mongols', techs: ['Horsemanship', 'IronWorking', 'Writing', 'Feudalism', 'Chivalry'] });
     state.cities[0]!.name = 'Karakorum';
     await openGame(page, coreFixture(state), { turn: 120, waitTurn: false });
     await page.evaluate(() => (window as unknown as { legatum: { getState(): { select(s: object, jump: boolean): void } } }).legatum.getState().select({ kind: 'city', id: 0 }, true));

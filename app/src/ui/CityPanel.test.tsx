@@ -852,7 +852,7 @@ it('a Buy names every material it takes, but not those the build in progress alr
   expect(show({ kind: 'Unit', unit: 'JetBomber' })).toMatch(/ for \d+ Gold, 30 Microchips, 30 Munitions and 10 Oil\.$/);
   expect(container.querySelector('[data-testid="pending-purchase"]')!.textContent).toMatch(/ Gold, 30 Microchips, 30 Munitions and 10 Oil\. It arrives when the turn ends\./);
   const forge: ProductionItem = { kind: 'Building', building: 'Forge' };
-  expect(show(forge)).toMatch(/ for \d+ Gold and 50 Iron\.$/);
+  expect(show(forge)).toMatch(/ for \d+ Gold, 40 Iron and 20 Coal\.$/);
   expect(show(forge, true)).toMatch(/ for \d+ Gold\.$/);
   show({ kind: 'Unit', unit: 'JetBomber' });
   // The materials stand side by side with no dot, which would end a line when they wrap.
@@ -1224,6 +1224,63 @@ it('does not fund a waiting newer unit with active progress when its own product
   Object.assign(d, { producing: spear.item, production_stored: 100, production_queue: [pike.item] });
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('.queue-turns')!.textContent).toBe('no output');
+});
+
+describe('repeated units in the production queue', () => {
+  const hoplite = { kind: 'Unit', unit: 'Spearman' } as const;
+  const scout = { kind: 'Unit', unit: 'Scout' } as const;
+  const times = () => [...container.querySelectorAll('.queue-turns')].map((row) => row.textContent);
+
+  async function sparta() {
+    const { city, view } = await renderCity('Sparta');
+    const d = city.detail!;
+    const option = d.options.find((o) => sameItem(o.item, hoplite))!;
+    Object.assign(option, { cost: 80, production_stored: 77, production_banked: 0, turns: 1,
+      yields: { ...option.yields, total: { ...option.yields.total, production: 11 } } });
+    Object.assign(d, { producing: hoplite, production_cost: 80, production_stored: 77, turns_to_complete: 1, yields: option.yields });
+    const show = (queue?: ProductionItem[]) => act(() => {
+      if (queue) useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue }]] });
+      root.render(<CityPanel city={{ ...city }} view={view} />);
+    });
+    return { d, option, show };
+  }
+
+  it.each(['pending', 'saved'])('uses active progress once in a %s queue', async (source) => {
+    const { d, show } = await sparta();
+    if (source === 'saved') d.production_queue = [{ ...hoplite }, { ...hoplite }];
+    show(source === 'pending' ? [hoplite, hoplite, hoplite] : undefined);
+    expect(container.querySelector('.cp-now-left')!.textContent).toBe('1 turn');
+    expect(times()).toEqual(['8 turns', '8 turns']);
+  });
+
+  it('resumes the first Hoplite when a Scout is ordered ahead of it', async () => {
+    const { show } = await sparta();
+    show([scout, hoplite, hoplite]);
+    expect(times()).toEqual(['1 turn', '8 turns']);
+  });
+
+  it('uses banked progress only on the first copy even with another build in between', async () => {
+    const { d, option, show } = await sparta();
+    Object.assign(d, { producing: scout, production_stored: 0, production_banked: [{ item: hoplite, progress: 77 }],
+      production_queue: [hoplite, scout, hoplite] });
+    option.production_banked = 77;
+    show();
+    const rows = container.querySelectorAll('.production-queue li');
+    expect(rows[0]!.querySelector('.queue-note')!.textContent).toBe('77/80 kept');
+    expect(times()[0]).toBe('1 turn');
+    expect(rows[2]!.querySelector('.queue-note')).toBeNull();
+    expect(times()[2]).toBe('8 turns');
+  });
+
+  it.each([{ production: 0, resistance: 0 }, { production: 11, resistance: 2 }])(
+    'keeps no output at $production Production and $resistance turns of resistance', async ({ production, resistance }) => {
+      const { d, option, show } = await sparta();
+      d.resistance = resistance;
+      option.yields.total.production = production;
+      option.turns = -1;
+      show([hoplite, hoplite]);
+      expect(times()).toEqual(['no output']);
+    });
 });
 
 it('an idle city is one heading with what is stored, and gets its build and queue back once something is ordered', async () => {

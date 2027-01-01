@@ -81,6 +81,14 @@ export const TECHNOLOGY_HISTORY: Partial<Record<TechId, HistoryReading>> = {
       { label: 'Pont du Gard: the aqueduct of Nîmes', url: 'https://pontdugard.fr/sites/default/files/2025-06/Dossier%20de%20Presse%20Pont%20du%20Gard%20GB.pdf' },
     ],
   },
+  Mining: {
+    title: 'History of Mining', place: 'Norfolk, England', period: 'From about 2600 BC',
+    summary: 'People dug mines long before they worked metal. At Grime’s Graves in the east of England, miners were after flint, a stone that breaks into sharp edges. They made it into arrowheads, axes and scrapers. From about 2600 BC they dug shafts as deep as 13 metres, down to the best layer. At the bottom they cut low tunnels and broke the flint out of the chalk with picks made from the antlers of red deer. The ground there still shows the hollows of 433 mines and pits.',
+    sources: [
+      { label: 'English Heritage: history of Grime’s Graves', url: 'https://www.english-heritage.org.uk/visit/places/grimes-graves-prehistoric-flint-mine/history/' },
+      { label: 'Science Museum Group: an antler pick from Grime’s Graves', url: 'https://collection.sciencemuseumgroup.org.uk/objects/co45584/deer-antler-pick-used-in-flint-mining-from-grimes-graves-pick-hand-tool' },
+    ],
+  },
   IronWorking: {
     title: 'History of Iron Working', place: 'China', period: 'By the 400s BC',
     summary: 'Smiths in most of the ancient world heated iron and hammered it into shape, one piece at a time. China found another way. By the 400s BC its workers were melting iron and pouring it into moulds. In time most Chinese iron came from blast furnaces, which could supply large workshops. The Han emperors later took over the whole trade, and state ironworks sold tools across the empire. In Europe, casting iron did not become common until the Middle Ages, more than 1,000 years later.',

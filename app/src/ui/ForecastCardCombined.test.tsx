@@ -18,8 +18,8 @@ const makeUnit = (id: number, owner: number, kind: UnitView['kind'], q: number, 
   max_moves: 2,
   fortify: 0,
   strength: 30,
-  ranged: kind === 'Archer' || kind === 'Cataphract' ? 28 : 0,
-  range: kind === 'Archer' ? 2 : kind === 'Cataphract' ? 1 : 0,
+  ranged: kind === 'Archer' ? 28 : kind === 'Knight' ? 20 : 0,
+  range: kind === 'Archer' || kind === 'Knight' ? 2 : 0,
   military: true,
   level: 0,
   goto: null,
@@ -70,7 +70,7 @@ const singleShot: BattleForecast = {
 
 describe('Combined combat forecast UI (#953)', () => {
   it('renders 4-Keshig 31-HP single ranged wave inside ForecastCard and ForecastSummary', () => {
-    const k1 = makeUnit(1, 0, 'Cataphract', 5, 6);
+    const k1 = makeUnit(1, 0, 'Knight', 5, 6);
     const enemy = makeUnit(10, 1, 'Musketman', 6, 6, { hp: 31 });
     const view = makeView([k1, enemy]);
     const combined: CombinedUnitForecast = {
@@ -88,7 +88,7 @@ describe('Combined combat forecast UI (#953)', () => {
       total_reply: 0,
       attacks: [1, 2, 3, 4].map((unit) => ({
         unit,
-        kind: 'Cataphract',
+        kind: 'Knight',
         attack_kind: 'Ranged',
         hp: 100,
         damage_to_defender: 22,

@@ -35,6 +35,6 @@
 
 **Help for empires that are behind gets smaller.** The same day the maintainer named cheaper technology as the fair way to help them: it "raises the floor" and doesn't slow the leader ([decision](31-help-those-behind-never-penalize-the-leader.md)). This change keeps that help but makes it smaller. The discount on technologies another empire already has falls from about 22% to 7% near turn 150, and from 13% to nothing near turn 50, before roads exist.
 
-**Open for the maintainer:** 20% for each joined empire instead of 10%, with the same 50% limit. That would give back part of the help and still need a road. It is not built.
+**Open for the maintainer:** 20% for each joined empire instead of 10%, with the same 50% limit. That would give back part of the help and still need a road. **Decided 2027-01-01: yes, 20%** ([decision](../2027-01/01-technology-by-road-twenty-percent.md)).
 
 **Not changed:** the discount's size, and how AI empires build roads or make Peace. They choose research by the new prices but don't yet value a road or a Peace for the technologies it would bring. The positions they imagined while looking ahead didn't have the real prices either. [#4797](https://github.com/samcorcos/legatum/issues/4797) fixed most of them the same day ([note](../../../status/ai-landings/2026-12/31-search-knows-who-makes-technologies-cheaper.md)).

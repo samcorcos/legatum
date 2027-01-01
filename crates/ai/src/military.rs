@@ -174,7 +174,7 @@ impl Planner<'_> {
         if self.decisions.mongol_horde >= 2 && self.mongol_horde() {
             self.pass("mongol_veteran_recovery");
             for u in self.free(&army) {
-                if u.kind == UnitKind::Cataphract
+                if u.kind == data::KESHIG_KIND
                     && u.ranged > 0
                     && u.hp < 80
                     && self
@@ -2086,13 +2086,19 @@ impl Planner<'_> {
     pub(crate) fn mongol_keshig_upgrade(&self, u: &UnitView) -> bool {
         self.mongol_horde()
             && self.decisions.mongol_horde >= 2
-            && u.kind == UnitKind::Horseman
-            && u.upgrade_need == Some(legatum_core::resources::Resource::Iron)
+            && self.rule_on(legatum_core::experiments::FactionRule::MongolsKeshig)
+            // Core quotes the final form the stockpile can pay for, whether the
+            // upgrade needs Steel, Iron, or no additional material.
+            && u.upgrade_to == Some(data::KESHIG_KIND)
+            && u.upgrade_supply_blocker.is_none()
     }
 
     /// An upgrade that costs a resource (Phalangite to Pikeman, Iron) is worth what it takes
     /// from the Forges waiting for it (`supply_value::unit_outbids_industry`).
     pub(crate) fn upgrade_supply_worth(&self, u: &UnitView) -> bool {
+        if self.mongol_keshig_upgrade(u) {
+            return true;
+        }
         let (Some(resource), Some(to)) = (u.upgrade_need, data::unit_stats(u.kind).upgrades_to)
         else {
             return true;
@@ -2103,12 +2109,11 @@ impl Planner<'_> {
             to,
             resource,
             self.decisions.supply_war_percent,
-            self.mongol_keshig_upgrade(u),
         )
     }
 
     /// Whether the upgrade is a better unit. Always along an ordinary line; the Keshig's upgrade
-    /// (an ordinary Knight) gives up its bow, so it must gain more than that is worth
+    /// (a Cuirassier) gives up its bow, so it must gain more than that is worth
     /// (`composition::worth`).
     pub(crate) fn upgrade_gains(&self, u: &UnitView) -> bool {
         if !crate::composition::dual(u.kind, u.ranged) {
@@ -4869,29 +4874,63 @@ mod mongol_horde_tests {
     use crate::fixture::{ME, ViewBuilder};
 
     #[test]
-    fn funded_horseman_upgrade_keeps_the_veteran_even_below_the_gold_reserve() {
-        let mut view = ViewBuilder::new(20, 16)
+    fn wounded_keshig_retires_from_an_adjacent_threat() {
+        let pos = Hex::new(8, 8);
+        let view = ViewBuilder::new(24, 16)
             .faction(Faction::Mongols)
-            .city(1, ME, Hex::new(5, 5), 3)
-            .unit(1, ME, UnitKind::Horseman, Hex::new(6, 5))
-            .gold(108)
+            .city(1, ME, Hex::new(2, 8), 3)
+            .unit_hp(1, ME, data::KESHIG_KIND, pos, 75)
+            .unit(2, crate::fixture::ENEMY, UnitKind::Pikeman, Hex::new(9, 8))
             .build();
-        view.units[0].upgrade_cost = Some(108);
-        view.units[0].upgrade_need = Some(legatum_core::resources::Resource::Iron);
         let mut p = crate::fixture::planner(&view, 7);
         p.difficulty = legatum_core::AiDifficulty::Normal;
         p.decisions.mongol_horde = 2;
-        p.hold_or_upgrade(&view.units[0]);
+        p.plan_military();
         assert!(
-            p.orders.iter().any(|o| matches!(
-                o,
-                Order::UpgradeUnit {
-                    unit: legatum_core::UnitId(1)
-                }
-            )),
+            p.retreats.contains(&legatum_core::UnitId(1)),
             "{:?}",
             p.orders
         );
+    }
+
+    #[test]
+    fn funded_keshig_upgrade_keeps_the_veteran_even_below_the_gold_reserve() {
+        use legatum_core::{AiDifficulty, SupplyKind, UnitId, industry};
+        for (from, gold) in [(UnitKind::Horseman, 226), (UnitKind::Cataphract, 146)] {
+            let mut view = ViewBuilder::new(20, 16)
+                .faction(Faction::Mongols)
+                .city(1, ME, Hex::new(5, 5), 3)
+                .unit(1, ME, from, Hex::new(6, 5))
+                .gold(gold)
+                .build();
+            view.rule_experiments.industry = true;
+            let costs = industry::upgrade_costs(view.rule_experiments, from, data::KESHIG_KIND);
+            assert_eq!(costs[0].kind, SupplyKind::Steel);
+            view.stockpiles = vec![crate::fixture::stockpile(
+                SupplyKind::Steel,
+                costs[0].amount,
+                0,
+            )]
+            .into();
+            let u = &mut view.units[0];
+            u.upgrade_cost = Some(gold);
+            u.upgrade_supply_needs = costs;
+            u.upgrade_to = Some(data::KESHIG_KIND);
+            let mut p = crate::fixture::planner(&view, 7);
+            p.difficulty = AiDifficulty::Normal;
+            p.decisions.mongol_horde = 2;
+            let u = &view.units[0];
+            assert!(p.mongol_keshig_upgrade(u));
+            let mut other = u.clone();
+            other.upgrade_to = Some(UnitKind::Cataphract);
+            assert!(!p.mongol_keshig_upgrade(&other));
+            p.hold_or_upgrade(u);
+            assert!(
+                p.orders.contains(&Order::UpgradeUnit { unit: UnitId(1) }),
+                "{:?}",
+                p.orders
+            );
+        }
     }
 }
 

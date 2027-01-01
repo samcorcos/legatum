@@ -181,7 +181,7 @@ it('a resource leads its tile with a big medallion, short benefit lines, then th
   expect(card.querySelector('.tilecard-lead img')?.getAttribute('width')).toBe('46');
   expect(card.querySelector('.tilecard-lead-name')!.textContent).toBe('Iron');
   expect(card.querySelector('.tilecard-lead-kind')!.textContent).toBe('Strategic resource');
-  expect(card.querySelector('[data-testid="tile-ground"]')!.textContent).toBe('Large deposit: 84 of 120 left');
+  expect(card.querySelector('[data-testid="tile-ground"]')!.textContent).toBe('Large deposit: 84 of 200 left');
   const benefits = [...card.querySelectorAll('.tilecard-benefits li')].map((li) => li.textContent);
   expect(benefits).toEqual(['+2 Production with a Mine', '+1 Iron a turn with a Mine', 'Used by your Classical and Medieval units, Forges and Universities']);
   expect(card.querySelector('[data-testid="tile-improvement"]')!.textContent).toBe('Unclaimed: bring it inside your borders');
@@ -626,18 +626,18 @@ it('says what a scholar on the road brings, on the 3D map alone', async () => {
   const from = (ids: number[]) => { v.research = { known: [], current: 'Writing', catalog: [{ tech: 'Writing', cheaper_from: ids }] } as unknown as PlayerView['research']; };
   const comes = (id: number, percent: number, path = [here, here + 1]) => ({ from: id, path, era: 0, percent });
   from([1]);
-  v.scholars = [comes(1, 10)];
+  v.scholars = [comes(1, 20)];
   expect(await card(v)).not.toContain('Knowledge');
   useMapDisplay.setState({ solid: true });
   try {
-    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 10% cheaper.');
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols: 20% cheaper.');
     from([1, 2]);
-    v.scholars = [comes(1, 20), comes(2, 20)];
-    expect(await card(v)).toContain('Knowledge of Writing from the Mongols and Rome: 20% cheaper.');
+    v.scholars = [comes(1, 40), comes(2, 40)];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols and Rome: 40% cheaper.');
     from([1, 2, 3]);
-    v.scholars = [comes(1, 30), comes(2, 30, [0, 1]), comes(3, 30, [0, 1])];
-    expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 30% cheaper.');
-    v.scholars = [comes(1, 30, [0, 1])];
+    v.scholars = [comes(1, 50), comes(2, 50, [0, 1]), comes(3, 50, [0, 1])];
+    expect(await card(v)).toContain('Knowledge of Writing from the Mongols. 3 empires together make it 50% cheaper.');
+    v.scholars = [comes(1, 50, [0, 1])];
     expect(await card(v)).not.toContain('Knowledge');
   } finally { useMapDisplay.setState({ solid: false }); }
 });

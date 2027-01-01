@@ -68,11 +68,11 @@ export function settlementFix(d: Draft, ask: AskTerms): Fix | null {
 
 export interface QuickTreaty { label: string; cities: CityId[]; /** The cities are so already. */ on: boolean }
 /** The buttons beside the list, for two or more cities you hold: they change nothing else, except that "Get yours back" also takes yours. */
-export function quickTreaties(d: Pick<SettlementDraft, 'held' | 'lost' | 'others' | 'cities' | 'impose'>): QuickTreaty[] {
+export function quickTreaties(d: Pick<SettlementDraft, 'held' | 'lost' | 'others' | 'cities' | 'undecided' | 'impose'>): QuickTreaty[] {
   if (d.held.length < 2) return [];
   const held = d.held.map((c) => c.city), rest = d.cities.filter((id) => !held.includes(id)), lost = d.impose ? [] : d.lost;
   const mixed = lost.length > 0 || (!d.impose && d.others.length > 0), n = held.length;
-  const treaty = (label: string, cities: CityId[]) => ({ label, cities, on: cities.length === d.cities.length && cities.every((id) => d.cities.includes(id)) });
+  const treaty = (label: string, cities: CityId[]) => ({ label, cities, on: !d.undecided.length && cities.length === d.cities.length && cities.every((id) => d.cities.includes(id)) });
   return [
     ...(lost.length ? [treaty('Get yours back', held)] : []),
     // Three buttons share the line with the count.

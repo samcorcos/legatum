@@ -586,13 +586,13 @@ fn mongols_silk_road_off_drops_its_gold() {
 }
 
 #[test]
-fn mongols_keshig_off_is_an_ordinary_cataphract() {
+fn mongols_keshig_off_is_an_ordinary_knight() {
     let rules = off(FactionRule::MongolsKeshig);
     let control = data::unit_stats_for(Faction::Mongols, data::KESHIG_KIND);
     let ablated = rules.unit_stats_for(Faction::Mongols, data::KESHIG_KIND);
     assert_eq!(
         control.ranged,
-        data::KESHIG_RANGED.max(control.ranged).min(control.ranged)
+        data::era_scaled(data::KESHIG_RANGED, data::unit_era_tier(data::KESHIG_KIND))
     );
     assert!(control.ranged > 0 && ablated.ranged == 0);
     assert!(control.cost > ablated.cost);

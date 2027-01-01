@@ -1213,6 +1213,11 @@ mod tests {
         // The record is gone, and so is what the seat could not know about empires it has not
         // met (`view::unmet`). A brain reads everything else as before.
         legatum_core::hide_unmet(&mut full);
+        for d in full.cities.iter_mut().filter_map(|c| c.detail.as_mut()) {
+            assert!(d.options.iter().any(|o| o.gain.is_some()));
+            d.options.iter_mut().for_each(|o| o.gain = None);
+            d.unavailable.iter_mut().for_each(|u| u.gain = None);
+        }
         assert_eq!(legatum_core::ai_view(&session.state, me), full);
 
         // An AI seat's turn, a deal it prices for a player, and an absent player's stand-in.
@@ -1266,7 +1271,7 @@ mod tests {
     fn saved_auto_fire_uses_the_ai_target_and_holds_without_orders() {
         use legatum_core::{Faction, UnitKind};
         check_saved_auto_fire(Faction::Athens, UnitKind::Archer);
-        check_saved_auto_fire(Faction::Mongols, UnitKind::Cataphract);
+        check_saved_auto_fire(Faction::Mongols, legatum_core::data::KESHIG_KIND);
     }
 
     fn check_saved_auto_fire(faction: legatum_core::Faction, kind: legatum_core::UnitKind) {

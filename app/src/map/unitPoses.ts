@@ -316,9 +316,8 @@ function waitsOf(plan: CombatPlan): Map<FxStep, Wait> {
 export function homeEarly({ kind, faction, raider }: UnitPiece): boolean {
   switch (kind) {
     case 'Spearman': return !raider && faction !== 'Sparta' && faction !== 'Aztecs';
-    case 'Cataphract': return faction !== 'Mongols';
-    case 'Knight': return faction !== 'India';
-    default: return kind === 'Horseman';
+    case 'Knight': return faction !== 'India' && faction !== 'Mongols';
+    default: return kind === 'Horseman' || kind === 'Cataphract';
   }
 }
 /** How far the winner has drawn back his weapon, a share `k` of his wait after the thrust. One that is home early gets most of the
