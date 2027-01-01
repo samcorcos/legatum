@@ -1,4 +1,5 @@
 import { BUILDING_HISTORY } from '../buildingHistory';
+import { UNIT_HISTORY } from '../unitHistory';
 import { HistoryLink } from './WonderHistory';
 import { cityMissionLines, handPickNote, missionTag, missionThen, MISSION_ICON, projectHolds, savingWarning, wonderAskedIn } from '../missions/model';
 import { openMissions } from '../missions/state';
@@ -925,7 +926,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
       <Tip as="div" placement="right" info={`Details of ${name}`} summary={details} rich={!!historyOf(o.item) || undefined}
-        content={o.item.kind === 'Building' ? <>{details}{built && <><YieldsAfter now={now} after={built} /><p>Food left over after feeding the population{corruptGain && d.corruption?.shares_food ? ', before Food is shared' : ''}: {built.total.food - 2 * city.population}.</p></>}<HistoryLink article={historyOf(o.item)} /></> : details}>{card}</Tip>
+        content={<>{details}{o.item.kind === 'Building' && built && <><YieldsAfter now={now} after={built} /><p>Food left over after feeding the population{corruptGain && d.corruption?.shares_food ? ', before Food is shared' : ''}: {built.total.food - 2 * city.population}.</p></>}<HistoryLink article={historyOf(o.item)} /></>}>{card}</Tip>
       {hasSecondary && <div className="production-secondary">
         {touch && !asked && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once you have enough' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}
@@ -1548,8 +1549,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   );
 }
 
-/** A building's history article, opened from its build row's details. */
-const historyOf = (item: ProductionItem) => item.kind === 'Building' ? BUILDING_HISTORY[item.building] : undefined;
+/** A building's or unit's history article, opened from its build row's details. */
+const historyOf = (item: ProductionItem) => item.kind === 'Building' ? BUILDING_HISTORY[item.building] : item.kind === 'Unit' ? UNIT_HISTORY[item.unit] : undefined;
 
 const plain = (text: string) => text.toLowerCase().replace(/[.\s]+$/, '');
 /** A build row's details: each line once, dropping one that a longer line already says. */

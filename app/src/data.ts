@@ -992,8 +992,10 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   }
   if (faction === 'Mongols' && item.kind === 'Building' && item.building === 'Roadworks') return `+1 Gold and roads to cities within 8 tiles (12 with Railways). ${MONGOLS_SILK_ROAD}`;
   if (item.kind === 'Unit') {
-    const stats = unitStatsFor(faction ?? 'India', item.unit);
-    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${UNIT_STATS[item.unit].blurb}`;
+    const stats = faction ? unitStatsFor(faction, item.unit) : UNIT_STATS[item.unit];
+    // The War Elephant charges a city without the penalty that the ordinary mounted line names.
+    const blurb = faction === 'India' && item.unit === 'Knight' ? stats.blurb.replace(`, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city`, '') : stats.blurb;
+    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${blurb}`;
   }
   const successor = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === item.building);
   if (successor) {
