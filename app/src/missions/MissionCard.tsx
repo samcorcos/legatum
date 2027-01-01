@@ -131,7 +131,7 @@ export function MissionActions({ view, node, orders, onOpen }: { view: PlayerVie
   </>;
   const deed = build ? (!node.view?.next && build.city.id !== node.view?.city ? build : null) : deedToStart(view, node, orders);
   if (node.state === 'active') return <div className="ms-acts">
-    {held ? <button type="button" className="btn" onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
+    {held ? <button type="button" className="btn" onClick={() => cancelMission(node)} data-testid="mission-cancel">{held.city === null ? 'Cancel order' : node.was === 'active' ? 'Cancel move' : 'Cancel mission'}</button>
       : <button type="button" className="btn" onClick={() => stopMission(node)} data-testid="mission-stop">Stop mission</button>}
     <button type="button" className="btn" onClick={(e) => pickCity(slot, e.detail === 0)} data-testid="mission-move">Move</button>
     {build && refused ? <button type="button" className="btn primary" onClick={() => showMissionCity(view, node, build.city.id)}>Open {build.city.name}</button>
@@ -143,7 +143,7 @@ export function MissionActions({ view, node, orders, onOpen }: { view: PlayerVie
     // Another city may still take it. Without one, Cancel is all there is to do.
     const other = (node.state === 'available' || node.state === 'lost') && !cannotBegin(view, node, orders);
     return <div className="ms-acts">
-      <button type="button" className={other ? 'btn' : 'btn primary'} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.refused.order.city === null ? 'Cancel stop' : 'Cancel mission'}</button>
+      <button type="button" className={other ? 'btn' : 'btn primary'} onClick={() => cancelMission(node)} data-testid="mission-cancel">{node.refused.order.city === null ? 'Cancel order' : 'Cancel mission'}</button>
       {other && <button type="button" className="btn primary" onClick={(e) => { feel.select(); pickCity(slot, e.detail === 0); }} data-testid="mission-choose">Choose another city</button>}
     </div>;
   }

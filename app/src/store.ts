@@ -300,7 +300,9 @@ export interface State {
    * order edit, a seat change or a new turn clears it.
    */
   /** `tone: 'bad'` draws it as a warning. */
-  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; stops: MissionStop[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId } | null;
+  notice: { id: number; text: string; tone?: 'bad'; seat: Seat; before: Order[]; stops: MissionStop[]; after: Order[]; reopenOffer?: number; declaredWarTeam?: TeamId;
+    /** The mission it is about: refused at once or later, the notice says that instead (`missions/model.ts::refusedNotice`). */
+    mission?: { chapter: number; route: number } } | null;
   selection: Selection;
   mode: 'normal' | 'ranged' | 'move';
   /** A finished technology whose unlock card was reopened from its turn-report line (null: none). */

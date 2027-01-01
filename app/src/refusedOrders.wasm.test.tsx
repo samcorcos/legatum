@@ -9,6 +9,7 @@ import { otherTeam, sameDiplomaticAction } from './diplomacy';
 import { EmpireCities } from './map/EmpireCities';
 import EmpireDiplomacy from './map/EmpireDiplomacy';
 import EmpireTrade from './map/EmpireTrade';
+import { GREAT_DEED } from './data';
 import { useEmpirePanel } from './map/empirePanelShown';
 import { missionTree } from './missions/catalog';
 import { MissionsPage } from './missions/MissionsPage';
@@ -265,20 +266,24 @@ it('a refused mission order changes nothing on the city, tile and unit cards, in
   const tomb = (working: boolean) => ({ working, turns: 3, target: 10, site: BERLIN, tomb: null, blocker: null });
   const egypt = missionOf('Egypt', (m) => m.great_deed !== undefined), sparta = missionOf('Sparta', (m) => m.great_deed !== undefined), wonder = missionOf('Byzantium', (m) => m.wonder !== undefined);
   const site = (v: PlayerView) => { const c = v.cities.find((x) => x.id === BERLIN)!; return { of: v.me, holder: v.me, city: c.id, name: c.name, at: c.pos }; };
-  const cases: [Order, (v: PlayerView) => void, string[]][] = [
-    [pursue(wonder), missions('Byzantium', wonder), ['a city', 'the command bar']],
+  const cases: [Order, (v: PlayerView) => void, Record<string, string>, string[]][] = [
+    [pursue(wonder), (v) => {
+      missions('Byzantium', wonder)(v);
+      const c = v.cities.find((x) => x.id === BERLIN)!, option = { ...c.detail!.options.find((o) => o.item.kind === 'Building')!, item: { kind: 'Wonder', building: 'GreatLibrary', tile: c.pos } };
+      Object.assign(v.missions!.find((m) => m.chapter === wonder.chapter && m.route === wonder.route)!.cities![0]!, { wonders: [{ option, other_sites: [] }] });
+    }, { 'a city': 'Library of Alexandria' }, ['the command bar']],
     [pursue(sparta), (v) => {
       missions('Sparta', sparta)(v);
       const unit = v.units.find((u) => u.owner === v.me)!.id;
       v.deed_preview = { chapter: sparta.chapter, route: sparta.route, actions: { retire: { veterans: [{ unit, blocker: null }], shrines: [BERLIN], level: 3, retired: 0, target: 3 } } } as never;
-    }, ['a unit', 'the command bar']],
+    }, { 'a unit': GREAT_DEED.Sparta.unitAction! }, ['the command bar']],
     [pursue(egypt, null), (v) => {
       missions('Egypt', egypt, true)(v);
       v.actions = { ...v.actions!, tomb: tomb(true) } as never; v.tomb_sites = [site(v)] as never;
       Object.assign(v.players.find((p) => p.id === v.me)!, { tomb_work: true, tomb_turns: 3 });
-    }, ['a city', 'a city’s tile', 'the city list', 'Empire view, Cities', 'the command bar']],
+    }, {}, ['a city', 'a city’s tile', 'the city list', 'Empire view, Cities', 'the command bar']],
   ];
-  for (const [order, edit, changes] of cases) {
+  for (const [order, edit, offers, changes] of cases) {
     const view = start(edit);
     for (const where of ['a city', 'a city’s tile', 'a unit', 'the city list', 'Empire view, Cities', 'the race table', 'the command bar']) {
       const [Screen, extra = {}] = MISSION_SCREENS[where]!;
@@ -286,6 +291,8 @@ it('a refused mission order changes nothing on the city, tile and unit cards, in
       const row = host.querySelector('.ms-side-refused')?.textContent ?? '';
       expect(refused.filter((t) => !row.includes(t)), where).toEqual(none.filter((t) => !row.includes(t)));
       if (changes.includes(where)) expect(accepted, where).not.toEqual(none);
+      // What only the accepted mission opens: its world wonder among the city's builds, the veteran's own button.
+      if (offers[where]) expect([none, accepted, refused].map((said) => said.some((t) => t.includes(offers[where]!))), where).toEqual([false, true, false]);
     }
     // The map draws what this view holds.
     act(() => useGame.setState({ orders: [[order]], errors: [[{ index: 0, message: WHY }]] }));

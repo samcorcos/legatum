@@ -9,12 +9,14 @@ import { resetSessionUi, useGame } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pendingDecisions, WONDER_CHOICE } from '../turnFlow';
 import type { Faction, MissionStatus, MissionView, Order, OrderError, PlayerView } from '../types';
+import { DecisionNotice } from '../ui/DecisionNotice';
 import { GoalActionRow } from '../ui/GoalActions';
 import { TurnMore } from '../ui/SeatBar';
+import { beginMission, stopMission } from './actions';
 import { CHAPTERS, missionTrees, ROUTES, type MissionText } from './catalog';
 import { MissionPicker } from './MissionPicker';
 import { MissionsPage } from './MissionsPage';
-import { missionsLaid } from './model';
+import { cityChoices, missionNode, missionsLaid } from './model';
 import { beginIn } from './plan';
 import { SidebarMissions } from './SidebarMissions';
 import { openMissions, pickCity } from './state';
@@ -145,6 +147,37 @@ it('a refused move leaves the mission under way where it was, and says so', () =
   fireEvent.click(at('mission-cancel'));
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(said('mission-stop')).toBe('Stop mission');
+});
+
+it('a refused stop says so, and its Cancel takes back the stop', () => {
+  const [f, m] = plain(), deeds = m.deeds.map(() => ({ have: 1, need: 4, done: false })), v = stand(f, m, 'active', { city: home, deeds });
+  show(v, m, [{ type: 'PursueMission', chapter: m.chapter, route: m.route, city: null }], [{ index: 0, message: WHY }]);
+  expect(said('mission-refused')).toBe(`Can’t stop it. ${WHY}.`);
+  expect(said('mission-cancel')).toBe('Cancel order');
+  fireEvent.click(at('mission-cancel'));
+  expect(useGame.getState().orders[0]).toEqual([]);
+});
+
+// The engine's answer can come with the click, or online a moment later.
+describe.each(['at once', 'later'])('the notice of an order refused %s', (when) => {
+  it.each(['begin', 'stop'])('says that it can’t %s, and Undo takes the order back', (what) => {
+    const [f, m] = plain(), deeds = m.deeds.map(() => ({ have: 1, need: 4, done: false })), v = what === 'stop' ? stand(f, m, 'active', { city: home, deeds }) : stand(f, m, 'available');
+    const refuse = [{ index: 0, message: WHY }], answers = Object.assign(Object.create(client), { validate: () => (when === 'at once' ? refuse : []) }) as FixtureClient;
+    useGame.setState({ client: answers, views: [v], humans: [0], seat: 0, orders: [[]], errors: [[]] });
+    render(<DecisionNotice />);
+    const node = missionNode(v, 0, m, []), notice = () => screen.getByRole('status');
+    act(() => { if (what === 'stop') stopMission(node); else beginMission(node, cityChoices(v, node).find((c) => c.city === home)!, f); });
+    if (when === 'later') {
+      expect(notice().textContent).toContain(what === 'stop' ? `“${m.name}” stopped.` : `${nameOf(v, home)} works on “${m.name}”`);
+      expect(notice().classList.contains('bad')).toBe(false);
+      act(() => useGame.setState({ errors: [refuse] }));
+    }
+    expect(notice().querySelector('span')!.textContent!.trim()).toBe(`${what === 'stop' ? `Can’t stop “${m.name}”` : `Can’t begin “${m.name}” in ${nameOf(v, home)}`}. ${WHY}.`);
+    expect(notice().classList.contains('bad')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    expect(useGame.getState().orders[0]).toEqual([]);
+    expect(screen.queryByRole('status')).toBeNull();
+  });
 });
 
 it('the store marks a refused mission order, and clears the mark with the refusal', () => {

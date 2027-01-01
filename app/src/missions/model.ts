@@ -587,11 +587,16 @@ export function cityMissionLines(view: PlayerView, city: CityId, orders: readonl
 
 /** Everything it asks for is there: only the turn it scores is left to wait for. */
 export const allDone = (deeds: readonly DeedProgress[] | undefined): boolean => !!deeds?.length && deeds.every((d) => d.done);
-/** What the game refused and why, in full: the card and the sidebar say it beside Cancel. */
-export function refusedLine(view: PlayerView, node: MissionNode): string | null {
+/** What the game refused and why, in full: the card and the sidebar say it beside Cancel. `it`: the mission's name, where nothing beside the line gives it. */
+export function refusedLine(view: PlayerView, node: MissionNode, it?: string): string | null {
   if (!node.refused) return null;
   const { order, why } = node.refused, city = view.cities.find((c) => c.id === order.city)?.name ?? 'that city';
-  return `${order.city === null ? 'Can’t stop it' : node.was === 'active' ? `Can’t move it to ${city}` : `Can’t begin in ${city}`}. ${refusalLine(upperFirst(why))}`;
+  return `${order.city === null ? `Can’t stop ${it ?? 'it'}` : node.was === 'active' ? `Can’t move ${it ?? 'it'} to ${city}` : `Can’t begin ${it ? `${it} ` : ''}in ${city}`}. ${refusalLine(upperFirst(why))}`;
+}
+/** That line for the notice over the map, which stands alone; null while the order is accepted or gone. */
+export function refusedNotice(view: PlayerView, orders: readonly Order[], slot: Slot): string | null {
+  const node = ownNodes(view, orders).find((n) => sameSlot(n, slot));
+  return node ? refusedLine(view, node, `“${node.text.name}”`) : null;
 }
 /** Where a mission stands, in a few words, for its node and its rows. */
 export function stateWords(node: MissionNode, mine: boolean): string {
