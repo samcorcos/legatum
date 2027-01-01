@@ -94,9 +94,6 @@ struct Cli {
     /// Play the pre-Industry economy for controlled comparisons.
     #[arg(long, conflicts_with_all = ["industry", "replay", "replay_export", "tape_in"])]
     no_industry: bool,
-    /// Enable Provinces (#4107): five cities run by hand, governors for the rest.
-    #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
-    provinces: bool,
     /// Diplomatic deals (`GameSetup::deals`) are on by default, as in the app. This flag is kept for
     /// older commands and conflicts with `--proxy-start war`.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
@@ -716,9 +713,6 @@ fn build_run_opts(cli: &Cli) -> Result<(RunOpts, usize), String> {
     }
     if !cli.no_industry {
         legatum_core::industry::rules(&mut rule_experiments);
-    }
-    if cli.provinces {
-        rule_experiments.provinces = true;
     }
     // The legacy all-war start has no diplomacy, so it runs without deals.
     let deals = !cli.no_deals && cli.proxy_start != Some(proxy_benchmark::ProxyStart::War);

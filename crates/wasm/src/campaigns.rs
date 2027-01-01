@@ -238,7 +238,7 @@ mod tests {
                 t["orders"]
                     .as_array_mut()
                     .unwrap()
-                    .retain(|o| !crate::tape::removed_action(o));
+                    .retain(|o| !crate::tape::removed_order(o));
                 serde_json::from_value(t["orders"].take()).unwrap()
             })
             .collect();

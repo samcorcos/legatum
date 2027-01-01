@@ -143,9 +143,9 @@ included, and says what to do.
 
 The desktop app is the web build inside an Electron shell (`desktop/`, see its README), for Steam and other stores
 (maintainer, 2026-12-19, `docs/design/decisions/2026-12/19-desktop-app-returns.md`). It carries
-the files the website serves, less those only the website needs (`_headers`, `_redirects`, `404.html`), plus every
-cinematic (`tools/release/bundle-films.mjs`, about 270 MB, checked against the manifest's SHA-256), so it plays with no
-connection, and it shows a change only in a new build.
+the files the website serves, less those only the website needs (`_headers`, `_redirects`, `404.html`), the 3D map
+included, plus every cinematic (`tools/release/bundle-films.mjs`, about 270 MB, checked against the manifest's SHA-256),
+so it plays with no connection, and it shows a change only in a new build.
 
 The **Desktop app** workflow (`.github/workflows/desktop.yml`) runs on a pull request or merge that changes `desktop/`,
 the workflow, `app-dist.yml`, `tools/release/app-dist.sh` or `tools/release/bundle-films.mjs`, or by hand

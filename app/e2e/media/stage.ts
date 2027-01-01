@@ -207,7 +207,7 @@ export async function nextTurn(page: Page, end?: () => Promise<void>): Promise<n
     // The app sometimes waits a few milliseconds before it starts: give it those once it has had its chance without.
     await film.step(ms);
     const g = legatum.getState();
-    return g.views[g.seat].turn === turn + 1 && !g.anim?.hold;
+    return g.views[g.seat].turn === turn + 1;
   }, { turn, ms: ++asked > 5 && asked < 25 ? 2 : 0 }));
   const refused = await state(page, (s) => (s.errors?.[s.seat] ?? []).filter(Boolean));
   if (refused.length) console.log('orders refused:', JSON.stringify(refused).slice(0, 600));

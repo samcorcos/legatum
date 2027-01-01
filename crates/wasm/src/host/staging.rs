@@ -93,9 +93,6 @@ pub struct StagingConfig {
     /// Off unless the host's client turns it on; omitted when off, so older rooms are unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    /// Provinces (Beta) (`RuleExperiments::provinces`, #4107). Off unless the host turns it on; omitted when off.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub provinces: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -156,8 +153,6 @@ pub struct StagingSettings {
     pub ai_alliances: bool,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub deals: bool,
-    #[serde(skip_serializing_if = "std::ops::Not::not")]
-    pub provinces: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub campaigns: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -334,7 +329,6 @@ impl Room {
                 barbarians: self.config.barbarians,
                 ai_alliances: self.config.ai_alliances,
                 deals: self.config.deals,
-                provinces: self.config.provinces,
                 campaigns: self.config.campaigns,
                 colonies: self.config.colonies,
                 human_factions: self.config.human_factions.clone(),
@@ -654,7 +648,6 @@ impl Room {
             barbarians: self.config.barbarians,
             ai_alliances: self.config.ai_alliances,
             rule_experiments: legatum_core::experiments::RuleExperiments {
-                provinces: self.config.provinces,
                 campaigns: self.config.campaigns,
                 colonies: self.config.colonies,
                 ..legatum_core::experiments::RuleExperiments::default()
@@ -707,7 +700,6 @@ mod faction_tests {
                 barbarians: true,
                 ai_alliances: false,
                 deals: false,
-                provinces: false,
                 campaigns: false,
                 colonies: false,
                 human_factions: vec![],
@@ -938,7 +930,6 @@ mod faction_tests {
             barbarians: true,
             ai_alliances: false,
             deals: false,
-            provinces: false,
             campaigns: false,
             colonies: false,
             human_factions: vec![],

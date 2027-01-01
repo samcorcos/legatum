@@ -860,7 +860,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       left = ` (${e.attacker_hp_after} health vs ${s!.wallsAfter} ${wallsWord} left)`;
     } else {
       const mineLeft = mine(e.attacker_owner) ? e.attacker_hp_after : e.defender_hp_after;
-      left = involved ? ` (${mineLeft} health left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
+      // The line has just named the health lost, so "left" is enough, unless Walls were hit too.
+      left = involved ? ` (${mineLeft}${wallsHit ? ' health' : ''} left)` : ` (${e.attacker_hp_after} vs ${e.defender_hp_after} health left)`;
     }
     return line(cat, `${fight}${losses}${left}.${next}`, { ...base, hp });
   }

@@ -945,6 +945,8 @@ impl Planner<'_> {
     /// side, its most valuable occupations first, with the best payment that goes with them.
     fn best_settlement(&self, front: &WarFront) -> Option<(Vec<CityId>, Option<Concession>)> {
         let v = self.view();
+        // While a third empire is about to win, we end a side war without asking to be paid.
+        let unpaid = !front.impose && self.side_war_can_end(front.enemy);
         // The earliest they can sign; an imposed Peace comes this turn.
         let at = v.turn + u32::from(!front.impose);
         let (us, them) = (
@@ -985,6 +987,9 @@ impl Planner<'_> {
                 let wins = self.wins(&us, &cities);
                 for pay in self.payments(&us, &them, &cities) {
                     let pay = pay.as_ref();
+                    if unpaid && pay.is_some_and(|c| v.team_of(c.recipient) == v.team) {
+                        continue;
+                    }
                     // An imposed win ends the game before anything else can happen.
                     let ours = (front.impose && wins) || self.accepts(&us, &cities, pay);
                     if !ours || !(front.impose || self.accepts(&them, &cities, pay)) {
@@ -1012,6 +1017,21 @@ impl Planner<'_> {
         crate::hold::rival_hold_of(self.view(), enemy).is_some()
             || ((self.coalition_pact_or_hold_active(enemy) || self.runaway_leads(enemy))
                 && !self.team_collapsing())
+    }
+
+    /// Whether `team` has all but one of the victory points it needs, or more.
+    pub(crate) fn one_vp_from_winning(&self, team: TeamId) -> bool {
+        let short = |s: &legatum_core::view::TeamStanding| {
+            s.team == team && s.target > 0 && s.vp.saturating_add(1) >= s.target
+        };
+        self.view().standings.iter().any(short) && self.alive(team).next().is_some()
+    }
+
+    /// A Peace that moves no city, with a rival one VP from winning, gets the ordinary judgement
+    /// however tired we are. The way out stays open while it stands beside a failing city of ours.
+    /// Both sides see that (`city_in_seen_danger`), so an answer tells it nothing about defenders.
+    fn weariness_is_no_excuse(&self, enemy: TeamId) -> bool {
+        self.one_vp_from_winning(enemy) && !self.city_in_seen_danger(enemy)
     }
 
     /// `collapsing` for the whole team: its speaker answers for every city and defender it has.
@@ -1069,7 +1089,11 @@ impl Planner<'_> {
                 && p.food_per_turn >= 0
                 && p.resources.iter().all(|r| r.amount >= 0);
             let tired = o.weariness + wait as i32 * WEARY_PER_TURN >= TIRED_AT;
-            return (asks_nothing && tired && !self.settlement_vetoed(other)).then_some(true);
+            return (asks_nothing
+                && tired
+                && !self.settlement_vetoed(other)
+                && !self.weariness_is_no_excuse(other))
+            .then_some(true);
         }
         Some(self.open_to(p, other) && self.accepts(&o, &cities, s.concession.as_ref()))
     }
@@ -1152,6 +1176,10 @@ impl Planner<'_> {
             .iter()
             .any(|c| occupied(c) && v.team_of(c.legal) == v.team);
         let any = front.cities.iter().any(occupied);
+        // The ordinary offers decide instead, by the score a reply to this Peace would get.
+        if !any && self.weariness_is_no_excuse(enemy) {
+            return None;
+        }
         let wanted = if any {
             front.mine.total.max(front.theirs.total) >= OFFER_AT
                 || (lost && self.war_balance(enemy) < CAN_RETAKE)

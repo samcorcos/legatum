@@ -10,7 +10,7 @@ import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
 import { freeStock } from '../stockpile';
 import { pendingSpend } from '../ui/productionPurchases';
-import { idxOf, refreshVision } from './fixtureEngine';
+import { idxOf, refreshVision, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -25,7 +25,7 @@ function fixture() {
   const s = createState(setup);
   delete (s as Partial<MState>).diplomacy;
   s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   for (const p of s.players) p.gold = 500;
   return s;
 }

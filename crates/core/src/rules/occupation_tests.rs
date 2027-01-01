@@ -461,51 +461,48 @@ fn the_reasons_say_the_mongols() {
 
 #[test]
 fn a_ranged_kill_returns_the_city_in_both_turn_paths() {
-    for provinces in [false, true] {
-        let mut s = game(&[0, 1]);
-        s.setup.rule_experiments.provinces = provinces;
-        let at = hex(5, 5);
-        let id = city(&mut s, 1, at, 6);
-        capture_city(&mut s, id, PlayerId(0), &mut vec![]);
-        s.cities.get_mut(&id).unwrap().hp = 0;
-        let guard = unit(&mut s, 0, UnitKind::Archer, at);
-        s.units.get_mut(&guard).unwrap().hp = 1;
-        let archer = unit(&mut s, 1, UnitKind::Archer, at.neighbor(2));
-        assert!(occupation::lock(&s, &s.units[&guard]).is_some());
-        let shots = orders(
-            1,
-            vec![Order::RangedAttack {
-                unit: archer,
-                target: at,
-            }],
+    let mut s = game(&[0, 1]);
+    let at = hex(5, 5);
+    let id = city(&mut s, 1, at, 6);
+    capture_city(&mut s, id, PlayerId(0), &mut vec![]);
+    s.cities.get_mut(&id).unwrap().hp = 0;
+    let guard = unit(&mut s, 0, UnitKind::Archer, at);
+    s.units.get_mut(&guard).unwrap().hp = 1;
+    let archer = unit(&mut s, 1, UnitKind::Archer, at.neighbor(2));
+    assert!(occupation::lock(&s, &s.units[&guard]).is_some());
+    let shots = orders(
+        1,
+        vec![Order::RangedAttack {
+            unit: archer,
+            target: at,
+        }],
+    );
+    let (next, events) = resolve_turn(&s, &shots);
+    let (tactical, battle) = resolve_tactical_turn(&s, &shots);
+    for (after, log) in [(&next, &events), (&tactical, &battle)] {
+        let c = &after.cities[&id];
+        assert!(!after.units.contains_key(&guard));
+        assert_eq!(c.owner, PlayerId(1), "{log:#?}");
+        assert!(c.is_capital && !c.razing && c.occupied_from.is_none());
+        assert_eq!((c.population, c.resistance), (s.cities[&id].population, 0));
+        assert_eq!(after.map.get(at).unwrap().owner, Some(PlayerId(1)));
+        assert_eq!(
+            log.iter()
+                .filter(|e| matches!(e,Event::CityLiberated{city,..} if *city==id))
+                .count(),
+            1
         );
-        let (next, events) = resolve_turn(&s, &shots);
-        let (tactical, battle) = resolve_tactical_turn(&s, &shots);
-        for (after, log) in [(&next, &events), (&tactical, &battle)] {
-            let c = &after.cities[&id];
-            assert!(!after.units.contains_key(&guard));
-            assert_eq!(c.owner, PlayerId(1), "{log:#?}");
-            assert!(c.is_capital && !c.razing && c.occupied_from.is_none());
-            assert_eq!((c.population, c.resistance), (s.cities[&id].population, 0));
-            assert_eq!(after.map.get(at).unwrap().owner, Some(PlayerId(1)));
-            assert_eq!(
-                log.iter()
-                    .filter(|e| matches!(e,Event::CityLiberated{city,..} if *city==id))
-                    .count(),
-                1
-            );
-            assert!(!log.iter().any(|e| matches!(e, Event::CityCaptured { .. })));
-        }
-        assert!(next.player(PlayerId(1)).alive);
-        assert!(!next.player(PlayerId(0)).alive);
-        assert!(next.history.chronicle.iter().any(|e| matches!(
-            e,
-            crate::history::Chronicle::Liberated {
-                by: PlayerId(1),
-                ..
-            }
-        )));
+        assert!(!log.iter().any(|e| matches!(e, Event::CityCaptured { .. })));
     }
+    assert!(next.player(PlayerId(1)).alive);
+    assert!(!next.player(PlayerId(0)).alive);
+    assert!(next.history.chronicle.iter().any(|e| matches!(
+        e,
+        crate::history::Chronicle::Liberated {
+            by: PlayerId(1),
+            ..
+        }
+    )));
 }
 
 #[test]
@@ -838,46 +835,43 @@ fn captures(events: &[Event]) -> usize {
 
 #[test]
 fn a_friend_frees_the_city_whole() {
-    for provinces in [false, true] {
-        for teams in [&[0u8, 1, 2][..], &[0, 1, 1]] {
-            for faction in [Faction::Celts, Faction::Sparta, Faction::Mongols] {
-                let mut f = held(teams);
-                f.s.setup.rule_experiments.provinces = provinces;
-                f.s.players[2].faction = faction;
-                let hurt = unit(&mut f.s, 2, UnitKind::Pikeman, hex(5, 7));
-                f.s.units.get_mut(&hurt).unwrap().hp = 40;
-                let gold = f.s.player(PlayerId(2)).gold;
-                let at = f.s.cities[&f.city].pos;
-                let (next, events) = resolve_tactical_turn(&f.s, &walk_in(&f));
-                let c = &next.cities[&f.city];
-                assert_eq!(c.owner, PlayerId(1), "{events:#?}");
-                assert_eq!((c.occupied_from, c.resistance, c.razing), (None, 0, false));
-                assert_eq!(c.population, 4, "only the first capture costs people");
-                assert!(c.is_capital, "its first capital again");
-                assert_eq!(next.map.get(at).unwrap().owner, Some(PlayerId(1)));
-                assert_eq!(
-                    liberations(&events),
-                    vec![(PlayerId(0), PlayerId(1), Some(PlayerId(2)))]
-                );
-                assert_eq!(captures(&events), 0);
-                // No reward: no sack Gold, no Spartan healing.
-                assert_eq!(next.player(PlayerId(2)).gold, gold);
-                assert!(next.units[&hurt].hp < 100);
-                assert!(
-                    !events
-                        .iter()
-                        .any(|e| matches!(e, Event::SpartaConquest { .. }))
-                );
-                // The freeing unit stands guard, unlocked; the Settler is its prize; the plane is lost.
-                assert_eq!(next.units[&f.friend].pos, at);
-                assert!(occupation::lock(&next, &next.units[&f.friend]).is_none());
-                assert!(
-                    next.units
-                        .values()
-                        .all(|u| u.pos != at || u.owner == PlayerId(2))
-                );
-                assert!(next.aircraft.is_empty());
-            }
+    for teams in [&[0u8, 1, 2][..], &[0, 1, 1]] {
+        for faction in [Faction::Celts, Faction::Sparta, Faction::Mongols] {
+            let mut f = held(teams);
+            f.s.players[2].faction = faction;
+            let hurt = unit(&mut f.s, 2, UnitKind::Pikeman, hex(5, 7));
+            f.s.units.get_mut(&hurt).unwrap().hp = 40;
+            let gold = f.s.player(PlayerId(2)).gold;
+            let at = f.s.cities[&f.city].pos;
+            let (next, events) = resolve_tactical_turn(&f.s, &walk_in(&f));
+            let c = &next.cities[&f.city];
+            assert_eq!(c.owner, PlayerId(1), "{events:#?}");
+            assert_eq!((c.occupied_from, c.resistance, c.razing), (None, 0, false));
+            assert_eq!(c.population, 4, "only the first capture costs people");
+            assert!(c.is_capital, "its first capital again");
+            assert_eq!(next.map.get(at).unwrap().owner, Some(PlayerId(1)));
+            assert_eq!(
+                liberations(&events),
+                vec![(PlayerId(0), PlayerId(1), Some(PlayerId(2)))]
+            );
+            assert_eq!(captures(&events), 0);
+            // No reward: no sack Gold, no Spartan healing.
+            assert_eq!(next.player(PlayerId(2)).gold, gold);
+            assert!(next.units[&hurt].hp < 100);
+            assert!(
+                !events
+                    .iter()
+                    .any(|e| matches!(e, Event::SpartaConquest { .. }))
+            );
+            // The freeing unit stands guard, unlocked; the Settler is its prize; the plane is lost.
+            assert_eq!(next.units[&f.friend].pos, at);
+            assert!(occupation::lock(&next, &next.units[&f.friend]).is_none());
+            assert!(
+                next.units
+                    .values()
+                    .all(|u| u.pos != at || u.owner == PlayerId(2))
+            );
+            assert!(next.aircraft.is_empty());
         }
     }
 }

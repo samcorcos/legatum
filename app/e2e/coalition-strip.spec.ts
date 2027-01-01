@@ -122,7 +122,7 @@ test('the advisor points at Join the coalition the first time it appears', async
   await open(page);
   // Registered after `open`'s script, so it wins on reload: the advisor is on and everything else is already learned.
   await page.addInitScript(() => {
-    const seen = ['welcome', 'report', 'howToWin', 'cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'];
+    const seen = ['welcome', 'report', 'howToWin', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'breachWalls', 'harrying'];
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: true, seen }));
   });
   await page.reload();

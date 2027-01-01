@@ -5,7 +5,7 @@ User, 30 December 2026 (issue 4350): with the advisor on there should be "an act
 - **A figure speaks the card.** Every people has its own painted adviser, all thirteen (user, the same day: "let's make the ethnically relevant advisor images for all factions as well").
 - **The card asks its own question.** A button under the words says it in full ("Why settle here?") and brings out a written answer. Tips have it too ("Ask about this"). Lessons, one-line strips, a card on its Open city step and a routine card with nothing to add have none; the face still asks.
 - **The answer is about that exact suggestion.** A city site is compared with the best other one, and the answer says so when the map marks another spot as best. A Settler sent home, to a ruin or with other units close is asked about as a move ("Why move there?"), because the plan may only be keeping it safe, and the answer says only that.
-- **Follow-ups travel in the existing chat.** Nothing new is sent to Claude, and players' names are taken out of the advisor's words, headings included. No retrieval system: the whole Guide already goes with each question.
+- **Follow-ups travel in the existing chat.** Nothing new is sent to Claude, and players' names are taken out of the advisor's words, headings included. No retrieval system: the whole Guide already goes with each question (since 2027-01-01 without the history articles, #4839).
 - **Always somewhere to ask.** Ask stays in the top bar and wears the advisor's face. With nothing to suggest, the figure also waits behind the turn button.
 
 ## How the advisor looks (user, 30 December 2026)

@@ -527,8 +527,6 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
     }
     case 'SetProduction':
       return `${city(o.city)}: build ${itemName(o.item, cityFaction(o.city))}`;
-    case 'SetCityAutomation':
-      return `${city(o.city)}: ${o.focus ? `automate${o.picked ? ` · chose ${itemName(o.picked, cityFaction(o.city))}` : ''}` : 'stop building automatically'}`;
     case 'PursueMission': {
       const text = missionText(view.players.find((p) => p.id === view.me)?.faction, o.chapter, o.route), name = text ? `the mission “${text.name}”` : 'a mission';
       const now = view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route && m.status === 'active');

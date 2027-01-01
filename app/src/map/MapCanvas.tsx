@@ -56,7 +56,7 @@ import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
 import { pendingTomb } from '../goalCities';
 import { missionsLaid } from '../missions/model';
-import { airOrderLines, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
+import { airOrderLines, cityBuildsFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { CompassRose } from './CompassRose';
 import { MapStopped } from './MapStopped';
 import { COMPASS_R, compassCovered, placeCompass as compassPlace, type Rect } from './compass';
@@ -328,8 +328,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const anim = useGame((s) => s.anim);
   // A battle is heard as it is drawn: the sounds are scheduled against the same plan and clock.
   useEffect(() => {
-    // A held playback is waiting for its sprite sheets: the sounds start with its first frame.
-    if (!anim?.plan || still || anim.hold) return;
+    if (!anim?.plan || still) return;
     playBattleSounds(
       battleSoundCues(anim.plan, views?.[seat]),
       observerAnimElapsedMs(anim, performance.now()),
@@ -813,7 +812,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     prevExploreView.current = view;
   }, [view, reducedMotion, combatFx.enabled]);
   const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
-  const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
   const cityPlans = useMemo(() => cityPlansFor(view, orders), [view, orders]);
   const tombOrder = pendingTomb(orders ?? []);
@@ -883,7 +881,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     wingMarks,
     doomedUnits,
     stops: [] as Hex[],
-    cityFocuses,
     cityBuilds, cityPlans, tombOrder,
     rangedTiles,
     reachFrom: null as { pos: Hex; moves: number } | null,
@@ -912,7 +909,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1522,7 +1519,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       // A founded city's or a finished building's celebration waits for its moment on the map too.
       const at = f.celebration.active?.at;
       const capT = at && f.anim ? (plan ? captureTime(plan, at) : null) ?? (mplan ? momentTime(mplan, at) : null) : null;
-      // On the playback clock (speed-scaled, and waiting while the playback is held for its sprite sheets).
+      // On the playback clock (speed-scaled).
       const celebStarted = capT != null && f.anim
         ? Math.max(f.celebration.started, t + (capT - animT) / Math.max(0.25, f.anim.rate ?? 1))
         : f.celebration.started;
@@ -1700,7 +1697,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         wingMarks: f.wingMarks,
         doomedUnits: f.doomedUnits,
         routeStops: f.stops,
-        cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
         tombOrder: f.tombOrder,

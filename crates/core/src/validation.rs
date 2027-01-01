@@ -384,10 +384,6 @@ fn check_references(state: &GameState) -> Result<(), String> {
             || !c.production_queue.iter().all(item_ok)
             || !c.production_banked.iter().all(|b| item_ok(&b.item))
             || !c.production_queue_notified.iter().all(item_ok)
-            || ![c.last_auto_pick, c.auto_queued]
-                .iter()
-                .flatten()
-                .all(item_ok)
             || !c.bought.iter().all(|b| item_ok(&b.item))
         {
             return fail("a city's production names a tile off the map");
@@ -609,7 +605,6 @@ mod tests {
                 json!([{"item": farm_off, "progress": 1}]),
                 city("production_banked"),
             ),
-            (true, "city auto_queued", wonder_off, city("auto_queued")),
             (
                 true,
                 "player free_techs_from",

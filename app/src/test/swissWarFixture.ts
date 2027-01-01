@@ -1,5 +1,5 @@
 import { fromOffset } from '../hex';
-import { createState, keepAliveCity, makeStandardSetup } from './fixtureEngine';
+import { createState, keepAliveCity, makeStandardSetup, blankMap } from './fixtureEngine';
 
 /** A clear grassland map for tests that place their own cities and combatants; each empire keeps a
  *  small city on the bottom row so it survives turn end. */
@@ -13,7 +13,7 @@ export function swissWarFixture({ teams = [0, 1], gold }: { teams?: readonly num
   const s = createState(setup);
   for (const relation of s.diplomacy!.relations) relation.state = 'War';
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   s.knownOwner = {}; s.knownCities = {}; s.knownRuins = {};
   for (const p of s.players) {
     if (gold !== undefined) p.gold = gold;

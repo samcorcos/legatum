@@ -1,7 +1,7 @@
 // Walled and unwalled cities at War, for the walls-only city strike UI (map walls, city panel,
 // tile card and attack forecast). Injected visual fixture only; not imported by the app.
 import { fromOffset } from '../hex';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 
@@ -11,7 +11,7 @@ export function wallsFixture() {
   setup.players = setup.players.slice(0, 3).map((p, i) => ({ ...p, team: i, is_human: true, faction: (['India', 'Byzantium', 'Switzerland'] as const)[i] }));
   const s = createState(setup);
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.terrain.fill('Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Ocean'); s.ruin.fill(0); s.wonder = undefined; s.owner.fill(-1); s.tileCity.fill(-1);
   for (let row = 2; row <= 9; row++) for (let col = 1; col <= 22; col++) s.terrain[row * s.width + col] = 'Plains';
   for (const p of s.players) { p.explored.fill(1); p.gold = 500; }
   const sites: [number, number, number][] = [[0, 3, 5], [1, 9, 4], [1, 13, 7], [2, 17, 4]];
