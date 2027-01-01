@@ -36,7 +36,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     const article = guide.getByRole('region', { name: 'History of Switzerland' });
     await article.getByText('Read more', { exact: true }).click();
     await article.getByText(/Why fight/).click();
-    await expect(article.getByText(/Tigurini/)).toBeVisible();
+    await expect(article.getByText(/Sell back the Vaud/)).toBeVisible();
     if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/swiss-${width}.png` });
   });
 }

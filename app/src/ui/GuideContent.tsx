@@ -120,7 +120,8 @@ function MissionPeople({ faction }: { faction: Faction }) {
 function PeopleReading({ people }: { people: Faction }) {
   const tree = useMissionTree(people);
   const fights = tree?.missions.filter(m => m.fights) ?? [];
-  const example = fights[0];
+  // The Swiss conquest of Vaud connects campaign income with expansion.
+  const example = (people === 'Switzerland' && fights.find(m => m.concession !== undefined)) || fights[0];
   return <HistoryArticle article={PEOPLE_HISTORY[people]} icon={<FactionSeal faction={people} size={28} />}>
     <p><b>In the game.</b> {peopleInGame(people)}</p>
     {tree && example && <details data-history-extra>
@@ -552,7 +553,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </HistoryArticle>)}
       {(Object.keys(PEOPLE_HISTORY) as Faction[]).map(people => <PeopleReading key={people} people={people} />)}
       {[...namedHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
-        <p><b>In the game.</b> {unitInGame(KESHIG_KIND, 'Mongols', industry).replace('Your people train', 'The Mongols train')}</p>
+        <p><b>In the game.</b> The Mongols train the {name} in place of the {UNIT_NAME[KESHIG_KIND]}. {specialUnitEdge('Mongols')}.</p>
       </HistoryArticle>)}
       {[...cityHistory].map(([name, article]) => <HistoryArticle key={name} article={article}>
         <p><b>In the game.</b> The Mongols start with {name} as their capital.</p>

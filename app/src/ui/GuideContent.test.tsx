@@ -352,7 +352,7 @@ it('explains combat through a mission from each people’s own tree', () => {
     const fights = tree.missions.filter(m => m.fights);
     const section = page.querySelector(`section[aria-label="${article.title}"]`)!;
     expect(section.textContent).toContain(`${fights.length} of ${tree.missions.length} missions require combat`);
-    expect(section.textContent).toContain(fights[0]!.history);
+    expect(fights.some(m => section.textContent?.includes(m.history))).toBe(true);
   }
   expect(page.textContent).toContain('Bern conquered Vaud');
 });
