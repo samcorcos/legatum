@@ -22,7 +22,6 @@ import { destinations } from './ui/commandDestinations';
 import { SeatBar } from './ui/SeatBar';
 import { VpTrack } from './ui/VpTrack';
 
-vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 // The panel has come in, or gone, at once, except where a test is about the time it takes.
 let still = true;
 vi.stubGlobal('matchMedia', (query: string) => ({ matches: still && query.includes('reduce'), addEventListener() {}, removeEventListener() {} }));

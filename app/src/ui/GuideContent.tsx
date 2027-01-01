@@ -185,10 +185,17 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </ol>
       <div className="guide-note">Your opponents’ current positions are visible where you have vision. Their orders are hidden. A unit that pulls back from an enemy next to it can still be hit as it leaves, but it completes its move if it survives. A melee attacker then takes the tile that unit left. Armies can collide on an empty tile.</div>
       <h3>The Empire view</h3>
-      <p>Five sections help you run your whole empire: Overview, Cities, Army, Trade and Diplomacy. They open in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five.</p>
-      {map3d && <p>On the 3D map, the Medieval Age also opens the Empire view: a flat map of all the land you have explored, with the five sections beside it. Zoom all the way out to go there, or {tapLower} Empire{key('M')}. Opening a section takes you there too. To come back, zoom in or {tapLower} Tactical. {touch ? 'Double-tap' : 'Double-click'} a tile to zoom in to it. The 2D map has no Empire view. Its panel opens beside the map.</p>}
-      <p>{tap} Cities in the top bar{key('C')} to open Cities. Select a rival in the leader ribbon to open Diplomacy. To open Trade, {tapLower} a material in the top bar and choose Buy or Sell. A number beside a section counts what needs you there. {touch ? 'Tap ×' : <>Press <kbd>Esc</kbd> or click ×</>} to close a panel beside the map.</p>
-      <p>Overview shows the Victory race, what needs you this turn, your missions, your Gold and your materials. Cities lists every city, those that need a choice first. Army lists your units by type. One button there upgrades every unit of a type you can pay for. Another gives the units that wait an order such as Fortify. Trade has the world market and the price each empire pays or asks. Diplomacy has every empire you have met.</p>
+      <p>Five sections help you run your whole empire, in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five.</p>
+      <ul>
+        <li><b>Overview</b>: the Victory race, what needs you this turn, your missions, Gold and materials.</li>
+        <li><b>Cities</b>: every city, those that need a choice first.</li>
+        <li><b>Army</b>: your units by type. Upgrade a whole type at once, or give its waiting units one order, such as Fortify.</li>
+        <li><b>Trade</b>: the world market, and the price each empire pays or asks.</li>
+        <li><b>Diplomacy</b>: every empire you have met.</li>
+      </ul>
+      <p>{tap} Cities in the top bar{key('C')} to open Cities. {tap} a rival in the leader ribbon to open Diplomacy. To open Trade, {tapLower} a material in the top bar, then Buy or Sell. A number beside a section counts what needs you there. {touch ? 'Tap ×' : <>Press <kbd>Esc</kbd> or click ×</>} to close a panel beside the map.</p>
+      {map3d && <p>On the 3D map, the Medieval Age also opens the Empire view: a flat map of all the land you have explored, with the five sections beside it. Zoom all the way out or {tapLower} Empire{key('M')} to go there. Opening a section takes you there too.</p>}
+      {map3d && <p>To come back, zoom in or {tapLower} Tactical, or {touch ? 'double-tap' : 'double-click'} a tile. The 2D map has no Empire view. Its panel opens beside the map.</p>}
       <h3>Diplomacy: Peace, Alliance or War</h3>
       <ol className="guide-ladder" aria-label="Relations between teams">
         {(['Peace', 'Alliance', 'War'] as const).map((kind) => <li key={kind}><b>{kind}</b> {TREATY_DEFINITION[kind]}</li>)}

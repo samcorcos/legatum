@@ -46,7 +46,7 @@ for (const size of SIZES) test.describe(`God view ${size.name}`, () => {
 
   test('a game between AI empires: one empire’s sections, and everyone’s in God view', async ({ page }) => {
     await page.addInitScript(() => { localStorage.setItem('legatum.intro.v1', 'off'); localStorage.setItem('legatum.map-view.v1', '2d'); });
-    await page.goto('/?client=wasm&empirezoom=1');
+    await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await setMapSeed(page, '424242');
     await page.getByLabel('Seat 1 type').selectOption('ai');
@@ -73,7 +73,7 @@ for (const size of SIZES) test.describe(`God view ${size.name}`, () => {
   });
 
   test('a player who is out and watches on', async ({ page }) => {
-    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { waitTurn: 203, timeout: 90_000, url: '/?client=wasm&empirezoom=1' });
+    await openSaveFile(page, 'p892-race-panel-t203.current.legatum.gz', { waitTurn: 203, timeout: 90_000, url: '/?client=wasm' });
     await clearOverlays(page);
     const out = () => changeView(page, (v) => {
       const own = (window as unknown as GameWindow).legatum.getState().spectator.seatPlayer ?? v.me;

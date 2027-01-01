@@ -83,9 +83,7 @@ export interface AdvisorContext {
   openChip?: string | null;
   /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
   tableView?: 'normal' | 'moved';
-  /** Diplomacy and Trade open as sections of the side panel, in place of the old windows. */
-  panel?: boolean;
-  /** The sections of that panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
+  /** The sections of the side panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
   sections?: readonly SectionName[];
   touch: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */

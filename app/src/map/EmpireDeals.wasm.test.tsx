@@ -32,7 +32,6 @@ import { EmpirePanel } from './EmpirePanel';
 import { resetPanel, useEmpirePanel } from './empirePanelShown';
 import EmpireTrade from './EmpireTrade';
 
-vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 let host: HTMLDivElement, root: Root, client: FixtureClient;
 const state = () => useGame.getState(), view = (): PlayerView => state().views![0]!, orders = (): Order[] => state().orders[0]!;
 function Screen({ Body }: { Body: typeof EmpireTrade }) { return <Body view={useGame((s) => s.views![0]!)} />; }

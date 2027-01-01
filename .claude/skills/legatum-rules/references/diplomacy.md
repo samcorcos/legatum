@@ -529,6 +529,6 @@ says whether it is on.
     would require non-zero lump Gold). A non-Inca proposer with an Inca teammate retains legal Gold quotes when the
     recipient team has no living Inca. It is a current-turn forecast, since wars, treasuries or other offers can change before the
     AI answers next turn. Taught in the `deals` advisor card ("Click X in the right sidebar, then Make a deal.") and the
-    `quickTrade` card ("Compare prices in Quick deals") when `canSuggestDeal` (`quickTrade.ts::canQuoteDeal(client)`) is
+    `quickTrade` card ("Compare prices in Trade", only with a world market) when `canSuggestDeal` (`quickTrade.ts::canQuoteDeal(client)`) is
     true and an eligible AI rival has a legal treaty offer.
 - **Tests:** `crates/core/tests/deals.rs`.

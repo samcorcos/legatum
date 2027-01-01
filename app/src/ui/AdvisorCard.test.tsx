@@ -7,7 +7,7 @@ import { itemKey } from '../data';
 import { stockRow } from '../test/stockFixture';
 import { DISCOVERY_IDS, discoverySuggestion } from './advisorDiscovery';
 import { useMissionsUi } from '../missions/state';
-import { useEmpirePanel } from '../map/empirePanelShown';
+import { closePanel, useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
@@ -393,7 +393,7 @@ it('targets Diplomacy in the rivals footer, or the toggle that opens it, and sho
   expect(stepInstruction({ ...step, instruction: 'Impose Peace on Switzerland in Diplomacy.' }, toggle)).toBe('Open Rivals, then impose Peace on Switzerland in Diplomacy.');
   // Any lesson that points into Rivals says so, whatever its verb, and only once.
   const weary = { ...step, instruction: 'Click Diplomacy to see how tired each side is.' };
-  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Quick deals.' };
+  const quick = { ...step, instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and choose a material.' };
   expect(stepInstruction(weary, toggle)).toBe('Open Rivals, then click Diplomacy to see how tired each side is.');
   expect(stepInstruction(quick, toggle)).toBe(quick.instruction);
   collapsed.unmount();
@@ -478,8 +478,11 @@ it('remembers Cities and Yields use after closing them, even with advice disable
   act(() => { useAdvisor.setState({ enabled: false, seen: [], discoveryTurn: -1 }); setOverlay('yields', false); });
   const mounted = render(<><Advisor /><CitiesButton /></>);
   fireEvent.click(screen.getByTestId('cities-button'));
+  expect(useEmpirePanel.getState()).toMatchObject({ beside: true, section: 'Cities' });
+  // The panel itself says when it is on the screen (`EmpireView.tsx`).
+  act(() => useEmpirePanel.setState({ shown: true }));
   expect(readAdvisorPreferences().seen).toContain('cities');
-  act(() => { useGame.setState({ citiesOpen: false }); setOverlay('yields', true); });
+  act(() => { closePanel(); useEmpirePanel.setState({ shown: false }); setOverlay('yields', true); });
   expect(readAdvisorPreferences().seen).toContain('mapYields');
   act(() => setOverlay('yields', false));
   mounted.unmount();

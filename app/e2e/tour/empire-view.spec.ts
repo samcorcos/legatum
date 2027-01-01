@@ -23,7 +23,7 @@ type OpenOptions = Parameters<typeof openSaveFile>[2];
 
 async function open(page: Page, save: string, turn: number, opts: OpenOptions = {}) {
   await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
-  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1', ...opts });
+  await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm', ...opts });
   test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
   await clearOverlays(page);
   await expect(page.locator('canvas.map-canvas')).toHaveAttribute('data-map-mode', '3d', { timeout: 60_000 });

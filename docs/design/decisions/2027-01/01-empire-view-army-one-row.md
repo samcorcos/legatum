@@ -1,6 +1,6 @@
 # In the Army section a type and its button share one row
 
-2027-01-01, [#5128](https://github.com/samcorcos/legatum/issues/5128), part of [#4798](https://github.com/samcorcos/legatum/issues/4798). Behind `?empirezoom=1`, off by default. The issue asks for at least 7 types at 1000x600 and 3 on touch; the details below are Claude's choices. This replaces what `01-empire-view-rest-a-whole-type.md` says about the line under a type.
+2027-01-01, [#5128](https://github.com/samcorcos/legatum/issues/5128), part of [#4798](https://github.com/samcorcos/legatum/issues/4798). On for everyone since 2027-01-01 (#5068). The issue asks for at least 7 types at 1000x600 and 3 on touch; the details below are Claude's choices. This replaces what `01-empire-view-rest-a-whole-type.md` says about the line under a type.
 
 - **The button that rests a type stands in the type's own row, beside the number that wait:** "3 [Fortify]". After the click the row reads "✓ 3 [Undo]", in the same place. Waiting is now the last column. The numbers stand under each other, also in a row with no button. The tip of Undo says what was ordered ("Fortifying 3.").
 - **The button has a number only when it covers fewer units than wait:** "3 [Fortify 1]". The line under the type says why the others are left ("2 near an enemy need your orders."), before and after the click. A unit left only for its promotion is named there too ("1 has a promotion to choose."). After the click that counts every unit of the type with a promotion to choose. A type with nothing left out has no such line.

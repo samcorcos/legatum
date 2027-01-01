@@ -146,15 +146,31 @@
     },
     {
      "k": "p",
-     "t": "Five sections help you run your whole empire: Overview, Cities, Army, Trade and Diplomacy. They open in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five."
+     "t": "Five sections help you run your whole empire, in a panel at the right of the map. Before the Medieval Age you see two at a time: Cities with Army, or Diplomacy with Trade. When that Age begins, every empire gets all five."
+    },
+    {
+     "k": "li",
+     "t": "**Overview**: the Victory race, what needs you this turn, your missions, Gold and materials."
+    },
+    {
+     "k": "li",
+     "t": "**Cities**: every city, those that need a choice first."
+    },
+    {
+     "k": "li",
+     "t": "**Army**: your units by type. Upgrade a whole type at once, or give its waiting units one order, such as Fortify."
+    },
+    {
+     "k": "li",
+     "t": "**Trade**: the world market, and the price each empire pays or asks."
+    },
+    {
+     "k": "li",
+     "t": "**Diplomacy**: every empire you have met."
     },
     {
      "k": "p",
-     "t": "Click Cities in the top bar (C) to open Cities. Select a rival in the leader ribbon to open Diplomacy. To open Trade, click a material in the top bar and choose Buy or Sell. A number beside a section counts what needs you there. Press Esc or click × to close a panel beside the map."
-    },
-    {
-     "k": "p",
-     "t": "Overview shows the Victory race, what needs you this turn, your missions, your Gold and your materials. Cities lists every city, those that need a choice first. Army lists your units by type. One button there upgrades every unit of a type you can pay for. Another gives the units that wait an order such as Fortify. Trade has the world market and the price each empire pays or asks. Diplomacy has every empire you have met."
+     "t": "Click Cities in the top bar (C) to open Cities. Click a rival in the leader ribbon to open Diplomacy. To open Trade, click a material in the top bar, then Buy or Sell. A number beside a section counts what needs you there. Press Esc or click × to close a panel beside the map."
     },
     {
      "k": "h",

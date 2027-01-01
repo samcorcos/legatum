@@ -19,7 +19,6 @@ import { CommandBar, useCommandBar } from './ui/CommandBar';
 import { destinations } from './ui/commandDestinations';
 import { READ_MS, useEmpireIntroduced } from './ui/empireIntro';
 
-vi.hoisted(() => { window.history.replaceState(null, '', '/?empirezoom=1'); });
 const KEY = 'game:0';
 vi.mock('./store', async (original) => ({ ...await original<typeof import('./store')>(), pinKey: (s: { views: unknown[] | null }) => s.views ? 'game:0' : null }));
 vi.mock('./ui/advisorStage', async (original) => {

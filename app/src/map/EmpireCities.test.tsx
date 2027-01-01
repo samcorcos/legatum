@@ -19,7 +19,7 @@ import { EmpireView } from './EmpireView';
 import { showEmpire, showGood } from './empireOpen';
 import { inCities, resetPanel, showCities, toggleCities, useEmpirePanel } from './empirePanelShown';
 
-/** Whether the page has the Empire view at all (`?empirezoom=1`). */
+/** Whether the page has the Empire view at all (not with `?empirezoom=0`). */
 const page = vi.hoisted(() => ({ on: false }));
 vi.mock('../empireUnlock', async (original) => ({ ...(await original<object>()), empireSwitchOn: () => page.on }));
 

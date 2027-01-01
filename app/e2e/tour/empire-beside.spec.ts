@@ -9,7 +9,7 @@ import type { PlayerView } from '../../src/types';
 import { beginMedievalAge, changeView } from './empireMap';
 import { parkMouse, shot, SIZES, type GameWindow } from './helpers';
 
-const url = '/?client=wasm&empirezoom=1';
+const url = '/?client=wasm';
 const EARLY = ['p892-alliance-loop-t20', 20] as const, LATE = ['trade-t120', 120] as const;
 async function open(page: Page, [save, turn]: readonly [string, number], more = '', hints = {}) {
   await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000, url: url + more, ...hints });
@@ -387,7 +387,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
       localStorage.setItem('legatum.intro.v1', 'off');
       localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     });
-    await startOnline(host, guest, undefined, '&empirezoom=1');
+    await startOnline(host, guest);
     await select(guest, null);
     await guest.getByTestId('cities-button').click();
     await expect(tabs(guest)).toHaveText([/^Cities/, /^Army/]);

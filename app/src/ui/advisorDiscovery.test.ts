@@ -408,10 +408,10 @@ describe('feature discovery', () => {
     };
     expect(show(507, rival, 50)).toMatchObject({ id: 'marketNews', title: 'Why Iron got dearer', why: expect.stringMatching(/ bought 50 Iron\. Buying raises prices and selling lowers them\.$/), steps: [{ target: { name: 'diplomacy' } }] });
     expect(show(417, rival, -50)?.title).toBe('Why Iron got cheaper');
-    // With the side panel, News is in its Trade section.
+    // News is in the Trade section of the side panel.
     show(507, rival, 50);
-    expect(discoverySuggestion({ ...ctx, panel: true }, others, [], {})).toMatchObject({ id: 'marketNews', steps: [{ instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and News.', target: { name: 'diplomacy' } }] });
-    expect(discoverySuggestion({ ...ctx, panel: true, sections: ['Diplomacy', 'Trade'] }, others, [], {})).toMatchObject({ id: 'marketNews', steps: [{ instruction: 'Open Trade in the panel, then News.', target: { name: 'panelNews' } }] });
+    expect(discoverySuggestion({ ...ctx }, others, [], {})).toMatchObject({ id: 'marketNews', steps: [{ instruction: 'Open Rivals in the leader ribbon, click Diplomacy, then open Trade and News.', target: { name: 'diplomacy' } }] });
+    expect(discoverySuggestion({ ...ctx, sections: ['Diplomacy', 'Trade'] }, others, [], {})).toMatchObject({ id: 'marketNews', steps: [{ instruction: 'Open Trade in the panel, then News.', target: { name: 'panelNews' } }] });
     // A small move, your own trade, an empire you have not met, or old news.
     for (const quiet of [show(470, rival, 10), show(507, view.me, 50), show(507, null, 50), show(507, rival, 50, view.turn - 2)]) expect(quiet).toBeNull();
   });
@@ -1130,22 +1130,8 @@ describe('feature discovery', () => {
     const afterDeals = [...seen, 'diplomacy', 'deals'];
 
     // Fires once diplomacy and deals are learned and quote support is available.
-    const advice = discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {});
-    expect(advice).toMatchObject({
-      id: 'quickTrade',
-      title: 'Compare prices in Quick deals',
-      current: 0,
-      acknowledge: true,
-      steps: [{ target: { kind: 'control', name: 'diplomacy' } }],
-    });
-    expect(advice!.why).toContain('available prices');
-    expect(advice!.why).toContain('Click a price to open that deal');
-    expect(advice!.why).toContain('set the amount of Food');
-    expect(advice!.steps[0].instruction).toContain('open Quick deals');
-    expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
-    // The side panel compares them in its Trade section.
-    const panel = () => discoverySuggestion({ ...ctx, panel: true, sections: ['Diplomacy', 'Trade'], canSuggestDeal: true }, afterDeals, [], {});
-    const mine = view.players.find((p) => p.id === view.me)!, people = mine.faction, market = view.market;
+    const panel = () => discoverySuggestion({ ...ctx, sections: ['Diplomacy', 'Trade'], canSuggestDeal: true }, afterDeals, [], {});
+    const mine = view.players.find((p) => p.id === view.me)!, people = mine.faction;
     view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
     expect(panel()?.id).not.toBe('quickTrade');
     view.market = [{ kind: 'Iron', q: 0, can_sell: 0 }] as never;
@@ -1154,14 +1140,15 @@ describe('feature discovery', () => {
     mine.faction = people;
     expect(panel()).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', steps: [{ target: { kind: 'control', name: 'panelTrade' } }] });
     // While it is closed, the way there is through Diplomacy. Nothing names the old window's tabs.
-    const closed = (touch: boolean) => discoverySuggestion({ ...ctx, touch, panel: true, canSuggestDeal: true }, afterDeals, [], {})!;
+    const closed = (touch: boolean) => discoverySuggestion({ ...ctx, touch, canSuggestDeal: true }, afterDeals, [], {})!;
     for (const touch of [false, true]) {
       expect(closed(touch)).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', why: panel()!.why, steps: [{ target: { kind: 'control', name: 'diplomacy' } }] });
       expect(closed(touch).steps[0].instruction).toBe(`Open Rivals in the leader ribbon, ${touch ? 'tap' : 'click'} Diplomacy, then open Trade and choose a material.`);
     }
     view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
-    expect(discoverySuggestion({ ...ctx, panel: true, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
-    view.market = market;
+    expect(discoverySuggestion({ ...ctx, canSuggestDeal: true }, afterDeals, [], {})?.id).not.toBe('quickTrade');
+    view.market = [{ kind: 'Iron', q: 0, can_sell: 0 }] as never;
+    expect(closed(false).id).toBe('quickTrade');
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');

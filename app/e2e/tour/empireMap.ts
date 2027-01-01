@@ -27,7 +27,7 @@ export const zoom = (page: Page) => page.evaluate(() => (window as unknown as Ma
 /** Opens a save on the 3D map, close in, with the Empire view switched on. `text`: the save's own text, when a test has changed it. */
 export async function openMap(page: Page, save: string, turn: number, text = readSaveFile(`${save}.current.legatum.gz`)) {
   await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
-  await openSave(page, text, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm&empirezoom=1' });
+  await openSave(page, text, { waitTurn: turn, timeout: 90_000, url: '/?client=wasm' });
   test.skip(!await page.evaluate(async () => !!await (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter()), 'no graphics card');
   await clearOverlays(page);
   await toEmpire(page);

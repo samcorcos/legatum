@@ -1,6 +1,6 @@
 # The sections of the Empire view also stand beside the map
 
-2027-01-01, [#5068](https://github.com/samcorcos/legatum/issues/5068), part of [#4798](https://github.com/samcorcos/legatum/issues/4798). Behind `?empirezoom=1`, off by default. Sam asked for the Empire view to replace the Cities, Army, Diplomacy and World market windows. A player needs those before the Medieval Age opens the view, and on the 2D map, which has no Empire view. So the same side panel also opens beside those maps.
+2027-01-01, [#5068](https://github.com/samcorcos/legatum/issues/5068), part of [#4798](https://github.com/samcorcos/legatum/issues/4798). On for everyone since 2027-01-01 (#5068). Sam asked for the Empire view to replace the Cities, Army, Diplomacy and World market windows. A player needs those before the Medieval Age opens the view, and on the 2D map, which has no Empire view. So the same side panel also opens beside those maps.
 
 **This is the agents' choice, not Sam's, and he can change it: on the 3D map, from the Medieval Age, a click or a key that asks for a section zooms out to the Empire view.** The other choice was to open the panel beside the close map there too. Zooming out keeps one place for each section once the view is open, and Tactical goes back to where the player was. To change it, take the zoom out of `openPanel` in `app/src/map/empirePanelShown.ts`. A click on a material zooms out too. If playtests find that jarring, only a material's Buy and Sell would open beside the close map, and Cities, Army, Diplomacy and the portraits would keep zooming.
 
@@ -66,6 +66,4 @@ Where each part of the old windows went is in the pull request that turns the sw
 
 An empire's AI level, its refused offers and its betrayals moved from the list of empires to its own page. God view's list keeps the AI level.
 
-**What is left before the switch goes on for everyone** (the next pull request on #5068):
-
-- **The advisor's lessons on prices and the market** still describe the old windows where the side panel is off.
+**What is left** (the last part of #5068): the files of the old windows are still there, and `?empirezoom=0` opens them. Both go together.
