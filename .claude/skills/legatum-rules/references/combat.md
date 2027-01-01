@@ -416,8 +416,9 @@ first melee round draws a counterattack. Later attacks hit the city and garrison
 round left them.
 Against a field unit, only the selected unit's melee row in `CombinedUnitForecast.attacks` establishes its
 share. Without that row, including while a reply is pending, the card shows the full cost of attacking alone.
-If the field forecast confirms that both the selected unit and the friend in its way deal melee
-damage, the card omits the warning that the selected unit waits behind that friend.
+When both units deal melee damage to the same field defender or city, the card no longer
+says the selected unit waits behind its friend. If the friend holds the first tile, the card
+explains that the selected unit takes another route.
 At a city the loss is the assault reply (`CityAssaultForecast.reply`) plus this unit's own city fire. Until that
 arrives the card says it shows the lone fight ("Until your share is known, this card shows this attack alone."), never a guessed
 split. An air strike Air Defence stops shows no Walls line, and the target picker lists a walled city's Walls

@@ -316,6 +316,29 @@ it.each([
   });
 });
 
+it('previews the route around a friend before the last field attack is ordered', () => {
+  const game = assaultFixture();
+  const { fixture, open, garrison } = game;
+  const target = { q: open.pos.q - 1, r: open.pos.r - 1 };
+  const at = (q: number, r: number) => ({ q: target.q + q, r: target.r + r });
+  Object.assign(fixture.units.find((u) => u.id === garrison)!, { pos: target, hp: 70 });
+  fixture.units.find((u) => u.id === open.first)!.pos = at(1, -2);
+  fixture.units.find((u) => u.id === open.second)!.pos = at(0, -1);
+  const third = spawnUnit(fixture, 0, 'Spearman', at(-2, 0), false).id;
+  const { view, card, play } = battle(game, target);
+  const orders: Order[] = [
+    { type: 'MoveUnit', unit: open.second, to: target },
+    { type: 'MoveUnitPath', unit: third, to: target, path: [at(-1, 0), target] },
+  ];
+  const hover = card(open.first, orders);
+  const path = previewPath(view, at(1, -2), target, orders, open.first, { avoidEnemyReach: true })!;
+  expect(path).toEqual([at(1, -1), target]);
+  const { hp } = play([...orders, { type: 'MoveUnitPath', unit: open.first, to: target, path }]);
+  expect(hp(open.first)).toBe(100);
+  expect(hover.hpAfter).toBe(hp(open.first));
+  expect(hover.defAfter).toBe(hp(garrison));
+});
+
 it.each(['field', 'city'])('excludes a late %s attack when lower IDs claim both approaches', (position) => {
   const game = assaultFixture();
   const { fixture, open, garrison } = game;

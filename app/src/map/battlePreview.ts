@@ -120,12 +120,12 @@ export function combinedAttacksAt(
       if (path) out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path } : { unit: o.unit, kind: 'Melee' });
     }
   }
-  if (hovered) {
-    if (!hovered.path?.length && queued) {
-      const path = chargePath(view, hovered.unit, target, orders);
-      if (path) out.push({ ...hovered, path });
-      return out;
-    }
+  if (hovered?.kind === 'Melee' && !hovered.path?.length) {
+    // Preview the same approach the click will queue, including a detour around a friend.
+    const path = chargePath(view, hovered.unit, target, projected);
+    if (path && (queued || path.length > 1)) out.push({ ...hovered, path });
+    else if (!queued) out.push(hovered);
+  } else if (hovered) {
     out.push(hovered);
   }
   return out;
