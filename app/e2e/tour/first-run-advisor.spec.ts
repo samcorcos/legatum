@@ -368,6 +368,8 @@ for (const size of [{ width: 720, height: 600 }, { width: 800, height: 600 }, { 
         covered.clear();
       }
       if (now - rest < 500) continue;
+      // His bubble grows a little as it appears: that is not a move.
+      if (document.querySelector('.advisor-card')!.getAnimations().length) continue;
       start ||= now;
       const c = document.querySelector('.advisor-card')!.getBoundingClientRect();
       positions.add([c.x, c.y].join());
