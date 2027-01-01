@@ -2,7 +2,7 @@
 // orders that change either. The view is the whole truth: a client never picks for a governor. No JSX.
 import { itemName, sameItem } from './data';
 import { isOccupied } from './limitedWars';
-import { productionQueue, setProductionQueue } from './orders';
+import { missionRefusal, productionQueue, setProductionQueue } from './orders';
 import type { CityId, CityView, Faction, Hex, Order, PlayerView, ProductionItem, Province, ProvinceFocus, ProvinceJoins } from './types';
 import { loadedWasmModule } from './wasmClient';
 
@@ -116,7 +116,7 @@ export function cityAfterTakeover(view: PlayerView, city: CityView, orders: read
   const mine = movesThisTurn(orders, 'RunByHand', city.id);
   const d = mine ? { ...city.detail, province: undefined, governor_next: undefined } : city.detail;
   if (!d.governed || !d.normal_speed) return mine ? { ...city, detail: d } : city;
-  const wanted = orders.some((o) => o.type === 'PursueMission' && o.city === city.id && sameItem(d.producing,
+  const wanted = orders.some((o) => o.type === 'PursueMission' && o.city === city.id && missionRefusal(o) === undefined && sameItem(d.producing,
     view.missions?.find((m) => m.player === view.me && m.chapter === o.chapter && m.route === o.route)?.cities?.find((c) => c.city === city.id)?.next));
   if (!mine && !wanted) return city;
   const ends = !wanted && d.producing?.kind === 'Project';

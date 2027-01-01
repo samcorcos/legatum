@@ -143,7 +143,9 @@ export function pendingTomb(orders: readonly Order[]): boolean | null {
 
 /** Whether the tomb work will be on at this turn's end, counting a Build or Pause order queued now and a mission stopped or moved: no city needs a build then. */
 export function tombOnAfterOrders(view: PlayerView, orders: readonly Order[]): boolean {
-  return pendingTomb(orders) ?? tombWorking(missionsLaid(view, orders));
+  const laid = missionsLaid(view, orders);
+  // Without its mission there is no tomb to work on: a start the game refused takes the Build order with it.
+  return (laid.actions?.tomb ? pendingTomb(orders) : null) ?? tombWorking(laid);
 }
 
 /** The city panel's and the overview's note on a stopped city. The work takes its new Food and Production,
