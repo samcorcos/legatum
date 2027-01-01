@@ -17,7 +17,7 @@ function NearbyWonders({ site }: { site: SettlementSite }) {
   const gain = (wonder: Wonder) => { const found = site.founding?.wonders?.find(([w]) => w === wonder); return found ? yieldPhrase(found[1]) : ''; };
   return <ul className="settlement-wonders" data-testid="settle-wonders">{near.map((n, i) => (
     <li key={i}><b>{WONDER_INFO[n.wonder].name}</b> {n.distance === 0 ? 'on the site' : `${counted(n.distance, 'tile')} away`}: {gain(n.wonder)
-      ? <><b><Amounts text={gain(n.wonder)} /></b>, more later (+{WONDER_PERCENT}%)</>
+      ? <><b>+{WONDER_PERCENT}% {wonderYieldWord(n.wonder)}</b> (<Amounts text={gain(n.wonder)} /> or more)</>
       : <>the owning city gets <b>+{WONDER_PERCENT}% {wonderYieldWord(n.wonder)}</b> <YieldIcon k={WONDER_INFO[n.wonder].yield} size={13} /></>}</li>
   ))}</ul>;
 }

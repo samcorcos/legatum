@@ -163,7 +163,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await page.waitForTimeout(500);
       await hoverHex(page, rich!);
       await expect(card).toContainText(/^Exceptional spot for a city( \(unconfirmed\))?: /);
-      await expect(card).toContainText(/Uluru 1 tile away: \+1 Gold, more later \(\+25%\)/);
+      await expect(card).toContainText(/Uluru 1 tile away: \+25% Gold \(\+1 Gold or more\)/);
       await expect(card).toContainText(/Mount Fuji 2 tiles away: the owning city gets \+25% /);
       await expectClearOfLegend(page);
       await page.screenshot({ path: `${out}/${size}/02b-hover-exceptional.png` });

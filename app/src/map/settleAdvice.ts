@@ -73,8 +73,8 @@ export function siteVerdict(site: Pick<SettlementSite, 'band' | 'potential_yield
   return { head: `${site.band} spot for a city${site.border_risk ? ' (unconfirmed)' : ''}`, rest: `${joinWords(parts)}.` };
 }
 
-/** What an effect does to the new city's first turn. A city at 1 population gains and loses least, so it says more comes later. */
-const firstTurn = (amounts: string, later: string) => (amounts ? `${amounts}, more later` : `nothing yet, later ${later}`);
+/** What an effect does to the new city's first turn. A city at 1 population gains and loses least, so the amount is "or more". */
+const firstTurn = (amounts: string, later: string) => (amounts ? `${amounts} or more` : `nothing yet, later ${later}`);
 
 /** India: what the cities close by and the distance to the capital do to the new city, in the engine's numbers. */
 function foundingLines(founding: SettlementSite['founding']): QualityLine[] {

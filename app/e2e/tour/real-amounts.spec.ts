@@ -21,8 +21,10 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await shot(page, size, '01-site-in-the-network');
     await parkMouse(page);
     await aim(page, setup.far, card);
-    await expect(card.locator('[data-settle-line="corruption"]')).toHaveText(/^Corruption \d+ tiles from the capital: −.+, more later$/);
-    await expect(card.getByTestId('settle-wonders')).toContainText(', more later (+25%)');
+    await expect(card.locator('[data-settle-line="corruption"]')).toHaveText(/^Corruption \d+ tiles from the capital: −.+ or more$/);
+    // At the laptop size each amount keeps to one line.
+    if (size.width === 1000) expect(await card.locator('[data-settle-line="corruption"]').evaluate((el) => el.getBoundingClientRect().height)).toBeLessThan(24);
+    await expect(card.getByTestId('settle-wonders')).toContainText(/: \+25% Food \(\+\d+ Food or more\)/);
     await expect(card).toBeInViewport({ ratio: 1 });
     await shot(page, size, '02-site-far-away-with-a-wonder');
   });

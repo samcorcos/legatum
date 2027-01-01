@@ -122,8 +122,8 @@ describe('what founding here gains and loses', () => {
   it('words the engine’s amounts, and adds nothing without them', () => {
     expect(texts(undefined)).toEqual([]);
     expect(texts({ network: { count: 1, percent: 5, yields: { ...none, food: 1 } }, corruption: { count: 12, percent: 80, yields: { food: 2, production: 1, gold: 1, science: 0 } } })).toEqual([
-      '1 city within 5 tiles: +1 Food, more later',
-      'Corruption 12 tiles from the capital: −2 Food, −1 Production, −1 Gold, more later',
+      '1 city within 5 tiles: +1 Food or more',
+      'Corruption 12 tiles from the capital: −2 Food, −1 Production, −1 Gold or more',
     ]);
   });
   it('says so when a new city is too small to gain or lose anything', () => {
