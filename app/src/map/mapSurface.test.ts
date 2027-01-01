@@ -984,7 +984,7 @@ it('warmMapSurface waits for the film, pre-compiles explicit-layout startup shad
   resetMapSurfaceWarmForTest();
 });
 
-it('a map that starts while the title gets its shaders ready takes that work over', async () => {
+it('a map that starts while the title gets its shaders ready takes that work over, and says when it takes long', async () => {
   const { load: renderer, open } = activation();
   const canvas = { width: 1440, height: 900 } as HTMLCanvasElement;
   resetMapSurfaceWarmForTest();
@@ -1001,8 +1001,12 @@ it('a map that starts while the title gets its shaders ready takes that work ove
   await vi.waitFor(() => expect(createRenderPipelineAsync).toHaveBeenCalledTimes(20));
   title.abort();
   vi.useFakeTimers();
-  const starting = createMapSurface(canvas, vi.fn(), new AbortController().signal, { runtime: shared });
-  await vi.advanceTimersByTimeAsync(100);
+  const slow = vi.fn();
+  const starting = createMapSurface(canvas, vi.fn(), new AbortController().signal, { runtime: shared, slow });
+  await vi.advanceTimersByTimeAsync(2900);
+  expect(slow).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(slow).toHaveBeenCalledOnce();
   expect(open).not.toHaveBeenCalled();
   vi.useRealTimers();
   building.forEach((done) => done());

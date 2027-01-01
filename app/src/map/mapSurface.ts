@@ -585,13 +585,18 @@ export function resetMapSurfaceWarmForTest(): void {
   precompileInFlight = null;
 }
 
+/** A later start has the shaders in well under a second. */
+const SLOW_MS = 3000;
+
 export async function createMapSurface(
   canvas: HTMLCanvasElement, lost: (reason: string) => void, owner: AbortSignal,
-  { quality = 'high', pack = fetchPack, hold = holdPack, redraw = () => {}, runtime = { load, wasm } }: {
+  { quality = 'high', pack = fetchPack, hold = holdPack, redraw = () => {}, slow = () => {}, runtime = { load, wasm } }: {
     quality?: MapQuality;
     pack?: (name: string, owner: AbortSignal) => Promise<PackFiles>;
     hold?: (name: string, owner: AbortSignal) => Promise<void>;
     redraw?: () => void;
+    /** Called once if the shaders take longer than `SLOW_MS`, as they do where the browser has not kept them. */
+    slow?: () => void;
     runtime?: { load?: () => Promise<RendererModule>; wasm?: string };
   } = {},
 ): Promise<MapSurface> {
@@ -614,7 +619,8 @@ export async function createMapSurface(
   // heaviest ground + models pipelines via createRenderPipelineAsync() off the GPU compositor thread
   // before open_map runs synchronous wgpu pipeline creation (#4086).
   if (!shadersWarmed && renderer.shader_sources) {
-    await precompileHeavyShaders(renderer, quality === 'high');
+    const timer = setTimeout(() => { if (!owner.aborted) slow(); }, SLOW_MS);
+    await precompileHeavyShaders(renderer, quality === 'high').finally(() => clearTimeout(timer));
     owner.throwIfAborted();
   }
   let disposed = false;
