@@ -29,6 +29,11 @@ These are the enduring principles behind Legatum's computer-controlled empires. 
    - *Teaches:* every rule exists because it makes the game better for people.
    - *Settles:* never cut or water down a meaningful rule because the AI misuses it. Never make the AI play worse to hide a rule or faction that is too strong.
 
+6. **It reacts the way a person would.**
+   AI choices, reputation, and the rules around them copy, as far as possible, how people would act in the same situation.
+   - *Teaches:* an empire that burns cities is feared for it, by AI empires as much as by people.
+   - *Settles:* never add a rule, reward, or AI behaviour whose point is to manipulate the AI. "Burn a capital and lose no reputation" fails: a person who watched it happen would trust you less, whatever the rule says.
+
 ## The swap test
 
 *If a skilled human took over this seat, would what you learned still work?*
