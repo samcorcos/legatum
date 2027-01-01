@@ -1,5 +1,5 @@
 // The Army section of the Empire view (issue 4798): what waits, a type opened, a whole type upgraded and taken back, 60 units of 12 types,
-// and every column, then twenty waiting units of a real late game settled with a click for each type. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
+// and every column, then one click per type in a real late game with twenty units. `EmpireArmy.test.tsx` runs everywhere; this needs a graphics card.
 import { openGame } from '../autosave';
 import { coreFixture } from '../../src/test/coreFixture';
 import { hallFixture } from '../../src/test/hallFixture';
@@ -111,7 +111,7 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
   });
 
-  test('twenty waiting units of a late game are settled with one click for each type, apart from those near an enemy', async ({ page }) => {
+  test('twenty late-game units: rest each type except those near an enemy or in closed land', async ({ page }) => {
     await openMap(page, 'sim-9233-race-t276', 276, raceSave(276, 0));
     // The save opens on its Settler, and the lens bar of a Settler covers the Empire button at 1000x600.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
@@ -129,9 +129,15 @@ for (const size of SIZES) test.describe(`the Empire view's Army ${size.name}`, (
     for (let left = clicks - 1; left >= 0; left--) { await buttons.first().click(); await expect(buttons).toHaveCount(left); }
     const { orders, errors } = await state();
     expect(errors).toEqual([]);
-    const near = (await page.locator('.ea-rest p').allTextContents()).reduce((n, t) => n + Number(/(\d+) (?:left )?near an enemy/.exec(t)?.[1] ?? 0), 0);
-    expect(near).toBeGreaterThan(0);
-    expect(orders + near).toBe(20);
+    const lines = await page.locator('.ea-rest p').allTextContents();
+    const count = (pattern: RegExp) => lines.reduce((n, t) => n + Number(pattern.exec(t)?.[1] ?? 0), 0);
+    const near = count(/(\d+) (?:left )?near an enemy/), leaving = count(/(\d+) must leave closed land/);
+    const blocked = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+      return v.units.filter((u) => u.owner === v.me && u.exit_path?.length === 0).length;
+    });
+    expect({ near, leaving, blocked }).toEqual({ near: 8, leaving: 5, blocked: 1 });
+    expect(orders + near + leaving + blocked).toBe(20);
     await page.mouse.move(300, size.height - 4);
     await shot(page, size, 'empire-army-20-rest');
     expect(await page.locator('.ep-body').evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
