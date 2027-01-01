@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { itemKey, sameItem, TECHS, treeTechs } from '../data';
 import { fromOffset, neighbors } from '../hex';
-import { FixtureClient, beginWonder } from '../test/fixtureEngine';
+import { FixtureClient, beginWonder, blankMap } from '../test/fixtureEngine';
 import { idxOf } from '../test/fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from '../test/fixtureEngine';
 import type { MCity } from '../test/fixtureState';
@@ -38,7 +38,7 @@ function fixture() {
   const initial = createState(setup);
   initial.units = [];
   initial.nextUnitId = 0;
-  initial.terrain.fill('Grassland');
+  blankMap(initial, 'Grassland');
   initial.ruin.fill(0);
   initial.owner.fill(-1);
   initial.tileCity.fill(-1);
@@ -383,7 +383,7 @@ describe.skipIf(!wasmAvailable)('purchase preview contract with the authoritativ
     const s = createState(setup);
     s.units = [];
     s.nextUnitId = 0;
-    s.terrain.fill('Grassland');
+    blankMap(s, 'Grassland');
     s.resource!.fill(null);
     s.improved!.fill(0);
     s.ruin.fill(0);

@@ -7,7 +7,7 @@ import type { Faction, GameAction, Order, TechId } from '../types';
 import { distance, fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { BARBARIAN, beginGreatDeed, idxOf, refreshVision } from './fixtureEngine';
+import { BARBARIAN, beginGreatDeed, idxOf, refreshVision, blankMap } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { thresholdsFor } from '../promotion';
 import type { MCity, MState } from './fixtureState';
@@ -21,7 +21,7 @@ function fixture(factions: Faction[]) {
   setup.players = factions.map((faction, team) => ({ ...(setup.players[team % 2]), faction, name: `P${team}`, team, is_human: true }));
   const s = createState(setup);
   s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   // This action fixture deliberately replaces the generated world with plain land.
   s.wonder?.fill(null); s.wondersDiscovered = [];
   for (const relation of s.diplomacy?.relations ?? []) relation.state = 'Peace';

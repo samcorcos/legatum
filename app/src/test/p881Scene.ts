@@ -3,7 +3,7 @@
 // had. `variant: 'seen'` is the same charge with Nara's garrison in sight. Injected visual fixture
 // only; the app never imports it.
 import situation from './p881/situation.json' with { type: 'json' };
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { blankMap, createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import { refreshVision } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 import type { Faction, Hex, Terrain, UnitKind } from '../types';
@@ -21,7 +21,8 @@ export function p881Scene(variant: P881Variant = 'fog') {
   const s: MState = createState(setup);
   s.turn = day.turn;
   s.units = []; s.cities = []; s.nextUnitId = 0; s.nextCityId = 0;
-  s.ruin.fill(0); s.wonder = undefined; s.resource?.fill(null); s.improved?.fill(0);
+  blankMap(s, 'Ocean');
+  s.ruin.fill(0); s.wonder = undefined; s.resource?.fill(null);
   s.road?.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   (day.tiles as RawTile[]).forEach(([, , terrain, owner], i) => { s.terrain[i] = (terrain || 'Ocean') as Terrain; s.owner[i] = owner; });
   for (const p of s.players) { p.explored.fill(0); p.gold = 200; }

@@ -7,7 +7,7 @@ import { damage } from '../combat';
 import { distance, fromOffset, hexEq, neighbors, within } from '../hex';
 import type { CityView, Faction, Order, ProductionItem, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
-import { idxOf, productionCost, loadFixturePair } from './fixtureEngine';
+import { idxOf, productionCost, loadFixturePair, blankMap } from './fixtureEngine';
 import { beginGreatDeed, createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -25,7 +25,7 @@ function fixture(first: Faction, second: Faction, turn = 1) {
   const s = createState(setup);
   s.turn = turn;
   s.units = []; s.nextUnitId = 0; s.cities = []; s.nextCityId = 0;
-  s.terrain.fill('Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
+  blankMap(s, 'Grassland'); s.ruin.fill(0); s.owner.fill(-1); s.tileCity.fill(-1);
   for (const relation of s.diplomacy?.relations ?? []) relation.state = 'Peace';
   return s;
 }

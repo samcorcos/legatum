@@ -7,7 +7,7 @@ import { FACTIONS, TECHS } from '../data';
 import { distance, fromOffset, tileIndex, within } from '../hex';
 import type { Event, Order, PlayerView, ProductionItem, Resource, SupplyKind, TechId, UnitView } from '../types';
 import { RESOURCE_INFO } from '../resources';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { idxOf } from './fixtureEngine';
 import { settlementSites } from './../settlement';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
@@ -37,7 +37,7 @@ function fixture(stock: NonNullable<MState['players'][number]['stock']> = {}) {
   delete (s as Partial<MState>).diplomacy;
   s.units = [];
   s.nextUnitId = 0;
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.ruin.fill(0);
   s.owner.fill(-1);
   s.tileCity.fill(-1);
