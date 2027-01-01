@@ -443,10 +443,7 @@ fn an_offer_past_the_limit_is_refused_in_the_deal_tables_words() {
             .collect(),
     };
     for (order, says) in [
-        (
-            offer(1000, 0, 0, 0),
-            "An offer can carry at most 999 Gold.",
-        ),
+        (offer(1000, 0, 0, 0), "An offer can carry at most 999 Gold."),
         (
             offer(0, 1000, 0, 0),
             "An offer can carry at most 999 Gold a turn.",
