@@ -1,4 +1,5 @@
-import { fightLabel } from './losses';
+import { fightLabel, lossesCard } from './losses';
+import { BARBARIAN } from '../barbarians';
 import { FACTION_ADJECTIVE, GREAT_WORKS, itemName, pluralUnit } from '../data';
 import { filmUrl } from './filmManifest';
 import { worldWonderHistory } from '../wonderHistory';
@@ -725,6 +726,57 @@ describe('the Losses card (#2097)', () => {
     const after = structuredClone(view);
     after.diplomacy.met = after.diplomacy.met!.filter((t) => t !== rival.team);
     expect(fightLabel([strike(31, rival.id, a)], 0, view, after)).toBe('Hit by an air strike');
+  });
+
+  function hopliteFight() {
+    const { id, team } = rivalOf();
+    const after = playAs(view, id, 'Sparta');
+    const city = { ...view.cities.find((c) => c.owner === 0)!, name: 'Bern' };
+    after.cities = [city];
+    after.units = [90, 91].map((unit) => ({ ...view.units[0]!, id: unit, owner: id, kind: 'Spearman' }));
+    const hit = { type: 'Battle', attacker: 90, attacker_owner: id, at: city.pos,
+      defender: { kind: 'City', city: city.id, owner: 0 } } as Extract<Event, { type: 'Battle' }>;
+    return { after, city, hit, id, team };
+  }
+
+  it('keeps the full Hoplite name without repeating Spartan in either direction or on a loss (#4957)', () => {
+    const { after, city, hit, id } = hopliteFight();
+    const label = (...events: Event[]) => fightLabel(events, 0, view, after);
+    expect(label(hit)).toBe('Hit by a Spartan Hoplite');
+    expect(label(hit, { ...hit, attacker: 91 })).toBe('Hit by Spartan Hoplites');
+
+    const attack = { ...hit, attacker: 31, attacker_owner: 0,
+      defender: { kind: 'Unit', unit: 90, owner: id, unit_kind: 'Spearman' } } as const;
+    expect(label(attack)).toBe('Your attack on a Spartan Hoplite');
+    expect(label({ ...attack, attacker: { city: city.id } })).toBe('Bern fires at a Spartan Hoplite');
+
+    const loss: Event[] = [{ ...hit, defender: { kind: 'Unit', unit: 31, owner: 0, unit_kind: 'Scout' } }, destroyed(31, 'Scout', city.pos)];
+    expect(label(...loss)).toBe('Lost a Scout to a Spartan Hoplite');
+    expect(lossesCard(loss, 0, view, after)?.title).toBe('Lost a Scout to a Spartan Hoplite');
+  });
+
+  it('distinguishes two Spartan empires and respects what the viewer can see (#4957)', () => {
+    const { after, hit, id, team } = hopliteFight();
+    after.players.find((p) => p.id === id)!.name = 'AI 2';
+    const twins = { ...after, players: after.players.map((p) => p.id === 0 ? { ...p, faction: 'Sparta' as const } : p) };
+    expect(fightLabel([hit], 0, view, twins)).toBe('Hit by a Spartan Hoplite from the Spartans · AI 2');
+    expect(fightLabel([hit], 0, view, { ...after, units: [] })).toBe('Hit by Sparta');
+    const unmet = { ...after, diplomacy: { ...after.diplomacy, met: after.diplomacy.met!.filter((t) => t !== team) } };
+    expect(fightLabel([hit], 0, view, unmet)).toBe('Hit by an unknown empire');
+  });
+
+  it('keeps the owner when the name does not already say it (#4957)', () => {
+    const { after, hit, id } = hopliteFight();
+    const unit = after.units[0]!;
+    unit.kind = 'Archer';
+    expect(fightLabel([hit], 0, view, after)).toBe('Hit by a Spartan Archer');
+    expect(fightLabel([{ ...hit, air_strike: true }], 0, view, after)).toBe('Hit by a Spartan air strike');
+    expect(fightLabel([{ ...hit, attacker: { city: 9 } }], 0, view, after)).toBe('Hit by Spartan city fire');
+    unit.owner = BARBARIAN;
+    expect(fightLabel([{ ...hit, attacker_owner: BARBARIAN }], 0, view, after)).toBe('Hit by a Barbarian Archer');
+    unit.owner = id;
+    unit.kind = 'Phalangite';
+    expect(fightLabel([hit], 0, view, playAs(after, id, 'Rome'))).toBe('Hit by a Roman Legionary');
   });
 
   it('names your city and what it fired at, never an empire you have not met (#4452)', () => {
