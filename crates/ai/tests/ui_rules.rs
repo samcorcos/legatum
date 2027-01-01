@@ -642,6 +642,8 @@ fn ui_rules_match_core() {
         "aiAllianceAfterTurn": legatum_ai::ALLIANCE_ACQUAINTANCE_TURNS,
         "campClearGold": legatum_core::rules::barbarians::CAMP_CLEAR_GOLD,
         "firstCampTurn": legatum_core::rules::barbarians::FIRST_CAMP_TURN,
+        "campInterval": legatum_core::rules::barbarians::CAMP_INTERVAL,
+        "campDistance": legatum_core::rules::barbarians::CAMP_MIN_CITY_DISTANCE,
         "barbarians": {
             "restedHp": legatum_core::rules::barbarians::RESTED_HP,
             "armyCap": legatum_core::rules::barbarians::MAX_ARMY,
