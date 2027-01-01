@@ -55,6 +55,39 @@ These reviewers have tools, so no text from an upload may reach the files they r
 - Raw records stay in `private/`, readable only by this user, and are deleted after 30 days.
 - At most 30 games a night, newest first, so junk uploads cannot use up the budget.
 
+## How far people get
+
+```sh
+python3 tools/games/how_far.py [--weeks 4] [--by day]
+```
+
+Prints one row for each week of builds, with shares of games and how many games each is a share of. Run it where
+`daily_games.py` runs, in a clone with the whole history. It reads each new upload once and keeps its numbers in
+`how-far.json`, so only the first run is slow (about 170 games a minute). It never touches the nightly ledger. The results
+describe players: keep them off GitHub.
+
+| Column | What it counts |
+| --- | --- |
+| builds of | The date (UTC) of the engine commit the game started on. A release that changes only screens keeps the older engine, so a website build can be newer than its row |
+| games | Games with a person in them, played from turn 1, where at least one turn ended, and started at least two days ago |
+| turn 10, 30, 50, 100 | Games in which that many turns ended |
+| finished | Games played to a victory, a draw, an elimination or the turn limit |
+| mission by turn 60 | Of the games in which 60 turns ended, on builds where missions are standard (from 2026-12-29): those where a person gave the order to begin one by then. It does not check that the game accepted the order |
+
+- **Games, not people.** Nothing in an upload says whose it is, and the [privacy page](../../docs/privacy.md) promises no tracking,
+  so never try to work it out from the device or the settings. Two rules limit what one person's repeats can do. A game
+  counts only once a turn has ended, so starting again for a better map adds nothing. And a difference gets a mark only
+  if it would still show with half as many games (`GAMES_AS_ONE`). One very busy person could still move a small row.
+- **`up`, `down` and `=`** compare with the row above. `up` and `down` are evidence of a difference, not proof: with this many
+  cells, expect an occasional one by chance. `=` means the difference could easily be chance, not that nothing changed. There
+  is no mark on the first row, or where there are too few games on either side of a share to compare (`LEAST`).
+- **Two days' wait.** It depends only on when a game started, so it favours neither short nor long games. A game can go on
+  for longer, so the newest row can still rise.
+- **Left out:** games with no turn ended, games that start in the middle, copies made by loading a saved file (the first game
+  counts), and training games.
+- **Not checked:** the games are not replayed, so a made-up upload counts if its turns add up. Settings are mixed, so a change in which
+  map size or difficulty people choose can move a row.
+
 ## Measuring turn workload
 
 Run this from the repository root with one save per game. It reads files locally, including compressed game records.
