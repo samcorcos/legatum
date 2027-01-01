@@ -454,8 +454,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const guide = page.getByRole('dialog', { name: 'How to Play', exact: true });
     await guide.getByRole('button', { name: /Cities & research/ }).click();
     const h = guide.locator('.guide-page').getByRole('heading', { name: /^Eras and prerequisites/ });
-    await h.scrollIntoViewIfNeeded();
-    await h.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    // Scroll only the page of the Guide: scrollIntoView also moves the whole dialog, its title out of the window.
+    await h.evaluate((el) => { const page = el.closest('.guide-page')!; page.scrollTop += el.getBoundingClientRect().top - page.getBoundingClientRect().top; });
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '98-guide-eras');
   });
