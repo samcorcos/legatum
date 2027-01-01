@@ -10,6 +10,7 @@ import { expectGameTurn } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 import { endPlanning } from './turnActions';
 import { warDeclaredCoreSave } from '../src/test/warDeclaredFixture';
+import { panel } from './sections';
 
 type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex: Hex): { x: number; y: number } } };
 
@@ -107,6 +108,6 @@ test('War declared on you: Esc closes it where it is; Open diplomacy opens Spart
   await expect(alarm(other)).toBeVisible();
   await alarm(other).getByRole('button', { name: 'Open diplomacy', exact: true }).click();
   await expect(other.getByTestId('alarm-screen')).toHaveCount(0);
-  await expect(other.getByRole('dialog', { name: 'Diplomacy', exact: true })).toBeVisible();
+  await expect(panel(other).getByRole('heading', { name: 'Sparta' })).toBeVisible();
   await other.close();
 });

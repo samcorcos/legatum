@@ -98,8 +98,9 @@ test('Return ends the turn when all decisions are handled, and focused controls 
 test('mouse Build advances to research and the city remains reachable from Cities', async ({ page }) => {
   // Cities in the top bar lists every city; a row goes to it.
   const openCity = async () => {
-    await page.getByTestId('cities-button').click();
-    await page.locator('[data-testid="city-row"] .co-city').first().click();
+    const city = page.getByTestId('empire-city').first().getByRole('button');
+    if (!await city.isVisible()) await page.getByTestId('cities-button').click();
+    await city.click();
   };
   await openCity();
   const build = page.getByRole('button', { name: 'Build Spearman', exact: true });

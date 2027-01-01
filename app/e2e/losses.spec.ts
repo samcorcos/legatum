@@ -2,6 +2,7 @@ import { expect, test } from './devServer';
 import { openSave, readSaveFile } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { panel } from './sections';
 
 // A turn of losses (#2097): rival air strikes destroy two of your units. The strikes fly as aircraft, and the Losses
 // card names what you lost; it stays until closed, and Show losses on map leaves the lost unit's tile clear of the card.
@@ -283,7 +284,7 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
   await skip.dblclick({ delay: 40 });
   await expect(strip).toHaveCount(0);
   await page.waitForTimeout(300);
-  expect(await page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState().diplomacyOpen)).toBe(false);
+  await expect(panel(page)).toBeHidden();
 });
 
 // With the report open, Skip pressed twice in a hurry skips the fights and leaves the report, which moves up under the

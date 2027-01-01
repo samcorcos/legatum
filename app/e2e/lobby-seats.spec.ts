@@ -5,6 +5,7 @@ import { test, expect } from './fixtures';
 import { newestAutosave } from './autosave';
 import { openRivals } from './rivalsDrawer';
 import { FACTIONS, FACTION_INFO } from '../src/data';
+import { closePanel, panel } from './sections';
 
 test('lobby: size changes reset untouched seats to 4, 6 or 8 empires, and the warning clears', async ({ page }) => {
   await page.goto('/?client=wasm');
@@ -297,9 +298,9 @@ test.describe('lobby AI difficulty and training migration', () => {
     await expect(rivals.getByTestId('rivals-unmet-fold')).toContainText('3 empires');
     await expect(rivals.locator('.rv-row:not(.mine):not(.rv-unmet-fold)')).toHaveCount(0);
     await rivals.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    await expect(page.locator('.empire-pick-level')).toHaveCount(0);
-    await expect(page.getByTestId('unmet-empires')).toContainText('3 empires not met yet');
-    await page.getByRole('button', { name: 'Close diplomacy' }).click();
+    await expect(panel(page).getByTestId('met-empire')).toHaveCount(0);
+    await expect(panel(page)).toContainText('No empires met yet.');
+    await closePanel(page);
     await page.getByRole('region', { name: 'Victory race', exact: true }).getByRole('button', { name: 'Score ledger', exact: true }).click();
     const ledger = page.getByTestId('objective-sheet');
     await expect(ledger).toBeVisible();

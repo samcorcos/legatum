@@ -9,6 +9,7 @@ import { auditContrast, type ContrastReading } from './contrast';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 import { choosePeople, setMapSeed } from './mapSeed';
+import { closePanel, panel } from './sections';
 
 // A5 (plans/playtest-feedback.md): hovering a button could wash out its label ("Found City" went
 // nearly invisible). Every control on the title, Settings, lobby and game screens is measured from
@@ -201,19 +202,23 @@ test(`${look}: game screen controls keep AA label contrast in every state`, asyn
   await expect(page.getByTestId('leader-ribbon-popover')).toBeVisible();
   readings.push(...await auditContrast(page, 'rivals popover'));
   await page.getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-  const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
+  const inbox = panel(page).getByTestId('empire-diplomacy');
   await expect(inbox).toBeVisible();
   // Audit only what the player sees once it settles: no story card over the inbox and no
   // layout still moving.
   await expect(page.locator('.moment-card')).toHaveCount(0);
-  const firstAction = inbox.locator('.diplomacy-action button, [data-testid=unmet-empires]').first();
+  const firstAction = inbox.locator('button, .muted').first();
   await expect.poll(async () => {
     const before = JSON.stringify(await firstAction.boundingBox());
     await page.waitForTimeout(250);
     return before === JSON.stringify(await firstAction.boundingBox()) && !await page.locator('.moment-card').count();
   }).toBe(true);
-  readings.push(...await auditContrast(page, 'diplomacy inbox'));
-  await page.getByRole('button', { name: 'Close diplomacy', exact: true }).click();
+  readings.push(...await auditContrast(page, 'diplomacy section'));
+  await closePanel(page);
+  await page.getByTestId('cities-button').click();
+  await expect(page.getByTestId('empire-city').first()).toBeVisible();
+  readings.push(...await auditContrast(page, 'cities section'));
+  await closePanel(page);
   await revealSidebar(page, 'turn-more');
   const city = page.locator('.city-list-items button').first();
   if (!await city.isVisible()) await page.locator('.city-list > summary').click();

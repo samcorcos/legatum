@@ -95,7 +95,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
   });
 
   test.describe('on a touch screen', () => {
-    test.use({ hasTouch: true });
+    test.use({ hasTouch: true, empireIntro: 'show' });
     test('the advisor introduces the Empire view clear of the card of a tapped tile', async ({ page }) => {
       await openMap(page, 'p892-alliance-loop-t20', 20);
       await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });

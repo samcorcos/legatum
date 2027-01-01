@@ -40,8 +40,8 @@ function serve() {
 const SCREENS = [
   { name: 'research_tree', open: (p) => p.locator('.topbar .research-chip').click(), ready: 'dialog.tech-modal .tech-tree' },
   { name: 'city', open: (p) => p.evaluate(() => { const s = window.legatum.getState(); const c = s.views[s.seat].cities.find((x) => x.owner === s.views[s.seat].me); s.select({ kind: 'city', id: c.id }); }), ready: '.city-panel' },
-  { name: 'cities_list', open: (p) => p.getByTestId('cities-button').click(), ready: '[role="dialog"], dialog[open]' },
-  { name: 'diplomacy', open: (p) => p.evaluate(() => window.legatum.setState({ diplomacyOpen: true })), ready: '.diplomacy-panel' },
+  { name: 'cities_list', open: (p) => p.getByTestId('cities-button').click(), ready: '.empire-panel .ec-table' },
+  { name: 'diplomacy', open: (p) => p.locator('.lr-medallion').nth(1).click(), ready: '.empire-panel .diplomacy-panel' },
   // Peace talks: a save at turn 40 rarely has a War, let alone an offer, so the opener writes one into the seat's
   // view (a War with a met empire and its Peace offer). Only pictures are measured; no order is sent.
   { name: 'peace_offer', open: (p) => p.evaluate(() => {

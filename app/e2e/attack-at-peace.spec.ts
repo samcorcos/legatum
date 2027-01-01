@@ -5,6 +5,7 @@ import { test, expect } from './fixtures';
 import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { warPromptCoreSave } from '../src/test/warPromptFixture';
+import { panel } from './sections';
 
 // Playtest 6: an Archer ordered to fire on a city of an empire at Peace showed an order icon on the
 // map, then "Fix unit order: no enemy unit or city to attack there". Civ-style, attacking a team at
@@ -200,8 +201,7 @@ test('clicking a foreign city opens its card: Declare War asks first, Attack wit
   await expect(card.getByRole('button', { name: 'Declare War…' })).toHaveCount(0);
   // Diplomacy opens on that empire.
   await card.getByRole('button', { name: 'Diplomacy with Switzerland' }).click();
-  await expect(page.locator('.diplomacy-panel .empire-row.open')).toContainText('Switzerland');
-  await expect(page.locator('.diplomacy-panel .empire-row.open')).toBeInViewport();
+  await expect(panel(page).getByRole('heading', { name: 'Switzerland' })).toBeInViewport();
 });
 
 test('1440x900: the War prompt and city card', async ({ page }) => {

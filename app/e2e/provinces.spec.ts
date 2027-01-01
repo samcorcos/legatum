@@ -12,6 +12,7 @@ import { openGame } from './autosave';
 import { expect, test } from './fixtures';
 import { dismissInterstitials, endPlanning } from './turnActions';
 import type { GameWindow } from './tour/helpers';
+import { closePanel, panel as sections } from './sections';
 
 const SHOTS = process.env.PROVINCES_SHOTS;
 if (SHOTS) mkdirSync(SHOTS, { recursive: true });
@@ -205,15 +206,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await panel.getByTestId('province-focus').getByRole('radio', { name: 'Industry' }).click();
     expect(await orders(page)).toEqual([{ type: 'SetProvinceFocus', province: 0, focus: 'Industry' }]);
 
-    // The Cities screen: your own first, then the province with the same focus.
+    // The Cities section: your own first, then the province with the same focus.
     await page.keyboard.press('c');
-    const cities = page.getByTestId('cities-overview');
+    const cities = sections(page);
     await expect(cities).toContainText('Run by you');
+    await cities.getByRole('button', { name: /^Industry first/ }).click();
     await expect(cities.getByRole('radio', { name: 'Industry' })).toBeChecked();
     await expect(cities.getByText('Automate')).toHaveCount(0);
     await shot(page, info, `cities-${tag}`);
-    await page.keyboard.press('Escape');
-    await expect(cities).toHaveCount(0);
+    await closePanel(page);
 
     // An occupied city waits for Peace: no build list, but it can be razed.
     await select(page, 'city', fix.taken);
@@ -297,9 +298,10 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await offer.getByRole('button', { name: /^No, / }).click();
     await expect(offer).toHaveCount(0);
     expect(await orders(page)).toContainEqual({ type: 'RunByHand', city: null });
-    // The choice stays on the Cities screen.
+    // The choice stays in the Cities section.
     await page.keyboard.press('c');
-    const cities = page.getByTestId('cities-overview');
+    const cities = sections(page);
+    await cities.getByText('You can run one more city yourself').click();
     await cities.getByTestId('replacement').first().getByRole('button').click();
     await expect(cities.getByTestId('run-by-hand-chosen')).toContainText('from next turn');
     await shot(page, info, `offer-cities-${tag}`);

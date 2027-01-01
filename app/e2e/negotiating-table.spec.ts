@@ -6,6 +6,7 @@ import { openGame, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { INDIA_SPARTA, withFront, withTrade } from './limitedWarSave';
 import { SIZES } from './tour/helpers';
+import { openDiplomacy } from './sections';
 
 const SPARTA = 7, INDIA = 2, KASHI = 25, MATHURA = 9;
 /** Sparta offers Peace for Kashi, which you hold, and for Mathura, which it occupies. Your two gains go back to it. */
@@ -122,10 +123,9 @@ for (const size of SIZES) for (const [state, at] of Object.entries(STATES)) test
   expect(sent).toBeGreaterThan(0);
 
   // The sending button itself: one order, and the second click never reaches the screen behind the closed table.
-  await page.evaluate(() => (window as unknown as { legatum: typeof useGame }).legatum.setState({ diplomacyTakeover: null, diplomacyOpen: true }));
+  await page.evaluate(() => (window as unknown as { legatum: typeof useGame }).legatum.setState({ diplomacyTakeover: null }));
   await expect(table).toHaveCount(0);
-  // Its code loads on first use: opened any later, it would stand over the table.
-  await expect(page.locator('dialog.diplomacy-takeover')).toBeVisible();
+  await openDiplomacy(page);
   await open();
   await page.evaluate(() => { const w = window as unknown as { clicks: number }; w.clicks = 0; document.addEventListener('click', () => { w.clicks++; }); });
   await page.mouse.dblclick(...(await middle(table.locator('[data-testid="answer-accept"], [data-testid$="-propose"]'))));

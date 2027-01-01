@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { BuildingKind, TechId } from '../src/types';
 import { test, expect } from './fixtures';
 import { openGame } from './autosave';
-import { openRivals } from './rivalsDrawer';
+import { openDiplomacy, panel, section } from './sections';
 import { fromOffset, within } from '../src/hex';
 import { RESOURCE_INFO } from '../src/resources';
 import { coreFixture } from '../src/test/coreFixture';
@@ -95,88 +95,58 @@ async function loadSave(page: Page, game: string, turn: number) {
   await openGame(page, game, { turn, waitTurn: false });
 }
 
+const shot = async (page: Page, name: string) => { if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/${name}.png` }); };
+/** Trade, on the page of one material or of Food. */
+async function trade(page: Page, good: string) {
+  await openDiplomacy(page);
+  await section(page, 'Trade');
+  const back = panel(page).getByRole('button', { name: 'All materials' });
+  if (await back.isVisible()) await back.click();
+  await panel(page).getByTestId(`trade-good-${good}`).click();
+  await expect(panel(page).getByRole('heading', { name: good, exact: true })).toBeVisible();
+}
+const buyOrSell = (page: Page, side: 'Buy' | 'Sell') => panel(page).getByRole('group', { name: 'Buy or sell' }).getByRole('button', { name: side, exact: true }).click();
+
 for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
-  test(`Quick Deals Sell/Buy + Deal Table Trade & strategic resources (${width}×${height})`, async ({ page }) => {
+  test(`trade with an empire: a material and Food, sold and bought, then other terms on the table (${width}×${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await loadSave(page, strategicTradeSave(), 10);
+    const trades = panel(page), price = trades.getByTestId('empire-price');
 
-    await openRivals(page);
-    await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-    await expect(panel).toBeVisible();
-
-    // Open Quick deals -> Treaties tab (default)
-    await panel.getByRole('tab', { name: 'Quick deals' }).click();
-    await expect(panel.getByTestId('quick-trade')).toBeVisible();
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-treaties-${width}x${height}.png` });
-    }
-
-    // Switch to Sell tab: Iron is listed with what is free
-    await panel.getByTestId('quick-deals-tab-sell').click();
-    await expect(panel.getByTestId('trade-sell-panel')).toBeVisible();
-    await expect(panel.getByTestId('trade-res-iron')).toBeVisible();
-    await expect(panel.getByTestId('trade-res-iron').locator('img')).toBeVisible();
-    await expect(panel.getByTestId('trade-res-food').locator('img')).toBeVisible();
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-sell-lump-${width}x${height}.png` });
-    }
-
-    const iron = panel.getByRole('spinbutton', { name: 'Iron to sell' });
-    await iron.fill('0');
-    await expect(panel.getByRole('alert')).toContainText('whole number');
-    await expect(panel.getByTestId('trade-res-propose')).toHaveCount(0);
+    // Sell Iron, for Gold at once or each turn.
+    await trade(page, 'Iron');
+    await buyOrSell(page, 'Sell');
+    const iron = trades.getByRole('spinbutton', { name: 'Iron to sell' });
     await iron.fill('12');
-    await expect(iron).toHaveValue('12');
-    await panel.getByTestId('trade-res-food').click();
-    const food = panel.getByRole('spinbutton', { name: 'Food a turn to sell' });
+    await expect(price).toHaveCount(2);
+    await shot(page, `trade-sell-${width}x${height}`);
+    await trades.getByRole('button', { name: /^Gold a turn/ }).click();
+    await expect(price.first()).toContainText('a turn');
+    await shot(page, `trade-sell-each-turn-${width}x${height}`);
+    await iron.fill('0');
+    await expect(price).toHaveCount(0);
+
+    // Food is a number each turn for 30 turns. An offer stands beside its empire until it is taken back.
+    await trade(page, 'Food');
+    const food = trades.getByRole('spinbutton', { name: 'Food to buy' });
     await expect(food).toHaveValue('1');
-    await panel.getByRole('button', { name: '1 Food more' }).click();
-    await expect(food).toHaveValue('2');
-    await expect(panel.getByTestId('trade-sell-panel')).toContainText('Food a turn for 30 turns');
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-food-${width}x${height}.png` });
-    }
-    await panel.getByTestId('trade-res-iron').click();
+    await expect(trades).toContainText('For 30 turns.');
+    await food.fill('3');
+    await shot(page, `trade-buy-food-${width}x${height}`);
+    await trades.getByRole('button', { name: /^Offer .*: buy 3 Food a turn\./ }).first().click();
+    const sent = trades.locator('[data-testid="empire-price"][data-status="queued"]');
+    await expect(sent).toContainText('3 Food a turn');
+    await expect(sent).toContainText('sent when you end the turn');
+    await trades.getByRole('button', { name: '1 Food less' }).click();
+    await expect(trades).toContainText('Replaces your');
+    await shot(page, `trade-queued-${width}x${height}`);
+    await food.fill('3');
+    await sent.getByRole('button', { name: /^Cancel the offer/ }).click();
+    await expect(sent).toHaveCount(0);
 
-    // Switch to Gold/turn (30t)
-    await panel.getByTestId('trade-pay-gpt').click();
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-sell-gpt-${width}x${height}.png` });
-    }
-
-    // Switch to Buy tab: Niter is available from met rivals
-    await panel.getByTestId('quick-deals-tab-buy').click();
-    await expect(panel.getByTestId('trade-buy-panel')).toBeVisible();
-    await expect(panel.getByTestId('trade-res-niter')).toBeVisible();
-    await panel.getByTestId('trade-pay-lump').click();
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-buy-lump-${width}x${height}.png` });
-    }
-
-    await panel.getByTestId('trade-res-food').click();
-    await panel.getByRole('spinbutton', { name: 'Food a turn to buy' }).fill('3');
-    await expect(panel.getByTestId('trade-known-deposits')).toHaveCount(0);
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-buy-food-${width}x${height}.png` });
-    }
-    await panel.getByTestId('trade-res-propose').first().click();
-    await panel.getByRole('button', { name: '1 Food less' }).click();
-    const queued = panel.getByTestId('trade-res-queued');
-    await expect(queued).toContainText('3 Food a turn');
-    await expect(panel.getByTestId('trade-res-replaces')).toContainText('Replaces your queued offer');
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/quick-deals-queued-${width}x${height}.png` });
-    }
-    await queued.getByRole('button').click();
-    await expect(queued).toHaveCount(0);
-    await panel.getByTestId('trade-res-niter').click();
-
-    // Click Customize on the first Buy row -> opens Deal Table pre-filled with Trade + Niter
-    const customize = panel.getByTestId('trade-res-customize').first();
-    await expect(customize).toBeVisible();
-    await customize.click();
-
+    // Other terms open the negotiating table with this trade on it.
+    await trade(page, 'Niter');
+    await trades.getByRole('button', { name: /^Change the terms with/ }).first().click();
     const dealTable = page.getByTestId('deal-table');
     await expect(dealTable).toBeVisible();
     await expect(dealTable.locator('.nt-pact[aria-pressed=true]')).toHaveCount(0);
@@ -188,9 +158,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     const removeFood = dealTable.getByRole('button', { name: 'Remove You give: Food a turn' });
     await expect(removeFood).toBeInViewport({ ratio: 1 });
     expect(await dealTable.locator('.nt-side').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/deal-table-trade-${width}x${height}.png` });
-    }
+    await shot(page, `deal-table-trade-${width}x${height}`);
   });
 }
 
@@ -300,33 +268,27 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
   test(`Industry: buy Oil once, in steps of 10, and see the known deposits (${width}×${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await loadSave(page, oilTradeSave(), 80);
-    await openRivals(page);
-    await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: /^Diplomacy( \(\d+\))?$/ }).click();
-    const panel = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-    await panel.getByRole('tab', { name: 'Quick deals' }).click();
-    await panel.getByTestId('quick-deals-tab-buy').click();
-    await panel.getByTestId('trade-res-oil').click();
-    await expect(panel.getByTestId('trade-buy-panel')).toContainText('35 Oil free');
-    const oil = panel.getByRole('spinbutton', { name: 'Oil to buy' });
+    await trade(page, 'Oil');
+    const trades = panel(page), oil = trades.getByRole('spinbutton', { name: 'Oil to buy' });
+    await expect(trades.getByTestId('empire-price').filter({ hasText: 'Switzerland' })).toContainText('35 to sell');
     await expect(oil).toHaveValue('10');
-    await panel.getByRole('button', { name: '10 Oil more' }).click();
+    await trades.getByRole('button', { name: '10 Oil more' }).click();
     await expect(oil).toHaveValue('20');
     // Any whole number is allowed.
     await oil.fill('23');
     await expect(oil).toHaveValue('23');
-    // Known Oil deposits outside own territory (Switzerland + Sparta + unowned) are listed with Show on map.
-    await expect(panel.getByTestId('trade-known-deposits')).toBeVisible();
-    await expect(panel.getByTestId('trade-deposit-row')).toHaveCount(3);
-    // Sparta has no road, so its Buy row offers Show on map.
-    await expect(panel.getByTestId('trade-res-show-road').first()).toBeVisible();
-    if (process.env.LEGATUM_SHOTS) await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/buy-oil-${width}x${height}.png` });
-    await panel.getByTestId('trade-res-customize').first().click();
+    await shot(page, `buy-oil-${width}x${height}`);
+    await trades.getByRole('button', { name: 'Change the terms with Switzerland' }).click();
     const dealTable = page.getByTestId('deal-table');
     await expect(dealTable).toBeVisible();
     await expect(dealTable.locator('.nt-pact[aria-pressed=true]')).toHaveCount(0);
     await expect(dealTable.getByTestId('deal-they-give')).toContainText(/Oil\s*once/);
-    if (process.env.LEGATUM_SHOTS) {
-      await page.screenshot({ path: `${process.env.LEGATUM_SHOTS}/buy-oil-deal-${width}x${height}.png` });
-    }
+    await shot(page, `buy-oil-deal-${width}x${height}`);
+    await page.keyboard.press('Escape');
+    // Sparta has no road, so its row shows where one would go. The other known deposits are below.
+    await expect(trades.getByTestId('empire-price').filter({ hasText: 'Sparta' }).getByRole('button', { name: 'Show Sparta on the map' })).toBeVisible();
+    await trades.getByText('Known Oil on the map (3)').click();
+    await trades.getByRole('button', { name: 'Show on map', exact: true }).last().click();
+    await expect(trades).toBeHidden();
   });
 }

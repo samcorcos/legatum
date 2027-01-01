@@ -470,8 +470,8 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
           return;
         }
       }
-      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window. Its ring needs room below it too (#4903).
-      const box = el?.closest('.tree-scroll, .city-panel')?.getBoundingClientRect();
+      // A tree node, a build row or a button in the side panel can sit cut off at the edge of its own scroll area while still inside the window. Its ring needs room below it too (#4903).
+      const box = el?.closest('.tree-scroll, .city-panel, .ep-body')?.getBoundingClientRect();
       const clipped = !!box && !!r && (r.top < box.top || r.bottom + RING_GAP > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };

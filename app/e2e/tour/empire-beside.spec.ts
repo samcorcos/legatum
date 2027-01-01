@@ -89,6 +89,8 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByTestId('trade-good-Machines').click();
     await stands(page);
     await shot(page, size, 'beside-material-late');
+    // This empire can promise 1 Gold a turn.
+    await page.getByRole('spinbutton', { name: 'Machines to buy' }).fill('1');
     // Gold each turn, with its total to compare, and every empire's relation in its row: nothing is cut off.
     await page.getByRole('button', { name: /^Gold a turn/ }).click();
     const prices = page.getByTestId('trade-empires');
@@ -286,7 +288,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
   });
 
   for (const hasTouch of [false, true]) test.describe(hasTouch ? 'by touch' : 'by mouse', () => {
-    test.use({ hasTouch });
+    test.use({ hasTouch, empireIntro: 'show' });
     test('the advisor says once that the panel has five sections', async ({ page }) => {
       await open(page, EARLY);
       await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
