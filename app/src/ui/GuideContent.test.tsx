@@ -52,7 +52,7 @@ it('defines Peace, Alliance and War in one line each, before the detailed rules'
 
 it('keeps surprise-war attacks this turn distinct from next-turn alliance betrayal', () => {
   const turns = renderToStaticMarkup(<GuideContent section="turns" />);
-  expect(turns).toContain('Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn.');
+  expect(turns).toContain('Declaring War while at Peace is a surprise war. It starts at once. Your units can attack this turn if they can reach the target.');
   expect(turns).toContain('Declaring War on an ally is always a betrayal. It takes effect next turn');
 });
 

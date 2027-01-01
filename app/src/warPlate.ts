@@ -6,6 +6,8 @@ import { itemName } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
 import { thirdPartyBetrayalLine, warLines } from './diplomacyTerms';
 import { empireMembers, empireTitle, headNameIfMet, isTeamAlive, titleIfMet, unmetTeam } from './empires';
+import { laterAttackText } from './forecastModel';
+import { declarationArrival } from './movePreview';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
 import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
@@ -112,7 +114,7 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
 type WarPrompt = NonNullable<ReturnType<typeof useGame.getState>['warPrompt']>;
 
 /** An attack-triggered declaration keeps its planned attack when War can start this turn: what it says and its button. */
-export function warPromptTerms(prompt: WarPrompt): { attackText?: string; confirmLabel: string; allies: TeamId[] } {
+export function warPromptTerms(prompt: WarPrompt, orders: Order[] = []): { attackText?: string; confirmLabel: string; allies: TeamId[] } {
   const view = prompt.view;
   const unit = view.units.find((u) => u.id === prompt.unit);
   const plane = prompt.air ? (view.aircraft ?? []).find((a) => a.id === prompt.unit) : undefined;
@@ -131,11 +133,19 @@ export function warPromptTerms(prompt: WarPrompt): { attackText?: string; confir
     : '';
   const war = warDeclaration(view, prompt.team);
   const now = 'action' in war && war.action.effective_turn === view.turn;
-  const attackText = prompt.target && (unit || plane)
-    ? now ? `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} ${targetUnit || !city ? 'their ' : ''}${targetName} this turn.${pursuit}`
-      : prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
-        : `War starts next turn; your ${unitName} attacks then.${pursuit}`
-    : undefined;
+  let attackText: string | undefined;
+  if (prompt.target && (unit || plane) && 'action' in war) {
+    const turns = unit && !prompt.ranged && !plane ? declarationArrival(view, unit, prompt.target, war.action, orders) : 1;
+    if (!now) {
+      attackText = prompt.ranged ? `War starts next turn. Order your ${unitName} to ${plane ? 'strike' : 'fire'} then.`
+        : turns === 1 ? `War starts next turn; your ${unitName} attacks then.${pursuit}`
+        : `War starts next turn. Your ${unitName} waits until then.`;
+    } else if (turns === 1) {
+      attackText = `War starts now. Your ${unitName} ${plane ? 'strikes' : prompt.ranged ? 'fires on' : 'attacks'} ${targetUnit || !city ? 'their ' : ''}${targetName} this turn.${pursuit}`;
+    } else if (turns !== null) {
+      attackText = `War starts now. ${laterAttackText(unitName, city ? { city: city.name, turns } : { unit: `their ${targetName}` })}`;
+    }
+  }
   const plain = prompt.target && (unit || plane) && (!prompt.ranged || now)
     ? plane ? 'Declare War and strike' : 'Declare War and attack' : 'Declare War';
   const allies = prompt.allies ?? [];
