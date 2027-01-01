@@ -305,8 +305,11 @@ it('leaves the keyboard where it is for a player who uses the mouse', () => {
 
 it('opens a row that names a buyer on that sale', () => {
   open(EmpireTrade);
-  expect(text(at('trade-good-Steel'))).toMatch(/Rome pays \d+ Gold for 10/);
+  // The price in the list is what buying costs, so the line says itself how it compares with selling to the market, in the page's words.
+  const [, gold, more] = /Rome pays (\d+) Gold for 10, (\d+ Gold more than the market)/.exec(text(at('trade-good-Steel')))!;
+  expect(Number.parseInt(more!, 10)).toBe(Number(gold) - marketPrice(view(), 'Steel', 10)!.sell);
   click(at('trade-good-Steel')!);
+  expect(text(at('best-offer'))).toContain(more);
   expect(state().marketDraft).toEqual({ kind: 'Steel', side: 'sell', amount: 10 });
   expect(text(at('best-offer'))).toMatch(/Rome Peace pays/);
   // Each side has the rule that trades that way.

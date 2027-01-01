@@ -137,7 +137,7 @@ function Goods({ view, orders, errors, readOnly, kinds, back }: Turn & { kinds: 
         const notes = [
           ...lacks.slice(0, 1).map((l) => ({ text: `${l.what.split(':')[0]} needs ${l.short} more`, tone: 'bad' })),
           ...marks.map((mark) => ({ text: mark.text, tone: mark.bad ? 'bad' : '' })),
-          ...(offer && !hand ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}`, tone: 'good' }] : []),
+          ...(offer && !hand ? [{ text: `${offer.name} ${verbFor(offer.name, 'pay')} ${thousands(offer.gold)} Gold for ${LOT}${offer.gain === null ? '. ' : ', '}${thanMarket(offer.gain, 'sell')}`, tone: 'good' }] : []),
         ];
         // For somebody who only watches, a page that says nothing more is no page.
         const more = !readOnly || marks.length > 0 || !!row?.news?.length || knownResourceDeposits(view, kind).length > 0, name = <><SupplyIcon resource={kind} size={16} />{kind}</>;
@@ -225,15 +225,18 @@ function Deals({ view }: { view: PlayerView }) {
     </button></li>)}</ul></section>;
 }
 
+/** `gain`: how much more than the market pays for the same amount, which the list's price, the cost of buying, does not tell. */
+interface BestOffer { name: string; gold: number; gain: number | null }
 /** The empire that pays most for ten of each material you have ten of, where that beats the market. */
-function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, { name: string; gold: number }> {
+function useBestOffers(view: PlayerView, orders: Order[], errors: OrderError[], kinds: { kind: SupplyKind; blocked?: string }[], on: boolean): Map<SupplyKind, BestOffer> {
   const client = useGame((s) => s.client), quote = useHostResourceQuotes(view, false, LOT), names = kinds.filter((k) => !k.blocked).map((k) => k.kind).join();
   return useMemo(() => {
-    const out = new Map<SupplyKind, { name: string; gold: number }>();
+    const out = new Map<SupplyKind, BestOffer>();
     if (!on || !tradesFood(view) || isNoGoldPlayer(view)) return out;
     for (const kind of names ? names.split(',') as SupplyKind[] : []) {
       const row = buildResourceTradeRows(view, orders, client, 'sell', kind, 'lump', quote, LOT, errors).filter((r) => r.status === 'willing').sort((a, b) => a.gold! - b.gold!)[0];
-      if (row && -row.gold! > (marketPrice(view, kind, LOT)?.sell ?? 0)) out.set(kind, { name: empireTitle(view, row.team), gold: -row.gold! });
+      const gold = row ? -row.gold! : 0, market = marketPrice(view, kind, LOT)?.sell ?? null;
+      if (row && gold > (market ?? 0)) out.set(kind, { name: empireTitle(view, row.team), gold, gain: market === null ? null : gold - market });
     }
     return out;
   }, [view, orders, errors, client, quote, names, on]);
@@ -347,13 +350,16 @@ const spareLine = (r: ResourceTradeRow, { side, good, amount }: Deal, name: stri
   ? side === 'sell' && r.ourSpare >= amount && <small>You can send up to {thousands(r.ourSpare)} Food a turn</small>
   : side === 'buy' && r.theirSpare > 0 && <small>{name} {pluralName(name) ? 'have' : 'has'} {thousands(r.theirSpare)} to sell</small>);
 
+/** How an offer that beats the market compares with it, on the page and in the list. `gain`: null where the market can't trade that many. */
+const thanMarket = (gain: number | null, side: Side): string => (gain === null ? 'The market can’t trade this many now' : `${thousands(gain)} Gold ${side === 'sell' ? 'more' : 'less'} than the market`);
+
 /** The offer that beats the market, before the market's own button. */
 function Best({ row: r, gain, risk, ...deal }: Deal & { row: ResourceTradeRow; gain: number | null; risk: string | null }) {
   const { view, side, good, amount } = deal, name = empireTitle(view, r.team);
   return <div className="ed-best" data-testid="best-offer" data-team={r.team}>
     <span><EmpireMark view={view} team={r.team} size={22} />
       <b>{name}</b> <Relation row={r} /> <b><Amounts text={`${side === 'sell' ? verbFor(name, 'pay') : verbFor(name, 'ask')} ${thousands(Math.abs(r.gold ?? 0))} Gold`} /></b> for {thousands(amount)} {good}
-          <small className="good">{gain === null ? 'The market can’t trade this many now' : `${thousands(gain)} Gold ${side === 'sell' ? 'more' : 'less'} than the market`}</small>
+          <small className="good">{thanMarket(gain, side)}</small>
           {spareLine(r, deal, name)}
           {r.replaces && <small>{r.replaces}.</small>}
           {risk && <small>{risk}</small>}</span>

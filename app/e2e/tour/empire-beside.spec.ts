@@ -89,7 +89,12 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await page.getByTestId('trade-good-Machines').click();
     await stands(page);
     await shot(page, size, 'beside-material-late');
-    // Gold each turn, with its total to compare, and every empire's relation in its row: nothing is cut off.
+    // A sale for Gold each turn, with its total to compare, and every empire's relation beside the longest name: nothing is cut off.
+    await changeView(page, (v) => { for (const p of v.players.slice(1, 3)) p.faction = 'Switzerland'; });
+    await page.getByRole('button', { name: /All materials/ }).click();
+    await page.getByTestId('trade-good-Steel').click();
+    const sides = page.getByRole('group', { name: 'Buy or sell' });
+    await sides.getByRole('button', { name: 'Sell', exact: true }).click();
     await page.getByRole('button', { name: /^Gold a turn/ }).click();
     const prices = page.getByTestId('trade-empires');
     if (await prices.locator('summary').count()) await prices.locator('summary').click();
@@ -315,7 +320,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
   });
 
   for (const way of ['C', 'the Cities button']) test(`the advisor stops speaking of the sections when ${way} opens them`, async ({ page }) => {
-    await open(page, EARLY);
+    await open(page, EARLY, '', { hints: true, seenHints: ['welcome', 'report'] });
     await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
     await select(page, null);
     await beginMedievalAge(page);
@@ -329,7 +334,8 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await stands(page);
     await page.keyboard.press('Escape');
     await expect(panel(page)).toBeHidden();
-    await expect(page.getByTestId('advisor')).toBeVisible();
+    // His ordinary advice is back, and the introduction is not.
+    await expect(page.locator('[data-testid="advisor"], .advisor-figure').first()).toBeVisible();
     await expect(talk).toHaveCount(0);
   });
 
