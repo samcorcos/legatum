@@ -1,4 +1,3 @@
-import { campaignPlans } from '../campaigns';
 import { glideSegment } from './glideSegment';
 import type { Walk } from './unitPoses';
 import { edgeNow, edgeOfPlan } from './edgeOfSight';
@@ -53,6 +52,7 @@ import type { CardAnchor } from '../ui/usePlacedCard';
 import { mapPlayerColor } from './style';
 import { shotBlockReason } from '../los';
 import { useMapLens } from './useMapLens';
+import { useMissionsUi } from '../missions/state';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
 import { pendingTomb } from '../goalCities';
 import { missionsLaid } from '../missions/model';
@@ -294,6 +294,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     Object.assign(c, empireHome(v, c.table!.board));
     c.table = tableAt(c.zoom, c.table!.board);
   };
+  /** Newly found land may fit only from farther off. An Empire map at rest then shows it at once, or its share would fall back below 1. */
+  const refitLand = () => {
+    const c = cam.current;
+    if (c.table?.empire === 1 && !zooming.current && empireFar() < c.zoom) { refit(() => {}); dirty.current = true; }
+  };
   /** When the pointer last moved over the map. */
   const pointerMoved = useRef(-Infinity), pointerAt = useRef<Point>({ x: 0, y: 0 });
   /** When and where the player last zoomed. */
@@ -315,7 +320,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
    * player sees. What moved at once stays: a jump, and with animations off everything. */
   const startCamera = (): Camera => {
     const { x, y, zoom, table } = jumped.current ?? visibleCamera();
-    return { ...cam.current, ...table && cam.current.table && !tableStill() && { x, y, zoom } };
+    const now = cam.current.table;
+    // That place belongs to how the table stood there, which goes with the zoom on the way to the Empire map.
+    return { ...cam.current, ...table && now && !tableStill() && { x, y, zoom, ...empireZoomOn() && table.board === now.board && { table } } };
   };
   const toStart = () => { Object.assign(cam.current, startCamera()); };
   const cameraDriver = cameraDriverRef.current ??= createCameraDriver(toStart);
@@ -371,6 +378,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTap = useRef<Tap | null>(null);
+  /** The last click or tap on the Empire map, and its tile: a second one zooms in there, if nothing else has happened since. `was`: what it let go of, which the
+   *  second one takes up again. `left`: the game as it left it. */
+  const empireTap = useRef<Tap & { hex: Hex; was?: ReturnType<typeof useGame.getState>['selection']; left?: readonly unknown[] } | null>(null);
+  /** When the browser took in the last release, in ms: a page that is busy with the first click handles the second one late. */
+  const releasedAt = useRef(0);
   const lastPointerType = useRef('mouse');
   const lastTouchUp = useRef<{ x: number; y: number; at: number } | null>(null);
   // The waiting tap and the open touch card: shared with MapCards through mapTouch.ts.
@@ -798,15 +810,12 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     return ids;
   }, [view, orders, orderErrors]);
 
-  const campaignTargets = useMemo(() => view ? campaignPlans(view, orders)
-    .filter(p => !p.group.stopped).map(p => ({ at: p.group.at, defend: p.group.owner === view.me })) : [], [view, orders]);
   const pendingLines = useMemo(() => {
     if (!view) return [];
     // An aircraft's strike, recon or rebase keeps a line from its base, as a land unit's order does (the card moves on).
     const lines: { from: Hex; to: Hex; attack: boolean; air?: 'strike' | 'recon' | 'rebase' }[] = airOrderLines(view, orders, orderErrors);
     const seen = new Set<number>();
-    const planned = campaignPlans(view, orders).flatMap(p => p.orders);
-    for (const [i, o] of [...orders, ...planned].entries()) {
+    for (const [i, o] of orders.entries()) {
       if (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath' && o.type !== 'RangedAttack') continue;
       // An order that will fail never looks accepted: no line, and the unit's mark says it needs fixing.
       if (orderErrors?.some((e) => e.index === i)) continue;
@@ -952,7 +961,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     pathInfo,
     pathAttack,
     pathDoomed: previewDoomed,
-    campaignTargets,
     pendingLines,
     pendingMarks,
     wingMarks,
@@ -986,7 +994,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     celebration,
     siege,
   });
-  const nextFrame = { report, anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, campaignTargets, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { report, anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, sourceView: view, view: drawnView, withOrders, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, stops, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, focus, cityPins, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes in 2D,
   // full 2D overlay over the unchanged 3D board unless a selected Settler's founding ring moved on TablePage).
@@ -1547,7 +1555,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       frameAt.current = t;
       turnTable.current?.step(t);
       // Before the step: a new way starts from the last frame shown, and this frame must still move.
-      if (empireZoomOn()) settleEmpire(t);
+      if (empireZoomOn()) { refitLand(); settleEmpire(t); }
       zoomTable(t);
       if (empireZoomOn()) { relean(); zoomOnItsWay(!!cam.current.table && (!!zooming.current || t - zoomedAt.current.at < 2 * SETTLE_AFTER_MS), pointerMoved.current > t - 100); }
       const animT = f.anim ? observerAnimElapsedMs(f.anim, t) : -1;
@@ -1594,7 +1602,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const glideRunning = !plan && !still && !!f.anim && (f.anim.paths.size > 0 || !!f.anim.edge) && animT < f.anim.duration + 50;
       const animating = fxRunning || momentsRunning || glideRunning || !!played;
       // On the 3D table only a selected piece's badge breathes: the mark on the page lies still.
-      const pulse = !still && !!f.selection && (!onTable || !!lastRing) && t - lastPulse > 33;
+      // The Empire map at rest lies on a canvas of its own, and covers all of the 3D picture's marks. What breathes on it needs no new 3D picture.
+      const onEmpire = onTable && empireDrawn && cam.current.table!.empire === 1;
+      const pulse = !still && !!f.selection && (!onTable || !!lastRing || onEmpire && f.selection.kind === 'unit') && t - lastPulse > 33;
       const cueList = onTable ? f.cues?.table : f.cues?.list;
       const cueDelay = plan ? (hex: Hex, blow: MapCue['blow']) => cueShownAt(plan, hex, blow) : undefined;
       const cueSpan = CUE_HOLD_MS + CUE_FADE_MS + 100 + (plan ? Math.max(0, ...plan.cueDelay.values(), ...(plan.answers ?? []).map((a) => a.t)) : 0);
@@ -1677,11 +1687,11 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       const overlayOnly = boardReady && !recording3d && !surfaceTick
         && (pulse || siegePulse || idleTick || hoverMoved || orderConfirmLive || confirmClean || fogRevealLive || fogRevealClean)
         && !dirty.current && !fullMotion && !motionEnding
-        && (!pulse || !!lastRing || tableFullOverlay)
-        && (!siegePulse || lastAmbient.length > 0 || tableFullOverlay);
+        && (!pulse || !!lastRing || tableFullOverlay || onEmpire)
+        && (!siegePulse || lastAmbient.length > 0 || tableFullOverlay || onEmpire);
       // On the leaned 3D table, hover marks, routes and order-confirm ripples have no flat 2D clip box:
       // repaint the whole 2D overlay canvas over the unchanged 3D WebGPU picture without clipping or submitting 3D.
-      const pulseOnly = overlayOnly && !tableFullOverlay;
+      const pulseOnly = overlayOnly && !tableFullOverlay && !onEmpire;
       const drawT = overlayOnly ? lastFullT : t;
       if (!overlayOnly) lastFullT = t;
       const confirmNow = orderConfirmLive ? orderConfirmClipBoxes(activeConfirms, cam.current, size.current.w, size.current.h) : [];
@@ -1781,7 +1791,6 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         pathDoomed: f.pathDoomed,
         pathUnreachable: f.pathInfo?.unreachable ?? null,
         pathRisk: f.pathInfo?.risk?.hex ?? null,
-        campaignTargets: f.campaignTargets,
         pendingLines: f.pendingLines,
         pendingMarks: f.pendingMarks,
         wingMarks: f.wingMarks,
@@ -2212,12 +2221,14 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const near = nearZoom(empireFar()), wheel = zoomedAt.current.empire !== undefined;
     // A wheel turned further than the end of the change goes as far as it was turned.
     easeZoom(empire ? empireFar() : wheel && on ? Math.max(near, on.goal) : near, wheel ? NOTCH_RATE : SETTLE_RATE, point ?? { x: w / 2, y: h / 2 });
+    // Its turn is used up: whoever stops the map now lets go of it where it is.
+    zoomedAt.current = { at: -Infinity, point: null };
   };
 
   // The two buttons. Empire goes to all the land the player knows, Tactical back to where they left, or to `at`, where the game sends them.
   const cross = (empire: boolean, at?: Point) => {
     const c = cam.current, s = useGame.getState(), v = s.views?.[s.seat];
-    if (!c.table || !v || (c.table.empire ?? 0) === (empire ? 1 : 0) && !(empire && !zooming.current)) return;
+    if (!c.table || !v || !at && (c.table.empire ?? 0) === (empire ? 1 : 0) && !(empire && !zooming.current)) return;
     const board = c.table.board, { w, h } = size.current, mid = { x: w / 2, y: h / 2 }, far = empireFar();
     zoomedAt.current = { at: -Infinity, point: null };
     const from = { ...groundUnder(c, size.current, mid), zoom: c.zoom };
@@ -2308,6 +2319,61 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     });
   };
 
+  /**
+   * Whether this click or tap is the second of a double click on the Empire map, which then zooms in to the tile of the first: what
+   * the player saw there when they aimed. The first has done all that a click does, so that none waits. The second gives no order and
+   * leaves none half given, and what was selected stays selected. A click that means something else, such as a target, is neither of the two.
+   * Nor are two clicks with anything between them: another press or key (the listeners below), or a change of the game without one.
+   */
+  const gameNow = () => { const s = useGame.getState(); return [s.seat, s.views?.[s.seat], s.orders[s.seat], s.selection] as const; };
+  const secondClick = (point: Point, hex: Hex): boolean => {
+    const first = empireTap.current, tap = { point, time: releasedAt.current }, s = useGame.getState();
+    const free = s.mode === 'normal' && !s.pingMode && !pinning && !pickerOpen() && !useMissionsUi.getState().live;
+    empireTap.current = null;
+    if (free && first && isDoubleTap(first, tap) && gameNow().every((v, i) => v === first.left?.[i])) {
+      clearTouch();
+      if (first.was) s.select(first.was);
+      const goal = zoomGoal(), c = cam.current;
+      // The map may have come all the way in since the first click.
+      if (c.table?.empire || goal && goal / c.zoom > 1.05) crossNow.current(false, hexToPixel(first.hex, HEX_SIZE));
+      else s.jumpTo(first.hex);
+      return true;
+    }
+    if (free && visibleCamera().table?.empire) empireTap.current = { ...tap, hex };
+    return false;
+  };
+
+  // The first click may open a panel under the pointer, and the second one then lands on it. It is still the second of a double
+  // click: it zooms in, and presses nothing there. Every other press, key or wheel forgets the first.
+  const pressed = useRef<(e: PointerEvent) => boolean>(() => false);
+  pressed.current = (e) => {
+    const first = empireTap.current, canvas = canvasRef.current;
+    if (!first || !canvas) return false;
+    const r = canvas.getBoundingClientRect(), point = { x: e.clientX - r.left, y: e.clientY - r.top };
+    const second = !e.button && isDoubleTap(first, { point, time: e.timeStamp });
+    // On the map itself it counts once it is let go of.
+    if (second && e.target === canvas) return false;
+    releasedAt.current = e.timeStamp;
+    const taken = second && secondClick(point, first.hex);
+    empireTap.current = null;
+    return taken;
+  };
+  useEffect(() => {
+    let taken = false;
+    const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+    const down = (e: PointerEvent) => { taken = pressed.current(e); if (taken) stop(e); };
+    // Its click is the last of it. A press let go of elsewhere has none, so a key ends it too.
+    const rest = (e: Event) => { if (!taken) return; stop(e); if (e.type === 'click') taken = false; };
+    const forget = () => { empireTap.current = null; };
+    const key = () => { taken = false; forget(); };
+    window.addEventListener('keydown', key, true);
+    for (const type of ['wheel', 'contextmenu'] as const) window.addEventListener(type, forget, { capture: true, passive: true });
+    window.addEventListener('pointerdown', down, true);
+    const after = ['mousedown', 'pointerup', 'mouseup', 'click'] as const;
+    for (const type of after) window.addEventListener(type, rest, true);
+    return () => { for (const type of ['wheel', 'contextmenu'] as const) window.removeEventListener(type, forget, true); window.removeEventListener('keydown', key, true); window.removeEventListener('pointerdown', down, true); for (const type of after) window.removeEventListener(type, rest, true); };
+  }, []);
+
   const clickHex = (h: Hex, allowRanged = true, unit?: number) => {
     const s = useGame.getState();
     const v = s.views?.[s.seat];
@@ -2335,6 +2401,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         s.select({ kind: 'unit', id: lockedOwn.id });
         return;
       }
+      if (empireTap.current) empireTap.current.was = s.selection;
       s.select(null);
       return;
     }
@@ -2370,6 +2437,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     const hex = targetAtScreen(point.x, point.y);
     const s = useGame.getState();
     const v = s.views?.[s.seat];
+    if (context) empireTap.current = null;
+    else if (secondClick(point, hex)) { lastTap.current = null; return; }
     if (!v || s.busy || tileIndex(hex, v.width, v.height) < 0) { clearTouch(); return; }
     if (pinning && !context) {
       const pinned = pinClick(hex);
@@ -2396,7 +2465,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     }
     const tap = { point, time: performance.now() };
     // While a tile is being placed or bought, a second tap on the tile confirms it (tilePickers.ts): it never zooms.
-    if (!context && !s.place && isDoubleTap(lastTap.current, tap)) {
+    // On the Empire map `secondClick` alone says what a double tap is.
+    if (!context && !s.place && !visibleCamera().table?.empire && isDoubleTap(lastTap.current, tap)) {
       zoomAt(point.x, point.y, 1.5);
       clearTouch();
       lastTap.current = null;
@@ -2442,7 +2512,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       }
     }
     if (result.state.phase === 'pan' || result.state.phase === 'pinch') {
-      lastTap.current = null;
+      lastTap.current = empireTap.current = null;
       clearTouch();
       setHover(null);
     }
@@ -2464,6 +2534,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       moveSelected(hexAtScreen(intent.point.x, intent.point.y));
     } else if (intent.kind === 'mouse') {
       const hex = (mode === 'move' && ownSel ? orderAtScreen : targetAtScreen)(intent.point.x, intent.point.y);
+      if (secondClick(intent.point, hex)) return;
       if (pinning) {
         clearTouch();
         pinClick(hex);
@@ -2474,6 +2545,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
         clickHex(hex, true, badgeAt(intent.point.x, intent.point.y)?.id);
       }
     } else touchHex(intent.point, false);
+    if (empireTap.current) empireTap.current.left = gameNow();
   };
 
   // An Option press leans and turns the 3D table and nothing else. Every pointer handler asks this first.
@@ -2510,6 +2582,8 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
 
   const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     noteMapTaken();
+    // A press stops a wheel's zoom, which then goes to the nearer end, not on the way the wheel was turned.
+    if (zoomedAt.current.empire !== undefined) zoomedAt.current = { at: -Infinity, point: null };
     if (leansTable(e)) return;
     if (!pointerDriverToken.current || !cameraDriver.is(pointerDriverToken.current)) {
       pointerDriverToken.current = cameraDriver.enterPointer(interruptPointer);
@@ -2566,6 +2640,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
       holdTimer.current = null;
     }
     if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
+    releasedAt.current = e.timeStamp;
     stepGesture({ type: 'up', id: e.pointerId, point: local(e) });
     if (e.currentTarget.hasPointerCapture?.(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
   };

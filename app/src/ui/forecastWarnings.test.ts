@@ -622,8 +622,12 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
   // The unit that walks into a fallen city takes it; attacks that do nothing share one line (#2114 review).
   const sp = (unit: number) => ({ unit, kind: 'Spearman' as const, ranged: false, walls: 0, city_hp: 0, defenders: 0 });
   const falls = { ...a, capture_chance: 100, shares: [sp(1), a.shares[1], sp(5), sp(6), { unit: 7, kind: 'Archer' as const, ranged: true, walls: 0, city_hp: 0 }] };
-  expect(assaultShareLines(falls, 'Berea', L, N, 1)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: Archer, 2 Spearmen']);
-  expect(assaultShareLines(falls, 'Berea', L, N, 5)).toEqual(['Bomber: −40 Walls', 'Spearman: takes the city', 'Not needed, Berea falls first: this Spearman, Archer, Spearman']);
+  for (const selected of [1, 5]) {
+    expect(assaultShareLines(falls, 'Berea', L, N, selected)).toEqual([
+      'Bomber: −40 Walls', 'One of your 3 melee units takes the city', 'Not needed, Berea falls first: Archer',
+    ]);
+  }
+  expect(assaultShareLines({ ...falls, shares: [sp(1), sp(5)] }, 'Berea', L, N)).toEqual(['One of your 2 melee units takes the city']);
   expect(assaultShareLines({ ...falls, capture_chance: 0 }, 'Berea', L, N).at(-1)).toBe('Not needed: Archer, 3 Spearmen');
   const archer = { unit: 7, kind: 'Archer' as const, ranged: true, walls: 0, city_hp: 0 };
   const volley = { ...a, city_hp: 0, city_hp_after: 0, shares: [sp(1), archer, a.shares[3]] };

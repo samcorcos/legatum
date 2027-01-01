@@ -47,6 +47,8 @@ const plain = (text: string) => text.replace(/\*\*/g, '').replace(/\\(.)/g, '$1'
 interface Part { name: string; detail: string; body: string[]; under: string[]; termsFirst?: boolean }
 
 function chapterTopics(page: Element, section: GuideSection, label: string): Destination[] {
+  // The repeated disclosure labels are controls, not destinations. Keep the paragraphs searchable.
+  for (const label of page.querySelectorAll('[data-history-extra] summary')) label.remove();
   // `guideBlocks` splits a definition made of several lines.
   for (const line of page.querySelectorAll('dd > div')) line.replaceWith((line.textContent ?? '').trim() + '. ');
   const parts: Part[] = [];

@@ -9,7 +9,7 @@ import { marketState } from '../src/test/marketState';
 const SHOTS = process.env.LEGATUM_SHOTS;
 /** Every other advisor lesson (`DISCOVERY_IDS`, whose module needs the app's bundler), so selling is the one left. */
 const LESSONS_BEFORE_MARKET = [
-  'campaigns', 'provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal',
+  'provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal',
   'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView',
   'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion',
   'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles',

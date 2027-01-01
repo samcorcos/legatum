@@ -15,6 +15,7 @@ Run Legatum Loop 7 (Oldest-first UI audit and polish) for samcorcos/legatum as <
 ## Prompt
 
 ```text
+Use six players in total with every AI on Normal when starting or replaying a game.
 Run one pass of Loop 7 (Oldest-first UI audit and polish) on samcorcos/legatum as <gemini|claude|chatgpt>. Follow AGENTS.md, CLAUDE.md, docs/ops/multi-agent.md, docs/ops/loops/README.md, and `.claude/skills/legatum-ui/SKILL.md`.
 
 0. Environment requirement

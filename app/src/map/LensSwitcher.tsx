@@ -12,7 +12,7 @@ import './lenses.css';
 
 /** `collapsed`: a unit or city is selected, so a standalone dock yields height to its panel and
  * shows only the "Lens: X" toggle until the selection is cleared.
- * `flat`: on the Empire map, which has no yields or pins, so the bar offers only the lenses.
+ * `flat`: on the Empire map, which has no yields or pins. The bar stands over the player's own land, so it keeps to the lenses, the scale and the sites.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1). */
 export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, ringKey = COLONIA_RING_KEY, founderName = 'Settler', founderInHand = true, pins, flat = false }: {
   flat?: boolean;
@@ -88,14 +88,16 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
   const pinsToggle = pins && <button type="button" aria-pressed={pins.on} aria-keyshortcuts="N" data-testid="pins-button" className="overlay-toggle pins-toggle" title="Mark tiles for your next cities. Only you see your pins." onClick={() => { pins.toggle(); if (compact) close(); }}>
     Pins<kbd>N</kbd>
   </button>;
+  const scaleHelp = `Better places to found a city are darker green. ${touch ? 'Tap' : 'Hover'} a tile for why. No tint: not a site.`;
+  const scale = <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={flat ? undefined : `${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>;
   const settleLegend = <div className="settle-legend">
-    {pins?.on ? <p data-testid="pins-help">{touch ? 'Tap' : 'Click'} a green tile to pin a city, or a pin to remove it.</p> : <p>Better places to found a city are darker green. {touch ? 'Tap' : 'Hover'} a tile for why. No tint: not a site.</p>}
-    <div className="settle-scale" aria-label="Site quality, from poor to exceptional">{SETTLE_BANDS.map((band) => <span key={band} data-settle-band={band} title={`${band}: site quality ${bandRange(band)}. The same scale on every map.`}><i className={`settle-swatch band-${band.toLowerCase()}`} aria-hidden="true" /><em>{band}</em></span>)}</div>
+    {flat ? null : pins?.on ? <p data-testid="pins-help">{touch ? 'Tap' : 'Click'} a green tile to pin a city, or a pin to remove it.</p> : <p>{scaleHelp}</p>}
+    {flat ? <Tip as="div" placement="top" content={scaleHelp}>{scale}</Tip> : scale}
     {coloniaFounder && (sites.some((s) => s.colonia)
       ? <p className="settle-colonia-key" data-testid="settle-colonia-key"><i className="settle-ring-gilt" aria-hidden="true" />{ringKey}</p>
       : <p className="settle-colonia-key none" data-testid="settle-colonia-none"><i className="settle-ring-empty" aria-hidden="true" />No site you know founds your Colonia Victrix. {COLONIA_SITE_RULE}</p>)}
   </div>;
-  return <section ref={panel} className="map-lenses" data-lens={lens} data-overlays={overlaysOn.length ? 'on' : undefined} data-overlay-slot={docked ? undefined : 'map-tools'} data-docked={docked || undefined} data-founder={(docked && founderInHand && settlerId !== null) || undefined} data-compact={compact} data-chip={chip || undefined} data-open={compact && open} aria-label="Map options" onKeyDown={(e) => {
+  return <section ref={panel} className="map-lenses" data-lens={lens} data-overlays={overlaysOn.length ? 'on' : undefined} data-overlay-slot={docked ? undefined : 'map-tools'} data-docked={docked || undefined} data-flat={flat || undefined} data-founder={(docked && founderInHand && settlerId !== null) || undefined} data-compact={compact} data-chip={chip || undefined} data-open={compact && open} aria-label="Map options" onKeyDown={(e) => {
     if (compact && open && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
   }}>
     {compact && <button ref={toggle} type="button" className="lens-toggle" aria-label={chip ? `Lens: ${LENS_NAMES[lens]}` : undefined} aria-expanded={open} aria-controls={contentId} onClick={() => setOpen(!open)}>{chip ? 'Lens' : pins?.on ? 'Pinning' : <>Lens: {LENS_NAMES[lens]}</>}{overlaysOn.length > 0 && <span className="lens-toggle-overlays"> · {overlaysOn.map((o) => OVERLAY_NAMES[o]).join(', ')}</span>}</button>}
@@ -122,12 +124,12 @@ export function LensSwitcher({ hasFighters, hasCoverage, lens, onChange, sites, 
     {lens === 'settle' && <div className="lens-legend" aria-live="polite">
       <>
         {settleLegend}
-        {best.length ? <><p className="settle-top-key" data-testid="settle-top-key">{settlerId === null ? 'Top three from your capital, marked on the map:' : coloniaBest ? `Top three Colonia sites for ${whose} veteran, marked on the map:` : `Top three for ${whose} ${founderName}, marked on the map:`}</p><div className="settle-recommendations" aria-label="Recommended settlement sites">{best.map((s) => <button className={`btn${s.colonia ? ' colonia' : ''}`} key={s.rank} data-settle-rank={s.rank} onClick={() => { if (compact) close(); onInspect(s.pos); }} aria-label={s.rank === 1 ? (s.colonia ? 'Inspect best Colonia site' : 'Inspect best spot') : `Inspect recommended site ${s.rank}`}>{s.rank === 1 ? (s.colonia ? 'Best Colonia site' : 'Best spot') : `#${s.rank}`}</button>)}</div></>
+        {best.length ? <>{!flat && <p className="settle-top-key" data-testid="settle-top-key">{settlerId === null ? 'Top three from your capital, marked on the map:' : coloniaBest ? `Top three Colonia sites for ${whose} veteran, marked on the map:` : `Top three for ${whose} ${founderName}, marked on the map:`}</p>}<div className="settle-recommendations" aria-label="Recommended settlement sites">{best.map((s) => <button className={`btn${s.colonia ? ' colonia' : ''}`} key={s.rank} data-settle-rank={s.rank} onClick={() => { if (compact) close(); onInspect(s.pos); }} aria-label={s.rank === 1 ? (s.colonia ? 'Inspect best Colonia site' : 'Inspect best spot') : `Inspect recommended site ${s.rank}`}>{s.rank === 1 ? (s.colonia ? 'Best Colonia site' : 'Best spot') : `#${s.rank}`}</button>)}</div></>
           // A Colonia founder is only ever pointed at Colonia sites, so ordinary spots nearby don't make this untrue.
           // Its sites are already known and ringed, so the way on is to walk toward one, not to explore.
-          : <p>{coloniaFounder && sites.some((s) => s.colonia) ? 'No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats.' : 'No safe spot within reach. Explore more or clear nearby threats.'}</p>}
+          : (!flat || coloniaFounder && sites.some((s) => s.colonia)) && <p>{coloniaFounder && sites.some((s) => s.colonia) ? 'No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats.' : 'No safe spot within reach. Explore more or clear nearby threats.'}</p>}
         {pins?.on && pins.count > 0 && <button type="button" className="btn quiet pins-clear" onClick={pins.clear}>Remove all pins ({pins.count})</button>}
-        {settlerId === null && !pins?.on && <p>Travel is counted from your capital. Train a Settler to count from where it is.</p>}
+        {settlerId === null && !pins?.on && !flat && <p>Travel is counted from your capital. Train a Settler to count from where it is.</p>}
       </>
     </div>}
     </div>

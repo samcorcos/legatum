@@ -193,11 +193,7 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 1000, height: 600
       await card.getByRole('button', { name: 'History in How to Play' }).focus();
       await page.keyboard.press('Enter');
       await expect(page.getByRole('button', { name: 'Close How to Play' })).toBeVisible();
-      await page.locator('.guide-page').focus();
-      await page.keyboard.press('Tab');
-      await expect(page.getByText('World wonders in history', { exact: true })).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(page.locator('.guide-wonder-history').getByRole('heading', { name: 'Library of Alexandria', exact: true })).toBeVisible();
+      await expect(page.locator('.guide-page').getByRole('heading', { name: 'Library of Alexandria', exact: true })).toBeInViewport({ ratio: 1 });
       await page.screenshot({ path: test.info().outputPath('wonder-guide.png'), animations: 'disabled' });
       await page.getByRole('button', { name: 'Close How to Play' }).click();
       await expect(primary).toBeFocused();
