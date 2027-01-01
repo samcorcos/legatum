@@ -269,6 +269,7 @@
   /* One line for each mission; the ledger has the rest. */
   .ep-body .ms-side:not(:has(.ms-side-row, .ms-side-ready, .goal-chip)), .ep-body .ms-side > header, .ep-body .ms-side .ms-pips { display: none; }
   .ep-body .ms-side > .ms-side-row { display: flex; align-items: baseline; gap: 8px; }
+  @media (pointer: coarse) { .ep-body .ms-side > .ms-side-row { align-items: center; } }
   .ep-body .ms-side-name { display: contents; }
   .ep-body .ms-side-name i { order: 1; }
   .ep-body .ms-side-row small { flex: 1; min-width: 0; }

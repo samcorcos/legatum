@@ -1,5 +1,6 @@
 // The desktop-native frame (?desk=1, docs/design/desktop-native/02-spec.md, section 2): the map keeps its share of
 // the window on the turn, with a unit selected and with a city selected, and the frame is where the spec puts it.
+import { chooseMission } from './turnActions';
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { disableHints, seedSave, readSaveFile } from './autosave';
@@ -117,6 +118,7 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     for (const part of ['.d-face.me', '.d-face:last-of-type', '[data-testid="cities-button"]', '.d-menu button:last-of-type']) expect(await inWindow(part), `${part} is inside the window`).toBe(true);
     // The turn block's count never wraps inside itself.
     expect(await page.locator('.d-turn-top > span').evaluateAll((spans) => spans.every((s) => s.getClientRects().length === 1))).toBe(true);
+    await chooseMission(page);
     // The turn report (today's panel) stops above the console, so the turn block stays whole.
     await page.keyboard.press('Shift+Enter');
     await page.locator('dialog').getByRole('button', { name: 'End turn anyway' }).click();

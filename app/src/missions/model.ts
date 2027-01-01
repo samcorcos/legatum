@@ -299,7 +299,7 @@ export const underWay = (view: PlayerView, orders: readonly Order[]): (Slot & { 
 ];
 
 /** Your cities for a mission: the engine's list. Which other missions stand in the way is read from this turn's orders. */
-export function cityChoices(view: PlayerView, node: MissionNode, orders: readonly Order[] = []): CityChoice[] {
+export function cityChoices(view: PlayerView, node: Slot & Partial<MissionNode>, orders: readonly Order[] = []): CityChoice[] {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const others = underWay(view, orders).filter((m) => !sameSlot(m, node));
   // One capture never pays for two missions, and the names are the ones shown now (core `targets::stale`).

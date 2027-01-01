@@ -558,6 +558,41 @@ it('a sale starts at what is free when that is less than ten, and an amount the 
   expect(amount()).toBe('10');
 });
 
+it.each(['with a market', 'without a market'])('an offer of all there is, sent without typing, keeps its amount and its Cancel, %s', (market) => {
+  open(EmpireTrade, { change: (s) => { s.players[0]!.stock = { Iron: 6 }; } });
+  if (market === 'without a market') change((v) => { v.market = []; });
+  const amount = () => host.querySelector<HTMLInputElement>('.market-form .market-field input')!.value, cancel = () => button(/^Cancel the offer to Sparta/);
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron' } }));
+  expect(amount()).toBe('10');
+  click(button(/^Sell$/));
+  expect(amount()).toBe('6');
+  click(button(/^Change the terms with Sparta/));
+  expect(state().diplomacyTakeover).toMatchObject({ resources: [expect.objectContaining({ amount: 6 })] });
+  act(() => useGame.setState({ diplomacyTakeover: null }));
+  click(button(/^Offer Sparta: sell 6 Iron/));
+  expect(orders()).toMatchObject([{ type: 'ProposeTreaty', to: 2, kind: 'Trade' }]);
+  expect([amount(), !!cancel(), !!button(/^Offer Sparta/)]).toEqual(['6', true, false]);
+  click(cancel());
+  expect([orders(), amount(), !!button(/^Offer Sparta: sell 6 Iron/)]).toEqual([[], '6', true]);
+});
+
+it('with a purchase ordered, Change and then Sell starts at what is free, and keeps an amount the player typed', () => {
+  open(EmpireTrade, { change: (s) => { s.players[0]!.stock = { Iron: 6 }; } });
+  act(() => useGame.setState({ marketDraft: { kind: 'Iron' } }));
+  const amount = () => host.querySelector<HTMLInputElement>('.market-form .market-field input')!.value, sale = () => at('market-order') as HTMLButtonElement;
+  click(at('market-order')!);
+  expect(orders()).toEqual([{ type: 'MarketBuy', kind: 'Iron', amount: 10 }]);
+  click(button(/^Change$/));
+  expect(amount()).toBe('10');
+  click(button(/^Sell$/));
+  expect([amount(), sale().disabled]).toEqual(['6', false]);
+  click(button(/^Buy$/));
+  expect(amount()).toBe('10');
+  click(button(/^10 Iron more/));
+  click(button(/^Sell$/));
+  expect(amount()).toBe('20');
+});
+
 it('with an order given, both rules for every turn are there, and setting one opens no form', () => {
   open(EmpireTrade);
   act(() => useGame.setState({ orders: [[{ type: 'MarketBuy', kind: 'Iron', amount: 1 }]], marketDraft: { kind: 'Iron' } }));

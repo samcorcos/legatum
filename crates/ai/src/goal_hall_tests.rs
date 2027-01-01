@@ -535,3 +535,87 @@ fn a_hall_that_wins_the_game_replaces_the_unit_its_city_keeps_building() {
     b.decisions.modernization_value = 0;
     assert!(!b.orders(&far).contains(&set_hall));
 }
+
+/// The Station's city with work on one tile and, listed first, a cheaper tile without any.
+fn two_station_sites() -> (PlayerView, CityId, ProductionItem, ProductionItem) {
+    let mut v = after_tour(mongols(70, 12, 16));
+    let site = planner(&v).hall_site().unwrap().id;
+    let begun = hall_item(&v, site);
+    let city = v.cities.iter_mut().find(|c| c.id == site).unwrap();
+    // Two tiles east: of two equal offers, ordinary spending takes the later tile.
+    let tile = Hex::new(city.pos.q + 2, city.pos.r);
+    let options = &mut city.detail.as_mut().unwrap().options;
+    let i = options.iter().position(|o| o.item == begun).unwrap();
+    let mut option = options[i].clone();
+    options[i].production_banked = 40;
+    option.item = ProductionItem::Wonder {
+        building: BuildingKind::YamRelayStation,
+        tile,
+    };
+    option.wonder = Some(legatum_core::view::WonderPreview {
+        tile,
+        lost: legatum_core::Yields::default(),
+    });
+    let free = option.item;
+    options.insert(0, option);
+    (v, site, begun, free)
+}
+
+fn city_mut(v: &mut PlayerView, id: CityId) -> &mut legatum_core::view::CityDetail {
+    let city = v.cities.iter_mut().find(|c| c.id == id).unwrap();
+    city.detail.as_mut().unwrap()
+}
+
+#[test]
+fn a_begun_station_stays_on_its_tile() {
+    let (mut v, site, begun, free) = two_station_sites();
+    let chosen = |v: &PlayerView| {
+        let p = planner(v);
+        p.hall_option(p.hall_site().unwrap()).map(|o| o.item)
+    };
+    assert_eq!(chosen(&v), Some(begun));
+    for o in &mut city_mut(&mut v, site).options {
+        o.production_banked = 0;
+    }
+    assert_eq!(chosen(&v), Some(free));
+}
+
+#[test]
+fn gold_never_buys_a_second_station_site() {
+    for turns in [1, 6] {
+        let (mut v, site, begun, free) = two_station_sites();
+        v.economy.gold = 2000;
+        // Too small an army for the goal's own purchase: ordinary spending decides.
+        v.units.retain(|u| u.owner != ME || u.id.0 < 20);
+        for o in &mut city_mut(&mut v, site).options {
+            if is_hall(o.item) {
+                o.buy_cost = Some(400);
+            }
+            if o.item == begun {
+                o.turns = turns;
+            }
+        }
+        let orders = brain(&v);
+        let buys = |item| orders.contains(&Order::BuyItem { city: site, item });
+        assert!(!buys(free), "{turns}: {orders:?}");
+        assert_eq!(buys(begun), turns > 1, "{turns}: {orders:?}");
+    }
+}
+
+#[test]
+fn the_station_forecast_reads_the_tile_it_will_use() {
+    let (mut v, site, begun, _) = two_station_sites();
+    v.turn = legatum_core::data::EXPECTED_GAME_TURNS - 10;
+    let detail = city_mut(&mut v, site);
+    detail.producing = Some(begun);
+    for o in &mut detail.options {
+        (o.production_stored, o.turns) = if o.item == begun { (40, 3) } else { (0, 60) };
+    }
+    for _ in 0..2 {
+        assert!(
+            planner(&v).hall_wanted(),
+            "3 turns are left on its own tile"
+        );
+        city_mut(&mut v, site).options.reverse();
+    }
+}

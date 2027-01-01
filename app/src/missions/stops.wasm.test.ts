@@ -9,9 +9,10 @@ import { autosavesSettled, listAutosaves, readPendingOrders, resetAutosaveStoreF
 import { parseAutosave, saveFile, useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
 import { FixtureClient } from '../test/fixtureEngine';
+import { pendingDecisions } from '../turnFlow';
 import { pendingSpend } from '../ui/productionPurchases';
 import type { Order, ProductionItem } from '../types';
-import { cancelMission, stopMission } from './actions';
+import { beginMission, cancelMission, stopMission } from './actions';
 import { missionTree } from './catalog';
 import { cityAfterMission, cityChoices, missionNode, missionOrder, type Slot } from './model';
 import { beginIn, withoutMission } from './plan';
@@ -94,6 +95,12 @@ it('a stop’s note stands beside the orders, and goes with the stop, the turn a
   s().editOrders(() => before);
   stopMission(node(deed));
   expect(orders()).toEqual(halted);
+  expect(notes()).toEqual(note);
+  // Stopping the Station frees a slot for the newest pair. Begin one before ending the turn.
+  const choice = pendingDecisions(view(), orders(), s().errors[0]).find((d) => d.kind === 'mission')!;
+  const mission = node(choice.slot);
+  const city = cityChoices(view(), mission, orders()).find((c) => !c.blocker)!;
+  expect(beginMission(mission, city, 'Mongols')).toBe(true);
   expect(notes()).toEqual(note);
   await s().toggleReady();
   await vi.waitFor(() => expect(view().turn).toBe(205), { timeout: 20_000 });

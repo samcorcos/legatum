@@ -7,7 +7,7 @@ use legatum_core::missions::{
     TargetView, Terms,
 };
 use legatum_core::roads;
-use legatum_core::view::{CityView, PlayerView, UnitView};
+use legatum_core::view::{CityDetail, CityView, PlayerView, UnitView};
 use legatum_core::{
     BuildingKind as B, CityId, Faction, Hex, ImprovementKind, IndustryProject, Order, PlayerId,
     ProductionItem as Item, Terrain, UnitKind, data,
@@ -1600,14 +1600,11 @@ impl Planner<'_> {
                         want(building(b), if home { 160 } else { 80 });
                     }
                     if home
-                        && let Some(o) = detail
-                            .options
-                            .iter()
-                            .filter(|o| {
-                                matches!(o.item, Item::Wonder { building, .. }
+                        && let Some(o) = detail.options.iter().find(|o| {
+                            matches!(o.item, Item::Wonder { building, .. }
                                         if building == plan.building)
-                            })
-                            .min_by_key(|o| self.wonder_tile_penalty(o))
+                                && self.best_wonder_site(detail, o)
+                        })
                     {
                         want(o.item, 160);
                     }
@@ -1739,6 +1736,15 @@ impl Planner<'_> {
                 .map(|(_, item)| item)
     }
 
+    /// `item` is the wonder being built, on another tile that holds more Production.
+    fn further_along_elsewhere(d: &CityDetail, item: Item) -> bool {
+        matches!((d.producing, item),
+            (Some(Item::Wonder { building: now, .. }), Item::Wonder { building, .. })
+                if now == building)
+            && (d.options.iter())
+                .any(|o| o.item == item && Self::own_progress(d, o) > d.production_stored)
+    }
+
     pub(crate) fn mission_production(&mut self) {
         for (i, &c) in self.ctx.own_cities.iter().enumerate() {
             if let Some(item) = self.mission_wish(i, c)
@@ -1749,7 +1755,8 @@ impl Planner<'_> {
                 && (detail.producing.is_none()
                     || detail.producing == Some(item)
                     || matches!(detail.producing, Some(Item::Project { .. }))
-                    || detail.turns_to_complete.is_none_or(|t| t > 3))
+                    || detail.turns_to_complete.is_none_or(|t| t > 3)
+                    || Self::further_along_elsewhere(detail, item))
             {
                 self.mission_work.insert((c.id, item));
                 self.orders.push(Order::SetProduction { city: c.id, item });

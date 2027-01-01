@@ -257,12 +257,12 @@ export const test = testWithFailingRequests.extend<Fixtures>({
     expect(errors, 'No browser console errors or uncaught exceptions').toEqual([]);
   }, { auto: true }],
 
-  guestPage: async ({ browser, baseURL, viewport, watchErrors }, use) => {
+  guestPage: async ({ browser, baseURL, viewport, empireIntro, watchErrors }, use) => {
     const context = await browser.newContext({ baseURL, viewport });
     watchErrors(context);
     await context.addInitScript(skipPeopleIntro);
     await context.addInitScript(flatMap);
-    await context.addInitScript(empireIntroSeen);
+    if (empireIntro === 'seen') await context.addInitScript(empireIntroSeen);
     try {
       await use(await context.newPage());
     } finally {

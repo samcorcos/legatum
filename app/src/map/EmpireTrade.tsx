@@ -276,7 +276,7 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
       <Trade key={view.turn} view={view} row={row} orders={orders} errors={errors} readOnly={readOnly} side={side0} amount={amount0} onDraft={(side, amount, ordered) => setNow({ side, amount, ordered })}
         better={best ? <Best {...deal} row={best.row} gain={best.gain} risk={bestRisk} /> : null} />
       {risk && <p className="ed-hint">{risk}</p>}
-    </section> : !readOnly && <Amount good={good} side={now.side} start={amount0 ?? tradeStep(good)} free={m ? freeNow(view, orders, errors, m.kind) : undefined} onChange={(side, amount) => setNow({ side, amount })} />}
+    </section> : !readOnly && <Amount good={good} turn={view.turn} side={now.side} amount={now.amount} asked={amount0 !== undefined} free={m ? freeNow(view, orders, errors, m.kind) : undefined} onChange={(side, amount) => setNow({ side, amount })} />}
     {row && now.side === 'buy' && !now.ordered && !readOnly && above !== null && <p className="ed-hint ed-sale" data-testid="buying-over-sale">You sell all {good} above {thousands(above)} every turn{hand?.order.type === 'MarketBuy' && !hand.refused ? ', but not this turn' : ''}. <button type="button" className="link" onClick={() => useGame.getState().set({ marketDraft: { kind: row.kind, side: 'sell' } })}>Change the sale</button></p>}
     {trades && <Empires {...deal} lump={lump} shown={best?.row.team ?? null} warned={!!(bestRisk || risk)} />}
     {row && !readOnly && <Standing key={now.ordered ? 'both' : now.side} side={now.ordered ? undefined : now.side} view={view} row={row} orders={orders} errors={errors} readOnly={false} />}
@@ -288,14 +288,15 @@ function Good({ view, orders, errors, readOnly, good, side: side0, amount: amoun
 }
 
 /** Which way and how much, for what the market does not trade. */
-function Amount({ good, side, start, free, onChange }: { good: TradeItem; side: Side; start: number; /** What there is to sell of a material. */ free?: number; onChange: (side: Side, amount: number) => void }) {
-  // Until the player gives an amount, a sale starts at what there is, as at the market.
-  const [given, setText] = useState<string | null>(null), startAt = (s: Side) => String(s === 'sell' && free !== undefined ? sellStart(free, start) : start), text = given ?? startAt(side), most = good === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE;
-  const pass = (s: Side, t: string) => onChange(s, wholeNumber(t) ?? 0);
+function Amount({ good, turn, side, amount, asked, free, onChange }: { good: TradeItem; turn: number; side: Side; amount: number; /** Opened with this amount. */ asked: boolean; /** What there is to sell of a material. */ free?: number; onChange: (side: Side, amount: number) => void }) {
+  // Until the player gives an amount, a sale starts at what there is, as at the market: chosen when the form opens, changes side or meets a new turn, never because an offer took from what is free.
+  const [text, setText] = useState(String(amount)), [typed, setTyped] = useState(asked), startAt = (s: Side) => String(s === 'sell' && free !== undefined ? sellStart(free, tradeStep(good)) : tradeStep(good)), most = good === 'Food' ? MAX_DEAL_FOOD : MAX_DEAL_RESOURCE;
+  const pass = (s: Side, t: string) => { setText(t); onChange(s, wholeNumber(t) ?? 0); }, opened = useRef(turn);
+  useEffect(() => { if (opened.current !== turn && !typed) pass(side, startAt(side)); opened.current = turn; }, [turn]); // eslint-disable-line react-hooks/exhaustive-deps
   return <div className="market-form">
-    <div className="trade-subtabs" role="group" aria-label="Buy or sell">{(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s} onClick={() => pass(s, given ?? startAt(s))}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}</div>
+    <div className="trade-subtabs" role="group" aria-label="Buy or sell">{(['buy', 'sell'] as const).map((s) => <button type="button" key={s} className={`trade-subtab${side === s ? ' on' : ''}`} aria-pressed={side === s} onClick={() => { if (s !== side) pass(s, typed ? text : startAt(s)); }}>{s === 'buy' ? 'Buy' : 'Sell'}</button>)}</div>
     <div className="market-field"><span className="market-label">{good === 'Food' ? 'Food a turn' : 'Amount'}</span>
-      <GoldStepper value={text} onChange={(t) => { setText(t); pass(side, t); }} max={most} step={tradeStep(good)} label={`${good} to ${side}`} resource={good === 'Food' ? undefined : good} food={good === 'Food'} /></div>
+      <GoldStepper value={text} onChange={(t) => { setTyped(true); pass(side, t); }} max={most} step={tradeStep(good)} label={`${good} to ${side}`} resource={good === 'Food' ? undefined : good} food={good === 'Food'} /></div>
     {good === 'Food' && <p className="market-move">For {FOOD_DEAL_TURNS} turns.</p>}
   </div>;
 }
