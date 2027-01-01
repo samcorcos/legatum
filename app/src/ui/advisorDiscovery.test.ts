@@ -1046,7 +1046,16 @@ describe('feature discovery', () => {
     expect(advice!.steps[0].instruction).toContain('open Quick deals');
     expect(discoverySuggestion({ ...ctx, touch: true, canSuggestDeal: true }, afterDeals, [], {})!.steps[0].instruction).toContain('tap Quick deals');
     // The Empire view's panel compares them in its Trade section.
-    expect(discoverySuggestion({ ...ctx, empirePanel: true, canSuggestDeal: true }, afterDeals, [], {})).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', steps: [{ target: { kind: 'control', name: 'panelTrade' } }] });
+    const panel = () => discoverySuggestion({ ...ctx, empirePanel: true, canSuggestDeal: true }, afterDeals, [], {});
+    const mine = view.players.find((p) => p.id === view.me)!, people = mine.faction, market = view.market;
+    view.market = [{ kind: 'Iron', q: 0, can_sell: 0, blocked: 'You need Iron Working to trade Iron.' }] as never;
+    expect(panel()?.id).not.toBe('quickTrade');
+    view.market = [{ kind: 'Iron', q: 0, can_sell: 0 }] as never;
+    mine.faction = 'Inca';
+    expect(panel()?.id).not.toBe('quickTrade');
+    mine.faction = people;
+    expect(panel()).toMatchObject({ id: 'quickTrade', title: 'Compare prices in Trade', steps: [{ target: { kind: 'control', name: 'panelTrade' } }] });
+    view.market = market;
 
     // Guard: requires quote support and deals enabled.
     expect(discoverySuggestion({ ...ctx, canSuggestDeal: false }, afterDeals, [], {})?.id).not.toBe('quickTrade');

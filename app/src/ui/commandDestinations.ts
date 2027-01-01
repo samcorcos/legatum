@@ -121,7 +121,8 @@ export function destinations(s: State, menu: (page: MenuPage) => void, sidebar: 
   const overview = (citiesTab: State['citiesTab']) => () => s.set({ citiesOpen: true, citiesTab });
   const diplomacy = (diplomacyTab: State['diplomacyTab'], diplomacyTeam: number | null = null, dealsTab: State['dealsTab'] = 'treaties') =>
     () => {
-      const inPanel = diplomacyTab === 'inbox' ? showEmpire(diplomacyTeam) : diplomacyTab !== 'relations' && showTrade();
+      // In the Empire view treaties and their prices are in Diplomacy, materials in Trade.
+      const inPanel = diplomacyTab === 'inbox' || (diplomacyTab === 'trade' && dealsTab === 'treaties') ? showEmpire(diplomacyTeam) : diplomacyTab !== 'relations' && showTrade();
       if (!inPanel) s.set({ diplomacyOpen: true, diplomacyTab, diplomacyTeam, dealsTab });
     };
   const report = (reportTurn: number | null) => () => s.set({ reportOpen: true, reportTurn, reportFocus: undefined, reportArrow: null });

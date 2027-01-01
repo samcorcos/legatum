@@ -90,7 +90,7 @@ export function shortPayments(view: PlayerView): ShortPayment[] {
 }
 
 /** A payment each turn between your team and `team`, still running. */
-export interface RunningPayment { id: string; good: PaidGood; /** Owed each turn, and whether you pay it. */ due: number; paying: boolean; title: string; progress: string; /** Turns paid, of `turns`. */ done: number; turns: number; truce: number | null }
+export interface RunningPayment { id: string; good: PaidGood; /** Owed each turn. */ due: number; /** You are paid it, or pay it. Null: a teammate does. */ gain: boolean | null; title: string; progress: string; /** Turns paid, of `turns`. */ done: number; turns: number; truce: number | null }
 
 export function runningPayments(view: PlayerView, team: TeamId): RunningPayment[] {
   const teamOf = (id: PlayerId) => view.players.find((p) => p.id === id)?.team;
@@ -100,7 +100,7 @@ export function runningPayments(view: PlayerView, team: TeamId): RunningPayment[
     const done = paid.length, got = paid.reduce((a, b) => a + b, 0);
     const payer = empireOfPlayer(view, c.payer), them = c.payer === view.me ? 'You pay' : `${upperFirst(withThe(payer))} ${verbFor(payer, 'pay')}`;
     return {
-      id: `${c.proposal}-${good}`, good, due, paying: c.payer === view.me, done, turns: TURNS,
+      id: `${c.proposal}-${good}`, good, due, gain: c.recipient === view.me ? true : c.payer === view.me ? false : null, done, turns: TURNS,
       title: `${them} ${c.recipient === view.me ? 'you' : withThe(empireOfPlayer(view, c.recipient))} ${due} ${good} a turn`,
       progress: `${done} of ${TURNS} turns · ${got} of the ${due * done} ${good} due so far · ends on turn ${from + TURNS - 1}`,
       truce: relation && relation.state !== 'War' && relation.guarantee_until > view.turn ? relation.guarantee_until : null,

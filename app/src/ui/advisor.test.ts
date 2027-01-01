@@ -306,6 +306,9 @@ describe('one decision at a time', () => {
     mine.faction = 'Inca';
     view.diplomacy.limited = { target: 3, memory: 20, gold_percent: 0, wars: [{ enemy: rival.team, mine: { ...tired, total: 52 }, theirs: tired }] };
     expect(advisorSuggestion(ctx(), afterLock, [])?.why).toContain('makes your army eat 26% more Food');
+    // It points at the enemy whose War tires you most.
+    view.diplomacy.limited.wars!.unshift({ enemy: 77, mine: { ...tired, total: 4 }, theirs: tired });
+    expect(advisorSuggestion(ctx(), afterLock, [])?.steps[0]!.target).toMatchObject({ name: 'diplomacy', value: String(rival.team) });
     mine.faction = was;
     expect(advisorSuggestion(ctx(), [...afterLock, 'warWeariness'], [])?.id).not.toBe('warWeariness');
     delete view.diplomacy.limited;

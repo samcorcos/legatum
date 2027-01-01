@@ -15,7 +15,7 @@ once all factions are in use, a repeated draw is limited to the least-used facti
 New app lobbies select **Athens** for your own seat, solo and hosted (2026-12-30, #4173; `crates/client/src/lobby.rs::DEFAULT_PEOPLE`); the peoples' order, which the seeded draws use, is unchanged. New app lobbies default every AI seat to **Normal**. The single game-wide AI level is stored under the release-independent `legatum.lobby.difficulty` key; Easy and Very Easy are explicit choices. The game view
 exposes each seat's recorded difficulty and Search (Training) flag, shown in Diplomacy and the victory race
 and score ledger (`app/src/lobby.ts::newLobby,rememberDifficulty,buildSetup`,
-`crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/ui/diplomacyParts.tsx`, `app/src/ui/VpTrack.tsx`,
+`crates/core/src/view.rs::public_view`, `app/src/ui/DiplomacyPanel.tsx`, `app/src/map/EmpireDiplomacy.tsx`, `app/src/ui/VpTrack.tsx`,
 `app/src/ui/ScoreLedger.tsx`).
 
 **AI levels (2026-11-21; 3-layer search stack promoted to the default level 2026-12-06, #1018; Asymmetric Compute Budget Fast/Live split 2026-12-26, RFC #3236):**

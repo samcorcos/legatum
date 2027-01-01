@@ -60,14 +60,16 @@ export function goldParts(view: PlayerView, ledger: Breakdown): [string, number]
 
 /** Orders that are sure to happen: an offer the player makes waits for its answer, so it is left out. */
 const sure = (orders: readonly Order[], errors: readonly OrderError[]) => acceptedOrders(orders, errors).filter((o) => o.type !== 'ProposeTreaty' && o.type !== 'ProposeSettlement');
-const signed = (view: PlayerView, orders: readonly Order[]) => orders.flatMap((o) => {
-  const offer = o.type === 'RespondToProposal' && o.accept ? view.diplomacy?.proposals?.find((p) => p.id === o.proposal) : undefined;
-  return offer ? [offer] : [];
-});
+/** The offer an order accepts. The Trade section lists the same ones (`map/empireDeals.ts`). */
+export const offerAccepted = (view: PlayerView, o: Order) => (o.type === 'RespondToProposal' && o.accept ? view.diplomacy?.proposals?.find((p) => p.id === o.proposal) : undefined);
+const signed = (view: PlayerView, orders: readonly Order[]) => orders.flatMap((o) => offerAccepted(view, o) ?? []);
+/** An offer the player makes that would cost or bring Gold, Food or materials. */
+export const offersGoods = (o: Order): o is Extract<Order, { type: 'ProposeTreaty' | 'ProposeSettlement' }> =>
+  (o.type === 'ProposeTreaty' && !!(o.gold || o.gold_per_turn || o.food_per_turn || o.resources?.length)) || (o.type === 'ProposeSettlement' && !!o.concession);
 
-/** Whether an offer the player makes this turn would cost or bring Gold or materials: the forecasts leave it out and say so. */
+/** Whether the player makes such an offer this turn: the forecasts leave it out and say so. */
 export const offersWaiting = (orders: readonly Order[], errors: readonly OrderError[]): boolean =>
-  acceptedOrders(orders, errors).some((o) => (o.type === 'ProposeTreaty' && !!(o.gold || o.gold_per_turn || o.resources?.length)) || (o.type === 'ProposeSettlement' && !!o.concession));
+  acceptedOrders(orders, errors).some(offersGoods);
 
 /** The treasury after this turn: what is in it, less what this turn's orders spend, and what comes in. */
 export function goldNextTurn(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): Breakdown {

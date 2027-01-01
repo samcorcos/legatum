@@ -3,7 +3,9 @@
 // functions as the World market and Diplomacy windows.
 import { bordersOpen, dealsOn, ROAD_REQUIRED, sentOfferGold } from '../deals';
 import { incomingOffers, offerLabel, otherTeam, relationWith, treatyLabel } from '../diplomacy';
+import { offerAccepted, offersGoods } from '../empireOverview';
 import { empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
+import { concessionTerm } from '../limitedWars';
 import { handOrder, hasMarket, ruleSale, sellAbove, tradeQuote } from '../market';
 import { hiddenEmpire, pendingOfferReason } from '../offerStatus';
 import { describeOrder } from '../orders';
@@ -13,8 +15,7 @@ import { proposeAction, type TradeRow } from '../quickTrade';
 import { withThe } from '../resources';
 import { thousands } from '../score';
 import { allianceUpkeep } from '../treaties';
-import type { Order, OrderError, PlayerView, SupplyKind, TeamId, TreatyKind } from '../types';
-import { chipStockpiles } from '../ui/SupplyChips';
+import type { Concession, Order, OrderError, PeaceProposal, PlayerView, SupplyKind, TeamId, TreatyKind } from '../types';
 
 /** Every empire you have met and can deal with, those at War with you first and then in the order of the race, and how many you have not met. */
 export function metEmpires(view: PlayerView): { teams: TeamId[]; unmet: number } {
@@ -24,9 +25,9 @@ export function metEmpires(view: PlayerView): { teams: TeamId[]; unmet: number }
   return { teams, unmet: living.length - teams.length };
 }
 
-/** The materials of the Trade section: the market's, or for a people without Gold the ones it can trade in a deal. */
+/** The materials of the Trade section: the market's, or for a people without Gold every one it knows, held or not: it can ask for them in a deal. */
 export const tradedKinds = (view: PlayerView): { kind: SupplyKind; blocked?: string }[] =>
-  hasMarket(view) ? view.market!.map((m) => ({ kind: m.kind, blocked: m.blocked ?? undefined })) : chipStockpiles(view).map((s) => ({ kind: s.kind }));
+  hasMarket(view) ? view.market!.map((m) => ({ kind: m.kind, blocked: m.blocked ?? undefined })) : (view.stockpiles ?? []).map((s) => ({ kind: s.kind, blocked: s.revealed ? undefined : s.revealed_by ? s.hint : `You can’t trade ${s.kind} yet.` }));
 
 export interface SureTrade { key: string; text: string; note: string; refused?: string; /** Takes the order back. A standing sale is changed on the material's page. */ cancel?: (orders: Order[]) => Order[]; kind?: SupplyKind }
 
@@ -45,32 +46,36 @@ export function sureTrades(view: PlayerView, orders: readonly Order[], errors: r
     if (sale && sale.sold > 0) out.push({ key: `${row.kind}-above`, kind: row.kind, text: `Selling ${thousands(sale.sold)} ${row.kind} for ${thousands(sale.gold)} Gold`, note: `Every turn, all above ${thousands(sellAbove(row, orders)!)}.` });
   }
   for (const o of orders) {
-    const p = o.type === 'RespondToProposal' && o.accept ? view.diplomacy.proposals.find((x) => x.id === o.proposal) : undefined;
-    if (p?.kind === 'Trade') out.push({ key: `accept-${p.id}`, text: `Accepting the trade with ${withThe(empireTitle(view, p.from))}`, note: theirTerms(p), cancel: drop(o), refused: errors.find((e) => orders[e.index] === o)?.message });
+    const p = offerAccepted(view, o), terms = p && theirTerms(view, p);
+    if (p && terms) out.push({ key: `accept-${p.id}`, text: `Accepting ${p.kind === 'Trade' ? 'the trade' : offerLabel(p)} with ${withThe(empireTitle(view, p.from))}`, note: terms, cancel: drop(o), refused: errors.find((e) => orders[e.index] === o)?.message });
   }
   return out;
 }
 
-/** The terms of an offer made to you, from your side. */
-const theirTerms = (p: Parameters<typeof sentOfferGold>[0]): string => {
+/** What a Peace that settles cities pays you, or you pay. Nothing where a teammate does: your forecasts leave that out too. */
+const peaceTerms = (view: PlayerView, c: Concession | null | undefined, imposed = false): string =>
+  (c && [c.payer, c.recipient].includes(view.me) ? concessionTerm(view, c, imposed).text : '');
+/** The terms of an offer made to you, from your side. Empty when it only agrees a treaty. */
+const theirTerms = (view: PlayerView, p: PeaceProposal): string => {
   const flip = (n: number | undefined) => (n ? -n : undefined);
   const mine = sentOfferGold({ gold: flip(p.gold), gold_per_turn: flip(p.gold_per_turn), food_per_turn: flip(p.food_per_turn), resources: p.resources?.map((r) => ({ ...r, amount: -r.amount })) });
-  return (mine ?? '').replace(' if they accept.', '.').replace('You ask them for', 'You get');
+  return [(mine ?? '').replace(' if they accept.', '.').replace('You ask them for', 'You get'), peaceTerms(view, p.settlement?.concession)].filter(Boolean).join(' ');
 };
 
 /** An order's name without its terms and dates: "Offer Trade to Rome". */
-export const orderTitle = (o: Order, view: PlayerView): string => describeOrder(o, view).split(' · ')[0]!;
+export const orderTitle = (o: Order, view: PlayerView): string => describeOrder(o, view).split(o.type === 'ProposeSettlement' ? ': ' : ' · ')[0]!;
 
 export interface WaitingTrade { key: string; team: TeamId; title: string; terms: string; when: string; refused?: string; /** Not sent yet: this takes it back. */ cancel?: (orders: Order[]) => Order[]; /** Sent: its number, to withdraw it. */ proposal?: number }
 
 /** Offers you made that carry Gold, Food or materials and need an answer. Nothing of them is in a forecast. */
 export function waitingTrades(view: PlayerView, orders: readonly Order[], errors: readonly OrderError[]): WaitingTrade[] {
   const queued = orders.flatMap((o): WaitingTrade[] => {
-    const terms = o.type === 'ProposeTreaty' ? sentOfferGold(o) : null;
-    return terms && o.type === 'ProposeTreaty' ? [{ key: `to-${o.to}`, team: o.to, title: orderTitle(o, view), terms, when: 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
+    if (!offersGoods(o)) return [];
+    const imposed = o.type === 'ProposeSettlement' && !!o.impose, terms = o.type === 'ProposeTreaty' ? sentOfferGold(o) : concessionTerm(view, o.concession!, imposed).text;
+    return terms ? [{ key: `to-${o.to}`, team: o.to, title: orderTitle(o, view), terms, when: imposed ? 'Happens when you end the turn.' : 'Sent when you end the turn.', cancel: (all) => all.filter((x) => x !== o), refused: errors.find((e) => orders[e.index] === o)?.message }] : [];
   });
   const sent = view.diplomacy.proposals.flatMap((p): WaitingTrade[] => {
-    const terms = p.from === view.team ? sentOfferGold(p) : null;
+    const pay = p.settlement?.concession, terms = p.from === view.team ? [sentOfferGold(p), pay && concessionTerm(view, pay).text].filter(Boolean).join(' ') : '';
     return terms ? [{ key: `sent-${p.id}`, team: p.to, title: `${offerLabel(p)} offered to ${withThe(empireTitle(view, p.to))}`, terms, when: `Answer due by turn ${p.respond_by}.`, proposal: p.id }] : [];
   });
   return [...sent, ...queued];
@@ -91,7 +96,7 @@ export function runningWith(view: PlayerView, team: TeamId): Running[] {
   };
   (view.diplomacy.gpt_deals ?? []).map((d) => ({ ...d, n: d.gold_per_turn })).forEach(deal('Gold'));
   (view.diplomacy.food_deals ?? []).map((d) => ({ ...d, n: d.food_per_turn })).forEach(deal('Food'));
-  for (const c of runningPayments(view, team)) out.push({ key: c.id, text: `${sign(!c.paying)}${c.due} ${c.good} a turn for Peace`, gain: !c.paying, turns: c.turns - c.done, goods: true });
+  for (const c of runningPayments(view, team)) out.push({ key: c.id, text: c.gain === null ? c.title : `${sign(c.gain)}${c.due} ${c.good} a turn for Peace`, gain: c.gain, turns: c.turns - c.done, goods: true });
   return out;
 }
 export const turnsLeft = (n: number) => `${counted(n, 'turn')} left`;
@@ -111,6 +116,8 @@ export function nextStep(view: PlayerView, orders: readonly Order[], team: TeamI
     const gold = (k: TreatyKind) => row(k)?.gold ?? 0;
     return { text: `Would agree to ${willing.map((k) => `${k === 'Alliance' ? 'an Alliance' : treatyLabel(k)}${gold(k) > 0 ? ` for ${thousands(gold(k))} Gold` : gold(k) < 0 ? ` and pay ${thousands(-gold(k))} Gold` : ''}`).join(', or ')}` };
   }
+  const dear = ([...rows.keys()]).filter((k) => row(k)?.status === 'unaffordable' && row(k)!.gold);
+  if (dear.length) return { text: `Wants ${dear.map((k) => `${thousands(row(k)!.gold!)} Gold for ${k === 'Alliance' ? 'an Alliance' : treatyLabel(k)}`).join(', or ')}` };
   const trade = proposeAction(view, team, 'Trade');
   if (trade && !trade.blocked_reason) return { text: 'You can offer a deal' };
   if (trade?.blocked_reason === ROAD_REQUIRED) return { text: 'No road for trade' };

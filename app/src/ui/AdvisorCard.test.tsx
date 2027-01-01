@@ -366,6 +366,9 @@ it('finds the race, Diplomacy and the missions in the Empire view’s panel, and
   list.unmount();
   const page = render(<div className="game"><div data-testid="empire-diplomacy"><button className="ed-back">All empires</button><section className="ed-do" data-team="2">Rome</section></div></div>);
   expect(says('rivalRow', DEAL, '2')).toBe('Make a deal.');
+  expect(says('rivalRow', 'Click Rome in the leader ribbon, then Make a deal, then click What would it take?', '2')).toBe('Make a deal, then click What would it take?');
+  // A step that names no empire never points at this one's page.
+  expect(pick('diplomacy')?.textContent).toBe('All empires');
   expect(says('diplomacy', PEACE, '2')).toBe('Offer Peace to Rome and choose who keeps Thun.');
   expect(pick('rivalRow', '1')?.textContent).toBe('All empires');
   expect(says('rivalRow', 'Click India in the leader ribbon, then Make a deal.', '1')).toBe('Open All empires, click India, then Make a deal.');

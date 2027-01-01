@@ -46,7 +46,7 @@ const levelOf = (view: PlayerView, team: TeamId) => {
 };
 
 function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: TeamId[]; unmet: number; back: TeamId | null }) {
-  const desk = useDesk(view, orders, errors), rows = useTradeRows(view, orders), list = useRef<HTMLUListElement>(null), readOnly = useGame(isReadOnlyObserver);
+  const desk = useDesk(view, orders, errors), rows = useTradeRows(view, orders), list = useRef<HTMLUListElement>(null), watching = useGame(isReadOnlyObserver), readOnly = watching || !!view.finished;
   useEffect(() => { if (back !== null) list.current?.querySelector<HTMLElement>(`[data-team="${back}"]`)?.focus(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const carded = new Set([...desk.open, ...desk.sent].flatMap((p) => ('ally' in p ? [p.ally] : [p.from, p.to])));
   return <>
@@ -67,9 +67,9 @@ function Empires({ view, orders, errors, teams, unmet, back }: Turn & { teams: T
       })}</ul>
       {unmet > 0 && teams.length > 0 && <p className="muted" data-testid="unmet-empires">{unmet === 1 ? '1 empire' : `${unmet} empires`} not met yet.</p>}
     </section>
-    <TeamGifts view={view} />
-    <details className="ed-more"><summary>Wars and Alliances between all empires</summary><RelationsView view={view} watching={readOnly} /></details>
-    {!readOnly && <><DiplomaticReplies view={view} /><DiplomacyRules view={view} /></>}
+    {!readOnly && <TeamGifts view={view} />}
+    <details className="ed-more"><summary>Wars and Alliances between all empires</summary><RelationsView view={view} watching={watching} /></details>
+    {!watching && <><DiplomaticReplies view={view} /><DiplomacyRules view={view} /></>}
   </>;
 }
 
@@ -80,7 +80,7 @@ const freeOf = (view: PlayerView, team: TeamId): [SupplyKind, number][] => {
 };
 
 function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
-  const desk = useDesk(view, orders, errors), readOnly = useGame(isReadOnlyObserver), name = empireTitle(view, team), lead = empireMembers(view, team)[0], trade = proposeAction(view, team, 'Trade');
+  const desk = useDesk(view, orders, errors), watching = useGame(isReadOnlyObserver), readOnly = watching || !!view.finished, name = empireTitle(view, team), lead = empireMembers(view, team)[0], trade = proposeAction(view, team, 'Trade');
   const relation = relationWith(view, team), s = view.standings.find((x) => x.team === team)!, free = !readOnly && trade && !trade.blocked_reason ? freeOf(view, team) : [], level = levelOf(view, team);
   // Only what concerns this empire is asked here; the list has the rest.
   const about = (p: { from?: TeamId; to?: TeamId; ally?: TeamId }) => p.from === team || p.to === team || p.ally === team;
@@ -92,7 +92,7 @@ function Empire({ view, orders, errors, team }: Turn & { team: TeamId }) {
       <RelationBadge kind={relation?.state ?? 'War'} size={15} /></header>
     <p className="ed-standing"><VpPips vp={s.vp} target={s.target} perRow={10} ink={playerInk(lead?.id ?? 0)} /> <span>{s.vp} of {s.target} VP</span></p>
     {!readOnly && <DiplomacyInbox view={{ ...view, diplomacy: { ...view.diplomacy, superseded: [] } }} orders={orders} desk={mine} apart />}
-    {readOnly ? <Watched view={view} team={team} />
+    {watching ? <Watched view={view} team={team} />
       : <section className="ed-stands" aria-label={`Between you and ${name}`}><RelationLines view={view} team={team} /><EmpireNotes view={view} team={team} /></section>}
     {!readOnly && <section className="ed-do" data-team={team} aria-label={`What you can do with ${name}`}><EmpireActions view={view} team={team} orders={orders} desk={{ ...desk, current: asked ? desk.current! : undefined! }} panel /></section>}
     {desk.errors.map((e, i) => <p className="order-error" key={i}>{e}</p>)}

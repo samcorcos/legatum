@@ -1,5 +1,5 @@
 /** One-time lessons for useful optional controls, independent of the AI's chosen orders. */
-import { canTrade, handOrder, howToGet, sellable } from '../market';
+import { canTrade, handOrder, hasMarket, howToGet, sellable } from '../market';
 import { isExploring } from '../automation';
 import { missionAt, orList } from '../missions/model';
 import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
@@ -396,7 +396,8 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return (v.diplomacy?.actions ?? []).some((a) => !a.blocked_reason && a.order.type === 'ProposeTreaty' && a.order.to === team
         && (a.order.kind === 'OpenBorders' || a.order.kind === 'Peace' || a.order.kind === 'Alliance'));
     });
-    if (aiDealRivals.length >= 2) {
+    // The panel's lesson needs a market, and a material to open there.
+    if (aiDealRivals.length >= 2 && (!ctx.empirePanel || (hasMarket(v) && v.market!.some((m) => !m.blocked)))) {
       // The Empire view's panel compares prices in its Trade section.
       if (ctx.empirePanel) return lesson('quickTrade', 'Compare prices in Trade', 'Choose a material to compare the market’s price with what each empire pays or asks.',
         [{ instruction: 'Open Trade in the panel, then choose a material.', target: control('panelTrade') }], 0);

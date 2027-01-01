@@ -67,7 +67,8 @@ const RACE = '.game :is(.panel.vp, .ep-race)', PANEL_LEDGER = '.ep-race [data-te
 const TO_OVERVIEW = '.ep-nav button[data-section="Overview"]:not([aria-current])';
 /** The Diplomacy section of that panel: what you can do on the empire's own page, its row in the list, or the way back to the list. */
 const DIPLOMACY = '[data-testid="empire-diplomacy"]', TO_DIPLOMACY = '.ep-nav button[data-section="Diplomacy"]:not([aria-current])';
-const inDiplomacy = (team?: string) => [`${DIPLOMACY} .ed-do${team ? `[data-team="${team}"]` : ''}`, `${DIPLOMACY} .ed-met button${team ? `[data-team="${team}"]` : ''}`];
+/** A step that names no empire never points at the page of one. */
+const inDiplomacy = (team?: string) => (team ? [`${DIPLOMACY} .ed-do[data-team="${team}"]`, `${DIPLOMACY} .ed-met button[data-team="${team}"]`] : [`${DIPLOMACY} .ed-met button`]);
 
 /** Look up mounted controls afresh: a panel can open or move without changing the suggestion. */
 export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind: 'tile' }>): HTMLElement | null {
@@ -202,7 +203,7 @@ function diplomacyStep(instruction: string, kind: TargetAnchorKind): string {
   const rest = named ? named[2]! : instruction.replace(/^(?:Click|Tap) Diplomacy to /, '').replace(' in Diplomacy', '').replace(/^./, (c) => c.toLowerCase());
   const empire = named ? `${pick} ${named[1]}` : kind === 'panel-empire' ? `${pick} the highlighted empire` : '';
   const way = [kind === 'panel-section' ? 'open Diplomacy' : kind === 'panel-back' ? 'open All empires' : '', kind === 'panel-page' ? '' : empire, rest.replace(/\.$/, '')].filter(Boolean);
-  const last = way.pop() ?? `see what you can do with ${named?.[1] ?? 'them'}`, text = way.length ? `${way.join(', ')}, then ${last}.` : `${last}.`;
+  const last = way.pop() ?? `see what you can do with ${named?.[1] ?? 'them'}`, said = way.length ? `${way.join(', ')}, then ${last}` : last, text = /[?!]$/.test(said) ? said : `${said}.`;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
