@@ -83,15 +83,38 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
             .into_iter()
             .all(|c| w.holds(c))
     };
+    let bounds: Vec<_> = (0..4).map(|i| ring(i, here.room.shut)).collect();
+    let allowed = |p: &Place, from: usize| {
+        p.corners(0.).into_iter().all(|c| here.room.open(c) > EDGE)
+            && (here.walls.is_none()
+                || (bounds[from..]
+                    .iter()
+                    .chain(&rings[from..])
+                    .all(|w| inside(w, p))))
+    };
     // A tower stands in one of the gaps between possible roads. Try the
     // north first, then the opposite bank, then the other four corners.
     let corners = [0, 3, 5, 1, 4, 2].map(|i| i as f32 * FRAC_PI_3);
     let dry_plot = |p: &Place| p.corners(0.).into_iter().all(|c| (here.room.dry)(c) > BANK);
-    let small = corners
+    let plots = corners
         .into_iter()
         .flat_map(|turn| [16., 16.8, 15.2].map(|r| chapel(turned([0., -r], turn), turn, 0.42)))
-        .find(|p| town.across(p) == 0 && dry_plot(p) && rings.iter().all(|w| inside(w, p)))
+        .filter(|p| town.across(p) == 0 && dry_plot(p) && rings.iter().all(|w| inside(w, p)));
+    let first = plots
+        .clone()
+        .next()
         .unwrap_or_else(|| chapel([0., -16.], 0., 0.42));
+    // A closed side can pull the wall across the chapel on a narrow coast.
+    // Reserve the nearest remaining plot before laying out any streets.
+    let small = if allowed(&first, 0) {
+        first
+    } else {
+        let distance = |p: &Place| (p.at[0] - first.at[0]).hypot(p.at[1] - first.at[1]);
+        plots
+            .filter(|p| allowed(p, 0))
+            .min_by(|a, b| distance(a).total_cmp(&distance(b)))
+            .unwrap_or(first)
+    };
     let angle = small.turn + 0.3 * (town.dice(102, 1) - 0.5);
     let square = offset(small.at, angle, 0., 6.5);
     town.places.push(small);
@@ -513,15 +536,6 @@ pub fn plan(lots: &[Lot], here: &Site, tier: usize) -> Plan {
     places.extend(yards);
     // If a river or closed side pulls a later wall in, do not build a
     // house there only to demolish it during growth.
-    let bounds: Vec<_> = (0..4).map(|i| ring(i, here.room.shut)).collect();
-    let allowed = |p: &Place, from: usize| {
-        p.corners(0.).into_iter().all(|c| here.room.open(c) > EDGE)
-            && (here.walls.is_none()
-                || (bounds[from..]
-                    .iter()
-                    .chain(&rings[from..])
-                    .all(|w| inside(w, p))))
-    };
     if tier >= 2
         && let Some(&p) = churches.iter().find(|p| allowed(p, 2))
     {
@@ -976,20 +990,24 @@ fn the_two_churches_and_every_plot_survive_growth_by_a_closed_side() {
     let pack = Pack::read(&pack::files(&towns::pack(name))).unwrap();
     let lots = lots(&pack).unwrap();
     let mut lost = Vec::new();
-    for (land, dry) in [
-        |_: [f32; 2]| f32::MAX,
-        |[_, y]: [f32; 2]| 24. + y,
-        |[x, _]: [f32; 2]| 24. - x,
-    ]
-    .into_iter()
-    .enumerate()
-    {
+    // Water on one side and a neighbour on another can pull a tower
+    // over the chapel even when the shore alone leaves plenty of room.
+    for (tile, distance, [dx, dy]) in [
+        (0, f32::MAX, [0., 0.]),
+        (0, 24., [0., 1.]),
+        (0, 24., [-1., 0.]),
+        (0, 29., [-1., 0.]),
+        (9, 28., [0., 1.]),
+        (23, 29., [1., 0.]),
+        (23, 30., [1., 0.]),
+    ] {
+        let dry = |[x, y]: [f32; 2]| distance + dx * x + dy * y;
         for roads in [0, 63] {
             for shut in (0..6).flat_map(|i| [1 << i, (1 << i) | (1 << ((i + 1) % 6))]) {
                 let mut previous = Vec::new();
                 for (tier, people) in towns::SIZES.into_iter().enumerate() {
                     let site = Site {
-                        tile: 0,
+                        tile,
                         roads,
                         walls: Some(towns::walls(name)),
                         scale: scale(&lots, towns::houses(name)),
@@ -1015,7 +1033,16 @@ fn the_two_churches_and_every_plot_survive_growth_by_a_closed_side() {
                         || houses < 5
                         || gone != 0
                     {
-                        lost.push((land, roads, shut, tier, churches.len(), houses, gone));
+                        lost.push((
+                            tile,
+                            distance,
+                            roads,
+                            shut,
+                            tier,
+                            churches.len(),
+                            houses,
+                            gone,
+                        ));
                     }
                     previous = layout.places;
                 }

@@ -9,9 +9,15 @@ hedged gardens in the gaps. Use pale stone and a tall spire to make the
 chapel visible behind the square.
 Vary the direction of the first lane by tile. Keep four cottages and the
 chapel clear of all six possible roads wherever the land allows. Leave
-grass at the edges and wear a path to the chapel. At population 8 add a
-larger church behind the garrison. If water or a neighbour blocks that
-site, use the next reserved green. Keep the original chapel.
+grass at the edges and wear a path to the chapel. Every town keeps its chapel. If a
+closed side pushes the wall across its plot, use the nearest plot that
+fits inside every later wall. At population 8 add a larger church behind
+the garrison or on another reserved green if there is room.
+
+In a test of walled towns at populations 8 and 13 on straight shores,
+1,852 of 129,024 layouts (1.44%) had no room on the reserved greens for
+the larger church. Of these, 40 had two closed sides and the rest had
+three or more. These are counts of test layouts, not odds in a game.
 
 Use the Medieval metropolis pack at every size. Enlarge gates and walls
 with the houses. At populations 4, 8 and 13 aim for 36, 86 and 143 homes

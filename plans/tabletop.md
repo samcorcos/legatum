@@ -204,8 +204,10 @@ place after 0.14 seconds and is gone after 1.2. Until it hides the place, what s
 stage, another kind of work, or the whole old town with its pennants (`Models::set_aside`). A town that grows has dust all over,
 since in the later ages its old houses make room for the new ones. New Walls on their own have none: the page runs its light along them. Ancient and Medieval
 towns also have dust then, because the ring can displace houses. The dust
-also takes the contact shade off what it hides, or the edges of a building would show on top of it. What is painted
-on the ground, such as a farm's fields and a town's streets, changes at once, and only what stands on it waits for the dust.
+also takes the contact shade off what it hides, or the edges of a building would show on top of it.
+In a Medieval town, the old streets and gardens stay visible with the old buildings until the dust hides them.
+They then change together to show the latest town. Without dust they change immediately. A farm's fields and the
+streets of towns in other ages still change at once.
 Fishing boats and other works at sea raise none. An upgraded improvement
 changes at once: the seat is told of its own upgrades alone, so one shows or goes as well when a city changes hands. A camp, a
 ruin and a Royal Tomb also stand there at once: their rows don't tell a tomb that moves from a new one, and the page does not
