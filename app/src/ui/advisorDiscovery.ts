@@ -410,7 +410,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     }
   }
   // Its button is off the screen while a city is open, so it comes with nothing selected, after the lessons about rivals.
-  if (!ctx.selection && v.turn >= 12 && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
+  if (!ctx.selection && v.turn >= 12 && !ctx.empirePanel && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
     'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
     [{ instruction: ctx.touch ? 'Turn on Yields above the minimap.' : 'Turn on Yields above the minimap, or press Y.', target: control('mapYields') }], 0);
   // A damaged aircraft with nothing to strike: teach Heal before Recon, since any order (Recon too) stops that turn's healing.

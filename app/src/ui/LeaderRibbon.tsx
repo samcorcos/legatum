@@ -214,7 +214,7 @@ export function LeaderRibbon({
         )}
       </div>
 
-      {compact ? <Tip hoverOnly placement="bottom" content="Every empire’s VP, and your missions"><button type="button" className="link lr-race" data-testid="leader-ribbon-ledger" aria-haspopup="dialog" onClick={onOpenScoreLedger}>Race <span className="kbd">G</span></button></Tip>
+      {compact ? <Tip hoverOnly placement="bottom" content="Every empire’s VP and how it was scored"><button type="button" className="link lr-ledger" data-testid="leader-ribbon-ledger" aria-haspopup="dialog" onClick={onOpenScoreLedger}>Ledger</button></Tip>
       : <div className="lr-controls">
         <Tip hoverOnly placement="bottom" content={rivalsOpen ? 'Hide Rivals table' : 'Expand full Rivals table (Gold, Army, Cities, Science)'}>
           <button

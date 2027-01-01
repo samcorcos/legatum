@@ -28,7 +28,7 @@ export function EmpireView() {
       part.style.visibility = less ? '' : 'hidden';
     }
     // `shown`: This Turn has just been drawn again beside the turn button.
-  }), [ready, shown]);
+  }), [ready, shown, !!view]);
   useEffect(() => () => useEmpirePanel.setState({ shown: false }), []);
   // The turn button keeps its place over the panel's foot, however tall it is.
   useEffect(() => {

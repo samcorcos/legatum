@@ -12,7 +12,7 @@ import { FORGE } from '../provinces';
 import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { decisionRowLabel } from '../decisionLabel';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
-import { seatRows } from '../onlineSeats';
+import { lostSeatToOpen, seatRows } from '../onlineSeats';
 import { useEmpirePanel } from '../map/empirePanelShown';
 import './vpParts.css';
 import { feel, useCombatFx } from '../feel';
@@ -180,8 +180,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const disconnected = remote && net?.conn !== 'open';
   // The host's seat list opens by itself only while a lost player's seat can be opened. Remove is rare
   // and waits behind Turn details, so the race stays in view (UI review, 2026-11-22).
-  const hostCanOpenSeat = remote && net?.status.is_local && net.seats.some((st) =>
-    st.seat !== net.mySeat && !st.connected && st.reserved !== false);
+  const hostCanOpenSeat = remote && lostSeatToOpen(net);
   if (!views) return null;
   if (observerActive) {
     const obsView = views[seat];

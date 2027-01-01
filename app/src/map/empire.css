@@ -44,6 +44,8 @@
 .ep-race { display: contents; }
 .ep-race .leader-ribbon { position: sticky; top: -8px; z-index: 2; display: flex; justify-content: space-between; max-width: none; margin: -8px -16px 8px; padding: 4px 16px; border: 0; border-bottom: 1px solid var(--rule); box-shadow: none; }
 .ep-race .lr-track { flex: 1; gap: 3px; overflow: visible; }
+/* A finger needs 44 px for each face, so the row scrolls once they don't all fit. */
+@media (pointer: coarse) { .ep-race .lr-track { overflow-x: auto; } }
 .ep-race :is(.lr-medallion, .lr-unmet) { min-width: 0; padding: 2px 1px 1px; flex: 0 1 38px; }
 .ep-race .lr-ring { min-width: 0; height: 26px; }
 .ep-race .lr-ring:not(.multi) { width: 26px; }
@@ -51,7 +53,7 @@
 .ep-race .lr-vp .lr-lead { background: var(--ink); color: var(--tip-bg); }
 .ep-race .lr-unmet-ring { width: 22px; height: 22px; }
 .ep-race .lr-unmet-sub { display: none; }
-.ep-race .lr-race { flex: none; white-space: nowrap; font-size: 12px; }
+.ep-race .lr-ledger { flex: none; white-space: nowrap; font-size: 12px; }
 .ep-race > .sidebar-scroll:empty { display: none; }
 .ep-race > .sidebar-scroll { display: grid; gap: 6px; margin-bottom: 8px; }
 .ep-race .lr-popover { width: auto; max-height: none; margin: 0; border: 0; box-shadow: none; background: none; }
