@@ -19,7 +19,7 @@ feel like they're repeats, way more texture.").** Issue #4468.
   its water round its middle, and river mouths stay where they are.
 - **The deep sea is one blue** and follows the coast in one smooth step. Darker patches in it looked like the shadows of clouds. The line
   round each hex is gone from water. This replaces that point of `27-3d-sea-and-shore.md`, which kept it at half strength.
-- **Rocks in the surf stand in the water:** stone to the foot, dark water round it and a little broken foam.
+- **Low cliffs now replace the shore boulders (#4468).** They have stone to the foot, dark water round it and a little broken foam.
 
 **Judged.** Two independent reviewers compared 12 fixed places at three zooms, before and after, without being told which was which. Both
 preferred the new land in all 36 pictures.
