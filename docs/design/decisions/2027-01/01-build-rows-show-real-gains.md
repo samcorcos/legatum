@@ -33,5 +33,6 @@
   every new game, one turn with and without each building, for every people, and compares the result with the row. New roads
   are played for ten turns. `app/src/ui/buildRows.wasm.test.tsx` reads the text of every building row, for every people, and
   compares it with the engine's number.
-- **Cost:** @@COST@@
+- **Cost:** a person's view of a late game (turns 282 and 292) goes from 5.7 ms to 6.3 ms in native code. An AI's views carry none of
+  this and take as long as before: its own turn (`ViewDetail::Decisions`) 1.9 ms, and its deals and search (`ai_view`) 5.6 ms.
 - **No rule changed.**
