@@ -32,7 +32,7 @@ An article holds history only. The line under it that starts "In the game" is bu
 | Iron Working | Most iron from blast furnaces; the state monopoly and its ironworks | Donald B. Wagner |
 | Horsemanship | 273 genomes; horses from north of the Caucasus, about 2200 BC; genes linked to calmer behaviour and stronger backs; spread within centuries | CNRS; University of Copenhagen |
 | Horsemanship | Assyrian cavalry in the 800s BC, riding in pairs | EBSCO; University of Pennsylvania (Fuchs, *Assyria at War*) |
-| Code of Laws | Named after Ur-Nammu (his son Shulgi may have written it: EBSCO); king about 2112–2095 BC, about three centuries before Hammurabi; fines for injuries | EBSCO; Live Science |
+| Code of Laws | Named after Ur-Nammu (the next king, Shulgi, may have written it: EBSCO); king about 2112–2095 BC, about three centuries before Hammurabi; fines for injuries | EBSCO; Live Science |
 | Code of Laws | Hammurabi's 282 judgements, about 1750 BC, on black stone over 2 metres tall; taken to Susa; now in the Louvre | Louvre; Live Science (the stone, and the rule about judges) |
 | Philosophy | Trial and death of Socrates, 399 BC | Stanford Encyclopedia of Philosophy; Internet Encyclopedia of Philosophy |
 | Philosophy | The Academy, 380s BC, in a grove named after Academus; "academic"; Aristotle in 367 BC | Internet Encyclopedia of Philosophy (Plato; the Academy); University of St Andrews (the school); University of Washington (367 BC) |
