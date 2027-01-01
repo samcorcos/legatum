@@ -277,6 +277,7 @@ impl ViewBuilder {
                 barbarian_camps: Vec::new(),
                 players: players.into(),
                 economy: EconomyView {
+                    gold_forecast: None,
                     military_purchases: 0,
                     gold: 100,
                     gold_per_turn: Breakdown {
