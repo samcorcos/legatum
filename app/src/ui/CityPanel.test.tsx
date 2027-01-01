@@ -60,11 +60,11 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
-it("a building's details open its history article, whether the city can build it yet or not", async () => {
+it("a build row's details open its history article, whether the city can build it yet or not", async () => {
   const { city, view } = await renderCity();
   city.detail!.unavailable!.push({ item: { kind: 'Building', building: 'University' }, cost: 220, reason: 'Needs 5 population', production_banked: 0 });
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
-  for (const name of ['Granary', 'University']) {
+  for (const name of ['Granary', 'University', 'Scout']) {
     openDetails(name);
     const link = [...document.querySelectorAll<HTMLButtonElement>('.tip-bubble button')].find((b) => b.textContent === `History of the ${name}`)!;
     act(() => link.click());

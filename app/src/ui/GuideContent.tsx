@@ -1,4 +1,4 @@
-import type { Faction } from '../types';
+import type { Faction, UnitKind } from '../types';
 import { useMissionTree } from '../missions/catalog';
 import { altKeyName } from '../platform/altKey';
 import { previewEnabled } from '../platform/mapDisplay';
@@ -6,6 +6,7 @@ import { HistoryArticle, WonderHistory } from './WonderHistory';
 import { BUILDING_HISTORY, buildingInGame, buildingsWithHistory } from '../buildingHistory';
 import { RESOURCE_HISTORY, resourceInGame } from '../resourceHistory';
 import { TECHNOLOGY_HISTORY, techInGame } from '../technologyHistory';
+import { UNIT_HISTORY, unitInGame } from '../unitHistory';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
 import { COALITION_LEAD } from '../rivalWin';
 import { treeTechs, ageName, uniquePieceBare, artilleryRule, siegeRule, interceptRule, siegeBonusOf, unitStatsFor, KESHIG_KIND, TANK_MOVES, EARLY_TANK_MOVES, AUTONOMOUS_ARMOUR_MOVES, swissInterestRule, swissTollRule, BUILDING_STATS, COAST_MOVES, UNIT_STATS, UNIT_NAME, itemKey, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, FIRST_GROWTH, MOUNTED_MOVES, START_GOLD, IMPROVEMENT_INFO, FACTIONS, FACTION_INFO, RULES, techName, buildingStatsFor, CAPTURE_RESISTANCE_TURNS, SETTLER_COST_STEP, WORK_RADIUS, TILE_GOLD_BASE, TILE_GOLD_PER_TILE, tileRingPercent, TECH_DIFFUSION_EDUCATION, TECH_DIFFUSION_MAX, TECH_DIFFUSION_PER_EMPIRE, RECURSIVE_AI_PERCENT, GREAT_WORKS, buildingIconName, HOPLITE_PHALANX_STRENGTH, SPECIAL_UNIT, specialUnitName, specialUnitEdge, specialUnitGuideNote, MAX_WALL_UPGRADES, resourceRevealedBy } from '../data';
@@ -519,7 +520,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </div>
     </>;
     case 'history': return <>
-      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first.</p>
+      <p>What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings and units, earliest eras first.</p>
       {MATERIALS.filter((kind) => industry || isStrategic(kind as Resource)).map((kind) => <HistoryArticle key={kind} article={RESOURCE_HISTORY[kind]!} icon={<Icon name={`resource-${kind.toLowerCase()}`} size={28} />}>
         <p><b>In the game.</b> {resourceInGame(kind, faction, industry, known)}</p>
       </HistoryArticle>)}
@@ -528,6 +529,9 @@ export function GuideContent({ section }: { section: GuideSection }) {
       </HistoryArticle>)}
       {buildingsWithHistory(industry).map((building) => <HistoryArticle key={building} article={BUILDING_HISTORY[building]!}>
         <p><b>In the game.</b> {buildingInGame(building, faction, industry)}</p>
+      </HistoryArticle>)}
+      {(Object.keys(UNIT_HISTORY) as UnitKind[]).map((unit) => <HistoryArticle key={unit} article={UNIT_HISTORY[unit]!}>
+        <p><b>In the game.</b> {unitInGame(unit, faction, industry)}</p>
       </HistoryArticle>)}
     </>;
     case 'controls': return <>

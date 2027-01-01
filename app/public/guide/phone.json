@@ -2252,7 +2252,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, then buildings, earliest eras first."
+     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings and units, earliest eras first."
     },
     {
      "k": "h",
@@ -2933,6 +2933,142 @@
     {
      "k": "p",
      "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. Nuclear Fission adds 1 more a turn."
+    },
+    {
+     "k": "h",
+     "t": "History of the Scout"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 5 strength, 3 moves. Fast explorer. Finds ruins and rivals."
+    },
+    {
+     "k": "h",
+     "t": "History of the Settler"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 2 moves. Founds a new city. A city needs 2 population to train one, and loses 1 population when it does."
+    },
+    {
+     "k": "h",
+     "t": "History of the Spearman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 20 strength, 2 moves. The spear line of the Ancient era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 8 strength, 15 ranged · range 2, 2 moves. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Horseman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 26 strength, 4 moves. Riders of the Ancient era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Phalangite"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mathematics. 24 strength, 2 moves. The pike phalanx of the Classical era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Composite Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. 14 strength, 21 ranged · range 2, 2 moves. Classical composite bow. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cataphract"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Horsemanship. 31 strength, 4 moves. Riders of the Classical era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Pikeman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Feudalism. 29 strength, 2 moves. The pike line of the Medieval era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Crossbowman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Machinery. 20 strength, 28 ranged · range 2, 2 moves. Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Knight"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Chivalry. 45 strength, 3 moves. Riders of the Medieval era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Musketman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Pike and Shot. 35 strength, 2 moves. The musket line of the Renaissance. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Arquebusier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Pike and Shot. 27 strength, 36 ranged · range 2, 2 moves. Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cuirassier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Metallurgy. 45 strength, 4 moves. Riders of the Renaissance era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Rifleman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Rifling. 41 strength, 2 moves. The rifle line of the Industrial era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Field Cannon"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Ballistics. 34 strength, 44 ranged · range 2, 2 moves. Industrial gun line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of Cavalry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Military Science. 53 strength, 4 moves. Riders of the Industrial era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
     }
    ]
   },
