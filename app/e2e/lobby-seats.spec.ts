@@ -163,12 +163,16 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Mongols/);
 
-    // Tab stays inside the dialog (the button and the chosen tile are the only stops), and Return still closes.
+    // Tab stays inside the dialog (the button, what Advanced means and the chosen tile are the only stops), and Return
+    // still closes.
     await open();
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true);
+    await expect(close).toBeFocused();
     await page.keyboard.press('Tab');
-    expect(await page.evaluate(() => !!document.activeElement?.closest('dialog[open]'))).toBe(true);
+    await expect(stage.getByTestId('fs-advanced').locator('.tip-trigger')).toBeFocused();
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Advanced empires change a basic rule' })).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(tile(/Mongols/)).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(stage).toHaveCount(0);
     await expect(seat).toHaveAccessibleName(/Mongols/);
