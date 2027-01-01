@@ -18,7 +18,7 @@ vi.mock('./unitGroups', async (original) => ({ ...await original<object>(), draw
 
 const FAR = 0.3, mid = { q: 10, r: 10 };
 const paper = () => {
-  const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, measureText: (s: string) => ({ width: s.length * 6 }), fillText: (s: string, x: number, y: number) => { written.push(s); if (/^[A-Z]{3}/.test(s)) lands.push({ text: s, x, y, px: parseFloat(String(own.font).split(' ')[1]!) }); }, translate: (x: number, y: number) => { names.push({ x, y }); } };
+  const own: Record<PropertyKey, unknown> = { canvas: { width: 800, height: 600 }, measureText: (s: string) => ({ width: s.length * 6 }), fillText: (s: string, x: number, y: number) => { written.push(s); if (/^([A-Z]{3}|AI \d)/.test(s)) lands.push({ text: s, x, y, px: parseFloat(String(own.font).split(' ')[1]!) }); }, translate: (x: number, y: number) => { names.push({ x, y }); } };
   return new Proxy(own, { get: (o, k) => k in o ? o[k] : () => {}, set: (o, k, v) => { o[k] = v; return true; } }) as unknown as CanvasRenderingContext2D;
 };
 beforeEach(() => {
@@ -168,9 +168,9 @@ it('a country’s name stays inside its land over the whole height of its letter
 
 it('no country’s name lies over any of a rival’s land, whatever the land, the zoom and the way the map is turned', async () => {
   const view = await arenaView('Rome'), middle = { q: 8, r: 10 };
-  let seed = 7, seen = 0, crossing = 0;
+  let seed = 7, seen = 0, two = 0, crossing = 0;
   const any = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 65536) % n; };
-  const text = new Map(view.players.map((p) => [p.faction.toUpperCase(), p.id]));
+  const peoples = view.players.map((p) => ({ p, faction: p.faction, name: p.name }));
   for (let round = 0; round < 60; round++) {
     const seats = Array.from({ length: 9 }, (_, k) => ({ owner: [0, 1, 2, null][k % 4]!, q: any(view.width), r: any(view.height) }));
     view.tiles.forEach((t, i) => {
@@ -180,17 +180,24 @@ it('no country’s name lies over any of a rival’s land, whatever the land, th
     view.cities = [];
     for (const owner of [0, 1, 2]) { const at = any(view.tiles.length); view.tiles[at]!.owner = owner; addCity(view, owner, 'Cusco', hexAt(at, view.width)); }
     const far = [0.2, 0.3, 0.45][round % 3]!, turn = [0, 17, 90, 211][round % 4]!;
+    // In every other round two empires are of one people, whose names may take two lines.
+    for (const { p, faction, name } of peoples) Object.assign(p, round % 2 && (p.id === 1 || p.id === 2) ? { faction: 'Switzerland', name: `AI ${p.id + 1}` } : { faction, name });
+    const text = new Map(view.players.map((p) => [p.faction.toUpperCase(), p.id]));
     // Looking on, so that everyone has a name and not “You”.
     shown({ ...view }, { watching: true }, middle, far, turn);
-    for (const l of lands) {
-      const owner = text.get(l.text), ground = under(view, l, far, turn, middle);
+    for (const [k, l] of lands.entries()) {
+      if (/^AI/.test(l.text)) continue;
+      // The seat follows its people's name, on the same line or under it.
+      const under2 = lands[k + 1], lines = under2 && /^AI/.test(under2.text) ? [l, under2] : [l], seat = lines.map((x) => x.text).join(' ').match(/AI (\d)/);
+      const owner = seat ? Number(seat[1]) - 1 : text.get(l.text), ground = new Map<number | null, number>();
       expect(owner, l.text).toBeDefined();
-      seen++;
+      for (const line of lines) for (const [who, area] of under(view, line, far, turn, middle)) ground.set(who, (ground.get(who) ?? 0) + area);
+      seen++; two += lines.length - 1;
       for (const [who, area] of ground) if (who !== null && who !== owner) { crossing++; expect(area, `round ${round}: ${l.text} over the land of ${who}`).toBe(0); }
-      expect(ground.get(owner!) ?? 0).toBeGreaterThan(widthOf(l.text, l.px) * l.px * TALL * 0.4);
+      expect((ground.get(owner!) ?? 0) / lines.reduce((sum, x) => sum + widthOf(x.text, x.px) * x.px * TALL, 0), `round ${round}: ${l.text}`).toBeGreaterThanOrEqual(0.4999);
     }
   }
-  expect([seen > 100, crossing]).toEqual([true, 0]);
+  expect([seen > 100, two > 5, crossing]).toEqual([true, true, 0]);
 });
 
 it('a country too narrow for its name has it partly over open country, but never over a rival’s land', async () => {
@@ -233,4 +240,15 @@ it('a country with no room inside its land has its name where most of it is on i
   expect(await swiss((q, r) => q > 8 && q < 12 && r > 6 && r < 14)).toEqual(['SWITZERLAND', 'AI 2']);
   // One across holds less than half of it.
   expect(await swiss((q, r) => q === 10 && r > 6 && r < 14)).toEqual([]);
+});
+
+it('at least half of a name’s letters are on its country’s land, by area and not by points along them', async () => {
+  const view = await arenaView('Rome'), far = 0.13;
+  for (const [id, name] of [[1, 'AI 2'], [2, 'AI 3']] as const) Object.assign(view.players.find((p) => p.id === id)!, { faction: 'Switzerland', name, team: id });
+  // Seven hexes in a row are less tall than two lines at 9 px: by points these had half, and by area 47%.
+  view.tiles.forEach((t, i) => { const { q, r } = hexAt(i, view.width); t.owner = r === 10 && q > 6 && q < 14 ? 1 : null; });
+  shown(view, {}, mid, far);
+  expect(lands.length).toBeGreaterThan(0);
+  const own = lands.reduce((sum, l) => sum + (under(view, l, far).get(1) ?? 0), 0);
+  expect(own / lands.reduce((sum, l) => sum + widthOf(l.text, l.px) * l.px * TALL, 0)).toBeGreaterThanOrEqual(0.5);
 });
