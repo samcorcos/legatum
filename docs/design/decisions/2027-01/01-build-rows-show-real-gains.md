@@ -13,6 +13,7 @@
 - **What the number leaves out, and why:**
   - **A running project.** Building the building stops the project, so what the project would make of it never arrives. The
     number is for the city with nothing being built.
+  - **A governor's boost.** In a province it speeds up only what the governor picked, not a build the player picks instead.
   - **Food sharing by road.** The city can keep less Food than it gains. The row gives the Food before sharing and says so.
   - **What Egypt does with its Food.** It feeds an idle city and becomes build progress in a busy one, so the row says "Food
     (or build progress)".
@@ -21,8 +22,8 @@
 - **Rows that keep the listed yields,** because no number can be promised:
   - A building whose lower tier is missing (a University without a Library): the two would be counted as one.
   - World wonders and landmarks: the result depends on the tile the player picks.
-  - Every building that makes yields, in a city that is resisting, occupied, held by an occupation or being razed, and in every city of an empire
-    that is building the Royal Tomb: the city doesn't keep its yields there.
+  - Every building that makes yields, in a city that is resisting, occupied, held by an occupation or being razed, and in
+    every city of an empire that is building the Royal Tomb: the city doesn't keep its yields there.
 - **How we know the numbers are right:** `crates/wasm/tests/building_gains.rs` plays real saved games one turn with and without
   each building, for every people, and compares the result with the row.
 - **Cost:** building a person's view of a late game (turns 282 to 292, 6 to 23 cities) goes from about 4.9 ms to 5.7 ms in
