@@ -556,7 +556,6 @@ pub enum TechId {
     JetEngines,
     GreenRevolution,
     Semiconductors,
-    NuclearFission,
     AutonomousSystems,
     Robotics,
     FusionPower,
@@ -565,7 +564,7 @@ pub enum TechId {
 }
 
 impl TechId {
-    pub const ALL: [TechId; 57] = [
+    pub const ALL: [TechId; 56] = [
         TechId::Irrigation,
         TechId::BronzeWorking,
         TechId::Masonry,
@@ -617,7 +616,6 @@ impl TechId {
         TechId::JetEngines,
         TechId::GreenRevolution,
         TechId::Semiconductors,
-        TechId::NuclearFission,
         TechId::AutonomousSystems,
         TechId::Robotics,
         TechId::FusionPower,
@@ -672,7 +670,7 @@ impl TechId {
             "Rocketry" => TechId::Rocketry,
             "ArmouredWarfare" => TechId::ArmouredWarfare,
             "AirPower" => TechId::AirPower,
-            "Electronics" => TechId::Electronics,
+            "Electronics" | "NuclearFission" => TechId::Electronics,
             "Penicillin" => TechId::Penicillin,
             "Refrigeration" => TechId::Refrigeration,
             "MechanisedWarfare" => TechId::MechanisedWarfare,
@@ -681,7 +679,6 @@ impl TechId {
             "JetEngines" => TechId::JetEngines,
             "GreenRevolution" => TechId::GreenRevolution,
             "Semiconductors" => TechId::Semiconductors,
-            "NuclearFission" => TechId::NuclearFission,
             "AutonomousSystems" => TechId::AutonomousSystems,
             "Robotics" => TechId::Robotics,
             "FusionPower" => TechId::FusionPower,
@@ -837,34 +834,6 @@ impl Breakdown {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Automation {
     Explore,
-}
-
-/// A human city's saved production delegation (Sam, 2026-11-22). This does not change tile claims.
-/// Military and Economy pick builds; Gold, Science and Food run that project as a standing stream.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub enum CityBuildFocus {
-    /// The most advanced military units the empire can build with its strategic resources.
-    Military,
-    /// Buildings and tile improvements; a project once nothing is left (`#[serde]` alias: the
-    /// Balanced focus it replaced).
-    #[serde(alias = "Balanced")]
-    Economy,
-    Gold,
-    Science,
-    /// Nile Egypt's Food stream is Grow.
-    Food,
-}
-
-impl CityBuildFocus {
-    /// The project a stream focus runs, or `None` for Military and Economy.
-    pub fn stream(self) -> Option<IndustryProject> {
-        match self {
-            CityBuildFocus::Gold => Some(IndustryProject::Gold),
-            CityBuildFocus::Science => Some(IndustryProject::Science),
-            CityBuildFocus::Food => Some(IndustryProject::Food),
-            CityBuildFocus::Military | CityBuildFocus::Economy => None,
-        }
-    }
 }
 
 /// Explicit standing orders, separate from the defense earned by any resting unit.

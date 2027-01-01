@@ -2,7 +2,7 @@ import { demandName, lastCitiesOccupied, lastCityWarning } from '../limitedWars'
 import { isWonderRelease, withoutOrderAt } from '../missions/plan';
 import { isPaused } from '../pause';
 import { keepTurns } from '../format';
-import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
+import { automatedUnits } from '../automation';
 import { orderUnit, setUnitOrder } from '../orders';
 import { Component, useState, type ErrorInfo, type ReactNode } from 'react';
 import { nextStep, pendingDecisions } from '../turnFlow';
@@ -36,6 +36,7 @@ import { motionStill } from './motion';
 import { coarsePointer, useCoarsePointer } from './useCoarsePointer';
 import { useAdvisor } from './advisorModel';
 import { LastTurnButton, UrgentNews } from './TurnReport';
+import { undoJoin } from './ProvinceControls';
 import { useScrollHint } from './useScrollHint';
 import { counted } from '../plural';
 import { foreignCityChoice } from './ForeignCityActions';
@@ -74,7 +75,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
       const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><OrderText order={o} view={view} text={description} /></span>
-        <button className="x" disabled={view.finished || eliminated} onClick={() => editOrders((ord) => withoutOrderAt(ord, view, i))} title="Cancel" aria-label={`Cancel ${description}`}>
+        <button className="x" disabled={view.finished || eliminated} onClick={() => { if (o.type === 'JoinProvince') undoJoin(view, orders, o.city); else editOrders((ord) => withoutOrderAt(ord, view, i)); }} title="Cancel" aria-label={`Cancel ${description}`}>
           <Icon name="ui-cross" size={11} />
         </button>
         {err && <div className="order-error">{err.message}</div>}
@@ -167,7 +168,6 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const { next, wrap: wrapPriority } = nextStep(decisions, selection, view);
   const goToPending = () => nextDecision(wrapPriority);
   const nextCity = next?.kind === 'city' ? view.cities.find((c) => c.id === next.id) : null;
-  const automationNeedsChoice = next?.kind === 'city' && next.label.includes(AUTOMATION_NO_CHOICE);
   const bankruptcy = eliminated ? null : bankruptcyWarning(view);
   const wounded = eliminated ? [] : woundedNearEnemies(view);
   const myErrors = seatErrors.filter((e) => e.index >= 0);
@@ -229,8 +229,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   } else if (nextCity) {
     cta = {
       label: 'Choose production',
-      sub: automationNeedsChoice ? `${nextCity.name} · ${AUTOMATION_NO_CHOICE}`
-        : next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`
+      sub: next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`
         : `${nextCity.name}${idleProductionWarning(nextCity.detail) ? ` · ${nextCity.detail!.idle_production_waste} Production wasted next turn` : ''}`,
       onClick: goToPending,
       kind: 'todo',
@@ -344,7 +343,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
-          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
+          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ' cta-production' : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || (disconnected && cta.kind !== 'todo') || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             {cta.sub && <span className="cta-sub">
               <span><Amounts text={keepTurns(cta.sub)} />{cta.forecast && <span className="cta-forecast"> · {keepTurns(cta.forecast)}</span>}</span> {!cta.act && !touch && !returnOwned && !askLeads && ((cta.kind === 'todo' && !ready[seat]) || (cta.kind === 'ready' && !disconnected)) && <Kbd>Return</Kbd>}

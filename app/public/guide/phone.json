@@ -396,14 +396,6 @@
     },
     {
      "k": "p",
-     "t": "Automate chooses economic buildings and tile improvements, favoring Gold, then Science and Production. It also considers growth when more population will help the city develop. It never trains units or spends Gold. World Wonder placement stays your choice."
-    },
-    {
-     "k": "p",
-     "t": "Your manual queue goes first, and so does a mission’s work. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
-    },
-    {
-     "k": "p",
      "t": "A city keeps each item’s progress. When you switch an active unit to a newer form, its progress adds to any progress kept for the new unit. For example, a Tank can carry its progress to a Main Battle Tank. For other switches, the old item keeps its progress in that city. Build that item again to resume its kept progress. Production not yet given to an item joins whatever starts next. This covers overflow from a finished item, and Production stored while the city had no build. Each card in the production list shows its own progress (for example 38/75 kept). The city panel lists all kept progress, and choosing a different build tells you what is kept or carries over. Kept progress is dropped for a building that now stands, or for a world wonder your empire has completed. Capturing a city clears all its kept progress."
     },
     {
@@ -560,6 +552,10 @@
     },
     {
      "k": "p",
+     "t": "**Deposits run out.** A Small deposit holds 30, a Medium one 60, a Large one 120 and a Vast one 250. What a Mine gives comes out of the ground. In German hands only half of it does. On the map a bigger medallion is a bigger deposit. The ring around it shows what is left, and turns red near the end. Click a resource in the top bar to see how long each of your deposits will last. The turn report warns you when one has 10 turns left. When a deposit is empty, the tile is ordinary land again."
+    },
+    {
+     "k": "p",
      "t": "**Stockpiles.** Resources pile up in your stockpile, with no limit. Each thing you build costs its resources once, and uses no more after that. Units up to the Renaissance cost 10 of each resource or good they need. Industrial and Machine Age units cost 20, and later units 30. Units that burn Oil cost 10 Oil at any age. The buildings that make goods cost the most. Losing a deposit only stops its income. A build sets its resources aside when it starts and pays them when it finishes. Switch the city to something else and you get them back. You pay at once when you buy, upgrade or equip Siege. Removing Siege gives what it cost back at once. Disbanding a unit gives nothing back."
     },
     {
@@ -584,11 +580,11 @@
     },
     {
      "k": "p",
-     "t": "Every start has a Copper deposit two tiles away and an Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. Your region may lack one entirely. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
+     "t": "Every start has a Copper deposit two tiles away and a Medium Iron deposit three to five tiles away, within reach of your borders or a nearby second city. Niter, Coal, Oil and Silicon each occur in a few rich fields. One deposit of each is Vast. Small deposits lie outside the fields, and there may be none near you. Scout for a field, settle near it, trade for the resource or capture a city that controls it."
     },
     {
      "k": "p",
-     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources (+12 for each known strategic deposit within 3 tiles that no rival owns). Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
+     "t": "Known deposits have resource icons on the map. The map lens bar has Default and Settle; Yields (Y) can show tile yields over either. Borders grow toward known strategic deposits, and the Settle lens counts known resources that no rival owns. A full Medium deposit within 3 tiles counts +12, and a bigger one counts more. Pins (N) marks tiles for your next cities. Click a green tile to pin it, or a pin to remove it. A pinned site counts as taken, so the green tiles left are spots that still fit. A pin turns red if a city can no longer go there, and goes away once a city stands there. Only you see your pins."
     },
     {
      "k": "h",
@@ -616,7 +612,7 @@
     },
     {
      "k": "row",
-     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Microchips, 1 more with Nuclear Fission"
+     "t": "Chip Fab · 50 Silicon · 30 Machines · 2 Microchips"
     },
     {
      "k": "p",
@@ -684,7 +680,7 @@
     },
     {
      "k": "p",
-     "t": "**Provinces (Beta).** You run your first five cities. Each later city joins a province, whose governor chooses what it builds. A province holds up to five cities, each within six tiles of another. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
+     "t": "**Provinces.** You run your first five cities. Later cities go to provinces, whose governors choose what they build. A new city joins the nearest province with room if one of its cities is within six tiles. Otherwise it starts a new province. Each province holds up to five cities. In one of its cities or on the Cities screen, choose what each governor puts first: Food, Industry, Gold, Science or a balance. The Inca can’t choose Gold, and Egypt can’t choose Industry. What a governor chooses gets +10% Production; Egypt gets +10% build progress, or +10% surplus Food on Grow. You can order anything in a province city at normal speed, and the governor carries on when your queue is empty. A governor builds a Factory when you have the Steel for it. Governors never build units, Walls or wonders, and they ask you before they build a Forge. The question opens on the city’s build list, like any choice of what to build."
     },
     {
      "k": "p",
@@ -692,7 +688,7 @@
     },
     {
      "k": "p",
-     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five."
+     "t": "From your Industrial era, a city you run can join a province too. Select the city: the button names the province it would join, the nearest within six tiles with room, or the new one it would start. Any build in progress finishes first. A project stops, so the governor can choose. To run any province city yourself, select it and choose Run this city yourself. You can run up to five. If you already do, give one to a province first. You can do both in the same turn."
     },
     {
      "k": "h",
@@ -780,7 +776,7 @@
     },
     {
      "k": "dd",
-     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Nuclear Fission adds 1 Microchips a turn from each Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
+     "t": "Rifling unlocks Riflemen. Military Science makes land units cost 10% less Production. Ballistics unlocks Field Cannons and gives ranged land units 1 more experience per shot at a unit. Industrialization unlocks Factories and Fertilizer Works. Steam Power unlocks the Suez Canal and adds 1 Production to resource Mines. Railways gives units starting on roads +2 moves and extends Roadworks links to 12 tiles. It raises the shared Food bonus from 10% to 20%. Machine Age: Replaceable Parts unlocks Trench Infantry. Assembly Line unlocks the Highland Park Ford Plant and adds 2 Production per Factory. Combustion reveals Oil and adds 1 Gold per Oil Well. Automobile unlocks Early Tanks. Indirect Fire unlocks Howitzers. Flight unlocks Biplanes and lets cities see 1 tile farther. Electricity unlocks Stock Exchanges and adds 1 Science for each University and Research Lab. World War: Mass Mobilisation unlocks Infantry and Artillery, and heals aircraft 10 more in their hangar. Penicillin helps resting land units heal 10 more in your territory and 5 more outside it. Armoured Warfare unlocks Tanks. Air Power unlocks Fighters and Bombers. Electronics unlocks Research Labs and Bletchley Park. Refrigeration raises the shared Food bonus to 30%. Modern: Mechanised Warfare unlocks Mechanised Infantry (3 moves) and Main Battle Tanks. Semiconductors reveals Silicon and unlocks the Chip Fab. Guided Missiles unlocks Rocket Artillery (range 3), Air Defence and Kennedy Space Center. Jet Engines unlocks Jet Fighters and Jet Bombers, and Green Revolution unlocks Supermarkets and Aquaculture. Future: Autonomous Systems unlocks Combat Drones and Autonomous Armour. Robotics unlocks Hunter-Killers and Fab 18. Stealth Technology unlocks Stealth Fighters and Bombers and lets hangars hold 3 aircraft. Fusion Power adds 5 Production in every city. Recursive AI reveals the map to your team and adds 10% Production in every city, and can be researched again after the last technology. Egypt has no Production, so it gets none of these Production bonuses, except that Recursive AI makes Food that builds 10% more effective."
     },
     {
      "k": "p",
@@ -1484,7 +1480,7 @@
     },
     {
      "k": "p",
-     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Automate chooses nothing there while the mission has work for the city. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
+     "t": "**What the city does.** It builds what the mission asks for first, and its old build waits next in the queue. If you pick another build yourself, the city finishes that first and then goes back to the mission. A project you pick yourself runs until you change it, and the mission waits. Marching, fighting, treaties, Gold and the choice of a world wonder are up to you."
     },
     {
      "k": "p",
@@ -1822,7 +1818,7 @@
     },
     {
      "k": "p",
-     "t": "Ruhr Foundry replaces Forge: 320 Production. Needs Iron Working. Upgrades a Workshop in a city of 4 or more. Costs 50 Iron."
+     "t": "Ruhr Foundry replaces Forge. Needs Iron Working. Upgrades a Workshop in a city of 3 or more. Costs 50 Iron."
     },
     {
      "k": "p",
@@ -2260,7 +2256,7 @@
    "blocks": [
     {
      "k": "p",
-     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, earliest eras first."
+     "t": "What the things in the game were in real history, and what each one does here. Resources and goods come first, then technologies, buildings and units, earliest eras first."
     },
     {
      "k": "h",
@@ -2332,7 +2328,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Nuclear Fission adds 1 more. Units that use Microchips cost 30 Microchips."
+     "t": "**In the game.** A Chip Fab costs 50 Silicon and 30 Machines to build, then makes 2 Microchips each turn. Units that use Microchips cost 30 Microchips."
     },
     {
      "k": "h",
@@ -2757,6 +2753,326 @@
     {
      "k": "p",
      "t": "**In the game.** Reveal the whole map to your team; units still need sight. +10% Production in every city. After the last technology, research it again: 10% more each time for 30 Microchips."
+    },
+    {
+     "k": "h",
+     "t": "History of the Granary"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** +2 Food. Upgrades to the Mill with Feudalism."
+    },
+    {
+     "k": "h",
+     "t": "History of the Workshop"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Bronze Working. +2 Production. Upgrades to the Forge with Iron Working."
+    },
+    {
+     "k": "h",
+     "t": "History of the Market"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. +3 Gold. Upgrades to the Bank with Banking."
+    },
+    {
+     "k": "h",
+     "t": "History of the Library"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Writing. +3 Science. Upgrades to the University with Education."
+    },
+    {
+     "k": "h",
+     "t": "History of Walls"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Masonry. +10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles."
+    },
+    {
+     "k": "h",
+     "t": "History of the Imperial Diwan"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Currency. India only: build after every owned city has a Revenue Office. It can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Forge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Iron Working. Makes 1 Steel each turn. Machinery unlocks Crossbowmen. Each costs 10 Steel. +3 Production. Upgrades your Workshop. Needs 3 population."
+    },
+    {
+     "k": "h",
+     "t": "History of Roadworks"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. +1 Gold. Roads link cities within 8 tiles (12 with Railways) for trade, cheaper technologies and shared Food, starting at +10%."
+    },
+    {
+     "k": "h",
+     "t": "History of the Walls of Constantinople"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. Byzantium, first capital only: bigger Walls, growing each era, mending after 5 turns unattacked. Can count toward a mission; lost with the city."
+    },
+    {
+     "k": "h",
+     "t": "History of the Yam Relay Station"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Each Mongol empire gets one. It lays roads to every city on the map, and it can count toward a mission."
+    },
+    {
+     "k": "h",
+     "t": "History of the Mill"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Feudalism. +3 Food. Upgrades your Granary."
+    },
+    {
+     "k": "h",
+     "t": "History of the Agoge"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Chivalry. Spartan military units trained here start one level higher. Veterans retire here to Honour the Veterans."
+    },
+    {
+     "k": "h",
+     "t": "History of the University"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Education. +4 Science. Upgrades your Library. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Bank"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Banking. +4 Gold. Upgrades your Market. Needs 5 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Munitions Works"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Gunpowder. Makes 2 Munitions each turn. Pike and Shot unlocks Musketmen and Arquebusiers. Each costs 10 Munitions. For gunpowder infantry, artillery and bombers."
+    },
+    {
+     "k": "h",
+     "t": "History of the Factory"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Industrialization. Makes 1 Machines each turn. The Forge keeps making Steel. Automobile unlocks Early Tanks. Each costs 20 Machines. +5 Production. Upgrades your Forge. Needs 6 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Fertilizer Works"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Industrialization. +2 Food per working Farm. Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit."
+    },
+    {
+     "k": "h",
+     "t": "History of the Stock Exchange"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Electricity. +6 Gold, on top of the Market and Bank. Upgrades your Bank. Needs 8 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Haber–Bosch Plant"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mass Mobilisation. Makes 2 Niter each turn instead of 1 Steel. Once you start it, the Factory makes no Steel and sends no Production by road."
+    },
+    {
+     "k": "h",
+     "t": "History of the Research Lab"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Electronics. +6 Science, on top of the Library and University. Upgrades your University. Needs 8 population."
+    },
+    {
+     "k": "h",
+     "t": "History of the Supermarket"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Green Revolution. +4 Food, on top of the Granary and Mill. Upgrades your Mill."
+    },
+    {
+     "k": "h",
+     "t": "History of Air Defence"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Guided Missiles. Stops one enemy air strike on this city each turn. Stealth Bombers pass it."
+    },
+    {
+     "k": "h",
+     "t": "History of the Chip Fab"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Semiconductors. Makes 2 Microchips each turn. Jets, stealth aircraft, Combat Drones, Autonomous Armour and Rocket Artillery each cost 30 Microchips. For jets, stealth aircraft, rocket artillery and drones."
+    },
+    {
+     "k": "h",
+     "t": "History of the Scout"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 5 strength, 3 moves. Fast explorer. Finds ruins and rivals."
+    },
+    {
+     "k": "h",
+     "t": "History of the Settler"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 2 moves. Founds a new city. A city needs 2 population to train one, and loses 1 population when it does."
+    },
+    {
+     "k": "h",
+     "t": "History of the Spearman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 20 strength, 2 moves. The spear line of the Ancient era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 8 strength, 15 ranged · range 2, 2 moves. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Horseman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** 26 strength, 4 moves. Riders of the Ancient era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Phalangite"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Mathematics. 24 strength, 2 moves. The pike phalanx of the Classical era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Composite Archer"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Engineering. 14 strength, 21 ranged · range 2, 2 moves. Classical composite bow. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cataphract"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Horsemanship. 31 strength, 4 moves. Riders of the Classical era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Pikeman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Feudalism. 29 strength, 2 moves. The pike line of the Medieval era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Crossbowman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Machinery. 20 strength, 28 ranged · range 2, 2 moves. Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Knight"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Chivalry. 38 strength, 4 moves. Riders of the Medieval era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Musketman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Pike and Shot. 35 strength, 2 moves. The musket line of the Renaissance. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Arquebusier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Pike and Shot. 27 strength, 36 ranged · range 2, 2 moves. Renaissance gunpowder line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of the Cuirassier"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Metallurgy. 45 strength, 4 moves. Riders of the Renaissance era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
+    },
+    {
+     "k": "h",
+     "t": "History of the Rifleman"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Rifling. 41 strength, 2 moves. The rifle line of the Industrial era. +40% strength against mounted units."
+    },
+    {
+     "k": "h",
+     "t": "History of the Field Cannon"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Ballistics. 34 strength, 44 ranged · range 2, 2 moves. Industrial gun line. Strikes from 2 tiles away, and the target can't hit back."
+    },
+    {
+     "k": "h",
+     "t": "History of Cavalry"
+    },
+    {
+     "k": "p",
+     "t": "**In the game.** Needs Military Science. 53 strength, 4 moves. Riders of the Industrial era: +40% strength charging ranged units, −33% charging a city. Harrying: charges overtake fleeing enemies."
     }
    ]
   },
@@ -2851,14 +3167,6 @@
     {
      "k": "dd",
      "t": "Toggle Auto-explore for a Scout or any land military unit. The A badge marks an exploring unit; manual orders take control."
-    },
-    {
-     "k": "dt",
-     "t": "I"
-    },
-    {
-     "k": "dd",
-     "t": "Toggle Automate for the selected city. It chooses economic buildings and tile improvements, favoring Gold, then Science and Production. Growth comes first when it helps the city develop. Your queue goes first, and automation never spends Gold. Select several cities in Cities to automate them together."
     },
     {
      "k": "dt",

@@ -1,27 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { TERRAIN_VARIANTS, getTerrainVariant, isOrganic, setTerrainVariant } from './terrainVariant';
+import { isOrganic } from './terrainVariant';
 import { ATLAS } from './style';
 import { ART_WAIT_MS } from './artWait';
 import { miniatureGeometry } from './sprites';
 
-describe('terrain variant', () => {
-  it('is organic S2 by default, with the old look kept for comparison', () => {
-    expect(getTerrainVariant()).toBe('s2');
-    expect([...TERRAIN_VARIANTS]).toEqual(['current', 's2']);
-  });
-
-  it('is organic only once the trees have loaded, and never on the old look', () => {
-    // Nothing is loaded in unit tests, so the drawn glyphs stand in rather than a blank map.
+describe('the painted terrain', () => {
+  it('is organic only once the trees have loaded', () => {
     expect(isOrganic()).toBe(false);
-    setTerrainVariant('current');
-    expect(isOrganic()).toBe(false);
-    setTerrainVariant('s2');
   });
 });
 
 describe('grid over the art', () => {
   it('is a pale casing under an ink core, so tiles stay countable in woods and ranges', () => {
-    const a = ATLAS.gridArt;
+    const a = ATLAS.tableGridArt;
     expect(a.casing).toBeGreaterThan(a.core);
     expect(a.core).toBeGreaterThanOrEqual(1);
     // Over open ground the plain line stays faint.
@@ -88,7 +79,7 @@ describe('waiting for the terrain art', () => {
     expect(ready).toHaveBeenCalledOnce();
   });
 
-  it('stops waiting for a picture whose request never answers, and draws the glyph forests', async () => {
+  it('stops waiting for a picture whose request never answers, and leaves the works their discs', async () => {
     const { art, ready } = await start((url) => url.endsWith('/conifer-01.png') && !url.includes('/128/'));
     await vi.advanceTimersByTimeAsync(ART_WAIT_MS - 1);
     expect(ready).not.toHaveBeenCalled();
@@ -109,7 +100,7 @@ describe('waiting for the terrain art', () => {
   });
 
   it('keeps the painted forests when only another picture stalls', async () => {
-    const { art, ready } = await start((url) => url.includes('/rock/'));
+    const { art, ready } = await start((url) => url.includes('/ground/'));
     await vi.advanceTimersByTimeAsync(ART_WAIT_MS);
     expect(ready).toHaveBeenCalledOnce();
     expect(art.isOrganic()).toBe(true);

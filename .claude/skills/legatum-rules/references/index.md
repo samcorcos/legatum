@@ -18,7 +18,7 @@ The reference was one file, `game-rules.md`, until 2026-11-22. It is now one fil
 | `units.md` | Unit stats and costs, the land triangle, Outriders, indirect fire and built-in Siege, Future-era units, one unit per class per era |
 | `air.md` | Aircraft, strikes, recon, rebase, disband, hangars, Air Defence, aircraft promotion, aircraft sight |
 | `wonders.md` | Mission requirements for world wonders, wonder tiles and natural wonders |
-| `cities-and-production.md` | Food sharing over roads, City and Settler rules (Settler needs population 2), population is territory, borders, city automation, banked production, hidden faction-useless items, tile improvements |
+| `cities-and-production.md` | Food sharing over roads, City and Settler rules (Settler needs population 2), population is territory, borders, provinces and governors, banked production, hidden faction-useless items, tile improvements |
 | `economy-and-purchases.md` | Upkeep, buying items (`BuyItem`) and tiles (`BuyTile`), treasury bounds, strategic resources: stockpiles, works, what units and buildings cost, the world market; the `no_purchase_under_threat` experiment |
 | `combat.md` | Damage formula, melee, pursuit, split counterattacks, ranged, Walls and Siege, city shield, city strike, capture, the Celtic sack, Greece's captives, original-capital VP (held, rules 50), Raze, the occupation lock, fortify and heal, promotions |
 | `diplomacy.md` | Commercial roads, Food deals, selling strategic resources and goods, Peace, Alliance or War; Alliance cost, the upkeep waiver (rules 50) and calls to arms; offers; leaving; first contact; surprise wars; coalitions; diplomacy AI |

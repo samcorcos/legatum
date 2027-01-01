@@ -78,7 +78,7 @@ impl<'v> PlannedStock<'v> {
             cost,
             self.held(cost.kind),
             self.set_aside(cost.kind, except) + self.peace_reserve(cost.kind, except),
-            row.map_or(0, |row| row.income.total),
+            row.map_or(&[], |row| &row.coming),
             row.map_or("", |row| &row.hint),
         ))
     }

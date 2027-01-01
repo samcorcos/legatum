@@ -56,7 +56,6 @@ fn order_tag(order: &Order) -> &'static str {
         Order::DisbandUnit { .. } => "DisbandUnit",
         Order::Raze { .. } => "Raze",
         Order::SetProduction { .. } => "SetProduction",
-        Order::SetCityAutomation { .. } => "SetCityAutomation",
         Order::SetProductionQueue { .. } => "SetProductionQueue",
         Order::BuyItem { .. } => "BuyItem",
         Order::BuyTile { .. } => "BuyTile",
@@ -116,7 +115,6 @@ const ALL_ORDER_TAGS: &[&str] = &[
     "DisbandUnit",
     "Raze",
     "SetProduction",
-    "SetCityAutomation",
     "SetProductionQueue",
     "BuyItem",
     "BuyTile",
@@ -198,14 +196,6 @@ const ALL_PROJECTS: &[IndustryProject] = &[
     IndustryProject::Science,
     IndustryProject::Food,
     IndustryProject::Grow,
-];
-
-const ALL_FOCUSES: &[CityBuildFocus] = &[
-    CityBuildFocus::Military,
-    CityBuildFocus::Economy,
-    CityBuildFocus::Gold,
-    CityBuildFocus::Science,
-    CityBuildFocus::Food,
 ];
 
 const ALL_TREATIES: &[TreatyKind] = &[
@@ -1381,13 +1371,6 @@ fn generate_exhaustive_fuzz_orders(
             city: sample_city,
             item: pick_prod_item(&mut rng, sample_city_pos),
         });
-        list.push(Order::SetCityAutomation {
-            city: sample_city,
-            focus: rng.chance(70).then(|| pick(&mut rng, ALL_FOCUSES)),
-            picked: rng
-                .chance(50)
-                .then(|| pick_prod_item(&mut rng, sample_city_pos)),
-        });
         let qlen = rng.range(0, 5) as usize;
         let queue: Vec<ProductionItem> = (0..qlen)
             .map(|_| pick_prod_item(&mut rng, sample_city_pos))
@@ -1556,9 +1539,6 @@ fn all_order_variants_adversarial_fuzz_and_deep_invariants() {
     // aircraft, promotions, razing, treaties, GPT and resource deals, modern techs, wonders).
     for (i, &seed) in [9001_u64, 9002].iter().enumerate() {
         let mut state = make_rich_midgame(seed, i * 6);
-        // The first game also plays with Provinces on.
-        let provinces = i == 0;
-        state.setup.rule_experiments.provinces = provinces;
         for step in 0..10 {
             let orders = generate_exhaustive_fuzz_orders(&state, seed, step, &mut seen_tags);
             total_orders_processed += orders.values().map(Vec::len).sum::<usize>();
@@ -1581,9 +1561,7 @@ fn all_order_variants_adversarial_fuzz_and_deep_invariants() {
                     panic!("resolve_turn panicked: midgame seed={seed} step={step}: {panic}")
                 });
             assert_deep_invariants(&next, &format!("midgame seed={seed} step={step}"));
-            if provinces {
-                assert_province_invariants(&next, &format!("midgame seed={seed} step={step}"));
-            }
+            assert_province_invariants(&next, &format!("midgame seed={seed} step={step}"));
             state = next;
         }
     }

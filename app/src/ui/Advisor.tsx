@@ -116,7 +116,6 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
     case 'airRecon': return action(/^Recon/i);
     case 'ping': return first('[data-testid="ping-button"]');
     case 'autoFire': return action(/^Auto-fire from city/i);
-    case 'automate': return first('.city-panel [data-advisor="automate"]');
     case 'provinceFocus': return first('.city-panel [data-advisor="provinceFocus"]');
     case 'joinProvince': return first('.city-panel [data-advisor="joinProvince"]');
     case 'openCity': return first('[data-testid="unit-open-city"] button');
@@ -223,6 +222,9 @@ function tileInWindow(hex: Hex): boolean {
   return !!at && !!map && at.x >= map.left && at.x <= map.right && at.y >= map.top && at.y <= map.bottom;
 }
 
+/** The space between a control and its ring. */
+const RING_GAP = 6;
+
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; points?: string; inset?: boolean; inTip?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
@@ -244,14 +246,14 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   // A build row's Buy stands close beside its turns.
   if (el?.closest('.improve-row') || el?.matches('.btn-buy')) return { x: r.left - 2, y: r.top - 2, width: r.width + 4, height: r.height + 4, tile: false, inset: true };
   // The ring stays on screen: a control at the window's edge gets a thinner gap on that side.
-  const pad = 6, edge = 3;
+  const pad = RING_GAP, edge = 3;
   const left = Math.max(edge, r.x - pad), top = Math.max(edge, r.y - pad);
   const right = Math.min(innerWidth - edge, r.right + pad), bottom = Math.min(innerHeight - edge, r.bottom + pad);
   return { x: left, y: top, width: Math.max(right - left, r.width), height: Math.max(bottom - top, r.height), tile: false, inTip: !!el?.closest('.tip-bubble') };
 }
 
 /** Controls in the city or unit panel. */
-const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'automate', 'provinceFocus', 'joinProvince', 'buyCity', 'buyTile', 'egyptGrow']);
+const PANEL_CONTROLS = new Set(['ranged', 'pillage', 'heal', 'upgrade', 'siege', 'airRecon', 'autoFire', 'promote', 'renameVeteran', 'provinceFocus', 'joinProvince', 'buyCity', 'buyTile', 'egyptGrow']);
 
 /** Leave one hex radius beyond the target tile when placing the card. */
 export function tileCardBlocker(x: number, y: number, radius: number): DOMRect {
@@ -427,9 +429,9 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
           return;
         }
       }
-      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window.
+      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window. Its ring needs room below it too (#4903).
       const box = el?.closest('.tree-scroll, .city-panel')?.getBoundingClientRect();
-      const clipped = !!box && !!r && (r.top < box.top || r.bottom > box.bottom || r.left < box.left || r.right > box.right);
+      const clipped = !!box && !!r && (r.top < box.top || r.bottom + RING_GAP > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
     const scroll = window.setTimeout(bringIntoView, 150);
@@ -687,8 +689,6 @@ export function Advisor() {
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
   const [settled, setSettled] = useState<string | null>(null);
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
-  /** The step whose card is still waiting for the map to rest. */
-  const [late, setLate] = useState<string | null>(null);
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -799,7 +799,6 @@ export function Advisor() {
         const heldAt = heldCity && tileOnScreen(heldCity.pos);
         const heldTile = heldAt ? tileCardBlocker(heldAt.x, heldAt.y, heldAt.radius) : null;
         // Also keep clear of the map tools and the player's own cities with their banners (drawn above the tile).
-        const selectedControl = selection?.kind === 'city' ? document.querySelector('.city-panel [data-advisor="automate"]')?.getBoundingClientRect() ?? null : null;
         const tools = document.querySelector('.map-lenses')?.getBoundingClientRect() ?? null;
         // The docked Settle legend floats above the bar and is outside the bar's measured box.
         const legendBox = document.querySelector('.map-lenses[data-docked="true"] .lens-legend')?.getBoundingClientRect();
@@ -821,10 +820,10 @@ export function Advisor() {
         // A step in the Victory race keeps the empires it is about in view: the strip of faces, and the open table.
         const inRace = step?.target?.kind === 'control' && (step.target.name === 'coalition' || step.target.name === 'rivalRow');
         const race = inRace ? [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover')].map((e) => e.getBoundingClientRect()) : [];
-        const every = [target, ...race, selectedTile, inspectedTile, selectedControl, heldTile, tools, legend, connection, feedback, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
+        const every = [target, ...race, selectedTile, inspectedTile, heldTile, tools, legend, connection, feedback, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
-        const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === inspectedTile || r === selectedControl || r === heldTile || r === legend || r === feedback || (legend !== null && r === tools);
+        const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === inspectedTile || r === heldTile || r === legend || r === feedback || (legend !== null && r === tools);
         const home = 76;
         // The desktop frame's console runs along the foot: the card stays above it.
         const floor = innerHeight - box.height - 8 - (document.querySelector('.d-console')?.getBoundingClientRect().height ?? 0);
@@ -884,7 +883,7 @@ export function Advisor() {
             if (!panning && !arrived.current!.done) moved.current.at = -Infinity;
             arrived.current!.done = true;
             setSettled(stepKey);
-          } else if (age > 200) setLate(stepKey);
+          }
         };
         const inWindow = box.left >= 0 && box.right <= innerWidth && box.top >= 64 && box.top <= floor;
         const was: Partial<Extract<AdvisorPlacement, { kind: 'desktop' }>> = activeBaseline.kind === 'desktop' ? activeBaseline : {};
@@ -1016,13 +1015,13 @@ export function Advisor() {
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
-  // Until a new step has its place, he stands as he last did.
+  // Until a new step has its place, he stands as he last did, and is back at once when the card that stood over him goes.
   const settling = placementMode === 'desktop' && !compact && settled !== stepKey;
   const stood = useRef<{ beside?: 'large' | 'small'; over?: boolean }>({});
   if (!settling) stood.current = { beside: carded ? beside : undefined, over };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && !modal && !(now.over && !talking && !(settling && late === stepKey)) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && !modal && !(now.over && !talking && !settling) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || settling} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';

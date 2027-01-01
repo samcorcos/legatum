@@ -1,7 +1,8 @@
 /** One-time lessons for useful optional controls, independent of the AI's chosen orders. */
 import { canTrade, handOrder, howToGet, sellable } from '../market';
-import { cityAutomationFocus, isExploring } from '../automation';
-import { missionAt } from '../missions/model';
+import { isExploring } from '../automation';
+import { missionAt, orList } from '../missions/model';
+import { mayJoinProvince, movesThisTurn, provinceFocuses } from '../provinces';
 import { RECURSIVE_AI_PERCENT, canCrossMountains, improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn, eligibleTeamRecipients, FOOD_DEAL_TURNS, roadTo } from '../deals';
@@ -16,7 +17,6 @@ import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWi
 import { siegeBlocker, upgradeCheck, upgradePrice } from './UnitImprovements';
 import { chipStockpiles, waitingBuilds } from './SupplyChips';
 import { SMALL_COST, amountOf, materialShortage, shortKind } from '../stockpile';
-import { mayJoinProvince, movesThisTurn, provincesOn } from '../provinces';
 import { pendingSpend } from './productionPurchases';
 import { atWar, incomingOffers, isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, neighbors, tileIndex } from '../hex';
@@ -26,7 +26,7 @@ import type { Order, PlayerView, TeamId } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['campaigns', 'cityAutomation', 'provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
+export const DISCOVERY_IDS = ['campaigns', 'provinceFocus', 'joinProvince', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'foodTrade', 'foodSharing', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'alpinePasses', 'breachWalls', 'harrying', 'coalition', 'waypoints', 'stockpiles', 'recursiveAiAgain', 'market', 'peacePayment'] as const;
 /** How much of a resource or good lies unused before the advisor says it can be sold. */
 const SPARE = 3 * SMALL_COST;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
@@ -34,10 +34,8 @@ export type DiscoveryId = typeof DISCOVERY_IDS[number];
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
 export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
   const used = new Set<DiscoveryId>();
-  const automaticCities = new Set(orders.filter((o) => o.type === 'SetCityAutomation' && o.picked != null).map((o) => (o as Extract<Order, { type: 'SetCityAutomation' }>).city));
   for (const order of orders) {
     if (order.type === 'SetCampaign') used.add('campaigns');
-    if (order.type === 'SetCityAutomation' && order.focus) used.add('cityAutomation');
     if (order.type === 'SetProvinceFocus') used.add('provinceFocus');
     if (order.type === 'JoinProvince') used.add('joinProvince');
     if (order.type === 'SetAutomation' && order.automation === 'Explore') used.add('autoExplore');
@@ -55,9 +53,9 @@ export function discoveriesUsed(orders: readonly Order[]): DiscoveryId[] {
     if (order.type === 'PromoteUnit') used.add('promotion');
     if (order.type === 'RenameUnit') used.add('renameVeteran');
     if (order.type === 'MoveUnitPath' && order.stop_on_block) used.add('waypoints');
-    if (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.length > 1) used.add('productionQueue');
-    if ((order.type === 'SetProduction' && !automaticCities.has(order.city) && order.item.kind === 'Improvement')
-      || (order.type === 'SetProductionQueue' && !automaticCities.has(order.city) && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
+    if (order.type === 'SetProductionQueue' && order.queue.length > 1) used.add('productionQueue');
+    if ((order.type === 'SetProduction' && order.item.kind === 'Improvement')
+      || (order.type === 'SetProductionQueue' && order.queue.some((item) => item.kind === 'Improvement'))) used.add('tileImprovements');
     if (order.type === 'DeclareWar' || order.type === 'ProposeTreaty' || order.type === 'ProposeSettlement' || order.type === 'RespondToProposal'
       || order.type === 'WithdrawProposal' || order.type === 'BreakTreaty' || order.type === 'GiveGold') used.add('diplomacy');
     if ((order.type === 'ProposeTreaty' && (order.kind === 'OpenBorders' || (order.gold ?? 0) !== 0 || (order.gold_per_turn ?? 0) !== 0 || (order.food_per_turn ?? 0) !== 0))
@@ -206,9 +204,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   // The first province: its governor builds alone, and what it puts first is the player's to say.
   const province = !ctx.placingBuild && available('provinceFocus') ? v.provinces?.provinces[0] : undefined;
-  const governed = province && cities.find((c) => province.cities.includes(c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
+  const governed = province && cities.find((c) => province.cities.includes(c.id) && !movesThisTurn(ctx.orders, 'RunByHand', c.id) && safe(c.pos) && (!ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id)));
   if (governed) return lesson('provinceFocus', `Guide ${province.name}`,
-    'A governor develops this province for you. Choose what comes first: Food, Industry, Gold or Science.',
+    `A governor develops this province for you. Choose what comes first: ${orList(provinceFocuses(faction).filter((f) => f !== 'Balanced'))}.`,
     [
       { instruction: `${click} ${governed.name}.`, target: { kind: 'tile', hex: governed.pos } },
       { instruction: `${click} what comes first.`, target: control('provinceFocus') },
@@ -266,26 +264,12 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       `Each time adds ${RECURSIVE_AI_PERCENT}% ${faction === 'Egypt' ? 'to the progress Food makes on builds' : 'Production in every city'}. It costs ${again.microchips} Microchips and all your Science until it is done.`,
       [{ instruction: `${click} Research at the top to compare it with your other choices.`, target: control('research') }], 0);
   }
-  // After the opening, offer delegation when city management becomes repetitive. A large,
-  // mature empire reaches this sooner; a late-era small empire can benefit too.
-  if (!ctx.placingBuild && !provincesOn(v) && available('cityAutomation') && ((v.turn >= 80 && cities.length >= 3) || v.research.era >= 4)) {
-    const city = cities.find((c) => c.population >= 4 && c.detail && c.detail.resistance === 0 && c.occupation_lock == null && !isOccupied(c)
-      // Its mission's work goes first there, so Automate would change nothing yet.
-      && !missionAt(v, c.id, ctx.orders)
-      && !cityAutomationFocus(c.id, v, ctx.orders) && !cityOrder(c.id) && safe(c.pos)
-      && (!ctx.selection || ctx.selection.kind === 'city' && ctx.selection.id === c.id));
-    if (city) return lesson('cityAutomation', `Let ${city.name} manage its economy`,
-      'Automate chooses economic buildings and tile improvements, favoring Gold, then Science and Production. Your queue goes first.',
-      [{ instruction: `${click} ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
-        { instruction: ctx.touch ? 'Tap Automate. Tap it again to take control.' : 'Click Automate. Press I again to take control.', key: ctx.touch ? undefined : 'I', target: control('automate') }],
-      ctx.selection?.kind === 'city' && ctx.selection.id === city.id ? 1 : 0);
-  }
   if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombOnAfterOrders(v, ctx.orders)) {
     const egyptCity = cities.find((c) => {
       const d = c.detail;
       if (!d || d.colony || c.population > 2 || d.resistance > 0 || c.occupation_lock != null || isOccupied(c)) return false;
       if (d.attacked_last_turn || d.heal_blocked || d.walls_blocked || !safe(c.pos)) return false;
-      if (cityAutomationFocus(c.id, v, ctx.orders) || cityOrder(c.id)) return false;
+      if (cityOrder(c.id)) return false;
       // A Grow project picked by hand would hold up the city's mission.
       if (missionAt(v, c.id, ctx.orders)) return false;
       if (!d.producing || isGrow(d.producing)) return false;
@@ -305,7 +289,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   }
   const city = ctx.selection?.kind === 'city' ? cities.find((c) => c.id === ctx.selection!.id) : undefined;
   if (ctx.placingBuild) return null;
-  if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isOccupied(city) && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && safe(city.pos)) {
+  if (city?.detail && !city.detail.colony && city.detail.resistance === 0 && city.occupation_lock == null && !isOccupied(city) && !cityOrder(city.id) && safe(city.pos)) {
     const d = city.detail;
     const improvement = d.options.find((o) => o.item.kind === 'Improvement' && o.turns >= 0 && !o.resource_blocker);
     if (available('tileImprovements') && !d.producing && improvement) {
@@ -325,9 +309,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       'Queue a build to start it automatically after the current one finishes.',
       [{ instruction: ctx.touch ? `Tap + Queue beside ${itemName(next.item, faction)}.` : ctx.touchQueue ? `Click + Queue beside ${itemName(next.item, faction)}.` : `Hold Shift and click Build on ${itemName(next.item, faction)} to add it to the queue.`, target: control('queueBuild', itemKey(next.item)) }], 0);
   }
-  if (city?.detail && city.detail.resistance === 0 && city.occupation_lock == null && !cityAutomationFocus(city.id, v, ctx.orders) && !cityOrder(city.id) && v.turn >= 12 && available('mapYields') && safe(city.pos)) return lesson('mapYields', 'See what each tile yields',
-    'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
-    [{ instruction: `${click} Lens, then turn on Yields.`, target: control('mapYields') }], 0);
   if (!ctx.selection && !ctx.touch && available('campaigns') && v.rule_experiments?.campaigns && !v.campaigns?.length
     && v.cities.some(c => atWar(v, c.owner) || (c.owner === v.me && v.units.some(u =>
       u.military && v.players.some(p => p.id === u.owner) && atWar(v, u.owner) && distance(c.pos, u.pos) <= 3)))
@@ -337,7 +318,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       [{ instruction: 'Open Cities, choose Army, then choose a city and units.', key: 'C', target: control('cities') }], 0);
   }
   if (!ctx.selection && !ctx.touch && cities.length >= 3 && v.turn >= 20 && available('cities')) return lesson('cities', 'Manage your cities together',
-    provincesOn(v) ? 'Cities compares population, income and builds, and shows each province with what it puts first.' : 'Cities compares population, income and builds. Select several cities there to automate them together.',
+    'Cities compares population, income and builds, and shows each province with what it puts first.',
     [{ instruction: 'Click Cities at the top.', key: 'C', target: control('cities') }], 0);
   if (!ctx.selection && ctx.canPing && v.turn >= 3 && available('teamPing')) return lesson('teamPing', 'Mark a place for your teammate',
     'Ping marks a tile for your human teammates until the turn ends.',
@@ -428,6 +409,10 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       );
     }
   }
+  // Its button is off the screen while a city is open, so it comes with nothing selected, after the lessons about rivals.
+  if (!ctx.selection && v.turn >= 12 && available('mapYields') && cities.length && cities.every((c) => safe(c.pos))) return lesson('mapYields', 'See what each tile yields',
+    'The Yields overlay shows Food, Production, Gold and Science directly on explored tiles.',
+    [{ instruction: ctx.touch ? 'Turn on Yields above the minimap.' : 'Turn on Yields above the minimap, or press Y.', target: control('mapYields') }], 0);
   // A damaged aircraft with nothing to strike: teach Heal before Recon, since any order (Recon too) stops that turn's healing.
   if (ctx.selection?.kind === 'air' && available('airHeal')) {
     const plane = v.aircraft?.find((p) => p.id === ctx.selection!.id && p.owner === v.me);

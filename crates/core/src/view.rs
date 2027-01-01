@@ -48,6 +48,12 @@ pub struct TileView {
     /// fogged tiles show them like terrain.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource: Option<crate::resources::Resource>,
+    /// What is left of a strategic `resource`: public and current on explored land, like roads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ground: Option<crate::resources::Ground>,
+    /// A strategic resource the viewer knows ran out here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub emptied: Option<crate::resources::Resource>,
     /// An improvement on the tile's resource, last seen (`Tile::improved`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub improvement: Option<TileImprovement>,
@@ -84,6 +90,20 @@ impl TileView {
         self.terrain
             .and_then(Terrain::move_cost)
             .map(|c| if self.road != 0 { 1 } else { c })
+    }
+
+    /// The strategic resource here and what is left of it. A position recorded before deposits
+    /// ran out has no `ground`: its deposits count as full Medium ones.
+    pub fn deposit(&self) -> Option<(crate::resources::Resource, crate::resources::Ground)> {
+        let r = self
+            .resource
+            .filter(|r| crate::resources::is_strategic(*r))?;
+        let size = crate::resources::DepositSize::default();
+        let full = crate::resources::Ground {
+            size,
+            left: size.holds(),
+        };
+        Some((r, self.ground.unwrap_or(full)))
     }
 
     pub fn has_river(&self) -> bool {
@@ -556,6 +576,8 @@ fn shared_tiles_clone_copies_only_on_write_and_keeps_json_array() {
         wonder_found: false,
         owner: None,
         resource: None,
+        ground: None,
+        emptied: None,
         improvement: None,
         road: 0,
         river: 0,
@@ -931,6 +953,14 @@ fn taken_on(state: &GameState, c: &City, turn: u32) -> bool {
     })
 }
 
+/// A governor's build at normal speed (`CityDetail::normal_speed`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NormalSpeed {
+    pub yields: CityYields,
+    /// Turns to finish; None for a project or with no output.
+    pub turns: Option<i32>,
+}
+
 /// Full detail, only for this player's own cities.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CityDetail {
@@ -968,12 +998,6 @@ pub struct CityDetail {
     pub producing: Option<ProductionItem>,
     #[serde(default)]
     pub production_queue: Vec<ProductionItem>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub build_automation: Option<crate::types::CityBuildFocus>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_auto_pick: Option<ProductionItem>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto_queued: Option<ProductionItem>,
     pub production_stored: i32,
     pub production_cost: Option<i32>,
     pub turns_to_complete: Option<i32>,
@@ -1079,6 +1103,10 @@ pub struct CityDetail {
     /// Provinces: the governor picked the active build, so it is built with the boost.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub governed: bool,
+    /// Provinces: the active build without the governor's boost, for a player or a mission that
+    /// takes it over. Only in a person's full view of a `governed` city.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub normal_speed: Option<NormalSpeed>,
     /// Provinces: what the governor builds after the active item if nobody orders anything. Only
     /// in a person's own full view.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1791,7 +1819,7 @@ pub struct PlayerView {
     /// Only this player's failed founding locations; no enemy city or rejection reason.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub failed_city_sites: BTreeSet<Hex>,
-    /// Provinces (Beta): the viewer's own hand-run cities and provinces.
+    /// The viewer's own hand-run cities and provinces.
     #[serde(
         default,
         skip_serializing_if = "crate::provinces::ProvincesView::is_empty"
@@ -3168,9 +3196,6 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         turns_to_grow: None,
         producing: c.producing,
         production_queue: Vec::new(),
-        build_automation: c.build_automation,
-        last_auto_pick: c.last_auto_pick,
-        auto_queued: c.auto_queued,
         production_stored: c.production_stored,
         production_cost: None,
         turns_to_complete: None,
@@ -3203,6 +3228,7 @@ fn tactical_city_detail(state: &GameState, c: &City) -> CityDetail {
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province: crate::provinces::province_of(state, c).map(|p| p.id),
         governed: crate::provinces::boosted(c, c.producing),
+        normal_speed: None,
         governor_next: None,
         asks_forge: false,
     }
@@ -3263,8 +3289,7 @@ pub enum ViewDetail {
     ///   and `SiegeOffer::blocker`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI
-    ///   never buys tiles; `economic_automation::choose` reads `next_claim`, which runs only on
-    ///   `Full` human views);
+    ///   never buys tiles);
     /// - `PlayerView::history`.
     ///
     /// Adding a field to this list needs proof that no brain reads it (`legatum_ai`, the
@@ -3454,6 +3479,7 @@ fn build_player_view(
             known_res_mask |= 1u32 << (r as u32);
         }
     }
+    let known_res = |r: crate::resources::Resource| known_res_mask & (1u32 << (r as u32)) != 0;
     let has_discovered_wonders = !state.wonders_discovered.is_empty();
 
     let prepack = !lightweight;
@@ -3490,9 +3516,12 @@ fn build_player_view(
                     && t.wonder.is_some()
                     && state.wonders_discovered.contains(&state.map.hex_at(i)),
                 owner: t.owner,
-                resource: t
+                resource: t.resource.filter(|&r| known_res(r)),
+                ground: t
                     .resource
-                    .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                    .filter(|&r| known_res(r))
+                    .and_then(|_| crate::resources::ground(t)),
+                emptied: t.emptied.filter(|&r| known_res(r)),
                 improvement,
                 road: t.road,
                 river: t.river,
@@ -3521,6 +3550,8 @@ fn build_player_view(
                     wonder_found: false,
                     owner: if t.landmark.is_some() { t.owner } else { None },
                     resource: None,
+                    ground: None,
+                    emptied: None,
                     improvement: None,
                     road: 0,
                     river: 0,
@@ -3543,9 +3574,12 @@ fn build_player_view(
                         && t.wonder.is_some()
                         && state.wonders_discovered.contains(&state.map.hex_at(i)),
                     owner: t.owner,
-                    resource: t
+                    resource: t.resource.filter(|&r| known_res(r)),
+                    ground: t
                         .resource
-                        .filter(|&r| (known_res_mask & (1u32 << (r as u32))) != 0),
+                        .filter(|&r| known_res(r))
+                        .and_then(|_| crate::resources::ground(t)),
+                    emptied: t.emptied.filter(|&r| known_res(r)),
                     improvement,
                     road: t.road,
                     river: t.river,
@@ -4277,6 +4311,8 @@ pub fn observer_view_for(state: &GameState, perspective: PlayerId) -> PlayerView
                 wonder_found: t.wonder.is_some() && state.wonders_discovered.contains(&hex),
                 owner: t.owner,
                 resource: t.resource,
+                ground: crate::resources::ground(t),
+                emptied: t.emptied,
                 improvement: improvement_view(
                     state,
                     t.owner.unwrap_or(perspective),
@@ -4750,7 +4786,7 @@ fn city_detail(
     } else {
         0
     };
-    let production_turns = |remaining| {
+    let turns_at = |surplus: i32, production: i32, remaining| {
         if c.resistance > 0 {
             None
         } else {
@@ -4766,6 +4802,28 @@ fn city_detail(
             turns_needed(remaining, rate)
         }
     };
+    let production_turns = |remaining| turns_at(surplus, production, remaining);
+    let normal_speed = (full && crate::provinces::boosted(c, c.producing)).then(|| {
+        let mut plain = c.clone();
+        plain.governor_pick = None;
+        let mut yields = economy::city_yields_for_item_with_export(
+            state,
+            &plain,
+            c.producing,
+            &base,
+            full,
+            corridor_out,
+        );
+        apply_food(&mut yields, c.producing);
+        let turns = production_cost.and_then(|cost| {
+            turns_at(
+                yields.total.food - FOOD_PER_POP * c.population,
+                yields.total.production,
+                cost - c.production_stored,
+            )
+        });
+        NormalSpeed { yields, turns }
+    });
     // Items whose only missing requirement is population: they could continue at their
     // minimum size (a Settler's population gate also applies while it is built).
     let population_unlocks: Vec<PopulationUnlock> = if full {
@@ -5120,9 +5178,6 @@ fn city_detail(
         },
         producing: c.producing,
         production_queue: c.production_queue.clone(),
-        build_automation: c.build_automation,
-        last_auto_pick: c.last_auto_pick,
-        auto_queued: c.auto_queued,
         production_stored: c.production_stored,
         production_cost,
         turns_to_complete: production_cost
@@ -5212,6 +5267,7 @@ fn city_detail(
         colony: state.overseas(c.pos) && !crate::limited_wars::is_occupied(state, c),
         province: crate::provinces::province_of(state, c).map(|p| p.id),
         governed: crate::provinces::boosted(c, c.producing),
+        normal_speed,
         governor_next: crate::provinces::province_of(state, c)
             .filter(|_| state.player(c.owner).is_human)
             .and_then(|p| crate::governor::choose(state, c, p.focus, c.producing)),

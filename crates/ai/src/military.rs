@@ -293,28 +293,40 @@ impl Planner<'_> {
         self.fetch_captives(&army);
         // Funded campaigns and sworn regiments leave after emergency home defense.
         // A routine empty-city garrison must not consume the assault wing.
-        if (self.stages_campaigns()
+        let routed_campaign = self.stages_campaigns()
             && matches!(
                 self.routed_plan().map(|p| &p.kind),
                 Some(crate::plan::PlanKind::Campaign { .. })
-            ))
-            || self.conquest_city().is_some()
-            || self
-                .ctx
-                .enemy_cities
-                .iter()
-                .any(|c| self.sparta_open_followup(c))
-            || self
-                .ctx
-                .enemy_cities
-                .iter()
-                .any(|c| self.sparta_chain_target(c))
+            );
+        let sparta_priority = self
+            .ctx
+            .enemy_cities
+            .iter()
+            .any(|c| self.sparta_open_followup(c) || self.sparta_chain_target(c))
             || (self.faction == Faction::Sparta
                 && self.view().turn <= legatum_core::data::FIRST_THIRD_TURNS
                 && self
                     .sparta_iron_target()
-                    .is_some_and(|team| self.view().teams_at_war(self.view().team, team)))
+                    .is_some_and(|team| self.view().teams_at_war(self.view().team, team)));
+        let has_conquest_city = self.conquest_city().is_some();
+        // R5 Part A: when the only claim at the early campaign slot is an unfunded `conquest_city()`
+        // muster (no routed Campaign, active siege, containment target, or priority march), give
+        // allied relief first use of eligible reserves before the neutral muster consumes them.
+        if self.normal_defense()
+            && has_conquest_city
+            && !routed_campaign
+            && self.campaigns.active.is_none()
+            && !sparta_priority
+            && !matches!(
+                self.routed_plan().map(|p| &p.kind),
+                Some(crate::plan::PlanKind::Contain { .. })
+            )
+            && self.contain_target(&army).is_none()
         {
+            self.pass("allied_relief_early");
+            self.allied_relief_dispatch(&army);
+        }
+        if routed_campaign || has_conquest_city || sparta_priority {
             self.pass("campaign");
             self.campaign(&army);
         }
@@ -326,6 +338,10 @@ impl Planner<'_> {
         }
         self.pass("hold_captures_late");
         self.hold_captures_late(&army);
+        if self.allied_aid_served.is_none() {
+            self.pass("allied_relief");
+            self.allied_relief_dispatch(&army);
+        }
         self.pass("raid_enemy_resources");
         if raid == 0 {
             self.raid_enemy_resources(&army);
@@ -2189,7 +2205,7 @@ impl Planner<'_> {
         }
     }
 
-    fn ranged_action_value(&self, u: &UnitView, target: Hex) -> i32 {
+    pub(crate) fn ranged_action_value(&self, u: &UnitView, target: Hex) -> i32 {
         let Some(f) = forecast_attack_mode_quiet(self.view(), u.id, target, AttackMode::Ranged)
         else {
             return 0;
@@ -2219,7 +2235,7 @@ impl Planner<'_> {
             + 400 * f.expected_damage_to_defender.min(c.hp) / c.hp.max(1)
     }
 
-    fn rest_action_value(&self, u: &UnitView) -> i32 {
+    pub(crate) fn rest_action_value(&self, u: &UnitView) -> i32 {
         let heal = if self
             .view()
             .tile(u.pos)
@@ -2263,7 +2279,7 @@ impl Planner<'_> {
         healing + preservation
     }
 
-    fn retreat_action_value(&self, u: &UnitView) -> i32 {
+    pub(crate) fn retreat_action_value(&self, u: &UnitView) -> i32 {
         let Some(to) = self.safer_tile(u) else {
             return 0;
         };
@@ -5016,8 +5032,8 @@ impl Planner<'_> {
 #[cfg(test)]
 mod pillage_ai_tests {
     use super::*;
-    use legatum_core::view::{ImprovementPreview, PillagePreview, TileImprovement};
-    use legatum_core::{ImprovementKind, PlayerId, ProductionItem, Resource, UnitId, Yields};
+    use legatum_core::view::{PillagePreview, TileImprovement};
+    use legatum_core::{ImprovementKind, PlayerId, Resource, UnitId};
 
     fn off(col: i32, row: i32) -> Hex {
         Hex::from_offset(col, row)
@@ -5110,36 +5126,6 @@ mod pillage_ai_tests {
             p.orders
         );
         let _ = mine_hex;
-    }
-
-    #[test]
-    fn economic_automation_picks_up_half_cost_repair() {
-        let mut view = crate::fixture::ViewBuilder::new(10, 10)
-            .city(1, PlayerId(0), off(5, 5), 3)
-            .build();
-        let tile = off(6, 5);
-        let repair_item = ProductionItem::Improvement {
-            improvement: ImprovementKind::Mine,
-            tile,
-        };
-        let mut opt = view.cities[0].detail.as_ref().unwrap().options[0].clone();
-        opt.item = repair_item;
-        opt.cost = 20;
-        opt.turns = 2;
-        opt.improvement = Some(ImprovementPreview {
-            tile,
-            resource: Some(Resource::Iron),
-            gain: Yields::new(0, 2, 0, 0),
-            repair: true,
-            upgrade: None,
-        });
-        let detail = view.cities[0].detail.as_mut().unwrap();
-        detail.yields.total.production = 10;
-        detail.options = vec![opt];
-        assert_eq!(
-            crate::economic_automation::choose(&view, legatum_core::CityId(1)),
-            Some(repair_item)
-        );
     }
 }
 

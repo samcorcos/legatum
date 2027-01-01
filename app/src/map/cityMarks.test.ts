@@ -1,16 +1,16 @@
 import { expect, it, vi } from 'vitest';
-import { CITY_DROP, TerrainCache } from './terrain';
+import { CITY_DROP, TableLand } from './terrain';
 import { CITY_CANVAS, CITY_GROUND, CITY_WORLD, cityDrawScale, wallDrawScale } from './cityArt';
 import cityScaleData from './cityScale.json';
 
 it('stamps every town this seat knows, but one held by a replay', () => {
   const paint = vi.fn();
-  const cache = Object.assign(Object.create(TerrainCache.prototype), {
-    w: 6, h: 1, chunks: new Map(), under: [], hold: {towns: new Set([4])},
+  const cache = Object.assign(Object.create(TableLand.prototype), {
+    w: 6, h: 1, hold: {towns: new Set([4])},
     tiles: Array.from({length: 6}, (_, i) => ({explored: i !== 5, visible: i !== 3 && i !== 5})),
     cityAt: new Map([0,1,2,3,4,5].map(i => [i, {id:i}])),
     drawTown: paint,
-  }) as TerrainCache;
+  }) as TableLand;
   const g = {save() {}, restore() {}, translate() {}, scale() {}, setTransform() {}} as unknown as CanvasRenderingContext2D;
   cache.stampTowns(g, {x: 124, y: 0, zoom: 2}, 1000, 600, 2, () => true);
   expect(paint.mock.calls.map(c => c[1])).toEqual([0,1,2,3]);
@@ -24,10 +24,10 @@ it('encloses the whole largest wall canvas including placement and far-mark offs
 
 it.each([0.4, 1, 1.645, 2.4, 5.5])('skips only fully offscreen painted stamps at %sx', zoom => {
   const paint = vi.fn();
-  const cache = Object.assign(Object.create(TerrainCache.prototype), {
-    w: 1, h: 1, chunks: new Map(), under: [], hold: {towns:new Set()}, cityAt:new Map([[0, {id:1}]]),
+  const cache = Object.assign(Object.create(TableLand.prototype), {
+    w: 1, h: 1, hold: {towns:new Set()}, cityAt:new Map([[0, {id:1}]]),
     tiles:[{explored:true,visible:true}], drawTown:paint,
-  }) as TerrainCache;
+  }) as TableLand;
   const w = 1000, h = 600;
   const stamp = (x:number,y:number,dpr:number,mask:boolean) => {
     const g = {save() {}, restore() {}, translate() {}, scale() {}, setTransform() {},

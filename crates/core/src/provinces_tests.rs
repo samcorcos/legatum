@@ -1,4 +1,4 @@
-//! Provinces (Beta, #4107): who runs which city, what a governor picks, and its boost.
+//! Provinces (#4107): who runs which city, what a governor picks, and its boost.
 
 use crate::events::Event;
 use crate::game::blank_game;
@@ -18,7 +18,6 @@ fn world(faction: Faction) -> GameState {
     let mut setup = GameSetup::all_ai(7);
     (setup.width, setup.height) = (48, 30);
     setup.barbarians = false;
-    setup.rule_experiments.provinces = true;
     setup.rule_experiments.start_met = true;
     setup.players.truncate(2);
     setup.players[0].faction = faction;
@@ -215,11 +214,43 @@ fn a_mission_takes_over_what_the_governor_was_already_making() {
     }
     let c = s.cities.get_mut(&city).unwrap();
     (c.producing, c.governor_pick) = (Some(gold), Some(gold));
+    // The view says what the project makes with the governor's boost, and without it.
+    let detail = |s: &GameState| {
+        let v = player_view(s, ME);
+        v.cities
+            .into_iter()
+            .find(|c| c.id == city)
+            .unwrap()
+            .detail
+            .unwrap()
+    };
+    let mut plain = s.clone();
+    plain.cities.get_mut(&city).unwrap().governor_pick = None;
+    let (with, without) = (detail(&s), detail(&plain));
+    let normal = with.normal_speed.as_ref().unwrap();
+    assert!(with.governed && with.yields != normal.yields);
+    assert_eq!(
+        (&normal.yields, normal.turns),
+        (&without.yields, without.turns_to_complete)
+    );
+    assert_eq!(without.normal_speed, None);
     let begin = Order::PursueMission {
         chapter: slot.chapter,
         route: slot.route,
         city: Some(city),
     };
+    // Taken over by the player in the same turn, the city still keeps the mission's project.
+    let swap = vec![
+        Order::JoinProvince { city: ids[0] },
+        begin.clone(),
+        Order::RunByHand { city: Some(city) },
+    ];
+    assert!(validate_orders(&s, ME, &swap).is_empty());
+    let (taken, _) = play(&s, swap);
+    assert!(taken.player(ME).provinces.hand_run.contains(&city));
+    assert_eq!(taken.cities[&city].producing, Some(gold));
+    assert_eq!(taken.player(ME).missions[&slot.key()].counts[1], 1);
+
     let (mut s, _) = play(&s, vec![begin]);
     let c = &s.cities[&city];
     assert_eq!((c.producing, c.governor_pick), (Some(gold), None));
@@ -492,25 +523,6 @@ fn the_forge_is_asked_for_once() {
 }
 
 #[test]
-fn a_standard_game_has_no_provinces() {
-    let (mut s, ..) = empire(&[(5, 9)]);
-    s.setup.rule_experiments.provinces = false;
-    for p in &mut s.players {
-        p.provinces = Provinces::default();
-    }
-    let (s, _) = resolve_turn(&s, &BTreeMap::new());
-    assert!(s.players.iter().all(|p| p.provinces.is_empty()));
-    assert!(s.cities.values().all(|c| c.producing.is_none()));
-    let view = serde_json::to_value(player_view(&s, ME)).unwrap();
-    assert!(view.get("provinces").is_none());
-    let focus = Order::SetProvinceFocus {
-        province: 0,
-        focus: ProvinceFocus::Gold,
-    };
-    assert_eq!(validate_orders(&s, ME, &[focus]).len(), 1);
-}
-
-#[test]
 fn a_saved_game_keeps_its_provinces() {
     let (s, ..) = empire(&[(5, 9)]);
     let (s, _) = resolve_turn(&s, &BTreeMap::new());
@@ -648,6 +660,15 @@ fn from_the_industrial_era_the_first_five_may_join_provinces_and_return() {
     // The empire is full, and a province city is not the player's to give.
     assert_eq!(validate_orders(&s, ME, &[take(rest[1])]).len(), 1);
     assert_eq!(validate_orders(&s, ME, &[give(rest[0])]).len(), 1);
+    // Giving one away frees its place for another in the same turn, in that order only.
+    assert_eq!(
+        validate_orders(&s, ME, &[take(rest[1]), give(hand[0])]).len(),
+        1
+    );
+    let (swapped, _) = play(&s, vec![give(hand[0]), take(rest[1])]);
+    let own = &swapped.player(ME).provinces;
+    assert!(own.hand_run.contains(&rest[1]) && own.of(hand[0]).is_some());
+    assert_eq!(own.hand_run.len(), HAND_RUN_CITIES);
 
     // A project would never end, so it stops for the governor. Other work goes on.
     let gold = ProductionItem::Project {

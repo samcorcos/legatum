@@ -104,6 +104,46 @@ impl LazyRegionMap {
 
 pub(crate) type MovementRegions = Rc<RefCell<LazyRegionMap>>;
 
+/// Maximum new route queries per seat per decision across R5 call/offer readiness previews and
+/// allied relief dispatch.
+pub(crate) const MAX_ALLIED_ROUTE_QUERIES: usize = 6;
+
+/// Key for per-seat-turn memoized route queries across allied relief and call/offer readiness.
+/// `projected_enemy` is `None` for the live view and `Some(enemy)` for a projected-War view.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct AlliedRouteKey {
+    pub projected_enemy: Option<legatum_core::TeamId>,
+    pub unit: UnitId,
+    pub goal: Hex,
+}
+
+/// Per-seat-turn memoized route cache with a hard query cap (`MAX_ALLIED_ROUTE_QUERIES`) and
+/// instrumentation counter so ordinary turns stay at zero new path searches.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct AlliedRouteBudget {
+    pub queries_used: usize,
+    pub cache: BTreeMap<AlliedRouteKey, Option<Vec<Hex>>>,
+}
+
+impl AlliedRouteBudget {
+    pub(crate) fn query(
+        &mut self,
+        key: AlliedRouteKey,
+        compute: impl FnOnce() -> Option<Vec<Hex>>,
+    ) -> Result<Option<Vec<Hex>>, ()> {
+        if let Some(hit) = self.cache.get(&key) {
+            return Ok(hit.clone());
+        }
+        if self.queries_used >= MAX_ALLIED_ROUTE_QUERIES {
+            return Err(());
+        }
+        self.queries_used += 1;
+        let result = compute();
+        self.cache.insert(key, result.clone());
+        Ok(result)
+    }
+}
+
 /// Scoped RAII guard for `Planner::outlook_cache`. Holds `&Planner` so the borrow checker
 /// forbids any `&mut Planner` mutation while memoization is active, and clears the cache on drop.
 pub(crate) struct OutlookMemoGuard<'p, 'a>(&'p Planner<'a>);
@@ -172,6 +212,10 @@ pub struct ScriptedBrain {
     /// Opt-in Phase 2 readable `i32` additive operation ranker (`op_ranker.rs`).
     /// `None` by default so shipped Normal remains 100% bit-identical.
     pub(crate) op_ranker: Option<crate::op_ranker::OpRankerConfig>,
+    /// Last planning turn's allied route query count (diagnostic/test instrumentation only;
+    /// never affects decisions).
+    #[doc(hidden)]
+    pub last_allied_route_queries: usize,
 }
 
 #[cfg(test)]
@@ -546,6 +590,7 @@ impl ScriptedBrain {
             market_plan: None,
             jta_held_planes: None,
             op_ranker: None,
+            last_allied_route_queries: 0,
         }
     }
 
@@ -640,6 +685,7 @@ impl ScriptedBrain {
             jta_held_planes: None,
             // Rollouts never start new ranked operations; keep lookahead copies non-recursive.
             op_ranker: None,
+            last_allied_route_queries: 0,
         }
     }
 
@@ -1107,6 +1153,7 @@ impl ScriptedBrain {
             market_plan: None,
             jta_held_planes: self.jta_held_planes.clone(),
             op_ranker: self.op_ranker,
+            last_allied_route_queries: 0,
         }
     }
 
@@ -1572,7 +1619,6 @@ impl ScriptedBrain {
             orders.retain(|order| match order {
                 Order::SetProduction { city, .. }
                 | Order::SetProductionQueue { city, .. }
-                | Order::SetCityAutomation { city, .. }
                 | Order::BuyItem { city, .. }
                 | Order::BuyTile { city, .. }
                 | Order::Raze { city, .. } => !view
@@ -1649,6 +1695,11 @@ impl ScriptedBrain {
             &displaced_call_replies,
             &mut orders,
         );
+        // Refresh `self_broke_allies` from surviving orders after `leave_first` and final
+        // reconciliation so a postponed Security break is never remembered as our own exit.
+        if self.difficulty == AiDifficulty::Normal {
+            self.refresh_self_broke_allies(&orders);
+        }
         trace.stage(
             "reconcile-calls",
             "reconcile call replies with final surviving declarations",
@@ -1656,6 +1707,21 @@ impl ScriptedBrain {
             &orders,
         );
         (orders, allocation)
+    }
+
+    /// Rebuild `self_broke_allies` from the final surviving orders after `leave_first` and
+    /// `reconcile_final_call_replies` so a postponed Security break is never remembered as an exit.
+    pub(crate) fn refresh_self_broke_allies(&mut self, orders: &[Order]) {
+        self.campaigns.plan.self_broke_allies.clear();
+        for o in orders {
+            if let Order::BreakTreaty {
+                with,
+                agreement: legatum_core::diplomacy::Agreement::Security,
+            } = *o
+            {
+                self.campaigns.plan.self_broke_allies.insert(with);
+            }
+        }
     }
 
     fn plan_wars_open(
@@ -1742,6 +1808,7 @@ impl ScriptedBrain {
         let campaigns = p.campaigns.clone();
         let rome_founders_now = p.rome_founders_now.clone();
         let displaced_call_replies = std::mem::take(&mut p.displaced_call_replies);
+        self.last_allied_route_queries = p.allied_route_budget.borrow().queries_used;
         self.market_plan = market_plan;
         self.campaigns = campaigns;
         self.rome_founders_now = rome_founders_now;
@@ -2161,6 +2228,10 @@ pub(crate) struct Planner<'a> {
     /// launch in `reconcile_call_orders`, restored if `win_plan::refine_turn` or `leave_first`
     /// later removes that declaration.
     pub(crate) displaced_call_replies: Vec<(legatum_core::TeamId, Order)>,
+    /// Shared enemy already served by this turn's allied relief pass so fallback pinning skips it.
+    pub(crate) allied_aid_served: Option<legatum_core::TeamId>,
+    /// Per-seat-turn memoized route cache and 6-query cap for R5 call/offer readiness and relief.
+    pub(crate) allied_route_budget: RefCell<AlliedRouteBudget>,
     /// Cached `(coalition_target, diversion_cost)` for below-Hold side-war pricing this pass.
     pub(crate) runaway_diversion: std::cell::OnceCell<Option<(legatum_core::TeamId, i32)>>,
     /// Per unit, tiles it can't reach this pass once a campaign approach search failed.
@@ -2517,6 +2588,8 @@ impl<'a> Planner<'a> {
         Self {
             conquest_city: Default::default(),
             displaced_call_replies: Vec::new(),
+            allied_aid_served: None,
+            allied_route_budget: Default::default(),
             runaway_diversion: Default::default(),
             diplomatic_campaigns: Default::default(),
             strike_forces: Default::default(),
@@ -2654,6 +2727,10 @@ impl<'a> Planner<'a> {
 
     pub fn has_acted(&self, u: UnitId) -> bool {
         self.acted.contains(&u)
+    }
+
+    pub(crate) fn acted_units(&self) -> &BTreeSet<UnitId> {
+        &self.acted
     }
 
     /// Enables `campaign_outlook` memoization for the lifetime of the returned guard.
@@ -3076,6 +3153,193 @@ mod inca_net_food_tests {
             p.inca_net_food(),
             legatum_core::goals::inca_net_food(&s, PlayerId(0)),
             "AI inca_net_food must ignore resisting pop-3 city just like core goals::inca_net_food"
+        );
+    }
+
+    /// Mutation Family 5 (`self_broke_allies` refresh): when `reconcile_final_call_replies`
+    /// postpones a colliding discretionary `BreakTreaty(Security)` after `finish_logged` already
+    /// recorded it, refreshing `self_broke_allies` from the surviving orders clears the postponed
+    /// partner while keeping unrelated surviving Security breaks.
+    #[test]
+    fn r5_mut5_self_broke_allies_refreshed_from_surviving_orders() {
+        use legatum_core::TeamId;
+        use legatum_core::diplomacy::Agreement;
+        let mut brain =
+            ScriptedBrain::with_difficulty(Faction::Rome, 7, PlayerId(0), AiDifficulty::Normal);
+        brain.campaigns.plan.self_broke_allies.insert(TeamId(1));
+        brain.campaigns.plan.self_broke_allies.insert(TeamId(3));
+        // Simulate final surviving orders where TeamId(1)'s Security break was postponed,
+        // TeamId(3)'s unrelated Security break survived, and TeamId(1) kept an OpenBorders break.
+        let surviving = vec![
+            Order::DeclareWar {
+                against: TeamId(2),
+                breach: false,
+            },
+            Order::BreakTreaty {
+                with: TeamId(1),
+                agreement: Agreement::OpenBorders,
+            },
+            Order::BreakTreaty {
+                with: TeamId(3),
+                agreement: Agreement::Security,
+            },
+        ];
+        brain.refresh_self_broke_allies(&surviving);
+        assert!(
+            !brain.campaigns.plan.self_broke_allies.contains(&TeamId(1)),
+            "postponed Security break for TeamId(1) must NOT remain in self_broke_allies"
+        );
+        assert!(
+            brain.campaigns.plan.self_broke_allies.contains(&TeamId(3)),
+            "surviving unrelated Security break for TeamId(3) must remain in self_broke_allies"
+        );
+
+        // End-to-end `ScriptedBrain::orders` wiring (kills deleting `refresh_self_broke_allies` at
+        // line 1702): TeamId(1) has a lapsed coalition target (discretionary Security break) AND
+        // our active Campaign declares War on TeamId(2) calling TeamId(1). `finish_logged` records
+        // TeamId(1) in `self_broke_allies`, `reconcile_final_call_replies` postpones the break,
+        // and `refresh_self_broke_allies(&orders)` MUST clear TeamId(1) from `self_broke_allies`.
+        use crate::fixture::off;
+        use legatum_core::diplomacy::{
+            DiplomaticAction, NewWar, Relation, RelationState, SecurityTreaty,
+        };
+        let mut vb = crate::fixture::ViewBuilder::new(14, 10);
+        vb.view.diplomacy.legacy = false;
+        vb.view.ai_alliances = true;
+        vb.view.turn = 80;
+        vb.view.players[1].team = TeamId(1);
+        vb.view.players[2].team = TeamId(2);
+        vb.view.players[3].team = TeamId(3);
+        vb.view.players[3].alive = false;
+        vb.view.players[0].army = 800;
+        vb.view.players[1].army = 300;
+        vb.view.players[2].army = 100;
+        vb.view.diplomacy.met.extend([TeamId(1), TeamId(2)]);
+        vb.view.diplomacy.relations = vec![
+            Relation {
+                a: TeamId(0),
+                b: TeamId(1),
+                state: RelationState::Alliance,
+                effective_turn: 20,
+                guarantee_until: 0,
+                version: 1,
+                security: Some(SecurityTreaty {
+                    id: 1,
+                    started_turn: 20,
+                    protected_until: 30,
+                    coalition_target: Some(TeamId(3)), // dead -> discretionary break!
+                }),
+                war_id: None,
+                declarers: Vec::new(),
+            },
+            Relation {
+                a: TeamId(0),
+                b: TeamId(2),
+                state: RelationState::Peace,
+                effective_turn: 1,
+                guarantee_until: 0,
+                version: 1,
+                security: None,
+                war_id: None,
+                declarers: Vec::new(),
+            },
+        ];
+        vb.view.standings = vec![
+            legatum_core::view::TeamStanding {
+                team: TeamId(0),
+                members: vec![PlayerId(0)],
+                vp: 3,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            legatum_core::view::TeamStanding {
+                team: TeamId(1),
+                members: vec![PlayerId(1)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+            legatum_core::view::TeamStanding {
+                team: TeamId(2),
+                members: vec![PlayerId(2)],
+                vp: 2,
+                target: 10,
+                victory_hold: None,
+                fought: true,
+            },
+        ]
+        .into();
+        let mut v = vb
+            .city(1, PlayerId(0), off(2, 5), 4)
+            .city(2, PlayerId(2), off(8, 5), 3)
+            .unit(10, PlayerId(0), UnitKind::Spearman, off(5, 5))
+            .unit(11, PlayerId(0), UnitKind::Spearman, off(5, 6))
+            .unit(12, PlayerId(0), UnitKind::Archer, off(4, 5))
+            .build();
+        let brk = Order::BreakTreaty {
+            with: TeamId(1),
+            agreement: Agreement::Security,
+        };
+        let decl = Order::DeclareWar {
+            against: TeamId(2),
+            breach: false,
+        };
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: brk.clone(),
+            effective_turn: 80,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+        });
+        v.diplomacy.actions.push(DiplomaticAction {
+            order: decl.clone(),
+            effective_turn: 80,
+            cost: 0,
+            upkeep: 0,
+            blocked_reason: None,
+            betrayal: false,
+            betrayed_teams: Vec::new(),
+            new_wars: Vec::new(),
+            calls: vec![NewWar {
+                team: TeamId(1),
+                enemy: TeamId(2),
+            }],
+            also_agree: Vec::new(),
+        });
+        let mut live =
+            ScriptedBrain::with_difficulty(Faction::Rome, 7, PlayerId(0), AiDifficulty::Normal);
+        live.campaigns.plan.active = Some(crate::plan::Plan {
+            kind: crate::plan::PlanKind::Campaign {
+                against: TeamId(2),
+                target: legatum_core::CityId(2),
+            },
+            start_turn: 79,
+            review_turn: 90,
+            reserve: 0,
+            value: 500,
+            terms: Vec::new(),
+            breach: false,
+            misses: 0,
+        });
+        let orders = live.orders(&v);
+        assert!(
+            orders.contains(&decl),
+            "precondition: Campaign DeclareWar must survive in live.orders: {orders:?}"
+        );
+        assert!(
+            !orders.contains(&brk),
+            "precondition: reconcile_final_call_replies must postpone colliding Security break: {orders:?}"
+        );
+        assert!(
+            !live.campaigns.plan.self_broke_allies.contains(&TeamId(1)),
+            "ScriptedBrain::orders must call refresh_self_broke_allies so postponed break is cleared from self_broke_allies"
         );
     }
 }

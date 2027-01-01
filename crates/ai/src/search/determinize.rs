@@ -245,6 +245,17 @@ pub(crate) fn determinize_with(
             {
                 tile.resource = t.resource;
             }
+            tile.emptied = t.emptied;
+            if t.emptied.is_some() {
+                // What the sampled map had under land we know is worked out.
+                tile.resource = None;
+                tile.deposit_size = Default::default();
+                tile.dug = 0;
+            }
+            if let Some(ground) = t.ground {
+                tile.deposit_size = ground.size;
+                tile.dug = ground.size.holds() - ground.left;
+            }
             tile.improved = t.improvement.is_some();
             tile.pillaged = t.improvement.is_some_and(|imp| imp.pillaged);
         } else {
@@ -482,9 +493,6 @@ pub(crate) fn determinize_with(
                     producing: None,
                     production_banked: Vec::new(),
                     production_queue: Vec::new(),
-                    build_automation: None,
-                    last_auto_pick: None,
-                    auto_queued: None,
                     production_queue_notified: BTreeSet::new(),
                     last_purchase_turn: None,
                     bought: None,
@@ -1235,9 +1243,6 @@ pub(crate) fn city_from_view(c: &CityView, turn: u32, me: PlayerId) -> City {
         producing: None,
         production_banked: Vec::new(),
         production_queue: Vec::new(),
-        build_automation: None,
-        last_auto_pick: None,
-        auto_queued: None,
         production_queue_notified: BTreeSet::new(),
         last_purchase_turn: None,
         bought: None,
@@ -1516,6 +1521,28 @@ pub fn calibrate_economy(state: &mut GameState, view: &PlayerView) {
 mod tests {
     use super::*;
     use legatum_core::{AiDifficulty, GameSetup, Hex, PlayerId, Terrain, handicap, view};
+
+    /// The sampled map may have put Silicon under land whose Iron we saw run out.
+    #[test]
+    fn land_known_to_be_worked_out_holds_nothing_in_a_sample() {
+        use legatum_core::resources::{DepositSize, Resource};
+        let mut real = game::new_game(&GameSetup::all_ai(42));
+        let me = real.players[0].id;
+        let at = view::player_view(&real, me)
+            .tiles
+            .iter()
+            .position(|t| t.explored && t.resource.is_none())
+            .unwrap();
+        real.map.tiles[at].emptied = Some(Resource::Iron);
+        real.players[0].techs.extend(legatum_core::TechId::ALL);
+        let pv = view::player_view(&real, me);
+        let mut prior = prior_map(&pv, 7);
+        prior.map.tiles[at].resource = Some(Resource::Silicon);
+        prior.map.tiles[at].deposit_size = DepositSize::Vast;
+        let tile = &determinize(&pv, &prior, 7).map.tiles[at];
+        assert_eq!((tile.resource, tile.emptied), (None, Some(Resource::Iron)));
+        assert_eq!((tile.deposit_size, tile.dug), (DepositSize::Medium, 0));
+    }
 
     /// A battle plan must reckon with the strengths its own turn will use.
     #[test]

@@ -1,6 +1,6 @@
 import { fromOffset, neighbors, within } from '../hex';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, meetAll, spawnUnit, blankMap } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 
 /** Playtest G2: the human's Spearman stands next to an AI Scout of a team still at Peace. */
@@ -13,7 +13,7 @@ export function warPromptCoreSave(war = false, ranged = false) {
   setup.width = 28; setup.height = 18;
   setup.players = setup.players.slice(0, 2).map((p, id) => ({ ...p, team: id, is_human: id === 0 }));
   const s = createState(setup);
-  s.terrain.fill('Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
+  blankMap(s, 'Grassland'); s.owner.fill(-1); s.tileCity.fill(-1); s.ruin.fill(0); s.wonder = undefined;
   s.units = []; s.nextUnitId = 0;
   s.cities = [0, 1].map((owner) => ({ id: owner, owner, founder: owner, name: owner ? 'Harmonia' : 'Astra',
     pos: fromOffset(3 + owner * 20, 8), population: 2, food: 0, prod: 0, producing: null, bought: null,

@@ -292,7 +292,7 @@ export const BUILDING_STATS: Record<
   Walls: { cost: 100, yields: {}, cityStrength: 10, requires: 'Masonry', warBuilding: true, summary: '+10 city strength and a Walls bar of 100 that takes hits first. Fires at enemies', blurb: '+10 city strength. Hits land on the Walls first; the city fires at enemies within 2 tiles.' },
   FertilizerWorks: { cost: 220, yields: {}, cityStrength: 0, requires: 'Industrialization', summary: 'Each working Farm here adds 2 extra Food per turn.', blurb: 'Requires a Mill and a working Farm. All worked, unpillaged Farms benefit, including Wheat Farms. There is no limit.' },
   HaberBoschPlant: { cost: 360, yields: {}, cityStrength: 0, requires: 'MassMobilisation', summary: 'This Factory makes 2 Niter each turn instead of 1 Steel, for good.', blurb: 'Once you start it, the Factory makes no Steel and sends no Production by road.' },
-  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: `Nuclear Fission adds ${RULES.industry.nuclearFissionMicrochips} more a turn.` },
+  ChipFab: { cost: 400, yields: {}, cityStrength: 0, requires: 'Semiconductors', minPopulation: 8, summary: industryBuildingRecipe('ChipFab')!, blurb: 'For jets, stealth aircraft, rocket artillery and drones.' },
   MunitionsWorks: { cost: 200, yields: {}, cityStrength: 0, requires: 'Gunpowder', minPopulation: 4, summary: industryBuildingRecipe('MunitionsWorks')!, blurb: 'For gunpowder infantry, artillery and bombers.' },
   Supermarket: { cost: 360, yields: { food: 4 }, cityStrength: 0, requires: 'GreenRevolution', predecessor: 'Mill', summary: '+4 Food; upgrades your Mill', blurb: '+4 Food, on top of the Granary and Mill' },
   WallsOfConstantinople: { cost: 600, yields: {}, cityStrength: 0, requires: 'Engineering', summary: 'First capital only: Walls that grow and mend; they can count toward a mission', blurb: `Byzantium, first capital only: bigger Walls, growing each era, mending after ${RULES.constantinopleWallsQuietTurns} turns unattacked. Can count toward a mission; lost with the city.` },
@@ -541,8 +541,12 @@ const piecePrice = (faction: Faction, p: UniquePiece): string => `${costInFactio
 const requiresSentence = (p: UniquePiece): string[] => p.requires ? [`Needs ${p.requires}.`] : [];
 const uniquePieceText = (p: UniquePiece, faction?: Faction): string =>
   [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${faction ? piecePrice(faction, p) : `${p.cost} Production`}, ${p.effect}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ');
+/** Germany's piece with Industry, where a Forge costs less and needs fewer people than the piece's own line says. The build card shows the price. */
+const foundryInIndustry = (effect = ''): string =>
+  `${UNIQUE_PIECE.Germany.name} replaces ${UNIQUE_PIECE.Germany.replaces}${effect}. ${requiresSentence(UNIQUE_PIECE.Germany)[0]} Upgrades a Workshop in a city of ${buildingMinPopulation('Forge', true)} or more. Costs ${amountOf(buildingIndustryCosts('Forge'), 'Iron')} Iron.`;
 /** The unique piece's line without its numbers: what it replaces, its price (in Food for Egypt), the technology it needs and its rules. For a surface whose faction lines already say the numbers. */
-export const uniquePieceBare = (faction: Faction): string => {
+export const uniquePieceBare = (faction: Faction, industry = false): string => {
+  if (industry && faction === 'Germany') return foundryInIndustry();
   const p = UNIQUE_PIECE[faction];
   return p ? [`${p.lead ?? `${p.name} replaces ${p.replaces}`}: ${piecePrice(faction, p)}.`, ...requiresSentence(p), ...p.rules, ...(p.other ?? [])].join(' ') : '';
 };
@@ -918,7 +922,7 @@ export function industryProduct(building: BuildingKind): ManufacturedGood | null
 }
 
 export function industryBuildingLine(building: BuildingKind, faction: Faction | undefined, known: readonly TechId[]): string | null {
-  const recipe = industryBuildingRecipe(building, faction, known.includes('NuclearFission'));
+  const recipe = industryBuildingRecipe(building, faction);
   const good = industryProduct(building);
   return good ? `${recipe} · ${industryUse(good, known)}` : recipe;
 }
@@ -972,6 +976,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
     return `Improves a worked tile owned by this city.${upgradeNote}`;
   }
   if (item.kind === 'Project') return projectCopy(item.project, faction).blurb;
+  if (industry && faction === 'Germany' && item.kind === 'Building' && item.building === 'Forge') return foundryInIndustry(`: ${UNIQUE_PIECE.Germany.effect}`);
   const piece = faction ? FACTION_PIECES[faction] : null;
   const pieceText = faction && (PIECE_TEXT[faction]?.[itemKey(item)] ?? (piece && sameItem(item, piece.item) ? FACTION_INFO[faction].unique : undefined));
   if (faction && pieceText) return pieceText;
@@ -980,14 +985,17 @@ export function itemDescription(item: ProductionItem, faction?: Faction, industr
   if (item.kind === 'Building' && BUILDING_STATS[item.building].predecessor) {
     const stats = BUILDING_STATS[item.building];
     const from = itemName({ kind: 'Building', building: stats.predecessor! }, faction);
-    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${stats.minPopulation ? ` Needs ${stats.minPopulation} population.` : ''}`;
+    const people = buildingMinPopulation(item.building, industry);
+    const text = `${buildingGoldText(faction, item.building, stats.blurb)}. Upgrades your ${from}.${people ? ` Needs ${people} population.` : ''}`;
     if (faction === 'Germany' && item.building === 'Factory') return `${text} ${GERMANY_FACTORY_NOTE}`;
     return text;
   }
   if (faction === 'Mongols' && item.kind === 'Building' && item.building === 'Roadworks') return `+1 Gold and roads to cities within 8 tiles (12 with Railways). ${MONGOLS_SILK_ROAD}`;
   if (item.kind === 'Unit') {
-    const stats = unitStatsFor(faction ?? 'India', item.unit);
-    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${UNIT_STATS[item.unit].blurb}`;
+    const stats = faction ? unitStatsFor(faction, item.unit) : UNIT_STATS[item.unit];
+    // The War Elephant charges a city without the penalty that the ordinary mounted line names.
+    const blurb = faction === 'India' && item.unit === 'Knight' ? stats.blurb.replace(`, −${MOUNTED_CITY_PENALTY_PERCENT}% charging a city`, '') : stats.blurb;
+    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · ${hasUnlimitedAirRange(item.unit) ? 'strikes anywhere on the map' : `range ${stats.range}`}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${blurb}`;
   }
   const successor = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === item.building);
   if (successor) {

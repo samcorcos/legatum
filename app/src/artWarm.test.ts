@@ -4,6 +4,15 @@ import { LANE_WAIT_MS, inFlightWarmCount, queueWarm, smallArtUrls, warmImages } 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('background fetch of the small paintings', () => {
+  it('fetches the setup screen’s backdrop from the title screen, before its portraits', async () => {
+    vi.resetModules();
+    const asked: string[] = [];
+    vi.stubGlobal('Image', class { onload?: () => void; decoding = ''; set src(v: string) { asked.push(v); setTimeout(() => this.onload?.(), 0); } });
+    (await import('./artWarm')).warmSetupArt();
+    await vi.waitFor(() => expect(asked.length).toBe(3));
+    expect(asked[0]).toContain('setup-backdrop');
+  });
+
   it('lists only the small files: unit cards and thumbs, unlock and resource paintings at 64 px', () => {
     const urls = smallArtUrls();
     expect(urls.length).toBeGreaterThan(150);

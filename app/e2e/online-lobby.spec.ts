@@ -64,8 +64,11 @@ test.describe('online lobby', () => {
   test.beforeEach(async ({ page }) => {
     relay = await fakeLobby(page);
     await page.goto('/');
-    mine = await page.evaluate(() => {
-      const info = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState().online!;
+    mine = await page.evaluate(async () => {
+      // The page can finish loading before the game has started up, which is when it learns about the relay.
+      const game = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum;
+      while (!game.getState().booted) await new Promise((done) => setTimeout(done, 20));
+      const info = game.getState().online!;
       return { build: info.build, rules_version: info.rules_version, protocol: info.protocol };
     });
   });

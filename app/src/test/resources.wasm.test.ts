@@ -7,7 +7,7 @@ import { FACTIONS, TECHS } from '../data';
 import { distance, fromOffset, tileIndex, within } from '../hex';
 import type { Event, Order, PlayerView, ProductionItem, Resource, SupplyKind, TechId, UnitView } from '../types';
 import { RESOURCE_INFO } from '../resources';
-import { FixtureClient } from './fixtureEngine';
+import { FixtureClient, blankMap } from './fixtureEngine';
 import { idxOf } from './fixtureEngine';
 import { settlementSites } from './../settlement';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
@@ -37,7 +37,7 @@ function fixture(stock: NonNullable<MState['players'][number]['stock']> = {}) {
   delete (s as Partial<MState>).diplomacy;
   s.units = [];
   s.nextUnitId = 0;
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.ruin.fill(0);
   s.owner.fill(-1);
   s.tileCity.fill(-1);
@@ -304,7 +304,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
       v.cities = []; v.city_gap_blocked = [];
       v.tiles.forEach((tile) => { if (tile.owner === v.me) tile.owner = null; });
       const near = within(u.pos, 3).map((h) => tileIndex(h, v.width, v.height)).filter((i) => i >= 0 && v.tiles[i].explored);
-      near.forEach((i, k) => { if (k % 4 === 1) v.tiles[i].resource = (['Iron', 'Coal', 'Wheat', 'Copper'] as Resource[])[k % 3]; });
+      near.forEach((i, k) => { if (k % 4 !== 1) return; const r = (['Iron', 'Coal', 'Wheat', 'Copper'] as Resource[])[k % 3]; v.tiles[i].resource = r; v.tiles[i].ground = r === 'Wheat' ? null : { size: 'Large', left: 90 }; });
       const expected = settlementSites(v, u, []);
       expect(JSON.parse(Game.settlement_sites(JSON.stringify(v), u.id, '[]')))
         .toEqual(expected.map(({ pos, score, quality, band, border_risk, rank, travel_turns }) => ({ pos, score, quality, band, border_risk, rank, travel_turns })));

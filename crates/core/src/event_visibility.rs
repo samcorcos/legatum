@@ -599,6 +599,8 @@ pub fn visible_events(
                 | Event::FreeTechsChosen { player, .. }
                 | Event::VeteranRetired { player, .. }
                 | Event::ResourcesRevealed { player, .. }
+                | Event::DepositLow { player, .. }
+                | Event::DepositEmpty { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };

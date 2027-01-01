@@ -762,9 +762,6 @@ pub(crate) fn hand_over(
     c.governor_pick = None;
     c.forge_declined = false;
     c.occupied_from = None;
-    c.build_automation = None;
-    c.last_auto_pick = None;
-    c.auto_queued = None;
     c.production_queue_notified.clear();
     for t in &mut state.map.tiles {
         if t.city == Some(city) {

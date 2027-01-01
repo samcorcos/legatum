@@ -167,10 +167,9 @@ describe('Industry (Beta) Web UI', () => {
     expect(costText(unitIndustryCosts('StealthFighter'))).toBe('30 Microchips · 10 Oil');
   });
 
-  it('says what each works makes, with one more Microchips after Nuclear Fission', () => {
+  it('says what each works makes', () => {
     const fab = { kind: 'Building', building: 'ChipFab' } as const;
     expect(itemSummary(fab, 'Germany', true)).toContain('Makes 2 Microchips each turn');
-    expect(itemSummary(fab, 'Germany', true, ['NuclearFission'])).toContain('Makes 3 Microchips each turn');
     expect(itemSummary({ kind: 'Building', building: 'Forge' }, 'Rome', true)).toContain('Makes 1 Steel each turn');
     expect(itemSummary({ kind: 'Building', building: 'Factory' }, 'Rome', true, ['Combustion'])).toContain('Makes 1 Machines each turn');
   });
@@ -204,10 +203,9 @@ describe('Industry (Beta) Web UI', () => {
       difficulty: 'Hard',
     };
     const standardHtml = renderToStaticMarkup(<Settings lobby={base} onChange={() => {}} />);
-    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', provinces: true, colonies: true }} />);
+    const guestHtml = renderToStaticMarkup(<Settings lobby={{ ...base, mode: 'host', colonies: true }} />);
     for (const html of [standardHtml, guestHtml]) {
       expect(html).not.toContain('Industry');
-      expect(html).toContain('Provinces');
       expect(html).toContain('Colonies');
       expect(html).toContain('Sailing and Banking');
     }

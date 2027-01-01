@@ -1,4 +1,4 @@
-// Provinces (Beta, issue #4107) on the real engine: five cities you run, a province whose governor builds, its focus,
+// Provinces (issue #4107) on the real engine: five cities you run, a province whose governor builds, its focus,
 // the Settler's preview, the Forge question, the offer of a city to run by hand, and an occupied city.
 // PROVINCES_SHOTS=<dir> keeps the pictures.
 import { mkdirSync } from 'node:fs';
@@ -59,12 +59,11 @@ function provincesSave(era = 2) {
   spawnUnit(f, 0, 'Spearman', taken.pos, false);
   const near = spawnUnit(f, 0, 'Settler', fromOffset(19, 8), false), far = spawnUnit(f, 0, 'Settler', fromOffset(22, 16), false);
   for (const r of f.diplomacy!.relations) r.state = 'War';
-  f.setup.rule_experiments = { ...f.setup.rule_experiments, provinces: true };
   refreshVision(f);
-  const save = (own: object) => coreFixture(f)
-    .replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1')
-    // The game's own player list follows the map; the setup has one too.
-    .replace(/("map":\{.*?"players":\[\{)/s, `$1"provinces":${JSON.stringify(own)},`);
+  const save = (own: object) => {
+    Object.assign(f.players[0]!, { provinces: own });
+    return coreFixture(f).replace(new RegExp(`("id":${taken.id},"owner":0,"founder":1)`), '$1,"occupied_from":1');
+  };
   const province = (cities: number[]) => ({ provinces: [{ id: 0, name: 'Gallia Narbonensis', focus: 'Balanced', cities }], next_id: 1 });
   return {
     game: save({ hand_run: hand, ...province(governed) }),
@@ -245,6 +244,30 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await expect(panel.getByTestId('city-runner-chosen')).toBeVisible();
     expect(await orders(page)).toContainEqual({ type: 'JoinProvince', city: id });
     await shot(page, info, `given-${tag}`);
+    // Its place is free for a province city in the same turn. Keeping the first city, from its panel or the turn's list, undoes both.
+    const other = industrial.governed[1]!, moves = async () => (await orders(page)).filter((o) => o.type === 'JoinProvince' || o.type === 'RunByHand');
+    const both = [{ type: 'JoinProvince', city: id }, { type: 'RunByHand', city: other }], notice = page.locator('.decision-notice');
+    await select(page, 'city', other);
+    await shot(page, info, `swap-${tag}`);
+    await panel.getByTestId('run-city-yourself').click();
+    expect(await moves()).toEqual(both);
+    await select(page, 'city', id);
+    await panel.getByTestId('city-runner-chosen').getByRole('button', { name: 'Undo' }).click();
+    expect(await moves()).toEqual([]);
+    await expect(notice).toContainText('stays in its province.');
+    await expect(notice).toBeInViewport({ ratio: 1 });
+    await shot(page, info, `swap-undone-${tag}`);
+    await page.keyboard.press('z');
+    expect(await moves()).toEqual(both);
+    await page.keyboard.press('Escape');
+    await page.getByText(/^Turn details/).click();
+    await page.getByRole('button', { name: /Pending orders/ }).click();
+    await page.getByRole('button', { name: /^Cancel .*: join a province$/ }).click();
+    expect(await moves()).toEqual([]);
+    await expect(notice).toContainText('stays in its province.');
+    await shot(page, info, `swap-cancelled-${tag}`);
+    await select(page, 'city', id);
+    await panel.getByTestId('join-province').click();
     await page.keyboard.press('Escape');
     await endTurn(page, TURN + 1);
     expect((await detail(page, id)).province).toBe(0);

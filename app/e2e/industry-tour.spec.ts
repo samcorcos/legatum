@@ -115,7 +115,7 @@ for (const vp of VIEWPORTS) {
       await summary.click();
 
       await expect(page.locator('.lobby-advanced')).not.toContainText('Industry');
-      await expect(page.getByTestId('beta-toggle-provinces')).toBeVisible();
+      await expect(page.getByTestId('beta-toggle-colonies')).toBeVisible();
 
       // Ensure zero horizontal overflow in Advanced settings card.
       const overflow = await page.locator('.lobby-advanced').evaluate((el) => el.scrollWidth > el.clientWidth + 2);
@@ -211,8 +211,6 @@ for (const vp of VIEWPORTS) {
       await expect(inspector).toContainText('Reveals Silicon');
       await expect(inspector).toContainText('Chip Fab');
       await shot(page, `industry-fab-tech-${vp.name}`);
-      await page.locator('.tree-node[data-tech="NuclearFission"]').click();
-      await expect(inspector).toContainText('+1 Microchips a turn from each Chip Fab');
       await page.locator('.tree-node[data-tech="JetEngines"]').click();
       // gate-allow: the price line builds this from the stockpile costs
       await expect(inspector.locator('.era-unlock').filter({ hasText: 'Jet Bomber' })).toContainText('Costs 30 Microchips · 30 Munitions · 10 Oil');

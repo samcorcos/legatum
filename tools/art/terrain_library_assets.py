@@ -4,10 +4,8 @@
 Usage: terrain_library_assets.py RAW_DIR [--sheet OUT_PREFIX]
 
 RAW_DIR holds the image-generated sheets (kept outside Git): trees-<species>.png
-(grids painted on plain white, keyed here) and tex-rock.png (opaque square painting). Tree sprites
-go to app/public/terrain/library/trees/ (64 px plus 128 px masters in trees/128/); the rock master
-goes to assets/terrain-sources/library/rock/rock-512.png with identical opposite edges, and
-web_copies.py writes app/public/terrain/library/rock/rock-512.webp.
+(grids painted on plain white, keyed here). Tree sprites go to app/public/terrain/library/trees/
+(64 px plus 128 px masters in trees/128/).
 """
 import argparse
 import random
@@ -15,20 +13,13 @@ import statistics
 import sys
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageEnhance
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import web_copies  # noqa: E402
-from ground_assets import seam_blend  # noqa: E402
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[2]
 LIB = ROOT / 'app/public/terrain/library'
-ROCK_SOURCES = ROOT / 'assets/terrain-sources/library/rock'
 VELLUM = '#ece4ce'
 # species: (grid cols, rows, tallest tree height in the 128 px master)
 TREES = {'conifer': (4, 3, 114), 'broadleaf': (4, 3, 104), 'scrub': (4, 3, 78), 'bare': (3, 2, 104)}
-# texture: saturation factor (the rock painting came out sandy; the code tints it per biome anyway)
-TEXTURES = {'rock': 0.45}
 
 
 def key_white(sheet: Image.Image, lo: float = 18, hi: float = 52) -> Image.Image:
@@ -84,42 +75,6 @@ def cut_trees(raw: Path):
         print(f'{species}: {len(found)} trees')
 
 
-def wrap_seamless(img: Image.Image) -> Image.Image:
-    """Crossfade the image with its half-offset copy so it wraps without a seam."""
-    n = img.width
-    shifted = Image.new('RGB', img.size)
-    shifted.paste(img.crop((n // 2, n // 2, n, n)), (0, 0))
-    shifted.paste(img.crop((0, n // 2, n // 2, n)), (n - n // 2, 0))
-    shifted.paste(img.crop((n // 2, 0, n, n // 2)), (0, n - n // 2))
-    shifted.paste(img.crop((0, 0, n // 2, n // 2)), (n - n // 2, n - n // 2))
-    # Weight 1 for the original in the middle, 0 at the borders (where the shifted copy is continuous).
-    ramp = [min(i, n - 1 - i) / (n / 2) for i in range(n)]
-    mask = Image.new('L', img.size)
-    mask.putdata([round(255 * min(1, 2.2 * min(ramp[x], ramp[y]))) for y in range(n) for x in range(n)])
-    return Image.composite(img, shifted, mask)
-
-
-def make_textures(raw: Path):
-    ROCK_SOURCES.mkdir(parents=True, exist_ok=True)
-    wrote = False
-    for name, saturation in TEXTURES.items():
-        src = raw / f'tex-{name}.png'
-        if not src.exists():
-            print(f'skip {name}: no {src.name}')
-            continue
-        img = Image.open(src).convert('RGB')
-        side = min(img.size)
-        img = img.crop((0, 0, side, side)).resize((1024, 1024), Image.Resampling.LANCZOS)
-        img = ImageEnhance.Color(img).enhance(saturation)
-        img = wrap_seamless(img).resize((512, 512), Image.Resampling.LANCZOS)
-        img = seam_blend(img, 24)
-        img.save(ROCK_SOURCES / f'{name}-512.png', optimize=True)
-        wrote = True
-        print(f'texture {name}')
-    if wrote:
-        web_copies.main()
-
-
 def check():
     bad = []
     for p in sorted((LIB / 'trees').rglob('*.png')):
@@ -130,24 +85,16 @@ def check():
             bad.append(f'{p.name}: opaque corner')
         if any(a.getpixel((x, 0)) or a.getpixel((0, x)) or a.getpixel((w - 1, x)) for x in range(w)):
             bad.append(f'{p.relative_to(LIB)}: touches the top or side edge')
-    for p in sorted(ROCK_SOURCES.glob('*.png')):
-        im = Image.open(p).convert('RGB')
-        n = im.width
-        if any(im.getpixel((0, y)) != im.getpixel((n - 1, y)) or im.getpixel((y, 0)) != im.getpixel((y, n - 1))
-               for y in range(n)):
-            bad.append(f'{p.name}: opposite edges differ')
     print('checks:', 'all passed' if not bad else bad)
     return not bad
 
 
 def contact_sheet(prefix: Path):
     trees = sorted((LIB / 'trees').glob('*.png'))
-    texes = sorted(ROCK_SOURCES.glob('*.png'))
     for s in (1, 2):
-        cell, cols, tex, grove = 72 * s, 12, 256 * s, 200 * s
+        cell, cols, grove = 72 * s, 12, 200 * s
         rows = (len(trees) + cols - 1) // cols
-        sheet = Image.new('RGBA', (max(cols * cell, 3 * (tex + 16 * s)) + 32 * s,
-                                   rows * (cell + 14 * s) + grove + tex + 116 * s), VELLUM)
+        sheet = Image.new('RGBA', (cols * cell + 32 * s, rows * (cell + 14 * s) + grove + 40 * s), VELLUM)
         d = ImageDraw.Draw(sheet)
         for i, p in enumerate(trees):
             im = Image.open(LIB / 'trees/128' / p.name if s == 2 else p).convert('RGBA')
@@ -169,14 +116,6 @@ def contact_sheet(prefix: Path):
         for y, x, p, flip in sorted(stamps):
             im = Image.open(p).convert('RGBA').resize((40 * s, 40 * s), Image.Resampling.LANCZOS)
             sheet.alpha_composite(im.transpose(Image.Transpose.FLIP_LEFT_RIGHT) if flip else im, (round(x), round(y)))
-        y0 += grove + 16 * s
-        for i, p in enumerate(texes):
-            im = Image.open(p).convert('RGB').resize((tex // 2, tex // 2), Image.Resampling.LANCZOS)
-            x = 16 * s + i * (tex + 16 * s)
-            for tx in range(2):
-                for ty in range(2):
-                    sheet.paste(im, (x + tx * tex // 2, y0 + ty * tex // 2))
-            d.text((x, y0 + tex + 4 * s), f'{p.stem} (2x2 tiled)', fill='#6b6350')
         out = Path(f'{prefix}-{s}x.png')
         sheet.convert('RGB').save(out, optimize=True)
         print(out)
@@ -188,7 +127,6 @@ if __name__ == '__main__':
     ap.add_argument('--sheet', type=Path)
     args = ap.parse_args()
     cut_trees(args.raw)
-    make_textures(args.raw)
     ok = check()
     if args.sheet:
         contact_sheet(args.sheet)

@@ -37,6 +37,10 @@ Maintainer-owned, enduring philosophy for each major vertical lives here. When t
 | [Principles of Victory](principles-of-victory.md) | Missions, scoring, victory conditions, pacing |
 | [Principles of Warfare](principles-of-warfare.md) | One-on-one combat, unit counters, terrain, defences, occupation |
 
+### The arc of history
+
+[The arc of history](arc-of-history.md) is the view of history the game plays: which inventions changed the most, when they arrived, what things are made from, and the departures we chose. Read it before changing a technology, material, building, unit or date.
+
 ### What makes the next era worth playing?
 
 Let the outputs of one era become the inputs to the next. Give players a reason to imagine what they could do with what they just built. Victory principles live in [Principles of Victory](principles-of-victory.md); see [the Russia playtest and two questions for evaluating a goal](decisions/2026-12/27-investment-and-victory.md).
@@ -77,7 +81,7 @@ These are out by default. A feature comes back only if playtests show the game f
 
 Enduring philosophy for map generation, starting placement, and fog of war lives in [Principles of the Map](principles-of-the-map.md). The map is a historical world on a hex grid: plains, forest, hills, mountains, desert, tundra, coast and ocean, plus rivers, natural wonders, ancient ruins and barbarian camps.
 
-**Presentation:** the **3D map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for the desktop app, browsers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
+**Presentation:** the **3D map** is the default on supported desktop and tablet browsers ([2026-12-28 decision](decisions/2026-12/28-3d-is-the-default-map.md)) and in the desktop app ([2026-12-31 decision](decisions/2026-12/31-desktop-app-3d-map.md)). The **2D map** stays permanently as the game's Strategy View and fallback for browsers and computers without WebGPU, or players who prefer the plainer view ([2026-12-27 decision](decisions/2026-12/27-2d-map-stays-as-the-strategy-view.md)).
 
 **Familiar from Civ 6:** hex tiles, cities that claim nearby tiles and push their borders out, tile yields, a tech tree, fog of war. **Deliberately different:** no builder units, no district puzzles, and cities visibly grow on their own across eras.
 
@@ -133,9 +137,8 @@ Full order vocabulary and phase details live in [`.claude/skills/legatum-rules/r
 
 Enduring philosophy for scaling decisions, automation, and advice lives in [Principles of Empire Management](principles-of-empire-management.md). The late game should feel like a growing company's CEO handing off routine work one piece at a time, so the job scales without turning into a jarring phase change.
 
-- **City automation (`SetCityAutomation`):** any city can be handed to an economic planner (`crates/ai/src/economic_automation.rs::choose`, separate from the AI's war and victory priorities) that picks its buildings, tile improvements and projects. It never trains units, places World Wonders or spends Gold; it is off by default, overridable at any time, and leaves a city alone while the city is working on a mission.
 - **Auto-explore (`Automation::Explore`):** Scouts and land military units can explore automatically, routing around visible or remembered armies and barbarian camps and resting to heal when hurt.
-- **Optional Provinces (Beta):** opt-in rule (`RuleExperiments::provinces`, #4107) where you run your first five cities and governors develop the rest, in provinces of up to five cities. From your Industrial era you may give those five to provinces too, and take cities back ([31-first-five-may-join-provinces.md](decisions/2026-12/31-first-five-may-join-provinces.md)). Decisions: [30-provinces-beta-build-answers.md](decisions/2026-12/30-provinces-beta-build-answers.md).
+- **Provinces:** in every game you run your first five cities and governors develop the rest, in provinces of up to five cities (`crates/core/src/provinces.rs`, `governor.rs`). A governor never trains units, builds Walls or wonders, or spends Gold, and you can order anything in its cities. From your Industrial era you may give those five to provinces too, and take cities back ([31-first-five-may-join-provinces.md](decisions/2026-12/31-first-five-may-join-provinces.md)). Decisions: [29-provinces-after-five-cities.md](decisions/2026-12/29-provinces-after-five-cities.md), [31-provinces-standard.md](decisions/2026-12/31-provinces-standard.md).
 - **Player Campaigns removed (2026-12-28):** the previous player-campaign iteration was removed because it did not work in play ([decision](decisions/2026-12/28-player-campaigns-removed.md)), though military delegation remains open in principle under [Principles of Empire Management](principles-of-empire-management.md) ([decision](decisions/2026-12/29-principles-of-empire-management.md)). The optional [Campaigns (Beta)](decisions/2026-12/30-campaigns-beta.md) rule now lets players assign units to take or defend one named city ([#4171](https://github.com/samcorcos/legatum/issues/4171), [decision](decisions/2026-12/30-principles-follow-up.md)).
 
 **Success measure:** in playtests, the number of actions a human takes per turn at turn 150 is at most 1.5× the number at turn 20.
@@ -170,7 +173,7 @@ Enduring scoring philosophy lives in [Principles of Victory](principles-of-victo
 
 **No surprise endings.** The race is public and winning claims stand on the map where rivals can march on them ([Principles of Victory](principles-of-victory.md)).
 
-**Setup options:** map size, permanent teams, AI level, optional rule betas (Provinces, Campaigns, Colonies).
+**Setup options:** map size, permanent teams, AI level, optional rule betas (Campaigns, Colonies).
 
 A 40-turn mode, Blitz, was removed for now ([2026-12-29 decision](decisions/2026-12/29-remove-blitz.md)).
 
@@ -209,7 +212,7 @@ The heart of the game is a deterministic Rust simulation core (`crates/core`, in
 
 ## Open design tracks
 
-Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Provinces and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
+Live design decisions are recorded under `decisions/`, and active experimental work (such as the opt-in Campaigns and Colonies betas, faction balance toward the 1.5× target, and mission-tree polish) is tracked on GitHub issues rather than a static checklist here.
 
 ## Economy, resources and eras
 

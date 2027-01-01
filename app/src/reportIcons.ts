@@ -55,7 +55,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'WonderDiscovered': return `wonder:${e.wonder}`;
     case 'BarbarianCampCleared': return 'emblem-camp';
     case 'MarketBought': case 'MarketSold': return `resource-${e.kind.toLowerCase()}`;
-    case 'ResourcesRevealed': return `resource-${e.resource.toLowerCase()}`;
+    case 'ResourcesRevealed': case 'DepositLow': case 'DepositEmpty': return `resource-${e.resource.toLowerCase()}`;
     case 'CityBought': return 'emblem-captured';
     case 'CapitalFell': return 'emblem-captured';
     case 'WarDeclared': case 'WarJoined': case 'CallToArms': case 'CallAnswered': case 'CallLapsed': return 'unit-spearman';

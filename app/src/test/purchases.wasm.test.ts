@@ -7,7 +7,7 @@ import { BUILDING_NAME, BUILDING_STATS, FACTIONS, GREAT_WORKS, TECHS, UNIT_KINDS
 import { fromOffset, hexEq, within } from '../hex';
 import type { Breakdown, BuildingKind, Event, Order, ProductionItem, TechId, UnitKind } from '../types';
 import { WasmClient } from '../wasmClient';
-import { FixtureClient, beginWonder } from './fixtureEngine';
+import { FixtureClient, beginWonder, blankMap } from './fixtureEngine';
 import { developmentForecast, keepAliveCity } from './fixtureEngine';
 import { buildingBlocker, buyCost, canProduce, cityYields, growthThreshold, IDLE_PRODUCTION_CAP, idxOf, productionCost, swissInterest, upkeepBreakdown } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
@@ -28,7 +28,7 @@ function fixture() {
   delete (s as Partial<MState>).diplomacy; // Legacy tactical fixture; diplomacy parity has its own fixtures.
   s.units = [];
   s.nextUnitId = 0;
-  s.terrain.fill('Grassland');
+  blankMap(s, 'Grassland');
   s.ruin.fill(0);
   s.wonder = undefined; // These fixtures test economy rules on a plain grid: no natural wonder rewards or yields.
   s.wondersDiscovered = undefined;
@@ -80,7 +80,7 @@ function tallGrowthFixture() {
   // Territory growth cannot change the food yields during resolution: claimed tiles are Mountains,
   // and Irrigation's city Food or Crop Rotation's Mill Food would let the pop-8 city regrow.
   s.players[0].techs = s.players[0].techs.filter((t) => t !== 'Irrigation' && t !== 'CropRotation');
-  s.terrain.fill('Mountains');
+  blankMap(s, 'Mountains');
   for (const c of [a, b]) {
     c.producing = null;
     for (const h of within(c.pos, 1)) s.terrain[idxOf(s, h)] = 'Plains';

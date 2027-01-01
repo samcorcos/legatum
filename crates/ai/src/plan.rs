@@ -90,6 +90,34 @@ pub enum PlanKind {
     },
 }
 
+/// Read-only temporary allied military aid objective recomputed from `PlayerView` each turn
+/// alongside plan selection (never persisted, never creates a `PlanKind` or exclusive
+/// `Operation`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum AlliedAidKind {
+    /// Visible hostile combatant threatening an allied city or fighting allied troops: direct
+    /// relief overlapping the threatened front (no 4-hex flank separation).
+    Relief {
+        city_threatened: bool,
+        city_damage: i32,
+    },
+    /// Known reachable enemy approach used as a staging objective only for a recent matching
+    /// join (`join_age <= 2`) when no visible allied fight exists yet.
+    RecentJoinStaging,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AlliedAidObjective {
+    pub ally: TeamId,
+    pub enemy: TeamId,
+    pub war_id: Option<u32>,
+    pub anchor: Hex,
+    pub kind: AlliedAidKind,
+    pub matching_war_id: bool,
+    pub later_join_supporting_ally: bool,
+    pub recent_matching_join: bool,
+}
+
 #[cfg(test)]
 mod supply_race_cap_tests {
     use super::*;
@@ -1380,6 +1408,7 @@ impl Planner<'_> {
     /// on an active `VictoryHold`, while a met public `coalition_target` is in credible strike
     /// reach, or below Hold against a rival observably fighting a 1-VP-short public leader
     /// (Normal planner only; since #4324 every selectable lobby AI seat constructs Normal).
+    /// - A fellow member of our coalition pact costs the same `-500` unless it is itself on a Hold.
     /// - Hold branch still charges `-RIVAL_HOLD_SIDE_WAR_PENALTY` (`-500`) on non-holders while
     ///   preserving attacks against every Hold holder, existing wars, and defensive necessities.
     /// - Below Hold, the diversion term tops out at `-410` (strictly below Hold) and never
@@ -1396,6 +1425,12 @@ impl Planner<'_> {
         let v = self.view();
         if team == v.team || v.teams_at_war(v.team, team) || self.defensive_war_necessity(team) {
             return None;
+        }
+        // The member list is public. A price and no ban: a decisive capture can still pay it.
+        let fellow_member = (v.diplomacy.pact.as_ref())
+            .is_some_and(|p| p.members.contains(&v.team) && p.members.contains(&team));
+        if fellow_member && crate::hold::rival_hold_of(v, team).is_none() {
+            return Some(("fellow coalition member", -RIVAL_HOLD_SIDE_WAR_PENALTY));
         }
         if crate::hold::rival_hold(v).is_some() {
             if crate::hold::rival_hold_of(v, team).is_some() {
@@ -2979,6 +3014,16 @@ impl Planner<'_> {
             .collect()
     }
 
+    /// Whether a War on `team` may start before we could win it alone: it is on a Hold and wins if
+    /// nobody comes, and a third empire is there to come too. An ally's open call to this very War
+    /// is answered instead: accepting it joins the same War.
+    fn holder_needs_no_solo_win(&self, team: TeamId) -> bool {
+        let v = self.view();
+        crate::hold::rival_hold_of(v, team).is_some()
+            && (v.standings.iter()).any(|s| s.team != team && s.team != v.team && alive(v, s.team))
+            && !v.diplomacy.calls.iter().any(|c| c.target == team)
+    }
+
     /// Containment: wars priced by the VP they deny a rival, for the public leader or the
     /// conqueror the threat model names.
     fn contain_candidates(&self, base: &WinFacts, c0: i32) -> Vec<Candidate> {
@@ -3047,9 +3092,11 @@ impl Planner<'_> {
                 // normal siege forecast can take. Otherwise the plan would declare first,
                 // then find no field campaign (or abort it on arrival).
                 // Gene `leader_commit` asks the same of every faction (user, 2026-10-17: "the
-                // AIs should commit to war if they're going to declare it").
+                // AIs should commit to war if they're going to declare it"). Not of a war on a
+                // holder that others can join.
                 let holder = crate::hold::rival_hold_of(v, t).is_some();
                 if !at_war
+                    && !self.holder_needs_no_solo_win(t)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
@@ -4330,12 +4377,13 @@ impl Planner<'_> {
                 .players
                 .iter()
                 .any(|p| p.alive && p.team != v.team && v.teams_at_war(v.team, p.team));
-            let recent_other_campaign = |target| {
+            let recent_campaign = |on: &dyn Fn(TeamId) -> bool| {
                 self.campaigns.plan.events.iter().any(|event| {
                 matches!(event, PlanEvent::Switch { turn, to: PlanKind::Campaign { against, .. }, .. }
-                    if *against != target && v.turn.saturating_sub(*turn) <= crate::runaway::FRONT_TURNS)
+                    if on(*against) && v.turn.saturating_sub(*turn) <= crate::runaway::FRONT_TURNS)
             })
             };
+            let recent_other_campaign = |target| recent_campaign(&|t| t != target);
             // A decisive public race can outrank the next conquest even while our army
             // is committed elsewhere. Require a clear valuation gap and a marchable
             // front; an ordinary speculative war still uses every reachable_wars gate.
@@ -4370,10 +4418,39 @@ impl Planner<'_> {
             } else {
                 None
             };
+            // Of two holders, we stay with the one we already march on.
+            let fights_another_holder = |target| {
+                recent_campaign(&|t| t != target && crate::hold::rival_hold_of(v, t).is_some())
+            };
+            // A holder our units can march to or strike. The war's value already counts our army,
+            // the others' visible armies, the distance and the turns left, so it needs no army
+            // that beats the holder's whole local defence alone.
+            let hold_front = (self.decisions.reachable_wars > 0)
+                .then(|| {
+                    candidates
+                        .iter()
+                        .filter_map(|c| match &c.kind {
+                            PlanKind::Contain { against }
+                                if c.value > 0
+                                    && self.holder_needs_no_solo_win(*against)
+                                    && !fights_another_holder(*against)
+                                    && (self.can_strike_war_target(*against)
+                                        || self.reachable_war_target(*against)) =>
+                            {
+                                Some((c.value, *against))
+                            }
+                            _ => None,
+                        })
+                        .max_by_key(|(value, _)| *value)
+                        .map(|(_, against)| against)
+                })
+                .flatten();
+            let leader_front = leader_front.or(hold_front);
             if self.decisions.reachable_wars > 0 {
                 candidates.retain(|c| match &c.kind {
                     PlanKind::Contain { against } => {
                         v.teams_at_war(v.team, *against)
+                            || hold_front == Some(*against)
                             || urgent_front == Some(*against)
                             || ((self.reachable_war_force(*against)
                                 || self.busy_leader_front(*against))
@@ -4677,6 +4754,7 @@ impl Planner<'_> {
                 } else if !at_war && !legal_declaration(v, team) && !breach {
                     "containment declaration illegal"
                 } else if !at_war
+                    && !self.holder_needs_no_solo_win(team)
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
@@ -5530,6 +5608,250 @@ impl Planner<'_> {
             .and_then(|d| d.options.iter().find(|o| o.item == item))
             .and_then(|o| o.buy_cost)
             .unwrap_or(0)
+    }
+
+    /// Read-only temporary allied military aid objective recomputed from `self.view()` every turn
+    /// alongside plan selection (Normal only). Never creates a new `PlanKind`, saved promise,
+    /// exclusive `Operation`, or manufactured war, and performs zero path searches.
+    ///
+    /// Priority:
+    /// 1. Matching non-null `war_id` + attacked allied city
+    /// 2. Later joining seat supporting the original ally (matching `war_id`, visible fight, else
+    ///    recent-join staging within first 3 decisions)
+    /// 3. Other common wars with a visible allied fight
+    ///
+    /// Deduplicates by enemy (retaining the most urgent ally) and tie-breaks by damage to the
+    /// allied city, shortest feasible approach, team IDs, and hex.
+    pub(crate) fn allied_aid_objective_for(
+        &self,
+        available: &[&UnitView],
+    ) -> Option<AlliedAidObjective> {
+        if !self.normal_defense() || available.is_empty() {
+            return None;
+        }
+        let v = self.view();
+        if v.diplomacy.legacy || v.diplomacy.relations.is_empty() {
+            return None;
+        }
+        let my_team = v.team;
+        let mut living_teams = BTreeSet::new();
+        let mut direct_allies: Vec<(TeamId, u32)> = Vec::new();
+        for p in &v.players {
+            if !p.alive || p.id.is_barbarian() {
+                continue;
+            }
+            living_teams.insert(v.team_of(p.id));
+        }
+        for r in &v.diplomacy.relations {
+            if r.state != RelationState::Alliance {
+                continue;
+            }
+            let ally = if r.a == my_team {
+                r.b
+            } else if r.b == my_team {
+                r.a
+            } else {
+                continue;
+            };
+            if ally != my_team && living_teams.contains(&ally) {
+                direct_allies.push((ally, r.effective_turn));
+            }
+        }
+        if direct_allies.is_empty() {
+            return None;
+        }
+        direct_allies.sort();
+        direct_allies.dedup_by_key(|(ally, _)| *ally);
+
+        // Key: smaller tuple wins.
+        type PriorityKey = (
+            bool,                   // !matching_war_id
+            bool,                   // !(matching_war_id && city_threatened)
+            bool,                   // !later_join_supporting_ally
+            bool,                   // !is_relief (visible fight beats staging)
+            bool,                   // !city_threatened
+            std::cmp::Reverse<i32>, // higher allied city damage first
+            i32,                    // shortest feasible hex approach
+            TeamId,                 // enemy team id
+            TeamId,                 // ally team id
+            Hex,                    // anchor hex
+        );
+        let mut by_enemy: BTreeMap<TeamId, (PriorityKey, AlliedAidObjective)> = BTreeMap::new();
+
+        for &(ally_team, ally_eff) in &direct_allies {
+            for &enemy_team in &living_teams {
+                if enemy_team == my_team
+                    || enemy_team == ally_team
+                    || enemy_team == TeamId::BARBARIAN
+                {
+                    continue;
+                }
+                // Only an actual accepted Peace or active own campaign/siege drops the objective.
+                if self.signed.contains(&enemy_team) || self.has_active_campaign_against(enemy_team)
+                {
+                    continue;
+                }
+                let Some(own_war) = v
+                    .diplomacy
+                    .relations
+                    .iter()
+                    .find(|r| r.between(my_team, enemy_team) && r.state == RelationState::War)
+                else {
+                    continue;
+                };
+                let Some(ally_war) =
+                    v.diplomacy.relations.iter().find(|r| {
+                        r.between(ally_team, enemy_team) && r.state == RelationState::War
+                    })
+                else {
+                    continue;
+                };
+
+                let matching_war_id = own_war.war_id.is_some() && own_war.war_id == ally_war.war_id;
+                let later_join_supporting_ally = matching_war_id
+                    && own_war.effective_turn > ally_war.effective_turn
+                    && ally_eff <= own_war.effective_turn;
+                let recent_matching_join = later_join_supporting_ally
+                    && v.turn.saturating_sub(own_war.effective_turn) <= 2;
+
+                // Visible non-Scout enemy combatants of `enemy_team` in our acting view only.
+                let e_combat: Vec<Hex> = self
+                    .ctx
+                    .enemy_units
+                    .iter()
+                    .filter(|e| {
+                        e.military && e.kind != UnitKind::Scout && v.team_of(e.owner) == enemy_team
+                    })
+                    .map(|e| e.pos)
+                    .collect();
+
+                let approach_dist = |anchor: Hex| -> Option<i32> {
+                    available
+                        .iter()
+                        .filter(|u| {
+                            self.ctx.reachable(u.pos, anchor)
+                                || anchor
+                                    .ring(1)
+                                    .into_iter()
+                                    .chain(anchor.ring(2))
+                                    .any(|n| self.ctx.reachable(u.pos, n))
+                        })
+                        .map(|u| u.pos.distance(anchor))
+                        .min()
+                };
+
+                let mut consider = |anchor: Hex, kind: AlliedAidKind| {
+                    let Some(dist) = approach_dist(anchor) else {
+                        return;
+                    };
+                    let (is_relief, city_threatened, city_damage) = match kind {
+                        AlliedAidKind::Relief {
+                            city_threatened,
+                            city_damage,
+                        } => (true, city_threatened, city_damage),
+                        AlliedAidKind::RecentJoinStaging => (false, false, 0),
+                    };
+                    let key: PriorityKey = (
+                        !matching_war_id,
+                        !(matching_war_id && city_threatened),
+                        !later_join_supporting_ally,
+                        !is_relief,
+                        !city_threatened,
+                        std::cmp::Reverse(city_damage),
+                        dist,
+                        enemy_team,
+                        ally_team,
+                        anchor,
+                    );
+                    let obj = AlliedAidObjective {
+                        ally: ally_team,
+                        enemy: enemy_team,
+                        war_id: if matching_war_id {
+                            own_war.war_id
+                        } else {
+                            None
+                        },
+                        anchor,
+                        kind,
+                        matching_war_id,
+                        later_join_supporting_ally,
+                        recent_matching_join,
+                    };
+                    match by_enemy.get(&enemy_team) {
+                        Some((best_key, _)) if *best_key <= key => {}
+                        _ => {
+                            by_enemy.insert(enemy_team, (key, obj));
+                        }
+                    }
+                };
+
+                let mut saw_visible_front = false;
+                let e_vis_cities: Vec<Hex> = self
+                    .ctx
+                    .enemy_cities
+                    .iter()
+                    .filter(|c| c.visible && v.team_of(c.owner) == enemy_team)
+                    .map(|c| c.pos)
+                    .collect();
+                if !e_combat.is_empty() || !e_vis_cities.is_empty() {
+                    for c in &v.cities {
+                        if v.team_of(c.owner) != ally_team {
+                            continue;
+                        }
+                        let radius = if c.hp < c.max_hp { 7 } else { 5 };
+                        if e_combat.iter().any(|e| e.distance(c.pos) <= radius) {
+                            saw_visible_front = true;
+                            consider(
+                                c.pos,
+                                AlliedAidKind::Relief {
+                                    city_threatened: true,
+                                    city_damage: (c.max_hp - c.hp).max(0),
+                                },
+                            );
+                        }
+                    }
+                    for au in &v.units {
+                        if !au.military
+                            || au.kind == UnitKind::Scout
+                            || v.team_of(au.owner) != ally_team
+                        {
+                            continue;
+                        }
+                        if e_combat.iter().any(|e| e.distance(au.pos) <= 5)
+                            || e_vis_cities.iter().any(|c| c.distance(au.pos) <= 5)
+                        {
+                            saw_visible_front = true;
+                            consider(
+                                au.pos,
+                                AlliedAidKind::Relief {
+                                    city_threatened: false,
+                                    city_damage: 0,
+                                },
+                            );
+                        }
+                    }
+                }
+
+                // When combat is outside sight, allow a known reachable enemy approach as a
+                // staging objective ONLY for a recent matching join (first 3 planning decisions).
+                if !saw_visible_front && recent_matching_join {
+                    for c in &self.ctx.enemy_cities {
+                        if v.team_of(c.owner) != enemy_team {
+                            continue;
+                        }
+                        if !c.visible && !v.tile(c.pos).is_some_and(|t| t.explored) {
+                            continue;
+                        }
+                        consider(c.pos, AlliedAidKind::RecentJoinStaging);
+                    }
+                }
+            }
+        }
+
+        by_enemy
+            .into_values()
+            .min_by_key(|(key, _)| *key)
+            .map(|(_, obj)| obj)
     }
 }
 
