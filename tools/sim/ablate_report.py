@@ -466,7 +466,9 @@ def first_applies(rule, games, faction):
     if rule in ALWAYS_ON:
         return "T1 (always on)"
     if rule == "germany_industry_projects":
-        used = [sum(((g.get("telemetry") or {}).get("germany_project_city_turns") or {}).values()) for g, _ in rows.values()]
+        # Only Gold and Science convert Production at Germany's higher rates.
+        projects = ((g.get("telemetry") or {}).get("germany_project_city_turns") or {} for g, _ in rows.values())
+        used = [p.get("Gold", 0) + p.get("Science", 0) for p in projects]
         share = 100 * sum(1 for u in used if u) // n
         return f"no first-turn telemetry; used in {share}% of games ({statistics.mean(used):.1f} city-turns per game, all Germany seats)"
     return "n/a (no telemetry)"

@@ -1047,7 +1047,9 @@ impl Collector {
             self.city_tiles.contains_key(tile) && *last + SIEGE_GAP_TURNS > resolved_turn
         });
         for city in state.cities.values().filter(|c| c.resistance == 0) {
-            if let Some(legatum_core::ProductionItem::Project { project }) = city.producing {
+            if let Some(ProductionItem::Project { project }) = city.producing
+                && state.player(city.owner).faction == legatum_core::Faction::Germany
+            {
                 *self
                     .germany_project_city_turns
                     .entry(format!("{project:?}"))
@@ -2364,6 +2366,37 @@ mod tests {
         assert_eq!(observer.city_combat.held_after_ten, 0);
         assert_eq!(observer.city_combat.freed, [(6, 1, 2)]);
         assert_eq!(observer.capture_checks.len(), 1);
+    }
+
+    #[test]
+    fn german_projects_follow_the_current_owner_and_exclude_resistance() {
+        use legatum_core::{Hex, IndustryProject, game::spawn_unit, rules::cities::found_city};
+
+        let mut setup = GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        let mut s = blank_game(&setup, Map::new(24, 16, Terrain::Plains));
+        s.player_mut(PlayerId(0)).faction = Faction::Rome;
+        s.player_mut(PlayerId(1)).faction = Faction::Germany;
+        let settler = spawn_unit(&mut s, PlayerId(0), UnitKind::Settler, Hex::new(5, 5));
+        let id = found_city(&mut s, settler, &mut Vec::new()).unwrap();
+        let mut collector = Collector::default();
+        for (turn, owner, resistance, project) in [
+            (1, 0, 0, IndustryProject::Science),
+            (2, 1, 1, IndustryProject::Gold),
+            (3, 1, 0, IndustryProject::Gold),
+            (4, 1, 0, IndustryProject::Science),
+            (5, 0, 0, IndustryProject::Gold),
+        ] {
+            let city = s.cities.get_mut(&id).unwrap();
+            city.owner = PlayerId(owner);
+            city.resistance = resistance;
+            city.producing = Some(ProductionItem::Project { project });
+            collector.observe_resolved_turn(turn, &s);
+        }
+        assert_eq!(
+            collector.germany_project_city_turns,
+            BTreeMap::from([("Gold".into(), 1), ("Science".into(), 1)])
+        );
     }
 
     #[test]
