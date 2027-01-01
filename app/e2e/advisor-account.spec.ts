@@ -48,7 +48,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await expect(future).toHaveCount(0);
     await shot('guest');
     // Nothing in Settings invites a guest to hide him in new games (#5279).
-    await expect(page.locator('.hint-settings')).not.toContainText(/sign in|account/i);
+    await expect(page.getByText(/hide advice in new games/)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.getByTestId('title-account-btn').click();
     const dialog = page.getByTestId('account-dialog');
