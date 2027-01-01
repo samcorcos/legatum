@@ -401,9 +401,13 @@ A partner shares the counterattack and counts in the whole fight only if it reac
 this turn using its refreshed movement budget (`max_moves`, including applicable road/Railways or Coast
 start-of-turn bonuses and queued movement promotions, matching `rules::units::reset_turn`, rather than stale
 last-turn `moves_left`). The forecast follows saved steps even beside the target, or plans a path if none is saved
-(`battlePreview.ts::reachesThisTurn`, `crates/core/src/forecast/combined.rs::next_turn_moves`). The shared loss line
-uses each partner's forecast (`PartnerForecast`, `map/battlePreview.ts`). At a city the share is core's pooled
-assault reply (`CityAssaultForecast.reply`, after the city fire), plus this unit's own city fire; until that
+(`battlePreview.ts::reachesThisTurn`, `crates/core/src/forecast/combined.rs::next_turn_moves`). An exact route
+can cross a friendly unit that stays put only if it can land before attacking (`path.ts::crossingFaults`).
+The selected attack replaces that unit's previous march. An adjacent attacker fights in place. A unit that
+walks up to attack vacates its tile.
+Against a field unit, only the selected unit's melee row in `CombinedUnitForecast.attacks` establishes its
+share. Without that row, including while a reply is pending, the card shows the full cost of attacking alone.
+At a city the share is core's pooled assault reply (`CityAssaultForecast.reply`, after the city fire), plus this unit's own city fire; until that
 arrives the card says it shows the lone fight ("Until your share is known, this card shows this attack alone."), never a guessed
 split. An air strike Air Defence stops shows no Walls line, and the target picker lists a walled city's Walls
 apart from its health ("−40 Walls · −20 city health"; a certain result reads "Drops it to 0 health",

@@ -19,9 +19,9 @@ import { distance, hexEq } from '../hex';
 import { attacksInMelee } from '../data';
 import { enemyAt, rangedEnemyAt } from '../commands';
 import { shotBlockReason } from '../los';
-import { planTurns, previewPath } from '../path';
+import { blockedAttackCrossing, planTurns, previewPath } from '../path';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
-import { UNIT_ACTIONS } from '../orders';
+import { setUnitOrder, UNIT_ACTIONS } from '../orders';
 import { turnMaxMoves } from '../movePreview';
 import type { PartnerForecast } from '../forecastModel';
 
@@ -73,7 +73,15 @@ export function reachesThisTurn(view: PlayerView, unitId: number, target: Hex, o
   if (distance(raw.pos, target) === 1 && order?.type !== 'MoveUnitPath') return true;
   const path = order?.type === 'MoveUnitPath' ? order.path : previewPath(view, raw.pos, target, [...orders], raw.id);
   if (!path || path.length === 0) return false;
-  return planTurns(view, path, raw.pos, maxMoves, undefined, { ...raw, max_moves: maxMoves }).every((step) => step.turn === 1);
+  const mover = { ...raw, max_moves: maxMoves };
+  let crossable: ((h: Hex) => boolean) | undefined;
+  if (order?.type === 'MoveUnitPath') {
+    const departing = departingFriendlyUnits(view, orders);
+    crossable = (h) => view.units.some((u) => u.id !== unitId && u.military && u.hp > 0 && hexEq(u.pos, h)
+      && !departing.includes(u.id) && (u.owner === view.me || view.players.some((p) => p.id === u.owner && p.team === view.team)));
+    if (blockedAttackCrossing(view, path, mover, crossable)) return false;
+  }
+  return planTurns(view, path, raw.pos, maxMoves, crossable, mover).every((step) => step.turn === 1);
 }
 
 /** Collect all of the viewer's queued legal attacks targeting `target` this turn, plus an optional hovered candidate. */
@@ -84,12 +92,13 @@ export function combinedAttacksAt(
   hovered?: CombinedAttackInput | null,
 ): CombinedAttackInput[] {
   const out: CombinedAttackInput[] = [];
+  const movement = hovered ? attackPlan(orders, hovered.unit, target, hovered.kind !== 'Melee') : orders;
   for (const o of orders) {
     if (o.type === 'AirStrike' && hexEq(o.target, target)) {
       out.push({ unit: o.plane, kind: 'Air' });
     } else if (o.type === 'RangedAttack' && hexEq(o.target, target)) {
       out.push({ unit: o.unit, kind: 'Ranged' });
-    } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, orders)) {
+    } else if ((o.type === 'MoveUnit' || o.type === 'MoveUnitPath') && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, o.unit === hovered?.unit ? orders : movement)) {
       out.push(o.type === 'MoveUnitPath' ? { unit: o.unit, kind: 'Melee', path: o.path } : { unit: o.unit, kind: 'Melee' });
     }
   }
@@ -116,13 +125,19 @@ export function assaultAlongside(view: PlayerView, unitId: number, target: Hex, 
   return alongsideFrom(view, unitId, target, forecastOrders(view, orders, failed));
 }
 
-function alongsideFrom(view: PlayerView, unitId: number, target: Hex, plan: readonly Order[]): AlongsideAttack[] {
+// Test other routes against the selected attack, which replaces any queued move or standing march.
+function attackPlan(plan: readonly Order[], unit: number, target: Hex, ranged: boolean) {
+  return setUnitOrder([...plan], ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target });
+}
+
+function alongsideFrom(view: PlayerView, unitId: number, target: Hex, plan: readonly Order[], ranged = false): AlongsideAttack[] {
+  const movement = attackPlan(plan, unitId, target, ranged);
   return plan.flatMap((o): AlongsideAttack[] => {
     // A Bomber's strike on the city lands in the same ranged stage as a shot.
     if (o.type === 'AirStrike') return hexEq(o.target, target) ? [{ unit: o.plane, mode: 'Ranged' }] : [];
     // Keep the selected shot's queue position. Core counts it only once.
     if (o.type === 'RangedAttack') return hexEq(o.target, target) ? [{ unit: o.unit, mode: 'Ranged' }] : [];
-    if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== unitId && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, plan) ? [{ unit: o.unit, mode: 'Melee' }] : [];
+    if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') return o.unit !== unitId && hexEq(o.to, target) && reachesThisTurn(view, o.unit, target, movement) ? [{ unit: o.unit, mode: 'Melee' }] : [];
     return [];
   });
 }
@@ -204,7 +219,7 @@ export function useBattlePreview(
 
   // Use the same arriving attackers for the city's whole fight and the shared counterattack line.
   const alongside = useMemo(() => view && ownSel && forecast && target
-    ? alongsideFrom(view, ownSel.id, target, plan) : [], [view, ownSel, forecast, target, plan]);
+    ? alongsideFrom(view, ownSel.id, target, plan, forecast.ranged) : [], [view, ownSel, forecast, target, plan]);
   const assault: CityAssaultForecast | null = useMemo(() => {
     if (!client?.assault || !view || !ownSel || !forecast || !target) return null;
     if (!view.cities.some((c) => hexEq(c.pos, target) && atWar(view, c.owner))) return null;
@@ -260,9 +275,8 @@ export function useBattlePreview(
     }
   }, [client, view, ownSel, target, mode, plan, pendingPromotions, forecastTick, bow, shotWhy, forecast, warKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Core splits one counterattack among every melee attacker on the tile, aimed at the strongest of them: their
-  // own forecasts make the selected unit's share exact (ForecastCard forecastModel). A partner counts on the same
-  // terms as in the city assault above: it reaches the target this turn.
+  // At a city these partners tell the card when to wait for the pooled reply. In the field
+  // only the combined forecast can confirm which attackers share the counterattack.
   const partners: PartnerForecast[] = useMemo(() => {
     if (!client || !view || !ownSel || !forecast || forecast.ranged || !target) return [];
     return alongside.flatMap((o): PartnerForecast[] => {

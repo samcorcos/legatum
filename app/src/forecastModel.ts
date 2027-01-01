@@ -10,7 +10,7 @@ import { assaultAlongside } from './map/battlePreview';
 import { capitalMark } from './capitalMark';
 import { cityFireIsLethal, cityFireView, routeCityFireText } from './cityFire';
 import { cityFireStatus } from './format';
-import { defenderAt, exactOdds, damage } from './combat';
+import { defenderAt, exactOdds } from './combat';
 import { peakAttackCost, previewPath } from './path';
 import { attackAftermath } from './aftermath';
 import { backlashText, fallBacklash } from './limitedWars';
@@ -174,10 +174,6 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const shooter = ranged && unit.ranged > 0 && !fire?.loss && view.units.some((u) => u.id === unit.id);
   const fireView = shooter && cityFireView(view, orders);
   const otherFire = fireView && cityFireIsLethal(fireView, unit) ? routeCityFireText(fireView, unit, null, target) : null;
-  // Your other melee attacks on this tile that land this turn, each with its own core forecast (useBattlePreview
-  // counts a partner only if it reaches the target this turn). Without them the card shows this attack alone.
-  const mates = ranged ? [] : partners ?? [];
-  const attackers = mates.length + 1;
   const fullCounter = fire ? fire.attack : f.expected_damage_to_attacker;
   // When core's combined wave forecast includes this unit, align the card's headline outcome and
   // defender health with the combined result (just as pooled city assaults do), plus exact
@@ -186,23 +182,18 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     ? combined.attacks.find((a) => a.unit === unit.id) ?? null
     : null;
   const combinedMe = !ranged && combinedRow?.attack_kind === 'Melee' ? combinedRow : null;
+  // A queued attack can be blocked. Only core's field forecast confirms who makes contact.
+  const mates = combinedMe ? combined!.attacks.filter((a) => a.attack_kind === 'Melee' && a.unit !== unit.id)
+    : city && !ranged ? partners ?? [] : [];
+  const attackers = mates.length + 1;
   const preContactDamage = combinedMe?.damage_before_contact ?? 0;
   const killedBeforeContact = !!combinedMe?.killed_before_contact;
   const skippedAfterLethal = !!combinedMe?.skipped_after_lethal_volley;
-  // At a city, core's pooled assault gives this attacker's exact share of the counterattack after the city's shot
-  // (which can wound or remove an attacker first). Elsewhere, core replies once against the strongest melee
-  // attacker (highest attack strength, then lowest unit id), uncapped by health, and splits it evenly; the
-  // strongest also takes the remainder (rules/battle.rs split_counterattacks).
-  const strongest = [{ unit: unit.id, forecast: f }, ...mates].reduce((x, y) => y.forecast.attacker_strength.total > x.forecast.attacker_strength.total
-    || (y.forecast.attacker_strength.total === x.forecast.attacker_strength.total && y.unit < x.unit) ? y : x);
-  const reply = damage(strongest.forecast.defender_strength.total, strongest.forecast.attacker_strength.total, 100);
-  // null: the shared share is not known yet (the city's pooled assault has not arrived), so the card shows the lone fight.
+  // Only a city can have known partners while its pooled reply is still pending.
   const pooledReply = !ranged && !!assault && assault.attacks > 1;
   const sharedCounter: number | null = combinedMe ? combinedMe.damage_to_attacker
     : pooledReply ? assault?.reply ?? 0
-    : attackers === 1 ? fullCounter
-    : city ? assault?.reply ?? null
-    : Math.trunc(reply / attackers) + (strongest.unit === unit.id ? reply % attackers : 0);
+    : attackers === 1 ? fullCounter : assault?.reply ?? null;
   const shared = combinedMe
     ? attackers > 1 || combinedMe.damage_to_attacker !== fullCounter || preContactDamage > 0 || killedBeforeContact || skippedAfterLethal
     : pooledReply || (attackers > 1 && sharedCounter !== null);

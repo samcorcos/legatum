@@ -5,30 +5,32 @@ import { forecastModel } from '../forecastModel';
 import { clearUnitOrder } from '../orders';
 import { assaultFixture } from '../test/assaultFixture';
 import { coreFixture } from '../test/coreFixture';
+import { spawnUnit } from '../test/fixtureEngine';
 import type { Hex, Order } from '../types';
 import { Game } from '../wasm-pkg/legatum.js';
 import { WasmClient } from '../wasmClient';
 import { assaultAlongside, useBattlePreview, type BattlePreview } from './battlePreview';
 
-function attack(position: 'city' | 'field' | 'column' = 'city') {
+function attack(position: 'city' | 'field' = 'city', column?: { march?: boolean; fallen?: boolean; third?: Hex }) {
   const { fixture, open, garrison } = assaultFixture();
   const target = position !== 'city' ? { q: open.pos.q - 1, r: open.pos.r - 1 } : open.pos;
   const guard = fixture.units.find((u) => u.id === garrison)!;
   guard.pos = target;
   if (position === 'city') {
-    fixture.cities.find((c) => c.id === open.city)!.hp = 10;
-    guard.hp = 35;
+    fixture.cities.find((c) => c.id === open.city)!.hp = column?.fallen ? 0 : 10;
+    guard.hp = column?.fallen ? 45 : 35;
   }
   const route = fixture.units.find((u) => u.id === open.second)!;
   route.pos = { ...open.pos, r: open.pos.r - 1 };
-  if (position === 'column') {
+  if (column) {
     const rear = fixture.units.find((u) => u.id === open.first)!;
     rear.pos = { ...route.pos, r: route.pos.r - 1 };
-    route.goto = { q: route.pos.q + 1, r: route.pos.r - 1 };
+    if (column.march) route.goto = { q: route.pos.q + 1, r: route.pos.r - 1 };
   } else {
     route.goto = target;
   }
-  route.path = [route.goto];
+  if (route.goto) route.path = [route.goto];
+  const third = column?.third && spawnUnit(fixture, 0, 'Spearman', column.third, false).id;
   const client = new WasmClient(Game);
   client.load(coreFixture(fixture));
   const view = client.view(0);
@@ -44,7 +46,18 @@ function attack(position: 'city' | 'field' | 'column' = 'city') {
     renderToStaticMarkup(createElement(Probe));
     return result;
   }
-  return { client, view, open, garrison, saved, target, move, preview };
+  const follow: Order = { type: 'MoveUnitPath', unit: open.first, to: target, path: [saved.pos, target], stop_on_block: true };
+  function card(id: number, orders: Order[]) {
+    const { forecast, assault, partners, combined } = preview(id, orders);
+    return forecastModel(forecast!, false, view, view.units.find((u) => u.id === id)!, target, orders, assault, partners, combined);
+  }
+  function play(orders: Order[]) {
+    client.endTurn({ 0: orders, 1: [], 2: [] });
+    const next = client.view(0);
+    const hp = (id: number) => next.units.find((u) => u.id === id)?.hp ?? 0;
+    return { hp, city: next.cities.find((c) => c.id === open.city)! };
+  }
+  return { client, view, open, garrison, saved, target, move, preview, follow, third, card, play };
 }
 
 it('matches capture, garrison and both losses with one new charge and one saved route (#5010)', () => {
@@ -128,13 +141,72 @@ it('pools a charge when a field enemy stands on the saved destination', () => {
   }
 });
 
-it('keeps the front tile occupied when a charge replaces a saved march away', () => {
-  const { client, open, saved, target, preview, garrison } = attack('column');
-  const follow: Order = { type: 'MoveUnitPath', unit: open.first, to: target, path: [saved.pos, target] };
-  const { combined, forecast } = preview(saved.id, [follow]);
-  expect(combined).toBeNull();
-  client.endTurn({ 0: [follow, { type: 'MoveUnit', unit: saved.id, to: target }], 1: [], 2: [] });
-  const next = client.view(0);
-  expect(next.units.find((u) => u.id === garrison)?.hp).toBe(forecast!.defender_hp - forecast!.expected_damage_to_defender);
-  expect(next.units.find((u) => u.id === open.first)?.hp).toBe(100);
+for (const march of [false, true]) {
+  it(`charges alone when the rear route is blocked in the field (prior march: ${march})`, () => {
+    const { open, saved, target, preview, garrison, follow, card, play } = attack('field', { march });
+    const orders = [follow];
+    expect(preview(saved.id, orders).combined).toBeNull();
+    const front = card(saved.id, orders);
+    expect(front).toMatchObject({ counterText: null, taken: 34, hpAfter: 66, defAfter: 73 });
+    const { hp } = play([...orders, { type: 'MoveUnit', unit: saved.id, to: target }]);
+    expect(hp(garrison)).toBe(front.defAfter);
+    expect(hp(saved.id)).toBe(front.hpAfter);
+    expect(hp(open.first)).toBe(100);
+  });
+
+  it.each([false, true])(`the city holds behind a blocked column (prior march: ${march}, fallen: %s)`, (fallen) => {
+    const { open, saved, target, garrison, follow, card, play } = attack('city', { march, fallen });
+    const front = card(saved.id, [follow]);
+    expect(front.counterText).toBeNull();
+    expect(front.assault).toMatchObject({ attacks: 1, capture_chance: 0, garrison: { hp_after: fallen ? 13 : 8 } });
+    expect(front.headline.title).not.toContain('capture');
+    expect(front.taken).toBe(fallen ? 28 : 18);
+    const { hp, city } = play([follow, { type: 'MoveUnit', unit: saved.id, to: target }]);
+    expect(city.owner).toBe(1);
+    expect(hp(garrison)).toBe(front.assault!.garrison!.hp_after);
+    expect(hp(saved.id)).toBe(front.hpAfter);
+    expect(hp(open.first)).toBe(100);
+  });
+}
+
+it('drops the blocked partner even while the city reply is pending and the front has a move queued', () => {
+  const { saved, target, follow, preview, view } = attack('city', {});
+  const orders: Order[] = [follow, { type: 'MoveUnit', unit: saved.id, to: { q: 11, r: 5 } }];
+  const { forecast, partners } = preview(saved.id, orders);
+  const pending = forecastModel(forecast!, false, view, saved, target, orders, null, partners);
+  expect(pending.counterText).toBeNull();
+  expect(pending.taken).toBe(18);
+});
+
+it('counts two direct city attacks but leaves the blocked third unit out', () => {
+  const { open, saved, target, follow, third, card, play } = attack('city', { march: true, third: { q: 9, r: 7 } });
+  const orders: Order[] = [follow, { type: 'MoveUnit', unit: saved.id, to: target }];
+  const other = card(third!, orders);
+  expect(other.assault).toMatchObject({ attacks: 2, capture_chance: 100 });
+  expect(other.counterText).toContain('1 other unit');
+  const { hp, city } = play([...orders, { type: 'MoveUnit', unit: third!, to: target }]);
+  expect(city.owner).toBe(0);
+  expect(hp(third!)).toBe(other.hpAfter);
+  expect(hp(open.first)).toBe(100);
+});
+
+it('counts the rear attack when the front leaves and a second unit walks up to the city', () => {
+  const { saved, target, follow, third, card, play, open } = attack('city', { march: true, third: { q: 8, r: 7 } });
+  const other = card(third!, [follow]);
+  expect(other.assault).toMatchObject({ attacks: 2, capture_chance: 100 });
+  const { hp, city } = play([follow, { type: 'MoveUnit', unit: third!, to: target }]);
+  expect(city.owner).toBe(0);
+  expect(hp(open.first)).toBeLessThan(100);
+  expect(hp(third!)).toBe(other.hpAfter);
+  expect(hp(saved.id)).toBe(100);
+});
+
+it('an ordinary move attacks directly instead of taking the blocked waypoint', () => {
+  const { open, saved, target, move, card, play, garrison } = attack('field', {});
+  const front = card(saved.id, [move]);
+  expect(front.counterText).toContain('share the counterattack: 17 health');
+  const { hp } = play([move, { type: 'MoveUnit', unit: saved.id, to: target }]);
+  expect(hp(saved.id)).toBe(front.hpAfter);
+  expect(hp(open.first)).toBe(83);
+  expect(hp(garrison)).toBe(front.defAfter);
 });
